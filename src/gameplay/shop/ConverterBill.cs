@@ -1,0 +1,83 @@
+using System;
+using System.Globalization;
+using ProbablyOverhaul.Components;
+using ProbablyOverhaul.Items;
+using Newtonsoft.Json.Linq;
+
+namespace ProbablyOverhaul.Shop;
+
+/// <summary>The shop's electricity account, shared by all metered sources held by its player.</summary>
+public interface IShopElectricityAccount : IComponent
+{
+    long BillingDay { get; }
+    decimal RateMultiplier { get; }
+    long NightUnits { get; }
+    long DayUnits { get; }
+    long OverdueCredits { get; }
+    long AmountDue { get; }
+    bool Suspended { get; }
+    bool CanRecord(int units, decimal unitRate);
+    bool TryRecord(int units, decimal unitRate);
+    void Settle(bool paid);
+}
+
+/// <summary>Actual grid energy delivered since the previous closing payment. The applied rate is fixed at delivery.</summary>
+internal sealed class ConverterBill : IShopElectricityAccount, IHostStateComponent, IHostComponentLifetime
+{
+    private ShopSession shop;
+    internal ConverterBill(ShopSession shop) => this.shop = shop;
+    private ShopSession Host => shop ?? throw new ObjectDisposedException(nameof(ConverterBill));
+    public long BillingDay => Host.NightServiceBillingDay;
+    public decimal RateMultiplier => Host.GridTier switch { 3 => .5m, 2 => .75m, 1 => .85m, _ => 1m };
+    public string StateKey => "ps::component/shop_electricity_account";
+    public void OnRemoved() => shop = null;
+    public long NightUnits { get; private set; }
+    public long DayUnits { get; private set; }
+    public long OverdueCredits { get; private set; }
+    public bool Suspended => OverdueCredits > 0;
+    private decimal accrued;
+    public long AmountDue => OverdueCredits + (long)decimal.Ceiling(accrued);
+
+    public bool CanRecord(int units, decimal rate) =>
+        shop != null && !shop.GridBlackedOut && !Suspended && units >= 0 && rate >= 0 && (shop.IsOvernightProcessing ? NightUnits : DayUnits) <= long.MaxValue - units &&
+        (units == 0 || rate <= long.MaxValue && rate * units <= long.MaxValue - accrued);
+
+    public bool TryRecord(int units, decimal rate)
+    {
+        shop?.RequireSessionThread();
+        if (!CanRecord(units, rate)) return false;
+        if (units == 0) return true;
+        accrued += units * rate;
+        if (shop.IsOvernightProcessing) NightUnits += units;
+        else DayUnits += units;
+        shop.InvalidateNightServiceQuotes();
+        return true;
+    }
+
+    public void Settle(bool paid)
+    {
+        Host.RequireSessionThread();
+        OverdueCredits = paid ? 0 : AmountDue;
+        NightUnits = DayUnits = 0;
+        accrued = 0;
+        shop.InvalidateNightServiceQuotes();
+    }
+    public JObject SaveState(IItemFactory factory) => new()
+    {
+        ["night"] = NightUnits, ["day"] = DayUnits,
+        ["accrued"] = accrued.ToString(CultureInfo.InvariantCulture), ["overdue"] = OverdueCredits
+    };
+    public void RestoreState(JObject row, IItemFactory factory)
+    {
+        Host.RequireSessionThread();
+        if (row == null || row["night"]?.Type != JTokenType.Integer || row["day"]?.Type != JTokenType.Integer || row["overdue"]?.Type != JTokenType.Integer ||
+            row["accrued"]?.Type != JTokenType.String ||
+            !decimal.TryParse((string)row["accrued"], NumberStyles.Number, CultureInfo.InvariantCulture, out decimal cost))
+            throw new ArgumentException("Invalid converter bill.");
+        long night = (long)row["night"], day = (long)row["day"], overdue = (long)row["overdue"];
+        if (night < 0 || day < 0 || overdue < 0 || cost < 0 || cost > long.MaxValue - overdue ||
+            overdue > 0 && (day != 0 || night != 0 || cost != 0)) throw new ArgumentException("Invalid converter bill totals.");
+        NightUnits = night; DayUnits = day; accrued = cost; OverdueCredits = overdue;
+        shop.InvalidateNightServiceQuotes();
+    }
+}

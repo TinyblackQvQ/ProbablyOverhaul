@@ -1,0 +1,87 @@
+using System;
+using DG.Tweening;
+using ProbablyOverhaul.Shop;
+using UnityEngine;
+
+namespace ProbablyOverhaul.Unity;
+
+internal sealed class CounterArrestView : IDisposable
+{
+    internal static readonly Resources.ResourceId Alarm = new("ps","sound","security/alarm");
+    internal static readonly Resources.ResourceId GlassDoor = new("ps","sound","security/glass");
+    private readonly CounterVisitorActor lead, partner;
+    private readonly Transform glass;
+    private readonly Vector3 closed, open;
+    private ShopVisit arrested, observed;
+    private bool checkReport, arrived;
+    internal bool Escaped { get; private set; }
+    internal void Reported() => checkReport = true;
+    private Tween motion;
+    private float arriveAt;
+    private bool departing, dispatched;
+    private Sprite first, second;
+    internal bool WaitingForOfficer => arrested != null && (!dispatched || first && !lead.AtCounter);
+    internal bool Busy => arrested != null || departing;
+    internal CounterArrestView(CounterVisitorActor lead,CounterVisitorActor partner,Transform glass,Vector3 closed)
+    {
+        this.lead = lead; this.partner = partner; this.glass = glass; this.closed = closed;
+        open = closed + Vector3.up * 2.42f;
+        glass.position = open;
+    }
+    private void Slide(Vector3 destination)
+    {
+        motion?.Kill();
+        motion = ShortcutExtensions.DOMove(glass,destination,1.35f).SetEase(Ease.Linear);
+    }
+    internal void Update(ShopSession shop,ShopVisit current,ShopViewResources visuals,Audio.AudioSystem audio)
+    {
+        if (arrested != null && current != arrested)
+        {
+            arrested = null; departing = true; Escaped = false;
+            lead.Show(null,null); partner.Show(null,null);
+        }
+        if (departing && lead.CanAdvance(null) && partner.CanAdvance(null))
+        {
+            departing = false; Slide(open);
+            audio.Channel<Audio.EffectsChannel>().Play(GlassDoor);
+        }
+        bool inspect = checkReport || !ReferenceEquals(observed,current);
+        observed = current; checkReport = false;
+        if (inspect && arrested == null && current?.Data["arrest.line"] != null &&
+            (int?)current.Data["arrest.outcome"] != (int)SecurityOutcome.SurvivedShot)
+        {
+            arrested = current; dispatched = arrived = false;
+            Escaped = (int?)current.Data["arrest.outcome"] == (int)SecurityOutcome.Aug && (bool?)current.Data["arrest.shot"] != true;
+            arriveAt = Time.time + (Escaped ? 2.5f : 0);
+            Sprite Portrait(string key)
+            {
+                var random = Gameplay.GameplayRandom.Current;
+                var id = (string)current.Data[key];
+                if (id == null)
+                {
+                    bool male = random.Next(2) == 0;
+                    id = (male ? "maleSec" : "femaleSec") + random.Next(1,male ? 7 : 6);
+                    current.Data[key] = id;
+                }
+                return visuals.Assets.GetSprite(new("ps", "sprite", "portraits/" + id));
+            }
+            first = Portrait("arrest.leadPortrait"); second = Portrait("arrest.partnerPortrait");
+            Slide(closed);
+            audio.Channel<Audio.EffectsChannel>().Play(GlassDoor);
+            if ((string)current.Data["arrest.line"] == "alarm") audio.Channel<Audio.EffectsChannel>().Play(Alarm);
+            if (visuals.Actor) visuals.Actor.LeaveByEntrance = true;
+        }
+        if (arrested == null || Time.time < arriveAt) return;
+        if (!dispatched)
+        {
+            dispatched = true;
+            lead.Show(arrested,first); partner.Show(arrested,second);
+        }
+        if (!arrived && (lead.AtCounter || !first))
+        {
+            arrived = true;
+            if ((string)arrested.Data["arrest.line"] == "alarm") shop.Conversation.Advance();
+        }
+    }
+    public void Dispose() { motion?.Kill(); if (glass) glass.position = open; }
+}

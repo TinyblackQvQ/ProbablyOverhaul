@@ -1,0 +1,111 @@
+using System;
+using ProbablyOverhaul.Players;
+
+namespace ProbablyOverhaul.Shop;
+
+/// <summary>Effects consumed by shop systems. Mods may contribute to each property independently of faction standing.</summary>
+public static class ShopReputationProperties
+{
+    public static readonly PlayerPropertyKey<bool> LowerMarketIntelligence = new("ps::player_property/lower_market_intelligence");
+    public static readonly PlayerPropertyKey<int> MarketRumorChance = new("ps::player_property/market_rumor_chance");
+    public static readonly PlayerPropertyKey<bool> RareMerchantVisits = new("ps::player_property/rare_merchant_visits");
+    public static readonly PlayerPropertyKey<int> LowerTradeEvidenceDiscount = new("ps::player_property/lower_trade_evidence_discount");
+    public static readonly PlayerPropertyKey<int> NetworkDiscountPercent = new("ps::player_property/network_discount_percent");
+    public static readonly PlayerPropertyKey<int> InventorMarkupDiscount = new("ps::player_property/inventor_markup_discount");
+    public static readonly PlayerPropertyKey<bool> LowerContrabandRefused = new("ps::player_property/lower_contraband_refused");
+    public static readonly PlayerPropertyKey<bool> MobLeaderSummons = new("ps::player_property/mob_leader_summons");
+    public static readonly PlayerPropertyKey<int> BurglaryChanceAdjustment = new("ps::player_property/burglary_chance_adjustment");
+    public static readonly PlayerPropertyKey<bool> SupplierBoycott = new("ps::player_property/supplier_boycott");
+    public static readonly PlayerPropertyKey<int> UpperVisitorChanceAdjustment = new("ps::player_property/upper_visitor_chance_adjustment");
+    public static readonly PlayerPropertyKey<int> PetitionEvidenceBonus = new("ps::player_property/petition_evidence_bonus");
+    public static readonly PlayerPropertyKey<bool> LuxuryShopperVisits = new("ps::player_property/luxury_shopper_visits");
+    public static readonly PlayerPropertyKey<int> UpperBidBonus = new("ps::player_property/upper_bid_bonus");
+    public static readonly PlayerPropertyKey<bool> CharityVisits = new("ps::player_property/charity_visits");
+    public static readonly PlayerPropertyKey<bool> UpperMarketIntelligence = new("ps::player_property/upper_market_intelligence");
+    public static readonly PlayerPropertyKey<int> UpperGuestChance = new("ps::player_property/upper_guest_chance");
+    public static readonly PlayerPropertyKey<int> ReviewBudgetPercent = new("ps::player_property/review_budget_percent");
+    public static readonly PlayerPropertyKey<bool> RequisitionVisits = new("ps::player_property/requisition_visits");
+    public static readonly PlayerPropertyKey<bool> ReportsIgnored = new("ps::player_property/reports_ignored");
+    public static readonly PlayerPropertyKey<bool> ArrestSummons = new("ps::player_property/arrest_summons");
+    public static readonly PlayerPropertyKey<bool> ThoroughInspections = new("ps::player_property/thorough_inspections");
+    public static readonly PlayerPropertyKey<int> InvestigationPriorityBonus = new("ps::player_property/investigation_priority_bonus");
+    public static readonly PlayerPropertyKey<bool> SurplusMerchantVisits = new("ps::player_property/surplus_merchant_visits");
+    public static readonly PlayerPropertyKey<bool> BurglaryExemption = new("ps::player_property/burglary_exemption");
+    public static readonly PlayerPropertyKey<bool> InspectionExemption = new("ps::player_property/inspection_exemption");
+    public static readonly PlayerPropertyKey<bool> SecurityMarketIntelligence = new("ps::player_property/security_market_intelligence");
+    public static readonly PlayerPropertyKey<int> InvestigationDiscount = new("ps::player_property/investigation_discount");
+    public static readonly PlayerPropertyKey<bool> ExtendedInspectionInterval = new("ps::player_property/extended_inspection_interval");
+    public static readonly PlayerPropertyKey<int> VendorBudgetPercent = new("ps::player_property/vendor_budget_percent");
+    public static readonly PlayerPropertyKey<bool> GuaranteedSurplusStock = new("ps::player_property/guaranteed_surplus_stock");
+    public static readonly PlayerPropertyKey<bool> MarketContrabandRefused = new("ps::player_property/market_contraband_refused");
+    public static readonly PlayerPropertyKey<int> JanitorialSurcharge = new("ps::player_property/janitorial_surcharge");
+    public static readonly PlayerPropertyKey<bool> InsuranceRefused = new("ps::player_property/insurance_refused");
+    public static readonly PlayerPropertyKey<bool> ThiefVisits = new("ps::player_property/thief_visits");
+    public static readonly PlayerPropertyKey<bool> GuaranteedThiefCrate = new("ps::player_property/guaranteed_thief_crate");
+    public static readonly PlayerPropertyKey<bool> BlackMarketIntelligence = new("ps::player_property/black_market_intelligence");
+    public static readonly PlayerPropertyKey<bool> RevolutionBuyerBoycott = new("ps::player_property/revolution_buyer_boycott");
+    public static readonly PlayerPropertyKey<bool> RevolutionRequests = new("ps::player_property/revolution_requests");
+    public static readonly PlayerPropertyKey<bool> ExtraRevolutionRequests = new("ps::player_property/extra_revolution_requests");
+    public static readonly PlayerPropertyKey<bool> RaiderVisits = new("ps::player_property/raider_visits");
+    public static readonly PlayerPropertyKey<bool> RevolutionMarketIntelligence = new("ps::player_property/revolution_market_intelligence");
+    public static readonly PlayerPropertyKey<bool> RevolutionHitOrdered = new("ps::player_property/revolution_hit_ordered");
+    public static readonly PlayerPropertyKey<bool> QuartermasterVisits = new("ps::player_property/quartermaster_visits");
+    public static readonly PlayerPropertyKey<bool> CartelRetirementSummons = new("ps::player_property/cartel_retirement_summons");
+    public static readonly PlayerPropertyKey<int> CartelStipendPerStanding = new("ps::player_property/cartel_stipend_per_standing");
+    public static readonly PlayerPropertyKey<bool> DiscountedCartelMaterials = new("ps::player_property/discounted_cartel_materials");
+    public static readonly PlayerPropertyKey<bool> CartelExitNegotiation = new("ps::player_property/cartel_exit_negotiation");
+
+    internal static void Register(PlayerPropertyWriter writer)
+    {
+        static bool Either(bool current, bool added) => current || added;
+        static int Sum(int current, int added) => checked(current + added);
+        writer.Define(LowerMarketIntelligence, false, Either);
+        writer.Define(MarketRumorChance, 0, Sum);
+        writer.Define(RareMerchantVisits, false, Either);
+        writer.Define(LowerTradeEvidenceDiscount, 0, Sum);
+        writer.Define(NetworkDiscountPercent, 0, Sum);
+        writer.Define(InventorMarkupDiscount, 0, Sum);
+        writer.Define(LowerContrabandRefused, false, Either);
+        writer.Define(MobLeaderSummons, false, Either);
+        writer.Define(BurglaryChanceAdjustment, 0, Sum);
+        writer.Define(SupplierBoycott, false, Either);
+        writer.Define(UpperVisitorChanceAdjustment, 0, Sum);
+        writer.Define(PetitionEvidenceBonus, 0, Sum);
+        writer.Define(LuxuryShopperVisits, false, Either);
+        writer.Define(UpperBidBonus, 0, Sum);
+        writer.Define(CharityVisits, false, Either);
+        writer.Define(UpperMarketIntelligence, false, Either);
+        writer.Define(UpperGuestChance, 0, Sum);
+        writer.Define(ReviewBudgetPercent, 0, Sum);
+        writer.Define(RequisitionVisits, false, Either);
+        writer.Define(ReportsIgnored, false, Either);
+        writer.Define(ArrestSummons, false, Either);
+        writer.Define(ThoroughInspections, false, Either);
+        writer.Define(InvestigationPriorityBonus, 0, Math.Max);
+        writer.Define(SurplusMerchantVisits, false, Either);
+        writer.Define(BurglaryExemption, false, Either);
+        writer.Define(InspectionExemption, false, Either);
+        writer.Define(SecurityMarketIntelligence, false, Either);
+        writer.Define(InvestigationDiscount, 0, Sum);
+        writer.Define(ExtendedInspectionInterval, false, Either);
+        writer.Define(VendorBudgetPercent, 0, Sum);
+        writer.Define(GuaranteedSurplusStock, false, Either);
+        writer.Define(MarketContrabandRefused, false, Either);
+        writer.Define(JanitorialSurcharge, 0, Sum);
+        writer.Define(InsuranceRefused, false, Either);
+        writer.Define(ThiefVisits, false, Either);
+        writer.Define(GuaranteedThiefCrate, false, Either);
+        writer.Define(BlackMarketIntelligence, false, Either);
+        writer.Define(RevolutionBuyerBoycott, false, Either);
+        writer.Define(RevolutionRequests, false, Either);
+        writer.Define(ExtraRevolutionRequests, false, Either);
+        writer.Define(RaiderVisits, false, Either);
+        writer.Define(RevolutionMarketIntelligence, false, Either);
+        writer.Define(RevolutionHitOrdered, false, Either);
+        writer.Define(QuartermasterVisits, false, Either);
+        writer.Define(CartelRetirementSummons, false, Either);
+        writer.Define(CartelStipendPerStanding, 0, Sum);
+        writer.Define(DiscountedCartelMaterials, false, Either);
+        writer.Define(CartelExitNegotiation, false, Either);
+    }
+}

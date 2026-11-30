@@ -1,0 +1,34 @@
+using System;
+using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Settings;
+using ProbablyOverhaul.I18n;
+
+namespace ProbablyOverhaul.Content;
+
+public sealed class SettingsWriter : ContentContext
+{
+    internal SettingsWriter(ContentContext context) : base(context) { }
+
+    public SettingGroup RegisterSettingGroup(string id, SettingGroup parent = null, TextRef label = null) =>
+        RegisterSettingGroup(new ResourceId(Source, "setting_group", id), parent, label);
+    public SettingGroup RegisterSettingGroup(ResourceId id, SettingGroup parent = null, TextRef label = null)
+    {
+        RequireActive();
+        var group = Settings.RegisterGroupDefinition(id, parent, label);
+        Record(id, id, "Definition");
+        return group;
+    }
+    public Setting<T> Register<T>(Setting<T> setting)
+    {
+        RequireActive();
+        var current = Settings.RegisterDefinition(setting);
+        Record(current.Id, current.Id, "Setting");
+        return current;
+    }
+    public Setting<T> RegisterSetting<T>(string id, T defaultValue, Action<T> apply = null, SettingGroup group = null,
+        bool requiresRestart = false, Func<T, bool> validate = null, T[] allowedValues = null, SettingCodec<T> codec = null) =>
+        Register(new Setting<T>(new ResourceId(Source, "setting", id), defaultValue, apply, group, requiresRestart, validate, allowedValues, codec));
+    public Setting<T> RegisterEnumSetting<T>(string id, T defaultValue, T[] allowedValues,
+        Action<T> apply = null, SettingGroup group = null, bool requiresRestart = false) where T : struct, Enum =>
+        RegisterSetting(id, defaultValue, apply, group, requiresRestart, null, allowedValues, SettingCodecs.Enum(allowedValues));
+}

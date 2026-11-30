@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Unmodified NVorbis v0.10.5 sources, commit 519d4e2aae7d6a4d5bab552ec5c1e517e9c78855.
+       Unity supplies Span and ValueTuple in netstandard2.1. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <Version>0.10.5</Version>
+  </PropertyGroup>
+</Project>

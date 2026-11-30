@@ -1,0 +1,176 @@
+using System;
+using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Components;
+using ProbablyOverhaul.Dialogue;
+using ProbablyOverhaul.Gameplay;
+using ProbablyOverhaul.Players;
+using ProbablyOverhaul.Shop;
+using ProbablyOverhaul.Story;
+using ProbablyOverhaul.Story.Content;
+
+namespace ProbablyOverhaul.Trading;
+
+public enum BargainOffer { Discount, Markup, BuyingMarkup, BuyingDiscount, Blackmail, Threaten }
+public interface IBargainDialogue
+{
+    void Resume();
+}
+
+public interface IVisitPressure : IComponent
+{
+    bool Coerced { get; }
+    bool Threatened { get; }
+}
+public interface IBargainForecast : IComponent
+{
+    bool Offered(BargainOffer offer);
+    (int Accept, int Leave) Odds(BargainOffer offer, int percent);
+    double PreviewReputation(TradeDirection direction, double initial, BargainOffer offer, int percent);
+}
+public interface IBargaining : IComponent
+{
+    bool CanOffer(BargainOffer offer);
+    bool Propose(BargainOffer offer, int percent);
+    decimal PriceFactor(TradeDirection direction);
+    double ReputationFactor(TradeDirection direction, double initial);
+}
+
+public static partial class TradeSystem
+{
+    public static bool TryBargain(TradeSession session, IComponentHost participant, BargainOffer offer, int percent)
+    {
+        if (session == null || session.IsClosed || session.Busy ||
+            !(ReferenceEquals(session.First,participant) || ReferenceEquals(session.Second,participant)) ||
+            !participant.TryGet<IBargaining>(out var ability)) return false;
+        session.Busy = true;
+        try { return ability.Propose(offer,percent); }
+        finally { session.Busy = false; }
+    }
+}
+
+/// <summary>Per-visit negotiated terms. Serialized percentages and spent offers survive reloading a visit.</summary>
+internal sealed class CustomerBargaining : IBargaining, IBargainForecast, IVisitPressure, IBargainDialogue
+{
+    private readonly ShopSession shop;
+    private readonly ShopVisit visit;
+    private readonly CustomerTrade terms;
+    private JObject Data => (JObject)(visit.Data["bargain"] ??= new JObject());
+    internal CustomerBargaining(ShopSession shop, ShopVisit visit, CustomerTrade terms)
+    { this.shop = shop; this.visit = visit; this.terms = terms; }
+    private bool IsEventVisitor => terms.EventVisitor || visit.Attraction is { Kind: "market_event" };
+    public bool Offered(BargainOffer offer) => Used(offer);
+    public bool Threatened => Used(BargainOffer.Threaten);
+    public bool Coerced => Threatened || Used(BargainOffer.Blackmail);
+    private bool Used(BargainOffer offer) => (visit.Data["bargain"] as JObject)?[offer.ToString()] != null;
+    private int Applied(BargainOffer offer) => (int?)visit.Data["bargain"]?[offer.ToString()] ?? 0;
+    public bool CanOffer(BargainOffer offer)
+    {
+        if (shop.Player.Properties.TryGet(ShopPlayerProperties.AllowsNegotiation, out bool allowed) && !allowed) return false;
+        if (shop.IsOutside || shop.CurrentVisit != visit || !shop.CanDiscussTrade || !terms.AllowsBargaining || !shop.Player.Get<StoryFlags>().Get<bool>("tutorial.bargainingIntroduced")) return false;
+        bool pressured = Coerced;
+        bool officer = visit.TryGet<ICustomerIdentity>(out var identity) && identity.IsSecurityOfficer;
+        return offer switch
+        {
+            BargainOffer.Discount or BargainOffer.Markup => terms.Bid != null && !Used(BargainOffer.Discount) && !Used(BargainOffer.Markup) && (offer == BargainOffer.Markup || !pressured),
+            BargainOffer.BuyingDiscount or BargainOffer.BuyingMarkup => shop.HasCustomerGoods && !Used(BargainOffer.BuyingDiscount) && !Used(BargainOffer.BuyingMarkup) && (offer == BargainOffer.BuyingDiscount || !pressured),
+            BargainOffer.Blackmail => (terms.Bid != null || shop.HasCustomerGoods) && !officer && !Used(offer),
+            BargainOffer.Threaten => (terms.Bid != null || shop.HasCustomerGoods) && !officer && !Used(offer) && shop.Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.AugIntroduced),
+            _ => false
+        };
+    }
+    public decimal PriceFactor(TradeDirection direction)
+    {
+        bool buying = direction == TradeDirection.PlayerBuys;
+        int adjustment = buying ? Applied(BargainOffer.BuyingMarkup) - Applied(BargainOffer.BuyingDiscount) : Applied(BargainOffer.Markup) - Applied(BargainOffer.Discount);
+        int sign = buying ? -1 : 1;
+        return (1 + adjustment / 100m) * (1 + sign * Applied(BargainOffer.Blackmail) / 100m) * (1 + sign * Applied(BargainOffer.Threaten) / 100m);
+    }
+    public double ReputationFactor(TradeDirection direction, double initial) => Reputation(direction,initial,null,0);
+    public double PreviewReputation(TradeDirection direction, double initial, BargainOffer offer, int percent) =>
+        Reputation(direction,initial,CanOffer(offer) ? offer : null,percent);
+    private double Reputation(TradeDirection direction, double initial, BargainOffer? preview, int percent)
+    {
+        int Value(BargainOffer which) => which == preview ? percent : Applied(which);
+        if (Value(BargainOffer.Threaten) > 0) return 0;
+        int bad = Value(direction == TradeDirection.PlayerBuys ? BargainOffer.BuyingDiscount : BargainOffer.Markup);
+        double penalty = bad switch { 0 => 0, <= 10 => .5, <= 25 => 1.5, <= 50 => 3, _ => 5 };
+        if (Value(BargainOffer.Blackmail) > 0) penalty += 6;
+        if (penalty > 0) return -penalty;
+        int nice = Value(direction == TradeDirection.PlayerBuys ? BargainOffer.BuyingMarkup : BargainOffer.Discount);
+        return initial <= 0 ? initial : initial + (nice switch { 0 => 0, <= 10 => .65, <= 25 => 1.2, <= 50 => 2, _ => 2.9 });
+    }
+    public (int Accept, int Leave) Odds(BargainOffer offer, int percent)
+    {
+        if (offer is BargainOffer.Discount or BargainOffer.BuyingMarkup or BargainOffer.Threaten) return (100,0);
+        var standing = visit.TryGet<ICustomerFaction>(out var faction) ? faction.GetStanding(shop.Player) : null;
+        int bonus = (int)(standing?.Amount ?? 0) / (offer == BargainOffer.Blackmail ? 4 : 6);
+        if (bonus < 0) bonus *= 2;
+        if (IsEventVisitor) bonus += 15;
+        long threshold = (offer == BargainOffer.Blackmail ? 60 : 100 - 2L * percent) + bonus + (visit.BargainAnalysisBonus ?? 0);
+        int accepts = terms.AlwaysRejectBadBargain ? 0 : (int)Math.Clamp(threshold,0,100);
+        int leaves = offer == BargainOffer.Blackmail || terms.StaysAfterFailedBargain ? 0 :
+            (int)Math.Clamp(100 - Math.Max(accepts,Math.Round(100 - 1.2 * percent + bonus)),0,100);
+        return (accepts,leaves);
+    }
+    public bool Propose(BargainOffer offer, int percent)
+    {
+        bool pressure = offer is BargainOffer.Blackmail or BargainOffer.Threaten;
+        if (!CanOffer(offer) || (pressure ? percent != 20 : percent is not (10 or 25 or 50 or 75))) return false;
+        var standing = visit.TryGet<ICustomerFaction>(out var faction) ? faction.GetStanding(shop.Player) : null;
+        var odds = Odds(offer,percent);
+        bool nice = offer is BargainOffer.Discount or BargainOffer.BuyingMarkup;
+        bool aug = visit.TryGet<ICustomerIdentity>(out var identity) && identity.IsAug;
+        bool falseClaim = offer == BargainOffer.Blackmail && (!visit.TryGet<IWantedCustomer>(out var wanted) || !wanted.IsWanted) || offer == BargainOffer.Threaten && !aug;
+        int roll = nice ? 0 : GameplayRandom.Current.Next(100);
+        bool accepted = !falseClaim && (nice || offer == BargainOffer.Threaten ||
+            (offer == BargainOffer.Blackmail || !aug) && roll < odds.Accept);
+        bool leave = false;
+        bool budgetAdjusted = false;
+        string reply;
+        Data[offer.ToString()] = accepted ? percent : 0;
+        if (accepted)
+        {
+            reply = nice ? (percent >= 50 ? "accept_very_grateful" : "accept_grateful") :
+                aug ? "accept_reluctant_aug" : IsEventVisitor ? "accept_reluctant_event" : percent >= 50 ? "accept_very_reluctant" : "accept_reluctant";
+            if (offer is (BargainOffer.Discount or BargainOffer.Markup) &&
+                visit.TryGet<ITradeAbility>(out var ability) && ability is INegotiableBudget budget)
+            {
+                int adjustment = offer == BargainOffer.Discount ? percent * 2 : percent switch { 10 => -10, 25 => -15, 50 => -20, _ => -25 };
+                budgetAdjusted = budget.TryAdjustBudget(adjustment);
+            }
+        }
+        else if (falseClaim)
+        {
+            leave = roll < 50; standing?.Change(leave ? -10 : -7);
+            reply = offer == BargainOffer.Threaten ? "false_threaten" : "innocent_blackmail";
+        }
+        else
+        {
+            leave = !pressure && !aug && roll >= 100 - odds.Leave;
+            if (leave || pressure) standing?.Change(leave ? -3 : -5);
+            reply = leave ? "leave" : percent >= 50 ? "hard_reject" : "reject";
+        }
+        var lines = new JArray();
+        void Line(string key) => lines.Add("dialog_bargain_" + key + "_" + GameplayRandom.Current.Next(1,4));
+        Line(reply);
+        if (budgetAdjusted)
+            Line(offer == BargainOffer.Discount ? "budget_increase" : "budget_decrease");
+        if (falseClaim && leave) Line("leave");
+        if (leave || falseClaim || !accepted && pressure) Line("talk_bad");
+        Data["lines"] = lines; Data["leave"] = leave;
+        shop.Conversation.Close();
+        Resume();
+        return true;
+    }
+    public void Resume()
+    {
+        if (visit.Data["bargain"]?["lines"] is not JArray lines || lines.Count == 0) return;
+        var speaker = shop.CurrentCustomer?.LocalizedName ?? (DialogueText)shop.CurrentCustomer?.Name;
+        var model = new Conversation("line", _ => new DialogueLine(speaker,new DialogueText("Dialogue",(string)lines[0]),
+            lines.Count > 1 ? "line" : null, () => lines.RemoveAt(0)) { AllowsTrade = (bool?)Data["leave"] != true });
+        shop.Conversation.Open(model, () =>
+        {
+            if ((bool?)Data["leave"] == true && shop.CurrentVisit == visit) shop.TryDismissCustomer();
+        });
+    }
+}

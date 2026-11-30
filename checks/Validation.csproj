@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <CheckSuite Condition="'$(CheckSuite)'==''">item</CheckSuite>
+    <CheckDirectory>$(CheckSuite)</CheckDirectory>
+    <CheckDirectory Condition="'$(CheckSuite)'=='option-section'">compatibility/option-section</CheckDirectory>
+    <CheckDirectory Condition="'$(CheckSuite)'=='i18n-compatibility'">compatibility/i18n</CheckDirectory>
+    <NativeCheck Condition="'$(CheckSuite)'=='option-section' Or '$(CheckSuite)'=='i18n-compatibility'">true</NativeCheck>
+    <OutputType>Exe</OutputType>
+    <TargetFramework Condition="'$(NativeCheck)'!='true'">net7.0</TargetFramework>
+    <TargetFramework Condition="'$(NativeCheck)'=='true'">netstandard2.1</TargetFramework>
+    <AssemblyName>ProbablyOverhaul.Validation</AssemblyName>
+    <OutputPath>$(BaseOutputPath)$(Configuration)/$(CheckSuite)/</OutputPath>
+    <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(Configuration)/$(CheckSuite)/</IntermediateOutputPath>
+    <EnableDefaultItems>false</EnableDefaultItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ProbablyOverhaul.csproj" />
+    <Compile Include="$(CheckDirectory)/*.cs" />
+    <Compile Include="../experiments/scene-prototype/PermitStory.cs" Condition="'$(CheckSuite)'=='story'" />
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(CheckSuite)'=='appraisal' Or '$(CheckSuite)'=='rendering' Or '$(CheckSuite)'=='flows' Or '$(CheckSuite)'=='purifier' Or '$(CheckSuite)'=='item' Or '$(CheckSuite)'=='agriculture' Or '$(CheckSuite)'=='manufacturing' Or '$(CheckSuite)'=='story-rev13' Or '$(CheckSuite)'=='wine' Or '$(CheckSuite)'=='scenes' Or '$(CheckSuite)'=='resilience' Or '$(CheckSuite)'=='temp-parity'">
+    <Reference Include="UnityEngine.CoreModule;UnityEngine.UI;UnityEngine.UIModule">
+      <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(CheckSuite)'=='flows' Or '$(CheckSuite)'=='purifier' Or '$(CheckSuite)'=='item' Or '$(CheckSuite)'=='agriculture' Or '$(CheckSuite)'=='manufacturing' Or '$(CheckSuite)'=='story-rev13' Or '$(CheckSuite)'=='wine' Or '$(CheckSuite)'=='scenes' Or '$(CheckSuite)'=='resilience' Or '$(CheckSuite)'=='temp-parity'">
+    <Reference Include="Unity.TextMeshPro"><HintPath>$(ManagedDir)/Unity.TextMeshPro.dll</HintPath><Private>true</Private></Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(CheckSuite)'=='appraisal-parity'">
+    <Reference Include="Assembly-CSharp;UnityEngine.CoreModule;UnityEngine.UI;UnityEngine.UIModule;Unity.TextMeshPro;Unity.Localization;Unity.ResourceManager">
+      <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(CheckSuite)'=='audio'">
+    <Reference Include="UnityEngine.CoreModule;UnityEngine.AudioModule">
+      <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(CheckSuite)'=='flows' Or '$(CheckSuite)'=='audio'">
+    <ProjectReference Include="flows/contributor/Orchard.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(NativeCheck)'=='true'">
+    <Reference Include="Assembly-CSharp;0Harmony;DseCecil;UnityEngine.CoreModule">
+      <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(CheckSuite)'=='option-section'">
+    <Compile Include="../experiments/settings-prototype/MenuSettingsContent.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(CheckSuite)'=='i18n-compatibility'">
+    <Reference Include="Assembly-CSharp-firstpass;Unity.Localization;Unity.ResourceManager;UnityEngine.AudioModule">
+      <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,237 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Chemistry;
+using ProbablyOverhaul.Machines;
+using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Resources;
+
+namespace ProbablyOverhaul.Agriculture;
+
+public interface IPlantTraits
+{
+    IReadOnlyList<(IPlantGene Gene, int Rank)> Traits { get; }
+    int Rank(IPlantGene gene);
+}
+
+/// <summary>One seed owns the complete genome, including its initial ranks. Rank zero removes a trait.</summary>
+public interface IPlantGeneHost : ICreatureGeneHost, IItemOwnedComponent, IPlantTraits
+{
+    IReadOnlyList<(IPlantGene Gene, int Rank)> InitialTraits { get; }
+    long Complexity { get; }
+    int Heat { get; }
+    /// <summary>Changes when ranks change. Heat alone does not alter expressed traits.</summary>
+    int Revision { get; }
+    void SetRank(IPlantGene gene, int rank);
+    void SetHeat(int heat);
+    void Inherit(IPlantTraits parent);
+}
+
+public interface IPlantGrowthGene : IPlantGene
+{
+    float GrowthSpeedMultiplier { get; }
+    float HarvestQuantityMultiplier { get; }
+}
+
+public interface IPerennialPlantGene : IPlantGene { }
+
+/// <summary>Runs once on a newly formed, detached product, after grading and before delivery.</summary>
+public interface IPlantProduceGene : IPlantGene
+{
+    bool AppliesToSeedProduce { get; }
+    void ApplyToProduce(IGameItem product, int rank);
+}
+
+public interface IEdiblePlantGene : IPlantProduceGene { }
+
+// Produce receives harvest traits but cannot be used as a seed by genetics equipment.
+public interface IHarvestedPlantTraits : IItemOwnedComponent { void Inherit(IPlantTraits parent); }
+
+public sealed class PlantGenome : ItemComponent, IPlantGeneHost, IHarvestedPlantTraits, IItemStateComponent
+{
+    private readonly IReadOnlyDictionary<ResourceId, IPlantGene> catalog;
+    private List<(IPlantGene Gene, int Rank)> traits;
+    public IReadOnlyList<(IPlantGene Gene, int Rank)> Traits { get; private set; }
+    public IReadOnlyList<(IPlantGene Gene, int Rank)> InitialTraits { get; }
+    public long Complexity { get; private set; }
+    private long ComplexityOf(IPlantGene gene, int rank)
+    {
+        int initial = 0;
+        foreach (var entry in InitialTraits) if (ReferenceEquals(entry.Gene, gene)) { initial = entry.Rank; break; }
+        long delta = (long)rank - initial;
+        long cost = delta < 0 ? Math.Abs((long)gene.Complexity) * -delta : gene.Complexity * delta;
+        return cost + (gene is IPlantGenomeComplexity modifier ? (long)modifier.OffsetPerRank * rank : 0);
+    }
+    public int Heat { get; private set; }
+    public int Revision { get; private set; }
+    public string StateKey => "probablystolen::component/plant_genome";
+    public int SchemaVersion => 1;
+
+    public PlantGenome(IReadOnlyDictionary<ResourceId, IPlantGene> catalog, IEnumerable<(IPlantGene Gene, int Rank)> initial)
+    {
+        this.catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+        InitialTraits = Copy(initial).AsReadOnly();
+        Replace(new(InitialTraits), 0);
+    }
+
+    public int Rank(IPlantGene gene)
+    {
+        foreach (var trait in traits) if (ReferenceEquals(gene, trait.Gene)) return trait.Rank;
+        return 0;
+    }
+
+    public void SetRank(IPlantGene gene, int rank)
+    {
+        Owner?.Runtime?.RequireMainThread();
+        Verify(gene);
+        if (rank < 0) throw new ArgumentOutOfRangeException(nameof(rank));
+        int index = traits.FindIndex(t => ReferenceEquals(t.Gene, gene));
+        if ((index < 0 && rank == 0) || (index >= 0 && traits[index].Rank == rank)) return;
+        Complexity += ComplexityOf(gene, rank) - ComplexityOf(gene, index < 0 ? 0 : traits[index].Rank);
+        if (index < 0) traits.Add((gene, rank));
+        else if (rank == 0) traits.RemoveAt(index);
+        else traits[index] = (gene, rank);
+        Revision++;
+        MarkDataChanged();
+    }
+
+    public void SetHeat(int heat)
+    {
+        Owner?.Runtime?.RequireMainThread();
+        if (heat < 0) throw new ArgumentOutOfRangeException(nameof(heat));
+        if (Heat == heat) return;
+        Heat = heat;
+        MarkDataChanged();
+    }
+
+    public void Inherit(IPlantTraits parent)
+    {
+        Owner?.Runtime?.RequireMainThread();
+        Replace(Copy(parent?.Traits ?? throw new ArgumentNullException(nameof(parent))), 0);
+        MarkDataChanged();
+    }
+
+    private void Verify(IPlantGene gene)
+    {
+        if (gene == null || !catalog.TryGetValue(gene.Id, out var entry) || !ReferenceEquals(entry, gene))
+            throw new ArgumentException("The plant gene is not registered in this catalog.", nameof(gene));
+    }
+
+    private List<(IPlantGene Gene, int Rank)> Copy(IEnumerable<(IPlantGene Gene, int Rank)> source)
+    {
+        var result = new List<(IPlantGene Gene, int Rank)>();
+        foreach (var entry in source)
+        {
+            Verify(entry.Gene);
+            if (entry.Rank < 1 || result.Exists(t => ReferenceEquals(t.Gene, entry.Gene)))
+                throw new ArgumentException("Invalid plant trait rank or duplicate gene.");
+            result.Add(entry);
+        }
+        return result;
+    }
+
+    private void Replace(List<(IPlantGene Gene, int Rank)> next, int heat)
+    {
+        Complexity = 0;
+        foreach (var (gene, rank) in InitialTraits) Complexity += Math.Abs((long)gene.Complexity) * rank;
+        foreach (var (gene, rank) in next) Complexity += ComplexityOf(gene, rank) - ComplexityOf(gene, 0);
+        traits = next;
+        Traits = next.AsReadOnly();
+        Heat = heat;
+        Revision++;
+    }
+
+    public JObject SaveData()
+    {
+        var ranks = new JObject();
+        foreach (var entry in traits) ranks.Add(entry.Gene.Id.FullId, entry.Rank);
+        return new JObject { ["ranks"] = ranks, ["heat"] = Heat };
+    }
+
+    public void ReadData(JObject data, int schemaVersion)
+    {
+        Owner?.Runtime?.RequireMainThread();
+        if (schemaVersion != SchemaVersion || data?["ranks"] is not JObject ranks ||
+            data["heat"]?.Type != JTokenType.Integer || (int)data["heat"] < 0)
+            throw new ArgumentException("Invalid plant genome.");
+        var next = new List<(IPlantGene, int)>(ranks.Count);
+        foreach (var p in ranks.Properties())
+        {
+            if (!catalog.TryGetValue(ResourceId.Parse(p.Name), out var gene) || p.Value.Type != JTokenType.Integer || (int)p.Value < 1)
+                throw new ArgumentException("Invalid plant gene or rank.");
+            next.Add((gene, (int)p.Value));
+        }
+        Replace(Copy(next), (int)data["heat"]);
+        MarkDataChanged();
+    }
+}
+
+// This definition holds factory inputs. Every assembly, including direct-created produce, allocates its own genome.
+public sealed class PlantGeneDefinition
+{
+    private readonly IReadOnlyDictionary<ResourceId, IPlantGene> catalog;
+    private readonly (IPlantGene Gene, int Rank)[] initial;
+    public PlantGeneDefinition(IReadOnlyDictionary<ResourceId, IPlantGene> catalog, params (IPlantGene Gene, int Rank)[] initial)
+    {
+        this.catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+        this.initial = ((IPlantGene, int)[])(initial ?? throw new ArgumentNullException(nameof(initial))).Clone();
+    }
+
+    public PlantGenome BindSeed(ItemBuilder builder, ChemicalCatalog chemicals, HydroponicCrop crop)
+    {
+        var genome = new PlantGenome(catalog, initial);
+        builder.Add<ICreatureGeneHost>(genome);
+        builder.Add<IPlantGeneHost>(genome);
+        builder.Add<IItemHydroponicSeed>(new ItemHydroponicSeed(crop, genome));
+        builder.Add<IPlantWaterTreatment>(new PlantWaterTreatment(chemicals, genome));
+        return genome;
+    }
+
+    public PlantGenome BindProduce(ItemBuilder builder)
+    {
+        var genome = new PlantGenome(catalog, initial);
+        builder.Add<IHarvestedPlantTraits>(genome);
+        return genome;
+    }
+}
+
+internal sealed class PlantWaterTreatment : IPlantWaterTreatment
+{
+    private readonly ChemicalCatalog catalog;
+    private readonly IPlantGeneHost genome;
+    private readonly List<Action<LiquidReaction>> treatments = new();
+    private int revision = -1;
+    internal PlantWaterTreatment(ChemicalCatalog catalog, IPlantGeneHost genome)
+    { this.catalog = catalog; this.genome = genome; }
+    public void Treat(LiquidReaction sample)
+    {
+        if (revision != genome.Revision)
+        {
+            treatments.Clear();
+            foreach (var (gene, rank) in genome.Traits)
+                if (gene is IPlantWaterGene water) treatments.Add(water.Bind(catalog, rank));
+            revision = genome.Revision;
+        }
+        foreach (var treatment in treatments) treatment(sample);
+    }
+}
+
+internal sealed class PerennialGene : IPlantGrowthGene, IPerennialPlantGene
+{
+    internal static readonly ResourceId GeneId = ResourceId.Parse("ps::plant_gene/perennial");
+    public ResourceId Id => GeneId;
+    public int Complexity => 5;
+    public float GrowthSpeedMultiplier => .8f;
+    public float HarvestQuantityMultiplier => .75f;
+}
+
+internal sealed class EdibleGene : IEdiblePlantGene
+{
+    internal static readonly ResourceId GeneId = ResourceId.Parse("ps::plant_gene/edible");
+    public ResourceId Id => GeneId;
+    public int Complexity => 2;
+    private readonly ItemCategoryDefinition food;
+    internal EdibleGene(ItemCategoryDefinition food) => this.food = food;
+    public bool AppliesToSeedProduce => false;
+    public void ApplyToProduce(IGameItem product, int rank) => product.Categories.Set(food, true);
+}

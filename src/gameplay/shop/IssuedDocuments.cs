@@ -1,0 +1,132 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Gameplay;
+using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Story;
+
+namespace ProbablyOverhaul.Shop;
+
+/// <summary>Text written on one physical note. The heading can differ from its inventory name.</summary>
+public sealed class HandwrittenNote : ItemComponent, IItemStateComponent
+{
+    public string Heading { get; private set; }
+    public string Body { get; private set; }
+    public string Signature { get; private set; }
+    public void Write(string heading, string body, string signature)
+    {
+        Heading = heading; Body = body; Signature = signature;
+        MarkDataChanged();
+    }
+    public string StateKey => "ps::component/handwritten_note";
+    public int SchemaVersion => 1;
+    public JObject SaveData() => new() { ["heading"] = Heading, ["body"] = Body, ["signature"] = Signature };
+    public void ReadData(JObject data, int version)
+    {
+        if (version != 1 || data == null) throw new ArgumentException("Invalid handwritten note.");
+        Write((string)data["heading"], (string)data["body"], (string)data["signature"]);
+    }
+}
+
+public interface ISlipText : IItemComponent { string Body { get; set; } }
+
+internal sealed class SlipText : ItemComponent, ISlipText, IItemStateComponent
+{
+    private string body = "";
+    public string Body
+    {
+        get => body;
+        set
+        {
+            if (value == null) throw new ArgumentNullException(nameof(value));
+            if (value == body) return;
+            body = value;
+            MarkDataChanged();
+        }
+    }
+    public string StateKey => "ps::component/slip_text";
+    public int SchemaVersion => 1;
+    public JObject SaveData() => new() { ["body"] = Body };
+    public void ReadData(JObject data, int version)
+    {
+        if (version != 1 || data?["body"]?.Type != JTokenType.String) throw new ArgumentException("Invalid slip body.");
+        Body = (string)data["body"];
+    }
+}
+
+public sealed class NewspaperEdition : ItemComponent, IItemStateComponent, ILateNightProcessor
+{
+    public IReadOnlyList<(string Title,string Body)> Articles { get; private set; } = Array.Empty<(string,string)>();
+    public void SetArticles(IEnumerable<(string Title,string Body)> articles) => Articles = Array.AsReadOnly(articles.ToArray());
+    public void ProcessLateNight() => Owner.Destroy();
+    public string StateKey => "ps::component/newspaper_edition";
+    public int SchemaVersion => 1;
+    public JObject SaveData() => new() { ["articles"] = new JArray(Articles.Select(a => new JObject { ["title"]=a.Title,["body"]=a.Body })) };
+    public void ReadData(JObject data,int version) => SetArticles(((JArray)data["articles"]).Select(a => ((string)a["title"],(string)a["body"])));
+}
+
+public sealed partial class ShopSession
+{
+    public bool NewspaperToTrash { get; set; }
+
+    /// <summary>Issues a physical document. Its title, body and optional structured data belong to this instance.</summary>
+    public IGameItem IssueDocument(ResourceId definition,string title,string body,Action<IGameItem> prepare = null, ShopArea preferred = ShopArea.FrontCounter)
+    {
+        RequireAccess();
+        var item = factory.Create(definition);
+        try
+        {
+            if (title != null) item.CustomName = title;
+            item.CustomDescription = body;
+            prepare?.Invoke(item);
+        }
+        catch { item.Destroy(); throw; }
+        if (preferred == ShopArea.FrontCounter || !PlaceDetached(GetGrid(preferred), item))
+            RestoreItem(item, ShopArea.FrontCounter);
+        return item;
+    }
+}
+
+internal static class IssuedDocuments
+{
+    internal static readonly ResourceId Slip = StockItem.Item("sec_slip"), Newspaper = StockItem.Item("newspaper");
+    internal static readonly ResourceId GeneralSlip = StockItem.Item("slip");
+    internal static void Register(RegistrationPlan plan)
+    {
+        plan.OnRegister(BuiltInFlows.Items,w =>
+        {
+            var general = new ReadableDocument(StockItem.Document("slip"), item => (item.Get<ISlipText>().Body, ""));
+            StockItem.Define(w, "slip", "Note", 0, "Items/items_misc", "slip", 1, 1, b =>
+            {
+                b.Add<ISlipText>(new SlipText());
+                var tip = new MarketTipSlip(w.Texts);
+                b.Add<IMarketTipSlip>(tip); b.Add<ILateNightProcessor>(tip);
+                b.Add<ReadableDocument>(general);
+            }, "document");
+            w.SetWindowBuilder(GeneralSlip, ItemDocumentWindow.FromItem);
+            StockItem.Define(w,"sec_slip","Security receipt",0,"Items/items_misc","sec_slip",2,1,null,"document");
+            StockItem.Define(w,"newspaper","Newspaper",0,"Items/itematlas","newspaper",3,2,b => {
+                var edition = new NewspaperEdition(); b.Add<NewspaperEdition>(edition); b.Add<ILateNightProcessor>(edition);
+            },"document");
+            w.SetWindowBuilder(Slip,it => new ItemHostedWindow(new Unity.IssuedPaperWindow(it,false)));
+            w.SetWindowBuilder(Newspaper,it => new ItemHostedWindow(new Unity.IssuedPaperWindow(it,true)));
+        });
+        plan.OnRegister(BuiltInFlows.StoryEvents,w => w.Register(StoryEventDefinition.Listen(
+            ResourceId.Parse("ps::story/shop/news_delivery"),ShopSession.StoreScene,scope =>
+            {
+                var shop = scope.Scene<ShopSession>();
+                scope.On(shop.ShutterOpened,morning =>
+                {
+                    if ((!shop.SkipIntro && morning.Day < 8) || shop.Market == null || !shop.Player.Properties.Get(ShopPlayerProperties.NewspaperDelivery)) return;
+                    var articles = shop.Market.Entries.Where(e => e.Start <= morning.Day && e.End >= morning.Day && e.Definition.PublishInNewspaper)
+                        .Select(e => ((e.Definition.NewsTitle ?? e.Definition.Title).Value,
+                            e.Description(newspaper:true) ?? "")).ToArray();
+                    shop.IssueDocument(Newspaper,null,string.Join("\n\n",articles.Select(a => a.Item1+"\n"+a.Item2)),
+                        it => it.Get<NewspaperEdition>().SetArticles(articles),shop.NewspaperToTrash ? ShopArea.Trash : ShopArea.FrontCounter);
+                });
+            },initiallyActive:true)));
+    }
+}

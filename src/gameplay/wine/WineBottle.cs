@@ -1,0 +1,590 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Chemistry;
+using ProbablyOverhaul.Gameplay;
+using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Runtime;
+using ProbablyOverhaul.Nutrition;
+using ProbablyOverhaul.Shop;
+
+namespace ProbablyOverhaul.Machines;
+
+public enum WineStage { Preparing, Fermenting, Finished }
+public enum WineStartResult { Started, AlreadyStarted, MissingIngredients, InsufficientLiquid, UnplacedIngredients, ContainerDeclined }
+
+public interface IWineBottle : IItemComponent
+{
+    WineStage Stage { get; }
+    int FermentationRemaining { get; }
+    int FermentationPower { get; }
+    int Score { get; }
+    int QualityTier { get; }
+    ResourceId? RecipeId { get; }
+    ResourceId? ResultWineId { get; }
+    bool IsCounterfeit { get; }
+    int AgeDays { get; }
+    long UnitValue { get; }
+    int AlcoholStrength { get; }
+    int UnplacedCount { get; }
+    SlotGrid IngredientGrid { get; }
+    IGameItem GetIngredient(int x, int y);
+    bool TryPutIngredient(IGameItem ingredient, int x, int y, int rotation = 0);
+    bool TryTakeIngredient(int x, int y, out IGameItem ingredient);
+    bool TryTakeUnplacedIngredient(int index, out IGameItem ingredient);
+    WineStartResult TryStartFermentation(List<IGameItem> returnedIngredients);
+    void AdvanceNight();
+    void AdvanceAge(int days);
+    bool TryEmptyUndrinkableWine();
+}
+
+public sealed class WineBottleDefinition : ItemDefinition
+{
+    internal I18n.TextRef RemainingText, AgeText;
+    private Func<WineFermentation, double, IItemLiquid> defaultProduct;
+    private Chemical alcoholSubstance;
+    private Action<IGameItem, IWineBottle> updateStageCategories;
+    private readonly ShapeGrid shape;
+    private readonly ChemicalScheduler chemistry;
+    private readonly LiquidCapacity capacity;
+    /// <summary>Product for recipes that only specify fermentation rules.</summary>
+    public Func<WineFermentation, double, IItemLiquid> DefaultProduct { get => defaultProduct; set { RequireEditable(); defaultProduct = value; } }
+    /// <summary>Optional substance whose remaining amount determines the dose of a drink.</summary>
+    public Chemical AlcoholSubstance { get => alcoholSubstance; set { RequireEditable(); alcoholSubstance = value; } }
+    public WineRecipeCatalog RecipeCatalog { get; }
+    public HandlerSlot<Func<IGameItem, bool>> IngredientInputHandler { get; }
+    public SlotGrid IngredientGrid { get; }
+    public int CapacityMicrolitres { get; }
+    /// <summary>Optional registration rule for membership derived from the bottle's fermentation stage.</summary>
+    public Action<IGameItem, IWineBottle> UpdateStageCategories { get => updateStageCategories; set { RequireEditable(); updateStageCategories = value; } }
+
+    public WineBottleDefinition(ResourceId id, ShapeGrid shape, ChemicalScheduler chemistry, WineRecipeCatalog recipes,
+        int capacityMicrolitres, int ingredientColumns, int ingredientRows, int emptyValue,
+        Func<IGameItem, bool> acceptsIngredient = null) : base(id)
+    {
+        if (capacityMicrolitres <= 0) throw new ArgumentOutOfRangeException(nameof(capacityMicrolitres));
+        if (emptyValue < 0) throw new ArgumentOutOfRangeException(nameof(emptyValue));
+        this.shape = shape ?? throw new ArgumentNullException(nameof(shape));
+        this.chemistry = chemistry ?? throw new ArgumentNullException(nameof(chemistry));
+        RecipeCatalog = recipes ?? throw new ArgumentNullException(nameof(recipes));
+        IngredientInputHandler = CreateHandler<Func<IGameItem, bool>>("input/ingredient", acceptsIngredient ?? (_ => true));
+        CapacityMicrolitres = capacityMicrolitres;
+        capacity = new LiquidCapacity(capacityMicrolitres);
+        IngredientGrid = new SlotGrid(0, ingredientColumns, ingredientRows);
+        DefaultUnitValue = emptyValue;
+    }
+
+    protected override void AssembleComponents(ItemBuilder builder)
+    {
+        builder.Add<IItemShape>(new ItemShape(shape));
+        builder.Add<ILiquidCapacity>(capacity);
+        var bottle = new WineBottle(this, builder.Factory);
+        new LiquidContainer(chemistry, maximumVolume: CapacityMicrolitres, acceptsIncrease: () => bottle.AcceptsLiquidIncrease).Register(builder);
+        builder.Add<ILiquidPourPolicy>(bottle);
+        LiquidPourTarget.Register(builder);
+        builder.Add<IWineBottle>(bottle);
+        builder.Add<IUnplacedItemContents>(bottle.Reserve);
+        builder.Add<IItemTargetTool>(bottle);
+        builder.Add<IDrinkableAlcohol>(bottle);
+        builder.Add<IPlayerItemUse>(new PlayerConsumable((player,item) => player.Properties.Get(Shop.ShopPlayerProperties.AlcoholDependence) && item.Get<IWineBottle>().AlcoholStrength > 0,PlayerConsumable.DrinkWine));
+        builder.Add<IItemUnitValue>(bottle);
+        builder.Add<IItemContents>(bottle);
+        builder.Add<IItemGridStorage>(bottle);
+        builder.Add<IItemInventoryPanel>(bottle);
+        builder.Add<IItemCommands>(bottle);
+        builder.Add<IItemProcessor>(bottle);
+    }
+}
+
+/// <summary>Manual preparation and one advance per explicit overnight call.</summary>
+public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPourPolicy, IItemTargetTool, IDrinkableAlcohol, IItemUnitValue, IItemContents, ISlotStorageOwner, IItemDocumentStateComponent, IItemStateReadComplete, IItemRuntimeLifecycle, IFixedUpdatable, IItemProcessor, IItemInfoProvider
+{
+    private QuantityTooltip progressRow;
+    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    {
+        if (Stage == WineStage.Fermenting && definition.RemainingText != null)
+            output.Add(progressRow.Get(definition.RemainingText, 1 + (FermentationRemaining - 1) / FermentationPower, "0"));
+        else if (Stage == WineStage.Finished && !IsCounterfeit && AgeDays > 0 && definition.AgeText != null)
+            output.Add(progressRow.Get(definition.AgeText, AgeDays, "0"));
+    }
+
+    public IEnumerable<IGameItem> PhysicalChildren => ContainedItems;
+    public IEnumerable<IGameItem> ContainedItems => storage.Items;
+    private readonly WineBottleDefinition definition;
+    private ILiquidContainer subscribed;
+    private ILiquidContainer Container => subscribed ?? Owner.Get<ILiquidContainer>();
+    private GameLiquid pendingProduct;
+    private int? drainingValue;
+    private int originalAlcohol;
+    private bool wasDrinkable;
+    private readonly IItemFactory factory;
+    private readonly SlotStorage storage;
+    private WineFermentation fermentation;
+    internal IUnplacedItemContents Reserve => unplaced;
+    private readonly PendingSlotItems<(int X, int Y)> unplaced = new();
+    private bool starting;
+    bool ILiquidPourPolicy.AcceptsPour => Stage == WineStage.Preparing && !starting;
+    bool ILiquidPourPolicy.RequiresWholePour => Stage == WineStage.Finished;
+    internal bool AcceptsLiquidIncrease => Stage == WineStage.Preparing || Stage == WineStage.Fermenting && deliveringProduct;
+    private bool deliveringProduct;
+    public bool CanUseOn(IGameItem target) => Stage == WineStage.Finished && LiquidTransfer.TransferAmount(Owner, target) > 0;
+    public bool TryUseOn(IGameItem target)
+    {
+        if (!CanUseOn(target)) return false;
+        drainingValue = 15;
+        try
+        {
+            if (LiquidTransfer.Pour(Owner, target) == 0) return false;
+            ItemSound.Play(Owner, PourSound.Pour);
+            return true;
+        }
+        finally { drainingValue = null; }
+    }
+
+    public WineStage Stage { get; private set; }
+    public int FermentationRemaining { get; private set; }
+    public int FermentationPower { get; private set; } = 1;
+    public int Score { get; private set; }
+    public bool IsCounterfeit => fermentation?.IsCounterfeit ?? false;
+    public ResourceId? RecipeId { get; private set; }
+    public ResourceId? ResultWineId { get; private set; }
+    public int AgeDays { get; private set; }
+    public int UnplacedCount => unplaced.Count;
+    public SlotGrid IngredientGrid => definition.IngredientGrid;
+    public string StateKey => "probablystolen::component/wine_bottle";
+    public int SchemaVersion => 5;
+    public int QualityTier => fermentation?.QualityTier ?? 0;
+    public int AlcoholStrength
+    {
+        get
+        {
+            if (Stage != WineStage.Finished) return 0;
+            if (originalAlcohol == 0 || definition.AlcoholSubstance == null) return fermentation.AlcoholStrength;
+            int remaining = Container.Contents.GetAmount(definition.AlcoholSubstance);
+            return (int)((long)fermentation.AlcoholStrength * Math.Min(remaining, originalAlcohol) / originalAlcohol);
+        }
+    }
+    public long UnitValue => Stage == WineStage.Finished
+        ? fermentation.BaseValue + (long)fermentation.AgeValuePerDay.GetValueOrDefault() * AgeDays
+        : reusedBottleValue ?? definition.DefaultUnitValue;
+    private int? reusedBottleValue;
+
+    internal WineBottle(WineBottleDefinition definition, IItemFactory factory)
+    {
+        this.definition = definition;
+        this.factory = factory ?? throw new InvalidOperationException("A wine bottle requires an item factory.");
+        var slots = new BasicSlot[checked(IngredientGrid.Width * IngredientGrid.Height)];
+        for (int i = 0; i < slots.Length; i++) slots[i] = new BasicSlot();
+        storage = new SlotStorage(slots, this);
+    }
+
+    public IGameItem GetIngredient(int x, int y)
+    {
+        if (!InBounds(x, y)) return null;
+        var slot = storage.GetSlot(IngredientGrid.Index(x, y));
+        return slot is ModuleOccupy occupied ? occupied.MainSlot.Item : slot.Item;
+    }
+
+    public bool TryPutIngredient(IGameItem ingredient, int x, int y, int rotation = 0)
+    {
+        RequireMutation();
+        if (Stage != WineStage.Preparing || ingredient == null || ReferenceEquals(ingredient, Owner) ||
+            !definition.IngredientInputHandler.Value(ingredient) ||
+            !storage.TryPutGrid(ingredient, IngredientGrid, x, y, rotation))
+            return false;
+        RetryUnplaced();
+        return true;
+    }
+
+    public bool TryTakeIngredient(int x, int y, out IGameItem ingredient)
+    {
+        RequireMutation();
+        ingredient = null;
+        if (!InBounds(x, y) || !storage.TryExport(IngredientGrid.Index(x, y), out ingredient))
+            return false;
+        RetryUnplaced();
+        return true;
+    }
+
+    public bool TryTakeUnplacedIngredient(int index, out IGameItem ingredient)
+    {
+        RequireMutation();
+        ingredient = null;
+        if (!unplaced.TryTake(index, out ingredient)) return false;
+        MarkDataChanged();
+        return true;
+    }
+
+    public WineStartResult TryStartFermentation(List<IGameItem> returnedIngredients)
+    {
+        RequireMutation();
+        if (returnedIngredients == null) throw new ArgumentNullException(nameof(returnedIngredients));
+        if (Stage != WineStage.Preparing) return WineStartResult.AlreadyStarted;
+        if (UnplacedCount != 0) return WineStartResult.UnplacedIngredients;
+        starting = true;
+        try { return StartFermentation(returnedIngredients); }
+        finally { starting = false; }
+    }
+
+    private WineStartResult StartFermentation(List<IGameItem> returnedIngredients)
+    {
+        var placements = new SlotPlacement[storage.ItemCount];
+        var items = new IGameItem[placements.Length];
+        int count = 0;
+        foreach (var placement in storage.Contents)
+        {
+            placements[count] = placement;
+            items[count++] = placement.Item;
+        }
+        var container = Container;
+        var input = container.Contents;
+        var outcome = definition.RecipeCatalog.Resolve(new WineRecipeInput(items, input));
+        if (outcome.Batch == null) return outcome.Result;
+
+        var uses = new WineIngredientUse[placements.Length];
+        int returnCount = 0;
+        for (int i = 0; i < items.Length; i++)
+        {
+            uses[i] = outcome.Batch.IngredientUse(items[i]);
+            if (uses[i] < WineIngredientUse.Keep || uses[i] > WineIngredientUse.Return)
+                throw new InvalidOperationException("Invalid ingredient disposition in wine recipe " + outcome.RecipeId);
+            if (uses[i] == WineIngredientUse.Return) returnCount++;
+        }
+        int capacity = checked(returnedIngredients.Count + returnCount);
+        if (returnedIngredients.Capacity < capacity) returnedIngredients.Capacity = capacity;
+
+        var product = outcome.Batch.Product ?? definition.DefaultProduct?.Invoke(outcome.Batch.Fermentation, input.Temperature) ?? input;
+        if (product.Catalog != input.Catalog || product.Volume == 0)
+            return WineStartResult.ContainerDeclined;
+        var batchLiquid = new GameLiquid(input.Catalog);
+        batchLiquid.CopyFrom(product);
+        int batchAlcohol = AlcoholIn(batchLiquid);
+        bool ingredientsExported = false;
+        int exported = 0;
+        bool CommitBatch()
+        {
+            for (; exported < placements.Length; exported++)
+            {
+                if (uses[exported] == WineIngredientUse.Keep) continue;
+                var ingredient = placements[exported];
+                if (!storage.TryExport(ingredient.MainIndex, out var item) || !ReferenceEquals(item, ingredient.Item))
+                    throw new InvalidOperationException("A fermentation ingredient unexpectedly left the bottle.");
+            }
+            pendingProduct = batchLiquid;
+            originalAlcohol = batchAlcohol;
+            fermentation = outcome.Batch.Fermentation;
+            Score = fermentation.InitialScore;
+            FermentationPower = fermentation.Power;
+            FermentationRemaining = fermentation.Duration;
+            RecipeId = outcome.RecipeId;
+            ResultWineId = outcome.Batch.WineId;
+            Stage = WineStage.Fermenting;
+            ingredientsExported = true;
+            return true;
+        }
+        List<Exception> errors = null;
+        try
+        {
+            if (input.Volume == 0) CommitBatch();
+            else if (!container.SetContents(new GameLiquid(input.Catalog, input.Temperature), CommitBatch))
+                return WineStartResult.ContainerDeclined;
+        }
+        catch (Exception error) when (ingredientsExported)
+        {
+            // A post-commit observer failed. Complete ownership transfers before reporting it.
+            errors = new List<Exception> { error };
+        }
+        catch
+        {
+            for (int i = 0; i <= exported && i < placements.Length; i++)
+                if (uses[i] != WineIngredientUse.Keep && !storage.ContainsItem(items[i]))
+                    KeepUnplaced(placements[i].OriginIndex, items[i]);
+            throw;
+        }
+
+        try { MarkDataChanged(); } catch (Exception error) { (errors ??= new()).Add(error); }
+
+        try { definition.UpdateStageCategories?.Invoke(Owner, this); }
+        catch (Exception error) { (errors ??= new List<Exception>()).Add(error); }
+        for (int i = 0; i < items.Length; i++)
+        {
+            if (uses[i] == WineIngredientUse.Return) returnedIngredients.Add(items[i]);
+            if (uses[i] == WineIngredientUse.Consume)
+                try { items[i].Destroy(); }
+                catch (Exception error) { (errors ??= new List<Exception>()).Add(error); }
+        }
+        if (errors != null) throw new AggregateException("A fermentation start callback failed.", errors);
+        return WineStartResult.Started;
+    }
+
+    private int AlcoholIn(IItemLiquid sample) => definition.AlcoholSubstance == null ? 0 : sample.GetAmount(definition.AlcoholSubstance);
+
+    public void AdvanceNight() => ProcessOnce();
+    bool IItemProcessor.ProcessOnce(ItemProcessTrigger trigger) => ProcessOnce();
+
+    private bool ProcessOnce()
+    {
+        RequireMutation();
+        if (Stage == WineStage.Fermenting)
+        {
+            if (FermentationRemaining <= FermentationPower)
+            {
+                var container = Container;
+                if (container.Contents.Volume != 0) return false;
+                starting = true;
+                deliveringProduct = true;
+                try
+                {
+                    if (!container.SetContents(pendingProduct, () =>
+                    {
+                        FermentationRemaining = 0;
+                        Stage = WineStage.Finished;
+                        Score = fermentation.FinishedScore;
+                        pendingProduct = null;
+                        return true;
+                    })) return false;
+                }
+                finally
+                {
+                    deliveringProduct = false;
+                    starting = false;
+                    if (Stage == WineStage.Finished)
+                    {
+                        wasDrinkable = AlcoholStrength > 0;
+                        definition.UpdateStageCategories?.Invoke(Owner, this);
+                        MarkDataChanged();
+                    }
+                }
+                return true;
+            }
+            FermentationRemaining -= FermentationPower;
+            MarkDataChanged();
+            return true;
+        }
+        if (Stage != WineStage.Finished || !fermentation.AgeValuePerDay.HasValue) return false;
+        AdvanceAge(1);
+        return true;
+    }
+
+    public void AdvanceAge(int days)
+    {
+        RequireMutation();
+        if (days < 0) throw new ArgumentOutOfRangeException(nameof(days));
+        if (days == 0 || Stage != WineStage.Finished || fermentation.AgeValuePerDay == null) return;
+        AgeDays = checked(AgeDays + days);
+        MarkDataChanged();
+    }
+
+    public bool TryEmptyUndrinkableWine()
+    {
+        RequireMutation();
+        if (Stage != WineStage.Finished || AlcoholStrength > 0) return false;
+        return Drain(fermentation.EmptyValueAfterDiscard ?? 15);
+    }
+
+    public bool TryDrink(out int strength)
+    {
+        RequireMutation();
+        strength = AlcoholStrength;
+        if (strength > 0 && Drain(15)) return true;
+        strength = 0;
+        return false;
+    }
+
+    private bool Drain(int emptyValue)
+    {
+        var container = Container;
+        drainingValue = emptyValue;
+        try { return container.SetContents(new GameLiquid(container.Contents.Catalog, container.Contents.Temperature)); }
+        finally { drainingValue = null; }
+    }
+
+    private void ContentsChanged(ILiquidContainer container)
+    {
+        if (Stage != WineStage.Finished || starting) return;
+        if (container.Contents.Volume == 0)
+        {
+            EmptyBottle(drainingValue ?? fermentation.EmptyValueAfterDiscard ?? 15);
+            return;
+        }
+        bool drinkable = AlcoholStrength > 0;
+        if (wasDrinkable != drinkable)
+        {
+            wasDrinkable = drinkable;
+            definition.UpdateStageCategories?.Invoke(Owner, this);
+        }
+        MarkDataChanged();
+    }
+
+    private void EmptyBottle(int emptyValue)
+    {
+        Stage = WineStage.Preparing;
+        RecipeId = ResultWineId = null;
+        fermentation = null;
+        originalAlcohol = 0;
+        wasDrinkable = false;
+        Score = AgeDays = 0;
+        FermentationPower = 1;
+        reusedBottleValue = emptyValue;
+        MarkDataChanged();
+        definition.UpdateStageCategories?.Invoke(Owner, this);
+    }
+
+    private void RequireMutation()
+    {
+        if (Owner?.Lifecycle != ItemLifecycle.Alive) throw new InvalidOperationException("This wine bottle is not available.");
+        Owner.Runtime?.RequireMainThread();
+        if (starting || Owner.MountState == ItemMountState.Mounting || Owner.MountState == ItemMountState.Unmounting)
+            throw new InvalidOperationException("Cannot change wine during a fermentation or runtime transition.");
+    }
+
+    private bool InBounds(int x, int y) => (uint)x < (uint)IngredientGrid.Width && (uint)y < (uint)IngredientGrid.Height;
+
+    protected override void OnCreated()
+    {
+        subscribed = Container;
+        subscribed.Changed += ContentsChanged;
+        storage.Start();
+    }
+    public void OnFixedUpdate(double elapsedSeconds) => storage.OnFixedUpdate(elapsedSeconds);
+    public void OnMount(ItemRuntimeContext context) => storage.Mount(context);
+    public void OnUnmount() => storage.Unmount();
+
+    private void KeepUnplaced(int index, IGameItem item)
+    {
+        unplaced.Add((index % IngredientGrid.Width, index / IngredientGrid.Width), item);
+        MarkDataChanged();
+    }
+
+    private void RetryUnplaced() => unplaced.Retry((position, item) =>
+        definition.IngredientInputHandler.Value(item) && storage.TryPutGrid(item, IngredientGrid, position.X, position.Y, item.Shape.Rotation));
+
+    public JObject SaveData() => SaveData(factory);
+
+    public JObject SaveData(IItemFactory operationFactory)
+    {
+        var ingredients = new JArray();
+        foreach (var slot in storage.Contents)
+            ingredients.Add(SaveIngredient(operationFactory, slot.OriginIndex % IngredientGrid.Width, slot.OriginIndex / IngredientGrid.Width, slot.Item));
+        foreach (var slot in unplaced.Entries)
+            ingredients.Add(SaveIngredient(operationFactory, slot.Position.X, slot.Position.Y, slot.Item));
+        return new JObject
+        {
+            ["stage"] = (int)Stage, ["remaining"] = FermentationRemaining, ["power"] = FermentationPower,
+            ["score"] = Score, ["counterfeit"] = IsCounterfeit, ["age"] = AgeDays, ["emptyValue"] = reusedBottleValue,
+            ["recipe"] = RecipeId.HasValue ? new JValue(RecipeId.Value.FullId) : JValue.CreateNull(),
+            ["resultWine"] = ResultWineId.HasValue ? new JValue(ResultWineId.Value.FullId) : JValue.CreateNull(),
+            ["ingredients"] = ingredients, ["originalAlcohol"] = originalAlcohol,
+            ["pendingLiquid"] = pendingProduct == null ? JValue.CreateNull() : LiquidSampleData.Write(pendingProduct, operationFactory.Document),
+            ["fermentation"] = fermentation == null ? JValue.CreateNull() : SaveFermentation(fermentation)
+        };
+    }
+
+    private static JObject SaveIngredient(IItemFactory factory, int x, int y, IGameItem item) =>
+        new JObject { ["x"] = x, ["y"] = y, ["item"] = factory.Save(item) };
+
+    public void ReadData(JObject data, int schemaVersion) => ReadData(data, schemaVersion, factory);
+
+    public void ReadData(JObject data, int schemaVersion, IItemFactory operationFactory)
+    {
+        if (starting) throw new InvalidOperationException("Cannot change wine data during fermentation startup.");
+        if (schemaVersion != SchemaVersion || data == null || !(data["ingredients"] is JArray saved) ||
+            data["counterfeit"]?.Type != JTokenType.Boolean)
+            throw new ArgumentException("Invalid wine bottle state.", nameof(data));
+        var stage = (WineStage)ReadInt(data, "stage");
+        int remaining = ReadInt(data, "remaining"), power = ReadInt(data, "power"), age = ReadInt(data, "age");
+        int score = ReadInt(data, "score");
+        int? emptyValue = ReadNullableInt(data, "emptyValue");
+        bool counterfeit = data.Value<bool>("counterfeit");
+        if (stage < WineStage.Preparing || stage > WineStage.Finished || power <= 0 || age < 0 || emptyValue < 0 ||
+            remaining < 0 || (stage == WineStage.Fermenting) != (remaining > 0) ||
+            (stage == WineStage.Preparing && (score != 0 || counterfeit || power != 1)) ||
+            (stage != WineStage.Finished && age != 0))
+            throw new ArgumentException("Invalid wine fermentation progress.", nameof(data));
+
+        ResourceId? recipe = null, resultWine = null;
+        WineFermentation batch = null;
+        if (stage != WineStage.Preparing)
+        {
+            recipe = ReadIdentifier(data, "recipe", "wine_recipe");
+            resultWine = ReadIdentifier(data, "resultWine", "wine");
+            if (!(data["fermentation"] is JObject rules))
+                throw new ArgumentException("Missing wine fermentation rules.", nameof(data));
+            batch = new WineFermentation(ReadInt(rules, "duration"), power, ReadInt(rules, "initialScore"),
+                ReadInt(rules, "finishedScore"), ReadInt(rules, "quality"), ReadInt(rules, "strength"),
+                ReadInt(rules, "baseValue"), ReadNullableInt(rules, "ageValuePerDay"),
+                ReadNullableInt(rules, "emptyValueAfterDiscard"), counterfeit);
+            if (remaining > batch.Duration ||
+                (age != 0 && !batch.AgeValuePerDay.HasValue) ||
+                score != (stage == WineStage.Finished ? batch.FinishedScore : batch.InitialScore))
+                throw new ArgumentException("Invalid wine batch progress.", nameof(data));
+        }
+        else if (data["fermentation"]?.Type != JTokenType.Null || data["recipe"]?.Type != JTokenType.Null ||
+             data["resultWine"]?.Type != JTokenType.Null)
+            throw new ArgumentException("Preparing wine cannot have a saved batch.", nameof(data));
+
+        int alcohol = ReadInt(data, "originalAlcohol");
+        if (alcohol < 0) throw new ArgumentException("Invalid initial alcohol amount.", nameof(data));
+        GameLiquid pending = null;
+        if (stage == WineStage.Fermenting)
+        {
+            if (data["pendingLiquid"] is not JObject sample) throw new ArgumentException("Missing fermenting liquid.", nameof(data));
+            pending = LiquidSampleData.Read(sample, Container.Contents.Catalog, operationFactory.Document);
+            if (pending.Volume == 0)
+                throw new ArgumentException("Invalid fermenting volume.", nameof(data));
+        }
+        unplaced.Restore(saved, token =>
+        {
+            if (token is not JObject placement || placement["item"] is not JObject itemData)
+                throw new ArgumentException("Invalid wine ingredient placement.", nameof(data));
+            int x = ReadInt(placement, "x"), y = ReadInt(placement, "y");
+            return ((x, y), operationFactory.Restore(itemData));
+        }, storage.DestroyContents);
+        pendingProduct = pending;
+        originalAlcohol = alcohol;
+        Stage = stage;
+        FermentationRemaining = remaining;
+        FermentationPower = power;
+        AgeDays = age;
+        Score = score;
+        reusedBottleValue = emptyValue;
+        fermentation = batch;
+        RecipeId = recipe;
+        ResultWineId = resultWine;
+        MarkDataChanged();
+        RetryUnplaced();
+        if (Owner?.Lifecycle == ItemLifecycle.Alive) storage.Start();
+    }
+
+    void IItemStateReadComplete.AfterRead() => wasDrinkable = AlcoholStrength > 0;
+
+    private static JObject SaveFermentation(WineFermentation batch) => new JObject
+    {
+        ["duration"] = batch.Duration, ["initialScore"] = batch.InitialScore, ["finishedScore"] = batch.FinishedScore,
+        ["quality"] = batch.QualityTier, ["strength"] = batch.AlcoholStrength, ["baseValue"] = batch.BaseValue,
+        ["ageValuePerDay"] = batch.AgeValuePerDay, ["emptyValueAfterDiscard"] = batch.EmptyValueAfterDiscard
+    };
+
+    private static int? ReadNullableInt(JObject data, string name) =>
+        data[name]?.Type == JTokenType.Null ? (int?)null : ReadInt(data, name);
+
+    private static int ReadInt(JObject data, string name) => data[name]?.Type == JTokenType.Integer ? data.Value<int>(name) :
+        throw new ArgumentException("Expected an integer for wine field " + name + ".", nameof(data));
+
+    private static ResourceId ReadIdentifier(JObject data, string name, string kind)
+    {
+        if (data[name]?.Type != JTokenType.String)
+            throw new ArgumentException("Expected a resource ID for wine field " + name + ".", nameof(data));
+        var id = ResourceId.Parse(data.Value<string>(name));
+        if (id.Kind != kind) throw new ArgumentException("Unexpected resource type for wine field " + name + ".", nameof(data));
+        return id;
+    }
+
+    protected override void OnDestroyed()
+    {
+        if (subscribed != null) subscribed.Changed -= ContentsChanged;
+        try { storage.DestroyContents(); }
+        finally { unplaced.Clear(); }
+    }
+}

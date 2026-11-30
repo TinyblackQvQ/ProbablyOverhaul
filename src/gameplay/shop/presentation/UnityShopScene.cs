@@ -1,0 +1,613 @@
+using ProbablyOverhaul.Presentation;
+using System;
+using System.Collections.Generic;
+using ProbablyOverhaul.I18n;
+using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Runtime;
+using ProbablyOverhaul.Scenes;
+using ProbablyOverhaul.Shop;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace ProbablyOverhaul.Unity;
+
+/// <summary>Shop controls on the installed window canvas. Placements are owned by the new session.</summary>
+public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
+{
+    private MenuResources resources;
+    private ShopSession shop;
+    private ShopViewResources visuals;
+    private Action save, leave;
+    private IDisposable soundListener;
+    private RectTransform root;
+    private RectTransform actions;
+    private RectTransform windowLayer;
+    private readonly WindowInput windowInput = new();
+    private CanvasGroup frontCounterInput;
+    private ShopShutter shutter;
+    private GameObject powerShade;
+    private readonly GridView[] views = new GridView[(int)ShopArea.Facilities + 1];
+    private ShopStatusPanel statusPanel;
+    private ShopConsoleView console;
+    private ShopCounterConversation counterConversation;
+    private ShopWindowTarget quickTool;
+    private bool quickToolSticky;
+    private ShopSpriteHighlight spriteHighlight;
+    private ShopItemLayers itemLayers;
+
+    internal GameObject ViewRoot => root != null ? root.gameObject : null;
+    public ShopSession Session => shop;
+    public WindowHost Windows { get; private set; }
+    public RectTransform WindowRoot => windowLayer;
+    public Audio.AudioSystem Audio { get; private set; }
+    private IDisposable shopSounds, languageRoot;
+    internal UnityShopScene() { }
+    internal UnityShopScene(MenuResources resources, ShopSession shop, Action save, Action leave, ShopViewResources visuals)
+        => Attach(resources, shop, save, leave, visuals);
+
+    internal void Attach(MenuResources resources, ShopSession shop, Action save, Action leave, ShopViewResources visuals)
+    {
+        this.resources = resources;
+        this.shop = shop;
+        this.save = save;
+        this.leave = leave;
+        this.visuals = visuals ?? throw new ArgumentNullException(nameof(visuals));
+    }
+
+    public void Mount(ItemRuntimeContext runtime)
+    {
+        runtime.RequireMainThread();
+        if (visuals.Dialogue == null) throw new InvalidOperationException("Shop dialogue layout is missing.");
+        if (visuals.Pause == null) throw new InvalidOperationException("Shop pause layout is missing.");
+        shop.Localize = visuals.Translate;
+        if (resources.TextEffects != null && resources.TextEffects.TryGetValue(Content.StandardTextEffects.Typewriter, out var effect))
+            visuals.RevealText = effect.Effect;
+        root = WindowUI.Stretch(visuals.Canvas.transform, "ProbablyOverhaul Shop");
+        if (visuals.PowerShadeTint is { } tint)
+        {
+            var shade = WindowUI.Image(WindowUI.Stretch(root, "Power outage"), visuals.PowerShadeArt, tint);
+            shade.raycastTarget = false;
+            powerShade = shade.gameObject;
+            powerShade.SetActive(!shop.PowerOn);
+        }
+        itemLayers = new ShopItemLayers(root.gameObject, visuals);
+        spriteHighlight = new ShopSpriteHighlight(root, visuals.Silhouette);
+        windowLayer = WindowUI.Stretch(root, "Shop windows");
+        Windows = new WindowHost(this, windowLayer.SetAsLastSibling);
+        Windows.Closed += ReleaseComponentWindow;
+        Audio = runtime.Get<Audio.AudioSystem>();
+        shopSounds = Audio.Bind(visuals.Sounds, visuals.FindSound);
+        var frontCounter = AddGrid(ShopArea.FrontCounter, "Front counter", .01f, true);
+        frontCounterInput = frontCounter.Root.gameObject.AddComponent<CanvasGroup>();
+        var counter = AddGrid(ShopArea.Counter, "Back counter", .15f, false);
+        var storage = AddGrid(ShopArea.Storage, "Player storage", 1f, true);
+        var layout = root.gameObject.AddComponent<ShopWindowLayout>();
+        layout.Storage = storage.Root;
+        layout.Counter = counter.Root;
+        layout.FrontCounter = frontCounter.Root;
+        if (visuals.Shutter != null)
+        {
+            shutter = visuals.Shutter.Control.AddComponent<ShopShutter>();
+            shutter.Initialize(visuals.Shutter, Audio.Channel<Audio.EffectsChannel>());
+            shutter.Bind(frontCounter.Root, ToggleShutter, HideClosedFrontCounter);
+        }
+        var background = Audio.Channel<Audio.BackgroundChannel>();
+        if (background.Play(Gameplay.GameAudio.Shop) == null) background.Stop();
+        visuals.BindCounterTransfer?.Invoke(() => { Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.Transfer); ReturnCounterStock(); });
+        MountFixtures(layout);
+        MountFacilities();
+        counterConversation = new ShopCounterConversation(root, visuals, shop, spriteHighlight,
+            () => PerformVisitAction(shop.Conversation.Advance), index => PerformVisitAction(() => shop.Conversation.Choose(index)),
+            OpenTrade, () => PerformVisitAction(() => CounterSecuritySystem.TryAct(shop,shop.Player,shop.CurrentVisit,CounterAction.Shoot)), Audio);
+        BindServices();
+        shop.DealAccepted += PlayTradeSound;
+        UpdateShutter(false);
+
+        actions = WindowUI.Column(root, "Shop actions", 220, 170);
+        actions.anchorMin = actions.anchorMax = new Vector2(1, 1);
+        actions.pivot = new Vector2(1, 1);
+        actions.anchoredPosition = new Vector2(-12, -12);
+        actions.GetComponent<LayoutElement>().preferredHeight = -1;
+        actions.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        MountShopPanels();
+        soundListener = runtime.Events.Subscribe<Gameplay.ItemSound>(cue =>
+            PlayItemEffect(cue.Clip));
+        var status = WindowUI.Text(actions, visuals.Font, "", 10, 18);
+        status.color = visuals.TextColor;
+        statusPanel = status.gameObject.AddComponent<ShopStatusPanel>();
+        PreparePointerViews();
+        BindTravel(runtime);
+        console = new ShopConsoleView(shop, pointerLayer, visuals.Font, () =>
+        {
+            foreach (var view in views) if (view.DrawnPlacementVersion != view.Grid.PlacementVersion) RefreshItems(view);
+            RefreshCalendar();
+            RefreshSidearm();
+        });
+        statusPanel.Mount(status, console.Log);
+        shop.Feedback += OnFeedback;
+        shop.ConfirmationChanged += RefreshActionConfirmation;
+        RefreshActionConfirmation();
+        root.gameObject.AddComponent<ShopPointerAndCounterView>().Draw = () =>
+        {
+            if (shop.PendingConfirmation is { } request)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape)) shop.AnswerConfirmation(request, false);
+                return;
+            }
+            if (Input.GetKeyDown(KeyCode.BackQuote) || console.Visible && Input.GetKeyDown(KeyCode.Escape))
+            {
+                console.Toggle(HoveredItem());
+                HideItemHover();
+                return;
+            }
+            if (console.Visible) return;
+            if (Input.GetKeyDown(KeyCode.F5)) Save();
+            if (selectedInventory != null && dragInventory == null && bandCompletedFrame != Time.frameCount && Input.GetMouseButtonUp(0)) ClearInventorySelection();
+            if (Input.GetKeyDown(KeyCode.Escape) && (WindowUI.TryDismissDropdown() || shop.CancelPicking() || ClearQuickTool())) return;
+            windowInput.Update(Windows);
+            UpdateShopPanels();
+            if (Windows.IsOpen(ShopWindows.Pause)) return;
+            if (Input.GetKeyDown(KeyCode.S) && !moving && dragInventory == null && quickTool == null && HoveredItem() == null &&
+                EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>() == null)
+            {
+                if (hoverInnerSlot != null) ShowItemMenu(hoverInnerSlot,Input.mousePosition);
+                else if (hoverSurface != null)
+                {
+                    var area=hoverSurface.Area; var grid=shop.GetGrid(area);
+                    ShowOrganization(grid,grid.Grid,Input.mousePosition,() => shop.CanOrganize(area));
+                }
+            }
+            if (Input.anyKeyDown && !shop.Conversation.IsActive && !Input.GetMouseButtonDown(0) &&
+                EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>() == null)
+                for (int i=0; i<9; i++)
+                    if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i)))
+                    {
+                        var tool = shop.QuickTool(i);
+                        if (tool == null || ReferenceEquals(tool.Item, quickTool?.Item)) ClearQuickTool();
+                        else SetQuickTool(tool, sticky: true);
+                        break;
+                    }
+            if (TabletVisible && (tabletTrading != shop.CanDiscussTrade || tabletVisitor != shop.CurrentVisit || weighedVersion != shop.Counter.PlacementVersion || offerVersion != shop.FrontCounter.PlacementVersion ||
+                tabletCredits != shop.Player.Credits || tabletBudget != shop.CustomerBudget || tabletBargainBonus != shop.CurrentVisit?.BargainAnalysisBonus ||
+                tabletTradePenalty != ShopPlayerProperties.TradePenaltyFor(shop.Player) ||
+            tabletSaleMultiplier != ShopPlayerProperties.SaleMultiplierFor(shop.Player))) RefreshTablet();
+            if (moving && dragPointer != null) UpdateDragOrientation();
+            else if (dragInventory != null && !innerBand) UpdateInnerOrientation();
+            if (moving && dragPointer != null && preview.HasValue &&
+                (previewPrecise != (formation.Changed || group.Count == 1 || groupArea == preview.Value.Area || PreciseModifier()) ||
+                 TargetChanged || previewPolicyVersion != shop.PlacementPolicyVersion || previewSourceVersion != GetView(groupArea).Grid.PlacementVersion ||
+                 previewDestinationVersion != GetView(preview.Value.Area).Grid.PlacementVersion)) UpdatePointerDrag(dragPointer);
+            if ((watchingPut || nestedPreviewValid && (TargetChanged || previewPolicyVersion != shop.PlacementPolicyVersion)) && (innerPointer ?? dragPointer) is { } activeDrag) PreviewInventoryDrag(activeDrag);
+            RefreshFacilities();
+            DrawItemHover();
+            counterConversation.Draw(serviceWindow != null && serviceWindow.Root.gameObject.activeSelf);
+            spriteHighlight.Sync();
+        };
+
+        Canvas.ForceUpdateCanvases();
+        layout.Align();
+        EventSystem.current.SetSelectedGameObject(shop.IsOutside ? null : storage.Cells[0, 0].gameObject);
+        foreach (var view in views) RefreshItems(view);
+        RefreshSidearm();
+        if (shop.Ending != null) ShowEnding();
+        languageRoot = shop.Texts.MountRoot(this);
+    }
+
+    private void ShowEnding()
+    {
+        var overlay = WindowUI.Stretch(root, "Shop ending");
+        overlay.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, .94f);
+        var column = WindowUI.Column(overlay, "Ending", 460, 200);
+        string key = "mech_end_" + shop.Ending + "_reason";
+        string reason = shop.Ending.Contains("::") ? shop.Texts.Bind(ProbablyOverhaul.Resources.ResourceId.Parse(shop.Ending), "reason").Value :
+            visuals.Translate?.Invoke("Mechanic", key) ?? shop.Ending;
+        WindowUI.Text(column, visuals.Font, reason, 20, 80);
+        if (shop.CanResumeAfterPurchase)
+            AddAction(column, "Continue playing", () =>
+            {
+                if (shop.ResumeAfterPurchase()) UnityEngine.Object.Destroy(overlay.gameObject);
+            });
+        var back = AddAction(column, "Return to main menu", leave);
+        EventSystem.current.SetSelectedGameObject(back.gameObject);
+    }
+
+    private GridView AddGrid(ShopArea area, string title, float opacity, bool framed, Sprite gridSprite = null, ShopGrid model = null, RectTransform parent = null)
+    {
+        var grid = model ?? shop.HomeGrid(area);
+        var origin = WindowUI.Stretch(parent ?? root, title);
+        origin.anchorMin = origin.anchorMax = new Vector2(.5f, 1);
+        origin.pivot = new Vector2(.5f, 1);
+        origin.sizeDelta = new Vector2(grid.Width * visuals.CellSize, grid.Height * visuals.CellSize);
+        if (gridSprite == null) AddFrame(origin, "Fill", visuals.Fill, 2, area == ShopArea.DisplayCase ? .01f : opacity, true);
+        if (framed)
+        {
+            AddFrame(origin, "Outside border", visuals.Border, 2, opacity, false);
+            AddFrame(origin, "Inside border", visuals.Inside, 1, opacity, false);
+        }
+
+        var view = new GridView(area, grid, origin);
+        views[(int)area] = view;
+        var surface = WindowUI.Stretch(origin, "Grid surface");
+        var background = surface.gameObject.AddComponent<Image>();
+        background.sprite = gridSprite ?? visuals.Grid;
+        background.type = Image.Type.Tiled;
+        background.color = new Color(1f, 1f, 1f, opacity);
+        surface.gameObject.AddComponent<ShopGridPointer>().Bind(this, area);
+        ResizeGrid(view);
+        return view;
+    }
+
+    private void ResizeGrid(GridView view)
+    {
+        var grid = view.Grid;
+        var previous = view.Cells;
+        if (grid.Width == previous.GetLength(0) && grid.Height == previous.GetLength(1)) return;
+        var size = new Vector2(grid.Width, grid.Height) * visuals.CellSize;
+        if (view.Window != null) view.Window.FitContent(view.Root, size);
+        else view.Root.sizeDelta = size;
+        var area = view.Area;
+        view.Cells = new Button[grid.Width, grid.Height];
+        for (int y = 0; y < grid.Height; y++)
+            for (int x = 0; x < grid.Width; x++)
+            {
+                if (x < previous.GetLength(0) && y < previous.GetLength(1)) { view.Cells[x, y] = previous[x, y]; continue; }
+                var cell = new GameObject($"{area} {x},{y}", typeof(RectTransform), typeof(Image), typeof(Button));
+                var rect = (RectTransform)cell.transform;
+                rect.SetParent(view.Root, false);
+                Position(rect, x, y, 1, 1);
+                var button = cell.GetComponent<Button>();
+                var image = cell.GetComponent<Image>();
+                image.sprite = visuals.Highlight;
+                image.raycastTarget = false;
+                image.enabled = false;
+                button.targetGraphic = image;
+                button.transition = Selectable.Transition.None;
+                button.onClick.AddListener(ClearGroup);
+                cell.AddComponent<MenuCancel>().Callback = () =>
+                {
+                    if (Input.GetKeyDown(KeyCode.Escape)) return;
+                    if (!Windows.CloseTop()) CancelSelection();
+                };
+                view.Cells[x, y] = button;
+            }
+    }
+
+    private static void AddFrame(RectTransform parent, string name, Sprite sprite, int margin, float alpha, bool center)
+    {
+        var rect = WindowUI.Stretch(parent, name);
+        rect.offsetMin = new Vector2(-margin, -margin);
+        rect.offsetMax = new Vector2(margin, margin);
+        var image = rect.gameObject.AddComponent<Image>();
+        image.sprite = sprite;
+        image.type = Image.Type.Sliced;
+        image.fillCenter = center;
+        image.color = new Color(1, 1, 1, alpha);
+        image.raycastTarget = false;
+    }
+
+    /// <summary>Add a button to the shop's action column for the current visit.</summary>
+    public Button AddAction(string label, Action callback)
+    {
+        if (actions == null) throw new InvalidOperationException("Shop actions require a mounted scene.");
+        return AddAction(actions, label, callback);
+    }
+
+    private Button AddAction(Transform parent, string label, Action callback)
+    {
+        var button = resources.Button(parent, label, callback);
+        button.image.sprite = visuals.ButtonNormal;
+        button.image.type = Image.Type.Sliced;
+        button.image.color = Color.white;
+        button.transition = Selectable.Transition.SpriteSwap;
+        button.spriteState = new SpriteState
+        {
+            highlightedSprite = visuals.ButtonHover,
+            selectedSprite = visuals.ButtonHover,
+            pressedSprite = visuals.ButtonPressed
+        };
+        button.GetComponent<LayoutElement>().preferredHeight = 30;
+        var text = button.GetComponentInChildren<TMP_Text>();
+        text.font = visuals.Font;
+        text.fontSize = 17;
+        text.color = visuals.ButtonTextColor;
+        ShopHoverOutline.Bind(button);
+        return button;
+    }
+
+    private GridView GetView(ShopArea area) => views[(int)area];
+
+    internal void EndDay()
+    {
+        if (shop.Lease?.Due(shop.Day) == true) { statusPanel.ShowMessage(visuals.Ui("rent_due")); return; }
+        if (!shop.CanEndDay) return;
+        if (nightFade == null) nightFade = root.gameObject.AddComponent<ShopNightTransition>();
+        nightFade.Play(root, AdvanceDay);
+    }
+
+    private ShopNightTransition nightFade;
+    private void AdvanceDay()
+    {
+        if (!shop.CanEndDay || !RunShopAction(() => { shop.EndDay(); return true; })) return;
+        Save();
+        RefreshSidearm();
+        CancelSelection();
+        foreach (var view in views) RefreshItems(view);
+        if (serviceWindow != null && serviceWindow.Root.gameObject.activeSelf) RefreshServices();
+        if (Windows.IsRegistered(ShopWindows.Calendar) && Windows.Open(ShopWindows.Calendar) is IMorningReportWindow report)
+        {
+            report.ShowReport();
+            Audio.Channel<Audio.EffectsChannel>().Play(ShopWindows.CalendarOpen);
+        }
+    }
+
+    private void ToggleShutter()
+    {
+        if (shop.IsOutside) return;
+        if (shop.IsShutterOpen && !shop.CanCloseShutter || shop.ClosedForDay) return;
+        if (shop.IsShutterOpen && shop.WaitingCustomers > 0 && Windows.IsRegistered(ShopWindows.ShutterConfirmation))
+        {
+            Windows.Open(ShopWindows.ShutterConfirmation);
+            return;
+        }
+        ApplyShutter(!shop.IsShutterOpen);
+    }
+
+    internal void ApplyShutter(bool open)
+    {
+        if (shop.IsOutside || shop.IsShutterOpen == open) return;
+        shop.SetShutterOpen(open);
+        if (shop.IsShutterOpen != open) return;
+        CancelSelection(); UpdateShutter(true);
+    }
+
+    private void UpdateShutter(bool animate)
+    {
+        bool open = shop.IsShutterOpen;
+        frontCounterInput.interactable = open;
+        frontCounterInput.blocksRaycasts = open;
+        frontCounterInput.gameObject.SetActive(open || (animate && shutter != null));
+        shutter?.Show(open, animate);
+    }
+
+    private void HideClosedFrontCounter()
+    {
+        if (frontCounterInput != null) frontCounterInput.gameObject.SetActive(false);
+    }
+
+    private void ReturnCounterStock()
+    {
+        CancelSelection();
+        try { shop.ReturnCounterStock(); }
+        catch (Exception error) { Debug.LogException(error); }
+        RefreshItems(GetView(ShopArea.FrontCounter));
+        RefreshItems(GetView(ShopArea.Counter));
+        RefreshItems(GetView(ShopArea.Storage));
+    }
+
+    private void CancelSelection()
+    {
+        ReleaseLayoutPreview();
+        InvalidateToolTargets();
+        if (dragInventory == null) ClearInventorySelection();
+        ClearGroup();
+    }
+
+    private void RefreshItems(GridView view)
+    {
+        ResizeGrid(view);
+        int index = 0;
+        int usedArea = 0;
+        view.ItemImages.Clear();
+        foreach (var placement in view.Grid.Placed)
+        {
+            if (index == view.Icons.Count)
+            {
+                var iconRoot = new GameObject("Item sprite", typeof(RectTransform), typeof(Image));
+                iconRoot.transform.SetParent(view.Root, false);
+                var icon = iconRoot.GetComponent<Image>();
+                icon.raycastTarget = false;
+                icon.preserveAspect = true;
+                view.Icons.Add(icon);
+            }
+            var image = view.Icons[index++];
+            view.ItemImages.Add(placement.Item, image);
+            image.gameObject.SetActive(true);
+            image.gameObject.name = "Item " + placement.Item.Definition.Id.Id;
+            image.sprite = visuals.SpriteFor(placement.Item);
+            itemLayers.Show(image, placement.Item);
+            var shape = placement.Item.Shape;
+            if (view.Fixture != null) usedArea += shape.Grid.Width * shape.Grid.Height;
+            PositionIcon(image.rectTransform, placement.OriginIndex % view.Grid.Width, placement.OriginIndex / view.Grid.Width,
+                shape.Grid, shape.Rotation, shape.Flip?.Flipped == true);
+        }
+        for (; index < view.Icons.Count; index++) { itemLayers.Show(view.Icons[index], null); view.Icons[index].gameObject.SetActive(false); }
+        if (view.Fixture != null) RefreshFixtureSprite(view, usedArea);
+        bool placementChanged = view.DrawnPlacementVersion != view.Grid.PlacementVersion;
+        if (placementChanged) InvalidateToolTargets();
+        view.DrawnPlacementVersion = view.Grid.PlacementVersion;
+        if (placementChanged && view.Grid == shop.GetGrid(ShopArea.DisplayCase) &&
+            Windows.TryGetOpen(ShopWindows.Clientele, out var window) && window is IShopClienteleWindow clientele)
+            clientele.Refresh();
+    }
+
+    internal void PositionIcon(RectTransform rect, int left, int top, ShapeGrid grid, int rotation, bool flipped)
+    {
+        rect.anchorMin = rect.anchorMax = Vector2.up;
+        rect.pivot = new Vector2(.5f,.5f);
+        rect.sizeDelta = new Vector2(grid.Width,grid.Height) * visuals.CellSize;
+        rect.anchoredPosition = new Vector2(left + grid.GetWidth(rotation) * .5f, -top - grid.GetHeight(rotation) * .5f) * visuals.CellSize;
+        rect.localRotation = Quaternion.Euler(0, 0, -90 * rotation);
+        rect.localScale = new Vector3(flipped ? -1 : 1, 1, 1);
+    }
+
+    private void Position(RectTransform rect, int x, int y, int width, int height)
+    {
+        rect.anchorMin = rect.anchorMax = new Vector2(0, 1);
+        rect.pivot = new Vector2(0, 1);
+        rect.anchoredPosition = new Vector2(x * visuals.CellSize, -y * visuals.CellSize);
+        rect.sizeDelta = new Vector2(width * visuals.CellSize, height * visuals.CellSize);
+    }
+
+    private void RefreshSidearm() => visuals.ShowSidearm?.Invoke(shop.SidearmUnlocked && !shop.IsOutside);
+
+    void ILanguageRoot.OnLanguageChanged(LanguageChange change)
+    {
+        WindowLanguageChanged?.Invoke();
+        if (actionConfirmation) RefreshActionConfirmation();
+        shownDay = 0;
+        statusPanel?.Invalidate(visuals.Font);
+        tooltip?.Invalidate(visuals.Font);
+        hintText = null;
+        ClearPlacementPreview();
+        counterConversation?.Invalidate();
+    }
+
+    internal void Save()
+    {
+        try { save(); statusPanel.ShowMessage(visuals.Ui("saved")); }
+        catch (Exception error) { Debug.LogException(error); statusPanel.ShowMessage(visuals.Ui("save_failed")); }
+    }
+
+    private void OnFeedback(Dialogue.DialogueText text, Resources.ResourceId? clip)
+    {
+        if (clip.HasValue) PlayItemEffect(clip.Value);
+        // The shop HUD is suspended outside. Mount messages on the currently visible canvas.
+        var label = statusPanel.transform as RectTransform;
+        if (shop.IsOutside)
+        {
+            label.SetParent(travelLayer, false);
+            label.anchorMin = label.anchorMax = label.pivot = new Vector2(.5f, 1);
+            label.anchoredPosition = new Vector2(0,-16);
+            label.sizeDelta = new Vector2(420,32);
+            label.SetAsLastSibling();
+        }
+        else if (label.parent != actions) label.SetParent(actions,false);
+        statusPanel.ShowMessage(text.Resolve(shop.Text));
+    }
+
+    private void PlayItemEffect(Resources.ResourceId key)
+    {
+        var voice = Audio.Channel<Audio.EffectsChannel>().Play(key);
+        if (voice != null) voice.Gain = visuals.GetEffectsVolume?.Invoke() ?? 1;
+    }
+
+    public void Unmount()
+    {
+        if (root == null) return;
+        ReleaseLayoutPreview(); inventorySettings=null;
+        shop.AnswerConfirmation(shop.PendingConfirmation, false);
+        shop.ConfirmationChanged -= RefreshActionConfirmation;
+        languageRoot?.Dispose();
+        languageRoot = null;
+        shop.Feedback -= OnFeedback;
+        ClearQuickTool();
+        Windows?.Dispose();
+        ReleaseTravel();
+        foreach (var hint in visuals.Hints) if (hint != null) hint.Hover = null;
+        fixtureHint = null;
+        hoverSurface = null;
+        hoverInnerSlot = null;
+        lastClickedItem = null;
+        handledItem = null;
+        hoverPointer = null;
+        HideItemHover();
+        console = null;
+        if (shutter != null) { shutter.enabled = false; UnityEngine.Object.Destroy(shutter); shutter = null; }
+        soundListener?.Dispose();
+        deck?.Stop(); deck = null;
+        shopSounds?.Dispose(); shopSounds = null;
+        shop.DealAccepted -= PlayTradeSound;
+        UnbindFacilities();
+        shop.OrdersChanged -= RefreshOrderMail;
+        shop.NetworkServicesRequested -= OpenNetwork;
+        root.gameObject.SetActive(false);
+        counterConversation?.Unmount();
+        counterConversation = null;
+        spriteHighlight = null;
+        tooltip = null;
+        ClearGroup();
+        Array.Clear(serviceViews, 0, serviceViews.Length);
+        drawPage = null;
+        readingTarget = null;
+        customWindows.Clear();
+        componentWindows.Clear();
+        openInventories.Clear();
+        closedInventories.Clear();
+        itemLayers?.Dispose();
+        serviceWindow = null;
+        if (pointerLayer != null) UnityEngine.Object.Destroy(pointerLayer.gameObject);
+        UnityEngine.Object.Destroy(root.gameObject);
+        powerShade = null;
+        root = null;
+        actions = null;
+        frontCounterInput = null;
+        Array.Clear(views, 0, views.Length);
+        statusPanel = null;
+    }
+
+    private sealed class GridView
+    {
+        internal readonly ShopGrid Grid;
+        internal int DrawnPlacementVersion;
+        internal readonly RectTransform Root;
+        internal readonly ShopArea Area;
+        internal Button[,] Cells = new Button[0, 0];
+        internal readonly List<Image> Icons = new List<Image>();
+        internal readonly Dictionary<IGameItem, Image> ItemImages = new Dictionary<IGameItem, Image>(ItemReferenceComparer.Instance);
+        internal Button Fixture;
+        internal Sprite[] FixtureSprites;
+        internal ShopFloatingWindow Window;
+
+        internal GridView(ShopArea area, ShopGrid grid, RectTransform root)
+        {
+            Grid = grid;
+            Root = root;
+            Area = area;
+        }
+    }
+}
+
+internal sealed class ShopPointerAndCounterView : MonoBehaviour
+{
+    internal Action Draw;
+    private void LateUpdate() => Draw?.Invoke();
+}
+
+internal sealed class ShopWindowLayout : MonoBehaviour
+{
+    internal RectTransform Storage, Counter, FrontCounter, DisplayCase, HiddenStash, Trash, Dossier, TrashWindow, DossierWindow, Cassettes, CassetteWindow;
+    private bool placedFixtures;
+
+    private void OnRectTransformDimensionsChange() => Align();
+
+    internal void Align()
+    {
+        if (Storage == null || Counter == null || FrontCounter == null) return;
+        var viewport = ((RectTransform)transform).rect;
+        int scale = Mathf.FloorToInt(viewport.height / 100);
+        int width = (int)viewport.width;
+        const float padding = 2f;
+        Storage.anchoredPosition = new Vector2(0, -scale * 73 - padding);
+        Counter.anchoredPosition = new Vector2(0, -scale * 52.2f - padding);
+        FrontCounter.anchoredPosition = Counter.anchoredPosition + new Vector2(0, FrontCounter.sizeDelta.y + padding * 2);
+        if (DossierWindow == null) return;
+        DisplayCase.anchoredPosition = new Vector2(width / 7.599f + padding, -scale * 25.9f - padding);
+        HiddenStash.anchoredPosition = new Vector2(width / 1.2195f + padding, -scale * 17.5f - padding);
+        Trash.anchoredPosition = new Vector2(width / 5.2f + padding, -scale * 69 - padding);
+        Dossier.anchoredPosition = new Vector2(width / 1.2435f + padding, -scale * 39 - padding);
+        Cassettes.anchoredPosition = new Vector2(width / 1.0928f + padding, -scale * 49 - padding);
+        PlaceWindow(CassetteWindow, Cassettes, viewport, placedFixtures);
+        PlaceWindow(TrashWindow, Trash, viewport, placedFixtures);
+        PlaceWindow(DossierWindow, Dossier, viewport, placedFixtures);
+        placedFixtures = true;
+    }
+
+    private static void PlaceWindow(RectTransform window, RectTransform fixture, Rect viewport, bool alreadyPlaced)
+    {
+        var size = window.sizeDelta;
+        var position = alreadyPlaced ? window.anchoredPosition : fixture.anchoredPosition + new Vector2(0, size.y + 18);
+        window.anchoredPosition = ShopFloatingWindow.ClampPosition(position, size, viewport.size, 4);
+    }
+}

@@ -1,0 +1,190 @@
+using System;
+using ProbablyOverhaul.Scenes;
+using ProbablyOverhaul.Presentation;
+using ProbablyOverhaul.Shop;
+using ProbablyOverhaul.Gameplay;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ProbablyOverhaul.Unity;
+
+public interface IShopTradeWindow : IWindow
+{
+    void Refresh();
+}
+
+internal sealed class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow, ProbablyOverhaul.Runtime.IUpdatable
+{
+    public RectTransform Surface => frame?.Root;
+    private readonly ShopSession shop;
+    private readonly Func<string,string> caption;
+    private readonly Func<RectTransform, TradeTabletWidgets> create;
+    private readonly RectTransform layer;
+    private readonly Action<Func<bool>> perform;
+    private WindowHost host;
+    private TradeTabletWidgets frame;
+    private Items.IGameItem expanded;
+    private PaperWindowLayout paper;
+    private int zoom;
+    private readonly System.Collections.Generic.List<Items.ItemComponents> observed = new();
+    private bool quoteDirty;
+    private void InvalidateQuote() => quoteDirty = true;
+    private int drawnPage, drawnPageCount;
+    public void OnUpdate(double elapsedSeconds)
+    {
+        if (quoteDirty || drawnPage != shop.MerchantStockPage || drawnPageCount != shop.MerchantStockPageCount) Refresh();
+    }
+    private void ReleaseQuote()
+    {
+        foreach (var item in observed) item.InformationChanged -= InvalidateQuote;
+        observed.Clear();
+        quoteDirty = false;
+    }
+    internal ShopTradeWindow(ShopSession shop, RectTransform layer, Func<RectTransform, TradeTabletWidgets> create, Action<Func<bool>> perform, Func<string,string> caption)
+    { this.caption = caption; this.shop = shop; this.layer = layer; this.create = create; this.perform = perform; }
+    public void Mount(WindowHost host)
+    {
+        this.host = host;
+        frame = create(layer);
+        frame.Root.anchorMin = frame.Root.anchorMax = frame.Root.pivot = new Vector2(.5f, .5f);
+        paper = frame.Root.gameObject.AddComponent<PaperWindowLayout>();
+        paper.Bind(frame.Root,layer,1920);
+        WindowInput.Bind(frame.Root, this);
+        frame.BindDrag(() => host.Focus(this));
+        WindowControls.Bind(frame.closeButton, () => host.Close(this));
+        WindowControls.Bind(frame.resizeButton, () => { zoom = (zoom + 1) % 3; paper.SetZoom(zoom == 0 ? 1 : zoom == 1 ? .5f : .75f); });
+        foreach (var b in new[] { frame.closeButton, frame.resizeButton, frame.bargainButton }) b.navigation = new Navigation { mode = Navigation.Mode.None };
+        WindowControls.Bind(frame.bargainButton, ShowBargaining);
+        frame.BindStockPages(delta => Commit(() => shop.TryShowMerchantStockPage(shop.MerchantStockPage + delta)));
+        frame.Root.gameObject.SetActive(true);
+        Draw(false);
+    }
+    public void BringToFront() => frame.Root.SetAsLastSibling();
+    public void Unmount()
+    {
+        ReleaseQuote();
+        host?.Close(ShopWindows.Bargaining);
+        host = null;
+        if (frame != null) { frame.Root.gameObject.SetActive(false); UnityEngine.Object.Destroy(frame.Root.gameObject); frame = null; }
+        expanded = null;
+    }
+    public void Refresh() => Draw(true);
+    private void Commit(Func<bool> action) { perform(action); if (host != null) Refresh(); }
+    private void Draw(bool previouslyOpen)
+    {
+        ReleaseQuote();
+        float scroll = previouslyOpen ? frame.scroll.verticalNormalizedPosition : 1;
+        frame.confirmRoot.SetActive(false);
+        frame.buttonHost.gameObject.SetActive(true);
+        if (expanded != null && !shop.Counter.Contains(expanded)) expanded = null;
+        foreach (var area in new[] { frame.content, frame.buttonHost, frame.infoHost, frame.footer }) TradeTabletWidgets.Clear(area);
+        frame.bargainButton.gameObject.SetActive(host.IsRegistered(ShopWindows.Bargaining) && shop.CurrentVisit?.TryGet<Trading.IBargaining>(out var bargain) == true &&
+            Array.Exists(BargainTypes, bargain.CanOffer));
+        drawnPage = shop.MerchantStockPage;
+        drawnPageCount = shop.MerchantStockPageCount;
+        frame.ShowStockPages(drawnPage, drawnPageCount, shop.CanDiscussTrade);
+        if (!shop.CanDiscussTrade)
+        {
+            frame.clientName.text = shop.CurrentCustomer?.LocalizedName?.Resolve(shop.Text) ?? shop.CurrentCustomer?.Name ?? "";
+            frame.sectionHeader.text = "";
+            frame.Layout(true);
+            return;
+        }
+        if (shop.CurrentVisit.TryGet<ICounterCommission>(out var commission) && commission.Pending)
+        {
+            var item = commission.Candidate;
+            var payment = commission.Quote(item);
+            if (item != null)
+            {
+                observed.Add(item.Components);
+                item.Components.InformationChanged += InvalidateQuote;
+                frame.Header(item.DisplayName);
+            }
+            frame.clientName.text = shop.CurrentCustomer.LocalizedName?.Resolve(shop.Text) ?? shop.CurrentCustomer.Name;
+            frame.sectionHeader.text = commission.SubmitLabel;
+            commission.Describe(item, frame.Detail, frame.Credits);
+            frame.Footer(17.5f, commission.PaymentLabel, frame.Credits(payment ?? commission.BasePayment));
+            frame.ActionButton(frame.buttonHost, 153, commission.SubmitLabel,
+                () => Commit(() => payment.HasValue && commission.TrySubmit(item, payment.Value)), payment.HasValue);
+            frame.Layout(true);
+            return;
+        }
+        var quote = new ShopTabletQuote(shop, shop.ShowingCustomerOffer(),expanded);
+        frame.clientName.text = quote.Name;
+        frame.sectionHeader.text = T(quote.Merchant ? "ui_nego_title_selling" : "ui_nego_title_buying");
+        if (quote.Lot != null)
+            frame.Header(quote.Lot.DiscountPercent < 0 ? shop.Texts.Bind(ShopWindows.Trade,"wholesale_markup").Format(-(long)quote.Lot.DiscountPercent) :
+                T("ui_nego_wholesale_offer",quote.Lot.DiscountPercent));
+        foreach (var line in quote.Rows)
+        {
+            observed.Add(line.Item.Components);
+            line.Item.Components.InformationChanged += InvalidateQuote;
+            var row = frame.AddRow(line.Item.DisplayName, line.Price.HasValue ? frame.Credits(line.Price.Value) : T("ui_nego_row_not_interested"),
+                !line.Price.HasValue, () => { expanded = expanded == line.Item ? null : line.Item; Refresh(); });
+            if (expanded == line.Item)
+            {
+                row.Select(true);
+                foreach (var (key,amount) in quote.Details)
+                    frame.Detail(caption(key), key.EndsWith("_pct",StringComparison.Ordinal)
+                        ? amount.ToString("+0.##;-0.##;0") + "%" : amount.ToString("0.##") + frame.Currency);
+            }
+        }
+        if (quote.Merchant || quote.Budget.HasValue)
+            frame.Footer( 0, T(quote.Merchant ? "ui_nego_your_funds" : "ui_nego_client_budget"),
+                frame.Credits(quote.Merchant ? quote.Funds : quote.Budget.Value));
+        string total = frame.Credits((long)Math.Min(long.MaxValue, quote.Total));
+        if (quote.Lot != null) total += " / " + frame.Credits(quote.Lot.Price) + " <color=#" + ColorUtility.ToHtmlStringRGB(quote.Lot.DiscountPercent < 0 ? frame.Red : frame.Green) + ">(" + (-(long)quote.Lot.DiscountPercent).ToString("+0;-0;0") + "%)</color>";
+        frame.Footer( quote.Merchant || quote.Budget.HasValue ? 35 : 17.5f,
+            T(quote.Lot == null ? "ui_nego_total" : "ui_nego_total_wholesale"), total, quote.RequiresBudgetConfirmation ? frame.Red : (Color?)null);
+        int count = quote.Merchant ? quote.Weighed?.Count ?? 0 : quote.Sales.Count;
+        frame.ActionButton(frame.buttonHost, quote.Lot == null ? 153 : 19,
+            quote.Donation ? shop.Texts.Bind(ShopWindows.Trade, "donate").Format(frame.Credits((long)Math.Min(quote.DonationCredit,long.MaxValue))) :
+                T(quote.Merchant ? "ui_nego_buy_items" : "ui_nego_sell_items", count), () =>
+            {
+                if (!quote.RequiresBudgetConfirmation) { Commit(() => quote.Exchange(false)); return; }
+                frame.confirmText.text = T("ui_nego_budget_warning", quote.Budget, quote.Total - quote.Budget.Value);
+                TradeTabletWidgets.Clear(frame.confirmButtonHost);
+                frame.ActionButton(frame.confirmButtonHost, 57, shop.Text("MainMenu", "yes"), () => Commit(() => quote.Exchange(true)), width: 200);
+                frame.ActionButton(frame.confirmButtonHost, 273, shop.Text("MainMenu", "no"), () => { frame.confirmRoot.SetActive(false); frame.buttonHost.gameObject.SetActive(true); }, width: 200);
+                frame.buttonHost.gameObject.SetActive(false);
+                frame.confirmRoot.SetActive(true);
+            }, count != 0 && (!quote.Merchant || quote.Weighed.Price <= quote.Funds));
+        if (quote.Lot != null) frame.ActionButton(frame.buttonHost, 287, T("ui_nego_accept_wholesale"), () => Commit(quote.BuyLot), quote.Lot.Price <= quote.Funds);
+        frame.Layout(!quote.Merchant, DrawInterests(!quote.Merchant));
+        Canvas.ForceUpdateCanvases();
+        frame.scroll.verticalNormalizedPosition = float.IsNaN(scroll) ? 1 : scroll;
+    }
+    private float DrawInterests(bool buying)
+    {
+        var visit = shop.CurrentVisit;
+        var tags = new System.Collections.Generic.List<(string, Color, Color)>();
+        visit.TryGet<ICustomerInterests>(out var interests);
+        Color alertInk = new Color32(219,168,115,255);
+        if (visit.RequireVariety) tags.Add((T("ui_nego_tag_variety"),new Color32(170,119,196,255),new Color32(221,237,247,255)));
+        if (buying ? visit.RefusesContraband : shop.WithholdsContraband) tags.Add((shop.Texts.Bind(StockItem.Category("contraband"), "refusal").Value, frame.Red, alertInk));
+        if (visit.TryGet<ICustomerIdentity>(out var identity) && identity.IsSecurityOfficer)
+            tags.Add((T("ui_nego_tag_security"), frame.Red, alertInk));
+        if (buying && interests != null)
+            foreach (var kind in interests.ExcludedCategories) tags.Add((kind.DisplayName,frame.Red,alertInk));
+        float height = tags.Count == 0 ? 0 : frame.InfoRow(0, T("ui_nego_restrictions"), tags);
+        tags.Clear();
+        if (buying && interests != null)
+        {
+            void Interest(string value) => tags.Add((value,new Color32(64,64,64,255),new Color32(156,219,115,255)));
+            foreach (var kind in interests.WantedCategories) Interest(kind.DisplayName);
+            foreach (var item in interests.WantedItems) Interest(item.DefaultName);
+        }
+        if (tags.Count > 0)
+        {
+            if (height > 0) height += 8;
+            height += frame.InfoRow(height, T("ui_nego_interests"), tags);
+        }
+        return height;
+    }
+    private static readonly Trading.BargainOffer[] BargainTypes = (Trading.BargainOffer[])Enum.GetValues(typeof(Trading.BargainOffer));
+    private void ShowBargaining()
+    {
+        if (!host.Close(ShopWindows.Bargaining) && host.IsRegistered(ShopWindows.Bargaining)) host.Open(ShopWindows.Bargaining);
+    }
+    private string T(string key, params object[] args) => string.Format(shop.Text("UI", key), args);
+}

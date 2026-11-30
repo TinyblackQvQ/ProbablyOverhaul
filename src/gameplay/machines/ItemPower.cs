@@ -1,0 +1,149 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Items;
+
+namespace ProbablyOverhaul.Machines;
+
+/// <summary>Checks or draws whole units of power from a source.</summary>
+public interface IItemPower : IItemComponent
+{
+    bool CanSupply(int amount);
+    bool TrySupply(int amount);
+}
+
+/// <summary>Stores and supplies a finite charge. Register IRechargeablePower only for cells that accept external charging.</summary>
+public class StoredItemPower : ItemComponent, IItemPower, IItemStateComponent
+{
+    private bool released;
+
+    public int Capacity { get; }
+    public int Charge { get; private set; }
+    public string StateKey => "probablystolen::component/item_power";
+    public int SchemaVersion => 1;
+
+    public StoredItemPower(int capacity, int initialCharge)
+    {
+        if (capacity < 0) throw new ArgumentOutOfRangeException(nameof(capacity));
+        Capacity = capacity;
+        ValidateCharge(initialCharge);
+        Charge = initialCharge;
+    }
+
+    public bool CanSupply(int amount)
+    {
+        ValidateAmount(amount);
+        return !released && Charge >= amount;
+    }
+
+    public bool TrySupply(int amount)
+    {
+        Owner?.Runtime?.RequireMainThread();
+        if (!CanSupply(amount)) return false;
+        SetCharge(Charge - amount);
+        return true;
+    }
+
+    protected int AddCharge(int amount)
+    {
+        RequireAvailable();
+        ValidateAmount(amount);
+        int added = Math.Min(amount, Capacity - Charge);
+        SetCharge(Charge + added);
+        return added;
+    }
+
+    public JObject SaveData() => new JObject { ["charge"] = Charge };
+
+    public void ReadData(JObject data, int schemaVersion)
+    {
+        RequireAvailable();
+        if (schemaVersion != SchemaVersion || data?["charge"]?.Type != JTokenType.Integer)
+            throw new ArgumentException("Expected a battery snapshot with an integer charge.", nameof(data));
+        int charge = data.Value<int>("charge");
+        ValidateCharge(charge);
+        SetCharge(charge);
+    }
+
+    private void SetCharge(int charge)
+    {
+        if (charge == Charge) return;
+        Charge = charge;
+        MarkDataChanged();
+    }
+
+    protected override void OnDestroyed() => released = true;
+
+    private void RequireAvailable()
+    {
+        if (released) throw new ObjectDisposedException(GetType().Name);
+        Owner?.Runtime?.RequireMainThread();
+    }
+
+    private static void ValidateAmount(int amount)
+    {
+        if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
+    }
+
+    private void ValidateCharge(int charge)
+    {
+        if (charge < 0 || charge > Capacity) throw new ArgumentOutOfRangeException(nameof(charge));
+    }
+}
+
+public sealed class ItemPower : StoredItemPower, IRechargeablePower
+{
+    public ItemPower(int capacity, int initialCharge) : base(capacity, initialCharge) { }
+    public int Recharge(int amount) => AddCharge(amount);
+    public bool IsFull => Charge == Capacity;
+}
+
+public interface IRechargeablePower : IItemPower
+{
+    bool IsFull { get; }
+    int Recharge(int amount);
+}
+
+public interface IRechargeableMachine : IItemComponent
+{
+    void Recharge(int amount);
+}
+
+internal static class PowerCharging
+{
+    internal static void ChargeBattery(IGameItem item, int amount)
+    {
+        if (item != null && item.TryGet<IRechargeablePower>(out var battery))
+            battery.Recharge(amount);
+    }
+    internal static void ChargeAdjacent(IGameItem source, int amount)
+    {
+        var storage = source.Slots();
+        if (storage?.GridOf(source) is not SlotGrid grid || !storage.TryGetPlacement(source, out var placement)) return;
+        var seen = new List<IGameItem>();
+        var shape = source.Shape;
+        int start = placement.OriginIndex - grid.Start;
+        for (int y = 0; y < shape.Grid.GetHeight(shape.Rotation); y++)
+            for (int x = 0; x < shape.Grid.GetWidth(shape.Rotation); x++)
+                if (shape.Grid.Contains(x, y, shape.Rotation))
+                {
+                    int gx = start % grid.Width + x, gy = start / grid.Width + y;
+                    CollectAt(gx - 1, gy); CollectAt(gx + 1, gy); CollectAt(gx, gy - 1); CollectAt(gx, gy + 1);
+                }
+        foreach (var other in seen)
+        {
+            if (!storage.TryGetPlacement(source, out var current) || current.OriginIndex != placement.OriginIndex) break;
+            if (!storage.ContainsItem(other)) continue;
+            if (other.TryGet<IRechargeablePower>(out var battery)) battery.Recharge(amount);
+            else if (other.TryGet<IRechargeableMachine>(out var machine)) machine.Recharge(amount);
+        }
+        void CollectAt(int x, int y)
+        {
+            if ((uint)x >= grid.Width || (uint)y >= grid.Height) return;
+            var cell = storage.GetSlot(grid.Index(x, y));
+            var other = cell is ModuleOccupy occupied ? occupied.MainSlot.Item : cell?.Item;
+            if (other == null || ReferenceEquals(other, source) || seen.Contains(other)) return;
+            seen.Add(other);
+        }
+    }
+}

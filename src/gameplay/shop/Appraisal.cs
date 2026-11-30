@@ -1,0 +1,228 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Components;
+using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Dialogue;
+using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Story;
+using UnityEngine;
+
+namespace ProbablyOverhaul.Shop;
+
+/// <summary>Compose evidence back to front when the magnifier opens. Each mark can contribute independently.</summary>
+public interface IInspectionLayers : IItemComponent
+{
+    void Compose(IInspectionLayerWriter layers);
+}
+
+/// <summary>Collects each attached evidence component once, in assembly order, when an inspection opens.</summary>
+public static class ItemInspection
+{
+    public static bool HasLayers(IGameItem item)
+    {
+        foreach (var component in item.Components.Instances)
+            if (component is IInspectionLayers) return true;
+        return false;
+    }
+
+    public static IReadOnlyList<InspectionLayer> Compose(IGameItem item)
+    {
+        var drawing = new Drawing();
+        foreach (var component in item.Components.Instances)
+            if (component is IInspectionLayers layers) layers.Compose(drawing);
+        // OrderBy is stable. Equal depths retain component and submission order.
+        return drawing.Layers.OrderBy(layer => layer.Order).ToArray();
+    }
+
+    private sealed class Drawing : IInspectionLayerWriter
+    {
+        internal readonly List<InspectionLayer> Layers = new();
+        public void Add(int order, ResourceId artwork, string text = null) => Layers.Add(new InspectionLayer(order,artwork,text));
+        public void Add(int order, Sprite normal, Rect bounds, Sprite enlarged, Rect enlargedBounds, Color tint) =>
+            Layers.Add(new InspectionLayer(order,normal,bounds,enlarged,enlargedBounds,tint));
+    }
+}
+
+public interface IInspectionLayerWriter
+{
+    void Add(int order, Sprite normal, Rect normalBounds, Sprite enlarged, Rect enlargedBounds, Color tint);
+    void Add(int order, ResourceId artwork, string text = null);
+}
+
+/// <summary>A single selection shared by the normal view and its magnified detail. Lower orders are drawn first.</summary>
+public readonly struct InspectionLayer
+{
+    public int Order { get; }
+    public ResourceId? Artwork { get; }
+    public Sprite Normal { get; }
+    public Rect Bounds { get; }
+    public Sprite Enlarged { get; }
+    public Rect EnlargedBounds { get; }
+    public Color Tint { get; }
+    public string Text { get; }
+
+    internal InspectionLayer(int order, ResourceId artwork,string text) : this()
+    { Order = order; Artwork = artwork; Text = text; }
+
+    internal InspectionLayer(int order, Sprite normal, Rect bounds, Sprite enlarged, Rect enlargedBounds, Color tint) : this()
+    { Order = order; Normal = normal; Bounds = bounds; Enlarged = enlarged; EnlargedBounds = enlargedBounds; Tint = tint; }
+}
+
+/// <summary>A reusable visual in inspection-canvas coordinates, for either view of the same evidence.</summary>
+public sealed class InspectionGraphic : IContentDefinition
+{
+    public ResourceId Id { get; }
+    public Action<RectTransform,bool,string> Draw { get; }
+    public InspectionGraphic(ResourceId id, Action<RectTransform,bool,string> draw)
+    {
+        if (id.Kind != "inspection_layer") throw new ArgumentException("Expected an inspection layer ID.",nameof(id));
+        Id = id;
+        Draw = draw ?? throw new ArgumentNullException(nameof(draw));
+    }
+}
+
+public interface IAppraisalValue : IItemComponent
+{
+    int TrueValue { get; }
+    int Estimate { get; set; }
+}
+
+/// <summary>Creates one detached commission item. Its components own all evidence, price and display state.</summary>
+public sealed class AppraisalTypeDefinition : IContentDefinition
+{
+    public ResourceId Id { get; }
+    public int UnlockRank { get; }
+    public DialogueText Name { get; set; }
+    public ResourceId? Guide { get; set; }
+    public Func<ItemLootContext,IGameItem> Create { get; }
+    public AppraisalTypeDefinition(ResourceId id,int unlockRank,Func<ItemLootContext,IGameItem> create)
+    {
+        if (id.Kind != "appraisal_type" || unlockRank < 0) throw new ArgumentException("Invalid appraisal type.");
+        Id=id; UnlockRank=unlockRank; Create=create ?? throw new ArgumentNullException(nameof(create));
+    }
+}
+
+public interface IAppraisalClient : IComponent
+{
+    bool Submit(ShopSession shop,IGameItem item,int estimate);
+}
+
+public sealed partial class ShopSession
+{
+    internal void GiveOwnedAppraisalItem(ResourceId id,ShopArea where)
+    {
+        RestoreItem(ItemFactory.Create(id), where);
+    }
+
+    public bool PlaceCustomerProperty(IGameItem item)
+    {
+        using var possessionTransfer = ItemPossession.BeginTransfer();
+        RequireAccess();
+        if (CurrentVisit == null || item?.Lifecycle != ItemLifecycle.Alive || item.IsMounted ||
+            item.Components.InventoryHolder != null || item.Components.Possession != null || IsCustomerStock(item)) return false;
+        SetStock(item, null);
+        try { RestoreItem(item, ShopArea.FrontCounter); }
+        finally { if (!FrontCounter.Owns(item)) RemoveStockTitle(item); }
+        ActiveTrade?.UpdateItem(CurrentVisit,item);
+        return true;
+    }
+    public bool TrySubmitEstimate(IGameItem item,int estimate) =>
+        CurrentVisit?.TryGet<IAppraisalClient>(out var ability) == true && IsCustomerStock(item) &&
+        !Conversation.IsActive && ability.Submit(this,item,estimate);
+}
+
+public sealed class AppraisalClient : IAppraisalClient
+{
+    private readonly ShopVisit owner;
+    public AppraisalClient(ShopVisit owner) { this.owner = owner; }
+    private static readonly int[][] fees = {
+        new[] {15,12,10,8,5},new[] {18,15,12,10,0},new[] {21,18,15,0,0},new[] {25,21,0,0,0}
+    };
+    private static readonly int[][] progress = {
+        new[] {10,7,5,4,3},new[] {10,7,5,4,-3},new[] {10,7,5,-3,-4},new int[5]
+    };
+    private static readonly int[] baseFees = {20,40,60,100};
+    private static readonly string[] quality = {"perfect","excellent","good","mediocre","awful"};
+    internal static int Rank(ShopSession shop) => Math.Clamp(shop.Player.Get<StoryFlags>().Get<int>("appraisal.rank"),0,3);
+    public bool Submit(ShopSession shop,IGameItem item,int estimate)
+    {
+        if (shop.CurrentVisit != owner || shop.Conversation.IsActive || !shop.IsCustomerStock(item) ||
+            !item.TryGet<IAppraisalValue>(out var evidence)) return false;
+        int trueValue = evidence.TrueValue;
+        if (trueValue <= 0) return false;
+        int rank = Rank(shop);
+        long P(int percent) => (long)trueValue*percent/100;
+        int grade = estimate >= P(95) && estimate <= P(105) ? 0 :
+            estimate <= P(75) || estimate >= P(125) ? 4 : estimate <= P(85) || estimate >= P(115) ? 3 :
+            estimate <= P(90) || estimate >= P(110) ? 2 : 1;
+        int rate = fees[rank][grade];
+        var flags = shop.Player.Get<StoryFlags>();
+        int patience = (int?)owner.Data["appraisal.impatience"] ?? 0;
+        evidence.Estimate = estimate;
+        string T(string table,string key,params object[] args) => string.Format(shop.Text(table,key),args);
+        bool accepted = estimate >= P(50) && estimate <= P(150) && rate > 0 && patience < 100;
+        bool leaving;
+        string[] response;
+        if (!accepted)
+        {
+            owner.Data["appraisal.impatience"] = patience + 49;
+            leaving = patience + 49 >= 100;
+            response = leaving ? new[]{"appraisal_patience_1","appraisal_patience_2"} :
+                new[]{"appraisal_too_high_1",estimate < trueValue ? "appraisal_too_low_2" : "appraisal_too_high_2"};
+        }
+        else
+        {
+            long variableFee = (long)estimate*rate/100;
+            long accuracy = 100-(long)Math.Round(Math.Abs((decimal)estimate-trueValue)*100/trueValue);
+            string body = T("Mechanic","appraisal_slip_title",T("Mechanic","appraisal_quality_"+quality[grade]))+" ("+accuracy+"%)\n"+
+                T("UI","ui_appraisal_estimate",estimate)+"\n"+T("UI","ui_appraisal_true_value",trueValue)+"\n\n"+
+                T("Mechanic","appraisal_slip_body",variableFee,rate,baseFees[rank]);
+            shop.IssueDocument(Story.Content.ShopStoryContent.PaperNote,T("Mechanic","appraisal_slip_name"),body);
+            item.Destroy();
+            shop.Player.AddCredits(variableFee+baseFees[rank]);
+            leaving = !shop.CustomerStock.Any();
+            response = grade switch {
+                0 => new[]{"appraisal_accept_perfect_1","appraisal_accept_thanks"}, 1 => new[]{"appraisal_accept_great","appraisal_accept_thanks"},
+                2 => new[]{"appraisal_accept_good","appraisal_accept_thanks"},
+                _ => new[]{grade == 3 ? "appraisal_accept_about_right" : "appraisal_accept_hmm",
+                    grade == 3 ? (estimate < trueValue ? "appraisal_accept_bit_lower" : "appraisal_accept_bit_higher") :
+                    (estimate < trueValue ? "appraisal_accept_lower" : "appraisal_accept_higher"),"appraisal_accept_thanks"}
+            };
+        }
+        if (rank < 3 && !flags.Get<bool>("appraisal.declined") && flags.Get<int>("appraisal.promotionDay")==0)
+        {
+            int delta = progress[rank][grade];
+            if (!accepted) delta = Math.Min(0,delta) - (leaving && rank>0 ? 5 : 0);
+            delta = (int)Math.Round(delta * (delta > 0 ? shop.Difficulty?.AppraisalProgressGain ?? 1 : shop.Difficulty?.AppraisalProgressLoss ?? 1));
+            int threshold=rank==0?100:rank==1?150:250;
+            int next=Math.Clamp(flags.Get<int>("appraisal.progress")+delta,0,threshold);
+            flags.Set("appraisal.progress",next);
+            if (next==threshold) flags.Set("appraisal.promotionDay",shop.Day+1);
+        }
+        owner.Data["appraisal.reply"] = new JObject { ["lines"]=new JArray(response), ["leaving"]=leaving };
+        ResumeReply(shop);
+        return true;
+    }
+
+    internal void ResumeReply(ShopSession shop)
+    {
+        if (owner != shop.CurrentVisit || shop.Conversation.IsActive || owner.Data["appraisal.reply"] is not JObject reply) return;
+        var lines = (JArray)reply["lines"];
+        var speaker = shop.CurrentCustomer.LocalizedName ?? (DialogueText)shop.CurrentCustomer.Name;
+        var conversation = new Conversation("0", key =>
+        {
+            int line = int.Parse(key);
+            reply["cursor"] = key;
+            return new DialogueLine(speaker,new DialogueText("Mechanic",(string)lines[line]),
+                line+1 < lines.Count ? (line+1).ToString() : null);
+        }) { Cursor = (string)reply["cursor"] };
+        shop.Conversation.Open(conversation, () =>
+        {
+            owner.Data.Remove("appraisal.reply");
+            if (reply.Value<bool>("leaving") && shop.CurrentVisit == owner) shop.TryDismissCustomer();
+        });
+    }
+}

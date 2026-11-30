@@ -1,0 +1,80 @@
+using System;
+using System.Linq;
+using ProbablyOverhaul.Items;
+using Newtonsoft.Json.Linq;
+
+namespace ProbablyOverhaul.Shop;
+
+public enum CassettePlayback { Stopped, Playing, Paused }
+
+/// <summary>Playback belongs to the shop's cassette deck. A mounted audio presenter plays the requested track.</summary>
+public sealed class ShopCassettePlayer
+{
+    private readonly ShopGrid cassettes;
+    private int version = -1, index;
+    private IGameItem[] cassettesBySlot = Array.Empty<IGameItem>();
+    internal IGameItem PlayingCassette => State == CassettePlayback.Stopped ? null : cassettesBySlot[index];
+    public CassettePlayback State { get; private set; }
+    public Resources.ResourceId Track { get; private set; }
+    internal int PlayRequest { get; private set; }
+
+    internal ShopCassettePlayer(ShopGrid cassettes) => this.cassettes = cassettes;
+
+    internal void Refresh()
+    {
+        if (version == cassettes.PlacementVersion) return;
+        version = cassettes.PlacementVersion;
+        var previous = index < cassettesBySlot.Length ? cassettesBySlot[index] : null;
+        cassettesBySlot = cassettes.Placed.Select(p => p.Item).ToArray();
+        if (State == CassettePlayback.Stopped) return;
+        int found = previous == null ? -1 : Array.IndexOf(cassettesBySlot,previous);
+        if (found < 0 && index < cassettesBySlot.Length && cassettesBySlot[index].Get<IMusicCassette>().Track.Equals(Track)) found=index;
+        if (found < 0) found = Array.FindIndex(cassettesBySlot,tape => tape.Get<IMusicCassette>().Track.Equals(Track));
+        if (cassettesBySlot.Length == 0) Stop();
+        else if (found >= 0) index = found;
+        else Select(Math.Min(index, cassettesBySlot.Length - 1), State);
+    }
+
+    public void TogglePlay()
+    {
+        Refresh();
+        if (State == CassettePlayback.Stopped) { if (cassettesBySlot.Length > 0) Select(0, CassettePlayback.Playing); }
+        else State = State == CassettePlayback.Playing ? CassettePlayback.Paused : CassettePlayback.Playing;
+    }
+
+    public void Step(bool forward)
+    {
+        Refresh();
+        if (State != CassettePlayback.Stopped)
+            Select((index + (forward ? 1 : cassettesBySlot.Length - 1)) % cassettesBySlot.Length, CassettePlayback.Playing);
+    }
+
+    public void Stop() => State = CassettePlayback.Stopped;
+
+    private void Select(int number, CassettePlayback state)
+    {
+        index = number;
+        Track = cassettesBySlot[index].Get<IMusicCassette>().Track;
+        State = state;
+        PlayRequest++;
+    }
+
+    internal JObject Save()
+    {
+        Refresh();
+        return State == CassettePlayback.Stopped ? null : new JObject { ["track"] = Track.FullId, ["index"] = index, ["playing"] = State == CassettePlayback.Playing };
+    }
+
+    internal void Restore(JObject data)
+    {
+        State = CassettePlayback.Stopped;
+        Track = default;
+        index = 0; version = -1;
+        PlayRequest++;
+        if (data == null) return;
+        State = data.Value<bool>("playing") ? CassettePlayback.Playing : CassettePlayback.Paused;
+        Track = Resources.ResourceId.Parse((string)data["track"]);
+        index = Math.Max(0, data.Value<int>("index"));
+        Refresh();
+    }
+}

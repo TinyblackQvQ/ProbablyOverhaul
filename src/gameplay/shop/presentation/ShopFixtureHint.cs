@@ -1,0 +1,55 @@
+using System;
+using ProbablyOverhaul.Shop;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+namespace ProbablyOverhaul.Unity;
+
+// Authored shop fixtures supply either localized static text or a prompt derived from the live shop state.
+internal enum FixturePrompt { Caption, Bell, Dismiss, Shutter, Door, Bed, Calendar, Tablet, Transfer, Waiting, PC, Magnifier, Shotgun, Trash, Dossier, Tapes }
+
+internal sealed class ShopFixtureHint : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+{
+    internal FixturePrompt Prompt;
+    internal Func<string> Caption;
+    internal Action<ShopFixtureHint, bool> Hover;
+
+    public void OnPointerEnter(PointerEventData data) => Hover?.Invoke(this, true);
+    public void OnPointerExit(PointerEventData data) => Hover?.Invoke(this, false);
+    private void OnDisable() => Hover?.Invoke(this, false);
+
+    internal (string Table, string Value, int Count) Read(ShopSession shop)
+    {
+        string key = Prompt switch
+        {
+            FixturePrompt.Bell => !shop.IsShutterOpen ? "inte_bell_closed" : shop.CurrentVisit == null ? "inte_bell_next" :
+                shop.Conversation.AllowsDismiss ? "inte_bell_dismiss" : "inte_bell_cant_dismiss",
+            FixturePrompt.Dismiss => shop.CurrentVisit != null && !shop.Conversation.AllowsDismiss ? "inte_dimiss_cant" : "inte_dimiss_no_call",
+            FixturePrompt.Shutter => shop.ClosedForDay ? "inte_shutter_ended" : !shop.IsShutterOpen ? "inte_shutter_start" :
+                shop.CanCloseShutter ? "inte_shutter_dismiss" : "inte_shutter_cant",
+            FixturePrompt.Bed => shop.ClosedForDay ? "inte_sleep_normal" : shop.IsShutterOpen ? "inte_sleep_cant_open" : "inte_sleep_cant",
+            FixturePrompt.Calendar => "inte_calendar_hover",
+            FixturePrompt.PC => "inte_pc",
+            FixturePrompt.Tablet => "inte_tablet_hover",
+            FixturePrompt.Transfer => "inte_transfer",
+            _ => null
+        };
+        if (Prompt == FixturePrompt.Trash) return ("Item", "item_trashcan_name", 0);
+        if (Prompt == FixturePrompt.Dossier) return ("Item", "item_dossier_name", 0);
+        if (Prompt == FixturePrompt.Tapes) return ("Item", "item_cassette_player_name", 0);
+        if (Prompt == FixturePrompt.Shotgun) return ("Mechanic",shop.CanDrawSidearm ? "shotgun_equip" : "shotgun_cant_equip",0);
+        if (Prompt == FixturePrompt.Magnifier) return ("Interactable", "magnifying_screen", 0);
+        if (Prompt == FixturePrompt.Door)
+        {
+            if (shop.Player.WoundState > 5) return ("Interactable","door_wounded",0);
+            if (shop.ClosedForDay && shop.Player.Get<Players.PlayerOuting>().LastOutingDay == shop.Day) return ("Interactable","door_too_late",0);
+            int nights = shop.OutingRestNightsLeft;
+            if (nights > 0) return ("Interactable",nights == 1 ? "door_agoraphobia_rest_last" : "door_agoraphobia_rest",nights);
+            if (shop.Market?.TransitClosed == true) return ("Interactable","door_crackdown",0);
+            return ("Interactable",shop.ClosedForDay ? "door_leave_store" : "door_day_not_over",0);
+        }
+        if (Prompt == FixturePrompt.Waiting)
+            return ("UI", shop.IsShutterOpen ? "inte_client_counter" : null, shop.WaitingCustomers);
+        return key != null ? ("UI", key, 0) : (null, Caption?.Invoke(), 0);
+    }
+}

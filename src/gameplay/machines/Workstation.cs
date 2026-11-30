@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Resources;
+
+namespace ProbablyOverhaul.Machines;
+
+/// <summary>Quick transfer for a workstation in a shop grid. Direct slot access remains available via IItemMachine.</summary>
+public interface IWorkstationAccess : IItemMachine, IItemStorageAccess
+{
+    new int FindInput(IGameItem item);
+    new int NextExport();
+}
+
+public interface IManualMachineAction : IItemComponent { bool Activate(); }
+
+/// <summary>The inventory owning a machine can place output that did not fit in the machine's tray.</summary>
+public interface IItemOverflowDestination : ISlotStorageOwner { bool TryPlaceOverflow(IGameItem item); }
+
+internal static class WorkstationSlots
+{
+    internal static int FindInput(IItemMachine machine, IGameItem item)
+    {
+        for (int i = 0; i < machine.SlotCount; i++) if (machine.CanPutItem(item, i)) return i;
+        return -1;
+    }
+    internal static int NextExport(SlotStorage storage, SlotGrid preferred)
+    {
+        int other = -1;
+        foreach (var p in storage.Contents)
+        {
+            if (preferred.ContainsIndex(p.MainIndex)) return p.MainIndex;
+            if (other < 0 || p.MainIndex < other) other = p.MainIndex;
+        }
+        return other;
+    }
+}
+
+internal sealed class WorkstationDefinition : MachineDefinition
+{
+    private readonly Action<ItemBuilder, WorkstationDefinition> assemble;
+    internal WorkstationDefinition(ResourceId id, ShapeGrid body, Action<ItemBuilder, WorkstationDefinition> assemble)
+        : base(id, body) => this.assemble = assemble;
+    protected override void AssembleComponents(ItemBuilder builder)
+    {
+        builder.Add<IItemShape>(new ItemShape(BodyShape));
+        assemble(builder, this);
+    }
+}
+
+/// <summary>Workstations with individual sockets and rectangular trays. Recipes own the processing rules.</summary>
+internal class Workstation : ItemMachine, IItemDocumentStateComponent, IWorkstationAccess
+{
+    private readonly IItemFactory factory;
+    private readonly SlotGrid[] grids;
+    private readonly Func<int, bool> present;
+    private readonly bool observeContents;
+    private readonly Func<IGameItem, int, bool> accepts;
+    internal Func<int, bool> Locked;
+    internal bool Busy;
+    internal SlotGrid? PreferredOutput;
+    internal SlotStorage Slots => Storage;
+    public override string StateKey => "probablystolen::component/workstation_slots";
+    public override int SchemaVersion => 1;
+    internal Workstation(MachineDefinition def, IItemFactory factory, int count, Func<IGameItem,int,bool> accepts,
+        params SlotGrid[] grids) : this(def, factory, count, accepts, null, grids) { }
+    protected Workstation(MachineDefinition def, IItemFactory factory, int count, Func<IGameItem,int,bool> accepts,
+        Func<int,bool> present, params SlotGrid[] grids) : this(def,factory,count,accepts,present,grids,false) { }
+    protected Workstation(MachineDefinition def, IItemFactory factory, int count, Func<IGameItem,int,bool> accepts,
+        Func<int,bool> present, SlotGrid[] grids, bool observeContents) : base(def, Cells(count, present), observeContents)
+    { this.factory = factory; this.grids = grids; this.accepts = accepts; this.present = present; this.observeContents = observeContents; }
+
+    private static IEnumerable<ISlotBase> Cells(int count, Func<int,bool> present)
+    { for (int i = 0; i < count; i++) yield return present?.Invoke(i) == false ? null : new BasicSlot(); }
+    private bool Place(SlotStorage slots, IGameItem item, int index, int rotation, bool commit)
+    {
+        if (index < 0 || index >= SlotCount) return false;
+        foreach (var grid in grids)
+        {
+            if (!grid.ContainsIndex(index)) continue;
+            int offset = index - grid.Start, x = offset % grid.Width, y = offset / grid.Width;
+            return commit ? slots.TryPutGrid(item, grid, x, y, rotation, SlotUsable) :
+                slots.CanPutGrid(item, grid, x, y, rotation, SlotUsable);
+        }
+        return commit ? slots.TryPutSingle(item, index, SlotUsable) : slots.CanPutSingle(item, index, SlotUsable);
+    }
+    protected override bool CanExport(int index, string side) => base.CanExport(index,side) && !Busy && Locked?.Invoke(index) != true;
+    internal virtual int InputPriority(IGameItem item, int slot) => 0;
+    public int FindInput(IGameItem item)
+    {
+        int best = -1, priority = int.MinValue;
+        for (int index = 0; index < SlotCount; index++)
+        {
+            int candidate = InputPriority(item, index);
+            if (candidate <= priority || !CanPutItem(item, index)) continue;
+            best = index; priority = candidate;
+        }
+        return best;
+    }
+    public int NextExport()
+    {
+        int first = -1;
+        foreach (var p in Storage.Contents)
+        {
+            if (!CanExport(p.MainIndex, null)) continue;
+            if (PreferredOutput?.ContainsIndex(p.MainIndex) == true) return p.MainIndex;
+            if (first < 0 || p.MainIndex < first) first = p.MainIndex;
+        }
+        return first;
+    }
+    protected bool AdmitsItem(IGameItem item, int index, string side) =>
+        (uint)index < (uint)SlotCount && Owner?.Lifecycle == ItemLifecycle.Alive && item?.Lifecycle == ItemLifecycle.Alive && item != Owner &&
+        CanExport(index, side) &&
+        (!Storage.TryGetPlacement(item, out var old) || CanExport(old.MainIndex, side)) &&
+        accepts(item, index);
+    public override bool CanPutItem(IGameItem item, int index, int? rotation = null, string side = null) =>
+        AdmitsItem(item, index, side) && Place(Storage, item, index, rotation ?? item.Shape.Rotation, false);
+    public override bool TryPutItem(IGameItem item, int index, int? rotation = null, string side = null)
+    {
+        RequireRuntimeMutation();
+        return CanPutItem(item, index, rotation, side) &&
+            Place(Storage, item, index, rotation ?? item.Shape.Rotation, true);
+    }
+    public override JObject SaveData() => SaveData(factory);
+    public virtual JObject SaveData(IItemFactory operation)
+    {
+        var contents = new JArray();
+        foreach (var p in Storage.Contents)
+            contents.Add(new JObject { ["slot"] = p.OriginIndex, ["item"] = operation.Save(p.Item) });
+        var data = new JObject { ["contents"] = contents };
+        ModuleBay?.Save(data);
+        return data;
+    }
+    public override void ReadData(JObject data, int version) => ReadData(data, version, factory);
+    public virtual void ReadData(JObject data, int version, IItemFactory operation)
+    {
+        using var possessionTransfer = ItemPossession.BeginTransfer();
+        RequireRuntimeMutation();
+        if (Busy || version != 1 || data?["contents"] is not JArray contents) throw new ArgumentException("Invalid workstation inventory.");
+        int level = ModuleBay == null ? 0 : MachineModuleBay.Read(data);
+        int previousLevel = ModuleBay?.ExpansionLevel ?? 0;
+        SlotStorage observed = null;
+        void ChildChanged() { if (ReferenceEquals(Storage, observed)) MarkDataChanged(); }
+        var staged = new SlotStorage(Cells(SlotCount, present), null, observeContents ? ChildChanged : null);
+        observed = staged;
+        Busy = true;
+        ModuleBay?.Restore(level);
+        try
+        {
+            foreach (var entry in contents)
+            {
+                if (entry["slot"]?.Type != JTokenType.Integer || entry["item"] is not JObject saved)
+                    throw new ArgumentException("Invalid workstation placement.");
+                int at = (int)entry["slot"];
+                var item = operation.Restore(saved);
+                try
+                {
+                    if ((uint)at >= (uint)SlotCount || !AcceptsStoredItem(item, at) ||
+                        !Place(staged, item, at, item.Shape.Rotation, true))
+                        throw new ArgumentException("Overlapping or invalid workstation placement.");
+                }
+                finally { if (!staged.ContainsItem(item)) item.Destroy(); }
+            }
+            staged.Holder = this;
+            if (Owner?.Lifecycle == ItemLifecycle.Alive) staged.Start();
+            if (Owner?.Runtime != null) staged.Mount(Owner.Runtime);
+            var previous = Storage;
+            staged.ContinueRevision(previous.Version);
+            Storage = staged;
+            staged = null;
+            previous.Holder = null;
+            try { MarkDataChanged(); }
+            finally { previous.DestroyContents(); }
+        }
+        finally
+        {
+            if (staged != null) ModuleBay?.Restore(previousLevel);
+            try
+            {
+                if (staged != null) { staged.Holder = null; staged.DestroyContents(); }
+            }
+            finally { Busy = false; }
+        }
+    }
+
+    protected virtual bool AcceptsStoredItem(IGameItem item, int index) => accepts(item, index);
+}

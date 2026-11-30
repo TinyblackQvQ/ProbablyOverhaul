@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>netstandard2.1</TargetFramework></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../provider/SeedPacks.csproj" /></ItemGroup>
+  <ItemGroup>
+    <Reference Include="UnityEngine.CoreModule;UnityEngine.UI;UnityEngine.TextRenderingModule">
+      <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+  <Import Project="../../../generators/ContentEntries.props" />
+  <ItemGroup Condition="'$(CheckInvalidEntries)' == 'true'">
+    <Compile Include="../invalid/InvalidEntries.cs" />
+  </ItemGroup>
+</Project>

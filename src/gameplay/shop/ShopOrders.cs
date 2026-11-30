@@ -1,0 +1,224 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Content;
+using ProbablyOverhaul.I18n;
+using ProbablyOverhaul.Events;
+using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Resources;
+
+namespace ProbablyOverhaul.Shop;
+
+public sealed class ShopOrderDefinition : IContentDefinition
+{
+    public ResourceId Id { get; }
+    public ResourceId Faction { get; }
+    public TextRef Title { get; }
+    public TextRef Description { get; }
+    public int Quantity { get; }
+    public int Duration { get; }
+    public long Credits { get; }
+    public Func<ShopSession,long> QuoteCredits { get; set; }
+    public double Reputation { get; }
+    public Predicate<IGameItem> Accepts { get; }
+    public TextRef RequestedGoods { get; set; }
+    public TextRef Requester { get; set; }
+    /// <summary>Optional named senders, keyed by stable identifiers within this definition.</summary>
+    public IReadOnlyDictionary<ResourceId, TextRef> Requesters { get; set; }
+    public Predicate<ShopSession> Available { get; set; }
+
+    public ShopOrderDefinition(ResourceId id, ResourceId faction, TextRef title,
+        TextRef description, int quantity, int duration, long credits, double reputation, Predicate<IGameItem> accepts)
+    {
+        if (id.Kind != "shop_order" || faction.Kind != "faction")
+            throw new ArgumentException("Invalid order or faction ID.");
+        if (quantity < 1 || duration < 1 || credits < 0 || !double.IsFinite(reputation)) throw new ArgumentOutOfRangeException();
+        Id = id; Faction = faction;
+        Title = title ?? throw new ArgumentNullException(nameof(title)); Description = description;
+        Quantity = quantity; Duration = duration; Credits = credits; Reputation = reputation;
+        Accepts = accepts ?? throw new ArgumentNullException(nameof(accepts));
+    }
+}
+
+public sealed class ShopOrder
+{
+    public ShopOrderDefinition Definition { get; }
+    public int Issued { get; }
+    public long Credits { get; }
+    public long LastDay => (long)Issued + Definition.Duration - 1;
+    public bool Delivered { get; internal set; }
+    public ResourceId? SenderId { get; }
+    public TextRef Requester { get; }
+    internal ShopOrder(ShopOrderDefinition definition, int issued, ResourceId? senderId,long credits)
+    {
+        Definition = definition;
+        Issued = issued;
+        Credits = credits >= 0 ? credits : throw new ArgumentOutOfRangeException(nameof(credits));
+        SenderId = senderId;
+        Requester = senderId == null ? definition.Requester : definition.Requesters[senderId.Value];
+    }
+}
+
+public readonly struct ShopOrderDayStarted
+{
+    public int Day { get; }
+    internal ShopOrderDayStarted(int day) => Day = day;
+}
+
+public sealed partial class ShopSession
+{
+    private readonly List<ShopOrder> orders = new();
+    private int lastOrderDay;
+    internal bool UnreadOrders { get; private set; }
+    internal event Action OrdersChanged;
+    internal void ReadOrderBoard()
+    {
+        if (!UnreadOrders) return;
+        UnreadOrders = false;
+        OrdersChanged?.Invoke();
+    }
+    private readonly Dictionary<ResourceId,int> deliveries = new();
+    public int DeliveryCount(ResourceId order) => deliveries.TryGetValue(order,out var count) ? count : 0;
+    private IReadOnlyList<ShopOrder> orderView;
+    public IReadOnlyList<ShopOrder> Orders => orderView ??= orders.AsReadOnly();
+
+    public IEventSource<ShopOrderDayStarted> OrderDayStarted => shopEvents.GetSource<ShopOrderDayStarted>();
+
+    public bool TryIssueOrder(ResourceId id, ResourceId? senderId = null)
+    {
+        RequireAccess();
+        if (!Catalog.TryOrder(id,out var definition) || definition.Available?.Invoke(this) == false ||
+            senderId != null && definition.Requesters?.ContainsKey(senderId.Value) != true ||
+            orders.Exists(order => order.Definition.Id.Equals(id) && (order.Issued == Day || !order.Delivered && order.LastDay >= Day))) return false;
+        orders.Add(new ShopOrder(definition,Day,senderId,definition.QuoteCredits?.Invoke(this) ?? definition.Credits));
+        UnreadOrders = true;
+        OrdersChanged?.Invoke();
+        return true;
+    }
+
+    public void ReceiveMarketOrders(WorldMarketCalendar market)
+    {
+        RequireAccess();
+        if (market == null) throw new ArgumentNullException(nameof(market));
+        if (Day <= lastOrderDay) return;
+        if (orders.RemoveAll(order => order.LastDay < Day) > 0)
+        {
+            UnreadOrders &= orders.Exists(order => !order.Delivered);
+            OrdersChanged?.Invoke();
+        }
+        RestockProvisions(lastOrderDay == 0);
+        LearnMarketDates(market);
+        foreach (var entry in market.Entries)
+            if (entry.Start == Day)
+                foreach (var id in entry.Definition.OfferedOrders) TryIssueOrder(id);
+        lastOrderDay = Day;
+        shopEvents.Publish(new ShopOrderDayStarted(Day));
+    }
+
+    private static readonly ResourceId BehindLock = new("ps","category","item_behind_lock_tag");
+    private static readonly ResourceId Locked = new("ps","category","locked_tag");
+
+    private List<IGameItem> Delivery(ShopOrder order)
+    {
+        if (order == null || !orders.Contains(order) || order.Delivered || Day < order.Issued || Day > order.LastDay) return null;
+        var goods = OwnedItems(accessibleOnly: true);
+        var selected = new List<IGameItem>();
+        for (int i = goods.Count - 1; i >= 0; i--)
+        {
+            var item = goods[i];
+            if (!order.Definition.Accepts(item) || item.Categories.Contains(BehindLock) || item.Categories.Contains(Locked)) continue;
+            selected.Add(item);
+            if (selected.Count == order.Definition.Quantity) return selected;
+        }
+        return null;
+    }
+
+    public bool CanDeliverOrder(ShopOrder order) => Delivery(order) != null;
+    public bool TryDeliverOrder(ShopOrder order)
+    {
+        RequireServiceAccess();
+        if (!Player.IsMounted) return false;
+        var goods = Delivery(order);
+        if (goods == null || Player.Credits > long.MaxValue - order.Credits) return false;
+        var standing = Player.Reputation.ForFaction(order.Definition.Faction);
+        int completed = checked(DeliveryCount(order.Definition.Id)+1);
+        InvokeService(_ =>
+        {
+            order.Delivered = true;
+            deliveries[order.Definition.Id] = completed;
+            List<Exception> errors = null;
+            foreach (var item in goods)
+                try { item.Destroy(); } catch (Exception e) { (errors ??= new()).Add(e); }
+            Player.AddCredits(order.Credits);
+            standing.Change(order.Definition.Reputation);
+            if (!orders.Exists(candidate => !candidate.Delivered)) UnreadOrders = false;
+            OrdersChanged?.Invoke();
+            if (errors != null) throw new AggregateException("Order delivered with item cleanup errors.",errors);
+        });
+        return true;
+    }
+
+    private void WriteOrders(JObject data)
+    {
+        var rows = new JArray();
+        foreach (var order in orders)
+        {
+            var row = new JObject { ["id"] = order.Definition.Id.FullId, ["day"] = order.Issued, ["credits"] = order.Credits, ["delivered"] = order.Delivered };
+            if (order.SenderId != null) row["sender"] = order.SenderId.Value.FullId;
+            rows.Add(row);
+        }
+        var counts = new JObject();
+        foreach (var pair in deliveries) counts[pair.Key.FullId] = pair.Value;
+        data["orderDeliveries"] = counts;
+        data["unreadOrders"] = UnreadOrders;
+        data["orders"] = rows; data["lastOrderDay"] = lastOrderDay;
+    }
+    private void ReadOrders(JObject data)
+    {
+        orders.Clear(); deliveries.Clear(); UnreadOrders = data.Value<bool>("unreadOrders");
+        if (data["orderDeliveries"] is JObject counts)
+            foreach (var prop in counts.Properties()) deliveries[ResourceId.Parse(prop.Name)] = prop.Value.Value<int>();
+        lastOrderDay = data.Value<int?>("lastOrderDay") ?? Day;
+        if (data["orders"] is not JArray rows) return;
+        foreach (var row in rows)
+            if (Catalog.TryOrder(ResourceId.Parse(row.Value<string>("id")),out var definition))
+            {
+                ResourceId? sender = row.Value<string>("sender") is string key ? ResourceId.Parse(key) : null;
+                if (sender != null && definition.Requesters?.ContainsKey(sender.Value) != true)
+                    throw new ArgumentException("Unknown requester for " + definition.Id + ": " + sender);
+                orders.Add(new ShopOrder(definition,row.Value<int>("day"),sender,(long)row["credits"]) { Delivered = row.Value<bool>("delivered") });
+            }
+    }
+}
+
+internal static class MarketOrders
+{
+    internal static readonly ResourceId Access = new("ps","network_upgrade","marketplace_requests");
+    internal static void Register(RegistrationPlan plan)
+    {
+        RevolutionOrders.Register(plan);
+        plan.OnRegister(BuiltInFlows.NetworkUpgrades, writer => writer.Register(new NetworkUpgradeDefinition(Access,
+            writer.Texts.Bind(Access, "title"), 250)));
+        plan.OnRegister(BuiltInFlows.ShopOrders, writer =>
+        {
+            void Add(string id, string faction, string item, int units, int duration, int credits, int reputation)
+            {
+                var wanted = new ResourceId("ps","item",item);
+                var resource = new ResourceId("ps", "shop_order", id);
+                writer.Register(new ShopOrderDefinition(resource,
+                    new ResourceId("ps","faction",faction),
+                    writer.Texts.Bind(resource, "title"), writer.Texts.Bind(resource, "description"),
+                    units,duration,credits,reputation, candidate => candidate.Definition.Id.Equals(wanted))
+                    { Available = shop => shop.HasNetworkUpgrade(Access),
+                      RequestedGoods = writer.Texts.Bind(wanted, "name"),
+                      Requester = writer.Texts.Bind(resource, "requester") });
+            }
+            Add("ll_soup_kitchen","lower_level","processed_meat",5,4,187,8);
+            Add("medshortage_ll","lower_level","common_medical",3,3,60,8);
+            Add("medshortage_ul","upper_level","common_medical",3,3,100,3);
+            Add("medshortage_bm","black_market","common_medical",3,3,360,3);
+            Add("ll_construction","lower_level","scrap_metal",5,3,75,6);
+            Add("bm_construction","black_market","scrap_metal",5,3,100,3);
+        });
+    }
+}

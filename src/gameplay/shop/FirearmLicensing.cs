@@ -1,0 +1,256 @@
+using System;
+using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Gameplay;
+using ProbablyOverhaul.Manufacturing;
+using ProbablyOverhaul.Players;
+using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Story;
+using ProbablyOverhaul.Story.Content;
+
+namespace ProbablyOverhaul.Shop;
+
+internal static class FirearmLicensing
+{
+    internal static readonly ResourceId Gunsmith = new("ps", "network_upgrade", "retired_gunsmith");
+    private static readonly ResourceId[] applications = Array.ConvertAll(new[] { "gun_permit_i", "gun_permit_ii", "gun_permit_iii" },
+        key => new ResourceId("ps", "network_upgrade", key));
+    internal static ResourceId FirstPermit => applications[0];
+    internal static ResourceId HeavyPermit => applications[2];
+    private static readonly ResourceId guns = StockItem.Category("firearm"), ammo = StockItem.Category("ammunition"), frames = StockItem.Category("firearm_frame");
+    private static readonly ResourceId seller = new("ps", "customer", "retired_gunsmith"), officer = new("ps", "customer", "permit_officer");
+    private static readonly ResourceId[] documents = Array.ConvertAll(new[] { "permit_gun_1", "permit_gun_2", "permit_gun_3" }, StockItem.Item);
+    private static readonly int[] issueAt = { 20, 50, 80 }, revokeBelow = { 0, 30, 60 };
+    private static readonly ResourceId[] guaranteed = Array.ConvertAll(new[]
+    {
+        "printer",
+        "screwdriver",
+        "printer_plastic",
+        "printer_plastic",
+        "printer_plastic",
+        "printer_plastic",
+        "printer_chip_makeshift_rds",
+        "printer_chip_makeshift_toy_laser",
+        "printer_chip_small_bottle",
+        "printer_chip_pistol",
+        "printer_chip_internal_springs_improved",
+        "printer_chip_box_cutter",
+        "printer_chip_kitchen_knife"
+    }, StockItem.Item);
+    private static readonly (ResourceId Item, int Chance, int Bonus)[] rotating =
+    {
+        (StockItem.Item("printer_module_metal"), 33, 15),
+        (StockItem.Item("printer_module_melee_batch"), 25, 15),
+        (StockItem.Item("printer_module_cnc"), 25, 15),
+        (StockItem.Item("printer_chip_combat_knife"), 20, 10),
+        (StockItem.Item("printer_chip_combat_machete"), 15, 10),
+        (StockItem.Item("printer_chip_handmade_pistol_frame"), 20, 10),
+        (StockItem.Item("printer_chip_heavy_handmade_pistol_frame"), 15, 10),
+        (StockItem.Item("printer_chip_gun_part"), 25, 10),
+        (StockItem.Item("printer_chip_22_mag"), 33, 0),
+        (StockItem.Item("printer_chip_22_mag_ext"), 25, 0),
+        (StockItem.Item("printer_chip_22_mag_high"), 20, 0),
+        (StockItem.Item("printer_chip_10_mag"), 25, 0),
+        (StockItem.Item("printer_chip_10_mag_ext"), 20, 0),
+        (StockItem.Item("printer_chip_10_mag_high"), 15, 0),
+        (StockItem.Item("silencer2"), 25, 0),
+        (StockItem.Item("laser2"), 25, 0),
+        (StockItem.Item("compensator"), 25, 0),
+        (StockItem.Item("mag_10mm"), 25, 0),
+        (StockItem.Item("mag_22_high"), 25, 0),
+        (StockItem.Item("mag_10mm_high"), 22, 0),
+        (StockItem.Item("mag_10mm_ext"), 18, 0),
+        (StockItem.Item("internal_springs"), 25, 0),
+        (StockItem.Item("internal_springs_improved"), 50, 0),
+        (StockItem.Item("trigger_group"), 25, 0),
+        (StockItem.Item("match_barrel"), 25, 0),
+        (StockItem.Item("pistol_switch"), 25, 0),
+        (StockItem.Item("ammo_display"), 25, 0),
+        (StockItem.Item("grip_gel"), 25, 0),
+    };
+
+    private static readonly ResourceId[] earlyChips = Array.ConvertAll(new[] { "printer_chip_rds", "printer_chip_laser_sight",
+        "printer_chip_silencer", "printer_chip_hatchet", "printer_chip_kitchen_cleaver" }, StockItem.Item);
+    private static readonly ResourceId doubleChip = StockItem.Item("printer_chip_pistol_double");
+
+    internal static void Register(RegistrationPlan plan)
+    {
+        EquipmentOrderContent.Register(plan);
+        EquipmentSuppliers.Register(plan);
+        plan.OnRegister(BuiltInFlows.PlayerProperties, w => w.OnPlayerCreated(player => player.Set<ITradePermits>(new TradePermits(player))));
+        plan.OnRegister(BuiltInFlows.Items, w =>
+        {
+            foreach (var doc in documents)
+                StockItem.Define(w, doc.Id, "Firearms permit", 0, StockItem.Art(doc.Id), 2, 2, null, "document", "important_tag", "dossier_item");
+        });
+        plan.OnRegister(BuiltInFlows.NetworkUpgrades, w =>
+        {
+            w.Register(new NetworkUpgradeDefinition(Gunsmith, w.Texts.Bind(Gunsmith, "title"), 650, EquipmentSuppliers.WorkshopRewards));
+            for (int i = 0; i < applications.Length; i++)
+            {
+                var id = applications[i];
+                Action<NetworkUpgradeRewards> reward = i == 0 ? batch => batch.Add(EquipmentSuppliers.Sign) :
+                    i == 2 ? batch => batch.Add(EquipmentSuppliers.HeavySign) : null;
+                var application = new NetworkUpgradeDefinition(id, w.Texts.Bind(id, "title"), (i + 1) * 300, reward,
+                    i == 0 ? Array.Empty<ResourceId>() : new[] { applications[i - 1] });
+                if (i == 0) application.ApplyToShop = RestoreSidearm;
+                w.Register(application);
+            }
+        });
+        plan.OnRegister(BuiltInFlows.Customers, w =>
+        {
+            var shopkeeper = CounterMerchants.Visitor(w, new ResourceId("ps", "customer", "lower_level_gunsmith"), "Lower-level gunsmith",
+                CustomerPortraits.Citizen, 2, LowerMarketStock, new CustomerTrade());
+            shopkeeper.Extend(v => v.Set<IWholesaleOffer>(new WholesaleOffer(20)));
+            CounterMerchants.Visitor(w, seller, "Retired gunsmith", CustomerPortraits.Citizen, 1, Stock, new CustomerTrade { SupplierMarkupPercent = shop => shop.Difficulty?.RetiredSupplierMarkup ?? 15 });
+            var visit = CounterMerchants.Visitor(w, officer, "Security officer", CustomerPortraits.Security, 4, Revoke, dismissable: false,
+                nextLine: (shop, line) => line == 2 && !(shop.SidearmUnlocked && ShouldRevoke(shop, 1)) ? 4 : line + 1);
+            visit.RequiresVisitBeforeClosing = true;
+        });
+        plan.OnRegister(BuiltInFlows.StoryEvents, w => w.Register(StoryEventDefinition.Listen(
+            new ResourceId("ps", "story", "firearm_licensing"), ShopSession.StoreScene, scope =>
+            {
+                var shop = scope.Scene<ShopSession>();
+                if (shop.Player.TryGet<ITradePermits>(out var permissions))
+                    scope.On(permissions.Changed, category =>
+                    {
+                        foreach (var item in shop.OwnedItems())
+                            if (item.Categories.Contains(category)) item.Components.NotifyInformationChanged();
+                    });
+                scope.On(shop.ShutterOpened, _ => Issue(shop));
+                scope.On(shop.GeneratingCustomers, queue =>
+                {
+                    for (int i = 1; i <= applications.Length; i++)
+                        if (ShouldRevoke(shop, i)) { queue.TryEnqueue(new ShopVisit(officer)); break; }
+                    if (queue.Day == 2 && shop.SkipIntro && shop.StartingScenarioId?.Equals(EquipmentSuppliers.Opening) == true)
+                        queue.TryEnqueue(new ShopVisit(EquipmentSuppliers.Lower));
+                    if (shop.PurchasedYesterday(Gunsmith) || queue.Day % 7 == 4 && shop.HasNetworkUpgrade(Gunsmith)) queue.TryEnqueue(new ShopVisit(seller));
+                });
+            }, initiallyActive: true)));
+    }
+
+    internal static void GrantStartingPermit(ShopSession shop)
+    {
+        shop.GrantNetworkAccess(FirstPermit);
+        shop.AddStartingItem(documents[0], ShopArea.DisplayCase);
+        var permits = shop.Player.Get<ITradePermits>();
+        permits.Set(guns, 1, true);
+        permits.Set(ammo, 1, true);
+        permits.Set(frames, 1, true);
+        RestoreSidearm(shop);
+    }
+    private static void RestoreSidearm(ShopSession shop)
+    {
+        var flags = shop.Player.Get<StoryFlags>();
+        if (flags.Get<bool>(ShopStoryContent.AugIntroduced)) flags.Set(ShopStoryContent.SidearmUnlocked, true);
+    }
+
+    private static void Issue(ShopSession shop)
+    {
+        var permits = shop.Player.Get<ITradePermits>();
+        var standing = shop.Player.Reputation.ForFaction(FactionRanks.Security).Amount;
+        for (int i = 0; i < applications.Length; i++)
+        {
+            int level = i + 1;
+            if (standing < issueAt[i] || !shop.HasNetworkUpgrade(applications[i]) || permits.Has(guns, level)) continue;
+            shop.RestoreItem(shop.ItemFactory.Create(documents[i]), ShopArea.FrontCounter);
+            permits.Set(guns, level, true);
+            permits.Set(ammo, level, true);
+            permits.Set(frames, level, true);
+        }
+        if (permits.Has(guns, 1)) RestoreSidearm(shop);
+    }
+
+    private static bool ShouldRevoke(ShopSession shop, int level) => shop.Player.Get<ITradePermits>().Has(guns, level)
+        && shop.Player.Reputation.ForFaction(FactionRanks.Security).Amount < revokeBelow[level - 1];
+
+    private static void Revoke(ShopSession shop)
+    {
+        var permits = shop.Player.Get<ITradePermits>();
+        for (int i = 0; i < applications.Length; i++)
+        {
+            int level = i + 1;
+            if (!ShouldRevoke(shop, level)) continue;
+            permits.Set(guns, level, false);
+            permits.Set(ammo, level, false);
+            permits.Set(frames, level, false);
+            foreach (var item in shop.OwnedItems())
+                if (item.Definition.Id.Equals(documents[i])) { item.Destroy(); break; }
+            if (level == 1) shop.Player.Get<StoryFlags>().Set(ShopStoryContent.SidearmUnlocked, false);
+        }
+    }
+
+    private static readonly (int Level, ResourceId Id, int Chance, EquipmentGrade? Grade)[] securityStock =
+    {
+        (3, StockItem.Item("smg"), 40, EquipmentGrade.Poor),
+        (3, StockItem.Item("smg"), 40, EquipmentGrade.Fair),
+        (3, StockItem.Item("shotgun"), 30, EquipmentGrade.Poor),
+        (3, StockItem.Item("shotgun"), 30, EquipmentGrade.Fair),
+        (3, StockItem.Item("stock"), 30, null),
+        (3, StockItem.Item("short_stock"), 30, null),
+        (3, StockItem.Item("gl"), 30, null),
+        (3, StockItem.Item("bipod"), 30, null),
+        (3, StockItem.Item("mag_10mm_smg"), 50, null),
+        (3, StockItem.Item("mag_10mm_smg"), 40, null),
+        (3, StockItem.Item("mag_10mm_smg_high"), 30, null),
+        (3, StockItem.Item("mag_10mm_smg_box"), 15, null),
+        (2, StockItem.Item("glock_receiver"), 50, EquipmentGrade.Poor),
+        (2, StockItem.Item("glock_receiver"), 50, EquipmentGrade.Fair),
+        (2, StockItem.Item("heavy_pistol_ammo"), 50, null),
+        (2, StockItem.Item("heavy_pistol_ammo"), 50, null),
+        (2, StockItem.Item("heavy_pistol_ammo_p"), 50, null),
+        (2, StockItem.Item("heavy_pistol_ammo_p"), 50, null),
+        (2, StockItem.Item("mag_10mm"), 66, null),
+        (2, StockItem.Item("mag_10mm"), 50, null),
+        (2, StockItem.Item("mag_10mm_high"), 33, null),
+        (2, StockItem.Item("mag_10mm_ext"), 18, null),
+        (2, StockItem.Item("grip"), 50, null),
+        (2, StockItem.Item("laser2"), 50, null),
+        (2, StockItem.Item("silencer2"), 50, null),
+        (1, StockItem.Item("heavy_pistol_ammo"), 50, null),
+        (1, StockItem.Item("heavy_pistol_ammo"), 50, null),
+        (1, StockItem.Item("heavy_pistol_ammo_nl"), 50, null),
+        (1, StockItem.Item("heavy_pistol_ammo_nl"), 50, null),
+        (1, StockItem.Item("rds"), 50, null),
+        (1, StockItem.Item("laser"), 50, null),
+        (1, StockItem.Item("compensator"), 50, null),
+        (1, StockItem.Item("silencer"), 50, null),
+    };
+    internal static void OfferSecurityStock(ShopSession shop)
+    {
+        var permits = shop.Player.Get<ITradePermits>();
+        foreach (var entry in securityStock)
+            if (permits.Has(guns, entry.Level) && GameplayRandom.Current.Next(100) < entry.Chance)
+                shop.OfferCounterItem(entry.Id, entry.Grade is EquipmentGrade grade ? item => item.Get<IEquipmentGrade>().Grade = grade : null);
+    }
+
+    private static readonly ResourceId handmade = StockItem.Item("handmade_pistol"), heavy = StockItem.Item("heavy_handmade_pistol"),
+        revolver = StockItem.Item("revolver"), lightAmmo = StockItem.Item("small_pistol_ammo"), heavyAmmo = StockItem.Item("heavy_pistol_ammo");
+    private static void LowerMarketStock(ShopSession shop)
+    {
+        var random = GameplayRandom.Current;
+        void Offer(ResourceId id, int chance, EquipmentGrade grade)
+        {
+            if (random.Next(100) < chance) shop.OfferCounterItem(id, item => item.Get<IEquipmentGrade>().Grade = grade);
+        }
+        shop.OfferCounterItem(handmade);
+        Offer(heavy, 33, EquipmentGrade.Good); Offer(heavy, 33, EquipmentGrade.Poor);
+        Offer(handmade, 33, EquipmentGrade.Good); Offer(handmade, 33, EquipmentGrade.Poor); Offer(revolver, 15, EquipmentGrade.Good);
+        for (int i = 0; i < 4; i++)
+        {
+            if (random.Next(100) < 50) shop.OfferCounterItem(lightAmmo);
+            if (random.Next(100) < 50) shop.OfferCounterItem(heavyAmmo);
+        }
+    }
+
+    private static void Stock(ShopSession shop)
+    {
+        var rng = GameplayRandom.Current;
+        foreach (var item in guaranteed) shop.OfferCounterItem(item);
+        foreach (var chip in earlyChips) if (rng.Next(100) < (shop.Day >= 20 ? 40 : 15)) shop.OfferCounterItem(chip);
+        if (shop.Day >= 20 && rng.Next(100) < 25) shop.OfferCounterItem(doubleChip);
+        var permissions = shop.Player.Get<ITradePermits>();
+        int bonus = (permissions.Has(guns, 2) ? 1 : 0) + (permissions.Has(guns, 3) ? 1 : 0);
+        foreach (var entry in rotating)
+            if (rng.Next(100) < entry.Chance + entry.Bonus * bonus) shop.OfferCounterItem(entry.Item);
+    }
+}

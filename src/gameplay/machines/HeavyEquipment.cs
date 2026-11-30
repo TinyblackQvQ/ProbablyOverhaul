@@ -1,0 +1,181 @@
+using System;
+using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Gameplay;
+using ProbablyOverhaul.I18n;
+using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Manufacturing;
+using ProbablyOverhaul.Players;
+using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Shop;
+using ProbablyOverhaul.Upgrades;
+
+namespace ProbablyOverhaul.Machines;
+
+/// <summary>Equipment which can supply an off-grid store advertises the effect while operational.</summary>
+public static class LocalPower
+{
+    public static readonly HeldItemEffect Supplying = new();
+    public static readonly PlayerPropertyKey<bool> OffGrid = new("ps::player_property/off_grid");
+    internal static readonly ResourceId Reactor = StockItem.Item("makeshift_reactor");
+}
+
+internal static class HeavyEquipment
+{
+    internal static ShopSpriteReference Sprite(string name) => new(new ResourceId("ps", "sprite", "equipment/" + name));
+    internal static void Register(ItemWriter w, ItemDefinition definition, string label, int price, string sprite, params string[] categories)
+    {
+        definition.DefaultUnitValue = price;
+        definition.DefaultName = label;
+        Sprite(sprite).Bind(definition);
+        foreach (var category in categories) definition.AddCategory(w.Categories.Get(StockItem.Category(category)));
+        w.Register(definition);
+    }
+    internal static void Configure(RegistrationPlan plan)
+    {
+        plan.OnRegister(BuiltInFlows.NightServices, w => w.OnShopCreated(shop => shop.Set(new HopperRoutes(shop))));
+        plan.OnRegister(BuiltInFlows.Items, w =>
+        {
+            var id = LocalPower.Reactor;
+            var texts = Array.ConvertAll(new[] { "integrity", "decay", "upgrades", "charge", "no_power", "critical" },
+                field => w.Texts.Bind(id, field));
+            var electronics = w.Items.Get(StockItem.Item("common_electronic"));
+            var def = new ItemDefinition(id, ShapeGrid.Rectangle(5, 3), b =>
+            {
+                var reactor = new LocalReactor(electronics, texts);
+                b.Add<IReactorIntegrity>(reactor);
+                b.Add<INightPowerGenerator>(reactor);
+                b.Add<IEarlyItemProcessor>(reactor);
+                b.Add<IItemDropTarget>(reactor);
+                b.Add<IItemInfoProvider>(reactor);
+            });
+            Register(w, def, "Makeshift Reactor", 0, "reactor", "machine", "important_tag");
+            Toolbox.Register(w);
+            HopperContent.Register(w);
+        });
+    }
+    internal static void OfferSpecial(ShopSession shop, ItemDefinition reactor)
+    {
+        OfferReactor(shop, reactor);
+        if (shop.Day >= 21) { OfferPair(shop); OfferPair(shop); }
+    }
+    internal static void OfferNormal(ShopSession shop, ItemDefinition toolbox, ItemDefinition reactor)
+    {
+        OfferReactor(shop, reactor);
+        if ((shop.Day >= 14 || shop.SkipIntro) && shop.Player.HeldItems.Count(toolbox) == 0) shop.OfferCounterItem(toolbox.Id);
+        if (shop.Day >= 21) OfferPair(shop);
+        for (int i = 0; i < 3; i++)
+            if (shop.Day >= 20 * i && GameplayRandom.Current.Next(100) < 20)
+                shop.OfferCounterItem(StockItem.Item("module_bay_expansion_kit"));
+    }
+    private static void OfferReactor(ShopSession shop, ItemDefinition reactor)
+    {
+        if (shop.UsesLocalPower && shop.Player.HeldItems.Count(reactor) == 0)
+            shop.OfferCounterItem(reactor.Id, item => ((IItemValueOverride)item).CustomUnitValue = 150);
+    }
+    private static void OfferPair(ShopSession shop)
+    {
+        shop.OfferCounterItem(HopperContent.Intake);
+        shop.OfferCounterItem(HopperContent.Outlet);
+    }
+
+    internal static void ReturnProduct(IGameItem device, ShopSession shop, IGameItem product)
+    {
+        if (InventoryRegion.Of(device).TryPlace(product)) return;
+        shop.RestoreItem(product);
+    }
+}
+
+internal sealed class LocalReactor : ItemComponent, IReactorIntegrity, INightPowerGenerator, IEarlyItemProcessor,
+    IItemDropTarget, IItemInfoProvider, IItemStateComponent
+{
+    private static readonly ResourceId waste = StockItem.Item("nuclear_waste");
+    private static readonly ResourceId ending = new("ps", "ending", "reactor");
+    private readonly ItemDefinition electronics;
+    private readonly TextRef[] text;
+    private int health = 100, capacity = 100, upgrades, wasteProgress;
+    private string[] readings;
+    private long revision = -1;
+    public ItemDropHandlers OnDropItem { get; }
+    internal LocalReactor(ItemDefinition electronics, TextRef[] text)
+    {
+        this.electronics = electronics;
+        this.text = text;
+        OnDropItem = new ItemDropHandlers(this, Upgrade, CanUpgrade);
+    }
+    private int Decay => 18 - upgrades;
+    private int Charge => Math.Min(4, 1 + upgrades / 5);
+    protected override void OnCreated() => UpdateState();
+    private void UpdateState()
+    {
+        readings = null;
+        LocalPower.Supplying.SetActive(Owner, health > 25);
+        MarkDataChanged();
+    }
+    private bool CanUpgrade(IGameItem material) => upgrades < 18 && material.Definition == electronics;
+    private bool Upgrade(IGameItem material)
+    {
+        if (!CanUpgrade(material)) return false;
+        upgrades++;
+        UpgradeMaterial.Consume(material);
+        UpdateState();
+        return true;
+    }
+    public bool CanRepair(int restored, int lost) => restored > 0 && lost >= 0 && health < capacity;
+    public bool TryRepair(int restored, int lost)
+    {
+        if (!CanRepair(restored, lost)) return false;
+        capacity = Math.Max(0, capacity - lost);
+        health = (int)Math.Min(capacity, (long)health + restored);
+        UpdateState();
+        return true;
+    }
+    public void SettleNightPower()
+    {
+        var shop = ChargingEquipment.ShopOf(Owner);
+        if (shop == null) return;
+        int lost = Math.Min(health, Decay);
+        health -= lost;
+        wasteProgress += lost;
+        UpdateState();
+        if (wasteProgress >= 160)
+        {
+            wasteProgress -= 160;
+            HeavyEquipment.ReturnProduct(Owner, shop, shop.ItemFactory.Create(waste));
+        }
+        if (health == 0) shop.FinishRun(ending);
+        else
+        {
+            if (health <= 25) shop.AddNightReportLine(text[4]);
+            if (health <= Decay) shop.AddNightReportLine(text[5]);
+        }
+    }
+    public void ProcessEarly(ItemProcessTrigger trigger)
+    {
+        if (trigger == ItemProcessTrigger.Overnight && health > 25) PowerCharging.ChargeAdjacent(Owner, Charge);
+    }
+    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    {
+        if (readings == null || revision != text[0].Revision)
+        {
+            revision = text[0].Revision;
+            readings = new[] { text[0].Format(health, capacity), text[1].Format(Decay), text[2].Format(upgrades, 18), text[3].Format(Charge) };
+        }
+        foreach (string line in readings) output.Add(new ItemInfoEntry(line));
+        if (health <= 25) output.Add(new ItemInfoEntry(text[4].Value));
+        if (health <= Decay && Decay > 0) output.Add(new ItemInfoEntry(text[5].Value));
+    }
+    public string StateKey => "probablystolen::component/local_reactor";
+    public int SchemaVersion => 1;
+    public JObject SaveData() => new() { ["health"] = health, ["capacity"] = capacity, ["upgrades"] = upgrades, ["waste"] = wasteProgress };
+    public void ReadData(JObject data, int version)
+    {
+        if (version != 1 || data?["health"]?.Type != JTokenType.Integer || data["capacity"]?.Type != JTokenType.Integer ||
+            data["upgrades"]?.Type != JTokenType.Integer || data["waste"]?.Type != JTokenType.Integer)
+            throw new ArgumentException("Invalid reactor state.");
+        int cap = (int)data["capacity"], hp = (int)data["health"], mods = (int)data["upgrades"], progress = (int)data["waste"];
+        if ((uint)cap > 100 || hp < 0 || hp > cap || (uint)mods > 18 || (uint)progress >= 160) throw new ArgumentException("Invalid reactor state.");
+        capacity = cap; health = hp; upgrades = mods; wasteProgress = progress;
+        UpdateState();
+    }
+}

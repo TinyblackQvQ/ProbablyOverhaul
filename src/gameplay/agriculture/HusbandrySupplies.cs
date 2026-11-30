@@ -1,0 +1,146 @@
+using System;
+using ProbablyOverhaul.Shop;
+using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Machines;
+using ProbablyOverhaul.Gameplay;
+using ProbablyOverhaul.Nutrition;
+using ProbablyOverhaul.Resources;
+using static ProbablyOverhaul.Agriculture.HusbandryContent;
+
+namespace ProbablyOverhaul.Agriculture;
+
+internal static class HusbandrySupplies
+{
+    internal static void Register(ItemWriter writer, Action<ItemDefinition, string> register)
+    {
+        void Feed(string id, string name, string sprite, bool industrial, int calories) =>
+            StockItem.Define(writer, id, name, calories / (industrial ? 50 : 100), "Items/items_aquaculture", sprite, 2, 2, b =>
+        {
+            var feed = new FishFeed(industrial, calories);
+            b.Add<IItemCalories>(feed);
+            b.Add<IPortionedFishFeed>(feed);
+            b.Add<IItemUnitValue>(feed);
+        });
+        Feed("industrial_fish_feed", "Industrial Fish Feed", "fish_food2", true, 5000);
+        Feed("gutterflow_pellet", "Gutterflow Pellet", "fish_food", false, 4000);
+        var dispenserId = Item("livestock_feed_dispenser");
+        var dispenserTexts = FeedDispenserTexts.Bind(writer.Texts.ForSource(writer.Source), dispenserId);
+        var dispenser = new HusbandryEquipmentDefinition(dispenserId, (b, definition) =>
+        {
+            var grid = new EquipmentGrid(definition, b.Factory, 6, 4, FeedBlender.Accepts);
+            var feeder = new LivestockFeedDispenser(dispenserTexts);
+            b.Add<Shop.IItemInventoryPanel>(new FarmPanel(grid.Area.Storage, new FarmPanel.Section(grid.Area.Grid, "type_storage")));
+            b.Add<IItemMachine>(grid);
+            b.Add<IWorkstationAccess>(grid);
+            b.Add<IItemContents>(grid);
+            b.Add<IFeedDispenser>(feeder);
+            b.Add<IFeedTarget>(feeder);
+            b.Add<IFeedReceiver>(feeder);
+            b.Add<IItemInfoProvider>(feeder);
+            b.Add<LivestockFeedDispenser>(feeder);
+            var blender = new FeedBlender(b.Factory, grid, feeder);
+            b.Add<IFeedBlender>(blender); b.Add<IManualMachineAction>(blender);
+        });
+        dispenser.AddCategory(writer.Categories.Get(new ResourceId(writer.Source, "category", "allowed_in_cage")));
+        FarmArtwork.Stock(dispenser, "Livestock Feed Dispenser", 300, "Items/items_husbandry", "animal_feeder");
+        dispenser.AddCategory(writer.Categories.Get(StockItem.Category("machine")));
+        register(dispenser, "feed_dispenser");
+        writer.SetWindowBuilder(dispenser.Id, HusbandryWindows.Feeder);
+
+        var butcher = new HusbandryEquipmentDefinition(Item("auto_butcher"), (b, definition) =>
+        {
+            var grid = new EquipmentGrid(definition, b.Factory, 10, 10, AutoButcher.Accepts);
+            var controller = new AutoButcher(b.Factory, grid.Area);
+            b.Add<Shop.IItemInventoryPanel>(new FarmPanel(grid.Area.Storage, new FarmPanel.Section(grid.Area.Grid, "type_storage")));
+            b.Add<IItemMachine>(grid);
+            b.Add<IWorkstationAccess>(grid);
+            b.Add<IManualMachineAction>(controller);
+            b.Add<IItemContents>(grid);
+            b.Add<IAutoButcher>(controller);
+            b.Add<IItemDropTarget>(controller);
+            b.Add<ILateNightProcessor>(controller);
+        });
+        FarmArtwork.Stock(butcher, "Auto Butcher", 400, "Items/items_tool2", "gibber");
+        butcher.AddCategory(writer.Categories.Get(StockItem.Category("machine")));
+        register(butcher, "auto_butcher");
+        writer.SetWindowBuilder(butcher.Id, HusbandryWindows.Butcher);
+        RegisterCuts(writer);
+    }
+
+    private static void RegisterCuts(ItemWriter writer)
+    {
+        var food = writer.Categories.Get(StockItem.Category("food"));
+        void Cut(string id, string name, string sprite, int price, int width, int height, int kcal,
+            bool land = false, bool route = true, bool luxury = false, bool scrap = false)
+        {
+            var definition = StockItem.Define(writer, id, name, price, land ? "Items/items_food" : "Items/items_aquaculture",
+                sprite, width, height, b =>
+            {
+                MeatCut meat = land ? new LandMeatCut(kcal) : new MeatCut(kcal, route, scrap ? null : food);
+                if (scrap) b.Add<IItemUnitValue>(new ScrapValue(meat));
+                b.Add<MeatCut>(meat);
+                b.Add<IHarvestProductState>(meat);
+                b.Add<IHarvestProduct>(meat);
+                b.Add<IItemCalories>(meat);
+                b.Add<IAnimalFood>(meat);
+                if (meat is ILivestockMeat animal) b.Add<ILivestockMeat>(animal);
+            });
+            if (!scrap) definition.AddCategory(food);
+            if (luxury) definition.AddCategory(writer.Categories.Get(StockItem.Category("luxury_item")));
+        }
+        Cut("raw_meat", "Raw Meat", "raw_meat", 159, 3, 2, 1200, land: true);
+        Cut("small_raw_meat", "Small Raw Meat", "small_raw_meat", 65, 2, 2, 550, land: true);
+        Cut("morsel", "Morsel", "morsel", 30, 2, 1, 275, land: true);
+        Cut("small_morsel", "Small Morsel", "morsel_small", 15, 1, 1, 140, land: true);
+        Cut("large_fish_fillet", "Large Fish Fillet", "meat_fish_large4", 143, 3, 2, 900, luxury: true);
+        Cut("fish_fillet", "Fish Fillet", "meat_fish4", 57, 2, 2, 400);
+        Cut("small_fish_fillet", "Small Fish Fillet", "meat_fish_small4", 26, 2, 1, 200);
+        Cut("tiny_fish_fillet", "Tiny Fish Fillet", "meat_fish_tiny4", 13, 1, 1, 100);
+        Cut("eel_fillet", "Eel Fillet", "meat_eel_small", 136, 2, 1, 500, luxury: true);
+        Cut("small_eel_fillet", "Small Eel Fillet", "meat_eel_tiny", 68, 1, 1, 250, luxury: true);
+        Cut("fish_scrap", "Fish Scrap", "fishscrap", 4, 2, 1, 100, scrap: true);
+        Cut("caviar", "Caviar", "caviar", 240, 2, 2, 225, route: false, luxury: true);
+        Cut("sturgeon_roe", "Sturgeon Roe", "roe_sturgeon", 120, 2, 2, 225, route: false, luxury: true);
+        StockItem.Define(writer, "tilapia_skin_graft", "Tilapia Skin Graft", 24, "Items/items_medical", "bandage_fish", 1, 2, b =>
+        {
+            b.Add<IHarvestProduct>(new SkinGraft());
+            b.Add<IPlayerItemUse>(new WoundDressing(2));
+        }, "medical", "wound_dressing");
+    }
+
+    private sealed class ScrapValue : IItemUnitValue
+    {
+        private readonly MeatCut meat;
+        internal ScrapValue(MeatCut meat) { this.meat = meat; }
+        public long UnitValue => Math.Max(1, (int)Math.Round((meat.Calories ?? 0) * .04));
+    }
+
+    private sealed class SkinGraft : IHarvestProduct, ISharableComponent
+    {
+        public bool RouteToFishFeed => false;
+    }
+
+    private sealed class FishFeed : ItemComponent, IItemCalories, IPortionedFishFeed, IItemUnitValue, IItemStateComponent
+    {
+        private readonly bool industrial;
+        private int left;
+        internal FishFeed(bool industrial, int kcal) { this.industrial = industrial; left = kcal; }
+        public int? Calories => left;
+        public long UnitValue => left / (industrial ? 50 : 100);
+        public FeedPortion Draw(int requested)
+        {
+            int drawn = Math.Clamp(requested, 0, left);
+            left -= drawn;
+            if (left == 0) Owner.Destroy();
+            else if (drawn > 0) MarkDataChanged();
+            return industrial ? new FeedPortion(drawn, industrial: drawn) : new FeedPortion(drawn, pellets: drawn);
+        }
+        public string StateKey => "probablystolen::component/fish_feed";
+        public int SchemaVersion => 1;
+        public JObject SaveData() => new JObject { ["left"] = left };
+        public void ReadData(JObject data, int version) => left = version == 1 ? Math.Max(0, data.Value<int>("left")) :
+            throw new ArgumentException("Unknown fish feed state.");
+    }
+}

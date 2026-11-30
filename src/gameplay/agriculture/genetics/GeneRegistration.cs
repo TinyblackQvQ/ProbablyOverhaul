@@ -1,0 +1,67 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Resources;
+
+namespace ProbablyOverhaul.Agriculture;
+
+/// <summary>Identifies a shared gene definition. Its expression and an individual's state belong to the gameplay that uses it.</summary>
+public interface ICreatureGene : IContentDefinition { }
+public interface IPlantGene : ICreatureGene { int Complexity { get; } }
+public interface IAnimalGene : ICreatureGene { }
+
+public static class AgricultureFlows
+{
+    public static readonly ContentFlow<GeneWriter<IPlantGene>, IReadOnlyDictionary<ResourceId, IPlantGene>> PlantGenes =
+        new(new ResourceId(ResourceId.VanillaSource, "flow", "plant_genes"));
+    public static readonly ContentFlow<GeneWriter<IAnimalGene>, IReadOnlyDictionary<ResourceId, IAnimalGene>> AnimalGenes =
+        new(new ResourceId(ResourceId.VanillaSource, "flow", "animal_genes"));
+
+    internal const string PlantKind = "plant_gene", AnimalKind = "animal_gene";
+
+    internal static void Define(RegistrationPlan plan)
+    {
+        plan.Define(PlantGenes, () => new Genes<IPlantGene>(PlantKind)).After(BuiltInFlows.Categories).Before(BuiltInFlows.Items);
+        plan.Define(AnimalGenes, () => new Genes<IAnimalGene>(AnimalKind)).Before(BuiltInFlows.Items);
+    }
+
+    private sealed class Genes<TGene> : IContentFlowHandler<GeneWriter<TGene>, IReadOnlyDictionary<ResourceId, TGene>>
+        where TGene : class, ICreatureGene
+    {
+        private readonly string kind;
+        private readonly Dictionary<ResourceId, TGene> genes = new();
+        internal Genes(string kind) { this.kind = kind; }
+        public GeneWriter<TGene> OpenWriter(ContentContext context) => new(context, genes, kind);
+        public IReadOnlyDictionary<ResourceId, TGene> Complete() => new ReadOnlyDictionary<ResourceId, TGene>(genes);
+    }
+}
+
+/// <summary>Edits this batch's gene declarations during the owning flow's Register and Post callbacks.</summary>
+public sealed class GeneWriter<TGene> : ContentContext where TGene : class, ICreatureGene
+{
+    private readonly Dictionary<ResourceId, TGene> genes;
+    private readonly string kind;
+    internal GeneWriter(ContentContext context, Dictionary<ResourceId, TGene> genes, string kind) : base(context)
+    { this.genes = genes; this.kind = kind; }
+
+    public bool TryGet(ResourceId id, out TGene definition) => genes.TryGetValue(id, out definition);
+
+    public void Register(TGene definition)
+    {
+        RequireActive();
+        if (definition == null) throw new ArgumentNullException(nameof(definition));
+        var id = definition.Id;
+        if (id.Kind != kind) throw new ArgumentException($"Expected a {kind} ID, got {id}.", nameof(definition));
+        genes[id] = definition;
+        Record(id, id, "Definition");
+    }
+
+    public bool Remove(ResourceId id)
+    {
+        RequireActive();
+        if (!genes.Remove(id)) return false;
+        Record(id, id, "Definition");
+        return true;
+    }
+}

@@ -1,0 +1,355 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Components;
+using ProbablyOverhaul.Dialogue;
+using ProbablyOverhaul.Gameplay;
+using ProbablyOverhaul.I18n;
+using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Manufacturing;
+using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Trading;
+using static ProbablyOverhaul.Shop.EquipmentOrderContent;
+
+namespace ProbablyOverhaul.Shop;
+
+/// <summary>A counter commission may permit work on a customer-owned item. Its holder retains title until settlement.</summary>
+public interface ICounterCommission : IComponent
+{
+    bool Pending { get; }
+    IGameItem Candidate { get; }
+    string SubmitLabel { get; }
+    string PaymentLabel { get; }
+    long BasePayment { get; }
+    long? Quote(IGameItem item);
+    void Describe(IGameItem candidate, Action<string, string> addRow, Func<long,string> credits);
+    bool TrySubmit(IGameItem item, long expectedPrice);
+    bool AllowsWork(IGameItem workpiece, IGameItem supply);
+    Action PrepareWork(IGameItem workpiece, IGameItem supply);
+}
+
+/// <summary>Describe only the materials supplied by the player for a service sale. Return false for ordinary sales.</summary>
+public interface IServiceSaleMaterials : IComponent
+{
+    bool VisitServiceParts(IGameItem delivered, Action<IGameItem,long> accept);
+}
+
+internal interface IEquipmentOrder : ICounterCommission, IServiceSaleMaterials
+{
+    long? Bid(IGameItem item);
+    long? Payment(IGameItem item);
+    void Delivered(IGameItem item);
+    void Cancel();
+}
+
+internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeConversation
+{
+    private readonly ShopSession shop;
+    private readonly ShopVisit visit;
+    private readonly OrderText text;
+    private readonly TextRef name;
+    private readonly int tier;
+    private readonly Spec spec;
+    private readonly ItemDefinition model;
+    private readonly bool service, best;
+    private readonly ResourceId? family;
+    private readonly int basePay;
+    private readonly List<Requirement> criteria = new();
+    private static readonly ResourceId ammo = StockItem.Category("ammunition"), melee = StockItem.Category("melee_weapon"),
+        munition = StockItem.Category("munition"), junk = StockItem.Category("junk"), tool = StockItem.Category("tool"),
+        household = StockItem.Category("household_good");
+    private JObject State { get; }
+    public bool Pending => !State.Value<bool>("complete");
+    public string SubmitLabel => text.Accept.Value;
+    public string PaymentLabel => text.Fee.Value;
+    public long BasePayment => Reward(basePay);
+
+    internal EquipmentCommission(ShopSession shop, ShopVisit visit, int tier, Spec[] specs, ItemDefinition[] models, TextRef speaker, OrderText text)
+    {
+        this.shop = shop; this.visit = visit; this.tier = tier; this.text = text; name = speaker;
+        const string slot = "probablystolen::component/equipment_order";
+        if (visit.Data[slot] == null)
+        {
+            var random = GameplayRandom.Current;
+            bool favorService = !Array.Exists(models, definition => shop.Player.HeldItems.Count(definition) > 0) && random.Next(100) < 50;
+            int pick = favorService ? specs.Length + 1 : random.Next(specs.Length + 2);
+            var state = new JObject { ["greeting"] = random.Next(text.Greetings.Length), ["extraPay"] = random.Next(11) };
+            if (pick < specs.Length) state["spec"] = specs[pick].Id.FullId;
+            else if (pick == specs.Length) state["best"] = true;
+            else
+            {
+                int grade = random.Next(100);
+                state["model"] = models[random.Next(100) < (tier == 1 ? 70 : 60) ? 0 : 1].Id.FullId;
+                state["grade"] = (int)(grade < 40 ? EquipmentGrade.Poor : grade < 80 ? EquipmentGrade.Fair : EquipmentGrade.Good);
+            }
+            visit.Data[slot] = state;
+        }
+        State = (JObject)visit.Data[slot];
+        if (State.Value<string>("spec") is { } specId)
+        {
+            var id = ResourceId.Parse(specId);
+            spec = Array.Find(specs, s => s.Id.Equals(id)) ?? throw new ArgumentException("Unknown equipment order " + id);
+            criteria.AddRange(spec.Rules);
+        }
+        if (State.Value<string>("model") is { } modelId)
+        {
+            var id = ResourceId.Parse(modelId);
+            model = Array.Find(models, m => m.Id.Equals(id)) ?? throw new ArgumentException("Unknown commission model " + id);
+            service = true;
+            if (State["criteria"] is JArray rows)
+                foreach (JArray row in rows) criteria.Add(new Requirement((Metric)(int)row[0], (int)row[1], (int)row[2]));
+        }
+        best = State.Value<bool>("best");
+        family = best ? tier == 1 ? Light : Heavy : spec?.Cartridge;
+        basePay = best ? 0 : (spec?.Reward ?? (tier == 1 ? 30 : tier == 2 ? 60 : 100)) + State.Value<int>("extraPay");
+    }
+
+    internal IConversation Greeting() => new Conversation("hello", line => line == "hello"
+        ? new DialogueLine(name, text.Greetings[State.Value<int>("greeting")], "request")
+        : new DialogueLine(name, service ? string.Format(text.Service.Value, shop.Texts.ForSource(model.Id.Source).Bind(model.Id, "name", model.DefaultName).Value) : best
+            ? string.Format(text.Best.Value, FamilyName(family.Value)) : spec.Request.Value, null, Issue), true);
+
+    private string FamilyName(ResourceId id) => id.Equals(Light) ? text.LightName.Value : id.Equals(Heavy) ? text.HeavyName.Value :
+        shop.Texts?.Bind(id, "name").Value ?? id.Id;
+
+    private void Issue()
+    {
+        if (!service || !Pending || State["criteria"] != null) return;
+        var item = shop.ItemFactory.Create(model);
+        try
+        {
+            item.Get<IEquipmentGrade>().Grade = (EquipmentGrade)State.Value<int>("grade");
+            if (!shop.PlaceCommissionWorkpiece(item)) throw new InvalidOperationException("Customer property could not be placed.");
+            var choices = new List<Metric> { Metric.Firepower, Metric.Style, Metric.Reliability, Metric.Recoil, Metric.Ergonomics, Metric.Accuracy };
+            if (model.Id.Equals(Shotgun)) choices.Remove(Metric.Firepower);
+            int main = tier == 1 ? 1 : 2, side = tier == 3 ? 3 : 2, step = 6 + tier * 2;
+            var ratings = item.Get<IEquipmentRatings>();
+            for (int i = 0; i < main + side; i++)
+            {
+                int pick = GameplayRandom.Current.Next(choices.Count);
+                var metric = choices[pick]; choices.RemoveAt(pick);
+                int threshold = Requirement.Value(item, ratings, metric) + step - 1;
+                if (i < main)
+                {
+                    criteria.Add(new Requirement(metric, threshold));
+                    criteria.Add(new Requirement(metric, threshold + step, tier == 1 ? 15 : tier == 2 ? 25 : 40));
+                }
+                else criteria.Add(new Requirement(metric, threshold, tier == 1 ? 12 : tier == 2 ? 20 : 32));
+            }
+            var rows = new JArray();
+            foreach (var rule in criteria) rows.Add(new JArray((int)rule.Metric, rule.Threshold, rule.Bonus));
+            State["criteria"] = rows;
+        }
+        catch { item.Destroy(); throw; }
+    }
+    private static readonly ResourceId Shotgun = StockItem.Item("shotgun");
+    private IGameItem Workpiece => service && Pending ? shop.CommissionWorkpiece : null;
+    public IGameItem Candidate
+    {
+        get
+        {
+            if (!Pending) return null;
+            if (service) return Workpiece;
+            IGameItem first = null;
+            foreach (var placement in shop.Counter.Placed)
+                if (!shop.IsCustomerStock(placement.Item) && placement.Item.TryGet<IEquipmentRatings>(out _))
+                {
+                    first ??= placement.Item;
+                    if (Quote(placement.Item) is > 0) return placement.Item;
+                }
+            return first;
+        }
+    }
+    public bool AllowsWork(IGameItem item, IGameItem supply) => item != null && ReferenceEquals(item, Workpiece) &&
+        (supply == null || supply.TryGet<IAssemblyPart>(out _) || supply.TryGet<IEquipmentAttachment>(out _));
+    public Action PrepareWork(IGameItem item, IGameItem supply)
+    {
+        if (!shop.Player.HeldItems.Contains(supply)) return null;
+        item.TryGet<IEquipmentGrade>(out var equipment);
+        item.TryGet<IItemSockets>(out var mounts);
+        bool repair = equipment != null && supply.TryGet<IAssemblyPart>(out _);
+        bool attachment = mounts != null && supply.TryGet<IEquipmentAttachment>(out _);
+        if (!repair && !attachment) return null;
+        var grade = equipment?.Grade;
+        long value = repair ? MarketPrice(supply) : 0;
+        var definition = supply.Definition.Id;
+        return () =>
+        {
+            if (repair && supply.Lifecycle == ItemLifecycle.Destroyed)
+            {
+                ((JArray)(State["consumed"] ??= new JArray())).Add(definition.FullId);
+                if (equipment.Grade > grade) State["repair"] = (long)Math.Min(long.MaxValue, (decimal)State.Value<long>("repair") + value);
+            }
+            else if (attachment)
+            {
+                foreach (var socket in mounts.Sockets)
+                    if (ReferenceEquals(socket.Installed,supply))
+                    {
+                        ItemPossession.Transfer(supply,shop.Player.HeldItems);
+                        break;
+                    }
+            }
+        };
+    }
+
+    public void Describe(IGameItem candidate, Action<string, string> row, Func<long,string> credits)
+    {
+        row(text.Mandatory.Value, "");
+        if (family.HasValue) row(text.Caliber.Value, FamilyName(family.Value));
+        IEquipmentRatings ratings = null;
+        candidate?.TryGet(out ratings);
+        bool bonusHeading = false;
+        foreach (var rule in criteria)
+        {
+            if (rule.Bonus > 0 && !bonusHeading) { row(text.Bonus.Value, ""); bonusHeading = true; }
+            string stat = text.Stats[(int)rule.Metric].Value;
+            string value = ratings == null ? "" : Requirement.Value(candidate, ratings, rule.Metric).ToString() + " ";
+            row(stat + " > " + rule.Threshold, value + (rule.Bonus > 0 ? "(+" + credits(Reward(rule.Bonus)) + ")" : ""));
+        }
+        if (best)
+        {
+            row(text.Bonus.Value,"");
+            long? price = candidate != null && Payment(candidate).HasValue ? MarketPrice(candidate) : null;
+            row(text.MarketPrice.Value, price.HasValue ? "+" + credits(price.Value) : "");
+            row(text.Premium.Format(50), price.HasValue ? "+" + credits((long)decimal.Round(price.Value / 2m)) : "");
+        }
+        if (service) row(text.Parts.Value, "+" + credits(Parts(candidate)));
+        if (shop.Market != null)
+        {
+            bool heading = false;
+            foreach (var marketEvent in shop.Market.ActivePriceEvents)
+            {
+                if (marketEvent.CategoryPricePercent is not { } percent) continue;
+                AddAdjustment(percent(weapon));
+                AddAdjustment(percent(firearm));
+                void AddAdjustment(int adjustment)
+                {
+                    if (adjustment == 0) return;
+                    if (!heading) { row(text.Market.Value,""); heading = true; }
+                    row(marketEvent.Title.Value, adjustment.ToString("+0;-0") + "%");
+                }
+            }
+        }
+    }
+    private static readonly ResourceId weapon = StockItem.Category("weapon"), firearm = StockItem.Category("firearm");
+    private int OrderMarketPercent => (shop.Market?.CategoryPricePercent(weapon) ?? 0) + (shop.Market?.CategoryPricePercent(firearm) ?? 0);
+    private long Reward(int basis) => (long)Math.Clamp(decimal.Round(basis * Math.Max(0, 100m + OrderMarketPercent + shop.RetailMarkupPercent) / 100m), 0, long.MaxValue);
+    private long MarketPrice(IGameItem item, bool includeContents = true)
+    {
+        decimal rate = Math.Max(0,100m + (shop.Market?.PricePercent(item) ?? 0) + shop.RetailMarkupPercent);
+        decimal value = decimal.Round(item.UnitValue * rate / 100m);
+        if (includeContents && item.TryGet<ITradeContents>(out var contents))
+            foreach (var child in contents.ContainedItems) value += MarketPrice(child);
+        return (long)Math.Clamp(value,0,long.MaxValue);
+    }
+    public bool VisitServiceParts(IGameItem delivered, Action<IGameItem,long> accept)
+    {
+        if (!service || !Pending) return false;
+        if (delivered?.TryGet<IItemSockets>(out var mounts) == true)
+            foreach (var socket in mounts.Sockets)
+                if (socket.Installed is { } part && shop.Player.HeldItems.Contains(part))
+                    accept(part, MarketPrice(part,includeContents:false));
+        return true;
+    }
+    private long Parts(IGameItem item)
+    {
+        decimal total = State.Value<long>("repair");
+        VisitServiceParts(item, (_,value) => total += value);
+        return (long)Math.Min(long.MaxValue,total);
+    }
+    public long? Payment(IGameItem item)
+    {
+        if (!Pending || item == null || service && !ReferenceEquals(item, Workpiece) || !item.TryGet<IEquipmentRatings>(out var ratings) ||
+            family.HasValue && (!item.TryGet<ICartridgeFamily>(out var chamber) || !family.Value.Equals(chamber.Family))) return null;
+        if (best)
+        {
+            long price = MarketPrice(item);
+            return (long)Math.Min(long.MaxValue, price + decimal.Round(price / 2m));
+        }
+        decimal pay = Reward(basePay);
+        foreach (var rule in criteria)
+            if (rule.Met(item, ratings)) pay += Reward(rule.Bonus);
+            else if (rule.Bonus == 0) return null;
+        return (long)Math.Min(long.MaxValue, pay + (service ? Parts(item) : 0));
+    }
+    public long? Bid(IGameItem item)
+    {
+        if (Pending) return null;
+        bool allowed = State.Value<bool>("wantsMelee") && item.Categories.Contains(melee) &&
+            (tier < 2 || !item.Categories.Contains(junk)) && (tier < 3 || !item.Categories.Contains(tool) && !item.Categories.Contains(household));
+        allowed |= State.Value<bool>("wantsMunition") && item.Categories.Contains(munition);
+        allowed |= item.Categories.Contains(ammo) && item.TryGet<ICartridgeFamily>(out var rounds) && rounds.Family.FullId == State.Value<string>("ammo");
+        return allowed ? TradeValue.Of(item) : null;
+    }
+    public long? Quote(IGameItem item)
+    {
+        if (!Pending || !shop.CanDiscussTrade || item == null) return null;
+        return shop.TryQuoteTrade(item, out var direction, out long pay) && direction == TradeDirection.PlayerSells ? pay : null;
+    }
+    public bool TrySubmit(IGameItem item, long expectedPrice)
+    {
+        return Pending && shop.CurrentVisit == visit && item != null && shop.TryTradeAt(item, TradeDirection.PlayerSells, expectedPrice);
+    }
+    public void Delivered(IGameItem item)
+    {
+        if (!Pending || !item.TryGet<IEquipmentRatings>(out var ratings)) return;
+        State["complete"] = true;
+        int bonus = 0;
+        foreach (var rule in criteria) if (rule.Bonus > 0 && rule.Met(item, ratings)) bonus += 5;
+        var random = GameplayRandom.Current;
+        bool wantsAmmo = random.Next(100) < 50 + bonus && item.TryGet<ICartridgeFamily>(out _);
+        bool wantsMelee = random.Next(100) < 40 + bonus;
+        bool wantsMunition = tier >= 2 && random.Next(100) < 30 + bonus;
+        decimal budget = (wantsMelee ? MeleeBudget : 0) + (wantsMunition ? tier == 2 ? 150 : 350 : 0);
+        if (wantsAmmo)
+        {
+            State["ammo"] = item.Get<ICartridgeFamily>().Family.FullId;
+            long value = TradeValue.Of(item);
+            budget += decimal.Round((shop.Market?.Value(item,value) ?? value) * .33m);
+        }
+        State["wantsMelee"] = wantsMelee; State["wantsMunition"] = wantsMunition;
+        visit.Budget = FactionRanks.Budget(shop,visit,(long)Math.Min(long.MaxValue, budget));
+        if (!wantsAmmo && !wantsMelee && !wantsMunition) return;
+        State["reply"] = "requests";
+        Resume(shop);
+    }
+    public void Accepted(ShopSession session, TradeDirection direction) => Resume(session);
+    public void Resume(ShopSession session)
+    {
+        if (session.CurrentVisit != visit || session.Conversation.IsActive || State.Value<string>("reply") is not { } reply) return;
+        var lines = new List<string>();
+        if (reply == "stay") lines.Add(text.Stay.Format(visit.Budget));
+        else
+        {
+            if (State.Value<string>("ammo") is { } familyId) lines.Add(text.FollowAmmo.Format(FamilyName(ResourceId.Parse(familyId))));
+            if (State.Value<bool>("wantsMelee")) lines.Add(text.FollowMelee.Value);
+            if (State.Value<bool>("wantsMunition")) lines.Add(text.FollowMunition.Format(text.Munition.Value));
+            lines.Add(text.More.Format(visit.Budget));
+        }
+        session.Conversation.Open(new Conversation("reply", _ => new DialogueLine(name, string.Join(" ", lines), null,
+            () => State.Remove("reply")), true));
+    }
+    private int MeleeBudget => tier == 1 ? 60 : tier == 2 ? 120 : 250;
+    public void Cancel()
+    {
+        if (Workpiece == null || !shop.TryReleaseCommissionWorkpiece(out var item)) return;
+        if (item.TryGet<IItemSockets>(out var mounts))
+            foreach (var socket in mounts.Sockets)
+                if (shop.Player.HeldItems.Contains(socket.Installed) && socket.TryRemove(out var part)) shop.RestoreItem(part);
+        if (State["consumed"] is JArray used)
+            foreach (string id in used) shop.RestoreItem(shop.ItemFactory.Create(ResourceId.Parse(id)));
+        State.Remove("consumed");
+        item.Destroy();
+    }
+    public bool Intercept(ShopSession session, ShopVisit visitor)
+    {
+        if (!Pending) return false;
+        if (visit.TryGet<IConversation>(out var greeting)) greeting.Finished=true;
+        session.Conversation.Close();
+        Cancel();
+        State["complete"] = true; State["wantsMelee"] = true; visit.Budget = FactionRanks.Budget(shop,visit,MeleeBudget);
+        State["reply"] = "stay";
+        Resume(shop);
+        return true;
+    }
+}

@@ -1,0 +1,82 @@
+name: ProbablyOverhaul CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+
+jobs:
+  standalone:
+    name: Build Standalone Targets
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "7.0.401"
+      - name: Build NVorbis
+        run: dotnet build third_party/NVorbis/NVorbis.csproj -c Release
+      - name: Build ContentGenerator
+        run: dotnet build generators/ProbablyOverhaul.ContentGenerator.csproj -c Release
+
+  game-dependent-checks:
+    name: Build Runtime, Mod, and Permanent Validation Suites
+    needs: standalone
+    if: ${{ vars.GAME_MANAGED_AVAILABLE == 'true' || runner.environment == 'self-hosted' }}
+    runs-on: ${{ vars.GAME_MANAGED_AVAILABLE == 'true' && 'windows-latest' || 'self-hosted' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "7.0.401"
+      - name: Unpack Managed Dependencies (if supplied by secret)
+        if: ${{ secrets.GAME_MANAGED_ARCHIVE_B64 != '' }}
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "game/Probably Stolen_Data/Managed"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $zip = Join-Path $env:RUNNER_TEMP "managed.zip"
+          [IO.File]::WriteAllBytes($zip, [Convert]::FromBase64String($env:GAME_MANAGED_ARCHIVE_B64))
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          "GAME_DIR=$(Join-Path $env:RUNNER_TEMP 'game')" >> $env:GITHUB_ENV
+        env:
+          GAME_MANAGED_ARCHIVE_B64: ${{ secrets.GAME_MANAGED_ARCHIVE_B64 }}
+      - name: Build ProbablyOverhaul & Mod
+        shell: pwsh
+        run: |
+          $buildArgs = @('-c', 'Release')
+          if ($env:GAME_DIR) { $buildArgs += "-p:GameDir=$env:GAME_DIR" }
+          dotnet build ProbablyOverhaul.csproj @buildArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build mod/ProbablyOverhaul.Mod.csproj @buildArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run Permanent Validation Suites (excluding checks/temp-parity and story-rev13)
+        shell: pwsh
+        run: |
+          $runArgs = @('-c', 'Release')
+          if ($env:GAME_DIR) { $runArgs += "-p:GameDir=$env:GAME_DIR" }
+          $suites = @(
+            'resilience',
+            'item',
+            'chemical',
+            'purifier',
+            'wine',
+            'agriculture',
+            'hydroponic',
+            'manufacturing',
+            'scenes',
+            'story',
+            'systems',
+            'flows',
+            'i18n',
+            'appraisal'
+          )
+          foreach ($suite in $suites) {
+            Write-Host "=== Running suite: $suite ==="
+            dotnet run --project checks/Validation.csproj @runArgs "-p:CheckSuite=$suite"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

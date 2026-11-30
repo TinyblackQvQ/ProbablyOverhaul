@@ -1,0 +1,267 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Gameplay;
+using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Machines;
+using ProbablyOverhaul.Resources;
+
+namespace ProbablyOverhaul.Manufacturing;
+
+public static class PrinterSlots
+{
+    public const int Battery = 0, Chip = 1, Manual = 136;
+    public static readonly SlotGrid Input = new(2, 9, 6), Output = new(56, 9, 5), Modules = new(101, 7, 5);
+}
+
+internal sealed class PrinterTrays : Workstation, IModuleBreakdownReceiver
+{
+    bool IModuleBreakdownReceiver.TryReplaceModule(IGameItem installed, IGameItem product) =>
+        Storage.TryGetPlacement(installed, out var position) && PrinterSlots.Modules.ContainsIndex(position.OriginIndex) &&
+        Accepts(product, position.OriginIndex) && Storage.TryReplaceGridItem(installed, product);
+
+    private static readonly ResourceId Note = new("ps", "item", "postit");
+    internal PrinterTrays(MachineDefinition def, IItemFactory factory) : base(def, factory, PrinterSlots.Manual + 1, Accepts,
+        PrinterSlots.Input, PrinterSlots.Output, PrinterSlots.Modules) { PreferredOutput = PrinterSlots.Output; }
+    internal override int InputPriority(IGameItem item, int slot) => PrinterSlots.Input.ContainsIndex(slot) ? 0 : 1;
+    protected override bool CanExport(int index, string side) =>
+        base.CanExport(index,side) && (!PrinterSlots.Modules.ContainsIndex(index) || CanRemoveInstalledModule(index));
+    protected override bool AcceptsStoredItem(IGameItem item, int index) =>
+        PrinterSlots.Output.ContainsIndex(index) || base.AcceptsStoredItem(item, index);
+    private static bool Accepts(IGameItem item, int index) => index switch
+    {
+        PrinterSlots.Battery => item.TryGet<IItemPower>(out _),
+        PrinterSlots.Manual => item.Definition.Id.Equals(Note),
+        PrinterSlots.Chip => item.TryGet<IPrintProgram>(out _),
+        _ => PrinterSlots.Output.ContainsIndex(index) && item.TryGet<IGridAccessory>(out _) || PrinterSlots.Input.ContainsIndex(index) && item.Components.Contents == null && !item.TryGet<ITurboBooster>(out _) ||
+            PrinterSlots.Modules.ContainsIndex(index) && (item.TryGet<IMachineModule>(out _) || item.TryGet<IPrinterModule>(out _))
+    };
+}
+
+public interface IPrintJob : IItemComponent
+{
+    int WorkRemaining { get; }
+    int ProductsRemaining { get; }
+    ResourceId? Product { get; }
+}
+
+internal sealed class Printer : ItemComponent, IUnplacedItemContents, IPrintJob, ICheckedItemProcessor, ITurboBoostTarget, IRechargeableMachine, IItemDocumentStateComponent
+{
+    private readonly PrinterTrays trays;
+    private readonly IItemFactory factory;
+    private readonly IItemRegistry items;
+    private int remainingWork, remainingOutputs, quality;
+    private ResourceId product;
+    private IGameItem awaitingSpace;
+    public System.Collections.Generic.IEnumerable<IGameItem> UnplacedItems
+    {
+        get { if (awaitingSpace != null) yield return awaitingSpace; }
+    }
+    private void SetPending(IGameItem item)
+    {
+        if (awaitingSpace != null)
+        {
+            awaitingSpace.Destroyed -= PendingDestroyed;
+            if (ReferenceEquals(awaitingSpace.Components.InventoryHolder, this)) awaitingSpace.Components.InventoryHolder = null;
+        }
+        awaitingSpace = item;
+        if (item == null) return;
+        item.Components.InventoryHolder = this;
+        item.Destroyed += PendingDestroyed;
+        ItemPossession.Transfer(item, Owner.Components.Possession);
+    }
+    private void PendingDestroyed(IGameItem item)
+    {
+        awaitingSpace = null;
+        remainingOutputs--;
+        MarkDataChanged();
+    }
+    public int WorkRemaining => remainingWork;
+    public int ProductsRemaining => remainingOutputs;
+    public ResourceId? Product => Active ? product : null;
+    private bool Active => remainingOutputs > 0;
+    internal Printer(PrinterTrays trays, IItemFactory factory, IItemRegistry items)
+    {
+        this.trays = trays; this.factory = factory; this.items = items;
+        trays.Locked = slot => Active && (slot == PrinterSlots.Chip || PrinterSlots.Modules.ContainsIndex(slot));
+    }
+    public void Recharge(int amount) => PowerCharging.ChargeBattery(trays.GetSlot(PrinterSlots.Battery).Item, amount);
+    public ProcessCheck CheckProcess(ItemProcessTrigger trigger) => Process(false, trigger);
+    public ProcessCheck TryProcess(ItemProcessTrigger trigger) => Process(true, trigger);
+    public bool ProcessOnce(ItemProcessTrigger trigger) => TryProcess(trigger).CanRun;
+
+    private ProcessCheck Process(bool execute, ItemProcessTrigger trigger)
+    {
+        Owner.Runtime?.RequireMainThread();
+        if (trays.Busy) return ProcessCheck.BlockedKey("printer_busy");
+        if (Active && remainingWork == 0)
+        {
+            if (trigger == ItemProcessTrigger.TurboBoost) return ProcessCheck.BlockedKey("printer_printed");
+            if (!execute) return ProcessCheck.ReadyKey("printer_waiting");
+            return DeliverLocked() ? ProcessCheck.Ready() : ProcessCheck.BlockedKey("printer_space");
+        }
+        var chip = trays.GetSlot(PrinterSlots.Chip).Item;
+        if (chip == null || !chip.TryGet<IPrintProgram>(out var program)) return ProcessCheck.BlockedKey("printer_chip");
+        var modules = new List<IPrinterModule>();
+        long speed = 0, efficiency = 0;
+        foreach (var p in trays.Slots.Contents)
+        {
+            if (!PrinterSlots.Modules.ContainsIndex(p.OriginIndex)) continue;
+            p.Item.TryGet<IPrinterModule>(out var module);
+            if (module != null) modules.Add(module);
+            if (p.Item.TryGet<IMachineModule>(out var universal))
+            {
+                var stats = universal.Contribution;
+                speed += stats.Performance; efficiency += stats.Efficiency;
+            }
+            else if (module != null) { speed += module.SpeedPercent; efficiency += module.EfficiencyPercent; }
+        }
+        int work = (int)Math.Clamp(24 + 24 * speed / 100, 0, int.MaxValue);
+        if (work == 0) return ProcessCheck.BlockedKey("printer_speed");
+        int cost = (int)Math.Clamp(8 - 8 * efficiency / 100, 1, int.MaxValue);
+        var battery = trays.GetSlot(PrinterSlots.Battery).Item;
+        if (battery == null || !battery.TryGet<IItemPower>(out var power) || !power.CanSupply(cost))
+            return ProcessCheck.BlockedKey("printer_power");
+        var inputs = new List<IGameItem>();
+        if (!Active)
+        {
+            if (program.Work <= 0 || !program.AcceptsModules(modules)) return ProcessCheck.BlockedKey("printer_configuration");
+            Span<bool> selected = stackalloc bool[PrinterSlots.Input.Width * PrinterSlots.Input.Height];
+            selected.Clear();
+            foreach (var material in program.Materials)
+            {
+                int needed = material.Count;
+                foreach (var p in trays.Slots.Contents)
+                {
+                    if (!PrinterSlots.Input.ContainsIndex(p.OriginIndex) || !p.Item.Definition.Id.Equals(material.Item)) continue;
+                    int cell = p.OriginIndex - PrinterSlots.Input.Start;
+                    if (selected[cell]) continue;
+                    selected[cell] = true;
+                    inputs.Add(p.Item);
+                    if (--needed == 0) break;
+                }
+                if (needed != 0) return ProcessCheck.BlockedKey("printer_material", material.DisplayName);
+            }
+        }
+        if (!execute) return Active ? ProcessCheck.ReadyKey("printer_progress", remainingWork.ToString()) : ProcessCheck.Ready();
+        trays.Busy = true;
+        bool usedModules = false;
+        try
+        {
+            bool starting = !Active;
+            var batch = starting ? program.MakeBatch(inputs, modules) : default;
+            if (starting && (batch.Count <= 0 || !items.TryGet(batch.Product, out _))) return ProcessCheck.BlockedKey("printer_output");
+            if (!power.TrySupply(cost)) return ProcessCheck.BlockedKey("printer_draw");
+            if (starting)
+            {
+                remainingWork = program.Work; remainingOutputs = batch.Count; product = batch.Product; quality = batch.Quality;
+                foreach (var item in inputs) item.Destroy();
+            }
+            remainingWork = Math.Max(0, remainingWork - work);
+            MarkDataChanged();
+            usedModules = true;
+            if (remainingWork == 0)
+            {
+                // REV13 settles module quality on the final cycle, before advancing its affixes.
+                quality = CompletedQuality(quality);
+                Deliver();
+            }
+            return ProcessCheck.Ready();
+        }
+        finally { trays.Busy = false; if (usedModules) ModuleAffixes.AfterRun(trays.Slots,PrinterSlots.Modules); }
+    }
+
+    private int CompletedQuality(int inputBonus)
+    {
+        long total = 0;
+        foreach (var p in trays.Slots.Contents)
+        {
+            if (!PrinterSlots.Modules.ContainsIndex(p.OriginIndex)) continue;
+            if (p.Item.TryGet<IMachineModule>(out var generic)) total += generic.Contribution.Quality;
+            else if (p.Item.TryGet<IPrinterModule>(out var module)) total += module.QualityPercent;
+        }
+        return (int)Math.Clamp(inputBonus + total / 4, int.MinValue, int.MaxValue);
+    }
+
+    private bool DeliverLocked()
+    {
+        trays.Busy = true;
+        try { return Deliver(); } finally { trays.Busy = false; }
+    }
+    private bool Deliver()
+    {
+        bool placed = false;
+        var grid = PrinterSlots.Output;
+        var overflow = Owner.FindHolder<IItemOverflowDestination>();
+        using var handoff = ItemPossession.BeginTransfer();
+        while (remainingOutputs > 0)
+        {
+            if (awaitingSpace == null)
+            {
+                var item = factory.Create(product);
+                try { if (item.TryGet<IPrintedProduct>(out var printed)) printed.FinishPrint(quality); }
+                catch { item.Destroy(); throw; }
+                SetPending(item);
+            }
+            var output = awaitingSpace;
+            output.Components.InventoryHolder = null;
+            bool accepted = false;
+            try
+            {
+                for (int y = 0; y < grid.Height && !accepted; y++)
+                    for (int x = 0; x < grid.Width && !accepted; x++)
+                        accepted = trays.Slots.TryPutGrid(output, grid, x, y, output.Shape.Rotation);
+                if (!accepted) accepted = HopperRoutes.TryOverflow(Owner, trays.Slots, PrinterSlots.Output, output) || overflow?.TryPlaceOverflow(output) == true;
+                if (!accepted) break;
+            }
+            finally
+            {
+                if (awaitingSpace != null && (accepted || output.Components.InventoryHolder != null))
+                {
+                    SetPending(null);
+                    remainingOutputs--;
+                    placed = true;
+                }
+                else if (awaitingSpace != null) output.Components.InventoryHolder = this;
+            }
+        }
+        if (placed) MarkDataChanged();
+        return placed;
+    }
+    public string StateKey => "probablystolen::component/print_job";
+    public int SchemaVersion => 1;
+    protected override void OnDestroyed()
+    {
+        var item = awaitingSpace;
+        SetPending(null);
+        item?.Destroy();
+    }
+    public JObject SaveData() => SaveData(factory);
+    public JObject SaveData(IItemFactory operation) => Active ? new JObject { ["work"] = remainingWork, ["count"] = remainingOutputs,
+        ["product"] = product.FullId, ["quality"] = quality, ["awaitingSpace"] = awaitingSpace == null ? null : operation.Save(awaitingSpace) } : new JObject();
+    public void ReadData(JObject data, int version) => ReadData(data, version, factory);
+    public void ReadData(JObject data, int version, IItemFactory operation)
+    {
+        if (version != 1 || trays.Busy) throw new ArgumentException("Invalid print job.");
+        int count = data.Value<int?>("count") ?? 0, work = data.Value<int?>("work") ?? 0;
+        if (count < 0 || work < 0 || count == 0 && work != 0) throw new ArgumentException("Invalid print progress.");
+        var id = count == 0 ? default : ResourceId.Parse((string)data["product"]);
+        if (count != 0 && id.Kind != "item") throw new ArgumentException("Invalid print product.");
+        int restoredQuality = data.Value<int>("quality");
+        IGameItem pending = null;
+        if (data["awaitingSpace"] is JObject saved)
+        {
+            if (count == 0 || work != 0) throw new ArgumentException("Invalid pending print product.");
+            pending = operation.Restore(saved);
+            if (!pending.Definition.Id.Equals(id))
+            {
+                pending.Destroy();
+                throw new ArgumentException("Pending product differs from the active batch.");
+            }
+        }
+        var previous = awaitingSpace;
+        SetPending(pending);
+        product = id; quality = restoredQuality; remainingWork = work; remainingOutputs = count;
+        previous?.Destroy();
+    }
+}

@@ -1,0 +1,210 @@
+using System;
+using System.Collections.Generic;
+using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Dialogue;
+using ProbablyOverhaul.Gameplay;
+using ProbablyOverhaul.I18n;
+using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Machines;
+using ProbablyOverhaul.Manufacturing;
+using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Story.Content;
+
+namespace ProbablyOverhaul.Shop;
+
+internal static class EquipmentSuppliers
+{
+    internal static readonly ResourceId Sign = StockItem.Item("sign_firearm"), HeavySign = StockItem.Item("sign_firearm_heavy");
+    internal static readonly ResourceId Opening = new("ps", "scenario", "gunsmith");
+    internal static readonly ResourceId Lower = new("ps", "customer", "ll_gun_seller");
+    private static readonly ResourceId middle = new("ps", "customer", "merc_gun_seller"), upper = new("ps", "customer", "ul_gun_seller");
+    private static readonly ResourceId handmade = StockItem.Item("handmade_pistol"), heavy = StockItem.Item("heavy_handmade_pistol"),
+        revolver = StockItem.Item("revolver"), service = StockItem.Item("glock_receiver"), automatic = StockItem.Item("smg");
+    private static readonly ResourceId[] workshopStock = Array.ConvertAll(new[] { "silencer", "rds", "mag_22", "mag_22", "mag_22_high",
+        "laser_toy", "silencer_makeshift", "laser", "internal_springs_improved", "gun_part", "screwdriver" }, StockItem.Item);
+
+    private sealed class SignInvitation : IDisplayVisitor, ISharableComponent
+    {
+        private readonly bool highTier;
+        public ResourceId Customer => highTier ? upper : Lower;
+        public int Chance(ShopSession shop) => highTier ? 25 : 40;
+        internal SignInvitation(bool highTier) => this.highTier = highTier;
+        public ResourceId SelectCustomer(ShopSession shop) => highTier ? upper :
+            shop.PickDailyDisplayCustomer(Sign, () => GameplayRandom.Current.Next(190) < 100 ? Lower : middle);
+    }
+
+    private readonly struct StockRule
+    {
+        internal readonly ResourceId Item;
+        internal readonly int Chance, Rolls;
+        internal StockRule(string item, int chance, int rolls = 1) { Item = StockItem.Item(item); Chance = chance; Rolls = rolls; }
+    }
+    private static readonly StockRule[][] supplies =
+    {
+        new StockRule[]
+        {
+            new("mag_22", 40),
+            new("mag_22_high", 30),
+            new("mag_22_ext", 20),
+            new("laser", 20),
+            new("laser_toy", 30),
+            new("rds", 20),
+            new("rds_makeshift", 30),
+            new("silencer", 20),
+            new("silencer_makeshift", 30),
+            new("pistol_switch", 12),
+            new("internal_springs", 12),
+            new("internal_springs_improved", 25),
+            new("trigger_group", 12),
+            new("small_pistol_ammo_nl", 15, 4),
+            new("small_pistol_ammo", 12, 4),
+            new("small_pistol_ammo_p", 10, 4),
+        },
+        new StockRule[]
+        {
+            new("mag_10mm", 40),
+            new("mag_10mm_high", 30),
+            new("mag_10mm_ext", 20),
+            new("laser", 30),
+            new("rds", 30),
+            new("silencer", 30),
+            new("internal_springs", 15),
+            new("internal_springs_improved", 30),
+            new("trigger_group", 15),
+            new("match_barrel", 15),
+            new("pistol_switch", 15),
+            new("ammo_display", 15),
+            new("grip_gel", 15),
+            new("heavy_pistol_ammo_nl", 15, 4),
+            new("heavy_pistol_ammo", 12, 4),
+            new("heavy_pistol_ammo_p", 10, 4),
+        },
+        new StockRule[]
+        {
+            new("mag_10mm", 40),
+            new("mag_10mm_high", 30),
+            new("mag_10mm_ext", 18),
+            new("mag_10mm_smg", 40),
+            new("mag_10mm_smg_high", 30),
+            new("laser", 30),
+            new("laser2", 15),
+            new("rds", 30),
+            new("silencer", 30),
+            new("silencer2", 15),
+            new("compensator", 15),
+            new("internal_springs", 15),
+            new("internal_springs_improved", 30),
+            new("trigger_group", 15),
+            new("match_barrel", 15),
+            new("pistol_switch", 15),
+            new("ammo_display", 15),
+            new("grip_gel", 15),
+            new("heavy_pistol_ammo", 15, 4),
+            new("heavy_pistol_ammo_p", 13, 4),
+        },
+    };
+
+    internal static void Register(RegistrationPlan plan)
+    {
+        plan.OnRegister(BuiltInFlows.Items, w =>
+        {
+            var firearm = new ShopSign(w.Categories.Get(StockItem.Category("firearm")));
+            AddSign(false); AddSign(true);
+            void AddSign(bool highTier)
+            {
+                var invitation = new SignInvitation(highTier);
+                var id = highTier ? HeavySign : Sign;
+                var def = new ItemDefinition(id, ShapeGrid.Rectangle(highTier ? 4 : 2, 2), b =>
+                {
+                    b.Add<IShopSign>(firearm);
+                    b.Add<IDisplayVisitor>(invitation);
+                }) { DefaultName = highTier ? "Heavy Firearm Neon Sign" : "Firearm Neon Sign", DefaultUnitValue = highTier ? 200 : 100 };
+                def.AddCategory(w.Categories.Get(StockItem.Category("important_tag")));
+                HeavyEquipment.Sprite(highTier ? "heavy_firearm_sign" : "firearm_sign").Bind(def);
+                w.Register(def);
+            }
+        });
+        plan.OnRegister(BuiltInFlows.Customers, w =>
+        {
+            AddSeller(Lower, "Lower-level citizen", CustomerPortraits.Scavenger, 0);
+            AddSeller(middle, "Mercenary", CustomerPortraits.Mercenary, 1);
+            AddSeller(upper, "Upper-level citizen", CustomerPortraits.Mercenary, 2);
+            void AddSeller(ResourceId id, string label, Action<ShopVisit> portrait, int tier)
+            {
+                var speaker = w.Texts.Bind(id, "name");
+                var greetings = new TextRef[6];
+                for (int i = 0; i < greetings.Length; i++) greetings[i] = w.Texts.Bind(id, "greeting_" + (i + 1));
+                var definition = CustomerDefinition.Invited(id, label, _ => { });
+                definition.LocalizedName = speaker;
+                definition.Trade = new CustomerTrade { SupplierMarkupPercent = _ => -20 };
+                definition.Extend(portrait);
+                definition.Extend((shop, visit) =>
+                {
+                    const string greeting = "greeting";
+                    visit.Data[greeting] ??= GameplayRandom.Current.Next(greetings.Length);
+                    var line = greetings[(int)visit.Data[greeting]];
+                    visit.Set<IConversation>(new Conversation("offer", _ => new DialogueLine(speaker, line, null, () => Supply(shop, tier))));
+                    var faction = tier == 2 ? FactionRanks.Upper : FactionRanks.Lower;
+                    var standing = new FactionTradeReputation(faction, tier == 2 ? 1.2 : .66);
+                    visit.Set<ICustomerFaction>(standing);
+                    visit.Set<ITradeReputation>(standing);
+                    visit.Set<ITradeStandingForecast>(standing);
+                });
+                w.Register(definition);
+            }
+        });
+    }
+
+    private static void Supply(ShopSession shop, int tier)
+    {
+        var random = GameplayRandom.Current;
+        var id = tier switch { 0 => handmade, 1 => random.Next(100) < 25 ? revolver : heavy, _ => random.Next(100) < 75 ? service : automatic };
+        shop.OfferCounterItem(id, item =>
+        {
+            item.Get<IEquipmentGrade>().Grade = random.Next(2) == 0 ? EquipmentGrade.Poor : EquipmentGrade.Fair;
+            if (!id.Equals(automatic)) return;
+            if (random.Next(100) < 30) Fit(shop.ItemFactory, item, StockItem.Item("bipod"));
+            if (random.Next(100) < 20) Fit(shop.ItemFactory, item, StockItem.Item("mag_10mm_smg_box"));
+        });
+        foreach (var rule in supplies[tier])
+            for (int i = 0; i < rule.Rolls; i++)
+                if (random.Next(100) < rule.Chance) shop.OfferCounterItem(rule.Item);
+    }
+    private static void Fit(IItemFactory factory, IGameItem equipment, ResourceId id)
+    {
+        var part = factory.Create(id);
+        try
+        {
+            foreach (var slot in equipment.Get<IItemSockets>().Sockets)
+                if (slot.TryInstall(part)) return;
+        }
+        finally { if (!part.IsHeld()) part.Destroy(); }
+    }
+    internal static void WorkshopRewards(NetworkUpgradeRewards batch)
+    {
+        foreach (var id in workshopStock) batch.Add(id);
+        batch.Add(StockItem.Item("printer"), printer =>
+        {
+            printer.Get<IItemCondition>().SetShabby(true);
+            StockItem.Fill(batch.Factory, printer.Get<IWorkstationAccess>(), "energy_credit", 1);
+        });
+        batch.Add(StockItem.Item("printer_chip_pistol"), chip => chip.Get<IItemCondition>().SetShabby(true));
+        batch.Add(StockItem.Item("printer_plastic"), count: 2);
+    }
+}
+
+public sealed partial class ShopSession
+{
+    private int displayPickDay;
+    private readonly Dictionary<ResourceId, ResourceId> displayPicks = new();
+    /// <summary>Hold a supplier's displayed prediction through the current shop day, including repeat inspections.</summary>
+    public ResourceId PickDailyDisplayCustomer(ResourceId source, Func<ResourceId> select)
+    {
+        if (select == null) throw new ArgumentNullException(nameof(select));
+        if (displayPickDay != Day) { displayPicks.Clear(); displayPickDay = Day; }
+        if (displayPicks.TryGetValue(source, out var current)) return current;
+        var chosen = select();
+        if (chosen.Kind != "customer") throw new ArgumentException("Expected a customer resource.");
+        return displayPicks[source] = chosen;
+    }
+}

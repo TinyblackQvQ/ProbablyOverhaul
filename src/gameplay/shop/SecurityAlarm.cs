@@ -1,0 +1,138 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Agriculture;
+using ProbablyOverhaul.Chemistry;
+using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Dialogue;
+using ProbablyOverhaul.Gameplay;
+using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Machines;
+using ProbablyOverhaul.Players;
+using ProbablyOverhaul.Resources;
+
+namespace ProbablyOverhaul.Shop;
+
+public interface IAlarmTransmitter : IItemComponent { ResourceId Faction { get; } }
+
+internal sealed class AlarmTransmitter : ItemComponent, IAlarmTransmitter, IItemContextActions, IItemStateComponent, IItemInfoProvider
+{
+    private static readonly ResourceId[] targets = { FactionRanks.Security, FactionRanks.Market, FactionRanks.Upper, FactionRanks.Revolution };
+    private int selected;
+    private readonly I18n.TextRef[] names;
+    internal AlarmTransmitter(I18n.TextRef[] names) => this.names = names;
+    public ResourceId Faction => targets[selected];
+    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output) => output.Add(new ItemInfoEntry(names[selected].Value));
+    public void GetActions(IGameItem item, Player player, ICollection<ItemContextAction> actions)
+    {
+        bool Held() => player.HeldItems.Contains(item);
+        actions.Add(new ItemContextAction(ItemActionText.Toggle, () =>
+        {
+            if (!Held()) return;
+            selected = (selected + 1) % targets.Length; MarkDataChanged();
+        }, Held));
+    }
+    public string StateKey => "ps::component/alarm_transmitter";
+    public int SchemaVersion => 1;
+    public JObject SaveData() => new() { ["faction"] = Faction.FullId };
+    public void ReadData(JObject data, int version)
+    {
+        selected = Array.IndexOf(targets, ResourceId.Parse((string)data["faction"]));
+        if (selected < 0) throw new ArgumentException("Unknown transmitter faction.");
+    }
+    internal static void Register(ItemWriter w)
+    {
+        var names = Array.ConvertAll(targets, id => w.Texts.Bind(id, "name"));
+        StockItem.Define(w, "alarm_module_transmitter", "Alarm transmitter", 100, StockItem.Art("alarm_module_transmitter"), 1, 4, b =>
+        {
+            var transmitter = new AlarmTransmitter(names);
+            b.Add<IAlarmTransmitter>(transmitter); b.Add<IItemContextActions>(transmitter);
+        }, "module");
+    }
+}
+
+internal sealed class SecurityAlarm : Workstation, IEarlyItemProcessor, ISocketStorage, IItemInfoProvider, IRechargeableMachine
+{
+    private static readonly SlotGrid modules = new(1, 7, 5);
+    private static readonly ResourceId note = StockItem.Item("postit");
+    private readonly I18n.TextRef chance;
+    private SecurityAlarm(WorkstationDefinition d, ItemBuilder b, I18n.TextRef chance)
+        : base(d, b.Factory, 37, Accepts, null, new[] { modules }, true) => this.chance = chance;
+    private static bool Accepts(IGameItem i, int index) => index switch
+    {
+        0 => i.TryGet<IItemPower>(out _),
+        36 => i.Definition.Id.Equals(note),
+        _ => i.TryGet<IMachineModule>(out _) || i.TryGet<IAlarmTransmitter>(out _)
+    };
+    public bool IsSocketSlot(int index) => !modules.ContainsIndex(index);
+    protected override bool CanExport(int index, string side) => base.CanExport(index, side) && (!modules.ContainsIndex(index) || CanRemoveInstalledModule(index));
+    public void Recharge(int amount) => PowerCharging.ChargeBattery(GetSlot(0).Item, amount);
+    private (int Cost, int Chance, bool Transmits) ReadSettings()
+    {
+        ModuleStats stats = default;
+        bool transmits = false;
+        foreach (var p in Slots.Contents)
+        {
+            if (!modules.ContainsIndex(p.MainIndex)) continue;
+            if (p.Item.TryGet<IMachineModule>(out var generic)) stats += generic.Contribution;
+            if (p.Item.TryGet<IAlarmTransmitter>(out _))
+            {
+                transmits = true;
+                stats += new ModuleStats(0, -50, 0);
+            }
+        }
+        return ((int)Math.Clamp(4L - 4L * stats.Efficiency / 100, 0, int.MaxValue), (int)Math.Clamp(50L + stats.Performance, 0, int.MaxValue), transmits);
+    }
+    private bool Armed => GetSlot(0).Item?.TryGet<IItemPower>(out var power) == true && power.CanSupply(ReadSettings().Cost);
+    public void ProcessEarly(ItemProcessTrigger trigger)
+    {
+        var shop = ChargingEquipment.ShopOf(Owner);
+        if (trigger != ItemProcessTrigger.Overnight || shop?.CanArmAlarm != true) return;
+        var settings = ReadSettings();
+        if (!settings.Transmits && !shop.NeedsBurglaryWatch) return;
+        if (GetSlot(0).Item?.TryGet<IItemPower>(out var source) == true && source.TrySupply(settings.Cost))
+            shop.ArmAlarm(this, settings.Chance);
+        else shop.AddNightReportLine(shop.Texts.Bind(Owner.Definition.Id, "no_power"), settings.Cost);
+        ModuleAffixes.AfterRun(Slots, modules);
+    }
+    internal void Transmit(ShopSession shop)
+    {
+        var notified = new HashSet<ResourceId>();
+        foreach (var p in Slots.Contents)
+            if (modules.ContainsIndex(p.MainIndex) && p.Item.TryGet<IAlarmTransmitter>(out var transmitter) && notified.Add(transmitter.Faction))
+                shop.Player.Reputation.ForFaction(transmitter.Faction).Change(1);
+    }
+    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output) => output.Add(new ItemInfoEntry(chance.Format(ReadSettings().Chance)));
+    internal static void Register(ItemWriter w)
+    {
+        AlarmTransmitter.Register(w);
+        var id = StockItem.Item("security_alarm");
+        var chance = w.Texts.Bind(id, "chance");
+        var idle = StockItem.Art("security_alarm"); var armed = StockItem.Art("security_alarm/armed");
+        var def = new WorkstationDefinition(id, ShapeGrid.Rectangle(3, 3), (b, d) =>
+        {
+            var machine = new SecurityAlarm(d, b, chance);
+            machine.BindModuleBay(b, modules);
+            b.Add<IEarlyItemProcessor>(machine); b.Add<IItemMachine>(machine); b.Add<IWorkstationAccess>(machine);
+            b.Add<ISocketStorage>(machine); b.Add<IItemContents>(machine); b.Add<IRechargeableMachine>(machine);
+            b.Add<IItemSpriteVariant>(new FarmArtwork(_ => machine.Armed ? armed : idle));
+            b.Add<IItemInventoryPanel>(new FarmPanel(() => machine.Slots, new FarmPanel.Section(FarmPanel.Socket(0), "power", FarmPanel.Battery, FarmPanel.Power),
+                new FarmPanel.Section(modules, "modules"), new FarmPanel.Section(FarmPanel.Socket(36), "note", FarmPanel.Note, FarmPanel.NoteIcon)));
+        })
+        { DefaultName = "Security alarm", DefaultUnitValue = 150 };
+        idle.Bind(def);
+        foreach (var kind in new[] { "machine", "container", "standard_machine" }) def.AddCategory(w.Categories.Get(StockItem.Category(kind)));
+        w.Register(def); w.SetWindowBuilder(id, ItemInventoryWindow.FromItem);
+    }
+}
+
+public sealed partial class ShopSession
+{
+    private SecurityAlarm armedAlarm;
+    private int preventionRate;
+    internal void ArmAlarm(SecurityAlarm machine, int chance)
+    {
+        if (armedAlarm != null) return;
+        armedAlarm = machine; preventionRate = chance;
+    }
+}
