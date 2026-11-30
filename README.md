@@ -19,4 +19,8 @@
 
 ### 本地化资源
 
-项目自带的翻译文件放在 `assets/i18n/`。菜单、店铺提示等界面文字在 `en.csv` 和 `zh-CN.csv` 中按同名键维护。构建 `mod/ProbablyOverhaul.Mod.csproj` 时会生成原版加载器读取的 `Localization/` 目录，其中 `zh`、`zh-CN` 和 `zh-Hans` 共用这份简体中文译文。
+PO 还原原版的物品、剧情和玩法。界面改动和体验修复按已确认的范围实施。
+
+原版文本的 RID 对应关系维护在 [vanilla-map.tsv](assets/i18n/vanilla-map.tsv)。例如，原版 `UI/ui_end_day` 对应 PO 的 `probablystolen::interface/shop:end`。切换到日语时，同一个按钮读取游戏日语表中的这条文本。所选语言缺少该条目时，使用原版英语。安装包内也保留同路径的映射表。启动后的首次绑定会在主线程顺序读取一次文件，切换语言时复用已解析的映射，界面刷新复用已绑定的文本。
+
+成型机的批量输出、库存整理等界面有少量额外的操作文字。原版没有对应条目的文字维护在 [en.csv](assets/i18n/en.csv) 和 [zh-CN.csv](assets/i18n/zh-CN.csv)。两份文件中的键相同，可以据此补充其他语言。

@@ -134,7 +134,6 @@ internal sealed class BaseGameContent : ContentMod
         {
             foreach (var definition in ((Items.ItemDefinitions)writer.Items).Definitions)
                 if (definition.Id.Source == ResourceId.VanillaSource) StockItem.BindText(definition, writer.Texts.ForSource(definition.Id.Source));
-            ItemTooltipText.RegisterHints(writer);
             ItemTooltipText.Register(writer, openingText ?? ((id, field, _, literal) =>
                 writer.Texts.ForSource(id.Source).Bind(id, field, literal)));
         });

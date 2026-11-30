@@ -18,11 +18,10 @@
     <ItemGroup>
       <PackageFile Include="$(TargetPath);$(TargetDir)ProbablyOverhaul.Runtime.dll;$(TargetDir)NVorbis.dll;$(TargetDir)NLayer.dll;$(MSBuildProjectDirectory)/THIRD-PARTY-NOTICES.txt;$(MSBuildProjectDirectory)/manifest.xml" />
       <ShopLocale Include="$(LocaleSourceDir)/*.csv" />
-      <ChineseLocaleAlias Include="zh;zh-Hans" />
     </ItemGroup>
     <Delete Files="$(ModPackageDir)/ProbablyOverhaul.dll" />
+    <Copy SourceFiles="$(LocaleSourceDir)/vanilla-map.tsv" DestinationFolder="$(ModPackageDir)/assets/i18n" />
     <Copy SourceFiles="@(ShopLocale)" DestinationFolder="$(ModPackageDir)/Localization" />
-    <Copy SourceFiles="$(LocaleSourceDir)/zh-CN.csv" DestinationFiles="$(ModPackageDir)/Localization/%(ChineseLocaleAlias.Identity).csv" />
     <Copy SourceFiles="@(PackageFile)" DestinationFolder="$(ModPackageDir)" />
   </Target>
 </Project>

@@ -19,7 +19,6 @@ internal static class ShopPublicServices
     {
         plan.OnRegister(BuiltInFlows.WantedNotices, w =>
         {
-            CounterShotDialogue.RegisterText(w.Texts.ForSource(w.Source));
             w.OnShopCreated(shop => shop.Set<ICounterShotDialogue>(CounterShotDialogue.Instance));
             int[] rewards = { 300, 450, 100, 300, 1500, 400, 125, 125, 300 };
             for (int i = 0; i < rewards.Length; i++)

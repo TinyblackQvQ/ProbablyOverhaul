@@ -266,7 +266,6 @@ public sealed partial class ShopSession
             w.OnShopCreated(shop => shop.Set<IShopElectricityAccount>(new ConverterBill(shop)));
             var converter = new ResourceId("ps", "store_service", "current_converter");
             var serviceTexts = w.Texts.ForSource(converter.Source);
-            RegisterNightReportText(serviceTexts, converter);
             DialogueText lastNight = serviceTexts.Bind(converter, "last_night");
             DialogueText daytime = serviceTexts.Bind(converter, "daytime");
             DialogueText overdue = serviceTexts.Bind(converter, "past_due");
@@ -337,30 +336,6 @@ public sealed partial class ShopSession
             RegisterOptionalServices(w);
         });
     }
-    private static void RegisterNightReportText(TextCatalog texts, ResourceId converter)
-    {
-        var en = new Dictionary<string, string>();
-        var zh = new Dictionary<string, string>();
-        void Line(ResourceId resource, string field, string english, string chinese)
-        {
-            string key = resource.LocalId + ":" + field;
-            en.Add(key, english);
-            zh.Add(key, chinese);
-        }
-        Line(converter, "last_night", "Last night's usage", "昨夜用电");
-        Line(converter, "daytime", "Today's usage", "今日用电");
-        Line(converter, "past_due", "Past due", "逾期欠费");
-        Line(converter, "cut_off", "Unpaid: converters will be disconnected.", "未结清电费，转换器将停供。");
-        Line(converter, "arrears", "Converter electricity is suspended. Outstanding balance: {0} credits.", "转换器已停供。欠费 {0} 信用点。");
-        Line(converter, "settled", "The converter electricity bill is settled.", "转换器电费已结清。");
-        Line(SentinelReport, "collapse_light", "Your body carries some lasting damage from the disorder. It is not dangerous yet, but it will not go away.",
-            "病症已给你的身体留下永久损伤。目前还没有危险，但损伤不会消退。");
-        Line(SentinelReport, "collapse_lethal", "Your body cannot take another missed injection. One more late injection will kill you.",
-            "你的身体已经撑不住了。再错过一次注射就会致命。");
-        texts.Register("en", en);
-        texts.Register("zh", zh);
-    }
-
     private static readonly ResourceId Insurance = new("ps", "store_service", "insurance");
     private bool UnderCartelProtection => Player.Properties.GetOrDefault(ShopPlayerProperties.CartelAccess);
     private bool CanOfferInsurance => !UnderCartelProtection && !Player.Properties.GetOrDefault(ShopReputationProperties.InsuranceRefused);

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Chemistry;
@@ -66,9 +65,6 @@ internal static partial class OccasionalVisitors
         plan.OnRegister(BuiltInFlows.Customers, (w, results) =>
         {
             var items = results.Get(BuiltInFlows.Items);
-            var texts = w.Texts.ForSource(LiSupply.Source);
-            var none = texts.Bind(LiSupply, "none", "Okay, I'll come back in a week. Please have some chemical supplies ready by then.");
-            texts.Register("zh", new Dictionary<string, string> { [none.LocalKey] = "好，我一周后再来。到时候请准备一些化学物资。" });
             var donations = new CustomerInterests(null, items: new[] { items.Get(commonSupply), items.Get(restrictedSupply) });
             var terms = new CustomerTrade((_, item) => donations.Accepts(item) ? TradeValue.Of(item) : (long?)null,
                 acceptsRetailMarkup: true) { AcceptsDonations = true, RecordsSaleEvidence = false };

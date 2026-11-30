@@ -37,6 +37,12 @@
       <Private>true</Private>
     </Reference>
   </ItemGroup>
+  <ItemGroup Condition="'$(CheckSuite)'=='native-item-text'">
+    <Reference Include="Unity.Localization;UnityEngine.CoreModule;Unity.ResourceManager">
+      <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
   <ItemGroup Condition="'$(CheckSuite)'=='audio'">
     <Reference Include="UnityEngine.CoreModule;UnityEngine.AudioModule">
       <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>

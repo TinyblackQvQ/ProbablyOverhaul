@@ -45,7 +45,6 @@ internal static class ExchangeGoods
         {
             var text = w.Texts.ForSource(w.Source);
             var catalog = w.Items;
-            var chinese = new Dictionary<string,string>();
             Predicate<IGameItem> Item(string name)
             {
                 var id = StockItem.Item(name); return it => it.Definition.Id.Equals(id);
@@ -54,40 +53,38 @@ internal static class ExchangeGoods
             {
                 var type = w.Categories.Get(StockItem.Category(name)); return it => it.Categories.Contains(type);
             }
-            void Add(string name, int priority, bool weekly, string english, string zh, Pay pay, Predicate<IGameItem> condition, int count = 1,
+            void Add(string name, int priority, bool weekly, Pay pay, Predicate<IGameItem> condition, int count = 1,
                 Predicate<IGameItem> extra = null, int extraCount = 0, double rep = 0)
             {
                 var id = new ResourceId("ps", "exchange_offer", name);
-                var description = text.Bind(id,"description",english);
-                chinese[description.LocalKey] = zh;
+                var description = text.Bind(id,"description");
                 var inputs = Enumerable.Repeat(condition,count).Concat(Enumerable.Repeat(extra,extraCount));
                 w.Register(new UndergroundExchangeOffer(id,priority,weekly,description,inputs,(shop,items,rewards) => pay(new Rewards(shop,catalog,rewards),items),rep));
             }
-            Add("filters",1,false,"3 water filters → 1 fresh filter","3 个滤水器 → 1 个全新滤水器",(r,_) => r.Give("water_filter",init: it => it.Get<IWaterFilterWear>().SetRemaining(400)),Item("water_filter"),3);
-            Add("modules",1,false,"2 modules → 1 different module","2 个模块 → 1 个其他模块",Modules,Category("module"),2);
-            Add("dream_dust",2,false,"2 packs of dream dust → assorted goods, depending on purity","2 包梦尘 → 随纯度而定的杂货",DreamDust,Item("dream_dust"),2);
-            Add("command_card",1,false,"1 command keycard → 2 departmental keycards","1 张指挥门禁卡 → 2 张部门门禁卡",(r,_) =>
+            Add("filters",1,false,(r,_) => r.Give("water_filter",init: it => it.Get<IWaterFilterWear>().SetRemaining(400)),Item("water_filter"),3);
+            Add("modules",1,false,Modules,Category("module"),2);
+            Add("dream_dust",2,false,DreamDust,Item("dream_dust"),2);
+            Add("command_card",1,false,(r,_) =>
             {
                 string[] cards = { "sec_keycard","eng_keycard","med_keycard" };
                 for (int i=0;i<2;i++) r.Give(cards[GameplayRandom.Current.Next(cards.Length)]);
             },Item("cmd_keycard"));
-            Add("poison",1,false,"2 poisons → charged energy credit","2 份毒药 → 充能的能量币",(r,items) =>
+            Add("poison",1,false,(r,items) =>
                 r.Credit((int)Math.Min(100,items.Sum(x => x.TryGet<IFinishedChemical>(out _) ? (int)Purity(x) / 2L : PoisonCredit(r.Shop,x)))),Category("poison"),2);
-            Add("ammunition",1,false,"2 ammunition items → food and drinks","2 份弹药 → 食品和饮料",(r,items) =>
+            Add("ammunition",1,false,(r,items) =>
             {
                 int n = 2 + items.Sum(it => it.TryGet<IContraband>(out var rule) ? rule.Level : 0);
                 for (int i=0;i<n;i++) r.Give(Roll(20)?"cat_bar":Roll(20)?"processed_meat":Roll(20)?"soda_red":Roll(20)?"processed_milk":"galaxy_blend");
             },Category("ammunition"),2);
-            Add("smuggler",10,false,"Smuggler bay + 8 pink injectors → modified smuggler bay","走私舱 + 8 支粉色注射剂 → 改装走私舱",
+            Add("smuggler",10,false,
                 (r,_)=>r.Give("smuggler_bay_mod"), Item("smuggler_bay"),1,Item("pink_injector"),8);
-            Add("medical_supplies",4,true,"4 packs of dream dust → medical supplies scaled by purity","4 包梦尘 → 随纯度而定的医疗物资",MedicalPayout,Item("dream_dust"),4);
-            Add("security",2,true,"3 security keycards → security crate","3 张安保门禁卡 → 安保货箱",(r,_)=>r.Crate("security"),Item("sec_keycard"),3);
-            Add("medical",8,true,"4 medical keycards → medical crate","4 张医疗门禁卡 → 医疗货箱",(r,_)=>r.Crate("medical"),Item("med_keycard"),4);
-            Add("engineering",2,true,"4 engineering keycards → engineering crate","4 张工程门禁卡 → 工程货箱",(r,_)=>r.Crate("engineering"),Item("eng_keycard"),4);
-            Add("seeds",2,true,"5 seeds → fully charged energy credit","5 粒种子 → 满电的能量币",(r,_)=>r.Credit(100),Category("seed"),5);
-            Add("market_favor",2,true,"1 scavenger token → black-market reputation","1 个拾荒者代币 → 黑市声望",(r,_)=>{},Item("scav_token"),rep:25);
-            Add("immunivax",1,true,"2 pink injectors → genuine Immunivax","2 支粉色注射剂 → 正品免疫疫苗",(r,_)=>r.Injector(InjectorCondition.Genuine),Item("pink_injector"),2);
-            text.Register("zh", chinese);
+            Add("medical_supplies",4,true,MedicalPayout,Item("dream_dust"),4);
+            Add("security",2,true,(r,_)=>r.Crate("security"),Item("sec_keycard"),3);
+            Add("medical",8,true,(r,_)=>r.Crate("medical"),Item("med_keycard"),4);
+            Add("engineering",2,true,(r,_)=>r.Crate("engineering"),Item("eng_keycard"),4);
+            Add("seeds",2,true,(r,_)=>r.Credit(100),Category("seed"),5);
+            Add("market_favor",2,true,(r,_)=>{},Item("scav_token"),rep:25);
+            Add("immunivax",1,true,(r,_)=>r.Injector(InjectorCondition.Genuine),Item("pink_injector"),2);
         });
     }
 

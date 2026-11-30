@@ -38,6 +38,19 @@ public sealed class VanillaLocalizationSource : IDisposable
         hasItem = HasItem;
     }
 
+    internal static Func<string, string> BindShopUi(I18n.I18n texts)
+    {
+        var id = new ResourceId(ResourceId.VanillaSource, "interface", "shop");
+        var catalog = texts.ForSource(id.Source);
+        var labels = new Dictionary<string, TextRef>(StringComparer.Ordinal);
+        return field =>
+        {
+            if (!labels.TryGetValue(field, out var label))
+                labels.Add(field, label = catalog.Bind(id, field, field));
+            return label.Value;
+        };
+    }
+
     /// <summary>Begin following Unity's active locale from the main-thread host.</summary>
     public void FollowGameLocale()
     {

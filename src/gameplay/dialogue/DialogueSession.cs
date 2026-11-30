@@ -10,6 +10,7 @@ public sealed class DialogueText
 {
     private readonly ProbablyOverhaul.I18n.TextRef resource;
     private readonly string resourceSource, localKey;
+    private readonly string suffix;
     public string Table { get; }
     public string Key { get; }
     private readonly object[] arguments;
@@ -25,16 +26,16 @@ public sealed class DialogueText
         Key = id.FullId + ":" + field;
         Fallback = fallback;
     }
-    private DialogueText(ProbablyOverhaul.I18n.TextRef resource)
-    { this.resource = resource; Key = resource.FullKey; }
+    internal DialogueText(ProbablyOverhaul.I18n.TextRef resource, string suffix = null)
+    { this.resource = resource; Key = resource.FullKey; this.suffix = suffix; }
     public static implicit operator DialogueText(ProbablyOverhaul.I18n.TextRef resource) => resource == null ? null : new(resource);
-    public static implicit operator DialogueText(string literal) => new(null, literal);
+    public static implicit operator DialogueText(string literal) => new((string)null, literal);
     public string ResolveIn(I18n.I18n texts, Func<string, string, string> translate = null) =>
         resourceSource != null && texts?.ForSource(resourceSource).TryGet(localKey, out var caption) == true
             ? caption : Resolve(translate);
     public string Resolve(Func<string, string, string> translate)
     {
-        if (resource != null) return resource.Value;
+        if (resource != null) return string.Concat(resource.Value, suffix);
         if (resourceSource != null) return Fallback ?? Key;
         var text = Table == null ? Key : translate?.Invoke(Table, Key) ?? Key;
         if (Fallback != null && text == Key) text = Fallback;

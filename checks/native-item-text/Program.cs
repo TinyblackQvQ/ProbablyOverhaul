@@ -14,25 +14,47 @@ var itemIds = new HashSet<string>(factories.Properties().Select(p => p.Name), St
 using var texts = new I18n();
 var catalog = texts.ForSource("ps");
 var tablet = texts.Bind("ps::item/nutrient_tablet:name");
-foreach (string locale in new[] { "en", "zh" })
+var endDay = texts.Bind("ps::interface/shop:end");
+var recognition = texts.Bind("ps::dialogue/security/shooting:recognition");
+var locales = source.GroupBy(row =>
 {
-    var rows = new Dictionary<(string Table, string Key), string>();
-    foreach (var row in source)
-    {
-        string table = (string)row["table"];
-        if (!table.EndsWith("_" + locale, StringComparison.Ordinal)) continue;
-        rows.Add((table.Substring(0, table.Length - locale.Length - 1), (string)row["key"]), (string)row["value"]);
-    }
+    string name = (string)row["table"];
+    return name.Substring(name.LastIndexOf('_') + 1);
+}).ToDictionary(group => group.Key, group => group.ToDictionary(row =>
+{
+    string name = (string)row["table"];
+    return (Table: name.Substring(0, name.LastIndexOf('_')), Key: (string)row["key"]);
+}, row => (string)row["value"]));
+var english = locales["en"];
+foreach (var locale in locales.Keys.OrderBy(key => key != "en"))
+{
+    var rows = locales[locale];
     // These factory fields use literals and positional arguments. Unity formats the live StringTableEntry.
     string Read(string table, string key, object[] values)
     {
         if (!rows.TryGetValue((table, key), out var value)) return null;
-        return values.Length == 0 ? value : string.Format(CultureInfo.GetCultureInfo(locale), value, values);
+        if (values.Length == 0) return value;
+        var culture = CultureInfo.GetCultureInfo(locale);
+        return value.Contains(":plural:", StringComparison.Ordinal)
+            ? UnityEngine.Localization.SmartFormat.Smart.Format(culture, value, values)
+            : string.Format(culture, value, values);
     }
     catalog.Register(locale, rows.Select(pair => KeyValuePair.Create(
         NativeItemTextFields.CanonicalKey(pair.Key.Table, pair.Key.Key, itemIds.Contains), pair.Value)));
     catalog.Register(locale, NativeItemTextFields.Project(Read));
     texts.SetLocale(locale);
+    string Expected(string table, string key) => rows.TryGetValue((table, key), out var value)
+        ? value : english[(table, key)];
+    if (endDay.Value != Expected("UI", "ui_end_day"))
+        throw new InvalidOperationException(locale + " end-day caption or default locale");
+    if (english.ContainsKey(("Dialogue", "sec_shoot_wanted_1")) &&
+        recognition.Value != Expected("Dialogue", "sec_shoot_wanted_1"))
+        throw new InvalidOperationException(locale + " wanted dialogue or default locale");
+    if (!rows.ContainsKey(("Item", "item_hydroponic_nutrient_tablet_name")))
+    {
+        Console.WriteLine($"{locale}: {rows.Count} exported entries, verified missing captions use original English.");
+        continue;
+    }
     int fields = 0;
     foreach (var item in factories.Properties())
     foreach (var (property, field) in new[] { ("name", "name"), ("shortDescription", "description"), ("flavorText", "flavor") })

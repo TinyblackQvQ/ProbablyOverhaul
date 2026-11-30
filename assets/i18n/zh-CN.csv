@@ -1,173 +1,180 @@
-pause,店铺菜单
-resume,继续营业
-save,保存店铺
-leave,返回主菜单
-end,结束今天
-trade,交易
-credits,信用点
-budget,顾客预算
-bulk,整批收购
-weighed,买下秤上商品
-instruction,把货物放到秤台上即可交易。
-unavailable,无法成交
-buy,购买
-sell,出售
-lower,接受顾客的剩余预算
-back,返回柜台
-prev,上一页
-next,下一页
-outside,外出
-phone,电话服务
-customers,顾客
-none,暂时没有等候的顾客。
-calendar,日历
-day,营业日
-rent,下次租金
-reputation,声望
-sleep,请先关闭卷帘门再休息。
-rent_due,今天需要交租，按铃接待房东。
-saved,店铺已保存
-save_failed,保存失败
-call,接待下一位顾客
-empty,没有可用选项
-return,返回店铺
-continue,继续游戏
-new_game,框架新游戏
-continue_game,继续框架游戏
-contents,内容物
-play,播放／暂停
-stop,停止
-track_prev,上一曲
-track_next,下一曲
-dismiss,关闭
-sleep_confirm,休息到明天？
-ledger,账目
-read,阅读
-scale,交易秤台
-liquid_euphoria,兴奋性：{0} 点
-liquid_toxicity,毒性：{0} 点
-liquid_below_threshold,{0}（≥{1} 点生效）
-liquid_extract,{0}萃取液
-liquid_mixture,{0}混合液
-liquid_solution,{0}溶液
-liquid_powder,{0}混合粉
-liquid_unknown_substance,未知成分
-liquid_nutrient,植物培养液
-liquid_pure,纯水
-liquid_high_quality,优质水
-liquid_base,基础水
-liquid_ghost,幽灵水
-liquid_rust,铁锈水
-liquid_gutter,沟渠水
-liquid_unknown_quality,未知水质
-liquid_deadly,致命的
-liquid_suspicious,可疑的
-liquid_types_chemical,化学试剂
-liquid_types_mixture,混合液
-liquid_types_solution,溶液
-liquid_types_extract,萃取液
-liquid_types_nutrient,植物培养液
-liquid_empty,空
-power,能源
-tooltip_durability,耐久
-tooltip_charge,充能
-tooltip_water_purity,水质纯度
-tooltip_condition,品相
-tooltip_shabby,破旧
-tooltip_action,操作
-tooltip_open,双击以打开
-put_exchange,换出
-no_return_space,原位置无法容纳换出的物品
-incompatible_slot,此槽位无法接收该物品
-transfer_unavailable,当前无法转移
-return_unavailable,无法归还换出的物品
-no_exchange,无法换装
-item_not_accepted,此处无法接收该物品
-no_space,空间不足
-slot_occupied,槽位已占用
-order_shortage,可交付的物品数量不足。
-choose_scenario,选择开局
-setup_next,继续
-setup_scenario_confirm,此开局会改变首次游玩的教程。继续吗？
-setup_back,返回
-setup_perks,开局特性
-setup_locked_perks,首次游玩后解锁开局特性。
-setup_difficulty,难度与选项
-setup_skip,跳过教程
-setup_skip_confirm,首次游玩也跳过教程吗？
-setup_endless,无尽模式
-setup_start,开始游戏
-setup_error,无法开始游戏。
-setup_confirm_title,确认选择
-setup_cancel,取消
-setup_confirm,确认
-setup_previous,上一页
-setup_page_next,下一页
-quote_donation,捐赠价值
-quote_basis,含内容物的基础价值
-quote_intrinsic,物品自身价值调整
-quote_ask,顾客要价
-quote_offer,顾客基础出价
-quote_retail_pct,零售加价
-quote_player_pct,玩家调价
-quote_market_pct,市场调价
-quote_bargain_pct,议价调整
-quote_factor_pct,售价倍率调整
-turbo_unavailable,增压器当前不可用。
-turbo_ineligible,此物品不支持增压。
-turbo_tool_owner,增压器不属于你。
-turbo_target_owner,目标物品不属于你。
-turbo_power,目标的电源不允许增压。
-turbo_on_use,可以增压，使用时将检查所需材料。
-turbo_declined,目标未能运行。
-tooltip_machine_ready,可在夜间运行。
-tooltip_machine_blocked,机器无法运行。
-tooltip_machine_status,状态
-printer_busy,打印机正忙。
-printer_printed,这批物品已打印完成。
-printer_waiting,正在等待输出托盘腾出空间。
-printer_space,请腾出输出托盘空间。
-printer_chip,请插入打印芯片。
-printer_speed,已安装的模块使打印速度降至零。
-printer_power,请为打印机供电。
-printer_configuration,这枚芯片需要不同的模块配置。
-printer_material,缺少打印材料：{0}
-printer_progress,打印中，剩余工作量 {0}。
-printer_output,芯片指定的产物尚未注册。
-printer_draw,电池无法提供所需电量。
-printer_work_label,所需工作量
-printer_material_label,材料
-printer_modules_label,模块
-printer_metal,金属打印
-printer_metal_cnc,金属打印与数控加工
-tooltip_liquid_label,标签
-chem_finisher_recipes,成品配方
-chem_finisher_match,匹配当前液体
-chem_finisher_batch,批量输出 ({0}份)
-chem_finisher_dry_req,需干燥
-chem_mini_alcohol,迷你酒精瓶
-hydroponic_decrepit,破旧的水培系统
-hydro_unavailable,水培设备当前不可用。
-hydro_busy,水培设备正忙。
-hydro_output_blocked,请为上一次的收获腾出空间，将在夜间重试输出。
-hydro_no_seed,请放入一颗种子。
-hydro_no_speed,已安装的模块使生长速度降至零。
-hydro_no_power_water,请同时提供电力和水源。
-hydro_no_power,请安装电源。
-hydro_low_power,电源电量不足。
-hydro_no_water,请放入储水容器。
-hydro_low_water,水量不足以完成一次生长循环。
-hydro_draw_failed,电源无法提供所需电量。
-hydro_water_declined,水容器拒绝取水。
-ras_overnight_only,循环水养殖系统仅在夜间运行。
-ras_unavailable,循环水养殖系统当前不可用。
-ras_busy,循环水养殖系统正忙。
-ras_empty,没有待处理的养殖物或废弃物。
-cage_overnight_only,饲养笼仅在夜间结算。
-cage_unavailable,饲养笼当前不可用。
-cage_damaged,饲养笼已损坏，请先修理以恢复状态。
-cage_no_wear,饲养笼暂无损耗，动物将在夜间单独结算。
-run_open_failed,未能进入游戏。你可以在载入游戏界面重新选择进度。
-load_run_empty,暂无存档。
-load_run_unreadable,无法读取存档目录。
-load_run_partial,部分存档槽无法读取。
+interface/shop:pause,店铺菜单
+interface/shop:save,保存店铺
+interface/shop:bulk,整批收购
+interface/shop:weighed,买下秤上商品
+interface/shop:instruction,把货物放到秤台上即可交易。
+interface/shop:unavailable,无法成交
+interface/shop:sell,出售
+interface/shop:lower,接受顾客的剩余预算
+interface/shop:back,返回柜台
+interface/shop:prev,上一页
+interface/shop:next,下一页
+interface/shop:outside,外出
+interface/shop:phone,电话服务
+interface/shop:customers,顾客
+interface/shop:none,暂时没有等候的顾客。
+interface/shop:day,营业日
+interface/shop:rent,下次租金
+interface/shop:sleep,请先关闭卷帘门再休息。
+interface/shop:rent_due,今天需要交租，按铃接待房东。
+interface/shop:saved,店铺已保存
+interface/shop:save_failed,保存失败
+interface/shop:empty,没有可用选项
+interface/shop:continue_game,继续框架游戏
+tooltip/liquid:contents,内容物
+interface/shop:sleep_confirm,休息到明天？
+interface/shop:ledger,账目
+interface/shop:scale,交易秤台
+interface/shop:liquid_euphoria,兴奋性：{0} 点
+interface/shop:liquid_toxicity,毒性：{0} 点
+interface/shop:liquid_below_threshold,{0}（≥{1} 点生效）
+interface/shop:liquid_extract,{0}萃取液
+interface/shop:liquid_mixture,{0}混合液
+interface/shop:liquid_solution,{0}溶液
+interface/shop:liquid_powder,{0}混合粉
+interface/shop:liquid_unknown_substance,未知成分
+interface/shop:liquid_nutrient,植物培养液
+interface/shop:liquid_unknown_quality,未知水质
+interface/shop:liquid_deadly,致命的
+interface/shop:liquid_suspicious,可疑的
+interface/shop:liquid_types_chemical,化学试剂
+interface/shop:liquid_types_mixture,混合液
+interface/shop:liquid_types_solution,溶液
+interface/shop:liquid_types_extract,萃取液
+interface/shop:liquid_types_nutrient,植物培养液
+interface/shop:liquid_empty,空
+tooltip/item:durability,耐久
+tooltip/item:charge,充能
+tooltip/item:action,操作
+interface/shop:put_exchange,换出
+interface/shop:no_return_space,原位置无法容纳换出的物品
+interface/shop:incompatible_slot,此槽位无法接收该物品
+interface/shop:transfer_unavailable,当前无法转移
+interface/shop:return_unavailable,无法归还换出的物品
+interface/shop:no_exchange,无法换装
+interface/shop:item_not_accepted,此处无法接收该物品
+interface/shop:no_space,空间不足
+interface/shop:slot_occupied,槽位已占用
+interface/shop:order_shortage,可交付的物品数量不足。
+interface/shop:setup_back,返回
+interface/shop:setup_error,无法开始游戏。
+interface/shop:setup_confirm_title,确认选择
+interface/shop:setup_previous,上一页
+interface/shop:setup_page_next,下一页
+interface/shop:quote_donation,捐赠价值
+interface/shop:quote_basis,含内容物的基础价值
+interface/shop:quote_intrinsic,物品自身价值调整
+interface/shop:quote_ask,顾客要价
+interface/shop:quote_offer,顾客基础出价
+interface/shop:quote_player_pct,玩家调价
+interface/shop:quote_market_pct,市场调价
+interface/shop:quote_bargain_pct,议价调整
+interface/shop:quote_factor_pct,售价倍率调整
+interface/shop:turbo_unavailable,增压器当前不可用。
+interface/shop:turbo_ineligible,此物品不支持增压。
+interface/shop:turbo_tool_owner,增压器不属于你。
+interface/shop:turbo_target_owner,目标物品不属于你。
+interface/shop:turbo_power,目标的电源不允许增压。
+interface/shop:turbo_on_use,可以增压，使用时将检查所需材料。
+interface/shop:turbo_declined,目标未能运行。
+interface/shop:tooltip_machine_ready,可在夜间运行。
+interface/shop:tooltip_machine_blocked,机器无法运行。
+interface/shop:tooltip_machine_status,状态
+interface/shop:printer_busy,打印机正忙。
+interface/shop:printer_printed,这批物品已打印完成。
+interface/shop:printer_waiting,正在等待输出托盘腾出空间。
+interface/shop:printer_space,请腾出输出托盘空间。
+interface/shop:printer_chip,请插入打印芯片。
+interface/shop:printer_speed,已安装的模块使打印速度降至零。
+interface/shop:printer_power,请为打印机供电。
+interface/shop:printer_configuration,这枚芯片需要不同的模块配置。
+interface/shop:printer_material,缺少打印材料：{0}
+interface/shop:printer_progress,打印中，剩余工作量 {0}。
+interface/shop:printer_output,芯片指定的产物尚未注册。
+interface/shop:printer_draw,电池无法提供所需电量。
+tooltip/print_chip:work_label,所需工作量
+tooltip/print_chip:metal_cnc,金属打印与数控加工
+tooltip/liquid:label,标签
+interface/shop:hydroponic_decrepit,破旧的水培系统
+interface/shop:hydro_unavailable,水培设备当前不可用。
+interface/shop:hydro_busy,水培设备正忙。
+interface/shop:hydro_output_blocked,请为上一次的收获腾出空间，将在夜间重试输出。
+interface/shop:hydro_no_speed,已安装的模块使生长速度降至零。
+interface/shop:hydro_draw_failed,电源无法提供所需电量。
+interface/shop:hydro_water_declined,水容器拒绝取水。
+interface/shop:ras_overnight_only,循环水养殖系统仅在夜间运行。
+interface/shop:ras_unavailable,循环水养殖系统当前不可用。
+interface/shop:ras_busy,循环水养殖系统正忙。
+interface/shop:ras_empty,没有待处理的养殖物或废弃物。
+interface/shop:cage_overnight_only,饲养笼仅在夜间结算。
+interface/shop:cage_unavailable,饲养笼当前不可用。
+interface/shop:cage_damaged,饲养笼已损坏，请先修理以恢复状态。
+interface/shop:cage_no_wear,饲养笼暂无损耗，动物将在夜间单独结算。
+interface/shop:run_open_failed,未能进入游戏。你可以在载入游戏界面重新选择进度。
+interface/shop:load_run_empty,暂无存档。
+interface/shop:load_run_unreadable,无法读取存档目录。
+interface/shop:load_run_partial,部分存档槽无法读取。
+interface/chem_finisher:recipes,成品配方
+interface/chem_finisher:match,匹配液体
+interface/chem_finisher:all_categories,全部分类
+interface/chem_finisher:product,成品
+interface/chem_finisher:volume,每份耗液
+interface/chem_finisher:base_value,基础价
+interface/chem_finisher:name,名称
+interface/chem_finisher:preview,预计成品
+interface/chem_finisher:unit_value,单价
+interface/chem_finisher:total_value,总价 {0}
+interface/chem_finisher:produce_count,输出 {0} 份
+interface/chem_finisher:produce_all,全部输出
+interface/chem_finisher:no_bottle,请放入容器
+interface/chem_finisher:empty,容器已空
+interface/chem_finisher:output_full,输出区空间不足
+interface/item_menu:sort_container,整理容器…
+interface/item_menu:sort_top,从上往下排列
+interface/item_menu:sort_bottom,从下往上排列
+interface/item_menu:sort_left,从左往右排列
+interface/item_menu:sort_right,从右往左排列
+interface/item_menu:follow_layout,拖入时跟随仓库布局
+interface/item_menu:follow_on,拖入时跟随仓库布局  [开]
+interface/item_menu:follow_off,拖入时跟随仓库布局  [关]
+interface/item_menu:batch_rename,批量重命名…
+interface/item_menu:batch_label,批量打标…
+interface/item_menu:batch_match,批量匹配实测标签
+window/trade:wholesale_markup,批发加价：{0}%
+item/intel_sec:case_summary,累计案值：{0}\n证据：{1}
+store_service/current_converter:last_night,昨夜用电
+store_service/current_converter:daytime,今日用电
+store_service/current_converter:past_due,逾期欠费
+store_service/current_converter:cut_off,未结清电费，转换器将停供。
+store_service/current_converter:arrears,转换器已停供。欠费 {0} 信用点。
+store_service/current_converter:settled,转换器电费已结清。
+exchange_offer/filters:description,3 个滤水器 → 1 个全新滤水器
+exchange_offer/modules:description,2 个模块 → 1 个其他模块
+exchange_offer/dream_dust:description,2 包梦尘 → 随纯度而定的杂货
+exchange_offer/command_card:description,1 张指挥门禁卡 → 2 张部门门禁卡
+exchange_offer/poison:description,2 份毒药 → 充能的能量币
+exchange_offer/ammunition:description,2 份弹药 → 食品和饮料
+exchange_offer/smuggler:description,走私舱 + 8 支粉色注射剂 → 改装走私舱
+exchange_offer/medical_supplies:description,4 包梦尘 → 随纯度而定的医疗物资
+exchange_offer/security:description,3 张安保门禁卡 → 安保货箱
+exchange_offer/medical:description,4 张医疗门禁卡 → 医疗货箱
+exchange_offer/engineering:description,4 张工程门禁卡 → 工程货箱
+exchange_offer/seeds:description,5 粒种子 → 满电的能量币
+exchange_offer/market_favor:description,1 个拾荒者代币 → 黑市声望
+exchange_offer/immunivax:description,2 支粉色注射剂 → 正品免疫疫苗
+item/deal_maker:name,议价促成器
+item/deal_maker:activate,启动
+item/deal_maker:no_customer,柜台前没有顾客。
+item/deal_maker:used,已分析这位顾客（议价成功率 +{0}%）。
+item/deal_maker:ready,可以启动以分析当前顾客。
+item/deal_maker:chance,启动后议价成功率 +{0}%
+item/deal_maker:cost,每次消耗 {0} kJ
+item/moisture_farm:collection_rate,每周期集水 {0} 毫升（共 {1} 台分享空气）。
+item/ras:carcasses,水池中只剩下尸体。
+item/ras:no_water,水箱已空，循环已停止。
+item/ras:no_power,电力不足，无法维持循环。
+item/neuroactive_perfume:charges,剩余使用次数：{0}/5
+item/self_refilling_neuroactive_perfume:recharge,再过 {0} 晚恢复一次使用次数。
+item/xray_scanner:silhouette,扫描到的物品
+item/vending_machine:draw,每晚耗电：{0} kJ
+item/vending_fountain:draw,每晚耗电：{0} kJ

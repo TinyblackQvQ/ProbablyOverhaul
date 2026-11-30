@@ -73,7 +73,7 @@ internal sealed class VanillaLoadRunWindow : VanillaRunPage
         Refresh(opening: true);
     }
 
-    private static string ModText(string key) => ModHelper.GetLocalized(InstalledGameContent.ModId, key);
+    private string ModText(string key) => Scene.UiText(key);
     private float ViewHeight => frame.scroll.viewport.rect.height > 0 ? frame.scroll.viewport.rect.height : NewGameStyle.LOAD_LIST_H;
 
     private void Refresh(bool opening = false, bool discover = false)

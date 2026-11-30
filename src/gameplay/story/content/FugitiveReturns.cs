@@ -57,19 +57,6 @@ internal static partial class OccasionalVisitors
     {
         plan.OnRegister(BuiltInFlows.Customers,(w,results) =>
         {
-            var text = w.Texts.ForSource(w.Source);
-            void ShotText(string key, int n, string english, string chinese)
-            {
-                var word = text.Bind(OpeningSchedule.Customer(key), "shot_" + n);
-                text.Register("en", new[] { new System.Collections.Generic.KeyValuePair<string,string>(word.LocalKey,english) });
-                text.Register("zh", new[] { new System.Collections.Generic.KeyValuePair<string,string>(word.LocalKey,chinese) });
-            }
-            foreach (var butcher in new[] { "wanted2","wanted2_return" })
-                ShotText(butcher,1,"ARGH! You'll pay for that","呃啊！你会付出代价的！");
-            ShotText("wanted6",1,"No augs on this one... hold on. Li Bei Wen? The chemist?","这个人身上没改造体……等等。李北文？那个化学家？");
-            ShotText("wanted6",2,"Oh, you did good, Citizen. That man was dangerous. Very, VERY dangerous.","干得好，市民。这人很危险。非常、非常危险。");
-            ShotText("wanted6",3,"Hehe, I'll probably get a bonus from the corporate rep for closing this case.","嘿嘿，破了这个案子，公司代表大概会给我发笔奖金。");
-            ShotText("wanted6",4,"The bounty's yours. We'll take the body.","赏金是你的，尸体我们带走。");
             var noPurchases = new CustomerInterests(null);
             var interests = new CustomerInterests(new[] { results.Get(BuiltInFlows.Categories).Get(StockItem.Category("food")) });
             void Add(string key, string portrait, int lines, ResourceId? notice = null, int baseBudget = 0)

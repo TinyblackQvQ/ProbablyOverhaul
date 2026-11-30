@@ -18,6 +18,7 @@ public sealed partial class MainMenuScene : IUnityWindowScene, IUpdatable
     public NewGame.NewGameSetup PrepareNewGame() => app.PrepareNewGame();
     public Content.ContentRegistration Content => app.Content;
     public void StartRun(NewGame.NewGameRequest request) => app.StartNewGame(request);
+    internal string UiText(string key) => resources.UiText(key);
     public NewGame.RunSaveLibrary SavedRuns => resources.SavedRuns;
     public void LoadRun(Guid slot, Guid revision) => (resources.LoadRun ??
         throw new InvalidOperationException("This menu has no save host."))(slot, revision);

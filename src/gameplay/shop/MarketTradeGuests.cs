@@ -32,7 +32,7 @@ internal static class MarketTradeGuests
                 int[] variants, bool variety = false, string excluded = "", int narcoticGrade = 0,
                 bool surplus = false, int scannerChance = 0, Action<ShopSession> stock = null, int dailyBonus = 0,
                 int minDiscount = 0, int maxDiscount = 0, Func<ShopVisit, IGameItem, long?> customBid = null, int conversion = 50,
-                int revisitDays = 1)
+                int revisitDays = 1, int[] severeVariants = null)
             {
                 var id = OpeningSchedule.Customer(key);
                 var interests = new CustomerInterests(Categories(wanted), Categories(excluded));
@@ -67,17 +67,19 @@ internal static class MarketTradeGuests
                         visit.Data["discount"] ??= GameplayRandom.Current.Next(minDiscount, maxDiscount + 1);
                         visit.Set<IWholesaleOffer>(new WholesaleOffer((int)visit.Data["discount"]));
                     }
-                    var fields = new string[variants.Length];
-                    for (int i = 0; i < variants.Length; i++)
+                    var script = strong && severeVariants != null ? severeVariants : variants;
+                    var fields = new string[script.Length];
+                    for (int i = 0; i < fields.Length; i++)
                     {
+                        if (script[i] == 0) continue; // REV13 can advance a silent line before delivering stock.
                         string field = "line_" + (i + 1);
-                        if (variants[i] > 1)
+                        if (script[i] > 1)
                         {
-                            visit.Data[field] ??= GameplayRandom.Current.Next(1, variants[i] + 1);
+                            visit.Data[field] ??= GameplayRandom.Current.Next(1, script[i] + 1);
                             field += "_" + visit.Data[field];
                         }
                         else if (strong) field += "_severe";
-                        else if (scannerChance != 0 && i == variants.Length - 1)
+                        else if (scannerChance != 0 && i == script.Length - 1)
                         {
                             visit.Data["scanner"] ??= GameplayRandom.Current.Next(100) < scannerChance;
                             if ((bool)visit.Data["scanner"])
@@ -92,7 +94,7 @@ internal static class MarketTradeGuests
                     {
                         int i = int.Parse(cursor);
                         bool last = i == fields.Length - 1;
-                        return new DialogueLine(speaker, w.Texts.Bind(id, fields[i]).Format(visit.Budget),
+                        return new DialogueLine(speaker, fields[i] == null ? string.Empty : w.Texts.Bind(id, fields[i]).Format(visit.Budget),
                             last ? null : (i + 1).ToString(), last && surplus ? () => SurplusStock(shop, key, strong) : last && stock != null ? () => stock(shop) : null);
                     }, true));
                 });
@@ -132,7 +134,8 @@ internal static class MarketTradeGuests
             {
                 int revisitDays = kind is "weapon_armor" or "material" ? 3 : 2;
                 Add(kind + "_shortage_client", portrait, kind.Replace('_', ' '), low, high, 0, new[] { 1, 1 }, revisitDays: revisitDays);
-                Add(kind + "_surplus_client", portrait, "", 0, 0, 0, new[] { 1 }, surplus: true, revisitDays: revisitDays);
+                Add(kind + "_surplus_client", portrait, "", 0, 0, 0, kind == "food" ? new[] { 0, 0 } : new[] { 1 },
+                    surplus: true, revisitDays: revisitDays, severeVariants: new[] { 1 });
             }
         });
         plan.OnRegister(BuiltInFlows.StoryEvents, w => w.Register(StoryEventDefinition.Listen(

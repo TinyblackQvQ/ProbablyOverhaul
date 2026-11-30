@@ -262,24 +262,6 @@ internal static class OpeningGoods
         plan.OnRegister(BuiltInFlows.Items, w =>
         {
             Define(w, "wire", "Wire", 16, "Items/items_construction", "wire", 2, 2, null, "material", "basic_material");
-            var text = w.Texts.ForSource(w.Source);
-            var english = new Dictionary<string,string>(); var chinese = new Dictionary<string,string>();
-            void Menu(string field,string en,string zh)
-            {
-                var key=ItemActionText.Menu.LocalId+":"+field; english.Add(key,en); chinese.Add(key,zh);
-            }
-            Menu("sort_container","Sort contents…","整理容器…");
-            Menu("sort_top","Rows from top","从上往下排列"); Menu("sort_bottom","Rows from bottom","从下往上排列");
-            Menu("sort_left","Columns from left","从左往右排列"); Menu("sort_right","Columns from right","从右往左排列");
-            Menu("follow_layout","Follow storage layout","拖入时跟随仓库布局"); Menu("follow_on","Follow storage layout  [On]","拖入时跟随仓库布局  [开]");
-            Menu("follow_off","Follow storage layout  [Off]","拖入时跟随仓库布局  [关]");
-            Menu("sort_undo","Undo sort","撤销整理"); Menu("batch_rename","Rename selection…","批量重命名…");
-            Menu("batch_label","Label selection…","批量打标…"); Menu("batch_match","Match measured labels","批量匹配实测标签");
-            string donate = Unity.ShopWindows.Trade.LocalId + ":donate";
-            english.Add(donate, "Donate ({0})"); chinese.Add(donate, "捐赠（{0}）");
-            string wholesaleMarkup = Unity.ShopWindows.Trade.LocalId + ":wholesale_markup";
-            english.Add(wholesaleMarkup,"Wholesale surcharge: {0}%"); chinese.Add(wholesaleMarkup,"批发加价：{0}%");
-            text.Register("en",english); text.Register("zh",chinese);
             RegisterBags(w);
             SupplyCrates.Register(w);
             Define(w, "bandage_item", "Bandage", 8, "Items/items_medical", "bandage_small", 1, 2,
@@ -322,8 +304,6 @@ internal static class OpeningGoods
             var record = Define(w, "intel_sec", "Security Record", 0, Art("intel_sec"), 1, 1,
                 null, "document", "dossier_item", "important_tag");
             var caseSummary = w.Texts.ForSource(record.Id.Source).Bind(record.Id, "case_summary", "Outstanding crime value: {0}\nEvidence: {1}");
-            w.Texts.ForSource(record.Id.Source).Register("zh", new Dictionary<string, string> {
-                [caseSummary.LocalKey] = "累计案值：{0}\n证据：{1}" });
             w.SetWindowBuilder(record.Id, it =>
             {
                 var shop = (it.Components.Possession?.Owner as Players.Player)?.Inventory?.Session;

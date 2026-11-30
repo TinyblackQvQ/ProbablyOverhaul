@@ -84,11 +84,6 @@ internal sealed class RasTexts
         Carcasses = B("carcasses", "Only carcasses remain in the tank.");
         NoWater = B("no_water", "No water. Tank circulation is stopped.");
         NoPower = B("no_power", "Insufficient power for tank circulation.");
-        texts.Register("zh", new Dictionary<string, string> {
-            [Carcasses.LocalKey] = "水池中只剩下尸体。",
-            [NoWater.LocalKey] = "水箱已空，循环已停止。",
-            [NoPower.LocalKey] = "电力不足，无法维持循环。"
-        });
     }
 
     internal static RasTexts Bind(I18n.TextCatalog texts, ResourceId rasId) => new(texts, rasId);

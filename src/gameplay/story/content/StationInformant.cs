@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
@@ -13,6 +12,7 @@ namespace ProbablyOverhaul.Story.Content;
 
 internal static class StationInformant
 {
+    private const int TipPrice = 50;
     private static readonly ResourceId Visitor = OpeningSchedule.Customer("shadyCustomerInformation");
     private sealed class Lead
     {
@@ -43,12 +43,6 @@ internal static class StationInformant
         plan.OnRegister(BuiltInFlows.Customers,w =>
         {
             var texts = w.Texts.ForSource(w.Source);
-            texts.Register("en",new Dictionary<string,string> {
-                [Visitor.LocalId+":buy"]="Buy the tip (50 credits)", [Visitor.LocalId+":decline"]="Decline"
-            });
-            texts.Register("zh",new Dictionary<string,string> {
-                [Visitor.LocalId+":buy"]="购买情报（50 信用点）", [Visitor.LocalId+":decline"]="拒绝"
-            });
             var visitor = CustomerDefinition.Invited(Visitor,"Informant",_ => {},available:shop => shop.Market != null &&
                 leads.Any(l => shop.Catalog.TryMarketEvent(l.Event,out _) && !shop.Market.OnCooldown(l.Event)));
             CustomerReception.Configure(visitor); visitor.Extend(CustomerPortraits.BlackMarket);
@@ -80,8 +74,9 @@ internal static class StationInformant
                 var intro = (JArray)saved["intro"];
                 int delay = (int)saved["delay"], duration = (int)saved["duration"];
                 var name = visitor.LocalizedName;
-                var yes = texts.Bind(Visitor,"buy"); var no = texts.Bind(Visitor,"decline");
-                bool Available() => (bool?)saved["bought"] != true && shop.Player.Credits >= 50 && shop.Market != null && !shop.Market.OnCooldown(id);
+                var buy = new DialogueText(texts.Bind(Visitor,"buy"), " (€" + TipPrice + ")");
+                var decline = texts.Bind(Visitor,"decline");
+                bool Available() => (bool?)saved["bought"] != true && shop.Player.Credits >= TipPrice && shop.Market != null && !shop.Market.OnCooldown(id);
                 visit.Set<IConversation>(new Conversation("1",cursor =>
                 {
                     if (cursor == "leave") return new DialogueLine(name,texts.Bind(Visitor,"done"));
@@ -95,14 +90,14 @@ internal static class StationInformant
                     var text = texts.Bind(Visitor,"intro_"+line+"_"+intro[line-1]);
                     if (line < 3) return new DialogueLine(name,text,(line+1).ToString());
                     return new DialogueLine(name,text,choices:new[] {
-                        new DialogueChoice(yes,"s0",Purchase,Available),new DialogueChoice(no,"leave")
+                        new DialogueChoice(buy,"s0",Purchase,Available),new DialogueChoice(decline,"leave")
                     });
                 },true));
                 void Purchase()
                 {
                     if (!Available() || !shop.Catalog.TryMarketEvent(id,out var marketEvent) || !shop.Market.ScheduleFor(marketEvent,shop.Day+delay,duration)) return;
                     saved["bought"]=true;
-                    shop.Player.AddCredits(-50);
+                    shop.Player.AddCredits(-TipPrice);
                     var slip = shop.IssueDocument(IssuedDocuments.GeneralSlip,texts.Bind(Visitor,"slip_name").Value,"");
                     slip.Get<IMarketTipSlip>().Issue(marketEvent.Title,delay,duration);
                 }

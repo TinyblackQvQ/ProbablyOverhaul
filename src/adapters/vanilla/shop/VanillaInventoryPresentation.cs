@@ -29,19 +29,22 @@ internal sealed class VanillaInventoryPresentation : IDisposable
     private bool abandoned;
     private CanvasScaler windowScaler, overlayScaler;
 
-    internal static string TranslateVanillaOrMod(string table, string key)
+    private readonly Func<string, string> uiText;
+
+    internal string TranslateVanillaOrMod(string table, string key)
     {
-        if (table == "Mod") return ModHelper.GetLocalized(InstalledGameContent.ModId, key) ?? key;
+        if (table == "Mod") return uiText(key);
         var value = LocHelper.GetLocalizedOrDefault(table, key, key);
         return table is "Dialogue" or "PhoneDialogue" ? DialogueMarkup.Translate(value) : value;
     }
 
     internal ShopViewResources Visuals { get; private set; }
     internal EventSystem Input { get; }
-    internal VanillaInventoryPresentation(Scene menu, EventSystem input, Resources.AssetCatalog assets)
+    internal VanillaInventoryPresentation(Scene menu, EventSystem input, Resources.AssetCatalog assets, Func<string, string> uiText)
     {
         this.menu = menu;
         this.assets = assets;
+        this.uiText = uiText;
         Input = input;
     }
 
@@ -169,7 +172,7 @@ internal sealed class VanillaInventoryPresentation : IDisposable
                     Visuals.ReplyText = reply.TMP.color;
                 }
             }
-            Visuals.UiText = key => ModHelper.GetLocalized(InstalledGameContent.ModId, key);
+            Visuals.UiText = uiText;
             Visuals.QuickMove = () => KeyBindHelper.GetKey("quick_move_inventory") ? ShopQuickMove.Inventory :
                 KeyBindHelper.GetKey("quick_move_showcase") ? ShopQuickMove.Showcase :
                 KeyBindHelper.GetKey("quick_move_storage") ? ShopQuickMove.Counter : null;

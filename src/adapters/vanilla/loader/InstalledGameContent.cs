@@ -9,8 +9,6 @@ using UnityEngine;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.I18n;
-using UnityEngine.Localization;
-using UnityEngine.Localization.Settings;
 
 namespace ProbablyOverhaul.Adapters.Vanilla;
 
@@ -27,7 +25,6 @@ public sealed class InstalledGameContent
     private readonly VanillaAssets assets;
     public I18n.I18n Texts => catalog.Texts;
     private readonly VanillaLocalizationSource gameLanguages;
-    private readonly List<(TextRef Text, string Table, string Key, string Fallback)> openingLabels = new();
     private bool registrationClosed, stopped;
     private ContentRegistration framework;
     internal InstalledGameContent(Action<Exception> reportError)
@@ -49,18 +46,7 @@ public sealed class InstalledGameContent
             string table = id.Kind switch { "module_affix" or "label" or "machine" => "Mechanic", "perk" => "PerkTable", "difficulty" => "MainMenu", "item" => "Item", "mentor_note" => "UI", _ => "NewGame" };
             return gameLanguages.BindVanilla(id, field, table, key, fallback);
         }
-        var text = Texts.ForSource(id.Source).Bind(id, field, fallback);
-        openingLabels.Add((text, "Mod", key, fallback));
-        return text;
-    }
-
-    private void RefreshModText(Locale locale)
-    {
-        if (locale == null) return;
-        var entries = new List<KeyValuePair<string,string>>(openingLabels.Count);
-        foreach (var label in openingLabels)
-            entries.Add(new(label.Text.LocalKey, ModHelper.GetLocalized(ModId, label.Key) ?? label.Fallback));
-        Texts.ForSource(ResourceId.VanillaSource).Register(locale.Identifier.Code, entries);
+        return Texts.ForSource(id.Source).Bind(id, field, fallback);
     }
 
     public Audio.AudioSystem AudioSystem { get; internal set; }
@@ -109,9 +95,7 @@ public sealed class InstalledGameContent
         RequireGameThread();
         if (!catalog.TryPublish()) return false;
         catalog.Settings.EnsureStartupApplied();
-        RefreshModText(LocalizationSettings.SelectedLocale);
         gameLanguages.FollowGameLocale();
-        LocalizationSettings.SelectedLocaleChanged += RefreshModText;
         framework = catalog;
         return true;
     }
@@ -142,11 +126,9 @@ public sealed class InstalledGameContent
 
     internal void Stop()
     {
-        LocalizationSettings.SelectedLocaleChanged -= RefreshModText;
         gameLanguages.Dispose();
         catalog.Assets.Dispose();
         Texts.Dispose();
-        openingLabels.Clear();
         stopped = true;
         framework = null;
         contributions.Clear(); packaged.Clear();

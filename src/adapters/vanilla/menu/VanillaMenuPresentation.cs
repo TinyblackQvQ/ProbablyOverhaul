@@ -66,7 +66,6 @@ internal sealed class VanillaMenuPresentation : IDisposable
             InstalledNewGame = NewGame,
             OpenInstalledSettings = () => VanillaOptionHints.Open(GameOptionUIManager.Instance),
             RefreshInstalledActions = RefreshActions,
-            UiText = key => ModHelper.GetLocalized(InstalledGameContent.ModId,key),
             LoadingBackdrop = menu.blackscreen != null ? menu.blackscreen.sprite : null,
             LoadingWindow = RenderHandler.TryLoadFromAtlas("Window/elements_outer", "background_fill"),
             LoadingProgressFrame = MachineryStyle.ProgressFrame,

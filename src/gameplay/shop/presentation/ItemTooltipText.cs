@@ -9,18 +9,6 @@ namespace ProbablyOverhaul.Gameplay;
 
 internal static class ItemTooltipText
 {
-    internal static void RegisterHints(ItemWriter writer)
-    {
-        var zh = new System.Collections.Generic.Dictionary<string,string>();
-        void Set(string item,string field,string label) => zh.Add(StockItem.Item(item).LocalId + ":" + field,label);
-        Set("water_filter_adv","recovery","每晚恢复 50 点耐久度。");
-        Set("neuroactive_perfume","charges","剩余使用次数：{0}/5");
-        Set("self_refilling_neuroactive_perfume","recharge","再过 {0} 晚恢复一次使用次数。");
-        Set("xray_scanner","silhouette","扫描到的物品");
-        Set("vending_machine","draw","每晚耗电：{0} kJ");
-        Set("vending_fountain","draw","每晚耗电：{0} kJ");
-        writer.Texts.ForSource(writer.Source).Register("zh",zh);
-    }
     internal static void Register(ItemWriter writer, Func<ResourceId, string, string, string, TextRef> bind)
     {
         var id = new ResourceId(writer.Source, "tooltip", "item");

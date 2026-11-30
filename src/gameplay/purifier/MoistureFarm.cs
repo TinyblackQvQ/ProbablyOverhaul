@@ -98,7 +98,6 @@ internal sealed class MoistureFarm : ProcessingWorkstation
         var id = StockItem.Item("moisture_farm");
         var texts = writer.Texts.ForSource(id.Source);
         var detail = texts.Bind(id, "collection_rate", "Collection: {0} mL per cycle ({1} sharing the air).");
-        texts.Register("zh", new Dictionary<string,string> { [detail.LocalKey] = "每周期集水 {0} 毫升（共 {1} 台分享空气）。" });
         var def = new WorkstationDefinition(id, ShapeGrid.Rectangle(3, 3), (b,d) =>
         {
             var farm = new MoistureFarm(d,b,detail);

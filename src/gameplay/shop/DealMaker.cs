@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using ProbablyOverhaul.Agriculture;
 using ProbablyOverhaul.Chemistry;
 using ProbablyOverhaul.Content;
@@ -95,11 +94,6 @@ internal sealed class DealMaker : Workstation, IPlayerItemUse, IItemInfoProvider
         var words = new LaboratoryText(w,id,("activate","Activate"),("power","Power"),("modules","Modules"),("note","Note"),("control","Control"),
             ("no_customer","No customer present."),("used","Customer already under effect (+{0}%)."),("ready","Ready to analyze this customer."),
             ("chance","Bargain success bonus: +{0}%"),("cost","Power consumption: {0}"));
-        var zh = new Dictionary<string,string>();
-        foreach (var (key,value) in new[] { ("name","议价促成器"),("activate","启动"),("power","电源"),("modules","模块"),("note","便签"),("control","控制"),
-            ("no_customer","柜台前没有顾客。"),("used","已分析这位顾客（议价成功率 +{0}%）。"),("ready","可以启动以分析当前顾客。"),
-            ("chance","启动后议价成功率 +{0}%"),("cost","每次消耗 {0} kJ") }) zh.Add(id.LocalId + ":" + key,value);
-        w.Texts.ForSource(id.Source).Register("zh",zh);
         var def = new WorkstationDefinition(id,ShapeGrid.Rectangle(3,2),(b,d) =>
         {
             var machine = new DealMaker(d,b,words);

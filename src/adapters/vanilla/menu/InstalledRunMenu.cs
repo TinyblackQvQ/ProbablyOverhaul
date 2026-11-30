@@ -62,10 +62,11 @@ internal sealed class InstalledRunMenu : MonoBehaviour
         {
             menuScene = scene;
             menu = new VanillaMenuPresentation(controller);
+            menu.Resources.UiText = VanillaLocalizationSource.BindShopUi(content.Texts);
             var root = new GameObject("ProbablyOverhaul run menu");
             SceneManager.MoveGameObjectToScene(root, scene);
             app = root.AddComponent<UnitySceneApplication>();
-            inventory = new VanillaInventoryPresentation(scene, menu.Input, content.Assets);
+            inventory = new VanillaInventoryPresentation(scene, menu.Input, content.Assets, menu.Resources.UiText);
             saves = new RunSaveLibrary(Path.Combine(ModHelper.GetModDataFolder(InstalledGameContent.ModId), "Runs"), Debug.LogException);
             menu.Resources.SavedRuns = saves;
             menu.Resources.LoadRun = (slot, revision) => Begin(null, slot, revision);
@@ -118,7 +119,7 @@ internal sealed class InstalledRunMenu : MonoBehaviour
             {
                 var shop = ShopSession.ForRun(created, content, ShopSession.StoreScene,
                     storageWidth: created.Player.ShopStorage?.Width ?? 0, storageHeight: created.Player.ShopStorage?.Height ?? 10);
-                shop.Localize = VanillaInventoryPresentation.TranslateVanillaOrMod;
+                shop.Localize = inventory.TranslateVanillaOrMod;
                 return shop;
             }
             run = request == null ? GameRun.Restore(saves.Load(slot, revision), content, CreateShop) :

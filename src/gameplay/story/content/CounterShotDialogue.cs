@@ -1,10 +1,6 @@
-using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
-using Newtonsoft.Json;
 using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Dialogue;
-using ProbablyOverhaul.I18n;
 using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Story.Content;
@@ -17,15 +13,6 @@ internal sealed class CounterShotDialogue : ICounterShotDialogue
     private static readonly string[] aug = { "aug_identified", "aug_reward", "aug_departure" };
     private static readonly string[] innocent = { "no_aug", "innocent", "arrest", "sentence", "departure" };
     private static readonly string[] capture = { "no_aug", "recognition", "warning", "bounty" };
-
-    internal static void RegisterText(TextCatalog texts)
-    {
-        using var stream = typeof(CounterShotDialogue).Assembly.GetManifestResourceStream("ProbablyOverhaul.Story.CounterShotText.json");
-        using var reader = new StreamReader(stream);
-        using var json = new JsonTextReader(reader);
-        var tables = JsonSerializer.CreateDefault().Deserialize<Dictionary<string, Dictionary<string, string>>>(json);
-        foreach (var table in tables) texts.Register(table.Key, table.Value);
-    }
 
     public IConversation OpenArrival(ShopSession shop, ShopVisit visit, SecurityOutcome outcome, string first) => Lines(shop, visit, first, arrival);
 

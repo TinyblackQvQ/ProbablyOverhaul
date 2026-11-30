@@ -34,6 +34,12 @@ internal sealed class VanillaAssets : UnityAssetHost
             if (mod.IsEnabled) mods.Add(mod.Manifest.ID, mod);
         Ids = new VanillaModIds(mods.Keys, msg => Debug.LogWarning("[ProbablyOverhaul] " + msg));
         foreach (var mod in mods.Values) Ids.ImportTexts(mod, texts);
+        if (mods.TryGetValue(InstalledGameContent.ModId, out var bundled))
+        {
+            var catalog = texts.ForSource(ResourceId.VanillaSource);
+            foreach (var locale in bundled.Localization)
+                catalog.Register(locale.Key, locale.Value);
+        }
     }
     private static void OnLoaded(LoadedMod mod) => finished.GetOrCreateValue(mod);
 
