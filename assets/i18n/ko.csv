@@ -1,0 +1,47 @@
+interface/chem_finisher:recipes,제품 제조법
+interface/chem_finisher:match,제조법 자동 선택
+interface/chem_finisher:all_categories,모든 분류
+interface/chem_finisher:product,제품
+interface/chem_finisher:volume,mL/개
+interface/chem_finisher:base_value,기본가
+interface/chem_finisher:name,이름
+interface/chem_finisher:preview,예상 결과
+interface/chem_finisher:unit_value,단가
+interface/chem_finisher:total_value,합계 {0}
+interface/chem_finisher:produce_count,{0}개 생산
+interface/chem_finisher:produce_all,모두 생산
+interface/chem_finisher:no_bottle,용기를 넣으세요
+interface/chem_finisher:empty,빈 용기
+interface/chem_finisher:output_full,배출 공간 부족
+interface/chem_finisher:purity,화학적 순도
+item/chem_finisher:name,화학 성형기
+item/chem_finisher:container,용기
+item/chem_finisher:modules,화학 모듈
+item/chem_finisher:output,배출구
+item/chem_finisher:control,제어판
+item/chem_finisher:produce,생산
+item/chem_finisher:impurity,혼입된 불순물: {0}%
+item/chem_finisher:no_target,제품을 선택하세요
+item/chem_finisher:wet,젖은 재료 감지
+item/chem_finisher:insufficient,시약 부족
+item/chem_finisher:ready,준비 완료
+item/dream_dust:name,‘꿈 가루’ 한 병
+item/nightmare_dust:name,‘악몽 가루’ 한 병
+item/caffeine_pill:name,카페인 알약
+item/zyanide_pill:name,자이나이드 알약
+item/birth_control_pill:name,피임약
+item/fanta_pill:name,판타 알약
+item/pink_alt_injector:name,노모어 주사기
+category/medical:name,의료용품
+category/substance:name,약물
+category/narcotic:name,마약류
+category/poison:name,독극물
+category/household_good:name,생활용품
+category/contraband:name,밀수품
+chemical_grade/lab_pure:name,실험실급 고순도
+chemical_grade/pharma_grade:name,의약품 등급
+chemical_grade/near_pharma:name,준의약품 등급
+chemical_grade/street_standard:name,시중 유통 등급
+chemical_grade/cut_product:name,희석 제품
+chemical_grade/junk_grade:name,저질 등급
+chemical_grade/starch_grade:name,전분 등급

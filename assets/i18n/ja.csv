@@ -1,0 +1,15 @@
+interface/chem_finisher:recipes,製品レシピ
+interface/chem_finisher:match,レシピ自動選択
+interface/chem_finisher:all_categories,すべての分類
+interface/chem_finisher:product,製品
+interface/chem_finisher:volume,mL/個
+interface/chem_finisher:base_value,基本価格
+interface/chem_finisher:name,名称
+interface/chem_finisher:preview,完成予想
+interface/chem_finisher:unit_value,単価
+interface/chem_finisher:total_value,合計 {0}
+interface/chem_finisher:produce_count,{0}個作成
+interface/chem_finisher:produce_all,すべて作成
+interface/chem_finisher:no_bottle,容器をセット
+interface/chem_finisher:empty,容器が空です
+interface/chem_finisher:output_full,出力先の空き不足

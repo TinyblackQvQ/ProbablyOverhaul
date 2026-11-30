@@ -1,0 +1,15 @@
+interface/chem_finisher:recipes,Produktrezepte
+interface/chem_finisher:match,Rezept erkennen
+interface/chem_finisher:all_categories,Alle Kategorien
+interface/chem_finisher:product,Produkt
+interface/chem_finisher:volume,mL/Stück
+interface/chem_finisher:base_value,Grundpreis
+interface/chem_finisher:name,Name
+interface/chem_finisher:preview,Vorschau
+interface/chem_finisher:unit_value,Stückpreis
+interface/chem_finisher:total_value,Gesamt {0}
+interface/chem_finisher:produce_count,{0} herstellen
+interface/chem_finisher:produce_all,Alle herstellen
+interface/chem_finisher:no_bottle,Behälter einsetzen
+interface/chem_finisher:empty,Behälter leer
+interface/chem_finisher:output_full,Ausgabefach voll
