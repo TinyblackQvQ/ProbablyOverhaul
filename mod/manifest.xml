@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Manifest>
+  <ID>tinyblack.probablyoverhaul</ID>
+  <Name>ProbablyOverhaul</Name>
+  <Author>Tinyblack</Author>
+  <ModVersion>0.1.0</ModVersion>
+  <Description>Component-based gameplay and content registration for Probably Stolen.</Description>
+  <Prerequisites />
+  <Assemblies>
+    <Assembly>NVorbis.dll</Assembly>
+    <Assembly>NLayer.dll</Assembly>
+    <Assembly>ProbablyOverhaul.Runtime.dll</Assembly>
+    <Assembly>ProbablyOverhaul.Mod.dll</Assembly>
+  </Assemblies>
+  <Capabilities>
+    <Capability>files</Capability>
+  </Capabilities>
+</Manifest>

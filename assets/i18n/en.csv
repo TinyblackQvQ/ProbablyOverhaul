@@ -1,0 +1,173 @@
+pause,Shop menu
+resume,Resume
+save,Save shop
+leave,Return to main menu
+end,End day
+trade,Trade
+credits,Credits
+budget,Customer budget
+bulk,Buy the whole lot
+weighed,Buy weighed goods
+instruction,Place goods on the scale to trade.
+unavailable,Unavailable
+buy,Buy
+sell,Sell
+lower,Accept remaining budget
+back,Back to counter
+prev,Previous
+next,Next
+outside,Outside
+phone,Phone services
+customers,Customers
+none,No customers waiting.
+calendar,Calendar
+day,Day
+rent,Next rent
+reputation,Reputation
+sleep,Close the shutter before going to bed.
+rent_due,The landlord is due today. Ring the bell to settle rent.
+saved,Shop saved
+save_failed,Save failed
+call,Call next customer
+empty,No registered options
+return,Return to shop
+continue,Continue playing
+new_game,New framework game
+continue_game,Continue framework game
+contents,Contents
+play,Play / Pause
+stop,Stop
+track_prev,Previous track
+track_next,Next track
+dismiss,Close
+sleep_confirm,Rest until tomorrow?
+ledger,Account
+read,Read
+scale,Weighing counter
+liquid_euphoria,Euphoria: {0} pts
+liquid_toxicity,Toxicity: {0} pts
+liquid_below_threshold,{0} (active at ≥{1} pts)
+liquid_extract,{0} extract
+liquid_mixture,{0} mixture
+liquid_solution,{0} solution
+liquid_powder,{0} mixed powder
+liquid_unknown_substance,Unknown substance
+liquid_nutrient,Plant nutrient solution
+liquid_pure,Pure Water
+liquid_high_quality,High-Quality Water
+liquid_base,Basewater
+liquid_ghost,Ghostwater
+liquid_rust,Rustwater
+liquid_gutter,Gutterflow
+liquid_unknown_quality,Unknown water quality
+liquid_deadly,Deadly
+liquid_suspicious,Suspicious
+liquid_types_chemical,Chemical reagent
+liquid_types_mixture,Mixture
+liquid_types_solution,Solution
+liquid_types_extract,Extract
+liquid_types_nutrient,Plant nutrient solution
+liquid_empty,Empty
+power,Power
+tooltip_durability,Durability
+tooltip_charge,Charge
+tooltip_water_purity,Water purity
+tooltip_condition,Condition
+tooltip_shabby,Shabby
+tooltip_action,Action
+tooltip_open,Double-click to open
+put_exchange,Exchange for
+no_return_space,The returned item does not fit at the original position
+incompatible_slot,This slot cannot accept the item
+transfer_unavailable,Transfer unavailable
+return_unavailable,Cannot return the installed item
+no_exchange,Exchange unavailable
+item_not_accepted,Item not accepted
+no_space,Insufficient space
+slot_occupied,Slot occupied
+order_shortage,Insufficient eligible items.
+choose_scenario,Choose a starting scenario
+setup_next,Continue
+setup_scenario_confirm,This scenario changes the first-run introduction. Continue?
+setup_back,Back
+setup_perks,Starting perks
+setup_locked_perks,Starting perks unlock after the first run.
+setup_difficulty,Difficulty and options
+setup_skip,Skip introduction
+setup_skip_confirm,Skip the introduction on your first run?
+setup_endless,Endless mode
+setup_start,Start game
+setup_error,Could not start the game.
+setup_confirm_title,Confirm choice
+setup_cancel,Cancel
+setup_confirm,Confirm
+setup_previous,Previous
+setup_page_next,Next
+quote_donation,Donated value
+quote_basis,Base value including contents
+quote_intrinsic,Item value adjustments
+quote_ask,Asking price
+quote_offer,Customer offer
+quote_retail_pct,Retail markup
+quote_player_pct,Player adjustment
+quote_market_pct,Market adjustment
+quote_bargain_pct,Negotiated adjustment
+quote_factor_pct,Sale multiplier adjustment
+turbo_unavailable,The booster is unavailable.
+turbo_ineligible,This item cannot be turbo-boosted.
+turbo_tool_owner,You do not own the booster.
+turbo_target_owner,You do not own the target.
+turbo_power,The target's power source does not allow a boost.
+turbo_on_use,Eligible for a boost. This item checks its inputs on use.
+turbo_declined,The target did not run.
+tooltip_machine_ready,Ready for the overnight cycle.
+tooltip_machine_blocked,The machine cannot run.
+tooltip_machine_status,Status
+printer_busy,The printer is busy.
+printer_printed,The batch is already printed.
+printer_waiting,Waiting for space in the output tray.
+printer_space,Make space in the output tray.
+printer_chip,Insert a print chip.
+printer_speed,The installed modules leave no processing speed.
+printer_power,Supply power to the printer.
+printer_configuration,The chip requires a different module configuration.
+printer_material,Missing print material: {0}
+printer_progress,Printing: {0} work left.
+printer_output,The chip has no registered output.
+printer_draw,The battery declined the draw.
+printer_work_label,Required work
+printer_material_label,Material
+printer_modules_label,Modules
+printer_metal,Metal printing
+printer_metal_cnc,Metal printing and CNC
+tooltip_liquid_label,Label
+chem_finisher_recipes,Products
+chem_finisher_match,Match bottle
+chem_finisher_batch,Batch ({0}x)
+chem_finisher_dry_req,Dry only
+chem_mini_alcohol,Mini Alcohol Bottle
+hydroponic_decrepit,Decrepit Hydroponic System
+hydro_unavailable,The hydroponic machine is unavailable.
+hydro_busy,The hydroponic machine is busy.
+hydro_output_blocked,Make space for the previous harvest. Delivery is retried overnight.
+hydro_no_seed,Insert a seed.
+hydro_no_speed,The installed modules leave no growing speed.
+hydro_no_power_water,Supply both power and water.
+hydro_no_power,Install a power source.
+hydro_low_power,The power source has insufficient charge.
+hydro_no_water,Insert a water container.
+hydro_low_water,There is too little water for one growing cycle.
+hydro_draw_failed,The power source could not deliver the required charge.
+hydro_water_declined,The container declined the water withdrawal.
+ras_overnight_only,The RAS only runs overnight.
+ras_unavailable,The RAS is unavailable.
+ras_busy,The RAS is busy.
+ras_empty,There is no stock or waste to process.
+cage_overnight_only,The cage only runs overnight.
+cage_unavailable,The cage is unavailable.
+cage_damaged,The cage is damaged. Repair it to restore its condition.
+cage_no_wear,No cage wear is due. Animals settle separately.
+run_open_failed,Could not open this run. Your saved games are still available in Load Game.
+load_run_empty,No saved runs yet.
+load_run_unreadable,Could not read the save folder.
+load_run_partial,Some save slots could not be read.
