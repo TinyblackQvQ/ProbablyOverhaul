@@ -4,7 +4,6 @@
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <EnableDefaultItems>false</EnableDefaultItems>
     <ModPackageDir>$(MSBuildThisFileDirectory)../dist/packages/ProbablyOverhaul</ModPackageDir>
-    <LocaleSourceDir>$(MSBuildThisFileDirectory)../assets/i18n</LocaleSourceDir>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../src/adapters/vanilla/loader/ProbablyOverhaulMod.cs" />
@@ -17,11 +16,11 @@
   <Target Name="PackageOrdinaryMod" AfterTargets="Build">
     <ItemGroup>
       <PackageFile Include="$(TargetPath);$(TargetDir)ProbablyOverhaul.Runtime.dll;$(TargetDir)NVorbis.dll;$(TargetDir)NLayer.dll;$(MSBuildProjectDirectory)/THIRD-PARTY-NOTICES.txt;$(MSBuildProjectDirectory)/manifest.xml" />
-      <ShopLocale Include="$(LocaleSourceDir)/*.csv" />
+      <PackageAsset Include="$(MSBuildThisFileDirectory)../assets/**/*" />
     </ItemGroup>
     <Delete Files="$(ModPackageDir)/ProbablyOverhaul.dll" />
-    <Copy SourceFiles="$(LocaleSourceDir)/vanilla-map.tsv" DestinationFolder="$(ModPackageDir)/assets/i18n" />
-    <Copy SourceFiles="@(ShopLocale)" DestinationFolder="$(ModPackageDir)/Localization" />
+    <RemoveDir Directories="$(ModPackageDir)/Localization" />
+    <Copy SourceFiles="@(PackageAsset)" DestinationFiles="@(PackageAsset->'$(ModPackageDir)/assets/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(PackageFile)" DestinationFolder="$(ModPackageDir)" />
   </Target>
 </Project>

@@ -34,7 +34,7 @@ public sealed class GeneScanner : ItemComponent, IGeneScanner, IItemContextActio
             b.Add<IItemContextActions>(scanner);
             var art = new FarmArtwork(_ => scanner.Enabled ? on : off);
             b.Add<IItemSpriteVariant>(art);
-        }, "tool", "important_tag");
+        }, "tool", "protected_property");
     }
     public void GetActions(IGameItem item, Player player, ICollection<ItemContextAction> actions)
     {

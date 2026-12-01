@@ -34,7 +34,7 @@ internal sealed class NightDebris : ItemComponent, IShopFixture, IItemStateCompo
                 b.Add<IShopFixture>(pile); b.Add<NightDebris>(pile);
             })
             { DefaultName = "Debris pile" };
-            definition.AddCategory(w.Categories.Get(StockItem.Category("important_tag")));
+            definition.AddCategory(w.Categories.Get(StockItem.Category("protected_property")));
             w.Register(definition);
         }
         Define("debris_pile1", false, 5, "011111111111111");

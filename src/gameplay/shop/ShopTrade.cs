@@ -174,6 +174,8 @@ public sealed partial class ShopSession
             inspection == null ? null : (buyer,item) => !ReferenceEquals(buyer,visit) || !Inspect(item));
         session.Completed += receipt =>
         {
+            if (Difficulty?.TradeFavorRate is > 0m)
+                AddNetworkFavor((long)decimal.Round(receipt.QuotedPrice * Difficulty.TradeFavorRate));
             if (ReferenceEquals(Player, receipt.Buyer) && receipt.Item.TryGet<IItemAcquisition>(out var acquired)) acquired.RecordPurchase(receipt.Price);
             bool playerSold = ReferenceEquals(Player, receipt.Seller);
             try

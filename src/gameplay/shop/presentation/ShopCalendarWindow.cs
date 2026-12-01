@@ -30,7 +30,7 @@ internal sealed class CalendarLayout
     internal Color Positive, Negative, Neutral;
     internal Sprite PerkBackground;
     internal Vector2 PerkSize;
-    internal Func<string,Sprite> PerkIcon;
+    internal Func<Perks.PerkDefinition,Sprite> PerkIcon;
     internal Func<CalendarDay> CreateDay;
     internal Action<TMP_Text> ApplyFont;
 }
@@ -52,17 +52,20 @@ internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWi
 {
     private readonly ShopSession shop;
     private readonly CalendarLayout art;
+    private readonly Action<string> showHint;
     private readonly RectTransform layer;
     private readonly WindowPanel panel;
     private readonly List<CalendarDay> days = new();
     private static readonly ProbablyOverhaul.Resources.ResourceId CalendarId=new("ps","interface","calendar");
     private int currentTab;
-    internal ShopCalendarWindow(ShopSession shop, CalendarLayout art, RectTransform layer)
-    { this.shop = shop; this.art = art; this.layer = layer; panel = new WindowPanel(art.UIPanel); }
+    internal ShopCalendarWindow(ShopSession shop, CalendarLayout art, RectTransform layer, Action<string> showHint)
+    { this.shop = shop; this.art = art; this.layer = layer; this.showHint = showHint; panel = new WindowPanel(art.UIPanel); }
     private string Text(string key, params object[] args) => string.Format(shop.Text("Mechanic", key), args);
     public void Mount(WindowHost host)
     {
         panel.Mount(layer, this);
+        SetText(art.detailNameTMP, "");
+        SetText(art.detailDescriptionTMP, "");
         WindowControls.Bind(art.calendarButton, () => Select(0)); WindowControls.Bind(art.nightlyReportButton, () => Select(1)); WindowControls.Bind(art.statusButton, ShowStatus);
         foreach (var close in art.Close) WindowControls.Bind(close, () => host.Close(this));
         Refresh();
@@ -73,6 +76,7 @@ internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWi
     private readonly List<GameObject> rows = new();
     private void ClearRows()
     {
+        showHint(null);
         foreach (var row in rows) { row.SetActive(false); UnityEngine.Object.Destroy(row); }
         rows.Clear();
     }
@@ -109,7 +113,7 @@ internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWi
             row.transform.SetParent(art.PerkRows,false); rows.Add(row);
             var rect = (RectTransform)row.transform; rect.sizeDelta = art.PerkSize;
             Presentation.WindowUI.Image(rect,art.PerkBackground,Color.white);
-            var sprite = art.PerkIcon?.Invoke(perk.Id.Id);
+            var sprite = art.PerkIcon?.Invoke(perk);
             var inner = Presentation.WindowUI.Stretch(rect,"Perk");
             var tint = perk.Starting?.Disposition switch {
                 Perks.PerkDisposition.Positive => art.Positive, Perks.PerkDisposition.Negative => art.Negative, _ => art.Neutral };
@@ -120,17 +124,25 @@ internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWi
                 SetText(label,perk.Starting?.Title?.Value ?? perk.Id.Id);
                 label.color = tint;
             }
-            void Describe()
-            {
-                SetText(art.detailNameTMP,perk.Starting?.Title?.Value ?? perk.Id.Id);
-                SetText(art.detailDescriptionTMP,perk.Starting?.DisplayDescription ?? "");
-            }
+            void Describe() => showHint(PerkHint(perk,shop.Texts.Bind(CalendarId,"perk_points").Value));
             Presentation.WindowUI.Button(row.GetComponent<Image>(),Describe);
             var hover = row.AddComponent<ShopControlHover>();
             hover.Enter = Describe;
-            hover.Exit = () => { };
+            hover.Exit = () => showHint(null);
         }
     }
+    internal static string PerkHint(Perks.PerkDefinition perk,string points)
+    {
+        var option = perk.Starting;
+        return option == null ? perk.Id.Id :
+            (option.Title?.Value ?? perk.Id.Id) + "\n" + option.DisplayDescription + "\n" + option.Cost + " " + points;
+    }
+    internal static Color32 MarketColor(int direction) => direction switch
+    {
+        >0 => new Color32(156,55,56,255),
+        <0 => new Color32(92,111,70,255),
+        _ => new Color32(204,119,85,255)
+    };
     public void Unmount()
     {
         foreach (var close in art.Close) close.onClick.RemoveAllListeners();
@@ -154,7 +166,8 @@ internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWi
     private sealed class CalendarEntry
     {
         internal long Start, End;
-        internal string Title, Detail;
+        internal string Title;
+        internal MarketEventDefinition Market;
         internal Color Color;
     }
 
@@ -182,6 +195,7 @@ internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWi
             if (!needed) continue;
             var button = row.gameObject.GetComponent<Button>() ?? row.gameObject.AddComponent<Button>();
             button.targetGraphic = row.backgroundImage;
+            row.backgroundImage.raycastTarget = entry != null;
             button.interactable = entry != null;
             row.backgroundImage.color = entry == null ? Color.clear : Color.white;
             row.topImage.color = entry?.Color ?? Color.clear;
@@ -195,7 +209,7 @@ internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWi
             {
                 if (entry == null) return;
                 SetText(art.detailNameTMP, entry.Title);
-                SetText(art.detailDescriptionTMP, entry.Detail ?? "");
+                SetText(art.detailDescriptionTMP, entry.Market?.CalendarDetail() ?? "");
             });
         }
         day.gameObject.SetActive(true);
@@ -257,23 +271,23 @@ internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWi
                 return;
             }
         }
-        var ordinary = new Color32(204,119,85,255);
+        var ordinary = MarketColor(0);
+        var innate = new Color32(68,70,76,255);
         if (shop.Market != null)
             foreach (var active in shop.Market.Entries)
             {
                 if (!shop.ShowsMarketEvent(active) || active.Definition.Cosmetic || active.End < start || active.Start >= start+14) continue;
                 var def = active.Definition;
                 Place(new CalendarEntry { Start=active.Start, End=active.End, Title=def.Title.Value,
-                    Detail=active.Description(), Color=def.PriceDirection switch {
-                        >0 => new Color32(92,111,70,255), <0 => new Color32(156,55,56,255), _ => ordinary } });
+                    Market=def, Color=MarketColor(def.PriceDirection) });
             }
         for (int index = 0; index < 14; index++)
         {
             long day = start+index;
             if (lease is { Purchased:false } && day >= lease.DueDay && (day-lease.DueDay)%7 == 0)
-                Place(new CalendarEntry { Start=day, End=day, Title=(lease.IsMortgaged ? shop.Texts.Bind(CalendarId,"mortgage").Value : Text("event_rent_due")), Color=new Color32(68,70,76,255) });
+                Place(new CalendarEntry { Start=day, End=day, Title=(lease.IsMortgaged ? shop.Texts.Bind(CalendarId,"mortgage").Value : Text("event_rent_due")), Color=innate });
             if (day % 7 == 1 && shop.Player.Properties.GetOrDefault(ShopPlayerProperties.CartelAccess))
-                Place(new CalendarEntry { Start=day, End=day, Title=shop.Texts.Bind(CalendarId,"cartel").Value, Color=ordinary });
+                Place(new CalendarEntry { Start=day, End=day, Title=shop.Texts.Bind(CalendarId,"cartel").Value, Color=innate });
             foreach (var note in shop.LocalNotes((int)day))
                 Place(new CalendarEntry { Start=day, End=day, Title=note, Color=ordinary });
             SetDay(index,day,entries);

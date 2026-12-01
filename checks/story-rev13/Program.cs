@@ -490,7 +490,7 @@ internal static partial class Program
             Check(shop.Conversation.Choose(0), "quarter loan");
             Step(shop, 2); Check(run.Player.Credits == 600, "await Georgio's second response");
             Step(shop, 1); Check(run.Player.Credits == 450 && shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/scav_token"))) &&
-                shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/handnote")) && p.Item.CustomName == "note_georgio_iou_title"), "paid with IOU and token");
+                shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/handnote")) && p.Item.Get<HandwrittenNote>().Heading == "note_georgio_iou_title"), "paid with IOU and token");
             Finish(shop); Save(run, shop);
         });
         saved["day"] = 68;
@@ -524,7 +524,7 @@ internal static partial class Program
             Play(Fresh(48), null, (run, shop) => {
                 CallScheduled(shop, "georgioSerpicoLetter");
                 Check(shop.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Equals(Id("item/handnote")) &&
-                    p.Item.CustomDescription?.Contains("note_serpico_letter_body_1") == true) == 1, "letter delivered at start");
+                    p.Item.Get<HandwrittenNote>().Body?.Contains("note_serpico_letter_body_1") == true) == 1, "letter delivered at start");
                 Step(shop, 3);
                 Check(shop.Conversation.Current.Text.Key.EndsWith(selected == 1 ? "unable_1" : "offer_1"), "wound threshold");
                 Step(shop, selected == 1 ? 2 : 1);

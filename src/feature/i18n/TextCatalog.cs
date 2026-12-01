@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.I18n;
@@ -9,6 +10,31 @@ public sealed class TextCatalog : ITextLookup
 {
     long ITextLookup.Revision => Revision;
     IFormatProvider ITextLookup.Culture => Owner.Culture;
+    private static readonly Func<IFormatProvider, string, object[], string> CompositeFormat = string.Format;
+    private sealed class Plurals : IFormatProvider
+    {
+        internal readonly CultureInfo Culture;
+        internal readonly Func<IFormatProvider, string, object[], string> Format;
+        private readonly UnityEngine.Localization.SmartFormat.Extensions.CustomPluralRuleProvider rule;
+        internal Plurals(CultureInfo culture)
+        {
+            Culture = culture;
+            if (UnityEngine.Localization.SmartFormat.Utilities.PluralRules.IsoLangToDelegate.TryGetValue(culture.TwoLetterISOLanguageName, out var choose))
+                rule = new((number, forms) => choose(Math.Abs(number), forms));
+            IFormatProvider provider = rule == null ? culture : this;
+            Format = (_, template, arguments) => UnityEngine.Localization.SmartFormat.Smart.Format(provider, template, arguments);
+        }
+        public object GetFormat(Type type) => rule?.GetFormat(type) ?? Culture.GetFormat(type);
+    }
+    private Plurals plurals;
+    Func<IFormatProvider, string, object[], string> ITextLookup.FormatterFor(string template)
+    {
+        if (!template.Contains(":plural:", StringComparison.Ordinal)) return CompositeFormat;
+        var current = plurals;
+        var culture = Owner.Culture;
+        if (current == null || current.Culture != culture) plurals = current = new Plurals(culture);
+        return current.Format;
+    }
     private static readonly Dictionary<string, string> Empty = new Dictionary<string, string>(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<string, string>> languages =
         new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
@@ -25,7 +51,9 @@ public sealed class TextCatalog : ITextLookup
     {
         if (resource.Source != Source) throw new ArgumentException("Resource belongs to another source.", nameof(resource));
         ResourceId.ValidatePart(field, nameof(field), false);
-        return new TextRef(this, resource.LocalId + ":" + field, fallback);
+        var text = new TextRef(this, resource.LocalId + ":" + field, fallback);
+        Owner.BindingObserver?.Invoke(text);
+        return text;
     }
 
     /// <summary>Load memory data. Complete keys are normalized here, never during a bound read.</summary>
@@ -53,11 +81,10 @@ public sealed class TextCatalog : ITextLookup
         Select();
     }
 
-    internal bool MoveEntry(string locale, string from, string to)
+    internal bool CopyEntry(string locale, string from, string to)
     {
         if (from == to || !languages.TryGetValue(locale, out var table) || !table.TryGetValue(from, out var value)) return false;
-        table.TryAdd(to, value);
-        table.Remove(from);
+        if (!table.TryAdd(to, value)) return false;
         Revision++;
         return true;
     }

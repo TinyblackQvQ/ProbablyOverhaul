@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Adapters.Vanilla;
+using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.I18n;
 
 if (args.Length != 2) throw new ArgumentException("Pass the REV13 native-localization.json export and the factory binding export.");
@@ -13,6 +14,8 @@ var factories = (JObject)JObject.Parse(File.ReadAllText(args[1]))["items"];
 var itemIds = new HashSet<string>(factories.Properties().Select(p => p.Name), StringComparer.Ordinal);
 using var texts = new I18n();
 var catalog = texts.ForSource("ps");
+using var assets = GameDataFiles.Standalone();
+var itemFields = new NativeItemTextFields(assets, null);
 var tablet = texts.Bind("ps::item/nutrient_tablet:name");
 var endDay = texts.Bind("ps::interface/shop:end");
 var recognition = texts.Bind("ps::dialogue/security/shooting:recognition");
@@ -29,6 +32,10 @@ var english = locales["en"];
 foreach (var locale in locales.Keys.OrderBy(key => key != "en"))
 {
     var rows = locales[locale];
+    GameDataFiles.ImportUiText(I18n.NormalizeLocale(locale), assets, catalog);
+    if (!catalog.TryGetExact(I18n.NormalizeLocale(locale), "interface/chem_finisher:preview", out var preview) ||
+        string.IsNullOrWhiteSpace(preview))
+        throw new InvalidOperationException(locale + " packaged finisher preview caption");
     // These factory fields use literals and positional arguments. Unity formats the live StringTableEntry.
     string Read(string table, string key, object[] values)
     {
@@ -40,8 +47,8 @@ foreach (var locale in locales.Keys.OrderBy(key => key != "en"))
             : string.Format(culture, value, values);
     }
     catalog.Register(locale, rows.Select(pair => KeyValuePair.Create(
-        NativeItemTextFields.CanonicalKey(pair.Key.Table, pair.Key.Key, itemIds.Contains), pair.Value)));
-    catalog.Register(locale, NativeItemTextFields.Project(Read));
+        itemFields.CanonicalKey(pair.Key.Table, pair.Key.Key, itemIds.Contains), pair.Value)));
+    catalog.Register(locale, itemFields.Project(Read));
     texts.SetLocale(locale);
     string Expected(string table, string key) => rows.TryGetValue((table, key), out var value)
         ? value : english[(table, key)];
@@ -72,8 +79,8 @@ foreach (var locale in locales.Keys.OrderBy(key => key != "en"))
         catalog.TryGet("item/processed_juice:description", out _) || catalog.TryGet("item/processed_meat:description", out _))
         throw new InvalidOperationException("Spurious item or field");
     if (catalog.Get("category/backpack:name") != rows[("Item", "item_expedition_box_label_backpack")] ||
-        NativeItemTextFields.CanonicalKey("Mechanic", "type_backpack_tag", _ => false) != "category/backpack:name")
-        throw new InvalidOperationException("Native backpack tag and printed name must bind to the same category.");
+        itemFields.CanonicalKey("Mechanic", "type_backpack_tag", _ => false) != "localization/Mechanic:type_backpack_tag")
+        throw new InvalidOperationException("The backpack caption must come from its declared native field.");
     if (tablet.Value != rows[("Item", "item_hydroponic_nutrient_tablet_name")] ||
         catalog.Get("item/water_test_strip:usedName") != rows[("Item", "item_used_water_testing_strip_name")])
         throw new InvalidOperationException("Localized resource or variant");

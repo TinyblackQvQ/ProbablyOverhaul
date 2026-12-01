@@ -59,11 +59,11 @@ internal static class ShopPublicServices
                     "1" => new DialogueLine(name, greeting, "2"),
                     "2" => new DialogueLine(name, prompt, null, null,
                         new DialogueChoice(browse, "services"), new DialogueChoice(endCall, "end")),
-                    "services" => new DialogueLine(name, services, leave: shop.OpenNetworkServices),
+                    "services" => new DialogueLine(name, services) { Enter = shop.OpenNetworkServices },
                     _ => new DialogueLine(name, goodbye)
                 })) { DirectoryName = name, DirectoryCooldown = _ => 0 });
         });
-        plan.OnRegister(BuiltInFlows.Categories, writer => writer.RegisterCategory("important_tag").ShowInTooltip = false);
+        plan.OnRegister(BuiltInFlows.Categories, writer => writer.RegisterCategory("protected_property").ShowInTooltip = false);
         plan.OnRegister(BuiltInFlows.Items, writer => writer.Register(new ScavengingScannerDefinition(writer)));
         DumpingGroundLoot.Register(plan);
         DumpingGroundActivity.RegisterNews(plan);

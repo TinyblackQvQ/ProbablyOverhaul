@@ -21,13 +21,14 @@ public static class TradeRestrictions
     internal static int MarketPercent(IGameItem item, Players.Player player, bool buying)
     {
         var illegal = item.LevelFor(player);
-        int markup = illegal switch { 1 => 35, 2 => 70, 3 => 100, >= 4 => 150, _ => 0 };
+        int markup = ContrabandMarkup(illegal);
         if (!buying)
             return illegal != 0 || !item.TryGet<IContraband>(out var licensed) ? markup :
                 licensed.Level switch { 1 => 17, 2 => 35, 3 => 50, _ => 0 };
         int heat = StolenBand(item);
         return -markup / 2 - (heat == 0 ? 0 : 5 + 5 * heat);
     }
+    internal static int ContrabandMarkup(int level) => level switch { 1 => 35, 2 => 70, 3 => 100, >= 4 => 150, _ => 0 };
 
     internal static int StolenBand(IGameItem item) => item.TryGet<IStolenGoods>(out var goods) && goods.IsStolen
         ? goods.Heat switch { <= 25 => 1, <= 50 => 2, <= 75 => 3, _ => 4 } : 0;

@@ -84,7 +84,7 @@ public sealed class ContentRegistration : IFlowExecution<ContentContext>
     public StoryCatalog Stories { get; } = new();
     public WineRecipeCatalog WineRecipes { get; } = new WineRecipeCatalog(true);
 
-    public ContentRegistration(ItemRegistry items, IEventBus events) : this(items, events, new AssetCatalog()) { }
+    public ContentRegistration(ItemRegistry items, IEventBus events) : this(items, events, Gameplay.GameDataFiles.LocalCatalog()) { }
     internal ContentRegistration(ItemRegistry items, IEventBus events, AssetCatalog assets)
     {
         Assets = assets ?? throw new ArgumentNullException(nameof(assets));

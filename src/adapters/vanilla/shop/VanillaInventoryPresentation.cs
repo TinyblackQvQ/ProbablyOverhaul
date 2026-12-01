@@ -153,6 +153,8 @@ internal sealed class VanillaInventoryPresentation : IDisposable
             Visuals.EstimatedValue = (value, basis) => LocHelper.GetLocalizedMechanic("mech_tooltip_est_value", value, basis);
             Visuals.BoughtAt = price => LocHelper.GetLocalizedMechanic("mech_tooltip_bought_at", price);
             Visuals.OpenItemHint = () => LocHelper.GetLocalizedMechanic("mech_container_tooltip");
+            Visuals.UnownedHint = () => LocHelper.GetLocalizedMechanic("mech_tooltip_not_owned");
+            Visuals.PinnedHint = () => LocHelper.GetLocalizedMechanic("mech_pinned_tooltip");
             Visuals.WaitingHint = count => LocHelper.GetLocalizedUI("inte_client_counter", new Dictionary<string, object> { { "count", count } });
             Visuals.Translate = TranslateVanillaOrMod;
             var dialogue = DialogUIManager.Instance;
@@ -180,6 +182,10 @@ internal sealed class VanillaInventoryPresentation : IDisposable
             Visuals.OverlayCanvas = renderer.OverlayCanvas;
             windowScaler = Visuals.Canvas.GetComponent<CanvasScaler>();
             overlayScaler = Visuals.OverlayCanvas != null ? Visuals.OverlayCanvas.GetComponent<CanvasScaler>() : null;
+            // The menu's CustomUIManager survives scene changes and owns the installed network window prefab.
+            var menus = CustomUIManager.Instance;
+            if (menus && menus.networkUIPrefab && menus.networkUIPrefab.TryGetComponent<WildNetworkFrame>(out var network))
+                Visuals.Network = VanillaNetworkArtwork.Read(network);
             var roots = scene.GetRootGameObjects();
             bool hasCamera = false;
             EmporiumEntry entry = null;
@@ -245,6 +251,19 @@ internal sealed class VanillaInventoryPresentation : IDisposable
                     if (script is WaterStripUIManager strip) waterStrip = strip;
                     if (script is ReputationUIManager reputation) Visuals.Reputation = VanillaReputationLayout.Read(reputation);
                     if (script is PhoneUIManager dial) phonePanel = dial;
+                    if (script is RecordUIManager record)
+                        Visuals.SecurityRecord = VanillaPanelArtwork.ReadSheet((RectTransform)record.UIPanel.transform,null,
+                            ("note",record.officerNoteTMP),("crimes",record.suspectedCrimeTMP),("officer",record.officerNameTMP),
+                            ("action",record.recommandActionTMP),("operation",record.activeOperationTMP),
+                            ("evidence",record.evidenceLevelTMP),("sentence",record.projectSentanceTMP));
+                    if (script is ExchangeUIManager exchange)
+                    {
+                        var offers = new List<(string,Component)>();
+                        foreach (var offer in exchange.promotionalSection.GetComponentsInChildren<ExchangeElement>(true))
+                            if (VanillaPanelArtwork.ExchangeOfferId(offer.identifier) is string key)
+                                offers.Add((new Resources.ResourceId("ps","exchange_offer",key).FullId,offer));
+                        Visuals.ExchangeDirective = VanillaPanelArtwork.ReadSheet((RectTransform)exchange.panel.transform,null,offers.ToArray());
+                    }
                     if (script is DialoguePhoneUIManager handset) phoneDialog = handset;
                     if (script is MapUIManager map) mapPanel = map;
                     if (script is MultiPageUIManager books) guides = books;
@@ -270,7 +289,7 @@ internal sealed class VanillaInventoryPresentation : IDisposable
                         wallDay = calendar.dayTMP;
                         Visuals.BindCalendar = click => VanillaShopControl.Bind(calendar.gameObject, click);
                     }
-                    if (script is AdvCalendarUIManager agenda) Visuals.Calendar = VanillaCalendarLayout.Read(agenda);
+                    if (script is AdvCalendarUIManager agenda) Visuals.Calendar = VanillaCalendarLayout.Read(agenda,assets);
                     if (script is AudioDirectory directory)
                         findTrack = id => directory.HasAudioClip(id) ? directory.GetAudioClip(id) : null;
                     if (script is StoreUIManager manager && manager.closeShutterConfirmationPanel != null)
@@ -443,7 +462,7 @@ internal sealed class VanillaInventoryPresentation : IDisposable
             Sound(CounterArrestView.Alarm, EmporiumAudioPlayer.Instance?.alarm2);
             Sound(CounterArrestView.GlassDoor, EmporiumAudioPlayer.Instance?.airlock_ext_open);
             Sound(ShopDocumentWindow.Flip, EmporiumAudioPlayer.Instance?.flip1);
-            Sound(ProbablyOverhaul.Nutrition.Fridge.UpgradeSound, EmporiumAudioPlayer.Instance?.ratchet);
+            Sound(ProbablyOverhaul.Gameplay.GameAudio.Ratchet, EmporiumAudioPlayer.Instance?.ratchet);
             Sound(SupplyCrates.OpenSound, EmporiumAudioPlayer.Instance?.audioClickClick);
             Sound(SupplyCrates.WrongCardSound, EmporiumAudioPlayer.Instance?.audioNegativeTwoBeep);
             Sound(new ProbablyOverhaul.Resources.ResourceId("ps","sound","tools/aug_alert"), EmporiumAudioPlayer.Instance?.alarm2);
@@ -453,6 +472,7 @@ internal sealed class VanillaInventoryPresentation : IDisposable
             Sound(InspectionWindow.Exposed, EmporiumAudioPlayer.Instance?.audioBeatVictory);
             Sound(InspectionWindow.Rejected, EmporiumAudioPlayer.Instance?.audioFail);
             Sound(ShopWindows.CalendarOpen, EmporiumAudioPlayer.Instance?.audioButton1);
+            Sound(SecurityRecordWindow.ToggleSound, EmporiumAudioPlayer.Instance?.audioButton1);
             if (!hasCamera) throw new InvalidOperationException("The installed shop has no active camera.");
 
             if (Input == null || !Input.isActiveAndEnabled)

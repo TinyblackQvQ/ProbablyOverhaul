@@ -46,7 +46,7 @@ internal sealed class MarketTipSlip : ItemComponent, IMarketTipSlip, ILateNightP
     {
         string body = days == 0 ? texts.Bind(Dealer,"slip_today").Format(marketEvent.Value,duration) :
             texts.Bind(Dealer,"slip_days").Format(marketEvent.Value,days,duration);
-        Owner.Get<ISlipText>().Body = body; Owner.CustomDescription = body;
+        Owner.Get<ISlipText>().Body = body;
     }
     public string StateKey => "ps::component/market_tip";
     public int SchemaVersion => 1;

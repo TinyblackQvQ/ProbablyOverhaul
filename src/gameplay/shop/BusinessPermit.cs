@@ -22,7 +22,7 @@ internal static class BusinessPermit
     private static readonly ResourceId crime = new("ps","crime","operating_without_license");
     internal static void Configure(RegistrationPlan plan, ResourceId permit)
     {
-        plan.OnRegister(BuiltInFlows.Items,w=>StockItem.Define(w,permit.Id,"Business Permit",0,StockItem.Art(permit.Id),2,2,null,"document","important_tag","dossier_item"));
+        plan.OnRegister(BuiltInFlows.Items,w=>StockItem.Define(w,permit.Id,"Business Permit",0,StockItem.Art(permit.Id),2,2,null,"document","protected_property","dossier_item"));
         plan.OnRegister(BuiltInFlows.Customers,w=>
         {
             var text = new Dictionary<string,TextRef>();

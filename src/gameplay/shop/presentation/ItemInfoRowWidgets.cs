@@ -93,7 +93,7 @@ public static class ItemInfoRowWidgets
         return new ItemInfoRowBinding(entry =>
         {
             var formatter = new ProbablyOverhaul.Rendering.ItemInfoText(context.View, ShopItemInfoRows.TooltipText);
-            formatter.Add(entry);
+            ShopItemInfoRows.WriteTooltipRow(formatter, entry);
             label.text = formatter.ToString();
             layout.preferredHeight = Mathf.Max(20, label.GetPreferredValues(label.text, context.Root.rect.width, float.PositiveInfinity).y);
         });

@@ -34,6 +34,7 @@ internal static class MarketContent
                     StartsLockdown = id == "sec_martial_law",
                     BlockedDuringLockdown = id is "ll_riot" or "ll_worker_strike" or "bm_gang_war" or "rev_mobilization" or "rev_raid_upper_level" or "raid_security",
                     NewsTitle = writer.Texts.Bind(resource, "news_title"),
+                    CalendarPriceChanges = Array.AsReadOnly(rates),
                     PricePercent = rates.Length == 0 ? null : Percent
                 };
                 definition.CategoryPricePercent = category =>
@@ -41,7 +42,9 @@ internal static class MarketContent
                     foreach (var rate in rates) if (rate.Category?.Id.Equals(category) == true) return rate.Percent;
                     return 0;
                 };
-                if (modifiers.Length != 0) definition.PriceDirection = Math.Sign(modifiers[0].Percent);
+                int total = 0;
+                foreach (var modifier in modifiers) total += modifier.Percent;
+                definition.PriceDirection = Math.Sign(total);
                 writer.Register(definition);
                 return definition;
             }

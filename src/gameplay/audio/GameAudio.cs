@@ -7,6 +7,7 @@ namespace ProbablyOverhaul.Gameplay;
 /// <summary>Authored entry sounds and built-in audio channels.</summary>
 public static class GameAudio
 {
+    internal static readonly ResourceId Ratchet = new("ps","sound","ratchet");
     public static readonly ResourceId Menu = new("ps", "sound", "menu/theme");
     public static readonly ResourceId Shop = new("ps", "sound", "shop/ambient");
     public static readonly ResourceId Click = new("ps", "sound", "menu/click");

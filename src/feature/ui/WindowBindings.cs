@@ -59,6 +59,7 @@ public sealed class WindowCaption
 /// <summary>Artwork for one window tree. Hosts may provide sprites from their own atlas.</summary>
 public sealed class WindowControlSkin
 {
+    public Action ClickSound { get; set; }
     public Sprite Button, ButtonHover, ButtonPressed, RadioOn, RadioOff, RadioOnHover, RadioOffHover, RadioPressed;
     public Sprite Track, Thumb, ThumbHover, ProgressFrame, Tab;
     public Sprite IndicatorFrame, IndicatorOn, IndicatorOff;

@@ -1,4 +1,5 @@
 interface/chem_finisher:recipes,Ricette
+item/energy_credit_dis:disposable,Usa e getta: non ricaricabile
 interface/chem_finisher:match,Rileva ricetta
 interface/chem_finisher:all_categories,Tutte le categorie
 interface/chem_finisher:product,Prodotto
@@ -45,3 +46,5 @@ chemical_grade/street_standard:name,Qualità da strada
 chemical_grade/cut_product:name,Prodotto tagliato
 chemical_grade/junk_grade:name,Qualità scadente
 chemical_grade/starch_grade:name,A base di amido
+item/current_converter:meter,Consumo del periodo: {0} kJ
+item/current_converter:suspended,Fornitura sospesa fino al pagamento della bolletta.

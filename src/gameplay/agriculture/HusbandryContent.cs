@@ -55,8 +55,9 @@ internal static class HusbandryContent
             Register(ras, "container");
             writer.SetWindowBuilder(ras.Id, ItemInventoryWindow.FromItem);
             var cage = new RatCageDefinition(Item("animal_cage"), ShapeGrid.Rectangle(4, 3));
+            CageConditionInfo.Register(cage,writer.Texts.ForSource(writer.Source));
             FarmArtwork.Stock(cage, "Animal Cage", 250, "Items/items_husbandry", "animal_cage");
-            cage.AddCategory(Category("important_tag"));
+            cage.AddCategory(Category("protected_property"));
             Register(cage, "container");
             writer.SetWindowBuilder(cage.Id, ItemInventoryWindow.FromItem);
             var capacity = new LiquidCapacity(12_000_000);
@@ -65,7 +66,7 @@ internal static class HusbandryContent
                 new LiquidContainer(chemistry, maximumVolume: capacity.Microlitres).Register(b);
                 LiquidPourTarget.Register(b);
                 b.Add<ILiquidCapacity>(capacity);
-            }, "container", "important_tag");
+            }, "container", "protected_property");
             FishSpeciesContent.Register(writer, Category("fish"), Category("fish_group"));
             var drugs = LivestockSerum.Register(writer);
             var concentration = writer.Texts.ForSource(writer.Source).Bind(Item("rat"), "concentration", "{0}: {1} µL (−{2} µL/day)");

@@ -28,6 +28,7 @@ internal sealed class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositio
     private int zoom;
     private readonly System.Collections.Generic.List<Items.ItemComponents> observed = new();
     private bool quoteDirty;
+    private ShopTabletQuote confirming;
     private void InvalidateQuote() => quoteDirty = true;
     private int drawnPage, drawnPageCount;
     public void OnUpdate(double elapsedSeconds)
@@ -74,8 +75,13 @@ internal sealed class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositio
     {
         ReleaseQuote();
         float scroll = previouslyOpen ? frame.scroll.verticalNormalizedPosition : 1;
-        frame.confirmRoot.SetActive(false);
-        frame.buttonHost.gameObject.SetActive(true);
+        var previousConfirmation = confirming;
+        void DismissConfirmation()
+        {
+            confirming = null;
+            frame.confirmRoot.SetActive(false);
+            frame.buttonHost.gameObject.SetActive(true);
+        }
         if (expanded != null && !shop.Counter.Contains(expanded)) expanded = null;
         foreach (var area in new[] { frame.content, frame.buttonHost, frame.infoHost, frame.footer }) TradeTabletWidgets.Clear(area);
         frame.bargainButton.gameObject.SetActive(host.IsRegistered(ShopWindows.Bargaining) && shop.CurrentVisit?.TryGet<Trading.IBargaining>(out var bargain) == true &&
@@ -85,6 +91,7 @@ internal sealed class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositio
         frame.ShowStockPages(drawnPage, drawnPageCount, shop.CanDiscussTrade);
         if (!shop.CanDiscussTrade)
         {
+            DismissConfirmation();
             frame.clientName.text = shop.CurrentCustomer?.LocalizedName?.Resolve(shop.Text) ?? shop.CurrentCustomer?.Name ?? "";
             frame.sectionHeader.text = "";
             frame.Layout(true);
@@ -92,6 +99,7 @@ internal sealed class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositio
         }
         if (shop.CurrentVisit.TryGet<ICounterCommission>(out var commission) && commission.Pending)
         {
+            DismissConfirmation();
             var item = commission.Candidate;
             var payment = commission.Quote(item);
             if (item != null)
@@ -137,20 +145,38 @@ internal sealed class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositio
         frame.Footer( quote.Merchant || quote.Budget.HasValue ? 35 : 17.5f,
             T(quote.Lot == null ? "ui_nego_total" : "ui_nego_total_wholesale"), total, quote.RequiresBudgetConfirmation ? frame.Red : (Color?)null);
         int count = quote.Merchant ? quote.Weighed?.Count ?? 0 : quote.Sales.Count;
+        void ConfirmBudget()
+        {
+            confirming = quote;
+            frame.confirmText.text = T("ui_nego_budget_warning", quote.Budget, quote.Total - quote.Budget.Value);
+            TradeTabletWidgets.Clear(frame.confirmButtonHost);
+            frame.ActionButton(frame.confirmButtonHost, 57, shop.Text("MainMenu", "yes"), () => { confirming = null; Commit(() => quote.Exchange(true)); }, width: 200);
+            frame.ActionButton(frame.confirmButtonHost, 273, shop.Text("MainMenu", "no"), () =>
+            {
+                confirming = null;
+                frame.confirmRoot.SetActive(false);
+                frame.buttonHost.gameObject.SetActive(true);
+            }, width: 200);
+            frame.buttonHost.gameObject.SetActive(false);
+            frame.confirmRoot.SetActive(true);
+            frame.confirmRoot.transform.SetAsLastSibling();
+        }
         frame.ActionButton(frame.buttonHost, quote.Lot == null ? 153 : 19,
             quote.Donation ? shop.Texts.Bind(ShopWindows.Trade, "donate").Format(frame.Credits((long)Math.Min(quote.DonationCredit,long.MaxValue))) :
                 T(quote.Merchant ? "ui_nego_buy_items" : "ui_nego_sell_items", count), () =>
             {
                 if (!quote.RequiresBudgetConfirmation) { Commit(() => quote.Exchange(false)); return; }
-                frame.confirmText.text = T("ui_nego_budget_warning", quote.Budget, quote.Total - quote.Budget.Value);
-                TradeTabletWidgets.Clear(frame.confirmButtonHost);
-                frame.ActionButton(frame.confirmButtonHost, 57, shop.Text("MainMenu", "yes"), () => Commit(() => quote.Exchange(true)), width: 200);
-                frame.ActionButton(frame.confirmButtonHost, 273, shop.Text("MainMenu", "no"), () => { frame.confirmRoot.SetActive(false); frame.buttonHost.gameObject.SetActive(true); }, width: 200);
-                frame.buttonHost.gameObject.SetActive(false);
-                frame.confirmRoot.SetActive(true);
+                ConfirmBudget();
             }, count != 0 && (!quote.Merchant || quote.Weighed.Price <= quote.Funds));
         if (quote.Lot != null) frame.ActionButton(frame.buttonHost, 287, T("ui_nego_accept_wholesale"), () => Commit(quote.BuyLot), quote.Lot.Price <= quote.Funds);
         frame.Layout(!quote.Merchant, DrawInterests(!quote.Merchant));
+        if (previousConfirmation != null && quote.RequiresBudgetConfirmation && previousConfirmation.Customer == quote.Customer &&
+            previousConfirmation.Budget == quote.Budget && previousConfirmation.Total == quote.Total &&
+            System.Linq.Enumerable.SequenceEqual(previousConfirmation.Sales,quote.Sales))
+        {
+            confirming = previousConfirmation;
+        }
+        else DismissConfirmation();
         Canvas.ForceUpdateCanvases();
         frame.scroll.verticalNormalizedPosition = float.IsNaN(scroll) ? 1 : scroll;
     }

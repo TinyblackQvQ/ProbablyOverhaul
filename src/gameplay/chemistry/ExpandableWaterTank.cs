@@ -10,15 +10,15 @@ using ProbablyOverhaul.Upgrades;
 
 namespace ProbablyOverhaul.Chemistry;
 
-internal sealed class ExpandableWaterTank : ItemComponent, ILiquidCapacity, IItemStateComponent, IItemStateReadComplete
+internal sealed class ExpandableWaterTank : ItemComponent, ILiquidCapacity, IMaterialUpgradeTarget, IItemStateComponent, IItemStateReadComplete
 {
     private const int Initial = 20_000_000, Maximum = 50_000_000;
     private static readonly Resources.ResourceId Scrap = StockItem.Item("scrap_metal");
     public int Microlitres { get; private set; } = Initial;
     private readonly LiquidPourTarget pour;
     private ExpandableWaterTank(LiquidPourTarget pour) => this.pour = pour;
-    protected override void OnCreated() => pour.OnDropItem.Subscribe(Upgrade);
-    private ItemDropResult Upgrade(IGameItem part, ItemDropPhase phase)
+    protected override void OnCreated() => pour.OnDropItem.Subscribe(UseMaterial);
+    public ItemDropResult UseMaterial(IGameItem part, ItemDropPhase phase)
     {
         bool scrap = part.Definition.Id.Equals(Scrap);
         part.TryGet<IMetalMaterial>(out var ingot);
@@ -33,6 +33,7 @@ internal sealed class ExpandableWaterTank : ItemComponent, ILiquidCapacity, IIte
         Microlitres = Math.Min(Maximum, Microlitres + addition * 1_000_000);
         price.CustomUnitValue = value;
         UpgradeMaterial.Consume(part);
+        ItemSound.Play(Owner,GameAudio.Ratchet);
         MarkDataChanged();
         return ItemDropResult.Accept;
     }
@@ -57,7 +58,9 @@ internal sealed class ExpandableWaterTank : ItemComponent, ILiquidCapacity, IIte
         StockItem.Define(w,"water_tank","Water Tank",350,StockItem.Art("water_tank"),4,4,b =>
         {
             var pour = new LiquidPourTarget();
-            b.Add<ILiquidCapacity>(new ExpandableWaterTank(pour));
+            var tank = new ExpandableWaterTank(pour);
+            b.Add<ILiquidCapacity>(tank);
+            b.Add<IMaterialUpgradeTarget>(tank);
             b.Add<ILiquidPourTarget>(pour);
             b.Add<IItemDropTarget>(pour);
             new LiquidContainer(chemistry, maximumVolume: Maximum, contentsTitle: contents, labelTitle: label).Register(b);

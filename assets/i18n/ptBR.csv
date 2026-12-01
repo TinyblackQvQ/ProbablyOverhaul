@@ -1,4 +1,5 @@
 interface/chem_finisher:recipes,Receitas
+item/energy_credit_dis:disposable,Descartável: não pode ser recarregada
 interface/chem_finisher:match,Detectar receita
 interface/chem_finisher:all_categories,Todas as categorias
 interface/chem_finisher:product,Produto
@@ -45,3 +46,5 @@ chemical_grade/street_standard:name,Padrão de rua
 chemical_grade/cut_product:name,Produto adulterado
 chemical_grade/junk_grade:name,Qualidade inferior
 chemical_grade/starch_grade:name,Grau de amido
+item/current_converter:meter,Consumo neste período: {0} kJ
+item/current_converter:suspended,Fornecimento suspenso até o pagamento da conta em atraso.

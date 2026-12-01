@@ -11,7 +11,7 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Shop;
 
-internal sealed class DealMaker : Workstation, IPlayerItemUse, IItemInfoProvider, ISocketStorage, IRechargeableMachine,
+internal sealed class DealMaker : Workstation, IMachinePowerDraw, IPlayerItemUse, IItemInfoProvider, ISocketStorage, IRechargeableMachine,
     IItemPanelCommands, IItemPanelCommandRevision, IItemWindow
 {
     private static readonly SlotGrid modules = new(1,7,5);
@@ -33,10 +33,12 @@ internal sealed class DealMaker : Workstation, IPlayerItemUse, IItemInfoProvider
     {
         0 => item.TryGet<IItemPower>(out _), 36 => item.Definition.Id.Equals(note), _ => item.TryGet<IMachineModule>(out _)
     };
+    protected override bool IsBatterySocket(int index) => index == 0;
     public bool IsSocketSlot(int index) => !modules.ContainsIndex(index);
     protected override bool CanExport(int index,string side) =>
         base.CanExport(index,side) && (!modules.ContainsIndex(index) || CanRemoveInstalledModule(index));
     public void Recharge(int amount) => PowerCharging.ChargeBattery(GetSlot(0).Item,amount);
+    public int PowerDraw => Settings().Power;
     private (int Power,int Bonus) Settings()
     {
         ModuleStats stats = default;
@@ -98,7 +100,7 @@ internal sealed class DealMaker : Workstation, IPlayerItemUse, IItemInfoProvider
         {
             var machine = new DealMaker(d,b,words);
             machine.BindModuleBay(b,modules);
-            b.Add<IPlayerItemUse>(machine); b.Add<IItemMachine>(machine); b.Add<IWorkstationAccess>(machine);
+            b.Add<IPlayerItemUse>(machine); b.Add<IMachinePowerDraw>(machine); b.Add<IItemMachine>(machine); b.Add<IWorkstationAccess>(machine);
             b.Add<ISocketStorage>(machine); b.Add<IItemContents>(machine); b.Add<IRechargeableMachine>(machine);
             b.Add<IItemCommands>(machine); b.Add<IItemInventoryPanel>(machine.panel); b.Add<IItemWindow>(machine);
         }) { DefaultName = "Deal Maker", DefaultUnitValue = 400 };

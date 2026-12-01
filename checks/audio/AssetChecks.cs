@@ -16,6 +16,7 @@ internal static class AssetChecks
     private static readonly ResourceId Icon = ResourceId.Parse("ps::sprite/Items/example/icon");
     private static readonly ResourceId Paper = ResourceId.Parse("example::texture/Paper/note");
     private static readonly ResourceId Tone = ResourceId.Parse("example::sound/tone");
+    private static readonly ResourceId Data = ResourceId.Parse("ps::data/tables/example");
     private static void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
     internal static void Run(string[] args)
     {
@@ -35,6 +36,10 @@ internal static class AssetChecks
         Check(ReferenceEquals(assets.Resolve(Icon), host.Uploaded[Icon]) && host.LookupCount == 0 &&
             host.Paths.OrderBy(s => s).SequenceEqual(new[] { "example/override.png", "example/paper.png" }), "winning file uses contributor's directory and precedes native lookup");
         Check(registration.Conflicts.Any(c => c.TargetId.Equals(Icon) && c.WinningSource == "example"), "override reported");
+        using (var table = new StreamReader(assets.OpenRead(Data)))
+            Check(table.ReadToEnd() == "example/overrides/table.tsv" &&
+                registration.Conflicts.Any(c => c.TargetId.Equals(Data) && c.WinningSource == "example"),
+                "a data reader resolves the winning contributor by resource ID alone");
         var native = ResourceId.Parse("ps::sprite/Items/other");
         Check(ReferenceEquals(assets.Resolve(native), assets.Resolve(native)) && host.LookupCount == 1, "native lookup cached on first use");
         var output = new RecordingOutput();
@@ -130,6 +135,7 @@ internal static class AssetChecks
         public override void ConfigureRegistration(RegistrationPlan plan)
         {
             plan.OnRegister(BuiltInFlows.Assets, writer => {
+                writer.RegisterFile(Data, extension ? "overrides/table.tsv" : "tables/original.tsv");
                 writer.RegisterSprite(Icon, extension ? "override.png" : "original.png");
                 if (extension) writer.RegisterTexture(Paper, "paper.png");
             });
@@ -149,6 +155,8 @@ internal static class AssetChecks
         private readonly int main = Environment.CurrentManagedThreadId;
         public Func<Stream> OpenRead(string source, string path)
         {
+            if (path.EndsWith(".tsv", StringComparison.Ordinal))
+                return () => new MemoryStream(System.Text.Encoding.UTF8.GetBytes(source + "/" + path));
             Paths.Add(source + "/" + path);
             return () => {
                 Check(Environment.CurrentManagedThreadId != main, "read on worker");

@@ -35,6 +35,11 @@
 /checks/*/*
 !/checks/*/*.cs
 !/checks/*/README.md
+!/checks/playtest-audit/*.py
+!/checks/playtest-ui/*.csproj
+!/experiments/
+/experiments/*
+!/experiments/tooltip-parity/
 !/checks/audio/fixtures/
 !/checks/audio/fixtures/**
 !/checks/flows/*/

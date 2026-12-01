@@ -47,7 +47,7 @@ internal sealed class CommissaryWindow : IWindow, Runtime.IUpdatable
             rows.Add((p, stock, buy));
             y += 24;
         }
-        Button("Redeem", 0, y, 155, shop.Text("UI", "ui_redeem_all_stamps"), () => { shop.RedeemCommissaryStamps(); Refresh(); });
+        Button("Redeem", 0, y, 155, shop.Texts.Bind(ShopWindows.Commissary,"redeem_stamps").Value, () => { shop.RedeemCommissaryStamps(); Refresh(); });
         Button("Return", 165, y, 155, shop.Text("UI", "afterhour_return_action"), scene.RequestReturn);
         frame = new ShopFloatingWindow(scene.TravelLayer, body, art, shop.CurrentDestination.Title.Resolve(shop.Text), null, fixedWindow:true).Root;
         frame.anchorMin = frame.anchorMax = frame.pivot = Vector2.one;

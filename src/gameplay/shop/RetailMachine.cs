@@ -32,10 +32,10 @@ internal sealed class RetailMachineDefinition : MachineDefinition
     internal readonly bool Fountain;
     internal readonly ShopCatalog Catalog;
     internal readonly TextRef Cash,Collect,Power,Appeal,CoreTitle;
-    internal readonly TextRef Markup,Popular,UpgradeHeader,CapacityUpgrade,AppealUpgrade,EnergyUpgrade,Draw,Electronics,Metal;
+    internal readonly TextRef Markup,Popular,UpgradeHeader,CapacityUpgrade,AppealUpgrade,EnergyUpgrade,Draw,DailyDraw,BaseDraw,Insufficient,Electronics,Metal;
     internal readonly TextRef[] Ports;
     internal readonly ShopSpriteReference[] Frames;
-    internal RetailMachineDefinition(ItemWriter w,ResourceId id,ResourceId core,bool fountain) : base(id,ShapeGrid.Rectangle(1,1))
+    internal RetailMachineDefinition(ItemWriter w,ResourceId id,ResourceId core,bool fountain) : base(id,ShapeGrid.Rectangle(4,7))
     {
         Core=core; Fountain=fountain; Catalog=w.Shop;
         var texts=w.Texts.ForSource(id.Source);
@@ -47,11 +47,13 @@ internal sealed class RetailMachineDefinition : MachineDefinition
         UpgradeHeader=texts.Bind(id,"upgrades","Upgrades"); CapacityUpgrade=texts.Bind(id,"capacity_upgrades","Storage ({0}): {1}/{2}");
         AppealUpgrade=texts.Bind(id,"appeal_upgrades","Attractiveness ({0}): {1}/{2}");
         EnergyUpgrade=texts.Bind(id,"upgrade_power",fountain?"Every {1} {0} upgrades increase nightly power by {2}.":"Each {0} upgrade increases nightly power by {1}.");
-        Draw=texts.Bind(id,"draw","Power per night: {0} kJ"); Electronics=texts.Bind(StockItem.Item("common_electronic"),"name");
+        Draw=texts.Bind(id,"energy_heading","Required Energy: "); DailyDraw=texts.Bind(id,"daily_draw","{0}/Day");
+        BaseDraw=texts.Bind(id,"base_draw"," (Base {0}/Day)"); Insufficient=texts.Bind(id,"insufficient","INSUFFICIENT ENERGY");
+        Electronics=texts.Bind(StockItem.Item("common_electronic"),"name");
         Metal=texts.Bind(StockItem.Item("metal_ingot"),"name");
         Ports=new[]{"base","high","pure"}.Select(k=>texts.Bind(id,k,k)).ToArray();
         Frames=new[]{0,10,25,50,75,90,100}.Select(p=>StockItem.Art(id.Id, "fill_" + p)).ToArray();
-        Frames[0].Bind(this); AddCategory(w.Categories.Get(StockItem.Category("important_tag")));
+        Frames[0].Bind(this); AddCategory(w.Categories.Get(StockItem.Category("protected_property")));
     }
     internal VendingGoodsRule Rule(IGameItem item)
     {
@@ -70,18 +72,19 @@ internal sealed class RetailMachineDefinition : MachineDefinition
     {
         var facility=new RetailMachine(this,b.Factory);
         b.Add<IItemShape>(new ItemShape(BodyShape)); b.Add<IShopFixture>(facility); b.Add<IRetailFacility>(facility);
-        b.Add<IItemMachine>(facility); b.Add<IWorkstationAccess>(facility); b.Add<IItemContents>(facility); b.Add<ISocketStorage>(facility);
+        b.Add<IMachinePowerDraw>(facility); b.Add<IItemMachine>(facility); b.Add<IWorkstationAccess>(facility); b.Add<IItemContents>(facility); b.Add<ISocketStorage>(facility);
         if (Fountain) b.Add<ILateNightProcessor>(facility); else b.Add<IItemProcessor>(facility);
         b.Add<IItemSpriteVariant>(facility); b.Add<IItemWindow>(facility); b.Add<IItemInventoryPanel>(facility);
         b.Add<IItemInfoProvider>(facility);
     }
 }
 
-internal sealed class RetailCore : ItemComponent,IItemDropTarget,IItemInfoProvider
+internal sealed class RetailCore : ItemComponent,IItemDropTarget,IMaterialUpgradeTarget,IItemInfoProvider
 {
     private readonly bool fountain;
     internal RetailCore(bool fountain) { this.fountain=fountain; OnDropItem=new ItemDropHandlers(this,Use,CanUse); }
     public ItemDropHandlers OnDropItem { get; }
+    public ItemDropResult UseMaterial(IGameItem material,ItemDropPhase phase) => OnDropItem.Invoke(material,phase);
     private IRetailFacility Parent => Owner?.ImmediateHolder() as IRetailFacility;
     private bool CanUse(IGameItem part)=>Parent is {} target &&
         (part.Definition.Id.Equals(RetailFacilityContent.Electronics) && target.CanUpgrade(false) ||
@@ -93,7 +96,7 @@ internal sealed class RetailCore : ItemComponent,IItemDropTarget,IItemInfoProvid
     }
 }
 
-internal sealed class RetailMachine : Workstation, IRetailFacility, IShopFixture, ISocketStorage, IItemProcessor, ILateNightProcessor,
+internal sealed class RetailMachine : Workstation, IMachinePowerDraw, IRetailFacility, IShopFixture, ISocketStorage, IItemProcessor, ILateNightProcessor,
     IItemInfoProvider, IItemInventoryPanel, IItemSpriteVariant,IItemWindow
 {
     private static readonly SlotGrid products = new(2,8,12);
@@ -115,6 +118,8 @@ internal sealed class RetailMachine : Workstation, IRetailFacility, IShopFixture
     private long hintLocale;
     private QuantityTooltip cashHint;
     public bool CanRelocate=>false;
+    protected override bool IsBatterySocket(int index) => index == 0;
+    public int PowerDraw => PowerCost;
     private int PowerCost=>def.Fountain?2+(Appeal-15)/10:Rows;
     private ShopSession Shop=>SalvageContent.ShopHolder(Owner)?.Session;
     public bool IsSocketSlot(int index)=>def.Fountain || index<2;
@@ -145,6 +150,7 @@ internal sealed class RetailMachine : Workstation, IRetailFacility, IShopFixture
         if (capacity) Rows++; else Appeal+=5;
         UpgradeMaterial.Consume(part);
         RefreshLayout();
+        ItemSound.Play(Owner,GameAudio.Ratchet);
         return true;
     }
     public bool Collect()
@@ -274,13 +280,15 @@ internal sealed class RetailMachine : Workstation, IRetailFacility, IShopFixture
             void Row(string line) => operatingHints.Add(new ItemInfoEntry(line,null,ItemHintStyle.Progress));
             Row(def.Markup.Value);
             if (!def.Fountain) Row(def.Popular.Value);
-            Row(def.Appeal.Format(Appeal)); Row(def.Draw.Format(PowerCost)); Row(def.UpgradeHeader.Value);
+            Row(def.Appeal.Format(Appeal)); Row(def.UpgradeHeader.Value);
             if (!def.Fountain) Row(def.CapacityUpgrade.Format(def.Metal.Value,Rows-2,10));
             Row(def.AppealUpgrade.Format(def.Electronics.Value,(Appeal-15)/5,17));
             Row(def.Fountain ? def.EnergyUpgrade.Format(def.Electronics.Value,2,1) : def.EnergyUpgrade.Format(def.Metal.Value,1));
+            Row(def.Draw.Value + def.DailyDraw.Format(PowerCost) + (PowerCost == 2 ? "" : def.BaseDraw.Format(2)));
             hintRows=Rows; hintAppeal=Appeal; hintLocale=def.Markup.Revision;
         }
         foreach (var hint in operatingHints) output.Add(hint);
+        if (!CanPower(out _)) output.Add(new ItemInfoEntry(def.Insufficient.Value, null, ItemHintStyle.Warning));
     }
     public ItemWindowContent Build(IGameItem item)
     {

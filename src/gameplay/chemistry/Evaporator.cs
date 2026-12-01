@@ -8,7 +8,7 @@ using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Chemistry;
 
-internal sealed class Evaporator : LaboratoryStation, IItemProcessor, ITurboBoostTarget, IRechargeableMachine, IModuleBreakdownReceiver
+internal sealed class Evaporator : LaboratoryStation, IMachinePowerDraw, IItemProcessor, ITurboBoostTarget, IRechargeableMachine, IModuleBreakdownReceiver
 {
     private const int Battery = 17, Collector = 18, Note = 19;
     private static readonly Resources.ResourceId manual = StockItem.Item("postit");
@@ -18,6 +18,7 @@ internal sealed class Evaporator : LaboratoryStation, IItemProcessor, ITurboBoos
         LaboratoryEquipment.Register(w,"evaporator",300,t,(d,b) =>
         {
             var machine = new Evaporator(d,b,t);
+            b.Add<IMachinePowerDraw>(machine);
             b.Add<IItemProcessor>(machine); b.Add<ITurboBoostTarget>(machine); b.Add<IRechargeableMachine>(machine);
             return machine;
         });
@@ -26,6 +27,7 @@ internal sealed class Evaporator : LaboratoryStation, IItemProcessor, ITurboBoos
         : base(d,b,20,Accept,t,new[]{Modules},new FarmPanel.Section(FarmPanel.Socket(Battery),backdrop:FarmPanel.Battery,icon:FarmPanel.Power),
             ModuleSection,BottleSection,new FarmPanel.Section(FarmPanel.Socket(Collector),"collector",BottleSection.Backdrop),
             new FarmPanel.Section(FarmPanel.Socket(Note),backdrop:FarmPanel.Note,icon:FarmPanel.NoteIcon)) { }
+    protected override bool IsBatterySocket(int index) => index == Battery;
     private static bool Accept(IGameItem item,int slot) => slot switch
     {
         Battery => item.TryGet<IItemPower>(out _),
@@ -39,6 +41,8 @@ internal sealed class Evaporator : LaboratoryStation, IItemProcessor, ITurboBoos
         Storage.TryGetPlacement(installed,out var old) && Modules.ContainsIndex(old.OriginIndex) &&
         Accept(product,old.OriginIndex) && Storage.TryReplaceGridItem(installed,product);
 
+    private static int Cost(ModuleStats stats) => (int)Math.Clamp(6 - 6L * stats.Efficiency / 100, 0, int.MaxValue);
+    public int PowerDraw => Cost(ModuleStats.FromBay(Storage, Modules));
     public bool ProcessOnce(ItemProcessTrigger trigger)
     {
         RequireRuntimeMutation();
@@ -48,10 +52,8 @@ internal sealed class Evaporator : LaboratoryStation, IItemProcessor, ITurboBoos
         long total = 0;
         foreach (var chemical in volatileParts) total += current.GetAmount(chemical);
         if (total == 0) return false;
-        ModuleStats stats = default;
-        foreach (var p in Storage.Contents)
-            if (Modules.ContainsIndex(p.OriginIndex) && p.Item.TryGet<IMachineModule>(out var module)) stats += module.Contribution;
-        int cost = (int)Math.Clamp(6 - 6L*stats.Efficiency/100,0,int.MaxValue);
+        var stats = ModuleStats.FromBay(Storage, Modules);
+        int cost = Cost(stats);
         long budget = Math.Min(total,Math.Max(0,300000L*(100L+stats.Performance)/100));
         if (budget == 0 || !power.CanSupply(cost)) return false;
         var remaining = new GameLiquid(current.Catalog);

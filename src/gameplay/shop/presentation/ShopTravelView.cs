@@ -240,11 +240,22 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
         {
             var surface = WindowUI.Stretch(travelLayer, destination.StageArtwork);
             surface.SetAsFirstSibling();
-            WindowUI.Image(surface, backdrop, Color.white).preserveAspect = true;
+            var aspect = surface.gameObject.AddComponent<UnityEngine.UI.AspectRatioFitter>();
+            aspect.aspectMode = UnityEngine.UI.AspectRatioFitter.AspectMode.FitInParent;
+            aspect.aspectRatio = backdrop.rect.width / backdrop.rect.height;
+            WindowUI.Image(surface, backdrop, Color.white);
+            if (shop.HasMerchantCounters && visuals.Transit.TradeAreas.TryGetValue(destination.StageArtwork,out var hotspot))
+            {
+                var tablet = WindowUI.Stretch(surface,"Trade tablet");
+                tablet.anchorMin = hotspot.Tablet.min; tablet.anchorMax = hotspot.Tablet.max;
+                tablet.offsetMin = tablet.offsetMax = Vector2.zero;
+                WindowUI.Button(WindowUI.Image(tablet,null,Color.clear),OpenTrade);
+            }
             stage = surface.gameObject;
         }
         if (shop.HasMerchantCounters) ShowMerchantView();
-        if (destination.UsesCarriedInventory || destination.Activity != null) Windows.Open(ShopWindows.Outing);
+        if (destination.Activity != null || destination.UsesCarriedInventory && !shop.HasMerchantCounters)
+            Windows.Open(ShopWindows.Outing);
         windowLayer.SetAsLastSibling(); pointerLayer.SetAsLastSibling();
         if (destination.ActivityWindow is { } windowId && Windows.IsRegistered(windowId))
         {
@@ -276,8 +287,19 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
             RefreshItems(view);
             return view;
         }
-        Table(ShopArea.FrontCounter, new Vector2(.79f, .90f), new Vector2(.5f, 1));
-        Table(ShopArea.Counter, new Vector2(.32f, .45f), new Vector2(.5f, 1));
+        var stock = Table(ShopArea.FrontCounter, new Vector2(.785f,.90f), Vector2.up);
+        var counter = Table(ShopArea.Counter, new Vector2(.32f,.45f), Vector2.up);
+        if (shop.CurrentDestination.StageArtwork != null && visuals.Transit.TradeAreas.TryGetValue(shop.CurrentDestination.StageArtwork,out var layout))
+        {
+            var placement = merchantSurface.gameObject.AddComponent<MerchantCounterLayout>();
+            placement.Bind(layout,(area,position) =>
+            {
+                var table = area == ShopArea.FrontCounter ? stock.Root : counter.Root;
+                table.anchorMin = table.anchorMax = Vector2.up;
+                table.anchoredPosition = position;
+            });
+            return;
+        }
         var button = visuals.Transit.ReturnButton(merchantSurface);
         var rect = (RectTransform)button.transform;
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0, 0);
@@ -362,6 +384,21 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
         outsideHost?.OnFixedUpdate(elapsedSeconds);
     }
     public void OnLateUpdate(double elapsedSeconds) => outsideHost?.OnLateUpdate(elapsedSeconds);
+}
+
+internal sealed class MerchantCounterLayout : MonoBehaviour
+{
+    private MerchantStageLayout layout;
+    private Action<ShopArea,Vector2> place;
+
+    internal void Bind(MerchantStageLayout layout,Action<ShopArea,Vector2> place)
+    {
+        this.layout = layout;
+        this.place = place;
+        OnRectTransformDimensionsChange();
+    }
+
+    private void OnRectTransformDimensionsChange() => layout?.PositionCounters(((RectTransform)transform).rect.size,place);
 }
 
 internal sealed class PackingHint : MonoBehaviour, ICanvasRaycastFilter, UnityEngine.EventSystems.IPointerEnterHandler, UnityEngine.EventSystems.IPointerExitHandler

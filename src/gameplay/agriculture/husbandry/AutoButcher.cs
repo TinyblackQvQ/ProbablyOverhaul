@@ -21,22 +21,37 @@ public interface IAutoButcher : IItemComponent
     int ButcherContents();
 }
 
-internal sealed class AutoButcher : ItemComponent, IAutoButcher, IItemDropTarget, IManualMachineAction, ILateNightProcessor, IItemStateComponent
+internal sealed class AutoButcher : ItemComponent, IAutoButcher, IItemDropTarget, IManualMachineAction, ILateNightProcessor, IItemStateComponent, IItemInfoProvider
 {
     public ItemDropHandlers OnDropItem { get; }
     public bool Activate() => ButcherContents() != 0;
     private readonly IItemFactory factory;
     private ButcherSettings settings = new();
     private bool busy;
-    internal AutoButcher(IItemFactory factory, AnimalEnclosure tray)
+    private readonly I18n.TextRef lastRun, lastRunRoe;
+    private (int Count,int Roe,long Revision)? shown;
+    private ItemInfoEntry info;
+    internal AutoButcher(IItemFactory factory, AnimalEnclosure tray,I18n.TextRef lastRun,I18n.TextRef lastRunRoe)
     {
         this.factory = factory;
         Tray = tray;
+        this.lastRun = lastRun; this.lastRunRoe = lastRunRoe;
         OnDropItem = new ItemDropHandlers(this, TryDrop);
     }
     public AnimalEnclosure Tray { get; }
     public int LastCount { get; private set; }
     public int LastRoe { get; private set; }
+    public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output)
+    {
+        var key = (LastCount,LastRoe,lastRun.Revision);
+        if (shown != key)
+        {
+            string text = LastRoe > 0 ? lastRunRoe.Format(LastCount,LastRoe) : lastRun.Format(LastCount);
+            info = new ItemInfoEntry(text,null,Presentation.ItemHintStyle.Complete);
+            shown = key;
+        }
+        output.Add(info);
+    }
     public ButcherSettings CopySettings() => settings.Copy();
     public event Action SettingsChanged;
     public void ApplySettings(ButcherSettings settings)
@@ -78,7 +93,11 @@ internal sealed class AutoButcher : ItemComponent, IAutoButcher, IItemDropTarget
                 RunArea(area, StockHabitat.Water, null, ledger, ref count, ref roe);
             }
             else return;
-            LastCount = count; LastRoe = roe;
+            if (LastCount != count || LastRoe != roe)
+            {
+                LastCount = count; LastRoe = roe;
+                MarkDataChanged();
+            }
         }
         finally { busy = false; }
     }

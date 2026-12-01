@@ -53,7 +53,8 @@ internal sealed class FridgeDefinition : MachineDefinition, IDeclaresSharedCompo
         UpgradeDefinition Rule(ResourceId id, string material, bool storageUpgrade)
         {
             var rule = new UpgradeDefinition(id, (r, item, parts) => parts?.Length == 1 && r.Matches(parts[0]) &&
-                item.Get<IRefrigerator>().Upgrade(storageUpgrade, parts[0]));
+                item.Get<IRefrigerator>().Upgrade(storageUpgrade, parts[0]), item =>
+                (storageUpgrade ? item.Get<IRefrigerator>().StorageUpgrades : item.Get<IRefrigerator>().EfficiencyUpgrades) < 7);
             rule.UseItems.Add(StockItem.Item(material));
             return rule;
         }
@@ -65,7 +66,7 @@ internal sealed class FridgeDefinition : MachineDefinition, IDeclaresSharedCompo
     {
         var machine = new Fridge(this, b.Factory);
         b.Add<IItemShape>(new ItemShape(BodyShape));
-        b.Add<IItemMachine>(machine);
+        b.Add<IMachinePowerDraw>(machine); b.Add<IItemMachine>(machine);
         b.Add<IWorkstationAccess>(machine);
         b.Add<IItemContents>(machine);
         b.Add<IRefrigerator>(machine);
@@ -79,14 +80,12 @@ internal sealed class FridgeDefinition : MachineDefinition, IDeclaresSharedCompo
     }
 }
 
-internal sealed class Fridge : Workstation, IRefrigerator, IEnvironmentTemperature, IItemProcessor, ITurboBoostTarget, IItemDropTarget,
+internal sealed class Fridge : Workstation, IMachinePowerDraw, IRefrigerator, IEnvironmentTemperature, IItemProcessor, ITurboBoostTarget, IItemDropTarget,
     IRechargeableMachine, ISocketStorage, IMachineInventoryPanel, IItemUnitValue, IItemInfoProvider
 {
     public ItemDropHandlers OnDropItem { get; }
-    internal static readonly ResourceId UpgradeSound = new("ps", "sound", "ratchet");
     private static readonly SlotGrid chill = new(1, 5, 9), freeze = new(46, 3, 9);
     private readonly FridgeDefinition definition;
-    private readonly List<Upgrade> upgrades = new();
     private readonly List<SlotPlacement> batch = new();
     private long installedValue;
     internal Fridge(FridgeDefinition definition, IItemFactory factory) : base(definition, factory, 73, definition.Accepts, chill, freeze)
@@ -96,12 +95,14 @@ internal sealed class Fridge : Workstation, IRefrigerator, IEnvironmentTemperatu
     }
     public int StorageUpgrades { get; private set; }
     public int EfficiencyUpgrades { get; private set; }
+    public int PowerDraw => PowerCost;
     public int PowerCost => Math.Max(2, 2 + 2 * (StorageUpgrades - EfficiencyUpgrades));
     public long UnitValue => checked(definition.DefaultUnitValue + installedValue);
     public SlotGrid Zone(RefrigeratorZone zone) => zone == RefrigeratorZone.Chill
         ? new SlotGrid(chill.Start, chill.Width, 2 + StorageUpgrades) : new SlotGrid(freeze.Start, freeze.Width, 2 + StorageUpgrades);
     protected override bool IsSlotUsable(int index) => index == 0 || Zone(RefrigeratorZone.Chill).ContainsIndex(index) || Zone(RefrigeratorZone.Freeze).ContainsIndex(index);
     public bool IsSocketSlot(int index) => index == 0;
+    protected override bool IsBatterySocket(int index) => index == 0;
     public void Recharge(int amount) => PowerCharging.ChargeBattery(GetSlot(0).Item, amount);
     private IItemPower Power => GetSlot(0).Item?.TryGet<IItemPower>(out var power) == true ? power : null;
     public int SectionCount => 3;
@@ -115,11 +116,8 @@ internal sealed class Fridge : Workstation, IRefrigerator, IEnvironmentTemperatu
 
     private bool HasUpgrade(bool expand, IGameItem material)
     {
-        if (Busy || material?.Lifecycle != ItemLifecycle.Alive || material == Owner || (expand ? StorageUpgrades : EfficiencyUpgrades) >= 7) return false;
-        Owner.Get<IUpgradable>().CollectUpgrades(material, upgrades);
-        var id = expand ? FridgeDefinition.Expand : FridgeDefinition.Efficiency;
-        foreach (var rule in upgrades) if (rule.Id.Equals(id)) return true;
-        return false;
+        return !Busy && (expand ? StorageUpgrades : EfficiencyUpgrades) < 7 &&
+            Owner.Get<IUpgradable>().CanUpgrade(Owner,expand ? FridgeDefinition.Expand : FridgeDefinition.Efficiency,material);
     }
     public bool AcceptsDrop(IGameItem material) => HasUpgrade(true, material) || HasUpgrade(false, material);
     public bool TryDrop(IGameItem material)
@@ -141,7 +139,7 @@ internal sealed class Fridge : Workstation, IRefrigerator, IEnvironmentTemperatu
             installedValue = next;
             Storage.ContinueRevision(Storage.Version);
             UpgradeMaterial.Consume(material);
-            ItemSound.Play(Owner, UpgradeSound);
+            ItemSound.Play(Owner, GameAudio.Ratchet);
             return true;
         }
         finally { Busy = false; MarkDataChanged(); }

@@ -22,7 +22,8 @@ internal sealed class PrinterTrays : Workstation, IModuleBreakdownReceiver
 
     private static readonly ResourceId Note = new("ps", "item", "postit");
     internal PrinterTrays(MachineDefinition def, IItemFactory factory) : base(def, factory, PrinterSlots.Manual + 1, Accepts,
-        PrinterSlots.Input, PrinterSlots.Output, PrinterSlots.Modules) { PreferredOutput = PrinterSlots.Output; }
+        null, new[] { PrinterSlots.Input, PrinterSlots.Output, PrinterSlots.Modules }, true) { PreferredOutput = PrinterSlots.Output; }
+    protected override bool IsBatterySocket(int index) => index == PrinterSlots.Battery;
     internal override int InputPriority(IGameItem item, int slot) => PrinterSlots.Input.ContainsIndex(slot) ? 0 : 1;
     protected override bool CanExport(int index, string side) =>
         base.CanExport(index,side) && (!PrinterSlots.Modules.ContainsIndex(index) || CanRemoveInstalledModule(index));
@@ -45,7 +46,7 @@ public interface IPrintJob : IItemComponent
     ResourceId? Product { get; }
 }
 
-internal sealed class Printer : ItemComponent, IUnplacedItemContents, IPrintJob, ICheckedItemProcessor, ITurboBoostTarget, IRechargeableMachine, IItemDocumentStateComponent
+internal sealed class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, IPrintJob, ICheckedItemProcessor, ITurboBoostTarget, IRechargeableMachine, IItemDocumentStateComponent
 {
     private readonly PrinterTrays trays;
     private readonly IItemFactory factory;
@@ -90,6 +91,26 @@ internal sealed class Printer : ItemComponent, IUnplacedItemContents, IPrintJob,
     public ProcessCheck TryProcess(ItemProcessTrigger trigger) => Process(true, trigger);
     public bool ProcessOnce(ItemProcessTrigger trigger) => TryProcess(trigger).CanRun;
 
+    private (long Speed, long Efficiency) ModuleRates(List<IPrinterModule> modules = null)
+    {
+        long speed = 0, efficiency = 0;
+        foreach (var p in trays.Slots.Contents)
+        {
+            if (!PrinterSlots.Modules.ContainsIndex(p.OriginIndex)) continue;
+            p.Item.TryGet<IPrinterModule>(out var module);
+            if (module != null) modules?.Add(module);
+            if (p.Item.TryGet<IMachineModule>(out var universal))
+            {
+                var stats = universal.Contribution;
+                speed += stats.Performance; efficiency += stats.Efficiency;
+            }
+            else if (module != null) { speed += module.SpeedPercent; efficiency += module.EfficiencyPercent; }
+        }
+        return (speed, efficiency);
+    }
+    private static int Cost(long efficiency) => (int)Math.Clamp(8 - 8 * efficiency / 100, 1, int.MaxValue);
+    public int PowerDraw => Cost(ModuleRates().Efficiency);
+
     private ProcessCheck Process(bool execute, ItemProcessTrigger trigger)
     {
         Owner.Runtime?.RequireMainThread();
@@ -103,22 +124,10 @@ internal sealed class Printer : ItemComponent, IUnplacedItemContents, IPrintJob,
         var chip = trays.GetSlot(PrinterSlots.Chip).Item;
         if (chip == null || !chip.TryGet<IPrintProgram>(out var program)) return ProcessCheck.BlockedKey("printer_chip");
         var modules = new List<IPrinterModule>();
-        long speed = 0, efficiency = 0;
-        foreach (var p in trays.Slots.Contents)
-        {
-            if (!PrinterSlots.Modules.ContainsIndex(p.OriginIndex)) continue;
-            p.Item.TryGet<IPrinterModule>(out var module);
-            if (module != null) modules.Add(module);
-            if (p.Item.TryGet<IMachineModule>(out var universal))
-            {
-                var stats = universal.Contribution;
-                speed += stats.Performance; efficiency += stats.Efficiency;
-            }
-            else if (module != null) { speed += module.SpeedPercent; efficiency += module.EfficiencyPercent; }
-        }
+        var (speed, efficiency) = ModuleRates(modules);
         int work = (int)Math.Clamp(24 + 24 * speed / 100, 0, int.MaxValue);
         if (work == 0) return ProcessCheck.BlockedKey("printer_speed");
-        int cost = (int)Math.Clamp(8 - 8 * efficiency / 100, 1, int.MaxValue);
+        int cost = Cost(efficiency);
         var battery = trays.GetSlot(PrinterSlots.Battery).Item;
         if (battery == null || !battery.TryGet<IItemPower>(out var power) || !power.CanSupply(cost))
             return ProcessCheck.BlockedKey("printer_power");

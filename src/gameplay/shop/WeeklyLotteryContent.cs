@@ -66,7 +66,9 @@ internal static class WeeklyLotteryContent
             var name=w.Texts.Bind(Ticket,"name");
             var redeem=w.Texts.Bind(Ticket,"redeem");
             var category=w.Categories.Get(StockItem.Category("lottery"));
-            var def=StockItem.Define(w,"lottery_ticket","Lottery ticket",25,StockItem.Art("lottery_ticket"),2,1,b =>
+            StockItem.Define(w,"scratcher_stack","Scratch ticket stack",100,"Items/items_misc","scratch_stack",2,2,
+                b => b.Add<IPlayerItemUse>(new ScratchTicketStack(b.Factory)), "document");
+            var def=StockItem.Define(w,"lottery_ticket","Lottery ticket",25,StockItem.Art("lottery_ticket"),1,2,b =>
             {
                 var t=new LotteryTicket(edition,oldName,redeem,category);
                 b.Add<ILotteryTicket>(t); b.Add<IItemUnitValue>(t); b.Add<IPlayerItemUse>(t);
@@ -74,11 +76,11 @@ internal static class WeeklyLotteryContent
             },"lottery", StockSeizureRules.Eligible.Id);
             def.NameSource=item => ((LotteryTicket)item.Get<ILotteryTicket>()).Name ?? name.Value;
             var guide=StockItem.Define(w,"lottery_info","Lottery guide",1,StockItem.Art("lottery_info"),2,2,
-                b=>b.Add<ReadableDocument>(new ReadableDocument(StockItem.Document("lottery_info"))),"document","important_tag");
+                b=>b.Add<ReadableDocument>(new ReadableDocument(StockItem.Document("lottery_info"))),"document","protected_property");
             w.SetWindowBuilder(guide.Id,ItemDocumentWindow.FromItem);
             var started=w.Texts.Bind(Coin,"started"); var average=w.Texts.Bind(Coin,"average");
             StockItem.Define(w,"gamblers_coin","Gambler's coin",50,StockItem.Art("gamblers_coin"),1,1,b =>
-                b.Add<IItemInfoProvider>(new GamblersCoin(started,average)),"important_tag");
+                b.Add<IItemInfoProvider>(new GamblersCoin(started,average)),"protected_property");
         });
         plan.OnPostRegister(BuiltInFlows.Items,w => w.Items.Get(StockItem.Item("liquid_luck"))
             .Extend(b => b.Add<IPlayerItemUse>(new LiquidLuckDrink(b.Factory))));
@@ -147,7 +149,7 @@ internal static class WeeklyLotteryContent
                 for (int i=0;i<10;i++) Offer(shop);
                 for (int i=0;i<5;i++) shop.OfferCounterItem(StockItem.Item("scratcher"),s=>s.Get<ScratchTicket>().Generate(GameplayRandom.Current,shop.Player.Properties.Get(ShopPlayerProperties.Luck)));
             },trade:new CustomerTrade((_,item)=>item.TryGet<ILotteryTicket>(out var t) && t.Result!=0 && item.UnitValue>1 ? item.UnitValue : null),
-            dismissable:true,recurring:true).Register(plan,CustomerPortraits.Fixed("trade_board_official"));
+            dismissable:true,recurring:true).Register(plan,CustomerPortraits.Scavenger);
     }
     private static void Offer(ShopSession shop) => shop.OfferCounterItem(Ticket,25,
         item=>shop.Market.Lottery.Issue(item.Get<ILotteryTicket>(),shop.Player.Properties.Get(ShopPlayerProperties.Luck),GameplayRandom.Current));
@@ -160,6 +162,48 @@ internal static class WeeklyLotteryContent
         {
             shop.Market.Lottery.Detach(shop);
         }
+    }
+    internal sealed class ScratchTicketStack : ItemComponent, IPlayerItemUse, IItemStateComponent
+    {
+        private readonly IItemFactory factory;
+        internal int? SpawnLuck;
+        internal ScratchTicketStack(IItemFactory factory) { this.factory = factory; }
+        public DialogueText ActionName => PlayerConsumable.UseLabel;
+        public bool CanUse(Player player) => player.Inventory?.Session != null && player.HeldItems.Contains(Owner);
+        public bool TryUse(Player player)
+        {
+            if (!CanUse(player)) return false;
+            var shop = player.Inventory.Session;
+            var holder = Owner.ImmediateHolder();
+            var tickets = new IGameItem[5];
+            try
+            {
+                int luck = SpawnLuck ?? player.Properties.Get(ShopPlayerProperties.Luck);
+                for (int i = 0; i < tickets.Length; i++)
+                {
+                    tickets[i] = factory.Create(Scratcher);
+                    tickets[i].Get<ScratchTicket>().Generate(GameplayRandom.Current,luck);
+                }
+                ItemSound.Play(Owner,Unity.ShopDocumentWindow.Pickup);
+                Owner.Destroy();
+                foreach (var ticket in tickets)
+                {
+                    if (holder is ShopGrid grid && grid.PlaceInFirstSpace(ticket)) continue;
+                    if (holder is IItemStorageAccess storage && storage.FindInput(ticket) is int slot && slot >= 0 && storage.TryPutItem(ticket,slot)) continue;
+                    shop.RestoreItem(ticket);
+                }
+                return true;
+            }
+            finally
+            {
+                foreach (var ticket in tickets)
+                    if (ticket != null && !ticket.IsHeld()) ticket.Destroy();
+            }
+        }
+        public string StateKey => "ps::component/scratch_ticket_stack";
+        public int SchemaVersion => 1;
+        public JObject SaveData() => new() { ["luck"] = SpawnLuck };
+        public void ReadData(JObject data,int version) => SpawnLuck = (int?)data["luck"];
     }
     private sealed class GamblersCoin : ItemComponent,IItemInfoProvider
     {

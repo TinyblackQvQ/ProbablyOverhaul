@@ -20,6 +20,7 @@ internal sealed class VanillaAssets : UnityAssetHost
 
     internal VanillaAssets(Action<Exception> report) : base(report)
     {
+        BindContributor(ResourceId.VanillaSource, InstalledGameContent.ModId);
         ModHook.OnModAssetsLoaded += OnLoaded;
     }
     internal void BindContributor(string source, string manifest)
@@ -33,13 +34,8 @@ internal sealed class VanillaAssets : UnityAssetHost
         foreach (var mod in ModLoader.Mods)
             if (mod.IsEnabled) mods.Add(mod.Manifest.ID, mod);
         Ids = new VanillaModIds(mods.Keys, msg => Debug.LogWarning("[ProbablyOverhaul] " + msg));
-        foreach (var mod in mods.Values) Ids.ImportTexts(mod, texts);
-        if (mods.TryGetValue(InstalledGameContent.ModId, out var bundled))
-        {
-            var catalog = texts.ForSource(ResourceId.VanillaSource);
-            foreach (var locale in bundled.Localization)
-                catalog.Register(locale.Key, locale.Value);
-        }
+        foreach (var mod in mods.Values)
+            if (mod.Manifest.ID != InstalledGameContent.ModId) Ids.ImportTexts(mod, texts);
     }
     private static void OnLoaded(LoadedMod mod) => finished.GetOrCreateValue(mod);
 

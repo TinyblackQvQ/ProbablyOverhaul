@@ -120,13 +120,14 @@ internal class Workstation : ItemMachine, IItemDocumentStateComponent, IWorkstat
     {
         RequireRuntimeMutation();
         return CanPutItem(item, index, rotation, side) &&
-            Place(Storage, item, index, rotation ?? item.Shape.Rotation, true);
+            CompleteInsertion(index, Place(Storage, item, index, rotation ?? item.Shape.Rotation, true));
     }
+    protected virtual IEnumerable<SlotPlacement> StoredPlacements => Storage.Contents;
     public override JObject SaveData() => SaveData(factory);
     public virtual JObject SaveData(IItemFactory operation)
     {
         var contents = new JArray();
-        foreach (var p in Storage.Contents)
+        foreach (var p in StoredPlacements)
             contents.Add(new JObject { ["slot"] = p.OriginIndex, ["item"] = operation.Save(p.Item) });
         var data = new JObject { ["contents"] = contents };
         ModuleBay?.Save(data);

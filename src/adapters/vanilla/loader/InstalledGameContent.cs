@@ -33,19 +33,15 @@ public sealed class InstalledGameContent
         events.Subscribe<Shop.MissingLootContent>(missing =>
             Debug.LogWarning($"[ProbablyOverhaul] {missing.Table.FullId}: missing item definitions, draws for these items are empty: {string.Join(", ",missing.Items)}"));
         assets = new VanillaAssets(reportError);
-        assets.BindContributor(ResourceId.VanillaSource, ModId);
         catalog = new ContentRegistration(new ItemRegistry(), events, new AssetCatalog(assets));
-        gameLanguages = new VanillaLocalizationSource(catalog.Texts, catalog.Items);
-        contributions.Add(new BaseGameContent(MainMenuContent.Configure, BindOpeningText));
+        gameLanguages = new VanillaLocalizationSource(catalog.Texts, catalog.Items, catalog.Categories, catalog.Assets);
+        contributions.Add(new BaseGameContent(MainMenuContent.Configure, BindOpeningText, catalog.Assets));
     }
 
     private TextRef BindOpeningText(ResourceId id, string field, string key, string fallback)
     {
-        if (key != "contents" && id.Kind != "tooltip")
-        {
-            string table = id.Kind switch { "module_affix" or "label" or "machine" => "Mechanic", "perk" => "PerkTable", "difficulty" => "MainMenu", "item" => "Item", "mentor_note" => "UI", _ => "NewGame" };
+        if (NativeItemTextFields.OpeningTable(id.Kind,key) is string table)
             return gameLanguages.BindVanilla(id, field, table, key, fallback);
-        }
         return Texts.ForSource(id.Source).Bind(id, field, fallback);
     }
 

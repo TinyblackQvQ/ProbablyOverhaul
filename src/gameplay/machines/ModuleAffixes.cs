@@ -18,6 +18,13 @@ public readonly struct ModuleStats
     public ModuleStats Scale(float scale) => new(Bounded((double)Performance*scale),Bounded((double)Efficiency*scale),Bounded((double)Quality*scale));
     public static ModuleStats operator +(ModuleStats a, ModuleStats b) => new(Bounded((long)a.Performance+b.Performance),
         Bounded((long)a.Efficiency+b.Efficiency),Bounded((long)a.Quality+b.Quality));
+    internal static ModuleStats FromBay(SlotStorage slots, SlotGrid bay)
+    {
+        ModuleStats stats = default;
+        foreach (var placed in slots.Contents)
+            if (bay.ContainsIndex(placed.OriginIndex) && placed.Item.TryGet<IMachineModule>(out var module)) stats += module.Contribution;
+        return stats;
+    }
     internal JArray Save() => new(Performance,Efficiency,Quality);
     internal static ModuleStats Read(JToken row) => new(row[0].Value<int>(),row[1].Value<int>(),row[2].Value<int>());
 }

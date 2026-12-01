@@ -106,8 +106,13 @@ internal static class RetailFacilityContent
             {
                 var id=fountain?Fountain:Vending;
                 var core=StockItem.Item(id.Id+"_core");
-                StockItem.Define(w,core.Id,core.Id.Replace('_',' '),0,StockItem.Art(core.Id),1,1,
-                    b=>b.Add<IItemDropTarget>(new RetailCore(fountain)));
+                StockItem.Define(w,core.Id,core.Id.Replace('_',' '),0,StockItem.Art(core.Id),2,2,
+                    b=>
+                    {
+                        var control = new RetailCore(fountain);
+                        b.Add<IItemDropTarget>(control);
+                        b.Add<Upgrades.IMaterialUpgradeTarget>(control);
+                    });
                 var machine=new RetailMachineDefinition(w,id,core,fountain);
                 w.Register(machine);
             }

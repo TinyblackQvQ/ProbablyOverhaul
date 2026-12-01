@@ -31,10 +31,10 @@ internal static class StorageBayExpansion
     internal static readonly ResourceId Kit=StockItem.Item("storage_bay_expansion_kit");
     internal static void Register(RegistrationPlan plan) => plan.OnRegister(BuiltInFlows.Items,w =>
     {
-        StockItem.Define(w,Kit.Id,"Storage bay expansion kit",1063,StockItem.Art("storage_bay_expansion_kit"),3,2,
+        StockItem.Define(w,Kit.Id,"Storage bay expansion kit",1063,StockItem.Art("storage_bay_expansion_kit"),2,2,
             b=>{ var tool = new ExpansionTool(); b.Add<IStorageBayExpansionKit>(tool); b.Add<IItemTargetTool>(tool); },"tool");
         var bags=w.Categories.Get(StockItem.Category("backpack")); var storage=w.Categories.Get(StockItem.Category("storage"));
-        var nestable=w.Categories.Get(StockItem.Category("nestable_device_tag")); var package=w.Categories.Get(StockItem.Category("storable_package_tag"));
+        var nestable=w.Categories.Get(StockItem.Category("nestable_device")); var package=w.Categories.Get(StockItem.Category("storable_package"));
         Define(w,"hypertech_bay","Hypertech Storage Bay",10000,3,3,16,30,i=>
             !i.Categories.Contains(bags) && (!i.Categories.Contains(storage) || i.Categories.Contains(nestable) || i.Categories.Contains(package)),0,2);
     });
@@ -124,7 +124,10 @@ internal static class StorageBayExpansion
                 WindowUI.Row(2,WindowUI.Button("‹",()=>SelectPage(-1),new WindowValue<bool>(()=>page>0,Watch)),
                     rename,WindowUI.Button("›",()=>SelectPage(1),new WindowValue<bool>(()=>page+1<PageCount,Watch))),c.Slots(0)));
         }
-        public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output)=>output.Add(new ItemInfoEntry(count.Format(PageCount,MaximumPages)));
+        public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output)
+        {
+            if (step > 0) output.Add(new ItemInfoEntry(count.Format(PageCount,MaximumPages)));
+        }
         public override JObject SaveData(IItemFactory factory)
         {
             var data=base.SaveData(factory); data["names"]=new JArray(names.Take(PageCount)); data["upgradeValue"]=UpgradeValue; return data;

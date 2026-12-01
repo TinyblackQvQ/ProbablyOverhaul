@@ -44,7 +44,7 @@ internal sealed class Desequencer : ProcessingWorkstation
             0 => item.TryGet<IItemPower>(out _), Chip => item.TryGet<IKeycardProgram>(out _),
             Input => item.Categories.Contains(cards), Output => item.Categories.Contains(cards) && !item.Definition.Id.Equals(blank),
             _ => Modules.ContainsIndex(i) && item.TryGet<IMachineModule>(out _)
-        }, ready, working, false, Modules)
+        }, ready, working, true, Modules)
     {
         this.items = items;
         this.modifiedCardName = modifiedCardName;
@@ -53,6 +53,8 @@ internal sealed class Desequencer : ProcessingWorkstation
         Locked = i => Active && i == Input;
     }
     internal override int InputPriority(IGameItem item,int slot) => slot == Input ? 2 : slot == Output ? 1 : 0;
+    private static int Cost(ModuleStats stats) => (int)Math.Clamp(10 - 10L * stats.Efficiency / 100, 1, int.MaxValue);
+    public override int PowerDraw => Cost(ModuleStats.FromBay(Storage, Modules));
     public override bool ProcessOnce(ItemProcessTrigger trigger)
     {
         if (Busy || At(Input) == null || At(Output) != null) return false;
@@ -62,11 +64,9 @@ internal sealed class Desequencer : ProcessingWorkstation
             if (At(Chip)?.TryGet<IKeycardProgram>(out var chip) != true || chip.Work <= 0 || !items.TryGet(chip.Output,out _)) return false;
             id = chip.Output; required = chip.Work;
         }
-        ModuleStats stats = default;
-        foreach (var placed in Storage.Contents)
-            if (Modules.ContainsIndex(placed.OriginIndex) && placed.Item.TryGet<IMachineModule>(out var m)) stats += m.Contribution;
+        var stats = ModuleStats.FromBay(Storage, Modules);
         int speed = (int)Math.Clamp(33 + 33L * stats.Performance / 100,0,int.MaxValue);
-        int cost = (int)Math.Clamp(10 - 10L * stats.Efficiency / 100,1,int.MaxValue);
+        int cost = Cost(stats);
         if (speed == 0 || !Powered(cost)) return false;
         int next = (int)Math.Min(required,(long)Progress+speed);
         bool finish = next >= required;

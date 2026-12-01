@@ -19,6 +19,8 @@ internal static partial class FieldCrops
         var food = w.Categories.Get(Category("food"));
         var contraband = w.Categories.Get(Category("contraband"));
         var supplies = w.Categories.Get(Category("chemical_supplies"));
+        var texts = w.Texts.ForSource(w.Source);
+        I18n.TextRef Name(string id, string field, string fallback) => texts.Bind(Item(id),field,fallback);
 
         void Produce(PlantGeneDefinition traits, string id, int standard, ProduceForm[] forms, string[] categories, bool foodValue = false,
             Action<IGameItem, int> applyCategories = null, int restricted = 0)
@@ -37,7 +39,7 @@ internal static partial class FieldCrops
                 new HarvestIngredient(genome, () => produce.Current.Composition ?? empty, contraband,
                     () => produce.Current.Infusion != null && produce.Current.ConvertTo == null ? 0 : restricted,
                     () => produce.Current.Infusion, () => produce.Current.ConvertTo).Assemble(b);
-            }) { DefaultName = forms[standard].Name, DefaultUnitValue = forms[standard].Price,
+            }) { DefaultName = forms[standard].Name.Value, DefaultUnitValue = forms[standard].Price,
                 NameSource = item => item.Get<CropProduce>().Name };
             if (restricted > 0) def.AddCategory(contraband);
             foreach (string cat in categories) def.AddCategory(w.Categories.Get(Category(cat)));
@@ -50,22 +52,22 @@ internal static partial class FieldCrops
                 result.SetAmount(Substance(part.Id), (int)((double)(part.Ml * scale) * 1000));
             return result;
         }
-        ProduceForm Fruit(string sprite, string name, int size, int price, int grams, int calories) =>
-            new(sprite, size, size, name, price, calories,
+        ProduceForm Fruit(string sprite, string field, string name, int size, int price, int grams, int calories) =>
+            new(sprite, size, size, Name("nutrifruit",field,name), price, calories,
                 Composition(grams / 100f, ("water", 78.55f), ("starch", 17.33f), ("protein", 2), ("sugar", .67f),
                     ("mineral", .67f), ("organic_waste", .33f), ("microbe", .33f), ("physical_contaminant", .12f)));
         Produce(fruit, "nutrifruit", 1, new[] {
-            Fruit("nutrifruit_s", "Small Nutrifruit", 1, 8, 150, 144), Fruit("nutrifruit", "Nutrifruit", 2, 12, 250, 240),
-            Fruit("nutrifruit_l", "Large Nutrifruit", 2, 18, 400, 384), Fruit("nutrifruit_xl", "Huge Nutrifruit", 3, 32, 800, 768)
+            Fruit("nutrifruit_s", "small_name", "Small Nutrifruit", 1, 8, 150, 144), Fruit("nutrifruit", "name", "Nutrifruit", 2, 12, 250, 240),
+            Fruit("nutrifruit_l", "large_name", "Large Nutrifruit", 2, 18, 400, 384), Fruit("nutrifruit_xl", "huge_name", "Huge Nutrifruit", 3, 32, 800, 768)
         }, new[] { "food" }, foodValue: true);
         Produce(cotton, "kotton_fiber", 1, new[] {
-            new ProduceForm("kotton_plant_s", 1, 1, "Small Kotton Fiber", 36, null, null),
-            new ProduceForm("kotton_plant", 1, 2, "Kotton Fiber", 46, null, null),
-            new ProduceForm("kotton_plant_l", 2, 2, "Large Kotton Fiber", 60, null, null)
+            new ProduceForm("kotton_plant_s", 1, 1, Name("kotton_fiber","small_name","Small Kotton Fiber"), 36, null, null),
+            new ProduceForm("kotton_plant", 1, 2, Name("kotton_fiber","name","Kotton Fiber"), 46, null, null),
+            new ProduceForm("kotton_plant_l", 2, 2, Name("kotton_fiber","large_name","Large Kotton Fiber"), 60, null, null)
         }, new[] { "material" });
         Produce(weed, "fillerweed", 1, new[] {
-            new ProduceForm("fillerweed_s", 1, 1, "Small Fillerweed", 7, 155, null),
-            new ProduceForm("fillerweed", 1, 2, "Fillerweed", 11, 259, null)
+            new ProduceForm("fillerweed_s", 1, 1, Name("fillerweed","small_name","Small Fillerweed"), 7, 155, null),
+            new ProduceForm("fillerweed", 1, 2, Name("fillerweed","name","Fillerweed"), 11, 259, null)
         }, new[] { "food" }, foodValue: true);
 
         var nightmareMush = Substance("nightmare_cap_mush");
@@ -83,7 +85,8 @@ internal static partial class FieldCrops
             }
             string name = nightmare ? "Nightmare Cap" : meal ? "Meal Cap" : "Dream Cap";
             string size = grams < 32.5f ? "Small " : grams > 32.5f ? "Large " : "";
-            return new ProduceForm(sprite, width, height, size + name,
+            string field = (meal ? "edible_" : "") + (grams < 32.5f ? "small_name" : grams > 32.5f ? "large_name" : "name");
+            return new ProduceForm(sprite, width, height, Name(nightmare ? "nightmare_cap" : "dream_cap",field,size + name),
                 price, nightmare ? null : (int)(grams * (meal ? 6 : 3)), sample, dreamMush, meal ? null : active);
         }
         Produce(mushroom, "dream_cap", 1, new[] {

@@ -49,7 +49,7 @@ internal static class HeavyEquipment
                 b.Add<IItemDropTarget>(reactor);
                 b.Add<IItemInfoProvider>(reactor);
             });
-            Register(w, def, "Makeshift Reactor", 0, "reactor", "machine", "important_tag");
+            Register(w, def, "Makeshift Reactor", 0, "reactor", "machine", "protected_property");
             Toolbox.Register(w);
             HopperContent.Register(w);
         });
@@ -119,6 +119,7 @@ internal sealed class LocalReactor : ItemComponent, IReactorIntegrity, INightPow
         upgrades++;
         UpgradeMaterial.Consume(material);
         UpdateState();
+        ItemSound.Play(Owner,GameAudio.Ratchet);
         return true;
     }
     public bool CanRepair(int restored, int lost) => restored > 0 && lost >= 0 && health < capacity;

@@ -30,16 +30,22 @@ public sealed class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.I
     }
 
     private readonly Dictionary<ResourceId, Graphic> declarations = new();
+    private readonly Dictionary<ResourceId, Func<Stream>> files = new();
     private readonly Dictionary<ResourceId, object> native = new();
     private readonly List<ResourceId> precursors = new();
     private readonly CancellationTokenSource lifetime = new();
     private readonly SemaphoreSlim graphicReaders = new(4), soundReaders = new(2);
     private readonly int mainThread = Environment.CurrentManagedThreadId;
     private readonly IAssetHost host;
+    private readonly IReadOnlyDictionary<string, string> packageRoots;
     private (ResourceId Id, Graphic Graphic, Task<byte[]> Read)[] uploads;
     private Task reads;
     private bool disposed, preparing;
-    internal AssetCatalog(IAssetHost host = null) => this.host = host;
+    internal AssetCatalog(IAssetHost host = null, IReadOnlyDictionary<string, string> packageRoots = null)
+    {
+        this.host = host;
+        this.packageRoots = packageRoots;
+    }
     internal bool HasHost => host != null;
 
     internal void RequireMainThread()
@@ -59,6 +65,24 @@ public sealed class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.I
         if (id.Kind != kind) throw new ArgumentException("Expected a " + kind + " ID: " + id);
         if (value == null) CheckPath(path);
         declarations[id] = new Graphic { Value = value, Source = source, Path = path, Resolved = value != null };
+    }
+
+    internal void SetFile(ResourceId id, string source, string path)
+    {
+        if (id.Kind != "data") throw new ArgumentException("Expected a data ID.", nameof(id));
+        CheckPath(path);
+        if (host != null) files[id] = host.OpenRead(source, path);
+        else if (packageRoots != null && packageRoots.TryGetValue(source, out string directory))
+            files[id] = UnityAssetHost.OpenLocal(directory, path);
+        else throw new InvalidOperationException("No package host for asset contributor " + source);
+    }
+
+    /// <summary>Open a registered data file on demand. The caller owns the stream.</summary>
+    public Stream OpenRead(ResourceId id)
+    {
+        RequireMainThread();
+        if (id.Kind != "data") throw new ArgumentException("Expected a data ID.", nameof(id));
+        return files.TryGetValue(id, out var open) ? open() : throw new KeyNotFoundException("Unregistered data file: " + id);
     }
 
     internal Task<T> RunSound<T>(Func<CancellationToken, T> work) => Run(soundReaders, work);
@@ -170,7 +194,7 @@ public sealed class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.I
         disposed = true;
         lifetime.Cancel();
         host?.Dispose();
-        declarations.Clear(); native.Clear(); precursors.Clear();
+        declarations.Clear(); files.Clear(); native.Clear(); precursors.Clear();
         if (reads != null) _ = reads.ContinueWith(task => { _ = task.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
         reads = null; uploads = null;
         lifetime.Dispose();
@@ -190,4 +214,12 @@ public sealed class AssetWriter : ContentContext
     public void RegisterTexture(ResourceId id, string path) => Set(id, "texture", path, null);
     public void RegisterSprite(ResourceId id, Sprite sprite) => Set(id, "sprite", null, sprite ?? throw new ArgumentNullException(nameof(sprite)));
     public void RegisterTexture(ResourceId id, Texture2D texture) => Set(id, "texture", null, texture ?? throw new ArgumentNullException(nameof(texture)));
+
+    /// <summary>Bind a data resource to a file relative to the contributing package root.</summary>
+    public void RegisterFile(ResourceId id, string path)
+    {
+        RequireActive();
+        Assets.SetFile(id, Source, path);
+        Record(id, id, "Asset", true);
+    }
 }

@@ -45,7 +45,7 @@ internal static class ChargingEquipment
                 b.Add<IEarlyItemProcessor>(block);
                 b.Add<IItemSpriteVariant>(new FarmArtwork(_ => block.Powered ? on : off));
                 b.Add<IItemHandlingSound>(Handling);
-            }, "machine", "important_tag");
+            }, "machine", "protected_property");
             Recharger.Register(w, sprites);
             w.Register(new CurrentConverterDefinition(w));
         });
@@ -79,23 +79,51 @@ internal sealed class PowerBlock : ItemComponent, IEarlyItemProcessor, IItemStat
     }
 }
 
-internal interface IRechargerDisplay : IItemComponent, IRenderState
+internal interface IRechargerDisplay : IItemComponent
 {
-    IGameItem Cell(int index);
-    bool Powered { get; }
+    RechargerFace Face { get; }
+}
+
+// Only the visual state is ticked by a visible render binding. ItemMachine ticks the tray in simulation.
+internal sealed class RechargerFace : IRenderState, Runtime.IFixedUpdatable
+{
+    private readonly Recharger machine;
+    private bool lastPower;
+    internal RechargerFace(Recharger machine) => this.machine = machine;
+    internal IGameItem Battery(int index) => machine.DisplayedBattery(index);
+    internal bool Powered => ChargingEquipment.ShopOf(machine.Owner)?.PowerOn == true;
+    public event Action Changed;
+    public void OnFixedUpdate(double elapsedSeconds)
+    {
+        if (Powered != lastPower) Refresh();
+    }
+    internal void Refresh()
+    {
+        lastPower = Powered;
+        Changed?.Invoke();
+    }
 }
 
 internal sealed class Recharger : Workstation, IItemProcessor, IRechargerDisplay
 {
     private static readonly SlotGrid Tray = new(0, 4, 2);
-    private static readonly ResourceId Insert = new("ps", "sound", "battery_insert"), Remove = new("ps", "sound", "battery_removed");
-    private readonly IGameItem[] visible = new IGameItem[8];
-    public bool Powered => ChargingEquipment.ShopOf(Owner)?.PowerOn == true;
-    public event Action Changed;
+    private readonly List<IGameItem> installed = new(8);
+    private int observedVersion = -1;
+    protected override bool IsBatterySocket(int index) => Tray.ContainsIndex(index);
+    public RechargerFace Face { get; }
     private Recharger(WorkstationDefinition def, IItemFactory factory)
-        : base(def, factory, 8, (item, slot) => item.TryGet<IRechargeablePower>(out _), null, new[] { Tray }, true) { }
+        : base(def, factory, 8, (item, slot) => item.TryGet<IRechargeablePower>(out _), null, new[] { Tray }, true)
+        => Face = new RechargerFace(this);
 
-    public IGameItem Cell(int index) => visible[index];
+    internal IGameItem DisplayedBattery(int index) => (uint)index < installed.Count ? installed[index] : null;
+    protected override IEnumerable<SlotPlacement> StoredPlacements
+    {
+        get
+        {
+            foreach (var cell in installed)
+                if (Storage.TryGetPlacement(cell, out var position)) yield return position;
+        }
+    }
     protected override void OnCreated()
     {
         base.OnCreated();
@@ -105,25 +133,21 @@ internal sealed class Recharger : Workstation, IItemProcessor, IRechargerDisplay
     protected override void OnDestroyed()
     {
         if (Owner != null) Owner.Components.InformationChanged -= Refresh;
+        installed.Clear();
         base.OnDestroyed();
     }
     private void Refresh()
     {
-        Array.Clear(visible, 0, visible.Length);
-        foreach (var placement in Storage.Contents) visible[placement.OriginIndex] = placement.Item;
-        Changed?.Invoke();
-    }
-    public override bool TryPutItem(IGameItem item, int index, int? rotation = null, string side = null)
-    {
-        if (!base.TryPutItem(item, index, rotation, side)) return false;
-        ItemSound.Play(Owner, Insert);
-        return true;
-    }
-    public override bool TryExportItem(int index, out IGameItem item, string side = null)
-    {
-        if (!base.TryExportItem(index, out item, side)) return false;
-        ItemSound.Play(Owner, Remove);
-        return true;
+        if (observedVersion != Storage.Version)
+        {
+            observedVersion = Storage.Version;
+            // REV13 arranges the faceplate by insertion order, independently of the tray coordinates.
+            for (int i = installed.Count - 1; i >= 0; i--)
+                if (!Storage.ContainsItem(installed[i])) installed.RemoveAt(i);
+            foreach (var placement in Storage.Contents)
+                if (!installed.Contains(placement.Item)) installed.Add(placement.Item);
+        }
+        Face.Refresh();
     }
     public bool ProcessOnce(ItemProcessTrigger trigger)
     {
@@ -138,7 +162,7 @@ internal sealed class Recharger : Workstation, IItemProcessor, IRechargerDisplay
                 if (Storage.ContainsItem(cell) && cell.TryGet<IRechargeablePower>(out var battery))
                     charged |= battery.Recharge(amount) > 0;
         }
-        Changed?.Invoke();
+        Face.Refresh();
         return charged;
     }
     internal static void Register(ItemWriter writer, ISpriteLayerSource sprites)
@@ -155,7 +179,7 @@ internal sealed class Recharger : Workstation, IItemProcessor, IRechargerDisplay
             b.Add<IItemInventoryPanel>(new FarmPanel(() => station.Storage, new FarmPanel.Section(Tray, "mech_recharger_label_battery")));
         });
         FarmArtwork.Stock(def, "Battery Recharger", 150, ChargingEquipment.Atlas, "recharger_base");
-        foreach (var id in new[] { "machine", "container", "important_tag", "manufacture" }) def.AddCategory(writer.Categories.Get(StockItem.Category(id)));
+        foreach (var id in new[] { "machine", "container", "protected_property", "manufacture" }) def.AddCategory(writer.Categories.Get(StockItem.Category(id)));
         if (sprites != null) RechargerArtwork.Bind(def, sprites);
         writer.Register(def);
         writer.SetWindowBuilder(def.Id, ItemInventoryWindow.FromItem);

@@ -23,7 +23,7 @@ internal static class CustomerTrades
     {
         plan.OnRegister(BuiltInFlows.Categories, w =>
         {
-            w.RegisterCategory("medical"); w.RegisterCategory("narcotic"); w.RegisterCategory("treat"); w.RegisterCategory("brevage"); w.RegisterCategory("cigarette_tag").ShowInTooltip = false;
+            w.RegisterCategory("medical"); w.RegisterCategory("narcotic"); w.RegisterCategory("treat"); w.RegisterCategory("brevage"); w.RegisterCategory("cigarette").ShowInTooltip = false;
             foreach (var key in new[] { "water_ration","weapon","armor","ammunition","luxury_item" }) w.RegisterCategory(key); w.RegisterCategory("module"); w.RegisterCategory("node");
         });
         plan.OnRegister(BuiltInFlows.Items, w =>
@@ -94,7 +94,7 @@ internal static class CustomerTrades
             }), trade: new CustomerTrade(), dismissable: true).Register(plan, CustomerPortraits.Scavenger);
         Buyer("opening/spacer_variety", "spacerFoodStory2", "Spacer", CustomerPortraits.Citizen, "name_spacer", "dialog_story_food_buyer2_", 5, 75, new[] { "food", "brevage" }, variety: true, extraBudget: 25, budgetLine: 2);
         Buyer("opening/off_duty_officer", "offDutyOfficerStoryTreat", "Off-duty Officer", CustomerPortraits.OffDuty, "name_off_duty_officer", "dialog_off_duty_officer_", 4, 100,
-            new[] { "treat", "cigarette_tag" }, extraBudget: 15, budgetLine: 4);
+            new[] { "treat", "cigarette" }, extraBudget: 15, budgetLine: 4);
         new StoryVisit("serpico/flight", "serpico6", "Serpico", null, StoryVisit.Lines("name_serpico", "dialog_serpico6_", 5), dismissable: true).Register(plan, CustomerPortraits.Fixed("serpico"));
         new StoryVisit("eleanor/uncle", "eleanorUncle", "Eleanor's Uncle", null,
             StoryVisit.Lines("name_eleanor_uncle", "dialog_eleanor_uncle_", 7, (line, shop, _) =>

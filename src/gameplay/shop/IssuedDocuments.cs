@@ -79,8 +79,13 @@ public sealed partial class ShopSession
         var item = factory.Create(definition);
         try
         {
-            if (title != null) item.CustomName = title;
-            item.CustomDescription = body;
+            if (item.TryGet<HandwrittenNote>(out var note)) note.Write(title, body, "");
+            else
+            {
+                if (title != null) item.CustomName = title;
+                if (item.TryGet<ISlipText>(out var slip)) slip.Body = body ?? "";
+                else item.CustomDescription = body;
+            }
             prepare?.Invoke(item);
         }
         catch { item.Destroy(); throw; }
@@ -107,7 +112,8 @@ internal static class IssuedDocuments
                 b.Add<ReadableDocument>(general);
             }, "document");
             w.SetWindowBuilder(GeneralSlip, ItemDocumentWindow.FromItem);
-            StockItem.Define(w,"sec_slip","Security receipt",0,"Items/items_misc","sec_slip",2,1,null,"document");
+            StockItem.Define(w,"sec_slip","Security receipt",0,"Items/items_misc","sec_slip",2,1,
+                b => b.Add<HandwrittenNote>(new HandwrittenNote()),"document");
             StockItem.Define(w,"newspaper","Newspaper",0,"Items/itematlas","newspaper",3,2,b => {
                 var edition = new NewspaperEdition(); b.Add<NewspaperEdition>(edition); b.Add<ILateNightProcessor>(edition);
             },"document");
@@ -124,7 +130,7 @@ internal static class IssuedDocuments
                     var articles = shop.Market.Entries.Where(e => e.Start <= morning.Day && e.End >= morning.Day && e.Definition.PublishInNewspaper)
                         .Select(e => ((e.Definition.NewsTitle ?? e.Definition.Title).Value,
                             e.Description(newspaper:true) ?? "")).ToArray();
-                    shop.IssueDocument(Newspaper,null,string.Join("\n\n",articles.Select(a => a.Item1+"\n"+a.Item2)),
+                    shop.IssueDocument(Newspaper,null,null,
                         it => it.Get<NewspaperEdition>().SetArticles(articles),shop.NewspaperToTrash ? ShopArea.Trash : ShopArea.FrontCounter);
                 });
             },initiallyActive:true)));

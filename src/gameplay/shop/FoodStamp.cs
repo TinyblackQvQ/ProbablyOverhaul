@@ -147,7 +147,7 @@ internal static class InspectionSupplies
             {
                 var doc = new ReadableDocument(StockItem.Document(id));
                 StockItem.Define(w,id,id.Replace('_',' '),50,"Items/items_misc",sprite,size,size,
-                    b => b.Add<ReadableDocument>(doc),"document","important_tag","dossier_item");
+                    b => b.Add<ReadableDocument>(doc),"document","protected_property","dossier_item");
                 w.SetWindowBuilder(StockItem.Item(id),ItemDocumentWindow.FromItem);
             }
             Paper("stamp_guide","guide3",2); Paper("injector_guide","guide5",2); Paper("logo_checker","republic_logo_checker",1);

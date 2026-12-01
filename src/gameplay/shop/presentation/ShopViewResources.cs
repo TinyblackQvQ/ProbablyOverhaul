@@ -47,12 +47,14 @@ internal sealed class ShopViewResources
     internal Action<Action> BindRecorder, BindClientele;
     internal TradeTabletArtwork TradeTablet;
     internal PauseLayout Pause;
-    internal string UnownedLabel;
+    internal Func<string> UnownedHint, PinnedHint;
     internal Func<long,long,string> EstimatedValue;
     internal Func<long,string> BoughtAt;
     internal Func<string> OpenItemHint;
+    internal Action<IGameItem, IItemInfoWriter> AppendItemTooltip;
     internal ReputationLayout Reputation;
     internal PhoneLayout Phone;
+    internal NetworkArtwork Network;
     internal Func<Resources.ResourceId, Audio.AudioCue> FindSound;
     internal readonly Audio.AudioCue[] CharacterCues = new Audio.AudioCue[3];
     internal readonly Dictionary<Resources.ResourceId, Audio.AudioCue> Sounds = new();
@@ -64,6 +66,7 @@ internal sealed class ShopViewResources
     internal ShopPanelArtwork PlantAnalyser, WaterScanner, ChemicalScanner, LabelPrinter, LabelRow, NamePrinter;
     internal int NameLength;
     internal ShopPanelArtwork NewspaperSheet, SecurityReceipt;
+    internal ShopPanelArtwork SecurityRecord, ExchangeDirective;
     internal Action<Transform> ArrangeLabelRows, ArrangeLabelControls;
     internal Action<Action> BindAlarm;
     internal Action<Action,Func<bool>> BindSidearm;

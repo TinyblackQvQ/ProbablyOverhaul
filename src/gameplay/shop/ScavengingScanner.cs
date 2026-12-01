@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Gameplay;
@@ -28,7 +27,7 @@ internal sealed class ScavengingScannerDefinition : ItemDefinition, IDeclaresSha
         DefaultName = "Metal Scanner";
         DefaultUnitValue = 250;
         AddCategory(writer.Categories.Get(StockItem.Category("tool")));
-        AddCategory(writer.Categories.Get(StockItem.Category("important_tag")));
+        AddCategory(writer.Categories.Get(StockItem.Category("protected_property")));
         var texts = writer.Texts.ForSource(Id.Source);
         upgradeText = texts.Bind(Id, "upgrade_hint", "Upgrade with electronic components.");
         chanceText = texts.Bind(Id, "extra_drop_chance", "Extra loot chance: {0}%");
@@ -37,7 +36,8 @@ internal sealed class ScavengingScannerDefinition : ItemDefinition, IDeclaresSha
     public void DeclareComponents(SharedItemComponents components)
     {
         var upgrade = new UpgradeDefinition(UpgradeId, (rule, scanner, materials) =>
-            materials?.Length == 1 && rule.Matches(materials[0]) && scanner.Get<ScavengingScanner>().Upgrade(materials[0]));
+            materials?.Length == 1 && rule.Matches(materials[0]) && scanner.Get<ScavengingScanner>().Upgrade(materials[0]),
+            scanner => scanner.Get<IScavengingScanner>().ExtraDropPercent < 100);
         upgrade.UseItems.Add(StockItem.Item("common_electronic"));
         components.Add<IUpgradable>(new Upgradable(components, upgrade));
     }
@@ -59,7 +59,6 @@ internal sealed class ScavengingScanner : ItemComponent, IScavengingScanner, IIt
 {
     public ItemDropHandlers OnDropItem { get; }
     private readonly TextRef hint, chance;
-    private readonly List<Upgrade> matches = new();
     private int upgrades;
     private string lastTemplate;
     private ItemInfoEntry reading;
@@ -74,11 +73,7 @@ internal sealed class ScavengingScanner : ItemComponent, IScavengingScanner, IIt
 
     public bool AcceptsDrop(IGameItem item)
     {
-        if (upgrades >= 17 || item == Owner) return false;
-        Owner.Get<IUpgradable>().CollectUpgrades(item, matches);
-        foreach (var rule in matches)
-            if (rule.Id.Equals(ScavengingScannerDefinition.UpgradeId)) return true;
-        return false;
+        return upgrades < 17 && Owner.Get<IUpgradable>().CanUpgrade(Owner,ScavengingScannerDefinition.UpgradeId,item);
     }
 
     public bool TryDrop(IGameItem item) =>
@@ -91,6 +86,7 @@ internal sealed class ScavengingScanner : ItemComponent, IScavengingScanner, IIt
         lastTemplate = null;
         MarkDataChanged();
         UpgradeMaterial.Consume(material);
+        ItemSound.Play(Owner,GameAudio.Ratchet);
         return true;
     }
 

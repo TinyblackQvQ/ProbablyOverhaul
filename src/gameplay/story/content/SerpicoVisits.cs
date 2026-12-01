@@ -47,9 +47,9 @@ internal static class SerpicoVisits
         state.Set("serpico.letterDelivered", true);
         shop.GiveCounterItem(ShopStoryContent.PaperNote, ShopArea.FrontCounter, item =>
         {
-            item.CustomDescription = string.Join("\n", shop.Text("Mechanic", "note_serpico_letter_body_1"),
+            item.Get<HandwrittenNote>().Write("", string.Join("\n", shop.Text("Mechanic", "note_serpico_letter_body_1"),
                 shop.Text("Mechanic", "note_serpico_letter_body_2"), string.Format(shop.Text("Mechanic", "note_serpico_letter_body_3"), 2000),
-                string.Format(shop.Text("Mechanic", "note_serpico_letter_body_4"), 3 + state.Get<int>("serpico.extraNights")),
+                string.Format(shop.Text("Mechanic", "note_serpico_letter_body_4"), 3 + state.Get<int>("serpico.extraNights"))),
                 shop.Text("ClientName", "name_serpico"));
         }, nearCenter: true);
     }

@@ -119,7 +119,7 @@ internal static class EquipmentSuppliers
                     b.Add<IShopSign>(firearm);
                     b.Add<IDisplayVisitor>(invitation);
                 }) { DefaultName = highTier ? "Heavy Firearm Neon Sign" : "Firearm Neon Sign", DefaultUnitValue = highTier ? 200 : 100 };
-                def.AddCategory(w.Categories.Get(StockItem.Category("important_tag")));
+                def.AddCategory(w.Categories.Get(StockItem.Category("protected_property")));
                 HeavyEquipment.Sprite(highTier ? "heavy_firearm_sign" : "firearm_sign").Bind(def);
                 w.Register(def);
             }

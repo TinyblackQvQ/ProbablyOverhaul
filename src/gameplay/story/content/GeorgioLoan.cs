@@ -80,9 +80,9 @@ internal static class GeorgioLoan
         shop.GiveCounterItem(ShopStoryContent.Token, ShopArea.FrontCounter, nearCenter: true);
         shop.GiveCounterItem(ShopStoryContent.PaperNote, ShopArea.FrontCounter, note =>
         {
-            note.CustomName = shop.Text("Mechanic", "note_georgio_iou_title");
-            note.CustomDescription = string.Format(shop.Text("Mechanic", "note_georgio_iou_body_1"), amount) + "\n" +
-                shop.Text("Mechanic", "note_georgio_iou_body_2") + "\n" + shop.Text("Mechanic", "note_georgio_iou_sign");
+            note.Get<HandwrittenNote>().Write(shop.Text("Mechanic", "note_georgio_iou_title"),
+                string.Format(shop.Text("Mechanic", "note_georgio_iou_body_1"), amount) + "\n" +
+                shop.Text("Mechanic", "note_georgio_iou_body_2"), shop.Text("Mechanic", "note_georgio_iou_sign"));
         }, nearCenter: true);
     }
 

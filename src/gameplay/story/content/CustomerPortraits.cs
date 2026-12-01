@@ -6,19 +6,21 @@ namespace ProbablyOverhaul.Story.Content;
 
 internal static class CustomerPortraits
 {
-    internal static readonly Action<ShopVisit> Pilot = Pool("Pilot",1,1);
-    internal static readonly Action<ShopVisit> Medic = Pool("Med",1,1);
-    internal static readonly Action<ShopVisit> Mercenary = Pool("Merc",1,1);
-    internal static readonly Action<ShopVisit> Revolution = Pool("Rev", 1, 1);
-    internal static readonly Action<ShopVisit> Upper = Pool("Upper", 1, 1);
+    internal static readonly Action<ShopVisit> Medic = Pool("Med", 2, 2);
+    internal static readonly Action<ShopVisit> Mercenary = Pool("Merc", 4, 4);
+    internal static readonly Action<ShopVisit> Revolution = Pool("Rev", 4, 7);
+    internal static readonly Action<ShopVisit> Upper = Pool("Upper", 9, 13);
     internal static readonly Action<ShopVisit> Scavenger = Pool("Scav", 13, 14);
-    internal static readonly Action<ShopVisit> BlackMarket = Pool("BM",3,1);
+    internal static readonly Action<ShopVisit> BlackMarket = Pool("BM", 6, 5);
+    internal static readonly Action<ShopVisit> UpperMale = Pool("Upper", 9, 0);
+    internal static readonly Action<ShopVisit> ScavengerMale = Pool("Scav", 13, 0);
+    internal static readonly Action<ShopVisit> BlackMarketMale = Pool("BM", 6, 0);
     internal static readonly Action<ShopVisit> Miner = visit =>
     {
         visit.Data["ps::portrait"] ??= "maleScav" + GameplayRandom.Current.Next(1, 3);
         Fixed((string)visit.Data["ps::portrait"])(visit);
     };
-    internal static readonly Action<ShopVisit> Farmer = Pool("Farmer", 1, 1);
+    internal static readonly Action<ShopVisit> Farmer = Pool("Farmer", 4, 2);
     internal static readonly Action<ShopVisit> Chef = Pool("Chef", 3, 2);
     internal static readonly Action<ShopVisit> ScientistFemale = visit =>
     {
@@ -44,7 +46,7 @@ internal static class CustomerPortraits
         if (string.IsNullOrEmpty(face))
         {
             var random = GameplayRandom.Current;
-            bool male = random.Next(2) == 0;
+            bool male = femaleCount == 0 || random.Next(2) == 0;
             face = (male ? "male" : "female") + group + random.Next(1, 1 + (male ? maleCount : femaleCount));
             visit.Data[savedFace] = face;
         }

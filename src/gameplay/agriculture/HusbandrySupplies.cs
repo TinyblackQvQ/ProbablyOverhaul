@@ -49,10 +49,13 @@ internal static class HusbandrySupplies
         register(dispenser, "feed_dispenser");
         writer.SetWindowBuilder(dispenser.Id, HusbandryWindows.Feeder);
 
-        var butcher = new HusbandryEquipmentDefinition(Item("auto_butcher"), (b, definition) =>
+        var butcherId = Item("auto_butcher");
+        var lastRun = writer.Texts.ForSource(butcherId.Source).Bind(butcherId,"last_run","Last run: {0} butchered");
+        var lastRunRoe = writer.Texts.ForSource(butcherId.Source).Bind(butcherId,"last_run_roe","Last run: {0} butchered, {1} roe collected");
+        var butcher = new HusbandryEquipmentDefinition(butcherId, (b, definition) =>
         {
             var grid = new EquipmentGrid(definition, b.Factory, 10, 10, AutoButcher.Accepts);
-            var controller = new AutoButcher(b.Factory, grid.Area);
+            var controller = new AutoButcher(b.Factory, grid.Area,lastRun,lastRunRoe);
             b.Add<Shop.IItemInventoryPanel>(new FarmPanel(grid.Area.Storage, new FarmPanel.Section(grid.Area.Grid, "type_storage")));
             b.Add<IItemMachine>(grid);
             b.Add<IWorkstationAccess>(grid);
@@ -102,7 +105,7 @@ internal static class HusbandrySupplies
         Cut("small_eel_fillet", "Small Eel Fillet", "meat_eel_tiny", 68, 1, 1, 250, luxury: true);
         Cut("fish_scrap", "Fish Scrap", "fishscrap", 4, 2, 1, 100, scrap: true);
         Cut("caviar", "Caviar", "caviar", 240, 2, 2, 225, route: false, luxury: true);
-        Cut("sturgeon_roe", "Sturgeon Roe", "roe_sturgeon", 120, 2, 2, 225, route: false, luxury: true);
+        Cut("sturgeon_roe", "Sturgeon Roe", "roe_sturgeon", 120, 1, 1, 225, route: false, luxury: true);
         StockItem.Define(writer, "tilapia_skin_graft", "Tilapia Skin Graft", 24, "Items/items_medical", "bandage_fish", 1, 2, b =>
         {
             b.Add<IHarvestProduct>(new SkinGraft());

@@ -26,16 +26,22 @@ internal sealed class TradeTabletWidgets
     {
         clientSubtitle.alignment = TextAlignmentOptions.Center;
         clientSubtitle.raycastTarget = false;
-        previousPage = Arrow(-1, "<");
-        nextPage = Arrow(1, ">");
+        previousPage = Arrow(-1, "◀");
+        nextPage = Arrow(1, "▶");
         Button Arrow(int delta, string glyph)
         {
-            var root = Rect(clientSubtitle.rectTransform, "Stock " + glyph, 0, 0, 30, 30);
+            var root = Rect(clientSubtitle.rectTransform, "Stock " + glyph, 0, 0, 36, 30);
             root.anchorMin = root.anchorMax = root.pivot = new Vector2(.5f, .5f);
-            var hit = WindowUI.Image(root, null, Color.clear);
+            var hit = WindowUI.Image(root, null, Paper);
             hit.raycastTarget = true;
-            Text(root, glyph, 0, 0, 30, 30, 20, clientSubtitle.color, TextAlignmentOptions.Center);
-            return WindowUI.Button(root, hit, () => turn(delta));
+            ImageAt(root, "Frame", 0, 0, 36, 30, Ink, frame2);
+            Text(root, glyph, 0, 0, 36, 30, 17, Ink, TextAlignmentOptions.Center);
+            var button = WindowUI.Button(root, hit, () => turn(delta));
+            var colors = button.colors;
+            colors.highlightedColor = colors.pressedColor = Hover;
+            colors.fadeDuration = 0;
+            button.colors = colors;
+            return button;
         }
     }
 
@@ -44,7 +50,7 @@ internal sealed class TradeTabletWidgets
         clientSubtitle.gameObject.SetActive(trading && count > 1);
         if (!trading || count <= 1) return;
         clientSubtitle.text = page + " / " + count;
-        float x = clientSubtitle.preferredWidth / 2 + 18;
+        float x = clientSubtitle.preferredWidth / 2 + 24;
         ((RectTransform)previousPage.transform).anchoredPosition = new Vector2(-x, 0);
         ((RectTransform)nextPage.transform).anchoredPosition = new Vector2(x, 0);
         previousPage.interactable = page > 1;

@@ -244,6 +244,8 @@ public sealed partial class ShopSession
 
     private void ResumeTradeDialogue()
     {
+        if (!Conversation.IsActive && CurrentVisit?.TryGet<IAppraisalClient>(out var appraiser) == true && appraiser is AppraisalClient appraisal)
+            appraisal.ResumeReply(this);
         if (!Conversation.IsActive && CurrentVisit?.TryGet<ICustomerSaleInspection>(out var inspection) == true) inspection.Resume(this,CurrentVisit);
         if (!Conversation.IsActive && CurrentVisit?.TryGet<IBargaining>(out var terms) == true && terms is IBargainDialogue bargain) bargain.Resume();
         if (!Conversation.IsActive && CurrentVisit?.TryGet<ITradeConversation>(out var replies) == true) replies.Resume(this);

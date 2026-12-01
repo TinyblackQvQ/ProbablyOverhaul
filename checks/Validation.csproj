@@ -37,8 +37,14 @@
       <Private>true</Private>
     </Reference>
   </ItemGroup>
-  <ItemGroup Condition="'$(CheckSuite)'=='native-item-text'">
+  <ItemGroup Condition="'$(CheckSuite)'=='native-item-text' Or '$(CheckSuite)'=='playtest-audit'">
     <Reference Include="Unity.Localization;UnityEngine.CoreModule;Unity.ResourceManager">
+      <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(CheckSuite)'=='playtest-audit'">
+    <Reference Include="Unity.TextMeshPro;UnityEngine.UI;UnityEngine.UIModule">
       <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
       <Private>true</Private>
     </Reference>

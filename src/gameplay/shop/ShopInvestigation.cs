@@ -99,6 +99,39 @@ public sealed class ShopInvestigation
         Evidence = (int)Math.Clamp(Evidence + adjusted, 0m, 100m);
     }
     private int inspectionCountdown;
+    internal IEnumerable<KeyValuePair<string,string>> RecordFields(ShopSession shop)
+    {
+        long total = Outstanding;
+        var record = StockItem.Item("intel_sec");
+        string T(string name) => shop.Texts.Bind(record,name).Value;
+        KeyValuePair<string,string> Row(string field,string value) => new(field,value);
+        var suspected = new System.Text.StringBuilder();
+        decimal contraband = 0, fencing = 0;
+        foreach (var pair in crimes)
+        {
+            if (pair.Value <= 0) continue;
+            suspected.Append(shop.Texts.Bind(pair.Key,"name").Value).Append(" (").Append(pair.Value)
+                .Append("<sprite name=\"c\" tint=1 >)\n");
+            if (pair.Key.Equals(Fencing)) fencing += pair.Value;
+            if (pair.Key.Equals(Drugs) || pair.Key.Equals(Arms) || pair.Key.Equals(Cards) || pair.Key.Equals(Contraband))
+                contraband += pair.Value;
+        }
+        if (total > 0) suspected.Append(string.Format(T("total_display"),total));
+        var actions = new List<string>();
+        if (crimes.TryGetValue(Bribery,out var bribery) && bribery >= 500) actions.Add(T("action_reliable_inspector"));
+        if (contraband + fencing >= 1000) actions.Add(T("action_additional_inspection"));
+        if (contraband > 1000) actions.Add(T("action_sting"));
+        yield return Row("note",string.Empty);
+        yield return Row("crimes",suspected.ToString());
+        yield return Row("officer",T(total switch { <=100 => "none", <300 => "officer_jeff", <850 => "officer_valentine",
+            <1500 => "officer_huang", <2500 => "officer_page", _ => "officer_carlson" }));
+        yield return Row("action",string.Join(",",actions));
+        yield return Row("operation",T(total < 100 || Evidence < 0 ? "none" : Evidence < 90 ? "operation_investigation" :
+            Evidence < 100 ? "operation_planning" : "operation_execute"));
+        yield return Row("evidence",total < 100 || Evidence < 0 ? T("not_applicable") : Evidence + "/100");
+        yield return Row("sentence",T(total switch { <100 => "not_applicable", <300 => "sentence_fine",
+            <1500 => "sentence_incarceration", _ => "sentence_execution" }));
+    }
     internal void ScheduleInspection(ShopSession shop, GenerateShopCustomers day)
     {
         crimes.TryGetValue(Bribery, out long bribery);

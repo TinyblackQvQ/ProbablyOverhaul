@@ -7,6 +7,7 @@ internal interface ITextLookup
     string Source { get; }
     long Revision { get; }
     IFormatProvider Culture { get; }
+    Func<IFormatProvider, string, object[], string> FormatterFor(string template);
     bool TryGet(string localKey, out string value);
 }
 
@@ -19,6 +20,12 @@ public sealed class TextRef
         internal readonly long Revision;
         internal readonly string Text;
         internal Translation(long revision, string text) { Revision = revision; Text = text; }
+        private Func<IFormatProvider, string, object[], string> formatter;
+        internal string Format(ITextLookup catalog, object[] arguments)
+        {
+            var format = formatter ??= catalog.FormatterFor(Text);
+            return format(catalog.Culture, Text, arguments);
+        }
     }
     private volatile Translation cached;
     private readonly string fallback;
@@ -33,17 +40,17 @@ public sealed class TextRef
         LocalKey = localKey;
         FullKey = catalog.Source + "::" + localKey;
     }
-    public string Value
+    private Translation Current
     {
         get
         {
             var current = cached;
             long revision = catalog.Revision;
-            if (current != null && current.Revision == revision) return current.Text;
+            if (current != null && current.Revision == revision) return current;
             var value = catalog.TryGet(LocalKey, out var text) ? text : fallback ?? FullKey;
-            cached = new Translation(revision, value);
-            return value;
+            return cached = new Translation(revision, value);
         }
     }
-    public string Format(params object[] arguments) => string.Format(catalog.Culture, Value, arguments);
+    public string Value => Current.Text;
+    public string Format(params object[] arguments) => Current.Format(catalog, arguments);
 }

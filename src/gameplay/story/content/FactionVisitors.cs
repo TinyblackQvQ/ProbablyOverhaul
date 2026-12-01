@@ -25,14 +25,15 @@ internal static class FactionVisitors
         CartelVisits.Register(plan);
         void Visit(string id, string name, string lines, int count, Action<ShopVisit> portrait, CustomerTrade trade = null,
             Action<ShopSession> stock = null, Func<ShopSession, int> wholesale = null, int revisitDays = 1, int arrivalCooldown = 0, string wanted = null,
-            Func<ShopSession,long?> budget = null, bool markup = false)
+            Func<ShopSession,long?> budget = null, bool markup = false, int budgetConversion = 50)
         {
             CustomerInterests interests = null;
             if (wanted != null)
             {
                 plan.OnRegister(BuiltInFlows.Customers, (_, r) => interests = new CustomerInterests(
                     wanted.Split(' ').Select(name => r.Get(BuiltInFlows.Categories).Get(StockItem.Category(name)))));
-                trade = new CustomerTrade((_,item) => interests.Accepts(item) ? TradeValue.Of(item) : null, budget, acceptsRetailMarkup: markup);
+                trade = new CustomerTrade((_,item) => interests.Accepts(item) ? TradeValue.Of(item) : null, budget,
+                    budgetConversionPercent:budgetConversion, acceptsRetailMarkup:markup);
             }
             new StoryVisit("ranks/" + id, id, name, null, StoryVisit.Lines("name_" + name, "dialog_" + lines + "_", count),
                 onEnd: (shop, _) => stock?.Invoke(shop), trade: trade, dismissable: true, recurring: true,
@@ -68,7 +69,7 @@ internal static class FactionVisitors
             string id = Roll(25) ? "dream_dust" : Roll(25) ? "pink_injector" : Roll(25) ? "black_injector" : "fanta_pill";
             int count = id switch { "black_injector" => 1, "pink_injector" => 2, _ => 4 };
             Offer(shop, id, count + (id != "black_injector" && Roll(75) ? 1 : 0) + (Roll(50) ? 1 : 0));
-        }, wholesale: _ => 25, wanted: "chemical_supplies", budget: _ => GameplayRandom.Current.Next(75, 126));
+        }, wholesale: _ => 25, wanted: "chemical_supplies", budget: _ => 75, budgetConversion:125);
         Visit("upperLowerVisitor", "upper_level_visitor", "upper_lower_visitor", 3, CustomerPortraits.Upper,
             wanted: "substance", budget: shop => GameplayRandom.Current.Next(250, 301) + shop.Day * 2L, markup: true);
         Visit("upperLowerVisitorLuxury", "upper_level_visitor", "upper_lower_visitor_luxury", 2, CustomerPortraits.Upper,

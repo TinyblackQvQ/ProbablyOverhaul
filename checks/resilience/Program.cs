@@ -88,6 +88,7 @@ internal static class Program
         internal static readonly ResourceId TestBattery = new("resilience", "item", "test_battery");
         internal static readonly ResourceId FinishedWine = new("resilience", "item", "finished_wine");
         internal static readonly ResourceId CustomKeycard = new("resilience", "item", "custom_card");
+        internal static readonly ResourceId CrateOrder = new("resilience", "shop_order", "service_crate");
         internal static readonly ResourceId RefHolderItem = new("resilience", "item", "ref_holder");
         internal static readonly ResourceId ModDressingItem = new("resilience", "item", "mod_dressing");
         internal static readonly ResourceId ModChemItem = new("resilience", "item", "mod_chem");
@@ -156,6 +157,9 @@ internal static class Program
 
         public override void ConfigureRegistration(RegistrationPlan plan)
         {
+            plan.OnRegister(BuiltInFlows.ShopOrders, w => w.Register(new ShopOrderDefinition(
+                CrateOrder, Id("faction/lower_level"), w.Texts.Bind(CrateOrder, "title"), null, 1, 1, 0, 0,
+                item => item.Definition.Id.Equals(Id("item/service_box")))));
             plan.OnRegister(BuiltInFlows.PlayerProperties, w =>
                 w.OnPlayerCreated(player => player.Set<IModPlayerState>(new ModPlayerState())));
             plan.OnRegister(BuiltInFlows.Items, w =>
@@ -475,6 +479,9 @@ internal static class Program
         // Test scan freeze on a second crate.
         var frozenCrate = shop.Catalog.LootTables[Id("loot_table/loot_crate_service")].Roll(CrateLoot.Context(shop));
         Check(shop.Counter.Place(frozenCrate, 12, 0), "place frozen service crate on counter");
+        Check(shop.TryIssueOrder(ResilienceMod.CrateOrder), "issue order accepting the crate itself");
+        var crateOrder = shop.Orders.Single(order => order.Definition.Id.Equals(ResilienceMod.CrateOrder));
+        Check(!shop.CanDeliverOrder(crateOrder) && !shop.TryDeliverOrder(crateOrder), "sealed crate cannot itself be delivered");
         var beforeIds = frozenCrate.Components.Contents.PhysicalChildren.Select(i => i.InstanceId).ToArray();
         frozenCrate.Get<ICrateManifest>().MarkScanned();
         run.Player.Properties.SetModifier(ShopPlayerProperties.Luck, new object(), 500);
@@ -485,6 +492,9 @@ internal static class Program
             "Command keycard unlocks and is consumed");
         var afterIds = frozenCrate.Components.Contents.PhysicalChildren.Select(i => i.InstanceId).ToArray();
         Check(beforeIds.SequenceEqual(afterIds), "Scanned crate freezes contents even when player Luck rises before unlock");
+        Check(shop.CanDeliverOrder(crateOrder) && shop.TryDeliverOrder(crateOrder) &&
+              frozenCrate.Lifecycle == ItemLifecycle.Destroyed && serviceCrate.Lifecycle == ItemLifecycle.Alive,
+            "delivery uses the opened crate and preserves the sealed one");
 
         static IGameItem factoryCard(ContentRegistration c, string id) => c.ItemFactory.Create(Id("item/" + id));
         static IGameItem factoryCard2(ContentRegistration c, ResourceId id) => c.ItemFactory.Create(id);
@@ -1093,9 +1103,9 @@ internal static class Program
         var recharger = content.ItemFactory.Create(Id("item/recharger"));
         var smallCell = content.ItemFactory.Create(ResilienceMod.ModSmallBattery);
         Check(recharger.Get<IWorkstationAccess>().TryPutItem(smallCell, 5) &&
-              ReferenceEquals(recharger.Get<IRechargerDisplay>().Cell(5), smallCell) &&
-              recharger.Get<IRechargerDisplay>().Cell(0) == null,
-            "Recharger display indexes second-row 1x1 cell at actual origin slot 5");
+              ReferenceEquals(recharger.Get<IItemMachine>().GetSlot(5).Item, smallCell) &&
+              ReferenceEquals(recharger.Get<IRechargerDisplay>().Face.Battery(0), smallCell),
+            "Recharger keeps the physical slot and fills the first faceplate position");
         recharger.Destroy();
 
         // 2. MerchantStockPages: cross-page picking, player FrontCounter item preservation, bounds, save/restore mid-browse.
@@ -1591,7 +1601,7 @@ internal static class Program
                   pistol.Get<IEquipmentRatings>().Suppression == SuppressionLevel.Regular,
                 "Installing silencer on printed_gun updates suppression & tooltip ratings");
 
-            foreach (var hidden in new[] { "toolbox_item", "important_tag", "feed_dispenser", "allowed_in_cage", "standard_machine", "manufacture", "container", "water_filter", "power_source" })
+            foreach (var hidden in new[] { "toolbox_item", "protected_property", "feed_dispenser", "allowed_in_cage", "standard_machine", "manufacture", "container", "water_filter", "power_source" })
                 Check(!content.Categories.Get(Id("category/" + hidden)).ShowInTooltip,
                     $"Internal category {hidden} is hidden from item tooltips");
 

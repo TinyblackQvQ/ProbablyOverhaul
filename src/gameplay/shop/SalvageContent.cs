@@ -56,7 +56,7 @@ internal static class SalvageContent
                 var pile = new ToolDebris(b.Factory,toolNames,fixedHint);
                 b.Add<ISalvageTarget>(pile); b.Add<IShopFixture>(pile);
             }) { DefaultName = "Debris pile", DefaultUnitValue = 0 };
-            debris.AddCategory(w.Categories.Get(StockItem.Category("important_tag")));
+            debris.AddCategory(w.Categories.Get(StockItem.Category("protected_property")));
             w.Register(debris);
             var dressing = w.Categories.Get(StockItem.Category("wound_dressing"));
             Add("glass_shard","Glass Shard",2,"Items/items_weapons_melee","glass_shard",3,1,

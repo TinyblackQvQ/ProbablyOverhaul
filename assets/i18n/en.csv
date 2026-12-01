@@ -1,48 +1,14 @@
-interface/shop:pause,Shop menu
 interface/shop:save,Save shop
-interface/shop:bulk,Buy the whole lot
-interface/shop:weighed,Buy weighed goods
-interface/shop:instruction,Place goods on the scale to trade.
-interface/shop:unavailable,Unavailable
-interface/shop:sell,Sell
-interface/shop:lower,Accept remaining budget
-interface/shop:back,Back to counter
+item/energy_credit_dis:disposable,Disposable: cannot be recharged
 interface/shop:prev,Previous
 interface/shop:next,Next
-interface/shop:outside,Outside
-interface/shop:phone,Phone services
 interface/shop:customers,Customers
 interface/shop:none,No customers waiting.
-interface/shop:day,Day
-interface/shop:rent,Next rent
-interface/shop:sleep,Close the shutter before going to bed.
 interface/shop:rent_due,The landlord is due today. Ring the bell to settle rent.
 interface/shop:saved,Shop saved
 interface/shop:save_failed,Save failed
 interface/shop:empty,No registered options
-interface/shop:continue_game,Continue framework game
 tooltip/liquid:contents,Contents
-interface/shop:sleep_confirm,Rest until tomorrow?
-interface/shop:ledger,Account
-interface/shop:scale,Weighing counter
-interface/shop:liquid_euphoria,Euphoria: {0} pts
-interface/shop:liquid_toxicity,Toxicity: {0} pts
-interface/shop:liquid_below_threshold,{0} (active at ≥{1} pts)
-interface/shop:liquid_extract,{0} extract
-interface/shop:liquid_mixture,{0} mixture
-interface/shop:liquid_solution,{0} solution
-interface/shop:liquid_powder,{0} mixed powder
-interface/shop:liquid_unknown_substance,Unknown substance
-interface/shop:liquid_nutrient,Plant nutrient solution
-interface/shop:liquid_unknown_quality,Unknown water quality
-interface/shop:liquid_deadly,Deadly
-interface/shop:liquid_suspicious,Suspicious
-interface/shop:liquid_types_chemical,Chemical reagent
-interface/shop:liquid_types_mixture,Mixture
-interface/shop:liquid_types_solution,Solution
-interface/shop:liquid_types_extract,Extract
-interface/shop:liquid_types_nutrient,Plant nutrient solution
-interface/shop:liquid_empty,Empty
 tooltip/item:durability,Durability
 tooltip/item:charge,Charge
 tooltip/item:action,Action
@@ -141,7 +107,6 @@ interface/item_menu:batch_rename,Rename selection…
 interface/item_menu:batch_label,Label selection…
 interface/item_menu:batch_match,Match measured labels
 window/trade:wholesale_markup,Wholesale surcharge: {0}%
-item/intel_sec:case_summary,Outstanding crime value: {0}\nEvidence: {1}
 store_service/current_converter:last_night,Last night's usage
 store_service/current_converter:daytime,Today's usage
 store_service/current_converter:past_due,Past due
@@ -169,12 +134,11 @@ item/deal_maker:used,Customer already under effect (+{0}%).
 item/deal_maker:ready,Ready: activate to boost this customer's bargain odds.
 item/deal_maker:chance,Bargain success chance when activated: +{0}%
 item/deal_maker:cost,Power consumption: {0}
-item/moisture_farm:collection_rate,Collection: {0} mL per cycle ({1} sharing the air).
 item/ras:carcasses,Only carcasses remain in the tank.
 item/ras:no_water,No water. Tank circulation is stopped.
 item/ras:no_power,Insufficient power for tank circulation.
 item/neuroactive_perfume:charges,Uses remaining: {0}/5
 item/self_refilling_neuroactive_perfume:recharge,Refills one use in {0} nights.
 item/xray_scanner:silhouette,Scanned Item
-item/vending_machine:draw,Power per night: {0} kJ
-item/vending_fountain:draw,Power per night: {0} kJ
+item/current_converter:meter,This billing period: {0} kJ
+item/current_converter:suspended,Supply suspended until the outstanding electricity bill is paid.

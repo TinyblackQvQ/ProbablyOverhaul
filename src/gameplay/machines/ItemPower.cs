@@ -12,6 +12,13 @@ public interface IItemPower : IItemComponent
     bool TrySupply(int amount);
 }
 
+/// <summary>Current energy required for one operation with the machine's installed configuration.
+/// Reading the draw does not consume power or require an available job.</summary>
+public interface IMachinePowerDraw : IItemComponent
+{
+    int PowerDraw { get; }
+}
+
 /// <summary>Stores and supplies a finite charge. Register IRechargeablePower only for cells that accept external charging.</summary>
 public class StoredItemPower : ItemComponent, IItemPower, IItemStateComponent
 {

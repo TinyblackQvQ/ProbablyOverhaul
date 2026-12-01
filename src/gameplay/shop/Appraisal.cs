@@ -131,7 +131,7 @@ public sealed partial class ShopSession
     }
     public bool TrySubmitEstimate(IGameItem item,int estimate) =>
         CurrentVisit?.TryGet<IAppraisalClient>(out var ability) == true && IsCustomerStock(item) &&
-        !Conversation.IsActive && ability.Submit(this,item,estimate);
+        ability.Submit(this,item,estimate);
 }
 
 public sealed class AppraisalClient : IAppraisalClient
@@ -149,7 +149,7 @@ public sealed class AppraisalClient : IAppraisalClient
     internal static int Rank(ShopSession shop) => Math.Clamp(shop.Player.Get<StoryFlags>().Get<int>("appraisal.rank"),0,3);
     public bool Submit(ShopSession shop,IGameItem item,int estimate)
     {
-        if (shop.CurrentVisit != owner || shop.Conversation.IsActive || !shop.IsCustomerStock(item) ||
+        if (shop.CurrentVisit != owner || !shop.IsCustomerStock(item) ||
             !item.TryGet<IAppraisalValue>(out var evidence)) return false;
         int trueValue = evidence.TrueValue;
         if (trueValue <= 0) return false;
@@ -180,7 +180,7 @@ public sealed class AppraisalClient : IAppraisalClient
             string body = T("Mechanic","appraisal_slip_title",T("Mechanic","appraisal_quality_"+quality[grade]))+" ("+accuracy+"%)\n"+
                 T("UI","ui_appraisal_estimate",estimate)+"\n"+T("UI","ui_appraisal_true_value",trueValue)+"\n\n"+
                 T("Mechanic","appraisal_slip_body",variableFee,rate,baseFees[rank]);
-            shop.IssueDocument(Story.Content.ShopStoryContent.PaperNote,T("Mechanic","appraisal_slip_name"),body);
+            shop.IssueDocument(IssuedDocuments.GeneralSlip,T("Mechanic","appraisal_slip_name"),body);
             item.Destroy();
             shop.Player.AddCredits(variableFee+baseFees[rank]);
             leaving = !shop.CustomerStock.Any();
@@ -202,14 +202,16 @@ public sealed class AppraisalClient : IAppraisalClient
             flags.Set("appraisal.progress",next);
             if (next==threshold) flags.Set("appraisal.promotionDay",shop.Day+1);
         }
-        owner.Data["appraisal.reply"] = new JObject { ["lines"]=new JArray(response), ["leaving"]=leaving };
+        var replies = (JArray)(owner.Data["appraisal.replies"] ??= new JArray());
+        replies.Add(new JObject { ["lines"]=new JArray(response), ["leaving"]=leaving });
         ResumeReply(shop);
         return true;
     }
 
     internal void ResumeReply(ShopSession shop)
     {
-        if (owner != shop.CurrentVisit || shop.Conversation.IsActive || owner.Data["appraisal.reply"] is not JObject reply) return;
+        if (owner != shop.CurrentVisit || shop.Conversation.IsActive ||
+            owner.Data["appraisal.replies"] is not JArray replies || replies.First is not JObject reply) return;
         var lines = (JArray)reply["lines"];
         var speaker = shop.CurrentCustomer.LocalizedName ?? (DialogueText)shop.CurrentCustomer.Name;
         var conversation = new Conversation("0", key =>
@@ -221,7 +223,8 @@ public sealed class AppraisalClient : IAppraisalClient
         }) { Cursor = (string)reply["cursor"] };
         shop.Conversation.Open(conversation, () =>
         {
-            owner.Data.Remove("appraisal.reply");
+            reply.Remove();
+            if (replies.Count == 0) owner.Data.Remove("appraisal.replies");
             if (reply.Value<bool>("leaving") && shop.CurrentVisit == owner) shop.TryDismissCustomer();
         });
     }

@@ -167,7 +167,7 @@ public sealed class RasDefinition : MachineDefinition, IDeclaresSharedComponents
         builder.Add<IItemShape>(new ItemShape(BodyShape));
         var machine = new RasMachine(this, builder.Factory);
         Gameplay.ShabbyItemCondition.AttachTo(builder, () => checked(DefaultUnitValue + machine.UpgradeValue));
-        builder.Add<IItemMachine>(machine); builder.Add<IRasMachine>(machine);
+        builder.Add<IMachinePowerDraw>(machine); builder.Add<IItemMachine>(machine); builder.Add<IRasMachine>(machine);
         builder.Add<IUnplacedItemContents>(machine.Reserve); builder.Add<IWorkstationAccess>(machine);
         builder.Add<Shop.IItemInventoryPanel>(machine.Panel());
         builder.Add<IAnimalBreedMachine>(machine);
@@ -212,10 +212,11 @@ public interface IRasMachine : IItemMachine
     bool TrySetUpgradeLevels(int width, int height, int power, long additionalValue = 0);
 }
 
-public sealed partial class RasMachine : ItemMachine, IRasMachine, IWorkstationAccess, ISocketStorage, IItemDocumentStateComponent, IAquaticHabitat, IButcherSocket, IInstalledFeedReceiver, IEarlyItemProcessor, IItemProcessor, IItemDropTarget
+public sealed partial class RasMachine : ItemMachine, IMachinePowerDraw, IRasMachine, IWorkstationAccess, ISocketStorage, IItemDocumentStateComponent, IAquaticHabitat, IButcherSocket, IInstalledFeedReceiver, IEarlyItemProcessor, IItemProcessor, IItemDropTarget
 {
     public ItemDropHandlers OnDropItem { get; }
     private readonly List<Upgrade> upgrades = new();
+    protected override bool IsBatterySocket(int index) => index == SlotsDefinition.Index(RasSlotRole.Battery);
     public bool IsSocketSlot(int index) => index >= 0 && index < SlotsDefinition.Tank.Start;
     internal Shop.IItemInventoryPanel Panel() => new FarmPanel(Storage,
             new(FarmPanel.Socket(0), backdrop: FarmPanel.Battery, icon: FarmPanel.Power),
@@ -257,6 +258,7 @@ public sealed partial class RasMachine : ItemMachine, IRasMachine, IWorkstationA
     public int HeightUpgrades { get; private set; }
     public int PowerUpgrades { get; private set; }
     internal long UpgradeValue { get; private set; }
+    public int PowerDraw => PowerUse;
     public int PowerUse => (int)Math.Clamp(Ras.BasePowerUse + (decimal)WidthUpgrades * Ras.WidthPowerIncrease +
         (decimal)HeightUpgrades * Ras.HeightPowerIncrease - (decimal)PowerUpgrades * Ras.PowerReduction, 1, int.MaxValue);
     public override string StateKey => "probablystolen::component/ras";
@@ -281,7 +283,7 @@ public sealed partial class RasMachine : ItemMachine, IRasMachine, IWorkstationA
     public override bool TryPutItem(IGameItem item, int index, int? rotation = null, string side = null)
     {
         if (!Accepts(item, index, out var role, out int x, out int y)) return false;
-        if (role != RasSlotRole.Tank) return Storage.TryPutSingle(item, index, SlotUsable);
+        if (role != RasSlotRole.Tank) return CompleteInsertion(index, Storage.TryPutSingle(item, index, SlotUsable));
         int candidate = rotation ?? item.Shape.Rotation;
         return Storage.TryPutGrid(item, SlotsDefinition.Tank, x, y, candidate, SlotUsable);
     }

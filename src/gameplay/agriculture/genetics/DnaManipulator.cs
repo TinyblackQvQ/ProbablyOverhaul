@@ -24,14 +24,14 @@ internal sealed class DnaManipulator : ProcessingWorkstation, IPlantDnaManipulat
     private bool applying;
     private static readonly ResourceId note = StockItem.Item("postit");
     private int chance;
-    private readonly I18n.TextRef chanceText, keepText, ejectText;
+    private readonly I18n.TextRef chanceText, keepText, ejectText, readyText;
     private IPlantGene selected;
     private readonly IReadOnlyDictionary<ResourceId,I18n.TextRef> geneNames;
     private readonly I18n.TextRef[] planText;
     private int previewVersion, previewTime;
     private Operation preview;
     private enum Message { Seed, Disk, Incompatible, MissingRefill, PrecisionMissing, BothFilters, NoPositive,
-        NoNegative, NoTrait, Apply, Stack, Random, Precise, Refill, Work, Kept, Destroyed, Power, NoProgress }
+        NoNegative, NoTrait, Apply, Stack, Random, Precise, Refill, Work, Kept, Destroyed, NoProgress, ZeroRate, EjectHint, Applying, Extracting, CannotStart }
     private sealed class Operation
     {
         internal IGameItem Seed;
@@ -56,10 +56,10 @@ internal sealed class DnaManipulator : ProcessingWorkstation, IPlantDnaManipulat
     }
     private DnaManipulator(WorkstationDefinition def, ItemBuilder b, IReadOnlyDictionary<ResourceId,IPlantGene> genes,
         IReadOnlyDictionary<ResourceId,I18n.TextRef> names, I18n.TextRef[] planText,
-        I18n.TextRef ready, I18n.TextRef progress,I18n.TextRef chanceText,I18n.TextRef keepText,I18n.TextRef ejectText) : base(def,b.Factory,44,Accepts,ready,progress,true,Modules,Eject)
+        I18n.TextRef ready, I18n.TextRef chanceText,I18n.TextRef keepText,I18n.TextRef ejectText) : base(def,b.Factory,44,Accepts,null,null,true,Modules,Eject)
     {
         this.genes = genes; geneNames = names; this.planText = planText;
-        this.chanceText = chanceText; this.keepText = keepText; this.ejectText = ejectText;
+        this.chanceText = chanceText; this.keepText = keepText; this.ejectText = ejectText; readyText = ready;
         Locked = i => Active && (i == Seed || i == TraitDisk || i == CopyDisk || Modules.ContainsIndex(i) && Plan().Speed > 0);
         PreferredOutput = Eject;
     }
@@ -96,19 +96,16 @@ internal sealed class DnaManipulator : ProcessingWorkstation, IPlantDnaManipulat
         return preview;
     }
 
-    private Operation BuildPlan()
+    private ModuleStats ModuleSettings(Operation plan = null)
     {
-        var plan = new Operation { Seed = At(Seed), Apply = Active ? applying : At(TraitDisk) != null };
-        if (plan.Seed == null) { plan.Blocked = Message.Seed; return plan; }
-        plan.Genome = plan.Seed.Get<IPlantGeneHost>();
-        plan.Slot = plan.Apply ? TraitDisk : CopyDisk;
-        if (At(plan.Slot)?.TryGet(out plan.Disk) != true) { plan.Blocked = Message.Disk; return plan; }
+        ModuleStats stats = default;
         foreach (var p in Storage.Contents)
         {
             if (!Modules.ContainsIndex(p.OriginIndex)) continue;
-            if (p.Item.TryGet<IMachineModule>(out var universal)) plan.Stats += universal.Contribution;
+            if (p.Item.TryGet<IMachineModule>(out var universal)) stats += universal.Contribution;
             if (!p.Item.TryGet<IPlantDnaModule>(out var module)) continue;
-            if (universal == null) plan.Stats += module.Contribution;
+            if (universal == null) stats += module.Contribution;
+            if (plan == null) continue;
             switch (module.Mode)
             {
                 case PlantModuleMode.Stabilizer: plan.Stable = true; break;
@@ -117,10 +114,23 @@ internal sealed class DnaManipulator : ProcessingWorkstation, IPlantDnaManipulat
                 case PlantModuleMode.Precision: plan.Precision ??= module.SelectedGene; break;
             }
         }
+        return stats;
+    }
+    private static int Cost(ModuleStats stats) => (int)Math.Clamp(12 - 12L * stats.Efficiency / 100, 1, int.MaxValue);
+    public override int PowerDraw => Cost(ModuleSettings());
+
+    private Operation BuildPlan()
+    {
+        var plan = new Operation { Seed = At(Seed), Apply = Active ? applying : At(TraitDisk) != null };
+        if (plan.Seed == null) { plan.Blocked = Message.Seed; return plan; }
+        plan.Genome = plan.Seed.Get<IPlantGeneHost>();
+        plan.Slot = plan.Apply ? TraitDisk : CopyDisk;
+        if (At(plan.Slot)?.TryGet(out plan.Disk) != true) { plan.Blocked = Message.Disk; return plan; }
+        plan.Stats = ModuleSettings(plan);
         plan.Gene = Active ? selected : plan.Disk.Gene;
         plan.Speed = (int)Math.Max(0, (200L + plan.Stats.Performance) / 20);
         if (plan.Speed == 0) { plan.Blocked = Message.NoProgress; return plan; }
-        plan.Cost = (int)Math.Clamp(12 - 12L * plan.Stats.Efficiency / 100, 1, int.MaxValue);
+        plan.Cost = Cost(plan.Stats);
         long complexity = Math.Clamp((long)plan.Genome.Complexity + plan.Genome.Heat, 0, (int.MaxValue-20)/4);
         plan.Work = (int)(20 + 4*complexity);
         plan.Chance = (int)Math.Clamp(95 - 5*complexity + plan.Stats.Quality/2, 5, 100);
@@ -212,29 +222,41 @@ internal sealed class DnaManipulator : ProcessingWorkstation, IPlantDnaManipulat
         genome.SetHeat((int)Math.Min(int.MaxValue,(long)genome.Heat + 2 + Math.Abs((long)(gene?.Complexity ?? 0))));
     public override void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
     {
-        base.WriteInfo(item,view,output);
+        output.Add(new ItemInfoEntry((KeepDisk ? keepText : ejectText).Value));
+        output.Add(new ItemInfoEntry(planText[(int)Message.EjectHint].Value));
         if (Active)
         {
+            output.Add(new ItemInfoEntry(applying && selected != null
+                ? planText[(int)Message.Applying].Format(geneNames[selected.Id].Value) : planText[(int)Message.Extracting].Value));
+            output.Add(new ItemInfoEntry($"{Progress}/{Required}",Progress,Required));
             output.Add(new ItemInfoEntry(chanceText.Format(chance)));
-            if (Plan().Speed == 0) output.Add(new ItemInfoEntry(planText[(int)Message.NoProgress].Value));
+            if (Plan().Speed == 0) output.Add(new ItemInfoEntry(ZeroSpeed()));
         }
         else
         {
             var plan = Plan();
+            if (plan.Blocked is Message.Seed or Message.Disk)
+            {
+                output.Add(new ItemInfoEntry(readyText.Value));
+                return;
+            }
             var gene = plan.Gene ?? plan.Precision;
             string name = gene == null ? "" : geneNames[gene.Id].Value;
-            if (plan.Blocked is { } reason) output.Add(new ItemInfoEntry(planText[(int)reason].Format(name,plan.Seed?.DisplayName)));
+            if (plan.Blocked is { } reason)
+            {
+                string detail = reason == Message.NoProgress ? ZeroSpeed() : planText[(int)reason].Format(name,plan.Seed?.DisplayName);
+                output.Add(new ItemInfoEntry(planText[(int)Message.CannotStart].Format(detail)));
+            }
             else
             {
                 output.Add(new ItemInfoEntry(planText[(int)plan.Action].Format(name)));
                 if (!plan.Apply) output.Add(new ItemInfoEntry(planText[(int)(plan.Stable ? Message.Kept : Message.Destroyed)].Value));
                 output.Add(new ItemInfoEntry(chanceText.Format(plan.Chance)));
                 output.Add(new ItemInfoEntry(planText[(int)Message.Work].Value + " " + plan.Work));
-                if (!Powered(plan.Cost)) output.Add(new ItemInfoEntry(planText[(int)Message.Power].Format(plan.Cost)));
             }
         }
-        output.Add(new ItemInfoEntry((KeepDisk ? keepText : ejectText).Value));
     }
+    private string ZeroSpeed() => planText[(int)Message.NoProgress].Value + planText[(int)Message.ZeroRate].Value;
     public override JObject SaveData(IItemFactory factory)
     {
         var data = base.SaveData(factory);
@@ -268,10 +290,12 @@ internal sealed class DnaManipulator : ProcessingWorkstation, IPlantDnaManipulat
         var texts = w.Texts.ForSource(w.Source);
         var table = new ResourceId("ps","localization","Mechanic");
         I18n.TextRef Label(string key, string english) => texts.Bind(table,key,english);
-        var labels = new I18n.TextRef[(int)Message.NoProgress + 1];
+        var labels = new I18n.TextRef[(int)Message.CannotStart + 1];
         void Set(Message key, string field, string english) => labels[(int)key] = Label(field,english);
-        Set(Message.Seed, "mech_dna_missing_seed", "Insert a target seed.");
-        Set(Message.Disk, "mech_dna_missing_disk", "Insert a trait disk to apply, or an output disk to extract.");
+        Set(Message.EjectHint,"mech_dna_eject_hint","Toggle the machine to change this setting.");
+        Set(Message.Applying,"mech_dna_status_applying","Applying {0}");
+        Set(Message.Extracting,"mech_dna_status_extracting","Extracting a trait");
+        Set(Message.CannotStart,"mech_dna_cannot_start","Cannot start: {0}");
         Set(Message.Incompatible,"mech_dna_block_no_effect_on_crop","{0} cannot be applied to {1}.");
         Set(Message.MissingRefill,"mech_dna_block_refill_missing","The seed has no {0} for this disk.");
         Set(Message.PrecisionMissing,"mech_dna_block_precision_missing","The seed lacks the selected trait {0}.");
@@ -287,16 +311,16 @@ internal sealed class DnaManipulator : ProcessingWorkstation, IPlantDnaManipulat
         Set(Message.Work,"mech_machine_required_work","Required work");
         Set(Message.Kept,"mech_dna_target_kept","The seed survives extraction.");
         Set(Message.Destroyed,"mech_dna_target_destroyed","Extraction destroys the seed.");
-        Set(Message.Power,"mech_dna_missing_charge","The cycle requires {0} charge.");
-        Set(Message.NoProgress,"mech_dna_zero_speed","Module performance is too low to make progress.");
-        var ready = texts.Bind(id,"ready","Ready"); var working = texts.Bind(id,"progress","Processing seed · {0}/{1}");
+        Set(Message.NoProgress,"mech_machinery_progress_speed","Progress speed: ");
+        labels[(int)Message.ZeroRate] = texts.Bind(id,"zero_rate","0/Day");
+        var ready = texts.Bind(id,"ready","Ready");
         var chance = texts.Bind(id,"chance","Success chance: {0}%");
         var keep = texts.Bind(id,"keep","Keep disk in socket"); var eject = texts.Bind(id,"eject","Eject disk after processing");
         var idle = new ShopSpriteReference("Items/items_hydroponic_plant","dna_manipulator");
         var running = new ShopSpriteReference("Items/items_hydroponic_plant","dna_manipulator_working");
         var def = new WorkstationDefinition(id,ShapeGrid.Rectangle(3,3),(b,d) =>
         {
-            var job = new DnaManipulator(d,b,genes,geneNames,labels,ready,working,chance,keep,eject);
+            var job = new DnaManipulator(d,b,genes,geneNames,labels,ready,chance,keep,eject);
             job.Bind(b,new(FarmPanel.Socket(0),null,FarmPanel.Battery,FarmPanel.Power),new(Modules,"mech_hydroponic_label_module"),
                 Socket(TraitDisk,"mech_dna_label_trait_disk"),Socket(Seed,"mech_dna_label_target"),
                 Socket(CopyDisk,"mech_dna_label_blank_disk"),new(FarmPanel.Socket(Manual),"mech_hydroponic_label_note",FarmPanel.Note,FarmPanel.NoteIcon),new(Eject,"mech_dna_label_output"));

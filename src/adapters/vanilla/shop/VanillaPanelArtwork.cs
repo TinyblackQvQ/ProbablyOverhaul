@@ -8,6 +8,17 @@ namespace ProbablyOverhaul.Adapters.Vanilla;
 
 internal static class VanillaPanelArtwork
 {
+    internal static string ExchangeOfferId(string identifier) => identifier switch
+    {
+        "improved_dream_dust_barter" => "medical_supplies",
+        "sec_crate_barter" => "security",
+        "med_crate_barter" => "medical",
+        "eng_crate_barter" => "engineering",
+        "seed_barter" => "seeds",
+        "bm_rep_barter" => "market_favor",
+        "immunivax_barter" => "immunivax",
+        _ => null
+    };
     internal static ShopPanelArtwork Read(RectTransform root, params (string Key, Component View)[] slots)
     {
         return Read(root,null,slots);
@@ -47,7 +58,7 @@ internal static class VanillaPanelArtwork
         var controls = new List<(string Key,Component View)>(slots);
         foreach (var button in root.GetComponentsInChildren<Button>(true))
             for (int i = 0; i < button.onClick.GetPersistentEventCount(); i++)
-                if (button.onClick.GetPersistentMethodName(i) is "Close" or "CloseUI" or "CloseCard" or "HideUI" or "ToggleUI" or "Toggle")
+                if (button.onClick.GetPersistentMethodName(i) is "Close" or "CloseUI" or "CloseCard" or "ClosePanel" or "HideUI" or "ToggleUI" or "Toggle")
                 { controls.Add(("close",button)); return Read(root,contents,controls.ToArray()); }
         return Read(root,contents,controls.ToArray());
     }

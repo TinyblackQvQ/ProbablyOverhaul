@@ -101,6 +101,14 @@ public sealed partial class ShopSession
     public Events.IEventSource<NetworkUpgradePurchase> NetworkUpgradePurchased => shopEvents.GetSource<NetworkUpgradePurchase>();
     public int? PurchasedOn(ResourceId id) => networkPurchases.TryGetValue(id,out var purchase) && purchase.Held ? purchase.Day : null;
     public bool HasNetworkUpgrade(ResourceId id) => networkPurchases.TryGetValue(id,out var purchase) && purchase.Held;
+    public int NetworkFavor => Player.Properties.GetOrDefault(ShopPlayerProperties.NetworkFavor);
+    internal void AddNetworkFavor(long value)
+    {
+        if (value > 0) Player.Properties.Set(ShopPlayerProperties.NetworkFavor,(int)Math.Min(int.MaxValue,NetworkFavor + (decimal)value));
+    }
+    internal int NetworkCooldown(NetworkUpgradeDefinition upgrade) =>
+        upgrade.RenewalDays is int days && networkPurchases.TryGetValue(upgrade.Id,out var previous) && previous.Day >= 0
+            ? (int)Math.Clamp((long)previous.Day + days - Day,0,int.MaxValue) : 0;
     internal bool PurchasedYesterday(ResourceId id) => networkPurchases.TryGetValue(id,out var purchase) &&
         purchase.Held && purchase.Day >= 0 && purchase.Day == Day-1;
 
@@ -141,7 +149,7 @@ public sealed partial class ShopSession
     }
     public bool CanPurchaseNetworkUpgrade(NetworkUpgradeDefinition upgrade)
     {
-        if (upgrade == null || Ending != null || IsOutside || Player.Credits < NetworkPrice(upgrade) || HasNetworkUpgrade(upgrade.Id) ||
+        if (upgrade == null || Ending != null || IsOutside || (decimal)Player.Credits + NetworkFavor < NetworkPrice(upgrade) || HasNetworkUpgrade(upgrade.Id) ||
             !Catalog.TryGetNetworkUpgrade(upgrade.Id,out var entry) || !ReferenceEquals(entry,upgrade)) return false;
         if (networkPurchases.TryGetValue(upgrade.Id,out var previous) && previous.Day >= 0 &&
             (!upgrade.RenewalDays.HasValue || (long)Day - previous.Day < upgrade.RenewalDays.Value)) return false;
@@ -171,7 +179,9 @@ public sealed partial class ShopSession
             catch { foreach (var item in items) item.Destroy(); throw; }
             networkPurchases[id] = new NetworkPurchase(Day,checked(previous.Count+1),true);
             networkRevision++;
-            Player.AddCredits(-cost);
+            int favor = (int)Math.Min(cost,NetworkFavor);
+            if (favor > 0) Player.Properties.Set(ShopPlayerProperties.NetworkFavor,NetworkFavor-favor);
+            if (cost > favor) Player.AddCredits(favor-cost);
             RestoreItems(items);
             shopEvents.Publish(new NetworkUpgradePurchase(id));
         });

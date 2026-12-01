@@ -1,0 +1,204 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using ProbablyOverhaul.Adapters.Vanilla;
+using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Gameplay;
+using ProbablyOverhaul.Items;
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Shop;
+using ProbablyOverhaul.Unity;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using Object=UnityEngine.Object;
+
+namespace ProbablyOverhaul.InputChecks;
+
+// This is a diagnostic mod for a separately named Unity test player. Its new-game fixture never opens an existing slot.
+public sealed class InputCheckMod : IMod
+{
+    public void Init(ModManifest m) {}
+    public void OnDisable() {}
+    public void OnEnable()
+    {
+        if (Application.productName != "PO QA Input Verify" || !Environment.GetCommandLineArgs().Contains("-po-input-check")) return;
+        var installed=ModHelper.Lookup<InstalledGameContent>(InstalledGameContent.ModId,InstalledGameContent.ServiceKey);
+        var go=new GameObject("PO input verification");
+        Object.DontDestroyOnLoad(go);
+        var runner=go.AddComponent<InputScenarios>();
+        installed.Register(new MountedShop(scene => runner.Scene=scene));
+        runner.Install(installed);
+    }
+    sealed class MountedShop : ContentMod
+    {
+        readonly Action<UnityShopScene> enter;
+        internal MountedShop(Action<UnityShopScene> enter) : base("input_check") { this.enter=enter; }
+        public override void ConfigureRegistration(RegistrationPlan p) =>
+            p.OnPostRegister(BuiltInFlows.Scenes,w=>w.Scenes.Get<UnityShopScene>(ShopSession.StoreScene).Extend(enter));
+    }
+}
+
+internal sealed class InputScenarios : MonoBehaviour
+{
+    internal UnityShopScene Scene;
+    private InstalledGameContent installed;
+    private PointerDevice pointer;
+    private GameRun fixture;
+    internal void Install(InstalledGameContent content) { installed=content; StartCoroutine(Run()); }
+    private static ResourceId Id(string path)=>ResourceId.Parse("ps::"+path);
+    private static void Check(bool value,string message)
+    {
+        if (!value) throw new InvalidOperationException(message);
+        Debug.Log("[PO.InputCheck] PASS "+message);
+    }
+    private IEnumerator Run()
+    {
+        var tasks=new Stack<IEnumerator>(); tasks.Push(Scenarios()); float start=Time.realtimeSinceStartup;
+        while(tasks.Count>0)
+        {
+            object step=null;
+            try
+            {
+                if (Time.realtimeSinceStartup-start>95) throw new TimeoutException("waiting for UI");
+                var task=tasks.Peek();
+                if (!task.MoveNext()) { tasks.Pop(); continue; }
+                step=task.Current;
+                if(step is IEnumerator nested) { tasks.Push(nested); continue; }
+            }
+            catch(Exception e) { Debug.LogError("[PO.InputCheck] FAILED "+e); pointer?.Detach(); Application.Quit(2); yield break; }
+            yield return step;
+        }
+        pointer.Detach(); Debug.Log("[PO.InputCheck] COMPLETE"); Application.Quit();
+    }
+    private IEnumerator Scenarios()
+    {
+        InstalledRunMenu menu=null;
+        while(!installed.IsReady || !(menu=Object.FindObjectOfType<InstalledRunMenu>()) || !(Object.FindObjectOfType<UnitySceneApplication>()?.Host?.Active is MainMenuScene)) yield return null;
+        var content=installed.Framework;
+        var setup=new NewGameSetup(content.NewGame,content.Perks,false);
+        setup.TrySelectScenario(Id("scenario/apprentice")); setup.SelectDifficulty(Id("difficulty/normal")); setup.TrySetSkipIntro(true);
+        typeof(InstalledRunMenu).GetMethod("Begin",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(menu,new object[]{setup.CreateRequest(),Guid.NewGuid(),Guid.Empty});
+        while(Scene==null || !Scene.WindowRoot) yield return null;
+        fixture=(GameRun)typeof(InstalledRunMenu).GetField("run",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(menu);
+        for(int i=0;i<12;i++) yield return null;
+        pointer=gameObject.AddComponent<PointerDevice>(); pointer.Attach();
+        yield return Machine();
+        yield return Ground();
+        yield return Market();
+    }
+    private IGameItem Item(string id)=>installed.Framework.ItemFactory.Create(Id("item/"+id));
+    private static IEnumerator Screenshot(string name)
+    {
+        string output=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath),"ui-check-"+name+".png");
+        yield return new WaitForEndOfFrame();
+        ScreenCapture.CaptureScreenshot(output);
+        yield return null;
+    }
+    private IEnumerator Machine()
+    {
+        var shop=Scene.Session;
+        var cage=Item("animal_cage"); var rat=Item("rat");
+        Check(shop.Counter.PlaceInFirstSpace(cage),"place cage fixture");
+        var view=(ItemInventoryWindow)ItemInventoryWindow.FromItem(cage);
+        Check(cage.Storage.TryPutItem(rat,view.Layout.Region(2).Start),"place original rat");
+        Scene.DoubleClickItem(new ShopWindowTarget(ShopArea.Counter,cage),null); yield return null;
+        var slots=Scene.WindowRoot.GetComponentsInChildren<ShopInnerSlot>().Where(c=>c.Target.Item==cage && c.Section==2).ToList();
+        var filled=slots.First(c=>c.Item==rat && c.Index!=c.MainIndex);
+        yield return pointer.Click(filled,1);
+        Check(Scene.Windows.IsOpen(ShopWindows.ItemMenu),"right click on the secondary occupied cell opens the rat menu");
+        yield return Screenshot("machine-context");
+        Scene.Windows.Close(ShopWindows.ItemMenu);
+        yield return pointer.Click(slots.First(s=>s.Item==null),1);
+        Check(Scene.Windows.IsOpen(ShopWindows.ItemMenu),"right click empty machine cell opens its actions");
+        Scene.Windows.Close(ShopWindows.ItemMenu);
+        Scene.DoubleClickItem(new ShopWindowTarget(ShopArea.Counter,cage),null); yield return null;
+    }
+    private IEnumerator Ground()
+    {
+        var shop=Scene.Session;
+        if(!shop.IsShutterOpen)shop.SetShutterOpen(true);
+        while(!shop.CanCloseShutter && shop.TryCallNextCustomer())
+        {
+            for(int i=0;i<25 && shop.Conversation.IsActive;i++) shop.Conversation.Advance();
+            if(!shop.TryDismissCustomer())break;
+        }
+        shop.SetShutterOpen(false);
+        Check(shop.TryTravelTo(Id("outside_destination/dumping_ground")),"enter dumping ground");
+        var a=Item("water_test_strip"); var b=Item("water_test_strip");
+        var grid=shop.OutingGround;
+        Check(grid.Place(a,1,0) && grid.Place(b,2,0),"place two separate items with free cells before and after them");
+        yield return null; yield return null;
+        var hit=Scene.TravelLayer.GetComponentsInChildren<OutingGridInput>().Single(o=>o.Pocket==OutingPocket.Ground);
+        Vector2 At(float x,float y)
+        {
+            var r=hit.Rect.rect;
+            return pointer.Screen(hit.Rect,new Vector2(r.xMin+x*r.width/hit.Width,r.yMax-y*r.height/hit.Height));
+        }
+        yield return pointer.Drag(hit,At(.18f,.15f),At(3.77f,.87f));
+        var field=typeof(OutingWindow).GetField("selection",BindingFlags.Instance|BindingFlags.NonPublic);
+        var retained=(HashSet<IGameItem>)field.GetValue(hit.Owner);
+        Check(retained.Count==2 && retained.Contains(a) && retained.Contains(b),"marquee ending over empty floor retains both selected items after release");
+        yield return Screenshot("ground-selection");
+        yield return pointer.Drag(hit,At(1.4f,.4f),At(1.4f,1.4f));
+        Check(grid.GetItem(1,1)==a && grid.GetItem(2,1)==b,"dragging one of the selected items moves both on the ground");
+        Check(shop.TryReturnFromOutside(true),"return from scavenging");
+        fixture.SetDay(2);
+        yield return null;
+    }
+    private IEnumerator Market()
+    {
+        var shop=Scene.Session;
+        shop.Player.SetCredits(100000);
+        Check(shop.TryTravelTo(Id("outside_destination/dr_jackson")),"enter Jackson's independent counters");
+        for(int i=0;i<25 && shop.Conversation.IsActive;i++) shop.Conversation.Advance();
+        Check(shop.CanDiscussTrade,"Jackson is open for trade");
+        for(int n=0;n<128 && shop.MerchantStockPageCount<2;n++)
+            Check(shop.OfferCounterItem(Item("animal_cage")),"offer a stock fixture");
+        Check(shop.MerchantStockPageCount>=2,"stock overflows the first page");
+        yield return null; yield return null;
+        var layer=Scene.TravelLayer;
+        var area=layer.Find("Merchant counters") as RectTransform;
+        var front=area.Find("FrontCounter") as RectTransform; var back=area.Find("Counter") as RectTransform;
+        var reference=AfterhourLocation.Get("dr_jackson");
+        void CheckViewport()
+        {
+            var viewport=area.rect;
+            Check(front.anchoredPosition==reference.GetFrontCounterPosition((int)viewport.width,(int)viewport.height) &&
+                  back.anchoredPosition==reference.GetBackCounterPosition((int)viewport.width,(int)viewport.height),"both counter positions match native coordinates "+viewport.size);
+        }
+        CheckViewport();
+        yield return Screenshot("jackson");
+        var tablet=layer.GetComponentsInChildren<Button>().Single(b=>b.name=="Trade tablet");
+        yield return pointer.Click(tablet);
+        Check(Scene.Windows.IsOpen(ShopWindows.Trade),"Jackson's pictured tablet receives a click");
+        var buttons=Scene.WindowRoot.GetComponentsInChildren<Button>();
+        var next=buttons.Single(b=>b.name=="Stock ▶"); var prev=buttons.Single(b=>b.name=="Stock ◀");
+        Check(!prev.interactable && next.interactable,"first page disables previous and enables next");
+        yield return Screenshot("paging");
+        yield return pointer.Click(next);
+        Check(shop.MerchantStockPage==2 && prev.interactable,"next page responds to mouse");
+        int originalWidth=Screen.width;
+        Screen.SetResolution(originalWidth==1024 ? 1280 : 1024, originalWidth==1024 ? 720 : 768,false);
+        while(Screen.width==originalWidth) yield return null;
+        yield return null; CheckViewport(); yield return Screenshot("paging-resized");
+        yield return pointer.Click(prev);
+        Check(shop.MerchantStockPage==1,"previous page returns to one");
+        var offer=shop.FrontCounter.Placed.First(p=>shop.Counter.FindInput(p.Item)>=0);
+        int index=shop.Counter.FindInput(offer.Item);
+        Check(shop.TryMove(ShopArea.FrontCounter,offer.MainIndex%shop.FrontCounter.Width,offer.MainIndex/shop.FrontCounter.Width,
+                 ShopArea.Counter,index%shop.Counter.Width,index/shop.Counter.Width),"weigh one real item");
+        yield return null; yield return null;
+        var quote=shop.QuoteWeighedPurchase();
+        Check(quote!=null && quote.Count==1,"weighed purchase has one item");
+        long balance=shop.Player.Credits;
+        var actions=Scene.WindowRoot.GetComponentsInChildren<Button>().Where(b=>b.transform.parent.name=="Actions" && b.interactable).ToList();
+        Check(actions.Count>0,"checkout action enabled");
+        yield return pointer.Click(actions[0]);
+        Check(shop.Player.Credits==balance-quote.Price && !shop.IsCustomerStock(offer.Item),"one checkout click pays the quote and transfers the actual item");
+    }
+}

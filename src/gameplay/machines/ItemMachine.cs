@@ -27,6 +27,14 @@ public interface IItemMachine : IItemSlotTransfer
 
 public abstract class ItemMachine : ItemComponent, IItemMachine, IItemSlotAdmission, IItemExportPolicy, IItemShapePolicy, IItemContents, ISlotStorageOwner, IItemStateComponent, IFixedUpdatable, IItemRuntimeLifecycle
 {
+    private static readonly ResourceId BatteryInsert = new("ps", "sound", "battery_insert");
+    private static readonly ResourceId BatteryRemove = new("ps", "sound", "battery_removed");
+    protected virtual bool IsBatterySocket(int index) => false;
+    protected bool CompleteInsertion(int index, bool inserted)
+    {
+        if (inserted && IsBatterySocket(index)) Gameplay.ItemSound.Play(Owner, BatteryInsert);
+        return inserted;
+    }
     protected SlotStorage Storage { get; private protected set; }
     protected Func<int, bool> SlotUsable { get; }
     public MachineDefinition Definition { get; }
@@ -55,7 +63,9 @@ public abstract class ItemMachine : ItemComponent, IItemMachine, IItemSlotAdmiss
     {
         RequireRuntimeMutation();
         item = null;
-        return Owner != null && Owner.Lifecycle == ItemLifecycle.Alive && CanExport(index, side) && Storage.TryExport(index, out item);
+        if (Owner?.Lifecycle != ItemLifecycle.Alive || !CanExport(index, side) || !Storage.TryExport(index, out item)) return false;
+        if (IsBatterySocket(index)) Gameplay.ItemSound.Play(Owner, BatteryRemove);
+        return true;
     }
     public bool CanExportItem(IGameItem item) => item != null && Storage.TryGetPlacement(item, out var at) && CanExport(at.MainIndex, null);
     bool IItemShapePolicy.CanChangeItemShape(IGameItem item) => CanExportItem(item);

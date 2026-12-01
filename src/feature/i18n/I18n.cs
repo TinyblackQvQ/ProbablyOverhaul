@@ -14,6 +14,8 @@ public sealed class I18n : IDisposable
     public string Locale { get; private set; }
     public int Revision { get; private set; }
     internal CultureInfo Culture { get; private set; }
+    // Offline registration diagnostics. Normal lookups do not enumerate or retain bound text.
+    internal Action<TextRef> BindingObserver;
 
     public I18n(string defaultLocale = "en")
     {

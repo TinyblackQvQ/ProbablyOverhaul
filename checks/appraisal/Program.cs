@@ -87,15 +87,17 @@ internal static class Program
         using var resumed=GameRun.Restore(run.SaveData(),content);
         resumed.Mount(runtime); resumed.Shop.Mount(runtime);
         Require(resumed.Shop.Conversation.IsActive,"resume actual acceptance response");
-        Finish(resumed.Shop);
         var remaining=resumed.Shop.CustomerStock.Single();
-        Require(resumed.Player.Credits==paid && resumed.Shop.TrySubmitEstimate(remaining,0),"refuse without re-paying");
+        Require(resumed.Player.Credits==paid && resumed.Shop.TrySubmitEstimate(remaining,0),"quote the second item during the first acceptance response");
         Finish(resumed.Shop);
         Require(resumed.Shop.IsCustomerStock(remaining) && resumed.Player.Credits==paid,"retained commission");
         Require(resumed.Shop.TrySubmitEstimate(remaining,remaining.Get<IAppraisalValue>().TrueValue),"accept re-estimate");
+        Require(remaining.Lifecycle==ItemLifecycle.Destroyed && resumed.Shop.Conversation.IsActive &&
+            resumed.Shop.FrontCounter.Placed.Count(p=>p.Item.Definition.Id.Id=="slip" && p.Item.Get<ISlipText>().Body.Length>0)==2,
+            "the accepted object is removed and its slip is issued before the response finishes");
         Finish(resumed.Shop);
         Require(resumed.Shop.CurrentVisit==null && resumed.Shop.FrontCounter.Placed.Count(p=>
-            p.Item.CustomName!=null && p.Item.Definition.Id.Id=="handnote")==2,"receipts and departure");
+            p.Item.Definition.Id.Id=="slip" && p.Item.Get<ISlipText>().Body.Length>0)==2,"receipts and departure");
         Console.WriteLine("Appraisal flow passed: guild, two overlapping providers, accepted and refused quotes, receipt, restored visit and departure.");
     }
 }

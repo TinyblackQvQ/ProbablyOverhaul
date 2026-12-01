@@ -32,7 +32,7 @@ public static partial class WindowUI
         if (action == null) throw new ArgumentNullException(nameof(action));
         var button = Button(face, () =>
         {
-            if (mount.AcceptsInput && (enabled?.Read() ?? true)) action();
+            if (mount.Lifetime.TryClick(enabled)) action();
         });
         button.gameObject.AddComponent<WindowButtonDrag>();
         enabled?.Watch(mount, active => button.interactable = active);

@@ -1,13 +1,20 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using ProbablyOverhaul.Gameplay;
+using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Adapters.Vanilla;
 
 // Explicit REV13 bindings are read once. Ordinary item and category names follow the native naming rules below.
-internal static class NativeItemTextFields
+internal sealed class NativeItemTextFields
 {
+    internal static string OpeningTable(string kind,string key) => key == "contents" || kind == "tooltip" ? null : kind switch
+    {
+        "module_affix" or "label" or "machine" => "Mechanic", "difficulty" => "MainMenu",
+        "item" => "Item", "mentor_note" => "UI", _ => "NewGame"
+    };
     private sealed class Binding
     {
         internal readonly string Table, Key, Target, ArgumentTable, ArgumentKey;
@@ -50,36 +57,39 @@ internal static class NativeItemTextFields
         }
     }
 
-    private static readonly Dictionary<(string, string), string> inputKeys = new();
-    private static readonly HashSet<string> assignedFields = new(StringComparer.Ordinal);
-    private static readonly List<Binding> Fields = new();
+    private readonly HashSet<string> assignedFields = new(StringComparer.Ordinal);
+    private readonly HashSet<string> explicitItemFields = new(StringComparer.Ordinal);
+    private readonly List<Binding> fields = new();
 
-    static NativeItemTextFields()
+    private readonly CategoryRegistry categories;
+
+    internal NativeItemTextFields(AssetCatalog assets, CategoryRegistry categories)
     {
-        string directory = Path.GetDirectoryName(typeof(NativeItemTextFields).Assembly.Location);
-        using var reader = File.OpenText(Path.Combine(directory, "assets", "i18n", "vanilla-map.tsv"));
+        this.categories = categories;
+        using var reader = new StreamReader(assets.OpenRead(GameDataFiles.NativeTextMap));
         if (reader.ReadLine() != "nativeRID\tresourceRID\tformatArguments") throw new InvalidDataException("Invalid localization map header.");
         while (reader.ReadLine() is string line)
         {
             var field = new Binding(line);
-            Fields.Add(field);
-            bool template = field.ArgumentKey != null || field.Arguments.Length > 0;
-            inputKeys.TryAdd((field.Table, field.Key), template ? RawKey(field.Table, field.Key) : field.Target);
-            assignedFields.Add(field.Target);
+            fields.Add(field);
+            if (!assignedFields.Add(field.Target)) throw new InvalidDataException("Duplicate localization target: " + field.Target);
+            if (field.Table == "Item" && field.Target.StartsWith("item/", StringComparison.Ordinal))
+                explicitItemFields.Add(field.Key);
         }
     }
 
-    private static string RawKey(string table, string key) => "localization/" + table + ":" + key;
+    internal static string RawKey(string table, string key) => "localization/" + table + ":" + key;
 
-    internal static string CategoryId(string nativeTag)
+    internal string ImportEntry(Dictionary<string, string> entries, string table, string key, string value, Func<string, bool> hasItem)
     {
-        var key = nativeTag.ToLowerInvariant();
-        return key == "backpack_tag" ? "backpack" : key;
+        string target = CanonicalKey(table, key, hasItem);
+        entries[target] = value;
+        if (!target.StartsWith("localization/", StringComparison.Ordinal)) entries[RawKey(table, key)] = value;
+        return target;
     }
 
-    internal static string CanonicalKey(string table, string key, Func<string, bool> hasItem)
+    internal string CanonicalKey(string table, string key, Func<string, bool> hasItem)
     {
-        if (inputKeys.TryGetValue((table, key), out var mapped)) return mapped;
         if (table == "RepPerkTable" && key.StartsWith("rep_perk_", StringComparison.Ordinal))
         {
             int split = key.LastIndexOf('_');
@@ -97,9 +107,14 @@ internal static class NativeItemTextFields
         if (table == "Mechanic" && key.StartsWith("type_", StringComparison.Ordinal) && key.Length > 5)
         {
             string type = key.Substring(5);
-            return "category/" + CategoryId(type) + ":name";
+            if (categories != null && !string.IsNullOrWhiteSpace(type) && type.IndexOf(':') < 0)
+            {
+                var id = new ResourceId(ResourceId.VanillaSource, "category", type.ToLowerInvariant());
+                if (categories.TryGet(id, out _) && !assignedFields.Contains(id.LocalId + ":name"))
+                    return id.LocalId + ":name";
+            }
         }
-        if (table == "Item" && key.StartsWith("item_", StringComparison.Ordinal))
+        if (table == "Item" && key.StartsWith("item_", StringComparison.Ordinal) && !explicitItemFields.Contains(key))
         {
             int split = key.LastIndexOf('_');
             if (split > 5)
@@ -116,9 +131,9 @@ internal static class NativeItemTextFields
         return RawKey(table, key);
     }
 
-    internal static IEnumerable<KeyValuePair<string, string>> Project(Func<string, string, object[], string> read)
+    internal IEnumerable<KeyValuePair<string, string>> Project(Func<string, string, object[], string> read)
     {
-        foreach (var field in Fields)
+        foreach (var field in fields)
         {
             var arguments = field.Arguments;
             if (field.ArgumentKey != null)

@@ -14,12 +14,14 @@ namespace ProbablyOverhaul.Unity;
 
 public sealed partial class UnityShopScene
 {
+    private static readonly Resources.ResourceId ControlClick = new("ps","sound","interface_click");
+    private void PlayControlClick() => Audio.Channel<Audio.EffectsChannel>().Play(ControlClick);
     private readonly Dictionary<IGameItem, InventoryWindow> openInventories = new(ItemReferenceComparer.Instance);
     private readonly List<IGameItem> closedInventories = new();
 
     private readonly Dictionary<IGameItem, (ShopFloatingWindow Frame, ShopWindowTarget Target, WindowLifetime Lifetime)> customWindows = new(ItemReferenceComparer.Instance);
 
-    private readonly Dictionary<IGameItem, (ShopWindowTarget Target, Scenes.IWindow Window)> componentWindows = new(ItemReferenceComparer.Instance);
+    private readonly Dictionary<IGameItem, (ShopWindowTarget Target, Scenes.IWindow Window, bool ReadOnly)> componentWindows = new(ItemReferenceComparer.Instance);
 
     private event Action WindowLanguageChanged;
     private WindowLifetime ItemWindowLifetime(ShopWindowTarget target) =>
@@ -113,12 +115,12 @@ public sealed partial class UnityShopScene
         }
         if (openInventories.TryGetValue(item, out var existing))
         {
-            if (shop.CanOpenWindow(existing.Target)) { Windows.Focus(existing.Frame); return true; }
+            if (shop.CanOpenWindow(existing.Target, readOnly: true)) { Windows.Focus(existing.Frame); return true; }
             CloseInventory(item);
         }
         if (componentWindows.TryGetValue(item, out var existingWindow))
         {
-            if (shop.CanOpenWindow(existingWindow.Target) && Windows.Focus(existingWindow.Window)) return true;
+            if (shop.CanOpenWindow(existingWindow.Target,existingWindow.ReadOnly) && Windows.Focus(existingWindow.Window)) return true;
             Windows.Close(existingWindow.Window);
         }
         var content = ItemWindows.Build(item);
@@ -129,11 +131,11 @@ public sealed partial class UnityShopScene
         }
         switch (content)
         {
-            case ItemHostedWindow customView when shop.CanOpenWindow(target):
+            case ItemHostedWindow customView when shop.CanOpenWindow(target,customView.ReadOnly):
                 Windows.Mount(customView.Window);
                 if (Windows.IsMounted(customView.Window))
                 {
-                    componentWindows[item] = (target, customView.Window);
+                    componentWindows[item] = (target, customView.Window, customView.ReadOnly);
                     if (customView.Window is IPositionedWindow surface) placement?.Apply(surface.Surface, Windows);
                 }
                 return true;
@@ -149,7 +151,7 @@ public sealed partial class UnityShopScene
                 OpenPages(item, pages.PageCount, pages.Draw, target);
                 placement?.Apply(documentWindow.Root, Windows);
                 return true;
-            case ItemInventoryWindow inventory when shop.CanOpenWindow(target):
+            case ItemInventoryWindow inventory:
                 return OpenItemInventory(target, inventory, placement);
             case ItemPanelWindow panel:
                 if (!shop.CanOpenWindow(target)) return false;
@@ -217,6 +219,8 @@ public sealed partial class UnityShopScene
             UpdateInventoryWindow(view);
             OpenWindow(view.Frame);
             placement?.Apply(view.Frame.Root, Windows);
+            if (item.TryGet<Gameplay.IItemInteractionSounds>(out var sounds) && sounds.Open is { } open)
+                Audio.Channel<Audio.EffectsChannel>().Play(open);
             return true;
         }
         catch
@@ -318,7 +322,7 @@ public sealed partial class UnityShopScene
 
                 slot.Read = cell =>
                 {
-                    if (!shop.CanOpenWindow(view.Target) || cell.MainIndex < 0) return;
+                    if (!shop.CanOpenWindow(view.Target, readOnly: true) || cell.MainIndex < 0) return;
                     int slotIndex = cell.MainIndex;
                     var child = view.Storage.GetSlot(slotIndex).Item;
                     if (child != null) DoubleClickItem(new ShopWindowTarget(target, view.Storage, slotIndex, child), cell.Icon?.rectTransform ?? (RectTransform)cell.transform);
@@ -390,6 +394,7 @@ public sealed partial class UnityShopScene
             string label = CommandLabel(commands, i, caption);
             void Execute()
             {
+                PlayControlClick();
                 shop.TryExecutePanelCommand(view.Target, commands, index);
                 UpdateInventoryWindow(view);
             }
@@ -598,7 +603,7 @@ public sealed partial class UnityShopScene
     private void UpdateInventories()
     {
         foreach (var pair in componentWindows)
-            if (!shop.CanOpenWindow(pair.Value.Target)) closedInventories.Add(pair.Key);
+            if (!shop.CanOpenWindow(pair.Value.Target,pair.Value.ReadOnly)) closedInventories.Add(pair.Key);
         foreach (var item in closedInventories)
             if (componentWindows.Remove(item, out var entry)) Windows.Close(entry.Window);
         closedInventories.Clear();
@@ -607,7 +612,7 @@ public sealed partial class UnityShopScene
         foreach (var item in closedInventories) CloseCustomWindow(item);
         closedInventories.Clear();
         foreach (var pair in openInventories)
-            if (pair.Value.KeepOpen?.Invoke() != false && shop.CanOpenWindow(pair.Value.Target)) UpdateInventoryWindow(pair.Value);
+            if (pair.Value.KeepOpen?.Invoke() != false && shop.CanOpenWindow(pair.Value.Target, readOnly: true)) UpdateInventoryWindow(pair.Value);
             else closedInventories.Add(pair.Key);
         foreach (var item in closedInventories) CloseInventory(item);
         closedInventories.Clear();
@@ -755,6 +760,8 @@ public sealed partial class UnityShopScene
     private void CloseInventory(IGameItem item)
     {
         if (!openInventories.Remove(item, out var view)) return;
+        if (item.Lifecycle == ItemLifecycle.Alive && item.TryGet<Gameplay.IItemInteractionSounds>(out var sounds) && sounds.Close is { } close)
+            Audio.Channel<Audio.EffectsChannel>().Play(close);
         InvalidateToolTargets();
         if (selectedInventory == view) ClearInventorySelection();
         if (dragInventory == view) CancelInventoryDrag();

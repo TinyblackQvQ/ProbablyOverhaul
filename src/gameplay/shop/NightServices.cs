@@ -19,6 +19,7 @@ public sealed class NightServiceDefinition : IContentDefinition
     public Func<ShopSession, bool> Available { get; }
     public bool SelectedByDefault { get; }
     public bool Mandatory { get; set; }
+    public bool EarnsNetworkFavor { get; set; }
     /// <summary>Reserve the other selected services first. Carry this whole bill forward if the remaining credits cannot pay it.</summary>
     public bool AllowArrears { get; set; }
     public Action<ShopSession, bool, Action<DialogueText, string>> DescribeBill { get; set; }
@@ -180,6 +181,8 @@ public sealed partial class ShopSession
         List<Exception> failures = null;
         foreach (var line in lines)
         {
+            if (line.Paid && line.Service.EarnsNetworkFavor && Difficulty?.ServiceFavorRefund is > 0m)
+                AddNetworkFavor((long)decimal.Truncate(line.Cost * Difficulty.ServiceFavorRefund));
             try { line.Service.SettleAccount?.Invoke(this, line.Paid); }
             catch (Exception ex) { (failures ??= new()).Add(new InvalidOperationException(line.Service.Id.FullId, ex)); }
         }
@@ -236,7 +239,7 @@ public sealed partial class ShopSession
         paidPower = data.Value<bool>("powerOn");
         UninsuredNights = Math.Max(0, data.Value<int>("uninsuredNights"));
     }
-    private static readonly ResourceId HazardousWaste = new("ps", "category", "hazardous_waste_tag");
+    private static readonly ResourceId HazardousWaste = new("ps", "category", "hazardous_waste");
     private static readonly ResourceId RetainedWaste = new("ps", "category", "retained_in_trash");
     internal static void RegisterNightServices(RegistrationPlan plan)
     {
@@ -254,7 +257,8 @@ public sealed partial class ShopSession
             {
                 var key = new ResourceId("ps", "store_service", id);
                 w.Register(new NightServiceDefinition(key, w.Texts.Bind(key, "name"), cost, apply,
-                    shop => (eligible?.Invoke(shop) ?? true) && (standard || shop.IsServiceUnlocked(key) || entitled?.Invoke(shop) == true), standard));
+                    shop => (eligible?.Invoke(shop) ?? true) && (standard || shop.IsServiceUnlocked(key) || entitled?.Invoke(shop) == true), standard)
+                { EarnsNetworkFavor = key.Equals(Insurance) });
             }
             var power = new ResourceId("ps", "store_service", "power");
             var powered = w.Texts.Bind(power, "on");
@@ -408,7 +412,7 @@ public sealed partial class ShopSession
         if (items == null) { FinishRun(ShopLease.Repossessed); return; }
         string names = string.Join("\n",items.Select(i => i.DisplayName));
         var id = new ResourceId("ps","customer","loan_shark");
-        IssueDocument(IssuedDocuments.GeneralSlip,Texts.ForSource(id.Source).Bind(id,"receipt","Repo Slip").Value,names,i => i.Get<ISlipText>().Body=names);
+        IssueDocument(IssuedDocuments.GeneralSlip,Texts.ForSource(id.Source).Bind(id,"receipt","Repo Slip").Value,names);
         foreach (var item in items) item.Destroy();
         Lease.DeferMortgage(Day);
     }
