@@ -14,5 +14,6 @@
   </Assemblies>
   <Capabilities>
     <Capability>files</Capability>
+    <Capability>reflection-external</Capability>
   </Capabilities>
 </Manifest>

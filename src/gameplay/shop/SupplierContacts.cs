@@ -94,7 +94,7 @@ internal static class SupplierContacts
                         if (free) shop.GiveCounterItem(StockItem.Item(product), ShopArea.FrontCounter, prepare: prepare);
                         else shop.OfferCounterItem(productId, prepare);
                 }, recurring: true, dismissable: true, trade: free ? null : market)
-                    .Register(plan, CustomerPortraits.Fixed(id == "chemist" ? "ashish" : "courrier"),
+                    .Register(plan, id switch { "chemist" => CustomerPortraits.Fixed("maleBM3"), "pharma" => CustomerPortraits.BlackMarket, _ => CustomerPortraits.Fixed("courrier") },
                         configure: (shop, visit) => { if (!free) visit.Set<IWholesaleOffer>(new WholesaleOffer(shop.HasNetworkUpgrade(shares) ? 35 : 20)); });
             }
             plan.OnRegister(BuiltInFlows.StoryEvents, w => w.Register(StoryEventDefinition.Listen(new ResourceId("ps","story","supplier/" + id + "/orders"),

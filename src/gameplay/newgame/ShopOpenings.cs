@@ -85,20 +85,15 @@ internal static class ShopOpenings
     }
     internal static void Configure(RegistrationPlan plan, Func<ResourceId, string, string, string, TextRef> bind)
     {
-        var text = new I18n.I18n().ForSource("ps");
-        TextRef Label(ResourceId id, string field, string key, string fallback)
-        {
-            if (bind != null) return bind(id, field, key, fallback);
-            var entry = text.Bind(id, field);
-            text.Register("en", new[] { new KeyValuePair<string,string>(entry.LocalKey, fallback) });
-            return entry;
-        }
+        TextRef Label(ContentContext writer, ResourceId id, string field, string key, string fallback) =>
+            bind?.Invoke(id, field, key, fallback) ?? writer.Texts.ForSource(id.Source).Bind(id, field, fallback);
         plan.OnRegister(BuiltInFlows.PlayerProperties, w =>
         {
             w.Define(LocalPower.OffGrid, false, (a,b) => a || b);
             w.Define(UpgradeMaterial.RetentionPercent, 0, (a,b) => checked(a + b));
             w.Define(ShopPlayerProperties.Alert, false, (a,b) => a || b);
             w.Define(ShopPlayerProperties.NetworkPricePercent, 100, (a,b) => a*b/100);
+            w.Define(ShopPlayerProperties.NetworkFavor, 0, (a,b) => checked(a+b));
             w.Define(ShopPlayerProperties.InsurancePricePercent, 100, (a,b) => a*b/100);
             w.Define(ShopPlayerProperties.StartingStorageWidth, 24, Math.Min);
             w.Define(ShopPlayerProperties.UpperBudgetBonus, 0, (a,b) => a+b);
@@ -143,8 +138,7 @@ internal static class ShopOpenings
             Property(prime, 0, ShopPlayerProperties.VisitorAdjustment, 1, new[] { side }, run => run.Shop.Lease?.AdjustWeeklyRent(75), 75);
             ResourceId Perk(string name) => new("ps", "perk", name);
             Perks.StartingPerkOption Option(ResourceId id, int cost, ResourceId[] excludes) =>
-                new(cost, title: Label(id, "title", "perk_" + id.Id + "_name", id.Id),
-                    description: Label(id, "description", "perk_" + id.Id + "_desc", id.Id), incompatible: excludes)
+                new(cost, title: w.Texts.Bind(id, "title"), description: w.Texts.Bind(id, "description"), incompatible: excludes)
                     { MindEditable = AugmentationContent.IsEditablePerk(id) };
             Property(Perk("banned_commissary"), -1, ShopPlayerProperties.CommissaryAccess, false, new[] { Perk("welfare_program") });
             void Start(string name, int cost, Action<GameRun> apply, string excluded = null, params object[] args)
@@ -169,7 +163,7 @@ internal static class ShopOpenings
                 flags.Set(AugVisitors.NextVisit, 1 + GameplayRandom.Current.Next(2,5));
                 run.Shop.AddStartingItem(StockItem.Item("aug_id_guide"));
                 Story.Content.ShopStoryContent.GiveMentorPage(run.Shop, "shotgun");
-            }, null);
+            }, null, 25);
             Start("vending",2,run =>
             {
                 RetailFacilityContent.Install(run.Shop,false,50);
@@ -180,8 +174,8 @@ internal static class ShopOpenings
                 beforeStartingItems:run => run.Shop.PlaceHoarderPiles()));
             Start("saving",1,run => run.Player.AddCredits(150), null,150);
             Start("bad_lease",-1,run => run.Shop.Lease.AdjustWeeklyRent(40), null,40);
-            Start("convict",-1,run => run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(-30),"model_citizen",-30);
-            Start("model_citizen",1,run => run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(30),"convict",30);
+            Start("convict",-1,run => run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(-30),"model_citizen",-30,25);
+            Start("model_citizen",1,run => run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(30),"convict",30,50);
             Property(Perk("revolution_sympathizer"), 1, ShopReputationProperties.ExtraRevolutionRequests, true,
                 Array.Empty<ResourceId>(), run => run.Player.Reputation.ForFaction(FactionRanks.Revolution).ChangeRaw(25), 25);
             void ChangeAll(GameRun run, int delta)
@@ -195,7 +189,7 @@ internal static class ShopOpenings
             {
                 var id = Perk(name);
                 w.Register(new StandingPerk<int>(id, ShopPlayerProperties.NetworkPricePercent, network,
-                    Option(id, cost, new[] { Perk(exclusion) }).WithDescriptionArguments(10), (player, source, add) =>
+                    Option(id, cost, new[] { Perk(exclusion) }).WithDescriptionArguments(Math.Abs(network - 100), Math.Abs(insurance - 100)), (player, source, add) =>
                     {
                         if (add) player.Properties.SetModifier(ShopPlayerProperties.InsurancePricePercent, source, insurance);
                         else player.Properties.RemoveModifier(ShopPlayerProperties.InsurancePricePercent, source);
@@ -206,11 +200,11 @@ internal static class ShopOpenings
             Property(Perk("unsubscribed"), -1, ShopPlayerProperties.NewspaperDelivery, false, Array.Empty<ResourceId>());
             Property(Perk("alert"),2,ShopPlayerProperties.Alert,true,Array.Empty<ResourceId>());
             Property(Perk("minimalist"), -2, ShopPlayerProperties.StartingStorageWidth, 20, new[] { Perk("ascetic") });
-            Property(Perk("ascetic"), -4, ShopPlayerProperties.StartingStorageWidth, 16, new[] { Perk("minimalist") });
+            Property(Perk("ascetic"), -4, ShopPlayerProperties.StartingStorageWidth, 16, new[] { Perk("minimalist") }, null, 16);
             Property(Perk("diplomatic"), 2, ShopPlayerProperties.TradeReputationBonus, 33, Array.Empty<ResourceId>(), null, 33);
             Property(Perk("intimidating"), 2, ShopPlayerProperties.EvidencePercent, 67, Array.Empty<ResourceId>(), null, 33);
             var awful = Perk("awful_negotiator");
-            w.Register(new StandingPerk<bool>(awful, ShopPlayerProperties.AllowsNegotiation, false, Option(awful,-3,Array.Empty<ResourceId>()),
+            w.Register(new StandingPerk<bool>(awful, ShopPlayerProperties.AllowsNegotiation, false, Option(awful,-3,Array.Empty<ResourceId>()).WithDescriptionArguments(5),
                 (player, source, add) => {
                     if (add) player.Properties.SetModifier(ShopPlayerProperties.TradePenaltyPercent,source,5);
                     else player.Properties.RemoveModifier(ShopPlayerProperties.TradePenaltyPercent,source);
@@ -221,7 +215,7 @@ internal static class ShopOpenings
                 b => b.Own(b.Player.Reputation.ForFaction(FactionRanks.Upper).AddGainMultiplier(1.25)),
                 run => run.Player.Reputation.ForFaction(FactionRanks.Upper).ChangeRaw(15)));
             var talk = Perk("blabbermouth");
-            w.Register(new StandingPerk<int>(talk, ShopPlayerProperties.EvidencePercent,133,Option(talk,-2,Array.Empty<ResourceId>()),null,b => {
+            w.Register(new StandingPerk<int>(talk, ShopPlayerProperties.EvidencePercent,133,Option(talk,-2,Array.Empty<ResourceId>()).WithDescriptionArguments(33),null,b => {
                 b.Own(b.Player.Reputation.ForFaction(FactionRanks.Market).AddGainMultiplier(.5));
                 b.Own(b.Player.Reputation.ForFaction(FactionRanks.Revolution).AddGainMultiplier(.5));
             }));
@@ -269,22 +263,22 @@ internal static class ShopOpenings
         plan.OnRegister(BuiltInFlows.Difficulties, w =>
         {
             void Mode(string key, string name, string subtitle, int markup, float rent, double gain, double loss,
-                int price, int step, int cap, decimal upgrade, int power, int insurance, int startPower, int startCleaning, int startInsurance, bool grace, int appraisalFee, decimal appraisalGain, decimal appraisalLoss, int inventor, int retired, int firstPurchaseDiscount, int permitFee, int augKill, int augEscape, decimal downShare, int weeks, int interest)
+                int price, int step, int cap, decimal upgrade, int power, int insurance, int startPower, int startCleaning, int startInsurance, bool grace, int appraisalFee, decimal appraisalGain, decimal appraisalLoss, int inventor, int retired, int firstPurchaseDiscount, int permitFee, int augKill, int augEscape, decimal downShare, int weeks, int interest, int merchantDiscount, int introFavor, decimal tradeFavorRate, decimal serviceRefund)
             {
                 var id = new ResourceId("ps","difficulty",key);
                 w.Register(new DifficultyDefinition(id, b => b.Own(b.Run.Player.Reputation.BindDifficultyMultipliers(gain,loss)),
-                    Label(id,"title","difficulty_"+key+"_title",name), Label(id,"description","difficulty_"+key+"_subtitle",subtitle),
+                    Label(w,id,"title","difficulty_"+key+"_title",name), Label(w,id,"description","difficulty_"+key+"_subtitle",subtitle),
                     run => {
                         run.Shop.StartLease(new ShopLease(200,7,rent));
                         if (grace) run.Shop.GrantNetworkAccess(Story.Content.LandlordVisit.Grace);
                     },markup) { ImpostorTell=key is "cozy" or "normal", MortgageDownShare=downShare, MortgageWeeks=weeks, MortgageInterest=interest, PropertyBasePrice=price, PropertyDailyStep=step, PropertyIncreaseCap=cap, UpgradePriceMultiplier=upgrade,
-                    PowerMultiplier=power, InitialPowerBonus=startPower, InitialJanitorialBonus=startCleaning, InitialInsuranceBonus=startInsurance, InsuranceMultiplier=insurance, AppraisalFeeMultiplier=appraisalFee,
+                    PowerMultiplier=power, InitialPowerBonus=startPower, InitialJanitorialBonus=startCleaning, InitialInsuranceBonus=startInsurance, InsuranceMultiplier=insurance, AppraisalFeeMultiplier=appraisalFee, MerchantPurchaseDiscount=merchantDiscount, NetworkIntroFavor=introFavor, TradeFavorRate=tradeFavorRate, ServiceFavorRefund=serviceRefund,
                     AppraisalProgressGain=appraisalGain, AppraisalProgressLoss=appraisalLoss, InventorMarkup=inventor, RetiredSupplierMarkup=retired, BusinessPermitFee=permitFee, AugKillPresenceDrop=augKill, AugEscapePresenceRise=augEscape, FirstPurchaseDiscountPercent=firstPurchaseDiscount });
             }
-            Mode("cozy","Price Gouge","Cozy Mode",20,1.025f,1.5,.5,12000,25,3000,1,1,1,0,0,0,true,1,1.25m,.5m,0,0,75,500,25,10,.2m,8,25);
-            Mode("normal","Mark Up","Normal Mode",15,1.05f,1,1,12000,50,5000,1,1,1,0,0,0,true,1,1,1,15,15,75,1500,25,10,.15m,12,50);
-            Mode("hard","Thin Margins","Hard Mode",0,1.1f,.75,1.25,24000,50,10000,1.5m,2,2,3,3,4,false,2,1,1.5m,50,30,35,2000,10,15,.125m,16,75);
-            Mode("challenge","Red Ink","Challenge Mode",0,1.1f,.5,2,36000,100,20000,2,2,3,3,3,5,false,3,.75m,2,100,45,10,3000,8,16,.2m,16,100);
+            Mode("cozy","Price Gouge","Cozy Mode",20,1.025f,1.5,.5,12000,25,3000,1,1,1,0,0,0,true,1,1.25m,.5m,0,0,75,500,25,10,.2m,8,25,10,300,.10m,.75m);
+            Mode("normal","Mark Up","Normal Mode",15,1.05f,1,1,12000,50,5000,1,1,1,0,0,0,true,1,1,1,15,15,75,1500,25,10,.15m,12,50,15,200,.05m,.5m);
+            Mode("hard","Thin Margins","Hard Mode",0,1.1f,.75,1.25,24000,50,10000,1.5m,2,2,3,3,4,false,2,1,1.5m,50,30,35,2000,10,15,.125m,16,75,20,100,0m,.25m);
+            Mode("challenge","Red Ink","Challenge Mode",0,1.1f,.5,2,36000,100,20000,2,2,3,3,3,5,false,3,.75m,2,100,45,10,3000,8,16,.2m,16,100,25,0,0m,.15m);
         });
         plan.OnRegister(BuiltInFlows.StartingScenarios, w =>
         {
@@ -303,13 +297,13 @@ internal static class ShopOpenings
             var factory = w.Registration.ItemFactory;
             var topics = new[] { "basic_trading", "food", "wholesale", "events", "barter", "contraband",
                 "inspection", "display_case", "visual_inspection", "afterhours", "stolen", "upgrades", "commissary", "labels", "stamp" };
-            var signature = Label(new ResourceId("ps", "mentor_note", "signature"), "text", "intel_mentor_signature", "The Mentor");
+            var signature = Label(w, new ResourceId("ps", "mentor_note", "signature"), "text", "intel_mentor_signature", "The Mentor");
             var notes = topics.Select(topic =>
             {
                 var id = new ResourceId("ps", "mentor_note", topic);
                 string prefix = "intel_mentor_note_" + topic;
-                return (topic, title: Label(id, "title", prefix + "_title", prefix + "_title"),
-                    body: Label(id, "body", prefix + "_body", prefix + "_body"));
+                return (topic, title: Label(w, id, "title", prefix + "_title", prefix + "_title"),
+                    body: Label(w, id, "body", prefix + "_body", prefix + "_body"));
             }).ToArray();
             Scenario("apprentice", "generalist", "Apprentice", "Start with a storage bay, food and household goods.", Apprentice);
             Scenario("rancher", "rancher", "Rancher", "Raise livestock.", run => FarmConnections.StartRanch(run,factory));
@@ -371,8 +365,8 @@ internal static class ShopOpenings
             void Scenario(string key, string textKey, string title, string description, Action<GameRun> start, bool skipIntro = false)
             {
                 var id = new ResourceId("ps", "scenario", key);
-                w.Register(new StartingScenarioDefinition(id, Label(id, "title", textKey, title),
-                    Label(id, "description", textKey + "_body", description), forceSkipIntro: skipIntro, confirmOnFirstRun: key != "apprentice", initializeNew: run =>
+                w.Register(new StartingScenarioDefinition(id, Label(w, id, "title", textKey, title),
+                    Label(w, id, "description", textKey + "_body", description), forceSkipIntro: skipIntro, confirmOnFirstRun: key != "apprentice", initializeNew: run =>
                     {
                         run.Shop.AddStartingItem(StockItem.Item("mentor_contract"), ShopArea.Dossier);
                         if (run.SkipIntro)

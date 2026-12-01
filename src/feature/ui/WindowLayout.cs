@@ -96,6 +96,12 @@ internal sealed class WindowLifetime : IDisposable
     internal readonly WindowChanges LanguageChanged;
     private readonly Func<bool> canInteract;
     internal bool AcceptsInput => !closed && (canInteract?.Invoke() ?? true);
+    internal bool TryClick(WindowValue<bool> enabled)
+    {
+        if (!AcceptsInput || enabled?.Read() == false) return false;
+        Skin.ClickSound?.Invoke();
+        return true;
+    }
     internal WindowLifetime(WindowControlSkin skin = null, Func<bool> canInteract = null,
         Func<string, string, string> translate = null, WindowChanges languageChanged = null)
     {

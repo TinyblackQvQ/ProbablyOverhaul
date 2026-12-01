@@ -8,7 +8,7 @@ namespace ProbablyOverhaul.Adapters.Vanilla;
 
 internal static class VanillaCalendarLayout
 {
-    internal static CalendarLayout Read(AdvCalendarUIManager art)
+    internal static CalendarLayout Read(AdvCalendarUIManager art, Resources.AssetCatalog assets)
     {
         var closes = new List<Button>();
         foreach (var b in art.UIPanel.GetComponentsInChildren<Button>(true))
@@ -32,7 +32,7 @@ internal static class VanillaCalendarLayout
             ReportRows = StartOfDayUIManager.Instance?.contentGroupObject.transform as RectTransform,
             ReportText = report ? VanillaTradeLayout.Caption(report) : null,
             PerkRows = art.activePerksContainer.transform as RectTransform, PerkSize = ((RectTransform)art.perkElementPrefab.transform).sizeDelta,
-            PerkBackground = art.highlightPerkBackground, PerkIcon = id => StartingPerkIconLoader.perkIcons.TryGetValue(id,out var sprite) ? sprite : null,
+            PerkBackground = art.highlightPerkBackground, PerkIcon = perk => VanillaPerkArt.Resolve(perk,assets),
             UIPanel = art.UIPanel, calendarSection = art.calendarSection, nightlyReportSection = art.nightlyReportSection,
             statusSection = art.statusSection, landlordNoticeBox = art.landlordNoticeBox, mentorNoticeBox = art.mentorNoticeBox,
             redeemedTokenTitle = art.redeemedTokenTitle, calendarButton = art.calendarButton, nightlyReportButton = art.nightlyReportButton,

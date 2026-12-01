@@ -117,7 +117,7 @@ internal static class OpeningVisitors
             var food = packedFood.Roll(new ItemLootContext(factory, GameplayRandom.Current, shop.Day, shop.SkipIntro, shop.Player.Properties.Get(ShopPlayerProperties.Luck)));
             if (food == null) continue;
             try { any |= shop.OfferCounterItem(food); }
-            finally { if (!shop.FrontCounter.Owns(food)) food.Destroy(); }
+            finally { if (food.Lifecycle == ItemLifecycle.Alive && !food.IsHeld()) food.Destroy(); }
         }
         foreach (var entry in Goods) Roll(entry.Item, entry.Chance, entry.Rolls);
         var flags = shop.Player.Get<StoryFlags>();
@@ -131,6 +131,12 @@ internal static class OpeningVisitors
             Roll("kitchen_knife", 8); Roll("combat_knife", 5); Roll("box_cutter", 8);
             Roll("kitchen_cleaver", 5); Roll("pipe_weapon", 12); Roll("hatchet", 8);
         }
+        if (shop.Day >= 10)
+        {
+            Roll("system_module_corrupt", 15, 2);
+            Roll("system_module_performance", 5); Roll("system_module_efficiancy", 5); Roll("system_module_quality", 5);
+            Roll("system_module_ruined", 15); Roll("module_extractor", 10);
+        }
         Roll("energy_credit", 25, prepare: it => it.Get<IItemPower>().TrySupply(100 - GameplayRandom.Current.Next(20, 81)));
         Roll("water_filter", 15);
         Roll("water_filter", 15, prepare: it =>
@@ -142,6 +148,7 @@ internal static class OpeningVisitors
         if (farmer && GameplayRandom.Current.Next(100) < 15)
         {
             Roll("kotton_seed", 100, 2); Roll("kotton_seed", 50);
+            Roll("nutrifruit_seed_packet", 15, prepare: it => Fill(factory, it.Storage, "nutrifruit_seed", 9));
         }
         if (farmer && winemaker && GameplayRandom.Current.Next(100) < 15) Roll("bloomberry_seed", 100, 2);
         if (winemaker) { Roll("wine_bottle", 50, 2); Roll("wine_yeast", 50, 2); }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Manifest>
+  <ID>tinyblack.probablyoverhaul.runcheck</ID>
+  <Name>ProbablyOverhaul Run Check (Tooltip Parity)</Name>
+  <Author>Tinyblack</Author>
+  <ModVersion>0.0.1-local</ModVersion>
+  <Description>On request, compares installed REV13 and PO hover text in a normal PO shop.</Description>
+  <Prerequisites><Mod>tinyblack.probablyoverhaul</Mod></Prerequisites>
+  <Assemblies><Assembly>ProbablyOverhaul.ScenePrototype.dll</Assembly></Assemblies>
+  <Capabilities><Capability>reflection-external</Capability></Capabilities>
+</Manifest>

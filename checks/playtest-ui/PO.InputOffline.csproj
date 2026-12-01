@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net7.0</TargetFramework>
+    <AssemblyName>ProbablyOverhaul.Validation</AssemblyName>
+    <EnableDefaultItems>false</EnableDefaultItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Offline.cs" />
+    <ProjectReference Include="../../mod/ProbablyOverhaul.Runtime.csproj" />
+    <Reference Include="Assembly-CSharp;DseCecil;UnityEngine.CoreModule;UnityEngine.UI;UnityEngine.UIModule;Unity.TextMeshPro;Newtonsoft.Json">
+      <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>

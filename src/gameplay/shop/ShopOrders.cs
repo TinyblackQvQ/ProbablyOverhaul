@@ -115,9 +115,6 @@ public sealed partial class ShopSession
         shopEvents.Publish(new ShopOrderDayStarted(Day));
     }
 
-    private static readonly ResourceId BehindLock = new("ps","category","item_behind_lock_tag");
-    private static readonly ResourceId Locked = new("ps","category","locked_tag");
-
     private List<IGameItem> Delivery(ShopOrder order)
     {
         if (order == null || !orders.Contains(order) || order.Delivered || Day < order.Issued || Day > order.LastDay) return null;
@@ -126,7 +123,7 @@ public sealed partial class ShopSession
         for (int i = goods.Count - 1; i >= 0; i--)
         {
             var item = goods[i];
-            if (!order.Definition.Accepts(item) || item.Categories.Contains(BehindLock) || item.Categories.Contains(Locked)) continue;
+            if (item.Storage is ILockableStorage { IsLocked: true } || !order.Definition.Accepts(item)) continue;
             selected.Add(item);
             if (selected.Count == order.Definition.Quantity) return selected;
         }

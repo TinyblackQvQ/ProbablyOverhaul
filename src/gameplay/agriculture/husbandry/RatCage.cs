@@ -63,13 +63,13 @@ public sealed class RatCageDefinition : MachineDefinition, IDeclaresSharedCompon
         b.Add<IButcherSocket>(cage);
         b.Add<IAnimalBreedMachine>(cage);
         b.Add<IItemDropTarget>(cage);
-        b.AddCheckedProcessor(cage);
+        b.Add<IItemProcessor>(cage);
+        b.Add<ICheckedItemProcessor>(cage);
     }
 }
 
 internal static class UpgradableDrop
 {
-    private static readonly ResourceId Ratchet = new("ps", "sound", "ratchet");
 
     internal static bool Accepts(IGameItem owner, IGameItem material, List<Upgrade> buffer)
     {
@@ -87,14 +87,61 @@ internal static class UpgradableDrop
         for (int i = 0; i < buffer.Count; i++)
         {
             if (!upgradable.TryUpgrade(owner, buffer[i].Id, new[] { material })) continue;
-            ItemSound.Play(owner, Ratchet);
+            ItemSound.Play(owner, GameAudio.Ratchet);
             return true;
         }
         return false;
     }
 }
 
-public sealed class RatCage : ItemMachine, IRatCage, IWorkstationAccess, ISocketStorage, IButcherSocket, ICheckedItemProcessor, IItemDocumentStateComponent, IItemInfoProvider, IItemDropTarget
+internal sealed class CageConditionInfo : ItemComponent, IItemInfoProvider
+{
+    private readonly IRatCage cage;
+    private readonly I18n.TextRef durability, repair, expand, maximum, repaired, feed;
+    private (int health,int maximum,int height,int stored,int capacity,long language)? previous;
+    private ItemInfoEntry healthRow, feedRow, sizeRow, repairRow;
+    private CageConditionInfo(IRatCage cage,I18n.TextRef durability,I18n.TextRef repair,I18n.TextRef expand,
+        I18n.TextRef maximum,I18n.TextRef repaired,I18n.TextRef feed)
+    {
+        this.cage=cage; this.durability=durability; this.repair=repair; this.expand=expand;
+        this.maximum=maximum; this.repaired=repaired; this.feed=feed;
+    }
+    internal static void Register(RatCageDefinition definition,I18n.TextCatalog texts)
+    {
+        var durability=texts.Bind(definition.Id,"durability","Durability");
+        var repair=texts.Bind(definition.Id,"repair_hint","[Use Scrap Metal to Repair]");
+        var expand=texts.Bind(definition.Id,"expand_hint","[Use Metal Ingot to Expand ({0} upgrade(s) remaining)]");
+        var maximum=texts.Bind(definition.Id,"max_size","[Max Size Reached]");
+        var repaired=texts.Bind(definition.Id,"fully_repaired","[Fully Repaired]");
+        var feed=texts.Bind(new ResourceId("ps","item","livestock_feed_dispenser"),"stored","Stored: {0}/{1} kcal");
+        definition.Extend(builder =>
+        {
+            if (builder.TryGet<IRatCage>(out var cage))
+                builder.Add<IItemInfoProvider>(new CageConditionInfo(cage,durability,repair,expand,maximum,repaired,feed));
+        });
+    }
+    public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output)
+    {
+        var dispenser = cage.Dispenser;
+        var current = (health:cage.Health,maximum:cage.MaxHealth,height:cage.Enclosure.Grid.Height,
+            stored:dispenser?.StoredCalories ?? -1,capacity:dispenser?.CapacityCalories ?? 0,language:durability.Revision);
+        if (previous != current)
+        {
+            healthRow = new ItemInfoEntry($"({current.health}/{current.maximum})",current.health,current.maximum,durability.Value,Presentation.ItemHintStyle.Durability);
+            if (current.stored >= 0) feedRow = new ItemInfoEntry(feed.Format(current.stored,current.capacity));
+            sizeRow = new ItemInfoEntry(current.height<8 ? expand.Format(8-current.height) : maximum.Value);
+            repairRow = new ItemInfoEntry(current.health<current.maximum ? repair.Value : repaired.Value);
+            previous = current;
+        }
+        output.Add(healthRow);
+        if (current.stored >= 0) output.Add(feedRow);
+        if (current.health < current.maximum) output.Add(repairRow);
+        output.Add(sizeRow);
+        if (current.health >= current.maximum) output.Add(repairRow);
+    }
+}
+
+public sealed class RatCage : ItemMachine, IRatCage, IWorkstationAccess, ISocketStorage, IButcherSocket, ICheckedItemProcessor, IItemDocumentStateComponent, IItemDropTarget
 {
     public ItemDropHandlers OnDropItem { get; }
     private readonly List<Upgrades.Upgrade> upgrades = new();
@@ -105,21 +152,18 @@ public sealed class RatCage : ItemMachine, IRatCage, IWorkstationAccess, ISocket
         new(() => Enclosure.Grid, "type_storage"));
     public int FindInput(IGameItem item) => WorkstationSlots.FindInput(this, item);
     public int NextExport() => WorkstationSlots.NextExport(Storage, Enclosure.Grid);
-    private MachineStatusText statusInfo;
-    public static ItemInfo BuildDefaultInfo(RatCage machine) => machine.statusInfo.Build(machine.Owner, machine);
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output) => BuildDefaultInfo(this).Write(view, output);
 
     public const int FeederSlot = 0, ButcherSlot = 1;
     private const int GridStart = 2, Width = 10;
     private static readonly ResourceId Container = Category("container"), AllowedMachine = Category("allowed_in_cage"),
         Feeder = Category("feed_dispenser"), Butcher = Category("auto_butcher");
     private readonly IItemFactory factory;
-    private int rows = 3;
-    internal long ExpansionValue => (rows - 3) * 40L;
+    private int Rows => (SlotCount - GridStart) / Width;
+    internal long ExpansionValue => (Rows - 3) * 40L;
     public int Health { get; private set; } = 100;
-    public int MaxHealth => 100 + (rows - 3) * 20;
+    public int MaxHealth => 100 + (Rows - 3) * 20;
     public int EscapeChance => Health >= 20 ? 0 : 25 - Health;
-    public AnimalEnclosure Enclosure => new AnimalEnclosure(Storage, new SlotGrid(GridStart, Width, rows));
+    public AnimalEnclosure Enclosure => new AnimalEnclosure(Storage, new SlotGrid(GridStart, Width, Rows));
     int IButcherSocket.ButcherIndex => ButcherSlot;
     StockHabitat IButcherSocket.Habitat => StockHabitat.Land;
     public IFeedDispenser Dispenser => GetSlot(FeederSlot).Item?.TryGet<IFeedDispenser>(out var d) == true ? d : null;
@@ -181,13 +225,12 @@ public sealed class RatCage : ItemMachine, IRatCage, IWorkstationAccess, ISocket
         var mapping = new int[SlotCount];
         var cells = Cells(height);
         for (int i = 0; i < mapping.Length; i++) mapping[i] = i < cells.Length ? i : -1;
-        if (!Storage.Reconfigure(cells, mapping, _ => new SlotGrid(GridStart, Width, height))) return false;
-        rows = height; return true;
+        return Storage.Reconfigure(cells, mapping, _ => new SlotGrid(GridStart, Width, height));
     }
     public bool Expand()
     {
         RequireRuntimeMutation();
-        if (rows >= 8 || !Resize(rows + 1)) return false;
+        if (Rows >= 8 || !Resize(Rows + 1)) return false;
         Health += 20;
         MarkDataChanged();
         return true;
@@ -207,7 +250,7 @@ public sealed class RatCage : ItemMachine, IRatCage, IWorkstationAccess, ISocket
     {
         var children = new JArray();
         foreach (var p in Storage.Contents) children.Add(new JObject { ["slot"] = p.OriginIndex, ["item"] = operation.Save(p.Item) });
-        return new JObject { ["rows"] = rows, ["health"] = Health, ["contents"] = children };
+        return new JObject { ["rows"] = Rows, ["health"] = Health, ["contents"] = children };
     }
     public override void ReadData(JObject data, int schemaVersion) => ReadData(data, schemaVersion, factory);
     public void ReadData(JObject data, int schemaVersion, IItemFactory operation)

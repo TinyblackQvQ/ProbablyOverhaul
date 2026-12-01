@@ -15,7 +15,7 @@ public interface IMachineWorkProgress : IItemComponent
     int Required { get; }
 }
 
-internal abstract class ProcessingWorkstation : Workstation, IItemProcessor, IMachineWorkProgress, ITurboBoostTarget, IRechargeableMachine,
+internal abstract class ProcessingWorkstation : Workstation, IMachinePowerDraw, IItemProcessor, IMachineWorkProgress, ITurboBoostTarget, IRechargeableMachine,
     IModuleBreakdownReceiver, ISocketStorage, IItemInfoProvider
 {
     internal static readonly SlotGrid Modules = new(1,7,5);
@@ -34,20 +34,26 @@ internal abstract class ProcessingWorkstation : Workstation, IItemProcessor, IMa
         BindModuleBay(b, Modules);
         b.Add<IItemMachine>(this); b.Add<IWorkstationAccess>(this); b.Add<ISocketStorage>(this); b.Add<IItemContents>(this);
         b.Add<IItemProcessor>(this); b.Add<ITurboBoostTarget>(this); b.Add<IRechargeableMachine>(this);
+        b.Add<IMachinePowerDraw>(this);
         b.Add<IMachineWorkProgress>(this); b.Add<IItemInventoryPanel>(new FarmPanel(() => Storage,sections));
     }
+    protected override bool IsBatterySocket(int index) => index == 0;
     protected IGameItem At(int index) => GetSlot(index)?.Item;
     protected bool Powered(int amount) => At(0)?.TryGet<IItemPower>(out var power) == true && power.CanSupply(amount);
     protected bool Draw(int amount) => At(0)?.TryGet<IItemPower>(out var power) == true && power.TrySupply(amount);
     public void Recharge(int amount) => PowerCharging.ChargeBattery(At(0),amount);
+    public abstract int PowerDraw { get; }
     public abstract bool ProcessOnce(ItemProcessTrigger trigger);
     public virtual bool IsSocketSlot(int slot) => !Modules.ContainsIndex(slot);
     protected override bool CanExport(int index,string side) => base.CanExport(index,side) && (!Modules.ContainsIndex(index) || CanRemoveInstalledModule(index));
     bool IModuleBreakdownReceiver.TryReplaceModule(IGameItem installed, IGameItem replacement) =>
         Storage.TryGetPlacement(installed,out var pos) && Modules.ContainsIndex(pos.OriginIndex) &&
         replacement.TryGet<IMachineModule>(out _) && Storage.TryReplaceGridItem(installed,replacement);
-    public virtual void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output) =>
-        output.Add(new ItemInfoEntry(Active ? workText.Format(Progress,Required) : readyText.Value));
+    public virtual void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    {
+        var line = Active ? workText?.Format(Progress,Required) : readyText?.Value;
+        if (line != null) output.Add(new ItemInfoEntry(line));
+    }
     protected static FarmPanel.Section Socket(int index,string title,string atlas = null,string sprite = null) =>
         new(FarmPanel.Socket(index),title,sprite == null ? null : new ShopSpriteReference(atlas,sprite));
     internal static void Register(ItemWriter w, WorkstationDefinition def, string name,int value,string atlas,string sprite)

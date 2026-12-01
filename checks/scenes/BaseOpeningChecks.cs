@@ -467,7 +467,7 @@ internal static class BaseOpeningChecks
             var waste = content.ItemFactory.Create(Id("item/water_test_strip"));
             var exempt = content.ItemFactory.Create(Id("item/water_tablet"));
             var trash = marked.Shop.GetGrid(ShopArea.Trash);
-            exempt.Categories.Set(content.Categories.Get(Id("category/hazardous_waste_tag")), true);
+            exempt.Categories.Set(content.Categories.Get(Id("category/hazardous_waste")), true);
             Check(trash.Place(waste, 0, 0) && trash.Place(exempt, 2, 0), "prepare ordinary and retained waste");
             cleaner.Resolve(marked.Shop, true);
             Check(waste.Lifecycle == ItemLifecycle.Destroyed && trash.Contains(exempt) && marked.Shop.GarbageLevel == 0,

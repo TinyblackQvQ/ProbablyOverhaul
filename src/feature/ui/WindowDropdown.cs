@@ -179,7 +179,7 @@ public static partial class WindowUI
             });
             menu.onValueChanged.AddListener(index =>
             {
-                if (mount.AcceptsInput && (enabled?.Read() ?? true)) select(index);
+                if (mount.Lifetime.TryClick(enabled)) select(index);
                 if (menu != null && mount.Root != null && mount.Root.gameObject.activeInHierarchy)
                     menu.Display(selected.Read());
             });

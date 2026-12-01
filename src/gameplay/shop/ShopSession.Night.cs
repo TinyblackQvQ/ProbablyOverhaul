@@ -46,7 +46,15 @@ public sealed partial class ShopSession
     public void RunNightNormal() => RunPhase(items =>
     {
         Machines.MoistureFarm.MeasureSharedAir(items);
-        NightItemProcessing.RunNormal(items);
+        const int nightlyHeatLoss = 18;
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            if (item.Lifecycle == ItemLifecycle.Alive && item.TryGet<IStolenGoods>(out var goods) &&
+                goods.IsStolen && goods.Heat > 0 && Player.HeldItems.Contains(item))
+                goods.SetHeat(Math.Max(0, goods.Heat - nightlyHeatLoss));
+            NightItemProcessing.ProcessNormalItem(item);
+        }
     });
     public void RunNightLate() => RunPhase(NightItemProcessing.RunLate);
 
@@ -94,6 +102,7 @@ public sealed partial class ShopSession
         {
             if (!visited.Add(item) || item.Lifecycle != ItemLifecycle.Alive) return;
             items.Add(item);
+            if (accessibleOnly && item.Storage is ILockableStorage { IsLocked: true }) return;
             var holder = item.Components.Contents;
             if (holder != null)
             {

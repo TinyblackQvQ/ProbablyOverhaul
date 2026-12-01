@@ -20,6 +20,7 @@ public sealed class ProbablyOverhaulMod : IMod
         content = new InstalledGameContent(Debug.LogException);
         try
         {
+            VanillaRunQueries.Install();
             ModHelper.Expose(modId, InstalledGameContent.ServiceKey, content);
             root = new GameObject("ProbablyOverhaul registration");
             Object.DontDestroyOnLoad(root);
@@ -36,7 +37,7 @@ public sealed class ProbablyOverhaulMod : IMod
                     audio.Initialize(content.Framework.Results.Get(Content.BuiltInFlows.Audio));
                     content.AudioSystem = audio.System;
                     menu = root.AddComponent<InstalledRunMenu>();
-                    menu.StartHosting(content.Framework, audio.System);
+                    menu.StartHosting(content, audio.System);
                     Debug.Log("[ProbablyOverhaul] Framework content published.");
                     return true;
                 }
@@ -57,6 +58,7 @@ public sealed class ProbablyOverhaulMod : IMod
         }
         finally
         {
+            VanillaRunQueries.Uninstall();
             try { audio?.Shutdown(); }
             finally
             {

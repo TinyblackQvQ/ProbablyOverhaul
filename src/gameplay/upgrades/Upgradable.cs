@@ -17,6 +17,7 @@ public interface IUpgradable : IItemComponent
     void SetMaterials(ContentContext context, ResourceId id, IEnumerable<ResourceId> items, IEnumerable<ResourceId> categories);
     void SetDisabled(ContentContext context, ResourceId id, bool disabled);
     void CollectUpgrades(IGameItem material, List<Upgrade> destination);
+    bool CanUpgrade(IGameItem target, ResourceId id, IGameItem material);
     bool TryUpgrade(IGameItem target, ResourceId id, IGameItem[] materials);
 }
 
@@ -110,5 +111,13 @@ public sealed class Upgradable : IUpgradable, ISharableComponent
         if (!indices.TryGetValue(id, out int index)) return false;
         var rule = rules[index];
         return !rule.IsDisabled && rule.Available?.Invoke(target) != false && rule.OnUpgrade(rule, target, materials);
+    }
+    public bool CanUpgrade(IGameItem target, ResourceId id, IGameItem material)
+    {
+        if (target?.Lifecycle != ItemLifecycle.Alive || ReferenceEquals(target,material) ||
+            !target.TryGet<IUpgradable>(out var installed) || !ReferenceEquals(installed,this) ||
+            !indices.TryGetValue(id,out int index)) return false;
+        var rule = rules[index];
+        return rule.Matches(material) && rule.Available?.Invoke(target) != false;
     }
 }

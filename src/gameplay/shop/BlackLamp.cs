@@ -1,5 +1,6 @@
 using System;
 using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Agriculture;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Gameplay;
@@ -8,13 +9,13 @@ using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Story.Content;
-using ProbablyOverhaul.Unity.Visuals;
 
 namespace ProbablyOverhaul.Shop;
 
-internal sealed class BlackLamp : ItemComponent, IDisplayVisitor, IPlayerItemUse, IItemInfoProvider, IItemSpriteVariant, IRenderState, IItemStateComponent
+internal sealed class BlackLamp : ItemComponent, IDisplayVisitor, IPlayerItemUse, IItemInfoProvider, IItemStateComponent
 {
     private static readonly ResourceId[] customers = Array.ConvertAll(new[] { "foodThief", "pettyThief", "thief" }, OpeningSchedule.Customer);
+    private static readonly ResourceId Click = new("ps","sound","click_vintage");
     private static readonly int[] chances = { 30, 20, 10 };
     private static readonly ShopSpriteReference off = new("Items/items_sign", "black_lamp");
     private static readonly ShopSpriteReference[] lit = Array.ConvertAll(new[] { 2, 3, 1 }, n => new ShopSpriteReference("Items/items_sign", "black_lamp_on_alt_" + n));
@@ -27,27 +28,26 @@ internal sealed class BlackLamp : ItemComponent, IDisplayVisitor, IPlayerItemUse
     internal static void Attach(ItemWriter writer)
     {
         var texts = writer.Texts.ForSource(writer.Source);
-        var mechanic = new ResourceId("ps", "localization", "Mechanic");
-        var clients = new ResourceId("ps", "localization", "ClientName");
-        var names = Array.ConvertAll(new[] { "food_thief", "petty_thief", "thief" }, id => texts.Bind(clients, "name_" + id, id.Replace('_', ' ')));
-        var signal = texts.Bind(mechanic, "mech_black_lamp_signaling", "Signalling {0}");
-        var hint = texts.Bind(mechanic, "mech_black_lamp_hint", "Use to change the signal. Place in the display case to invite a visitor.");
+        var names = Array.ConvertAll(customers, id => texts.Bind(id, "name"));
+        var lampId = StockItem.Item("black_lamp");
+        var signal = texts.Bind(lampId, "signaling");
+        var hint = texts.Bind(lampId, "switch_hint");
         writer.Items.Get(StockItem.Item("black_lamp")).Extend(b =>
         {
             var lamp = new BlackLamp(signal, hint, names);
-            b.Add<IDisplayVisitor>(lamp); b.Add<IPlayerItemUse>(lamp); b.Add<IItemInfoProvider>(lamp); b.Add<IItemSpriteVariant>(lamp);
+            b.Add<IDisplayVisitor>(lamp); b.Add<IPlayerItemUse>(lamp); b.Add<IItemInfoProvider>(lamp);
+            b.Add<IItemSpriteVariant>(new FarmArtwork(_ => lamp.Display == null ? off : lit[lamp.target]));
         });
     }
     private ShopGrid Display => Owner.ImmediateHolder() is ShopGrid { Area: ShopArea.DisplayCase } grid && grid.Contains(Owner) ? grid : null;
     public ResourceId Customer => customers[target];
-    public ShopSpriteReference Art => Display == null ? off : lit[target];
-    public event Action Changed;
     public DialogueText ActionName => PlayerConsumable.UseLabel;
     public bool CanUse(Player player) => player.HeldItems.Contains(Owner);
     public bool TryUse(Player player)
     {
         if (!CanUse(player)) return false;
         Select((target + 1) % customers.Length);
+        ItemSound.Play(Owner, Click);
         return true;
     }
     private void Select(int index)
@@ -55,7 +55,6 @@ internal sealed class BlackLamp : ItemComponent, IDisplayVisitor, IPlayerItemUse
         target = index;
         if (Display?.Session is { } shop) shop.DisplayLampCounts.Invalidate();
         MarkDataChanged();
-        Changed?.Invoke();
     }
     public int Chance(ShopSession shop)
     {
@@ -71,8 +70,8 @@ internal sealed class BlackLamp : ItemComponent, IDisplayVisitor, IPlayerItemUse
             if (chance >= 0) signalLine += " (" + chance + "%)";
             shownTarget = target; shownChance = chance; shownLanguage = signal.Revision;
         }
-        output.Add(new ItemInfoEntry(signalLine));
-        output.Add(new ItemInfoEntry(hint.Value));
+        output.Add(new ItemInfoEntry(signalLine, null, Presentation.ItemHintStyle.Signal));
+        output.Add(new ItemInfoEntry(hint.Value, null, Presentation.ItemHintStyle.Instruction));
     }
     public string StateKey => "ps::component/black_lamp";
     public int SchemaVersion => 1;

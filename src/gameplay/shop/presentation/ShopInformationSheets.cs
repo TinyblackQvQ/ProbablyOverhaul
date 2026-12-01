@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Presentation;
@@ -13,15 +14,19 @@ namespace ProbablyOverhaul.Unity;
 
 internal abstract class ShopInformationSheet : IWindow, IWindowFocus, IPositionedWindow
 {
-    protected readonly UnityShopScene Scene;
-    protected readonly ShopPanelArtwork Skin;
+    protected UnityShopScene Scene { get; private set; }
+    protected ShopPanelArtwork Skin { get; private set; }
+    private readonly Func<ShopViewResources,ShopPanelArtwork> artwork;
     protected RectTransform[] Parts;
     public RectTransform Surface => Parts?[0];
 
     protected ShopInformationSheet(UnityShopScene scene, ShopPanelArtwork skin) { Scene = scene; Skin = skin; }
+    protected ShopInformationSheet(Func<ShopViewResources,ShopPanelArtwork> artwork) { this.artwork = artwork; }
     protected RectTransform Slot(string key) => Skin.Slot(Parts,key);
     public void Mount(WindowHost host)
     {
+        Scene ??= (UnityShopScene)host.Scene;
+        Skin ??= artwork(Scene.ViewResources);
         Parts = Skin.Build(Scene.WindowRoot);
         var paper = Surface.gameObject.AddComponent<PaperWindowLayout>();
         paper.Bind(Surface,Scene.WindowRoot,1920);
@@ -49,6 +54,76 @@ internal abstract class ShopInformationSheet : IWindow, IWindowFocus, IPositione
     {
         if (Surface != null) { Surface.gameObject.SetActive(false); UnityEngine.Object.Destroy(Surface.gameObject); }
         Parts = null;
+    }
+}
+
+internal sealed class SecurityRecordWindow : ShopInformationSheet
+{
+    internal static readonly Resources.ResourceId ToggleSound = new("ps","sound","security_record/toggle");
+    internal SecurityRecordWindow() : base(art => art.SecurityRecord) { }
+    protected override void Populate()
+    {
+        var ledger = Scene.Session.Investigation;
+        foreach (var row in ledger.RecordFields(Scene.Session))
+            Slot(row.Key).GetComponent<TMP_Text>().text = row.Value;
+        Scene.Audio.Channel<Audio.EffectsChannel>().Play(ToggleSound);
+    }
+    public override void Unmount()
+    {
+        Scene.Audio.Channel<Audio.EffectsChannel>().Play(ToggleSound);
+        base.Unmount();
+    }
+}
+
+internal sealed class ExchangeDirectiveWindow : ShopInformationSheet
+{
+    internal ExchangeDirectiveWindow() : base(art => art.ExchangeDirective) { }
+    protected override void Populate()
+    {
+        var exchange = Scene.Session.Get<Shop.UndergroundExchange>();
+        foreach (var entry in Skin.Slots)
+            if (entry.Key.Contains("::")) Parts[entry.Value].gameObject.SetActive(exchange.IsFeatured(Resources.ResourceId.Parse(entry.Key)));
+        var extra = exchange.AdditionalLines().ToArray();
+        if (extra.Length > 0) AddPages(extra);
+        Scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopDocumentWindow.Pickup);
+    }
+    private void AddPages(string[] lines)
+    {
+        var art = Scene.ViewResources;
+        var insert = WindowUI.Stretch(Surface,"Additional offers");
+        insert.offsetMin = new Vector2(28,64);
+        insert.offsetMax = new Vector2(-28,-72);
+        var background = WindowUI.Image(insert,null,new Color32(197,185,154,255));
+        background.raycastTarget = true;
+        insert.gameObject.AddComponent<RectMask2D>();
+        var label = WindowUI.Label(WindowUI.Stretch(insert,"Offers"),art.Font,24,TextAlignmentOptions.TopLeft);
+        label.color = art.TextColor; label.raycastTarget = false;
+        label.text = string.Join("\n\n",lines);
+        var content = label.rectTransform;
+        content.anchorMin = Vector2.up; content.anchorMax = Vector2.one; content.pivot = Vector2.up;
+        content.sizeDelta = new Vector2(-24,label.GetPreferredValues(label.text,Math.Max(1,insert.rect.width-24),Mathf.Infinity).y + 16);
+        content.anchoredPosition = new Vector2(12,-8);
+        var scroll = insert.gameObject.AddComponent<ScrollRect>();
+        scroll.content = content; scroll.viewport = insert; scroll.horizontal = false;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        insert.gameObject.SetActive(false);
+        var page = WindowUI.Box(Surface,"Page",0,0,76,36);
+        page.anchorMin = page.anchorMax = page.pivot = new Vector2(1,0);
+        page.anchoredPosition = new Vector2(-16,12);
+        var face = WindowUI.Image(page,art.ButtonNormal,Color.white);
+        var counter = WindowUI.Label(WindowUI.Stretch(page,"Number"),art.Font,22,TextAlignmentOptions.Center);
+        counter.text="1/2"; counter.color=art.ButtonTextColor; counter.raycastTarget=false;
+        WindowUI.Button(face,() => {
+            bool show = !insert.gameObject.activeSelf;
+            insert.gameObject.SetActive(show);
+            counter.text = show ? "2/2" : "1/2";
+            Scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopDocumentWindow.Flip);
+        });
+    }
+    public override void Unmount()
+    {
+        Scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopDocumentWindow.Drop);
+        base.Unmount();
     }
 }
 

@@ -19,7 +19,7 @@ internal abstract class UnityAssetHost : IAssetHost
     public abstract object FindGraphic(ResourceId id);
     public abstract AudioCue FindSound(ResourceId id);
 
-    protected static Func<Stream> OpenLocal(string directory, string relativePath)
+    internal static Func<Stream> OpenLocal(string directory, string relativePath)
     {
         AssetCatalog.CheckPath(relativePath);
         string root = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);

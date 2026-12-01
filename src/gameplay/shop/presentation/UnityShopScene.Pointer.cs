@@ -180,12 +180,7 @@ public sealed partial class UnityShopScene
         pointerLayer = WindowUI.Stretch(pointerCanvas.transform, "Shop pointer effects");
         tooltip = new ShopItemTooltip(pointerLayer, visuals, shop.Player.HeldItems);
         foreach (var hint in visuals.Hints) hint.Hover = HoverFixture;
-        selectionBand = new GameObject("Item selection box", typeof(RectTransform)).GetComponent<RectTransform>();
-        selectionBand.SetParent(pointerLayer, false);
-        AddBandEdge("Top", Vector2.up, Vector2.one, new Vector2(0, 1), new Vector2(0, 1));
-        AddBandEdge("Bottom", Vector2.zero, Vector2.right, Vector2.zero, new Vector2(0, 1));
-        AddBandEdge("Left", Vector2.zero, Vector2.up, Vector2.zero, Vector2.right);
-        AddBandEdge("Right", Vector2.right, Vector2.one, Vector2.right, Vector2.right);
+        selectionBand = CreateSelectionBand(pointerLayer);
         selectionBand.gameObject.SetActive(false);
         dragGhost = new GameObject("Dragged shop items", typeof(RectTransform)).GetComponent<RectTransform>();
         dragGhost.SetParent(pointerLayer, false);
@@ -208,6 +203,9 @@ public sealed partial class UnityShopScene
         if (!shop.CanSelectTool(target)) return false;
         quickTool = target;
         quickToolSticky = sticky;
+        var selectionSound = target.Item.TryGet<Gameplay.IItemInteractionSounds>(out var sounds) ? sounds.Select : null;
+        if (selectionSound is { } clip) Audio.Channel<Audio.EffectsChannel>().Play(clip);
+        else PlayHandling(target.Item, true);
         target.WatchPath(InvalidateToolTargets, true);
         InvalidateToolTargets();
         if (quickToolCursor != null)
@@ -256,16 +254,26 @@ public sealed partial class UnityShopScene
         quickToolCursor.transform.SetAsLastSibling();
     }
 
-    private void AddBandEdge(string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 size)
+    internal static RectTransform CreateSelectionBand(RectTransform parent)
     {
-        var edge = CreateGraphic(selectionBand, name);
-        edge.color = new Color32(213, 210, 184, 255);
-        var rect = edge.rectTransform;
-        rect.anchorMin = anchorMin;
-        rect.anchorMax = anchorMax;
-        rect.pivot = pivot;
-        rect.sizeDelta = size;
-        rect.anchoredPosition = Vector2.zero;
+        var band = new GameObject("Item selection box", typeof(RectTransform)).GetComponent<RectTransform>();
+        band.SetParent(parent, false);
+        Edge("Top", Vector2.up, Vector2.one, Vector2.up, Vector2.up);
+        Edge("Bottom", Vector2.zero, Vector2.right, Vector2.zero, Vector2.up);
+        Edge("Left", Vector2.zero, Vector2.up, Vector2.zero, Vector2.right);
+        Edge("Right", Vector2.right, Vector2.one, Vector2.right, Vector2.right);
+        return band;
+        void Edge(string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 size)
+        {
+            var edge = CreateGraphic(band, name);
+            edge.color = new Color32(213, 210, 184, 255);
+            var rect = edge.rectTransform;
+            rect.anchorMin = anchorMin;
+            rect.anchorMax = anchorMax;
+            rect.pivot = pivot;
+            rect.sizeDelta = size;
+            rect.anchoredPosition = Vector2.zero;
+        }
     }
 
     private IGameItem handledItem;
@@ -333,8 +341,12 @@ public sealed partial class UnityShopScene
         bool used = self ? shop.TryActivate(toolTarget) : hit != null && shop.TryUseOn(toolTarget, hit);
         if (!sticky || !shop.CanSelectTool(toolTarget)) ClearQuickTool();
         else if (used) InvalidateToolTargets();
-        if (used && !self && toolTarget.Item.Lifecycle == ItemLifecycle.Alive && OpensToolView(toolTarget.Item))
-            PresentInspection(toolTarget);
+        if (used)
+        {
+            RefreshAfterInventoryAction();
+            if (!self && toolTarget.Item.Lifecycle == ItemLifecycle.Alive && OpensToolView(toolTarget.Item))
+                PresentInspection(toolTarget);
+        }
         return true;
     }
     internal bool PickInner(ShopInnerSlot cell) => PickShopItem(cell.Item != null && openInventories.TryGetValue(cell.Target.Item,out var window)

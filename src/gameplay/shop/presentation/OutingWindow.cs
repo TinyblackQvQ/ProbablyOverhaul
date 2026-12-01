@@ -31,6 +31,7 @@ internal sealed class OutingWindow : IOutingWindow, Runtime.IUpdatable
     private PointerEventData pointer;
     private ShopFormation formation;
     private RectTransform marquee;
+    private RectInt selectedBounds;
     private bool selecting;
     private InventorySurface Grid(OutingGridInput input) =>
         Shop.TryOutingSurface(input.Pocket,out var surface) ? surface : default;
@@ -183,14 +184,18 @@ internal sealed class OutingWindow : IOutingWindow, Runtime.IUpdatable
 
     private void BindGrid(RectTransform rect,OutingPocket pocket,int width,int height)
     {
-        var background = WindowUI.Image(rect,Art.FixtureCell,Color.white);
-        background.type = Image.Type.Tiled; background.raycastTarget = true;
-        BindInput(rect,pocket,width,height);
+        WindowUI.Image(rect,null,Color.clear).raycastTarget = true;
+        var input = BindInput(rect,pocket,width,height);
+        input.Cells = new Image[width,height];
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+                input.Cells[x,y] = WindowUI.Image(WindowUI.Box(rect,"Cell",x*Cell,y*Cell,Cell,Cell),Art.FixtureCell,Art.CellInk);
     }
-    private void BindInput(RectTransform rect,OutingPocket pocket,int width,int height)
+    private OutingGridInput BindInput(RectTransform rect,OutingPocket pocket,int width,int height)
     {
         var input = rect.gameObject.AddComponent<OutingGridInput>();
         input.Owner = this; input.Pocket = pocket; input.Width = width; input.Height = height;
+        return input;
     }
     private Image AddItem(RectTransform parent,IGameItem item,int x,int y,bool transient = false)
     {
@@ -235,12 +240,25 @@ internal sealed class OutingWindow : IOutingWindow, Runtime.IUpdatable
     }
     private void ClearSelection()
     {
-        foreach (var item in selection) if (icons.TryGetValue(item,out var face)) face.color = Color.white;
+        if (source && source.Cells != null)
+            foreach (var item in selection) PaintSelection(item,false);
         selection.Clear();
+    }
+    private void PaintSelection(IGameItem item,bool selected)
+    {
+        var grid = Grid(source);
+        if (!grid.Locate(item,out var placement)) return;
+        int origin = placement.OriginIndex-grid.Region.Start;
+        var shape = item.Shape;
+        for (int y = 0; y < shape.Grid.GetHeight(shape.Rotation); y++)
+            for (int x = 0; x < shape.Grid.GetWidth(shape.Rotation); x++)
+                if (shape.Grid.Contains(x,y,shape.Rotation))
+                    source.Cells[origin%source.Width+x,origin/source.Width+y].sprite = selected ? Art.SelectionCell : Art.FixtureCell;
     }
     internal void Begin(OutingGridInput input,PointerEventData e)
     {
         if (e.button != PointerEventData.InputButton.Left || confirmation || !input.CellAt(e.pressPosition,e.pressEventCamera,out var pos)) return;
+        e.eligibleForClick = false;
         CancelDrag();
         var item = At(input,pos);
         if (source != input || item == null || !selection.Contains(item)) ClearSelection();
@@ -248,8 +266,8 @@ internal sealed class OutingWindow : IOutingWindow, Runtime.IUpdatable
         if (item == null && input.IsGrid)
         {
             selecting = true;
-            marquee = WindowUI.Box(input.Rect,"Selection",0,0,0,0);
-            WindowUI.Image(marquee,null,new Color(.4f,.8f,.9f,.22f)).raycastTarget = false;
+            selectedBounds = default;
+            marquee = UnityShopScene.CreateSelectionBand(input.Rect);
             Drag(e,false); return;
         }
         if (!ShopGrid.CanLift(item) || !icons.ContainsKey(item)) return;
@@ -271,20 +289,24 @@ internal sealed class OutingWindow : IOutingWindow, Runtime.IUpdatable
         if (selecting)
         {
             RectTransformUtility.ScreenPointToLocalPointInRectangle(source.Rect,e.position,e.pressEventCamera,out var local);
-            var x = Mathf.Clamp(Mathf.FloorToInt((local.x-source.Rect.rect.xMin)/Cell),0,source.Width-1);
-            var y = Mathf.Clamp(Mathf.FloorToInt((source.Rect.rect.yMax-local.y)/Cell),0,source.Height-1);
-            int left = Math.Min(x,pivot.x), top = Math.Min(y,pivot.y);
-            int right = Math.Max(x,pivot.x), bottom = Math.Max(y,pivot.y);
-            marquee.anchoredPosition = new Vector2(left*Cell,-top*Cell);
-            marquee.sizeDelta = new Vector2((right-left+1)*Cell,(bottom-top+1)*Cell);
-            if (commit)
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(source.Rect,e.pressPosition,e.pressEventCamera,out var start);
+            var min = Vector2.Min(local,start);
+            var max = Vector2.Max(local,start);
+            var rect = source.Rect.rect;
+            marquee.anchoredPosition = (max+min)*.5f-rect.center;
+            marquee.sizeDelta = max-min;
+            var low = Vector2Int.Max(Vector2Int.zero,Vector2Int.FloorToInt(new Vector2(min.x-rect.xMin,rect.yMax-max.y)/Cell));
+            var high = Vector2Int.Min(new Vector2Int(source.Width,source.Height),Vector2Int.CeilToInt(new Vector2(max.x-rect.xMin,rect.yMax-min.y)/Cell));
+            var bounds = high.x > low.x && high.y > low.y ? new RectInt(low, high-low) : default;
+            if (!bounds.Equals(selectedBounds))
             {
-                for (int sy=top; sy<=bottom; sy++)
-                    for (int sx=left; sx<=right; sx++)
-                        if (At(source,new Vector2Int(sx,sy)) is { } selected && ShopGrid.CanLift(selected) && selection.Add(selected))
-                            icons[selected].color = new Color(.72f,.9f,1f);
-                CancelDrag();
+                selectedBounds = bounds;
+                ClearSelection();
+                foreach (var cell in bounds.allPositionsWithin)
+                    if (At(source,cell) is { } selected && ShopGrid.CanLift(selected) && selection.Add(selected))
+                        PaintSelection(selected,true);
             }
+            if (commit) CancelDrag();
             return;
         }
         if (dragged == null) return;
@@ -324,7 +346,7 @@ internal sealed class OutingWindow : IOutingWindow, Runtime.IUpdatable
         if (repaint)
         {
             Remove(preview); preview = null; lastTarget = target; lastCell = delta;
-            if (target != null) { preview = WindowUI.Stretch(target.Rect,"Placement"); preview.SetSiblingIndex(target.IsGrid ? 0 : 1); }
+            if (target != null) { preview = WindowUI.Stretch(target.Rect,"Placement"); preview.SetSiblingIndex(target.IsGrid ? target.Width*target.Height : 1); }
         }
         foreach (var selected in selection)
         {
@@ -404,6 +426,7 @@ internal sealed class OutingGridInput : MonoBehaviour, IBeginDragHandler, IDragH
     internal OutingWindow Owner;
     internal OutingPocket Pocket;
     internal int Width, Height;
+    internal Image[,] Cells;
     internal bool IsGrid => Pocket is OutingPocket.Ground or OutingPocket.BagContents;
     internal RectTransform Rect => (RectTransform)transform;
     internal bool CellAt(Vector2 screen, Camera camera,out Vector2Int cell)

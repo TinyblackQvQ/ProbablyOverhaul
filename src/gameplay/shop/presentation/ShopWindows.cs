@@ -8,6 +8,7 @@ public static class ShopWindows
     public static readonly ResourceId Pause = new("ps", "window", "pause");
     internal static readonly ResourceId PauseSound = new("ps", "sound", "pause");
     public static readonly ResourceId Phone = new("ps", "window", "phone");
+    public static readonly ResourceId Network = new("ps","window","wild_network");
     public static readonly ResourceId Calendar = new("ps", "window", "calendar");
     public static readonly ResourceId Reputation = new("ps", "window", "reputation");
     public static readonly ResourceId Outing = new("ps","window","outing_activity");
@@ -42,10 +43,11 @@ public static class ShopWindows
         if (visuals.Reputation != null) windows.Register(Reputation, () => new ShopReputationWindow(visuals.Reputation, scene.WindowRoot, scene.Session));
         if (visuals.Transit != null) windows.Register(TravelPacking, scene.CreatePackingWindow);
         if (visuals.Transit != null) windows.Register(Transit, scene.CreateTransitWindow);
-        if (visuals.Calendar != null) windows.Register(Calendar, () => new ShopCalendarWindow(scene.Session, visuals.Calendar, scene.WindowRoot));
+        if (visuals.Calendar != null) windows.Register(Calendar, () => new ShopCalendarWindow(scene.Session, visuals.Calendar, scene.WindowRoot, scene.SetControlHint));
         if (visuals.TradeTablet != null) windows.Register(NightServices, () => new NightServiceWindow(scene, scene.EndDay));
         if (visuals.TradeTablet != null) windows.Register(Trade, () => new ShopTradeWindow(scene.Session, scene.WindowRoot, visuals.TradeTablet.Build, scene.CommitTabletTrade, visuals.Ui));
         if (visuals.Phone != null) windows.Register(Phone, () => new ShopPhoneWindow(visuals.Phone, scene.WindowRoot, scene.Session, scene.Audio.Channel<Audio.EffectsChannel>()));
+        if (visuals.Network != null) windows.Register(Network, () => new NetworkWindow(scene,visuals.Network));
     }
 }
 

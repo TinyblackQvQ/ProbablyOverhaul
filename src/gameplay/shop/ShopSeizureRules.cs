@@ -25,7 +25,7 @@ internal sealed class StockSeizureRules : IShopSeizureRules
     {
         concealed = categories.Get(StockItem.Category("inspection_concealed"));
         eligible = categories.Get(Eligible);
-        important = categories.Get(StockItem.Category("important_tag"));
+        important = categories.Get(StockItem.Category("protected_property"));
         document = categories.Get(StockItem.Category("document"));
         container = categories.Get(StockItem.Category("container"));
     }

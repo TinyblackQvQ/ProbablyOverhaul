@@ -17,6 +17,18 @@ public sealed class ItemHandlingSound : IItemHandlingSound, ISharableComponent
     public ItemHandlingSound(ResourceId pickUp, ResourceId putDown) { PickUp = pickUp; PutDown = putDown; }
 }
 
+/// <summary>Sound slots for interactions with this item. Empty slots are silent.</summary>
+public interface IItemInteractionSounds : IItemComponent
+{
+    ResourceId? Open { get; }
+    ResourceId? Close { get; }
+    ResourceId? Select { get; }
+    ResourceId? Activate { get; }
+    ResourceId? Target { get; }
+    ResourceId? Toggle { get; }
+    ResourceId? Examine { get; }
+}
+
 public readonly struct ItemSound
 {
     public ResourceId Clip { get; }

@@ -35,6 +35,20 @@ public sealed class MarketEventDefinition : IContentDefinition
     public TextRef NewsTitle { get; set; }
     public TextRef NewsBody { get; set; }
     public Func<ResourceId, int> CategoryPricePercent { get; set; }
+    /// <summary>Ordered category effects shown when the player selects this event on the calendar.</summary>
+    public IReadOnlyList<(ItemCategoryDefinition Category,int Percent)> CalendarPriceChanges { get; set; } =
+        Array.Empty<(ItemCategoryDefinition,int)>();
+    internal string CalendarDetail()
+    {
+        var changes = new System.Text.StringBuilder();
+        foreach (var (category,percent) in CalendarPriceChanges)
+        {
+            if (category == null || percent == 0) continue;
+            if (percent > 0) changes.Append('+');
+            changes.Append(percent).Append("% ").Append(category.DisplayName).Append('\n');
+        }
+        return changes.ToString();
+    }
     public Func<IGameItem,int> PricePercent { get; set; }
     public Action<ShopSession,GenerateShopCustomers> GenerateVisitors { get; set; }
     public MarketEventDefinition(ResourceId id, TextRef title, TextRef description, int duration, int weight, int cooldown = 3, bool cosmetic = false)

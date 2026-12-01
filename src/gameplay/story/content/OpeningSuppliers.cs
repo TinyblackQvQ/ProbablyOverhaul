@@ -2,6 +2,7 @@ using System;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Gameplay;
+using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Shop;
 using static ProbablyOverhaul.Gameplay.StockItem;
@@ -24,17 +25,29 @@ internal static class OpeningSuppliers
         Register("shadyPharma", "Upper Levels Pharmacist", "name_upper_levels_pharmacist", new[] { "dialog_shady_pharma_1", "dialog_shady_pharma_2" },
             null, 0, 0, false, CustomerPortraits.Scientist, shop =>
             {
-                Offer(shop, "topical_bandage_item", 2);
-                Offer(shop, "pink_injector", 2 + (shop.Day >= 20 ? 1 : 0) + (shop.Day >= 40 ? 1 : 0));
+                var flags = shop.Player.Get<StoryFlags>();
+                void Stolen(string id,int count,Action<IGameItem> prepare = null)
+                {
+                    for (int i=0;i<count;i++)
+                        shop.OfferCounterItem(Item(id), item => {
+                            prepare?.Invoke(item);
+                            if (flags.Get<bool>("tutorial.stolenIntroduced")) item.Get<IStolenGoods>().SetStolen(true);
+                        });
+                }
+                Stolen("topical_bandage_item",2);
+                if (flags.Get<bool>(InspectionSupplies.InjectorsIntroduced) && Range(0,1) == 1)
+                    Stolen("large_purple_injector",shop.Day >= 20 ? 2 : 1,Immunivax.RandomOffer);
+                else
+                    Stolen("pink_injector",2 + (shop.Day >= 20 ? 1 : 0) + (shop.Day >= 40 ? 1 : 0) + (Range(1,100) <= 25 ? 1 : 0));
             });
         Register("lowerLevelChemist", "Lower Level Chemist", "name_lower_level_chemist", new[] { "dialog_ll_chemist_1_b", "dialog_ll_chemist_2", "dialog_ll_chemist_3" },
-            "chemical_supplies", 75, 125, true, CustomerPortraits.Scientist, shop =>
+            "chemical_supplies", 75, 75, true, CustomerPortraits.Scientist, shop =>
             {
                 int later = (shop.Day >= 20 ? 1 : 0) + (shop.Day >= 40 ? 1 : 0);
                 if ((bool?)shop.CurrentVisit.Data["carryContraband"] != false && Range(0, 1) == 1) Offer(shop, "dream_dust", 2 + later);
                 else Offer(shop, "salve", shop.Day >= 40 ? 2 : 1);
                 Offer(shop, "caffeine_pill", 2 + later);
-            });
+            }, budgetConversion:125);
         Register("farmer_standard", "Hydroponic Farmer", "name_hydroponic_farmer", new[] { "dialog_farmer_greet_*", "dialog_farmer_harvest_*", "dialog_farmer_seed" },
             "seed", 80, 150, false, CustomerPortraits.Farmer, shop =>
             {
@@ -46,11 +59,12 @@ internal static class OpeningSuppliers
             });
 
         void Register(string id, string title, string speaker, string[] lines, string category, int low, int high,
-            bool randomDiscount, Action<ShopVisit> portrait, Action<ShopSession> stock)
+            bool randomDiscount, Action<ShopVisit> portrait, Action<ShopSession> stock, int budgetConversion = 50)
         {
             var accepted = category == null ? default : Category(category);
             var trade = category == null ? new CustomerTrade() : new CustomerTrade(
-                (_, item) => item.Categories.Contains(accepted) ? Trading.TradeValue.Of(item) : (long?)null, _ => Range(low, high));
+                (_, item) => item.Categories.Contains(accepted) ? Trading.TradeValue.Of(item) : (long?)null,
+                _ => low == high ? low : Range(low, high), budgetConversionPercent: budgetConversion);
             new StoryVisit("supplier/" + id, id, title, null, (shop, _, key) =>
             {
                 int index = int.Parse(key) - 1;

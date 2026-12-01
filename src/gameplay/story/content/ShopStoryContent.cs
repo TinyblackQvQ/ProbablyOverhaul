@@ -26,7 +26,7 @@ internal static class ShopStoryContent
     {
         plan.OnRegister(BuiltInFlows.Items, w =>
         {
-            PaperItem(w, Paper, ShapeGrid.Rectangle(2, 2), "Mentor's Note", "Items/itematlas", "tutorial_page", 0);
+            PaperItem(w, Paper, ShapeGrid.Rectangle(2, 2), "Title", "Items/itematlas", "tutorial_page", 0);
             PaperItem(w, PaperNote, ShapeGrid.Rectangle(2, 2), "Handwritten Note", "Items/items_misc", "handnote", 0);
             PaperItem(w, Token, ShapeGrid.Rectangle(1, 2), "Scav Token", "Items/itematlas", "scav_medal", 100);
         });
@@ -105,6 +105,12 @@ internal static class ShopStoryContent
                 } : null);
         }).Register(plan,CustomerPortraits.Fixed("mentor"));
         WaterMerchants.Register(plan);
+        new StoryVisit("wild/network", "wild2", "Joe Wild", null,
+            StoryVisit.Lines("name_joe_wild","dialog_network_intro_",8),
+            onEnd: (shop, _) => {
+                shop.AddNetworkFavor(shop.Difficulty?.NetworkIntroFavor ?? 200);
+                shop.OpenNetworkServices();
+            }).Register(plan,CustomerPortraits.Fixed("joe"));
         new StoryVisit("mentor/opening", "mentor", "Mentor", null, MentorOpening).Register(plan, CustomerPortraits.Fixed("mentor"));
         new StoryVisit("wild/insurance", "insuranceIntroduction", "Joe Wild", null,
             StoryVisit.Lines("name_joe_wild", "dialog_insurance_", 11),
@@ -192,17 +198,14 @@ internal static class ShopStoryContent
         var def = new StockItemDefinition(id, name, shape) { DefaultUnitValue = price };
         if (id.Equals(Paper) || id.Equals(PaperNote))
         {
-            var document = id.Equals(Paper) ? new ReadableDocument(Gameplay.StockItem.Document("note"), item =>
-            {
-                string text = item.Description ?? "";
-                int end = text.LastIndexOf('\n');
-                return end < 0 ? (text, "") : (text.Substring(0,end),text.Substring(end+1));
-            }) : new ReadableDocument(Gameplay.StockItem.Document("handnote"), item =>
+            bool tutorial = id.Equals(Paper);
+            var document = new ReadableDocument(Gameplay.StockItem.Document(tutorial ? "note" : "handnote"), item =>
             {
                 var note = item.Get<HandwrittenNote>();
                 return (note.Body ?? item.Description, note.Signature);
             }, item => item.Get<HandwrittenNote>().Heading);
-            if (id.Equals(PaperNote)) def.Extend(b => b.Add<HandwrittenNote>(new HandwrittenNote()));
+            def.Extend(b => b.Add<HandwrittenNote>(new HandwrittenNote()));
+            if (tutorial) def.NameSource = item => item.Get<HandwrittenNote>().Heading ?? def.DefaultName;
             def.Extend(b => b.Add<ReadableDocument>(document));
             def.AddCategory(writer.Categories.Get(ResourceId.Parse("ps::category/document")));
             def.AddCategory(writer.Categories.Get(ResourceId.Parse("ps::category/dossier_item")));
@@ -233,9 +236,8 @@ internal static class ShopStoryContent
         var note = new ResourceId("ps","mentor_note",topic);
         shop.GiveCounterItem(Paper, ShopArea.FrontCounter, item =>
         {
-            item.CustomName = shop.Texts.Bind(note,"title").Value;
-            item.CustomDescription = shop.Texts.Bind(note,"body").Value + "\n" +
-                shop.Texts.Bind(new ResourceId("ps","mentor_note","signature"),"text").Value;
+            item.Get<HandwrittenNote>().Write(shop.Texts.Bind(note,"title").Value, shop.Texts.Bind(note,"body").Value,
+                shop.Texts.Bind(new ResourceId("ps","mentor_note","signature"),"text").Value);
         });
     }
 }

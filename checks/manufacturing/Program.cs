@@ -403,6 +403,8 @@ using (var booster = Item("turbo_booster"))
 using (var bottlePrinter = Item("bottle_printer"))
 using (var chip = Item("printer_chip_box_cutter"))
 using (var bottle = Item("bottled_water"))
+using (var player = Player.CreateNew(content.Perks))
+using (var shop = new ShopSession(player,factory))
 {
     string Read(IGameItem item)
     {
@@ -420,13 +422,20 @@ using (var bottle = Item("bottled_water"))
     content.Texts.SetLocale("zh");
     Check(Read(chip).Contains("[材料] 1 × 打印塑料") && Read(bottle).Contains("[容量]"), "current language and registered material name reach item details");
     Check(Read(bottlePrinter).Contains("小瓶耗电 4") && Read(bottlePrinter).Contains("扩容 0/3"), "small printer upgrade preview");
+    Check(shop.Storage.Place(bottlePrinter,0,0), "place bottle printer for material drops");
     for (int i = 0; i < 9; i++)
     {
         using var expansion = Item("common_electronic");
-        Check(printer.TryExpand(expansion), "expand bottle printer");
+        Check(shop.Storage.Place(expansion,6,0) && ShopSession.MayDropOn(expansion,bottlePrinter) &&
+            shop.TryDropOn(ShopArea.Storage,6,0,ShopArea.Storage,0,0) &&
+            expansion.Lifecycle == ItemLifecycle.Destroyed && printer.Upgrades == i+1, "expand through the shop and release material slot");
         if (i == 2) Check(Read(bottlePrinter).Contains("中瓶耗电 6") && Read(bottlePrinter).Contains("扩容 0/6"), "second expansion threshold");
     }
     Check(Read(bottlePrinter).Contains("大瓶耗电 11") && !Read(bottlePrinter).Contains("扩容"), "fully upgraded printer hints");
+    using var extra = Item("common_electronic");
+    Check(shop.Storage.Place(extra,6,0) && !ShopSession.MayDropOn(extra,bottlePrinter) &&
+        !shop.TryDropOn(ShopArea.Storage,6,0,ShopArea.Storage,0,0) && ReferenceEquals(shop.Storage.GetItem(6,0),extra),
+        "full bottle printer rejects another material and leaves it available");
     content.Texts.SetLocale("en");
 }
 StockDirectoryChecks.Run(content, Check);

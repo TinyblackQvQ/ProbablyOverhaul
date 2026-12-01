@@ -52,7 +52,7 @@ public sealed partial class ShopSession
         {
             var id = Service(key);
             w.Register(new NightServiceDefinition(id, w.Texts.Bind(id, "name"), cost, (s, paid) => { if (paid) consume(s); }, available, mandatory)
-            { Mandatory = mandatory });
+            { Mandatory = mandatory, EarnsNetworkFavor = key is "buyer_referral" or "seller_referral" or "criminal_network" or "wild_fixer" });
         }
         bool Unlocked(ShopSession s, string key) => s.IsServiceUnlocked(Service(key));
         Add("security_informant", s => 10, s =>

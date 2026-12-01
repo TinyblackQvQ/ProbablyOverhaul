@@ -15,6 +15,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify framework resource names and localization declarations
+        run: python checks/playtest-audit/resource_contracts.py
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "7.0.401"
@@ -26,17 +31,17 @@ jobs:
   game-dependent-checks:
     name: Build Runtime, Mod, and Permanent Validation Suites
     needs: standalone
-    if: ${{ vars.GAME_MANAGED_AVAILABLE == 'true' || runner.environment == 'self-hosted' }}
-    runs-on: ${{ vars.GAME_MANAGED_AVAILABLE == 'true' && 'windows-latest' || 'self-hosted' }}
+    if: ${{ vars.GAME_MANAGED_AVAILABLE == 'true' }}
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "7.0.401"
       - name: Unpack Managed Dependencies (if supplied by secret)
-        if: ${{ secrets.GAME_MANAGED_ARCHIVE_B64 != '' }}
         shell: pwsh
         run: |
+          if (-not $env:GAME_MANAGED_ARCHIVE_B64) { return }
           $dir = Join-Path $env:RUNNER_TEMP "game/Probably Stolen_Data/Managed"
           New-Item -ItemType Directory -Force $dir | Out-Null
           $zip = Join-Path $env:RUNNER_TEMP "managed.zip"
@@ -80,3 +85,17 @@ jobs:
             dotnet run --project checks/Validation.csproj @runArgs "-p:CheckSuite=$suite"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+
+  installed-localization:
+    name: Verify installed language tables and player-visible text
+    needs: standalone
+    if: ${{ vars.REV13_AUDIT_AVAILABLE == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: [self-hosted, Windows]
+    env:
+      GAME_DATA: ${{ vars.REV13_GAME_DATA }}
+      REV13_SOURCE: ${{ vars.REV13_SOURCE }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare catalog and shop UI with REV13
+        shell: pwsh
+        run: python checks/playtest-audit/audit.py --game-data "$env:GAME_DATA" --rev13 "$env:REV13_SOURCE" --output dist/playtest-audit

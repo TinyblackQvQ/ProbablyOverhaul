@@ -85,6 +85,7 @@ internal static partial class PrintingContent
         Stock(w, "metal_ingot", "Metal Ingot", 50, "111/111", material, "metal_ingot", b =>
         {
             b.Add<IMetalMaterial>(new MetalMaterial());
+            b.Add<IItemTargetTool>(new ProbablyOverhaul.Upgrades.UpgradeMaterialTool());
             var value = new IngotValue(purityTitle, purityGrades);
             b.Add<IItemUnitValue>(value);
             b.Add<IItemInfoProvider>(value);
@@ -205,6 +206,7 @@ internal static partial class PrintingContent
                 new(FarmPanel.Socket(PrinterSlots.Chip), "mech_printer_label_chip", new ShopSpriteReference("Items/items_tool", "printer_chip_pistol")),
                 new(PrinterSlots.Output, "mech_printer_label_output"),
                 new(FarmPanel.Socket(PrinterSlots.Manual), "mech_hydroponic_label_note", FarmPanel.Note, FarmPanel.NoteIcon)));
+            b.Add<IMachinePowerDraw>(processor);
             b.Add<IPrintJob>(processor);
             b.Add<IUnplacedItemContents>(processor);
             b.Add<ITurboBoostTarget>(processor); b.Add<IRechargeableMachine>(processor);

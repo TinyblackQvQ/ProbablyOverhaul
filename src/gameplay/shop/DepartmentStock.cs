@@ -32,11 +32,11 @@ internal static class DepartmentStock
         }
         Good("common_ore", 15, "Items/items_material", "ore1", "111/111", 0, "material", "basic_material");
         Good("advanced_flux_agent", 300, "Items/items_material", "flux_agent_advanced", "11/11", 0, "material");
-        Good("black_lamp", 120, "Items/items_sign", "black_lamp", "11/11/11", 0, "important_tag");
+        Good("black_lamp", 120, "Items/items_sign", "black_lamp", "11/11/11", 0, "protected_property");
         Good("blood_bag", 33, "Items/items_medical", "blood_bag", "11/11/11", 0, "medical");
         Good("blue_blood_bag", 250, "Items/items_medical", "blue_blood_bag", "11/11/11", 0, "medical", "luxury_item");
         Good("box_tampon", 100, "Items/items_amenities", "box_tampon", "111/111/111", 0, "household_good", "luxury_item");
-        Good("chemistry_guide", 50, "Items/items_misc", "book2", "11/11/11", 0, "document", "important_tag", "dossier_item");
+        Good("chemistry_guide", 50, "Items/items_misc", "book2", "11/11/11", 0, "document", "protected_property", "dossier_item");
         Good("common_chemical", 50, "Items/items_material", "chemical1", "111/111", 0, "chemical_supplies");
         Good("common_medical", 40, "Items/items_material", "med1", "111/111", 0, "medical");
         Good("flashbang_grenade", 85, "Items/itematlas", "small_flash", "1/1", 2, "weapon", "munition");
@@ -49,12 +49,12 @@ internal static class DepartmentStock
         Good("module_bay_expansion_kit", 150, "Items/items_module", "hydro_upgrade_kit", "11/11", 0, "tool");
         Good("module_extractor_advanced", 350, "Items/items_module", "module_extractor_adv", "11/11/11", 0, "tool");
         Good("neuroactive_perfume", 150, "Items/items_amenities", "perfume1", "11/11", 0, "luxury_item");
-        Good("nuclear_waste", 0, "Items/items_material", "nuclear_waste", "111/111/111/111", 0, "hazardous_waste_tag");
+        Good("nuclear_waste", 0, "Items/items_material", "nuclear_waste", "111/111/111/111", 0, "hazardous_waste");
         Good("phagimycin_pill", 25, "Items/items_medical", "pill1", "1", 0);
         Good("pheromone_perfume", 200, "Items/items_amenities", "perfume2", "11/11", 2, "luxury_item");
         Good("restricted_chemical", 100, "Items/items_material", "chemical2", "111/111", 2, "chemical_supplies");
         Good("rubbing_alcohol", 35, "Items/items_medical", "black_bottle", "1/1", 0, "medical");
-        Good("self_refilling_neuroactive_perfume", 1000, "Items/items_misc", "eleanor_perfume", "11/11/11", 0, "luxury_item", "important_tag");
+        Good("self_refilling_neuroactive_perfume", 1000, "Items/items_misc", "eleanor_perfume", "11/11/11", 0, "luxury_item", "protected_property");
         Good("skincare_cream", 500, "Items/items_amenities", "skincare_cream", "11/11", 0, "luxury_item");
         Good("small_pistol_ammo", 20, "Items/items_sec", "light_pistol_ammo", "1", 1, "ammunition");
         Good("small_pistol_ammo_nl", 14, "Items/items_sec", "light_pistol_ammo_nl", "1", 0, "ammunition");
@@ -67,19 +67,25 @@ internal static class DepartmentStock
         Good("system_capped_neural_core", 250, "Items/items_module", "module_black_4", "11/11", 3, "module");
         Good("tazer", 100, "Items/items_sec", "tazer", "11/11/11", 0, "weapon", "melee_weapon", "gunsmith_supply");
         Good("unlicensed_phagimycin_pill", 5, "Items/items_medical", "pill2", "1", 2, "medical");
-        Good("card_brewer", 0, "Items/items_misc", "card_brewer", "11", 0, "document", "important_tag", "dossier_item");
-        Good("card_chem", 0, "Items/items_misc", "card_chem", "11", 0, "document", "important_tag", "dossier_item");
-        Good("card_pharma", 0, "Items/items_misc", "card_pharma", "11", 0, "document", "important_tag", "dossier_item");
-        Good("card_mining", 0, "Items/items_misc", "card_mining", "11", 0, "document", "important_tag", "dossier_item");
+        Good("card_brewer", 0, "Items/items_misc", "card_brewer", "11", 0, "document", "protected_property", "dossier_item");
+        Good("card_chem", 0, "Items/items_misc", "card_chem", "11", 0, "document", "protected_property", "dossier_item");
+        Good("card_pharma", 0, "Items/items_misc", "card_pharma", "11", 0, "document", "protected_property", "dossier_item");
+        Good("card_mining", 0, "Items/items_misc", "card_mining", "11", 0, "document", "protected_property", "dossier_item");
         writer.Items.Get(StockItem.Item("module_bay_expansion_kit")).Extend(b => b.Add<IItemTargetTool>(new Machines.ModuleBayKit()));
         writer.Items.Get(StockItem.Item("module_extractor_advanced")).Extend(b => b.Add<IItemTargetTool>(new Machines.AdvancedModuleExtractor()));
         BlackLamp.Attach(writer);
         Perfume.Attach(writer, "neuroactive_perfume", 1, false);
         Perfume.Attach(writer, "pheromone_perfume", 2, false);
         Perfume.Attach(writer, "self_refilling_neuroactive_perfume", 1, true);
+    }
+
+    internal static void RegisterProvenance(ItemWriter writer)
+    {
         // These goods enter the shop as stolen stock from an authored supplier or loot pool.
         string[] traceable = {
             "birth_control_pill", "box_tampon", "shampoo", "toilet_paper", "toothpaste", "luxury_supply_crate",
+            "skincare_cream", "neuroactive_perfume", "pheromone_perfume", "scratcher_stack", "large_purple_injector",
+            "portable_water_purifier", "water_filter_adv", "crypto_module_sec", "crypto_module_cmd", "crypto_module_med", "crypto_module_eng", "crypto_module_ser",
             "energy_credit_dis", "energy_credit_breeder", "turbo_booster_adv", "advanced_flux_agent", "module_extractor_advanced", "module_bay_expansion_kit",
             "system_module_performance", "system_module_efficiancy", "system_module_quality", "system_module_overclock", "system_module_eco",
             "system_module_fineness", "blue_blood_bag", "common_electronic", "small_raw_meat", "common_medical", "common_chemical",

@@ -101,7 +101,7 @@ internal sealed class CrateLoot : ICrateLootTable
             if (stolen) item.Get<IStolenGoods>().SetStolen(true);
             shop.OfferCounterItem(item, queueWhenFull: true);
         }
-        finally { if (!shop.FrontCounter.Owns(item)) item.Destroy(); }
+        finally { if (item.Lifecycle == ItemLifecycle.Alive && !item.IsHeld()) item.Destroy(); }
     }
     public IGameItem Roll(IItemFactory factory, Random random) => Roll(new ItemLootContext(factory, random));
     public IGameItem Roll(ItemLootContext context) => context.Factory.Create(crate, box =>

@@ -10,7 +10,7 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
     private readonly List<ItemInfoEntry> rows = new();
     private readonly List<bool> changed = new();
     private int written;
-    private int readVersion, holderVersion, itemCategoryVersion, baseCategoryVersion;
+    private int readVersion, holderVersion, holderInformationVersion, itemCategoryVersion, baseCategoryVersion;
     private bool showAlleles, lastUnpaid;
     private float nextProviderRead;
     private bool rebind;
@@ -22,6 +22,7 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
     private long quotedValue, baseValue, itemValue;
     private int quoteVersion;
     private string quoteLine;
+    private string unownedLine, pinnedLine;
     private long? boughtPrice;
     private string boughtLine, makerName, makerColor, makerLine, openHint;
     private System.Runtime.CompilerServices.ConditionalWeakTable<IGameItem, PlantScanText> scans;
@@ -71,15 +72,18 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
         if (includeItemText && item != null)
         {
             int version = item.Components.InformationVersion;
-            int holder = item.Slots()?.Version ?? 0;
+            var storage = item.Slots();
+            int holder = storage?.Version ?? 0;
+            int holderInformation = (storage?.Holder as IItemOwnedComponent)?.Owner?.Components.InformationVersion ?? 0;
             int categories = item.Categories.Revision, definition = item.Definition.CategoryRevision;
             // A component may read the clock or change externally without notifying its host.
             // Only the currently hovered item is polled, at most four times per second while unchanged.
-            if (!rebind && readVersion == version && holderVersion == holder && lastUnpaid == unpaid &&
+            if (!rebind && readVersion == version && holderVersion == holder && holderInformationVersion == holderInformation && lastUnpaid == unpaid &&
                 scanned == showAlleles && itemCategoryVersion == categories && baseCategoryVersion == definition &&
                 unscaledTime < nextProviderRead) return false;
             readVersion = version;
             holderVersion = holder;
+            holderInformationVersion = holderInformation;
             itemCategoryVersion = categories;
             baseCategoryVersion = definition;
             lastUnpaid = unpaid;
@@ -108,6 +112,11 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
                 if (originalName != null) { plainTitle = null; originalName = null; }
                 Styled(ref plainTitle, ref title, name, "<b><color=#C4C4B0>", "</color></b>");
             }
+            if (unpaid && visuals?.UnownedHint != null)
+            {
+                if (rebind || unownedLine == null) unownedLine = "<color=#C07D7D>" + visuals.UnownedHint() + "</color>";
+                Add(new ItemInfoEntry(unownedLine));
+            }
             Add(new ItemInfoEntry(title));
             if (item.TryGet<Trading.IItemManufacturer>(out var maker))
             {
@@ -120,10 +129,10 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
             }
             if (visuals != null)
             {
-                if (unpaid)
+                if (Shop.InventoryOrganization.IsPinned(item) && visuals.PinnedHint != null)
                 {
-                    if (rebind || visuals.UnownedLabel == null) visuals.UnownedLabel = "<color=#C07D7D>" + visuals.Translate?.Invoke("Mechanic", "mech_tooltip_not_owned") + "</color>";
-                    Add(new ItemInfoEntry(visuals.UnownedLabel));
+                    if (rebind || pinnedLine == null) pinnedLine = "<color=#dba873>" + visuals.PinnedHint() + "</color>";
+                    Add(new ItemInfoEntry(pinnedLine));
                 }
                 var categories = item.Categories;
                 if (rebind || categoryVersion != categories.Revision || definitionVersion != item.Definition.CategoryRevision)
@@ -151,6 +160,18 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
             }
         }
         HasProviders = ItemInformation.TryWrite(item, view, this);
+        if (showAlleles && item.TryGet<Agriculture.IPlantGeneHost>(out var genome))
+        {
+            if (rebind || currentScan == null)
+                currentScan = (scans ??= new()).GetValue(item, static _ => new PlantScanText());
+            Add(currentScan.Read(genome, item, visuals?.Translate));
+        }
+        else currentScan = null;
+        if (includeItemText && item != null) visuals?.AppendItemTooltip?.Invoke(item, this);
+        if (includeItemText && item?.Description is { Length: > 0 } description)
+            Add(new ItemInfoEntry(Styled(ref plainDescription, ref this.description, description, "<color=#C4C4B0>", "</color>")));
+        if (includeItemText && item != null && item.TryGet<Gameplay.ItemFlavorText>(out var note) && note.Text is { Length: > 0 } text)
+            Add(new ItemInfoEntry(Styled(ref plainFlavor, ref flavor, text, "<i><color=#88948A> ", "</color></i>")));
         if (includeItemText && visuals?.OpenItemHint != null && Shop.ItemWindows.CanOpen(item))
         {
             if (item.TryGet<Shop.IItemWindowHint>(out var action)) Add(action.Hint);
@@ -160,17 +181,6 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
                 Add(new ItemInfoEntry(openHint,null,Presentation.ItemHintStyle.Action));
             }
         }
-        if (showAlleles && item.TryGet<Agriculture.IPlantGeneHost>(out var genome))
-        {
-            if (rebind || currentScan == null)
-                currentScan = (scans ??= new()).GetValue(item, static _ => new PlantScanText());
-            Add(currentScan.Read(genome, item, visuals?.Translate));
-        }
-        else currentScan = null;
-        if (includeItemText && item?.Description is { Length: > 0 } description)
-            Add(new ItemInfoEntry(Styled(ref plainDescription, ref this.description, description, "<color=#C4C4B0>", "</color>")));
-        if (includeItemText && item != null && item.TryGet<Gameplay.ItemFlavorText>(out var note) && note.Text is { Length: > 0 } text)
-            Add(new ItemInfoEntry(Styled(ref plainFlavor, ref flavor, text, "<i><color=#88948A> ", "</color></i>")));
         if (written < rows.Count)
         {
             rows.RemoveRange(written, rows.Count - written);
@@ -214,7 +224,9 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
     {
         if (row.Presentation is Presentation.ItemHintStyle style)
         {
-            string color = style == Presentation.ItemHintStyle.Action ? "#429cbd" : style == Presentation.ItemHintStyle.Reward || style == Presentation.ItemHintStyle.Complete ? "#7a9d4a" :
+            if (style == Presentation.ItemHintStyle.Signal) return "<color=#c07d7d><b>" + row.Text + "</b></color>";
+            if (style == Presentation.ItemHintStyle.Instruction) return "<color=#429cbd><i>" + row.Text + "</i></color>";
+            string color = style == Presentation.ItemHintStyle.Caution ? "#b8855a" : style == Presentation.ItemHintStyle.Stolen || style == Presentation.ItemHintStyle.Warning ? "#c07d7d" : style == Presentation.ItemHintStyle.Action ? "#429cbd" : style == Presentation.ItemHintStyle.Reward || style == Presentation.ItemHintStyle.Complete ? "#7a9d4a" :
                 style == Presentation.ItemHintStyle.Progress ? "#42a2aa" : style == Presentation.ItemHintStyle.Recovery ? "#9d5c9d" : "#88948a";
             return "<color="+color+">"+(style == Presentation.ItemHintStyle.Reward ? "<b>"+row.Text+"</b>" : row.Text)+"</color>";
         }
@@ -223,10 +235,23 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
         return row.Text;
     }
 
+    internal static void WriteTooltipRow(ItemInfoText writer, ItemInfoEntry row)
+    {
+        if (row.Presentation == Presentation.ItemHintStyle.Label)
+            writer.Add(new ItemInfoEntry(row.Title + " " + row.Text));
+        else if (row.Presentation == Presentation.ItemHintStyle.Durability && row.Gauge is { } gauge)
+        {
+            int filled = (int)System.Math.Clamp(10 * gauge.Value / gauge.Maximum, 0, 10);
+            writer.Add(new ItemInfoEntry("<color=#42a2aa>" + row.Title + "[" + new string('=', filled)
+                + new string(' ', 10 - filled) + "] " + row.Text + "</color>"));
+        }
+        else writer.Add(row);
+    }
+
     internal string FormatText()
     {
         var writer = new ItemInfoText(View, TooltipText);
-        foreach (var row in rows) writer.Add(row);
+        foreach (var row in rows) WriteTooltipRow(writer, row);
         return writer.ToString();
     }
 }

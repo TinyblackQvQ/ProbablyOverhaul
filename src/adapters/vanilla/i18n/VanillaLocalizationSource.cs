@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ProbablyOverhaul.I18n;
 using ProbablyOverhaul.Adapters.Vanilla;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Gameplay;
 using UnityEngine.SceneManagement;
 using UnityEngine.Localization;
 using UnityEngine.Localization.Settings;
@@ -17,6 +19,11 @@ public sealed class VanillaLocalizationSource : IDisposable
 {
     private readonly I18n.I18n texts;
     private readonly IItemRegistry frameworkItems;
+    private readonly AssetCatalog assets;
+    private readonly bool ownsAssets;
+    private NativeItemTextFields itemFields;
+    private readonly CategoryRegistry categories;
+    private NativeItemTextFields Fields => itemFields ??= new NativeItemTextFields(assets, categories);
     private readonly Func<string, bool> hasItem;
     private readonly HashSet<string> itemIds = new(StringComparer.Ordinal);
     private readonly HashSet<string> ready = new HashSet<string>(StringComparer.Ordinal);
@@ -29,12 +36,14 @@ public sealed class VanillaLocalizationSource : IDisposable
     private int lifetime;
     private string requestedLocale, publishedLocale;
 
-    public VanillaLocalizationSource(I18n.I18n texts) : this(texts, null) { }
+    public VanillaLocalizationSource(I18n.I18n texts) : this(texts, null, null, GameDataFiles.Standalone()) => ownsAssets = true;
 
-    internal VanillaLocalizationSource(I18n.I18n texts, IItemRegistry frameworkItems)
+    internal VanillaLocalizationSource(I18n.I18n texts, IItemRegistry frameworkItems, CategoryRegistry categories, AssetCatalog assets)
     {
         this.texts = texts ?? throw new ArgumentNullException(nameof(texts));
         this.frameworkItems = frameworkItems;
+        this.categories = categories;
+        this.assets = assets;
         hasItem = HasItem;
     }
 
@@ -78,7 +87,7 @@ public sealed class VanillaLocalizationSource : IDisposable
                 string input = "item_" + id + "_" + suffix;
                 string target = CanonicalKey("Item", input);
                 foreach (string locale in inputLocales)
-                    changed |= catalog.MoveEntry(locale, "localization/Item:" + input, target);
+                    changed |= catalog.CopyEntry(locale, NativeItemTextFields.RawKey("Item", input), target);
             }
         }
         if (changed) texts.Publish();
@@ -106,8 +115,9 @@ public sealed class VanillaLocalizationSource : IDisposable
         if (!vanillaBindings.TryGetValue(input, out var bindings))
             vanillaBindings.Add(input, bindings = new List<(string, TextRef)>());
         bindings.Add((resource.Source, text));
+        string rawKey = NativeItemTextFields.RawKey(table, key);
         foreach (string locale in inputLocales)
-            if (texts.ForSource(ResourceId.VanillaSource).TryGetExact(locale, canonical, out var value))
+            if (texts.ForSource(ResourceId.VanillaSource).TryGetExact(locale, rawKey, out var value))
                 texts.ForSource(resource.Source).Register(locale, new[] { new KeyValuePair<string, string>(text.LocalKey, value) });
         return text;
     }
@@ -129,6 +139,7 @@ public sealed class VanillaLocalizationSource : IDisposable
     private void RequestLocale(string code)
     {
         if (ready.Contains(code) || remaining.ContainsKey(code)) return;
+        GameDataFiles.ImportUiText(code, assets, texts.ForSource(ResourceId.VanillaSource));
         var locale = LocalizationSettings.AvailableLocales.Locales.Find(value => I18n.I18n.NormalizeLocale(value.Identifier.Code) == code);
         if (locale == null) { ready.Add(code); return; }
         int generation = lifetime;
@@ -144,7 +155,8 @@ public sealed class VanillaLocalizationSource : IDisposable
                 return;
             }
             foreach (var table in result.Result)
-                if (table != null) ImportVanilla(code, table.TableCollectionName, table);
+                if (table != null) ImportTable(code, table.TableCollectionName,
+                    table.Values.Select(entry => new KeyValuePair<string, string>(entry.Key, entry.Value)));
             ImportItemFields(code, result.Result);
             ready.Add(code);
             PublishReadyLocale();
@@ -152,7 +164,7 @@ public sealed class VanillaLocalizationSource : IDisposable
         if (operation.IsDone) Loaded(operation); else operation.Completed += Loaded;
     }
 
-    private string CanonicalKey(string table, string key) => NativeItemTextFields.CanonicalKey(table, key, hasItem);
+    internal string CanonicalKey(string table, string key) => Fields.CanonicalKey(table, key, hasItem);
 
     private static string ImportedText(string table, string value) =>
         value != null && table is ("Dialogue" or "PhoneDialogue") ? DialogueMarkup.Translate(value) : value;
@@ -173,22 +185,25 @@ public sealed class VanillaLocalizationSource : IDisposable
                     UnityEngine.Debug.LogWarning($"Invalid {code} translation in {tableName}/{key}: {error.Message}");
                 }
             }
-            return ImportedText(tableName, value);
+            return value;
         }
-        texts.ForSource(ResourceId.VanillaSource).Register(code, NativeItemTextFields.Project(Read));
+        PublishFields(code, Read);
     }
 
-    private void ImportVanilla(string locale, string tableName, StringTable table)
+    internal void PublishFields(string locale, Func<string, string, object[], string> read) =>
+        texts.ForSource(ResourceId.VanillaSource).Register(locale,
+            Fields.Project((table, key, args) => ImportedText(table, read(table, key, args))));
+
+    internal void ImportTable(string locale, string tableName, IEnumerable<KeyValuePair<string, string>> rows)
     {
         var entries = new Dictionary<string, string>(StringComparer.Ordinal);
         var bound = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         inputLocales.Add(locale);
-        foreach (var entry in table.Values)
+        foreach (var entry in rows)
         {
             if (entry.Value == null) continue;
-            string localKey = CanonicalKey(tableName, entry.Key);
             string value = ImportedText(tableName, entry.Value);
-            entries[localKey] = value;
+            Fields.ImportEntry(entries, tableName, entry.Key, value, hasItem);
             if (vanillaBindings.TryGetValue((tableName, entry.Key), out var bindings))
                 foreach (var binding in bindings)
                 {
@@ -223,6 +238,8 @@ public sealed class VanillaLocalizationSource : IDisposable
         remaining.Clear();
         vanillaBindings.Clear();
         inputLocales.Clear();
+        itemFields = null;
+        if (ownsAssets) assets.Dispose();
         requestedLocale = publishedLocale = null;
     }
 }

@@ -6,6 +6,7 @@ using ProbablyOverhaul.Chemistry;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Presentation;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Upgrades;
@@ -26,7 +27,9 @@ internal static class HypertechEquipment
         var electronic = new Electronic();
         StockItem.Define(w,"hypertech_electronic","Hypertech Electronics",2500,StockItem.Art("hypertech_electronic"),3,2,
             b => b.Add<IHypertechCharge>(electronic),"material");
-        var hints = new LaboratoryText(w,StockItem.Item("energy_credit_hyp"),("output","Output: {0}"),("upgrade","Output upgrade +{0} ({1})"));
+        var hints = new LaboratoryText(w,StockItem.Item("energy_credit_hyp"),("output","Output: {0} kJ per cycle, unlimited"),
+            ("upgrade","Upgrade: Electronic Parts (Hypertech), +{0} kJ output each ({1} applied)"), ("connected","Connected to: {0} ({1} kJ)"),
+            ("draw_ok","Machine draw within output"), ("draw_over","Machine draw exceeds output: no power"));
         StockItem.Define(w,"energy_credit_hyp","Hypertech Power Cell",2500,StockItem.Art("energy_credit_hyp"),1,2,b =>
         {
             var cell = new LimitedOutputCell(hints);
@@ -44,29 +47,69 @@ internal static class HypertechEquipment
 }
 internal sealed class LimitedOutputCell : ItemComponent,IItemDropTarget,IItemPower,IItemUnitValue,IItemInfoProvider,IItemStateComponent
 {
-    private readonly LaboratoryText text;
     private int upgrades;
     private long value;
     private int Output => 12 + 10*upgrades;
+    private readonly I18n.TextRef outputText, upgradeText, connectedText, drawOk, drawOver;
+    private long textRevision = -1;
+    private int displayedOutput, displayedDraw, hostId, hostVersion, cellVersion, hostReadAt;
+    private string outputLine, upgradeLine, hostName, connectedLine;
     public ItemDropHandlers OnDropItem { get; }
     public long UnitValue => Owner.Definition.DefaultUnitValue + value;
     internal LimitedOutputCell(LaboratoryText text)
     {
-        this.text = text; OnDropItem = new ItemDropHandlers(this,Upgrade,Accept);
+        outputText = text["output"]; upgradeText = text["upgrade"]; connectedText = text["connected"];
+        drawOk = text["draw_ok"]; drawOver = text["draw_over"];
+        OnDropItem = new ItemDropHandlers(this,Upgrade,Accept);
     }
     private bool Accept(IGameItem item) => item.TryGet<IHypertechCharge>(out _) && upgrades < (int.MaxValue-12)/10 &&
         item.UnitValue <= long.MaxValue-UnitValue;
     private bool Upgrade(IGameItem part)
     {
         if (!Accept(part)) return false;
-        value += part.UnitValue; upgrades++; UpgradeMaterial.Consume(part); MarkDataChanged(); return true;
+        value += part.UnitValue; upgrades++; UpgradeMaterial.Consume(part); MarkDataChanged();
+        ItemSound.Play(Owner,GameAudio.Ratchet);
+        return true;
     }
     public bool CanSupply(int amount) => Owner?.Lifecycle == ItemLifecycle.Alive && (uint)amount <= Output;
     public bool TrySupply(int amount) => CanSupply(amount);
     public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter writer)
     {
-        writer.Add(new ItemInfoEntry(text["output"].Format(Output)));
-        writer.Add(new ItemInfoEntry(text["upgrade"].Format(10,upgrades)));
+        bool languageChanged = textRevision != outputText.Revision;
+        if (languageChanged || displayedOutput != Output)
+        {
+            textRevision = outputText.Revision;
+            displayedOutput = Output;
+            outputLine = outputText.Format(Output);
+            upgradeLine = upgradeText.Format(10, upgrades);
+            if (languageChanged) connectedLine = null;
+        }
+        writer.Add(new ItemInfoEntry(outputLine, null, ItemHintStyle.Progress));
+        writer.Add(new ItemInfoEntry(upgradeLine, null, ItemHintStyle.Progress));
+        var holder = item.ImmediateHolder();
+        var host = (holder as IItemOwnedComponent)?.Owner ?? holder as IGameItem;
+        if (host?.TryGet<IMachinePowerDraw>(out var machine) != true) return;
+        int now = Environment.TickCount;
+        int version = host.Components.InformationVersion;
+        int itemVersion = item.Components.InformationVersion;
+        // Host edits invalidate immediately. Poll only the hovered cell for modules that write without notification.
+        if (connectedLine == null || hostId != host.InstanceId || hostVersion != version || cellVersion != itemVersion ||
+            unchecked((uint)(now - hostReadAt)) >= 1000)
+        {
+            int draw = machine.PowerDraw;
+            string name = host.DisplayName;
+            if (connectedLine == null || displayedDraw != draw || hostName != name)
+                connectedLine = connectedText.Format(name, draw);
+            displayedDraw = draw;
+            hostName = name;
+            hostId = host.InstanceId;
+            hostVersion = version;
+            cellVersion = itemVersion;
+            hostReadAt = now;
+        }
+        writer.Add(new ItemInfoEntry(connectedLine, null, ItemHintStyle.Progress));
+        writer.Add(displayedDraw <= Output ? new ItemInfoEntry(drawOk.Value, null, ItemHintStyle.Complete)
+            : new ItemInfoEntry(drawOver.Value, null, ItemHintStyle.Caution));
     }
     public string StateKey => "probablystolen::component/limited_output_cell";
     public int SchemaVersion => 1;
@@ -79,22 +122,36 @@ internal sealed class LimitedOutputCell : ItemComponent,IItemDropTarget,IItemPow
         upgrades=n; value=v;
     }
 }
-internal sealed class AccumulatingBooster : Workstation,ITurboBooster,IBoosterUpgrade,IItemProcessor,IRechargeableMachine,ISocketStorage,IItemInfoProvider
+internal sealed class AccumulatingBooster : Workstation,IMachinePowerDraw,ITurboBooster,IBoosterUpgrade,IItemProcessor,IRechargeableMachine,ISocketStorage,IItemInfoProvider
 {
+    private static readonly ResourceId BoostSound = new("ps", "sound", "turbo");
     private readonly bool hypertech;
     private readonly LaboratoryText text;
     private int rate = 5;
+    public int PowerDraw => rate;
     private long charge;
+    private (long charge, int rate, long language)? lastReading;
+    private ItemInfoEntry statusLine, progressLine, storedLine, rateLine, upgradeLine;
     private AccumulatingBooster(WorkstationDefinition d,ItemBuilder b,bool hypertech,LaboratoryText text)
         : base(d,b.Factory,1,(i,slot) => i.TryGet<IItemPower>(out _)) { this.hypertech = hypertech; this.text=text; }
     internal static void Register(ItemWriter w,bool hypertech)
     {
         string id = hypertech ? "turbo_booster_hypertech" : "turbo_booster_adv";
-        var text = new LaboratoryText(w,StockItem.Item(id),("charge","Charge: {0}/{1}"),("rate","Recharge: {0} per cycle (level {1})"));
+        var resource = StockItem.Item(id);
+        var text = new LaboratoryText(w, resource, ("status", "Status: {0}"), ("ready", "Ready"),
+            ("charging", "Charging"), ("charge", "Charge: {0}/{1}"));
+        if (hypertech)
+        {
+            var texts = w.Texts.ForSource(resource.Source);
+            text.Set("stored", texts.Bind(resource, "stored", "Stored uses: {0}"));
+            text.Set("rate", texts.Bind(resource, "rate", "Recharge: {0} per cycle (level {1})"));
+            text.Set("upgrade", texts.Bind(resource, "upgrade", "Use an Advanced Turbo Booster to increase charge speed and power draw."));
+        }
         var states = hypertech ? null : new[] { StockItem.Art(id), StockItem.Art(id, "charging"), StockItem.Art(id, "ready") };
         var d = new WorkstationDefinition(StockItem.Item(id),ShapeGrid.Rectangle(3,hypertech?3:2),(b,def) =>
         {
             var tool = new AccumulatingBooster(def,b,hypertech,text);
+            b.Add<IMachinePowerDraw>(tool);
             b.Add<ITurboBooster>(tool); b.Add<IItemTargetTool>(tool); b.Add<IItemProcessor>(tool); b.Add<IItemMachine>(tool);
             b.Add<IWorkstationAccess>(tool); b.Add<IItemContents>(tool); b.Add<IRechargeableMachine>(tool); b.Add<ISocketStorage>(tool);
             if (hypertech) b.Add<IBoosterUpgrade>(tool);
@@ -110,6 +167,7 @@ internal sealed class AccumulatingBooster : Workstation,ITurboBooster,IBoosterUp
         d.AddCategory(w.Categories.Get(StockItem.Category("tool"))); w.Register(d); w.SetWindowBuilder(d.Id,ItemInventoryWindow.FromItem);
     }
     public bool IsSocketSlot(int slot) => slot==0;
+    protected override bool IsBatterySocket(int index) => index == 0;
     public void Recharge(int amount) => PowerCharging.ChargeBattery(GetSlot(0).Item,amount);
     public bool CanImprove => hypertech && rate <= int.MaxValue-5;
     public bool TryImprove()
@@ -129,9 +187,9 @@ internal sealed class AccumulatingBooster : Workstation,ITurboBooster,IBoosterUp
         try
         {
             if (!hypertech && target.TryGet<IBoosterUpgrade>(out var upgrade) && upgrade.TryImprove())
-            { Owner.Destroy(); return true; }
+            { ItemSound.Play(Owner, BoostSound); Owner.Destroy(); return true; }
             if (charge<15 || !TurboBoost.TryProcessTarget(Owner,target,Owned,Allows)) return false;
-            charge-=15; MarkDataChanged(); return true;
+            charge-=15; MarkDataChanged(); ItemSound.Play(Owner, BoostSound); return true;
         }
         finally { Busy=false; }
     }
@@ -143,8 +201,28 @@ internal sealed class AccumulatingBooster : Workstation,ITurboBooster,IBoosterUp
     }
     public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter writer)
     {
-        writer.Add(new ItemInfoEntry(text["charge"].Format(charge,15)));
-        if (hypertech) writer.Add(new ItemInfoEntry(text["rate"].Format(rate,rate/5)));
+        var key = (charge, rate, text["charge"].Revision);
+        if (lastReading != key)
+        {
+            bool ready = charge >= 15;
+            long progress = hypertech ? charge % 15 : charge;
+            statusLine = new ItemInfoEntry(text["status"].Format(text.Get(ready ? "ready" : "charging")), null,
+                ready ? ItemHintStyle.Complete : ItemHintStyle.Progress);
+            progressLine = new ItemInfoEntry(text["charge"].Format(progress, 15), progress, 15);
+            if (hypertech)
+            {
+                if (ready) storedLine = new ItemInfoEntry(text["stored"].Format(charge / 15));
+                rateLine = new ItemInfoEntry(text["rate"].Format(rate, rate / 5));
+                upgradeLine = new ItemInfoEntry(text.Get("upgrade"), null, ItemHintStyle.Muted);
+            }
+            lastReading = key;
+        }
+        writer.Add(statusLine);
+        writer.Add(progressLine);
+        if (!hypertech) return;
+        if (charge >= 15) writer.Add(storedLine);
+        writer.Add(rateLine);
+        writer.Add(upgradeLine);
     }
     public override JObject SaveData(IItemFactory operation)
     {

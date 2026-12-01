@@ -18,8 +18,23 @@ internal sealed class TransitLayout
     internal Func<RectTransform, TransitWidgets> Instantiate;
     internal Func<RectTransform, Button> ReturnButton;
     internal readonly Dictionary<string, Sprite> Backdrops = new(StringComparer.Ordinal);
+    internal readonly Dictionary<string, MerchantStageLayout> TradeAreas = new(StringComparer.Ordinal);
     internal Color Track, ImagePlate, Header;
     internal Func<TMP_FontAsset> Font;
+}
+internal sealed class MerchantStageLayout
+{
+    internal readonly Rect Tablet;
+    private readonly Func<int,int,Vector2?> front, back;
+    internal MerchantStageLayout(Rect tablet, Func<int,int,Vector2?> front, Func<int,int,Vector2?> back)
+    { Tablet = tablet; this.front = front; this.back = back; }
+
+    internal void PositionCounters(Vector2 viewport, Action<ShopArea,Vector2> place)
+    {
+        int width = (int)viewport.x, height = (int)viewport.y;
+        if (front(width,height) is { } stock) place(ShopArea.FrontCounter,stock);
+        if (back(width,height) is { } counter) place(ShopArea.Counter,counter);
+    }
 }
 internal sealed class TransitWidgets
 {

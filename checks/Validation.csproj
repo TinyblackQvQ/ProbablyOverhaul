@@ -4,7 +4,10 @@
     <CheckDirectory>$(CheckSuite)</CheckDirectory>
     <CheckDirectory Condition="'$(CheckSuite)'=='option-section'">compatibility/option-section</CheckDirectory>
     <CheckDirectory Condition="'$(CheckSuite)'=='i18n-compatibility'">compatibility/i18n</CheckDirectory>
-    <NativeCheck Condition="'$(CheckSuite)'=='option-section' Or '$(CheckSuite)'=='i18n-compatibility'">true</NativeCheck>
+    <CheckDirectory Condition="'$(CheckSuite)'=='run-mod-data'">compatibility/run-mod-data</CheckDirectory>
+    <CheckDirectory Condition="'$(CheckSuite)'=='run-queries'">compatibility/run-queries</CheckDirectory>
+    <CheckDirectory Condition="'$(CheckSuite)'=='liquid-tags'">compatibility/liquid-tags</CheckDirectory>
+    <NativeCheck Condition="'$(CheckSuite)'=='option-section' Or '$(CheckSuite)'=='i18n-compatibility' Or '$(CheckSuite)'=='run-mod-data' Or '$(CheckSuite)'=='run-queries' Or '$(CheckSuite)'=='liquid-tags'">true</NativeCheck>
     <OutputType>Exe</OutputType>
     <TargetFramework Condition="'$(NativeCheck)'!='true'">net7.0</TargetFramework>
     <TargetFramework Condition="'$(NativeCheck)'=='true'">netstandard2.1</TargetFramework>
@@ -37,8 +40,14 @@
       <Private>true</Private>
     </Reference>
   </ItemGroup>
-  <ItemGroup Condition="'$(CheckSuite)'=='native-item-text'">
+  <ItemGroup Condition="'$(CheckSuite)'=='native-item-text' Or '$(CheckSuite)'=='playtest-audit'">
     <Reference Include="Unity.Localization;UnityEngine.CoreModule;Unity.ResourceManager">
+      <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(CheckSuite)'=='playtest-audit'">
+    <Reference Include="Unity.TextMeshPro;UnityEngine.UI;UnityEngine.UIModule">
       <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
       <Private>true</Private>
     </Reference>

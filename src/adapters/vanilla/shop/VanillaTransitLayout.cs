@@ -26,6 +26,21 @@ internal static class VanillaTransitLayout
         AddBackdrop("dumping_ground", source.scavengingScene);
         AddBackdrop("commissary", source.commissaryScene);
         AddBackdrop("dr_jackson", source.upgradeStoreScene);
+        if (source.upgradeStoreScene && source.upgradeStoreScene.GetComponentInChildren<SpriteRenderer>(true) is { sprite: { } sprite } backdrop)
+        {
+            // DrJacksonLocation.EnsureSheetTablet creates this collider in stage-local units.
+            Vector2 Point(float x,float y)
+            {
+                var point = backdrop.transform.InverseTransformPoint(source.upgradeStoreScene.transform.TransformPoint(new Vector3(x,y)));
+                var bounds = sprite.bounds;
+                return new Vector2((point.x-bounds.min.x)/bounds.size.x,(point.y-bounds.min.y)/bounds.size.y);
+            }
+            var low = Point(-3.05f,.85f);
+            var high = Point(-2.15f,1.85f);
+            var location = AfterhourLocation.Get("dr_jackson");
+            if (location != null)
+                layout.TradeAreas.Add("dr_jackson",MerchantStage(Rect.MinMaxRect(low.x,low.y,high.x,high.y),location));
+        }
         return layout;
 
         void AddBackdrop(string id, GameObject scene)
@@ -35,6 +50,9 @@ internal static class VanillaTransitLayout
         }
     }
 
+
+    internal static MerchantStageLayout MerchantStage(Rect tablet, AfterhourLocation location) =>
+        new(tablet,location.GetFrontCounterPosition,location.GetBackCounterPosition);
 
     private static ShopPanelArtwork ReadScavenging(MapUIManager source)
     {

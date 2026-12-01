@@ -31,7 +31,8 @@ internal sealed class BottlePrinterDefinition : MachineDefinition, IDeclaresShar
     public void DeclareComponents(SharedItemComponents components)
     {
         var expansion = new UpgradeDefinition(Expansion, (rule, target, materials) =>
-            materials?.Length == 1 && rule.Matches(materials[0]) && target.Get<IBottlePrinter>().TryExpand(materials[0]));
+            materials?.Length == 1 && rule.Matches(materials[0]) && target.Get<IBottlePrinter>().TryExpand(materials[0]),
+            target => target.Get<IBottlePrinter>().Upgrades < 9);
         expansion.UseItems.Add(Electronic);
         components.Add<IUpgradable>(new Upgradable(components, expansion));
     }
@@ -51,6 +52,7 @@ internal sealed class BottlePrinterDefinition : MachineDefinition, IDeclaresShar
 
 internal sealed class BottleTrays : Workstation, ISocketStorage, IItemPutReceiver
 {
+    protected override bool IsBatterySocket(int index) => index == 0;
     public bool IsSocketSlot(int index) => index == 0;
     internal static readonly SlotGrid Output = new(1, 6, 4);
     internal int OutputWidth => 3 + BottlePrinterDefinition.UnlockedSizes(Owner.Get<IBottlePrinter>().Upgrades);
@@ -127,7 +129,7 @@ internal sealed class BottlePrinter : ItemComponent, IBottlePrinter, IManualMach
         this.trays = trays;
         this.factory = factory;
         this.hints = hints;
-        OnDropItem = new ItemDropHandlers(this, TryDrop);
+        OnDropItem = new ItemDropHandlers(this,TryDrop,CanUpgrade);
     }
 
     public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
@@ -185,11 +187,14 @@ internal sealed class BottlePrinter : ItemComponent, IBottlePrinter, IManualMach
         finally { printing = false; }
     }
     public bool TryDrop(IGameItem item) => Owner.Get<IUpgradable>().TryUpgrade(Owner, BottlePrinterDefinition.Expansion, new[] { item });
+    private bool CanUpgrade(IGameItem material) => !printing &&
+        Owner.Get<IUpgradable>().CanUpgrade(Owner,BottlePrinterDefinition.Expansion,material);
     public bool TryExpand(IGameItem material)
     {
         if (printing || Upgrades >= 9 || material == Owner || material?.Lifecycle != ItemLifecycle.Alive) return false;
         long value = checked(AddedValue + material.UnitValue);
         Upgrades++; AddedValue = value; MarkDataChanged(); UpgradeMaterial.Consume(material);
+        ItemSound.Play(Owner, GameAudio.Ratchet);
         return true;
     }
     public string StateKey => "ps::component/bottle_printer";

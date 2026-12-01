@@ -5,6 +5,7 @@ namespace ProbablyOverhaul.Shop;
 
 public static class ShopPlayerProperties
 {
+    public static readonly PlayerPropertyKey<int> NetworkFavor = new("ps::player_property/network_favor");
     public static readonly PlayerPropertyKey<int> NetworkPricePercent = new("ps::player_property/network_price_percent");
     public static readonly PlayerPropertyKey<int> InsurancePricePercent = new("ps::player_property/insurance_price_percent");
     public static readonly PlayerPropertyKey<bool> Alert = new("ps::player_property/burglary_alert");

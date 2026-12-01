@@ -80,7 +80,7 @@ internal static class FirearmLicensing
         plan.OnRegister(BuiltInFlows.Items, w =>
         {
             foreach (var doc in documents)
-                StockItem.Define(w, doc.Id, "Firearms permit", 0, StockItem.Art(doc.Id), 2, 2, null, "document", "important_tag", "dossier_item");
+                StockItem.Define(w, doc.Id, "Firearms permit", 0, StockItem.Art(doc.Id), 2, 2, null, "document", "protected_property", "dossier_item");
         });
         plan.OnRegister(BuiltInFlows.NetworkUpgrades, w =>
         {

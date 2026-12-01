@@ -36,7 +36,12 @@ public abstract class ItemWindowContent
 public sealed class ItemHostedWindow : ItemWindowContent
 {
     public Scenes.IWindow Window { get; }
-    public ItemHostedWindow(Scenes.IWindow window) => Window = window ?? throw new ArgumentNullException(nameof(window));
+    public bool ReadOnly { get; }
+    public ItemHostedWindow(Scenes.IWindow window, bool readOnly = false)
+    {
+        Window = window ?? throw new ArgumentNullException(nameof(window));
+        ReadOnly = readOnly;
+    }
 }
 
 /// <summary>The standard interactive slot view. The layout describes the owning item's storage.</summary>

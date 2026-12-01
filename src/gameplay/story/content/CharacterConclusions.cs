@@ -189,7 +189,7 @@ internal static class CharacterConclusions
                     subject.Respond = c => { if (c.Outcome == SecurityOutcome.WantedCapture) Flags(c.Shop).Set("lun.arrested", true); };
             }).Register(plan, portrait);
         }
-        Seller("lunCriminel", "Lower Levels Citizen", "name_lower_levels_citizen", "dialog_lun_crim_", 2, 25, 150, CustomerPortraits.BlackMarket,
+        Seller("lunCriminel", "Lower Levels Citizen", "name_lower_levels_citizen", "dialog_lun_crim_", 2, 25, 150, CustomerPortraits.BlackMarketMale,
             "stun_baton", "flashbang_grenade", "smoke_grenade", "heavy_pistol_ammo", "heavy_pistol_ammo");
         Seller("officerLunSurplus", "Officer Lun", "name_lun", "dialog_lun_surplus_", 5, 33, 100, CustomerPortraits.Fixed("officer_lun"),
             "glock_receiver", "flashbang_grenade", "heavy_pistol_ammo_p", "tazer");

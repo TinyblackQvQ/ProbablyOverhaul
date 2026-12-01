@@ -28,7 +28,7 @@ internal sealed class VacuumRobotDefinition : MachineDefinition, IDeclaresShared
     internal VacuumRobotDefinition(ItemWriter writer) : base(StockItem.Item("vacuum_robot"), ShapeGrid.Rectangle(3, 2))
     {
         FarmArtwork.Stock(this, "Vacuum Robot", 250, "Items/items_husbandry", "vacuum_robot");
-        foreach (string key in new[] { "important_tag", "allowed_in_cage", "container" })
+        foreach (string key in new[] { "protected_property", "allowed_in_cage", "container" })
             AddCategory(writer.Categories.Get(StockItem.Category(key)));
         var texts = writer.Texts.ForSource(Id.Source);
         Hint = texts.Bind(Id, "upgrade_hint", "Install electronic components to add an incinerator.");
@@ -39,7 +39,8 @@ internal sealed class VacuumRobotDefinition : MachineDefinition, IDeclaresShared
     public void DeclareComponents(SharedItemComponents components)
     {
         var rule = new UpgradeDefinition(UpgradeId, (upgrade, owner, materials) =>
-            materials?.Length == 1 && upgrade.Matches(materials[0]) && owner.Get<IVacuumRobot>().Install(materials[0]));
+            materials?.Length == 1 && upgrade.Matches(materials[0]) && owner.Get<IVacuumRobot>().Install(materials[0]),
+            owner => !owner.Get<IVacuumRobot>().HasIncinerator);
         rule.UseItems.Add(StockItem.Item("common_electronic"));
         components.Add<IUpgradable>(new Upgradable(components, rule));
     }
@@ -67,7 +68,6 @@ internal sealed class VacuumRobot : ItemComponent, IVacuumRobot, IManualMachineA
     public ItemDropHandlers OnDropItem { get; }
     private readonly AnimalEnclosure tray;
     private readonly VacuumRobotDefinition definition;
-    private readonly List<Upgrade> matches = new();
     private long? installedValue;
     private bool burning;
     internal VacuumRobot(VacuumRobotDefinition definition, AnimalEnclosure tray)
@@ -79,9 +79,7 @@ internal sealed class VacuumRobot : ItemComponent, IVacuumRobot, IManualMachineA
     public long UnitValue => checked(definition.DefaultUnitValue + installedValue.GetValueOrDefault());
     public bool AcceptsDrop(IGameItem item)
     {
-        if (installedValue.HasValue || item == Owner) return false;
-        Owner.Get<IUpgradable>().CollectUpgrades(item, matches);
-        return matches.Exists(rule => rule.Id.Equals(VacuumRobotDefinition.UpgradeId));
+        return !installedValue.HasValue && Owner.Get<IUpgradable>().CanUpgrade(Owner,VacuumRobotDefinition.UpgradeId,item);
     }
     public bool TryDrop(IGameItem material) => Owner.Get<IUpgradable>().TryUpgrade(Owner, VacuumRobotDefinition.UpgradeId, new[] { material });
     public bool HasIncinerator => installedValue.HasValue;
@@ -92,7 +90,7 @@ internal sealed class VacuumRobot : ItemComponent, IVacuumRobot, IManualMachineA
         long value = material.UnitValue;
         _ = checked(definition.DefaultUnitValue + value);
         installedValue = value; burning = true;
-        try { UpgradeMaterial.Consume(material); }
+        try { UpgradeMaterial.Consume(material); ItemSound.Play(Owner,GameAudio.Ratchet); }
         finally { MarkDataChanged(); }
         return true;
     }

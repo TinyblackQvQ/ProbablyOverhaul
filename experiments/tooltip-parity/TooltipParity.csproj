@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <!-- This is a standalone build of the developer Run Check mod, using its existing friend assembly. -->
+    <AssemblyName>ProbablyOverhaul.ScenePrototype</AssemblyName>
+    <EnableDefaultItems>false</EnableDefaultItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <None Include="manifest.xml" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../mod/ProbablyOverhaul.Runtime.csproj" Private="false" />
+    <Reference Include="Assembly-CSharp;Assembly-CSharp-firstpass;0Harmony;UnityEngine.CoreModule;UnityEngine.UIModule;UnityEngine.UI;Unity.TextMeshPro;Newtonsoft.Json">
+      <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+  <Target Name="StageRunCheck" AfterTargets="Build">
+    <PropertyGroup>
+      <RunCheckPackage>$(MSBuildThisFileDirectory)../../dist/packages/ProbablyOverhaulTooltipParityRunCheck</RunCheckPackage>
+    </PropertyGroup>
+    <MakeDir Directories="$(RunCheckPackage)" />
+    <Copy SourceFiles="$(TargetPath);$(MSBuildThisFileDirectory)manifest.xml" DestinationFolder="$(RunCheckPackage)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

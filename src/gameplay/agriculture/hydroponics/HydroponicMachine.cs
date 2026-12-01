@@ -57,7 +57,7 @@ public sealed class HydroponicDefinition : MachineDefinition
         Gameplay.ShabbyItemCondition.AttachTo(builder);
         var machine = new HydroponicMachine(this, builder.Factory);
         machine.BindModuleBay(builder, Modules);
-        builder.Add<IItemMachine>(machine);
+        builder.Add<IMachinePowerDraw>(machine); builder.Add<IItemMachine>(machine);
         builder.Add<IItemInventoryPanel>(machine.Panel());
         builder.Add<IWorkstationAccess>(machine);
         builder.Add<IItemContents>(machine);
@@ -89,7 +89,7 @@ public interface IHydroponicMachine : IItemMachine
 /// once per ripe cycle with an output maximum declared by its crop. One blocked harvest batch
 /// pauses subsequent cycles. Unplaced items are retried on night entry or when the holder exports an item. No frame scan or file I/O.
 /// </remarks>
-public sealed class HydroponicMachine : ItemMachine, IModuleBreakdownReceiver, IHydroponicMachine, IWorkstationAccess, ISocketStorage, IItemDocumentStateComponent, ICheckedItemProcessor, ITurboBoostTarget, IRechargeableMachine, IItemInfoProvider
+public sealed class HydroponicMachine : ItemMachine, IMachinePowerDraw, IModuleBreakdownReceiver, IHydroponicMachine, IWorkstationAccess, ISocketStorage, IItemDocumentStateComponent, ICheckedItemProcessor, ITurboBoostTarget, IRechargeableMachine, IItemInfoProvider
 {
     bool IModuleBreakdownReceiver.TryReplaceModule(IGameItem installed, IGameItem product) =>
         Storage.TryGetPlacement(installed, out var position) && HydroponicDefinition.Modules.ContainsIndex(position.OriginIndex) &&
@@ -113,6 +113,7 @@ public sealed class HydroponicMachine : ItemMachine, IModuleBreakdownReceiver, I
     internal HydroponicMachine(HydroponicDefinition definition, IItemFactory factory) : base(definition, CreateSlots(), observeContents: true)
     { this.factory = factory ?? throw new ArgumentNullException(nameof(factory)); }
 
+    protected override bool IsBatterySocket(int index) => index == HydroponicDefinition.BatterySlot;
     public bool IsSocketSlot(int index) => index is >= 0 and <= HydroponicDefinition.SeedSlot or HydroponicDefinition.ManualSlot;
     internal IItemInventoryPanel Panel() => new FarmPanel(Storage,
         new(FarmPanel.Socket(0), backdrop: FarmPanel.Battery, icon: FarmPanel.Power),
@@ -146,7 +147,7 @@ public sealed class HydroponicMachine : ItemMachine, IModuleBreakdownReceiver, I
 
     public override bool TryPutItem(IGameItem item, int index, int? rotation = null, string side = null) =>
         CanPutItem(item, index, rotation, side) && (HydroponicDefinition.Modules.ContainsIndex(index) ?
-            ModulePlacement(item, index, rotation ?? item.Shape.Rotation, true) : Storage.TryPutSingle(item, index));
+            ModulePlacement(item, index, rotation ?? item.Shape.Rotation, true) : CompleteInsertion(index, Storage.TryPutSingle(item, index)));
 
     public int FindInput(IGameItem item)
     {
@@ -222,6 +223,7 @@ public sealed class HydroponicMachine : ItemMachine, IModuleBreakdownReceiver, I
         }
         return (efficiency, performance, quality);
     }
+    public int PowerDraw => RequiredPower(ModuleTotals().Efficiency);
     private int RequiredPower(long efficiency) => (int)Math.Clamp(Hydroponic.PowerUse -
         decimal.Truncate((decimal)Hydroponic.PowerUse * efficiency / 100m), Hydroponic.PowerUse == 0 ? 0 : 1, int.MaxValue);
 

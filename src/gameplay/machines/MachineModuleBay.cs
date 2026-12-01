@@ -21,6 +21,7 @@ internal sealed class ModuleBayKit : ItemComponent, IItemTargetTool
     {
         if (!CanUseOn(target) || !target.Get<IExpandableModuleBay>().TryExpand()) return false;
         UpgradeMaterial.Consume(Owner);
+        ItemSound.Play(target,GameAudio.Ratchet);
         return true;
     }
 }

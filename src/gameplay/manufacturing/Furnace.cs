@@ -4,7 +4,6 @@ using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Agriculture;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Gameplay;
-using ProbablyOverhaul.I18n;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Machines;
 using ProbablyOverhaul.Shop;
@@ -45,8 +44,8 @@ internal sealed class Furnace : ProcessingWorkstation
         internal Module(bool blast) => Blast = blast;
     }
 
-    private Furnace(WorkstationDefinition def, ItemBuilder b, TextRef ready)
-        : base(def, b.Factory, manual + 1, Accepts, ready, ready, false, Modules, input, output) => PreferredOutput = output;
+    private Furnace(WorkstationDefinition def, ItemBuilder b)
+        : base(def, b.Factory, manual + 1, Accepts, null, null, true, Modules, input, output) => PreferredOutput = output;
     private static bool Accepts(IGameItem item, int slot)
     {
         if (slot == 0) return item.TryGet<IItemPower>(out _);
@@ -88,6 +87,28 @@ internal sealed class Furnace : ProcessingWorkstation
         base.OnFixedUpdate(seconds);
         if (!Busy && remaining.Count > 0 && retryVersion != Storage.Version) Flush();
     }
+    private static void AddModule(IGameItem item, ref ModuleStats stats, ref bool blast, ref bool recycle)
+    {
+        if (item.TryGet<IMachineModule>(out var universal)) stats += universal.Contribution;
+        if (item.TryGet<IFurnaceModule>(out var module))
+        {
+            blast |= module.Blast;
+            recycle |= module.RecyclesJunk;
+            stats += new ModuleStats(0, module.EfficiencyPercent, 0);
+        }
+    }
+    private static int Cost(ModuleStats stats) => (int)Math.Clamp(8 - 8L * stats.Efficiency / 100, 0, int.MaxValue);
+    public override int PowerDraw
+    {
+        get
+        {
+            ModuleStats stats = default;
+            bool blast = false, recycle = false;
+            foreach (var p in Storage.Contents)
+                if (Modules.ContainsIndex(p.OriginIndex)) AddModule(p.Item, ref stats, ref blast, ref recycle);
+            return Cost(stats);
+        }
+    }
     public override bool ProcessOnce(ItemProcessTrigger trigger)
     {
         if (Busy || At(0) == null) return false;
@@ -105,12 +126,7 @@ internal sealed class Furnace : ProcessingWorkstation
             {
                 if (Modules.ContainsIndex(p.OriginIndex))
                 {
-                    if (p.Item.TryGet<IMachineModule>(out var universal)) stats += universal.Contribution;
-                    if (p.Item.TryGet<IFurnaceModule>(out var m))
-                    {
-                        blast |= m.Blast; recycle |= m.RecyclesJunk;
-                        stats += new ModuleStats(0, m.EfficiencyPercent, 0);
-                    }
+                    AddModule(p.Item, ref stats, ref blast, ref recycle);
                 }
                 else if (input.ContainsIndex(p.OriginIndex) && p.Item.TryGet<IFurnaceFeed>(out var feed))
                     switch (feed.Kind)
@@ -125,7 +141,7 @@ internal sealed class Furnace : ProcessingWorkstation
             int need = blast ? 3 : 2;
             bool smelt = scraps.Count + ores.Count >= need;
             if (!smelt && (!recycle || junk.Count < 6)) return false;
-            int cost = (int)Math.Clamp(8 - 8L * stats.Efficiency / 100, 0, int.MaxValue);
+            int cost = Cost(stats);
             if (!Powered(cost)) return false;
             int boost = stats.Quality / 100 - (blast ? 1 : 0);
             bool consumeFlux = smelt && boost < 1 && reusableFlux == null && flux != null;
@@ -204,13 +220,12 @@ internal sealed class Furnace : ProcessingWorkstation
             1, 4, b => b.Add<IFurnaceModule>(recycle), "module");
         var guide = new ReadableDocument(StockItem.Document("ingot_book"));
         StockItem.Define(writer, "ingot_book", "Ingot Guide", 25, "Items/items_misc", "book4", 2, 3,
-            b => b.Add<ReadableDocument>(guide), "document", "important_tag", "dossier_item");
+            b => b.Add<ReadableDocument>(guide), "document", "protected_property", "dossier_item");
         writer.SetWindowBuilder(StockItem.Item("ingot_book"), ItemDocumentWindow.FromItem);
         var id = StockItem.Item("furnace");
-        var ready = writer.Texts.ForSource(writer.Source).Bind(id, "overnight", "Processes materials overnight.");
         var definition = new WorkstationDefinition(id, ShapeGrid.Rectangle(3, 3), (b, d) =>
         {
-            var furnace = new Furnace(d, b, ready);
+            var furnace = new Furnace(d, b);
             furnace.Bind(b, new(FarmPanel.Socket(0), null, FarmPanel.Battery, FarmPanel.Power),
                 new(Modules, "mech_furnace_label_module"), new(input, "mech_furnace_label_input"),
                 new(output, "mech_furnace_label_output"), new(FarmPanel.Socket(manual), "mech_hydroponic_label_note", FarmPanel.Note, FarmPanel.NoteIcon));

@@ -7,7 +7,6 @@ using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.I18n;
 using ProbablyOverhaul.Items;
-using ProbablyOverhaul.Presentation;
 using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Shop;
@@ -45,6 +44,7 @@ internal sealed class UndergroundExchange : IHostStateComponent, IHostComponentL
     private readonly TextRef permanentHeading, weeklyHeading;
     private readonly HashSet<ResourceId> featured = new();
     public bool Unlocked { get; set; }
+    internal bool IsFeatured(ResourceId id) => featured.Contains(id);
     private int lastNight;
     private UndergroundExchange(ShopSession shop, UndergroundExchangeOffer[] offers, TextRef regular, TextRef weekly, TextRef rotationReport)
     {
@@ -82,17 +82,23 @@ internal sealed class UndergroundExchange : IHostStateComponent, IHostComponentL
             featured.Add(candidates[i].Id); candidates.RemoveAt(i);
         }
     }
-    internal ItemWindowContent BuildPanel()
+    internal IEnumerable<string> AdditionalLines()
     {
-        var rows = new List<WindowElement>();
         foreach (bool promotion in new[]{ false, true })
         {
-            rows.Add(WindowUI.Text((promotion ? weeklyHeading : permanentHeading).Value, 15));
+            bool heading = false;
             foreach (var offer in ordered)
-                if (offer.Promotional == promotion && (!promotion || featured.Contains(offer.Id)))
-                    rows.Add(WindowUI.Text(offer.Description.Value));
+            {
+                if (offer.Id.Source == ResourceId.VanillaSource || offer.Promotional != promotion ||
+                    promotion && !featured.Contains(offer.Id)) continue;
+                if (!heading)
+                {
+                    yield return (promotion ? weeklyHeading : permanentHeading).Value;
+                    heading = true;
+                }
+                yield return offer.Description.Value;
+            }
         }
-        return new ItemPanelWindow(WindowUI.Column(4, rows.ToArray()));
     }
     internal List<IGameItem> Settle(ShopSession session, ShopGrid trash)
     {

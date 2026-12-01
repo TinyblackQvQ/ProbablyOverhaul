@@ -122,6 +122,20 @@ public sealed class ItemDropTarget : ItemComponent, IItemDropTarget
         builder.Add<IItemDropTarget>(created);
         return created;
     }
+
+    // The target receiver has already been offered this drop. Run only the dragged item's own action.
+    internal static bool SourceAction(IGameItem source, IGameItem target, ItemDropPhase phase)
+    {
+        if (!source.TryGet<IItemTargetTool>(out var tool)) return false;
+        if (tool is IItemDropSource direct) return direct.UseOnDrop(target, phase);
+        return phase == ItemDropPhase.Preview ? tool.CanUseOn(target) : tool.TryUseOn(target);
+    }
+}
+
+/// <summary>A tool whose targeted-click action also uses the receiver. A drop supplies the receiver separately.</summary>
+public interface IItemDropSource : IItemTargetTool
+{
+    bool UseOnDrop(IGameItem target, ItemDropPhase phase);
 }
 
 /// <summary>An action belonging to the dragged tool, invoked on the selected item in the player's shop.</summary>

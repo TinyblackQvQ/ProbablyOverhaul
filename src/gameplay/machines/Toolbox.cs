@@ -6,6 +6,7 @@ using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.I18n;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Presentation;
+using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Upgrades;
 
@@ -18,14 +19,16 @@ public interface IQuickToolSlots : IItemStorageAccess
     bool TryUnlockSlot(long addedValue);
 }
 
-internal sealed class Toolbox : Workstation, ISocketStorage, IQuickToolSlots, IItemDropTarget, IItemInfoProvider, IItemWindow
+internal sealed class Toolbox : Workstation, ISocketStorage, IQuickToolSlots, IItemDropTarget, IMaterialUpgradeTarget, IItemInfoProvider, IItemWindow
 {
+    private static readonly ResourceId ScrapDrop = new("ps", "sound", "scrap_metal_drop");
     private readonly ItemDefinition scrap;
     private readonly TextRef[] labels;
     private readonly FarmPanel panel;
     private int unlocked = 3;
     private long upgrades;
     public ItemDropHandlers OnDropItem { get; }
+    public ItemDropResult UseMaterial(IGameItem material, ItemDropPhase phase) => OnDropItem.Invoke(material,phase);
     public int UnlockedCount => unlocked;
     private Toolbox(WorkstationDefinition def, ItemBuilder b, ItemDefinition scrap, Predicate<IGameItem> accepts, TextRef[] labels)
         : base(def, b.Factory, 9, (item, _) => accepts(item))
@@ -58,11 +61,12 @@ internal sealed class Toolbox : Workstation, ISocketStorage, IQuickToolSlots, II
             var box = new Toolbox(d, b, scrap, Compatible, labels);
             b.Add<IItemMachine>(box); b.Add<IWorkstationAccess>(box); b.Add<ISocketStorage>(box);
             b.Add<IQuickToolSlots>(box); b.Add<IItemInfoProvider>(box); b.Add<IItemContents>(box); b.Add<IItemDropTarget>(box);
+            b.Add<IMaterialUpgradeTarget>(box);
             b.Add<IItemWindow>(box); b.Add<IItemInventoryPanel>(box.panel);
             b.Add<IItemSpriteVariant>(new FarmArtwork(_ => box.unlocked == 9 ? full : normal));
             ShabbyItemCondition.AttachTo(b, () => checked(d.DefaultUnitValue + box.upgrades));
         });
-        HeavyEquipment.Register(w, def, "Toolbox", 150, "toolbox", "container", "important_tag");
+        HeavyEquipment.Register(w, def, "Toolbox", 150, "toolbox", "container", "protected_property");
         foreach (var tool in startingTools) w.Items.Get(StockItem.Item(tool)).Extend(b => ShabbyItemCondition.AttachTo(b));
     }
     private static readonly string[] startingTools = { "screwdriver", "wire_cutter", "crowbar", "welder" };
@@ -82,6 +86,7 @@ internal sealed class Toolbox : Workstation, ISocketStorage, IQuickToolSlots, II
     {
         if (!CanExpand(item) || !TryUnlockSlot(item.UnitValue)) return false;
         UpgradeMaterial.Consume(item);
+        ItemSound.Play(Owner, ScrapDrop);
         return true;
     }
     public bool TryUnlockSlot(long addedValue)

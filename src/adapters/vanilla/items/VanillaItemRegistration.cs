@@ -16,6 +16,7 @@ public static class VanillaItemRegistration
     private const string BridgePatchId = "tinyblack.probablyoverhaul.legacy-stock";
     private static Registration capture;
     internal static VanillaModIds BatchNamespaces { get; set; }
+    internal static VanillaItemBehaviorImport BatchBehaviors { get; set; }
 
     private sealed class Registration
     {
@@ -27,12 +28,12 @@ public static class VanillaItemRegistration
 
     /// <summary>Project stock into this mod's namespace and bind the native tags to registered categories.</summary>
     public static StockItemDefinition Import(ItemWriter writer, string legacyId) =>
-        Project(new ResourceId(writer.Source, "item", legacyId), DirectoryMaster.Create<global::GameItem>(legacyId), writer.Categories);
+        Project(new ResourceId(writer.Source, "item", legacyId), Capture(legacyId, DirectoryMaster.GetFactory<global::GameItem>(legacyId)), writer.Categories);
 
     public static StockItemDefinition Import(string source, string legacyId)
     {
         var id = new ResourceId(ResolveSource(source), "item", legacyId);
-        return Project(id, DirectoryMaster.Create<global::GameItem>(legacyId));
+        return Project(id, Capture(legacyId, DirectoryMaster.GetFactory<global::GameItem>(legacyId)));
     }
 
     /// <summary>Captures accepted native Add/Set calls during a plain item's registration, before publishing the new registry.</summary>
@@ -66,7 +67,19 @@ public static class VanillaItemRegistration
             capture = null;
             harmony.UnpatchAll(BridgePatchId);
         }
-        return Project(id, current.Directory.Create(legacyId), categories);
+        return Project(id, Capture(legacyId, current.Directory.factoryDictionary[legacyId]), categories);
+    }
+
+    private static Func<global::GameItem> Capture(string key, Func<global::GameItem> factory)
+    {
+        if (factory == null) throw new InvalidOperationException("No native factory registered " + key + ".");
+        string name = TagSystem.StringToDisplayString(key);
+        return () =>
+        {
+            var item = factory();
+            if (item != null) { item.identifier = key; item.identifierName = name; }
+            return item;
+        };
     }
 
     private static void RecordAccepted(object __instance, string __0, bool __result)
@@ -77,8 +90,9 @@ public static class VanillaItemRegistration
             current.Directory = directory;
     }
 
-    private static StockItemDefinition Project(ResourceId id, global::GameItem sample, CategoryRegistry categories = null)
+    private static StockItemDefinition Project(ResourceId id, Func<global::GameItem> factory, CategoryRegistry categories = null)
     {
+        var sample = factory();
         if (sample == null) throw new InvalidOperationException("No legacy factory produced " + id.Id + ".");
         try
         {
@@ -102,8 +116,7 @@ public static class VanillaItemRegistration
                 {
                     var category = categories.At(i);
                     if (category.Id.Source != ResourceId.VanillaSource) continue;
-                    string tag = category.Id.Id == "backpack" ? "BACKPACK_TAG" : category.Id.Id.ToUpperInvariant();
-                    if (sample.IsTag(tag)) definition.AddCategory(category);
+                    if (VanillaCategoryTags.HasDefaultMembership(sample, category)) definition.AddCategory(category);
                 }
             }
             if (!string.IsNullOrEmpty(sample.spritePath) && !string.IsNullOrEmpty(sample.spriteAtlasPath))
@@ -113,6 +126,7 @@ public static class VanillaItemRegistration
                     new ResourceId("ps", "sprite", sample.spriteAtlasPath + "/" + sample.spritePath);
                 new ShopSpriteReference(sprite).Bind(definition);
             }
+            BatchBehaviors?.Bind(definition, sample, factory);
             return definition;
         }
         finally { sample.Destroy(); }

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using ProbablyOverhaul.Chemistry;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Dialogue;
@@ -127,20 +128,37 @@ internal static class FarmConnections
         new StoryVisit("supplier/thief","thief","Thief",null,StoryVisit.Lines("name_thief","dialog_thief_",2,(line,shop,_) =>
         {
             if (line != 2) return;
+            bool stolenIntroduced = shop.Player.Get<ProbablyOverhaul.Story.StoryFlags>().Get<bool>("tutorial.stolenIntroduced");
             double reputation = shop.Player.Reputation.ForFaction(new ResourceId("ps","faction","black_market")).Amount;
             double multiplier = reputation >= 100 ? 2.5 : reputation >= 80 ? 1.75 : reputation >= 60 ? 1.5 : reputation >= 40 ? 1.25 : 1;
             void OfferStolen(string id,int chance)
             {
                 if (GameplayRandom.Current.NextDouble() * 100 < chance * multiplier)
-                    shop.OfferCounterItem(Item(id),it => it.Get<IStolenGoods>().SetStolen(true));
+                    shop.OfferCounterItem(Item(id),it => {
+                        if (stolenIntroduced) it.Get<IStolenGoods>().SetStolen(true);
+                        if (it.TryGet<IPlayerItemUse>(out var use) && use is WeeklyLotteryContent.ScratchTicketStack stack)
+                            stack.SpawnLuck = shop.Player.Properties.Get(ShopPlayerProperties.Luck);
+                    });
             }
+            OfferStolen("bottled_water_premium",5); OfferStolen("skincare_cream",5);
+            OfferStolen("neuroactive_perfume",6); OfferStolen("pheromone_perfume",4);
+            OfferStolen("turbo_booster_adv",5); OfferStolen("cmd_keycard",5); OfferStolen("scratcher_stack",15);
+            OfferStolen("sec_keycard",10); OfferStolen("med_keycard",15); OfferStolen("eng_keycard",15); OfferStolen("ser_keycard",20);
+            OfferStolen("system_module_performance",12); OfferStolen("system_module_efficiancy",12); OfferStolen("system_module_quality",12);
+            OfferStolen("system_module_overclock",8); OfferStolen("system_module_eco",8); OfferStolen("system_module_fineness",8);
+            OfferStolen("portable_water_purifier",12); OfferStolen("water_filter_adv",12); OfferStolen("large_purple_injector",20);
             if (shop.Player.Properties.GetOrDefault(ShopReputationProperties.GuaranteedThiefCrate) || GameplayRandom.Current.NextDouble() * 100 < 30 * multiplier)
             {
                 int roll = GameplayRandom.Current.Next(101);
-                CrateLoot.Offer(shop, roll switch { <= 20 => "evidence", <= 40 => "medical", <= 60 => "engineering", <= 75 => "security", _ => "service" });
+                CrateLoot.Offer(shop, roll switch { <= 20 => "evidence", <= 40 => "medical", <= 60 => "engineering", <= 75 => "security", _ => "service" }, stolenIntroduced);
             }
-            OfferStolen("bottled_water_premium",5); OfferStolen("cmd_keycard",5); OfferStolen("sec_keycard",10);
-            OfferStolen("med_keycard",15); OfferStolen("eng_keycard",15); OfferStolen("ser_keycard",20);
+            OfferStolen("crypto_module_sec",5); OfferStolen("crypto_module_cmd",2); OfferStolen("crypto_module_med",7);
+            OfferStolen("crypto_module_eng",7); OfferStolen("crypto_module_ser",10);
+            if (!shop.CustomerStock.Any())
+            {
+                var common = Item(GameplayRandom.Current.Next(2) == 0 ? "common_chemical" : "common_medical");
+                for (int i = 0; i < 3; i++) shop.OfferCounterItem(common, it => { if (stolenIntroduced) it.Get<IStolenGoods>().SetStolen(true); });
+            }
         }),trade:new CustomerTrade(),dismissable:true,recurring:true).Register(plan,CustomerPortraits.BlackMarket, revisitDays: 2);
     }
 

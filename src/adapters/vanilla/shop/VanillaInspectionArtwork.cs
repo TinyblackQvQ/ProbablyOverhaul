@@ -148,11 +148,19 @@ internal static class VanillaInspectionArtwork
             if (field.placeholder) slots.Add(("placeholder",field.placeholder));
             foreach(var button in source.appraisalPanel.GetComponentsInChildren<Button>(true))
             {
-                if(int.TryParse(button.name,out int step)) slots.Add(("step"+step,button));
-                else if(button.name=="buttonSend") slots.Add(("submit",button));
+                if (button.name == "buttonSend") slots.Add(("submit",button));
+                else if (button.GetComponentInChildren<TMPro.TMP_Text>(true) is { } caption && TryReadEstimateStep(caption.text,out int step))
+                {
+                    art.EstimateSteps.Add(step);
+                    slots.Add(("step"+step,button));
+                }
             }
             art.EstimateForm=VanillaPanelArtwork.Read((RectTransform)source.appraisalPanel.transform,slots.ToArray());
         }
         return art;
     }
+
+    internal static bool TryReadEstimateStep(string caption,out int step) =>
+        int.TryParse(caption?.Replace('−','-'), System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture, out step);
 }

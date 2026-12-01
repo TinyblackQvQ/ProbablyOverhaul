@@ -219,7 +219,7 @@ internal static class OpeningGoods
     {
         var backpack = writer.Categories.Get(Category("backpack"));
         var container = writer.Categories.Get(Category("container"));
-        var nestable = writer.Categories.Get(Category("nestable_device_tag"));
+        var nestable = writer.Categories.Get(Category("nestable_device"));
         bool Accepts(IGameItem item) => item.Categories.Contains(nestable) ||
             (!item.Categories.Contains(backpack) && !item.Categories.Contains(container) && !item.TryGet<Machines.IItemMachine>(out _));
 
@@ -256,8 +256,8 @@ internal static class OpeningGoods
             w.RegisterCategory("backpack");
             w.RegisterCategory("supply_crate");
             w.RegisterCategory("wound_dressing").ShowInTooltip = false;
-            w.RegisterCategory("storable_package_tag").ShowInTooltip = false;
-            w.RegisterCategory("nestable_device_tag").ShowInTooltip = false;
+            w.RegisterCategory("storable_package").ShowInTooltip = false;
+            w.RegisterCategory("nestable_device").ShowInTooltip = false;
         });
         plan.OnRegister(BuiltInFlows.Items, w =>
         {
@@ -288,7 +288,7 @@ internal static class OpeningGoods
                 var marks = new CigaretteMarkings(luxury,genuine,counterfeit);
                 b.Add<IItemAppraisal>(marks); b.Add<IEditableItemLabel>(marks); b.Add<IAuthenticityLabel>(marks); b.Add<IItemUnitValue>(marks);
                 b.Add<IVisualEvidence>(marks); b.Add<ICigaretteMarkings>(marks); b.Add<IInspectionView>(marks);
-            }, "substance", "cigarette_tag");
+            }, "substance", "cigarette");
             var baseName = texts.Bind(packet.Id,"name",packet.DefaultName);
             packet.NameSource = item => item.TryGet<IAuthenticityLabel>(out var label) && label.AdvertisedGenuine == false
                 ? baseName.Value + " " + suffix.Value : baseName.Value;
@@ -298,27 +298,17 @@ internal static class OpeningGoods
                 "Compare the packet colour with the standard box. A genuine packet uses the standard colour.");
             Guide("aug_id_guide", "Aug Identification Guide", "Items/items_misc", "aug_id_guide", 2, null);
             var wildCard = new ReadableDocument(StockItem.Document("joe_card"));
-            var joe = Define(w, "joe_card", "Joe Wild’s Card", 0, Art("joe_card"), 1, 1,
-                b => b.Add<ReadableDocument>(wildCard), "document", "dossier_item", "important_tag");
+            var joe = Define(w, "joe_card", "Joe Wild’s Card", 0, Art("joe_card"), 2, 1,
+                b => b.Add<ReadableDocument>(wildCard), "document", "dossier_item", "protected_property");
             w.SetWindowBuilder(joe.Id, ItemDocumentWindow.FromItem);
-            var record = Define(w, "intel_sec", "Security Record", 0, Art("intel_sec"), 1, 1,
-                null, "document", "dossier_item", "important_tag");
-            var caseSummary = w.Texts.ForSource(record.Id.Source).Bind(record.Id, "case_summary", "Outstanding crime value: {0}\nEvidence: {1}");
-            w.SetWindowBuilder(record.Id, it =>
-            {
-                var shop = (it.Components.Possession?.Owner as Players.Player)?.Inventory?.Session;
-                if (shop == null) return null;
-                return new ItemPanelWindow(Presentation.WindowUI.Text(caseSummary.Format(shop.Investigation.Outstanding, shop.Investigation.Evidence)));
-            });
-            var directive = Define(w, "exchange_directive", "Exchange Directive", 0, Art("exchange_directive"), 1, 1,
-                null, "document", "dossier_item", "important_tag");
-            w.SetWindowBuilder(directive.Id, it =>
-            {
-                var shop = (it.Components.Possession?.Owner as Players.Player)?.Inventory?.Session;
-                return shop?.Get<UndergroundExchange>().BuildPanel();
-            });
+            var record = Define(w, "intel_sec", "Security Record", 0, Art("intel_sec"), 3, 2,
+                null, "document", "dossier_item", "protected_property");
+            w.SetWindowBuilder(record.Id, _ => new ItemHostedWindow(new Unity.SecurityRecordWindow(), readOnly: true));
+            var directive = Define(w, "exchange_directive", "Exchange Directive", 0, Art("exchange_directive"), 2, 3,
+                null, "document", "dossier_item", "protected_property");
+            w.SetWindowBuilder(directive.Id, _ => new ItemHostedWindow(new Unity.ExchangeDirectiveWindow(), readOnly: true));
             var card = new ReadableDocument(StockItem.Document("card_rev"));
-            var odin = Define(w, "card_rev", "Odin's Card", 0, "Items/items_misc", "card_rev", 1, 1,
+            var odin = Define(w, "card_rev", "Odin's Card", 0, "Items/items_misc", "card_rev", 2, 1,
                 b => b.Add<ReadableDocument>(card), "document");
             w.SetWindowBuilder(odin.Id, ItemDocumentWindow.FromItem);
             var poster = Define(w, "wanted_paper", "Wanted Notice", 0, "Items/itematlas", "paper_wanted", 2, 3,

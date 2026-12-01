@@ -39,27 +39,40 @@ public sealed class WineRackDefinition : MachineDefinition
         var rack = new WineRackMachine(this, b.Factory);
         rack.BindModuleBay(b, Modules);
         b.Add<IWorkstationAccess>(rack);
+        b.Add<IMachinePowerDraw>(rack);
         b.Add<IItemMachine>(rack);
         b.Add<IItemContents>(rack);
         b.Add<IItemProcessor>(rack);
         b.Add<IRechargeableMachine>(rack);
         b.Add<IItemInventoryPanel>(new MachineServicePanel(() => rack.Slots, Modules, Bottles, Manual, "mech_evaporator_label_container"));
-        b.Add<IWineRackDisplay>(rack);
+        b.Add<IWineRackDisplay>(rack.Display);
     }
 }
 
 internal interface IWineRackDisplay : IItemComponent, IRenderState { int VisibleBottles { get; } }
 
-internal sealed class WineRackMachine : Workstation, IItemProcessor, IRechargeableMachine, IModuleBreakdownReceiver, ISocketStorage, IWineRackDisplay
+internal sealed class WineRackDisplay : IWineRackDisplay
+{
+    public int VisibleBottles { get; private set; }
+    public event Action Changed;
+    internal void Show(int count)
+    {
+        if (count == VisibleBottles) return;
+        VisibleBottles = count;
+        Changed?.Invoke();
+    }
+}
+
+internal sealed class WineRackMachine : Workstation, IMachinePowerDraw, IItemProcessor, IRechargeableMachine, IModuleBreakdownReceiver, ISocketStorage
 {
     private readonly WineRackDefinition rack;
     private int layoutRevision = -1;
-    public int VisibleBottles { get; private set; }
-    public event Action Changed;
+    internal WineRackDisplay Display { get; } = new();
     internal WineRackMachine(WineRackDefinition def, IItemFactory factory)
         : base(def, factory, WineRackDefinition.Manual + 1, def.Accepts,
-            WineRackDefinition.Modules, WineRackDefinition.Bottles)
+            null, new[] { WineRackDefinition.Modules, WineRackDefinition.Bottles }, true)
     { rack = def; PreferredOutput = WineRackDefinition.Bottles; }
+    protected override bool IsBatterySocket(int index) => index == WineRackDefinition.Battery;
     public bool IsSocketSlot(int index) => index is WineRackDefinition.Battery or WineRackDefinition.Manual;
     public void Recharge(int amount) => PowerCharging.ChargeBattery(GetSlot(WineRackDefinition.Battery).Item, amount);
     protected override bool CanExport(int index, string side) => base.CanExport(index, side) &&
@@ -85,10 +98,15 @@ internal sealed class WineRackMachine : Workstation, IItemProcessor, IRechargeab
         int count = 0;
         foreach (var slot in Storage.Contents)
             if (WineRackDefinition.Bottles.ContainsIndex(slot.OriginIndex) && ++count == 6) break;
-        if (count == VisibleBottles) return;
-        VisibleBottles = count;
-        Changed?.Invoke();
+        Display.Show(count);
     }
+    private int Cost(ModuleStats stats)
+    {
+        long basePower = rack.BasePower;
+        long efficient = (long)(basePower - (basePower * stats.Efficiency / 2) / 100m);
+        return (int)Math.Clamp(efficient - basePower * stats.Performance / 2 / 100, 1, int.MaxValue);
+    }
+    public int PowerDraw => Cost(ModuleStats.FromBay(Storage, WineRackDefinition.Modules));
     public bool ProcessOnce(ItemProcessTrigger trigger)
     {
         RequireRuntimeMutation();
@@ -106,9 +124,7 @@ internal sealed class WineRackMachine : Workstation, IItemProcessor, IRechargeab
                     (bottles ??= new()).Add(slot.Item);
             }
             if (bottles == null) return false;
-            long basePower = rack.BasePower;
-            long efficient = (long)(basePower - (basePower * stats.Efficiency / 2) / 100m);
-            int cost = (int)Math.Clamp(efficient - basePower * stats.Performance / 2 / 100, 1, int.MaxValue);
+            int cost = Cost(stats);
             if (!power.TrySupply(cost)) return false;
             int days = 1 + Math.Max(0, stats.Quality) / 125;
             foreach (var bottle in bottles)

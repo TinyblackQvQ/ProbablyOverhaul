@@ -24,6 +24,7 @@ internal sealed class InspectionArtwork
     }
     internal Layer Paper, Lens, Mask, Backing, Close;
     internal ShopPanelArtwork Confrontation, EstimateForm;
+    internal readonly System.Collections.Generic.List<int> EstimateSteps = new();
     internal Action<Transform> ArrangeEstimate;
     internal readonly System.Collections.Generic.Dictionary<Resources.ResourceId,(Layer Small,Layer Large)> Evidence = new();
     internal Vector2 Size;
@@ -107,12 +108,11 @@ public class InspectionWindow : IWindow, IWindowFocus, IPositionedWindow
         field.targetGraphic.raycastTarget=true; field.contentType=TMPro.TMP_InputField.ContentType.IntegerNumber;
         field.text=value.Estimate.ToString();
         field.onValueChanged.AddListener(s=> { if(int.TryParse(s,out var amount)) value.Estimate=amount; });
-        foreach (int step in new[] {-20,-10,-5,-1,1,5,10,20})
+        foreach (int step in art.EstimateSteps)
         {
             var button=Part("step"+step);
             WindowUI.Button(button.GetComponent<Image>(),()=> {
-                long next=(long)value.Estimate+step;
-                field.text=Math.Clamp(next,int.MinValue,int.MaxValue).ToString();
+                if (TryStepEstimate(field.text,step,out var next)) field.text=next.ToString();
             });
         }
         WindowUI.Button(Part("submit").GetComponent<Image>(),()=> {
@@ -121,6 +121,13 @@ public class InspectionWindow : IWindow, IWindowFocus, IPositionedWindow
                 scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopWindows.CashRegister);
             host.Close(this);
         });
+    }
+
+    internal static bool TryStepEstimate(string displayed, int step, out int next)
+    {
+        if (!int.TryParse(displayed,out next)) return false;
+        next = (int)Math.Clamp((long)next + step, int.MinValue, int.MaxValue);
+        return true;
     }
 
     protected virtual void MountItemControls(WindowHost host)

@@ -39,8 +39,9 @@ internal sealed class IssuedPaperWindow : IWindow,IWindowFocus,IPositionedWindow
         }
         else
         {
-            Slot("title").GetComponent<TMP_Text>().text = item.DisplayName;
-            Slot("body").GetComponent<TMP_Text>().text = item.Description;
+            var note = item.Get<HandwrittenNote>();
+            Slot("title").GetComponent<TMP_Text>().text = note.Heading ?? item.DisplayName;
+            Slot("body").GetComponent<TMP_Text>().text = note.Body ?? item.Description;
         }
         WindowInput.Bind(Surface,this);
         Surface.gameObject.AddComponent<ShopPaperDrag>().Focus = () => host.Focus(this);

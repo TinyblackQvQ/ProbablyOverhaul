@@ -25,7 +25,7 @@ internal static class RechargerArtwork
         void Add(string name, int index, bool lamp)
         {
             layers.AddLayer(name, new Layer(sprites, null, index, lamp ? green : null, lamp ? orange : null));
-            layers.Layer(name).BindState(item => item.Get<IRechargerDisplay>());
+            layers.Layer(name).BindState(item => item.Get<IRechargerDisplay>().Face);
         }
     }
 
@@ -41,8 +41,8 @@ internal static class RechargerArtwork
         public RenderLayerContent Resolve(IGameItem item, IRenderState state)
         {
             if (cover != null) return sprites.GetLayer(cover.Id);
-            var display = (IRechargerDisplay)state;
-            var cell = display.Cell(index);
+            var display = (RechargerFace)state;
+            var cell = display.Battery(index);
             if (cell == null) return default;
             int column = index % 4, row = index / 4;
             Rect bounds;
@@ -58,9 +58,9 @@ internal static class RechargerArtwork
                 if (cell.TryGet<IItemSpriteVariant>(out var variant)) art = variant.Art;
                 else cell.TryGet(out art);
                 if (art == null) return default;
-                var shape = cell.Shape;
-                int height = shape.Grid.GetHeight(shape.Rotation);
-                bounds = new Rect(column / 4f, 1 - (row + height) / 2f, shape.Grid.GetWidth(shape.Rotation) / 4f, height / 2f);
+                // The faceplate draws the upright sprite even when the cell is rotated inside the tray.
+                var shape = cell.Shape.Grid;
+                bounds = new Rect(column / 4f, 1 - (row + shape.Height) / 2f, shape.Width / 4f, shape.Height / 2f);
             }
             var layer = sprites.GetLayer(art.Id);
             if (ReferenceEquals(layer.Texture, null)) return default;

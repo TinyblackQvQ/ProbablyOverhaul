@@ -55,7 +55,7 @@ public sealed class PurifierDefinition : MachineDefinition
         var machine = new PurifierMachine(this, builder.Factory);
         builder.Add<IItemShape>(new ItemShape(BodyShape));
         machine.BindModuleBay(builder, ModuleGrid);
-        builder.Add<IItemMachine>(machine);
+        builder.Add<IMachinePowerDraw>(machine); builder.Add<IItemMachine>(machine);
         builder.Add<IWorkstationAccess>(machine);
         builder.Add<IItemContents>(machine);
         builder.Add<IRechargeableMachine>(machine);
@@ -76,7 +76,7 @@ public interface IPurifierMachine : IItemMachine
 }
 
 /// <summary>Owns the purifier's equipment, contained liquid and last completed treatment result.</summary>
-public sealed class PurifierMachine : ItemMachine, IModuleBreakdownReceiver, IPurifierMachine, IWorkstationAccess, ISocketStorage, IItemDocumentStateComponent, ICheckedItemProcessor, ITurboBoostTarget, IRechargeableMachine, IItemInfoProvider
+public sealed class PurifierMachine : ItemMachine, IMachinePowerDraw, IModuleBreakdownReceiver, IPurifierMachine, IWorkstationAccess, ISocketStorage, IItemDocumentStateComponent, ICheckedItemProcessor, ITurboBoostTarget, IRechargeableMachine, IItemInfoProvider
 {
     bool IModuleBreakdownReceiver.TryReplaceModule(IGameItem installed, IGameItem product) =>
         Storage.TryGetPlacement(installed, out var position) && PurifierDefinition.ModuleGrid.ContainsIndex(position.OriginIndex) &&
@@ -94,7 +94,6 @@ public sealed class PurifierMachine : ItemMachine, IModuleBreakdownReceiver, IPu
     public static ItemInfo BuildDefaultInfo(PurifierMachine machine) => machine.statusInfo.Build(machine.Owner, machine);
     public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
     {
-        BuildDefaultInfo(this).Write(view, output);
         if (purifier.PurityText == null) return;
         if (LastRemovedMicroliters != 0)
             output.Add(removedRow.Get(purifier.RemovedText, LastRemovedMicroliters / 1000m, "0.#"));
@@ -113,6 +112,7 @@ public sealed class PurifierMachine : ItemMachine, IModuleBreakdownReceiver, IPu
     }
 
     public void Recharge(int amount) => PowerCharging.ChargeBattery(GetSlot(PurifierDefinition.BatteryIndex).Item, amount);
+    public int PowerDraw => purifier.PowerUse;
     private readonly PurifierDefinition purifier;
     private readonly IItemFactory factory;
     internal IUnplacedItemContents Reserve => unplaced;
@@ -158,7 +158,7 @@ public sealed class PurifierMachine : ItemMachine, IModuleBreakdownReceiver, IPu
         changing = true;
         try
         {
-            if (!Place(item, index, rotation)) return false;
+            if (!CompleteInsertion(index, Place(item, index, rotation))) return false;
             RecoverUnplaced();
             return true;
         }
@@ -179,6 +179,7 @@ public sealed class PurifierMachine : ItemMachine, IModuleBreakdownReceiver, IPu
         finally { changing = false; }
     }
 
+    protected override bool IsBatterySocket(int index) => index == PurifierDefinition.BatteryIndex;
     private bool Accepts(IGameItem item, int index)
     {
         if (item == null || ReferenceEquals(item, Owner) || item.Lifecycle != ItemLifecycle.Alive ||

@@ -25,6 +25,7 @@ internal sealed class AugScanner : Workstation, IAugScanner, IItemInfoProvider, 
         base(d,b.Factory,1,(item,slot) => item.TryGet<IItemPower>(out _)) => this.text = text;
     public DialogueText ActionName => text["activate"];
     private IItemPower Power => GetSlot(0).Item?.TryGet<IItemPower>(out var p) == true ? p : null;
+    protected override bool IsBatterySocket(int index) => index == 0;
     public bool IsSocketSlot(int index) => index == 0;
     public void Recharge(int amount) => PowerCharging.ChargeBattery(GetSlot(0).Item,amount);
     public bool? Reading(ShopVisit visit) => (bool?)visit?.Data[scanned];

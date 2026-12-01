@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Agriculture;
 using ProbablyOverhaul.Content;
@@ -29,25 +28,28 @@ internal sealed class CurrentConverterDefinition : ItemDefinition, IDeclaresShar
 {
     internal static readonly ResourceId Efficiency = new("ps", "upgrade", "converter_efficiency");
     private static readonly ShopSpriteReference On = new("Items/items_tool2", "current_converter"), Off = new("Items/items_tool2", "current_converter_off");
-    private readonly TextRef on, off, rate, meter, upgrade, suspended;
+    private readonly TextRef on, off, rate, meter, upgrade, upgradeHeader, electronics, suspended;
     internal CurrentConverterDefinition(ItemWriter w) : base(StockItem.Item("current_converter"), ShapeGrid.Rectangle(1, 2))
     {
         DefaultName = "Current Converter";
         DefaultUnitValue = 300;
-        foreach (var id in new[] { "tool", "power_source", "important_tag" }) AddCategory(w.Categories.Get(StockItem.Category(id)));
+        foreach (var id in new[] { "tool", "power_source", "protected_property" }) AddCategory(w.Categories.Get(StockItem.Category(id)));
         var texts = w.Texts.ForSource(Id.Source);
         on = texts.Bind(Id, "status_on", "Converter on");
         off = texts.Bind(Id, "status_off", "Converter off");
         rate = texts.Bind(Id, "rate", "Rate: {0:0.000} credits/kJ");
         suspended = texts.Bind(Id, "suspended", "Supply suspended until the outstanding electricity bill is paid.");
         meter = texts.Bind(Id, "meter", "This billing period: {0} kJ");
-        upgrade = texts.Bind(Id, "efficiency", "Efficiency upgrades: {0}/5 (Common Electronics)");
+        upgradeHeader = texts.Bind(Id, "upgrade_header", "Upgrades");
+        electronics = texts.Bind(StockItem.Item("common_electronic"), "name", "Common Electronics");
+        upgrade = texts.Bind(Id, "efficiency", "Efficiency ({0}): {1}/{2}");
     }
 
     public void DeclareComponents(SharedItemComponents components)
     {
         var efficiency = new UpgradeDefinition(Efficiency, (rule, item, materials) => materials?.Length == 1 &&
-            rule.Matches(materials[0]) && item.Get<ICurrentConverter>().TryUpgradeEfficiency(materials[0]));
+            rule.Matches(materials[0]) && item.Get<ICurrentConverter>().TryUpgradeEfficiency(materials[0]),
+            item => item.Get<ICurrentConverter>().EfficiencyUpgrades < 5);
         efficiency.UseItems.Add(StockItem.Item("common_electronic"));
         components.Add<IUpgradable>(new Upgradable(components, efficiency));
         components.Add<IItemHandlingSound>(ChargingEquipment.Handling);
@@ -55,7 +57,7 @@ internal sealed class CurrentConverterDefinition : ItemDefinition, IDeclaresShar
 
     protected override void AssembleComponents(ItemBuilder b)
     {
-        var converter = new CurrentConverter(on, off, rate, meter, upgrade, suspended);
+        var converter = new CurrentConverter(on, off, rate, meter, upgrade, upgradeHeader, electronics, suspended);
         b.Add<IItemPower>(converter);
         b.Add<ICurrentConverter>(converter);
         b.Add<IPlayerItemUse>(converter);
@@ -68,10 +70,9 @@ internal sealed class CurrentConverterDefinition : ItemDefinition, IDeclaresShar
 internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlayerItemUse, IItemDropTarget,
     IItemStateComponent, IItemInfoProvider, IItemUnitValue
 {
-    private static readonly ResourceId Click = new("ps", "sound", "click_vintage"), Ratchet = new("ps", "sound", "ratchet");
-    private readonly TextRef on, off, rate, meter, upgrade, suspended;
+    private static readonly ResourceId Click = new("ps", "sound", "click_vintage");
+    private readonly TextRef on, off, rate, meter, upgrade, upgradeHeader, electronics, suspended;
     private long period, units, extraValue;
-    private readonly List<Upgrade> matching = new();
     private bool upgrading;
     public ItemDropHandlers OnDropItem { get; }
     public bool Enabled { get; private set; } = true;
@@ -82,9 +83,10 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlay
     public long MeteredUnits => Account is { } account && period != account.BillingDay ? 0 : units;
     public decimal UnitRate => RateFor(Account);
     private decimal RateFor(IShopElectricityAccount account) => (1.5m - EfficiencyUpgrades * .1m) * (account?.RateMultiplier ?? 1m);
-    internal CurrentConverter(TextRef on, TextRef off, TextRef rate, TextRef meter, TextRef upgrade, TextRef suspended)
+    internal CurrentConverter(TextRef on, TextRef off, TextRef rate, TextRef meter, TextRef upgrade, TextRef upgradeHeader, TextRef electronics, TextRef suspended)
     {
         this.on = on; this.off = off; this.rate = rate; this.meter = meter; this.upgrade = upgrade; this.suspended = suspended;
+        this.upgradeHeader = upgradeHeader; this.electronics = electronics;
         OnDropItem = new ItemDropHandlers(this, Drop, AcceptsUpgrade);
     }
 
@@ -126,10 +128,8 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlay
     }
     private bool AcceptsUpgrade(IGameItem material)
     {
-        if (upgrading || EfficiencyUpgrades >= 5 || material == Owner || material?.Lifecycle != ItemLifecycle.Alive) return false;
-        Owner.Get<IUpgradable>().CollectUpgrades(material, matching);
-        foreach (var rule in matching) if (rule.Id.Equals(CurrentConverterDefinition.Efficiency)) return true;
-        return false;
+        return !upgrading && EfficiencyUpgrades < 5 &&
+            Owner.Get<IUpgradable>().CanUpgrade(Owner,CurrentConverterDefinition.Efficiency,material);
     }
     private bool Drop(IGameItem material) => AcceptsUpgrade(material) &&
         Owner.Get<IUpgradable>().TryUpgrade(Owner, CurrentConverterDefinition.Efficiency, new[] { material });
@@ -145,7 +145,7 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlay
             EfficiencyUpgrades++;
             extraValue = value;
             UpgradeMaterial.Consume(material);
-            ItemSound.Play(Owner, Ratchet);
+            ItemSound.Play(Owner, GameAudio.Ratchet);
             return true;
         }
         finally { upgrading = false; MarkDataChanged(); }
@@ -160,7 +160,7 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlay
         {
             rateLine = new ItemInfoEntry(rate.Format(key.Item1));
             meterLine = new ItemInfoEntry(meter.Format(key.Item2));
-            upgradeLine = new ItemInfoEntry(upgrade.Format(key.Item3));
+            upgradeLine = new ItemInfoEntry(upgrade.Format(electronics.Value, key.Item3, 5), upgradeHeader.Value);
             lastReading = key;
         }
         output.Add(new ItemInfoEntry((Enabled ? on : off).Value));

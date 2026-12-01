@@ -52,12 +52,17 @@ internal static class MarketTradeGuests
                 }
                 def.Trade = new CustomerTrade(Offer,
                     s => high == 0 ? null : high < 0 ? 0L : GameplayRandom.Current.Next(low, high + 1) + (dayDivisor == 0 ? 0 : s.Day / dayDivisor) + dailyBonus * (long)s.Day,
-                    variety, conversion, acceptsRetailMarkup: true);
+                    variety, conversion, acceptsRetailMarkup: key is not ("merchant" or "shadyMerchant"));
+                if (key == "merchant")
+                    def.Trade.BidAdjustmentPercent = (visit, _) => -(int)visit.Data["purchaseDiscount"];
+                else if (key == "shadyMerchant")
+                    def.Trade.BidAdjustmentPercent = (_, item) => -TradeRestrictions.ContrabandMarkup(item.HeldRestriction()) / 2;
                 CustomerReception.Configure(def);
                 def.LocalizedName = speaker;
                 def.Extend(portrait);
                 def.Extend((shop, visit) =>
                 {
+                    if (key == "merchant") visit.Data["purchaseDiscount"] = shop.Difficulty?.MerchantPurchaseDiscount ?? 15;
                     visit.Set<ICustomerInterests>(interests);
                     visit.Set<ITradeConversation>(new TradeReplies(visit, speaker, stock != null || surplus, wanted.Length != 0));
                     var strong = (bool?)visit.Data["severe"] == true;
@@ -94,7 +99,8 @@ internal static class MarketTradeGuests
                     {
                         int i = int.Parse(cursor);
                         bool last = i == fields.Length - 1;
-                        return new DialogueLine(speaker, fields[i] == null ? string.Empty : w.Texts.Bind(id, fields[i]).Format(visit.Budget),
+                        long? argument = key == "merchant" && i == 3 ? (int)visit.Data["purchaseDiscount"] : visit.Budget;
+                        return new DialogueLine(speaker, fields[i] == null ? string.Empty : w.Texts.Bind(id, fields[i]).Format(argument),
                             last ? null : (i + 1).ToString(), last && surplus ? () => SurplusStock(shop, key, strong) : last && stock != null ? () => stock(shop) : null);
                     }, true));
                 });
@@ -105,18 +111,18 @@ internal static class MarketTradeGuests
                     Add((thief ? "thiefGeneric" : "scavGeneric") + type + "Seller",
                         thief ? CustomerPortraits.BlackMarket : CustomerPortraits.Scavenger, "", 0,0,0, thief ? new[]{1,1} : new[] {10,10},
                         stock: s => SupplierSign.Stock(s,type,thief), minDiscount:15, maxDiscount: thief ? 15 : 25, revisitDays: thief ? 2 : 1);
-            Add("merchant", CustomerPortraits.Citizen, "", 200, 300, 0, new[] { 1, 1, 1, 1, 1, 1 }, dailyBonus: 3, revisitDays: 3,
+            Add("merchant", CustomerPortraits.Fixed("merchant"), "", 200, 300, 0, new[] { 1, 1, 1, 1, 1, 1 }, dailyBonus: 3, revisitDays: 3,
                 customBid: (_, it) => it.TryGet<IContraband>(out var c) && c.Level > 0 ? null : TradeValue.Of(it));
-            Add("shadyMerchant", CustomerPortraits.BlackMarket, "access_card contraband", 250, 300, 0, new[] { 1, 1, 1, 1, 1 }, dailyBonus: 3);
+            Add("shadyMerchant", CustomerPortraits.Fixed("shadyMerchant"), "access_card contraband", 250, 300, 0, new[] { 1, 1, 1, 1, 1 }, dailyBonus: 3);
             Add("spacerFood", CustomerPortraits.Scavenger, "food", 35, 50, 0, new[] { 1, 1 }, dailyBonus: 2);
             Add("foodBankBuyer", CustomerPortraits.Citizen, "food", 150, 200, 0, new[] { 1, 1, 1, 1 }, dailyBonus: 2, revisitDays: 6,
                 customBid: (_, it) => it.Categories.Contains(StockItem.Category("food")) ? TradeValue.Of(it) / 2 : null);
             Add("junker", CustomerPortraits.Scavenger, "substance", 50, 75, 1, new[] { 1, 1, 1 }, stock: RegularGuestStock.Junk, minDiscount: 15, maxDiscount: 15);
             Add("scavCrate", CustomerPortraits.Scavenger, "", 0, 0, 0, new[] { 5, 5 }, stock: RegularGuestStock.FoodCrate, minDiscount: 15, maxDiscount: 20);
             Add("scavInspectable", CustomerPortraits.Scavenger, "", 0, 0, 0, new[] { 5, 5 }, stock: RegularGuestStock.Marked, minDiscount: 10, maxDiscount: 20, revisitDays: 3);
-            Add("waterSeller", CustomerPortraits.Citizen, "", 0, 0, 0, new[] { 1, 1 }, stock: RegularGuestStock.Water, minDiscount: 15, maxDiscount: 20);
+            Add("waterSeller", CustomerPortraits.Fixed("merchant"), "", 0, 0, 0, new[] { 1, 1 }, stock: RegularGuestStock.Water, minDiscount: 15, maxDiscount: 20);
             Add("scavBlood", CustomerPortraits.Scavenger, "food water water_ration", 0, -1, 0, new[] { 1, 1, 1 }, stock: RegularGuestStock.Blood, conversion: 100);
-            Add("brokeUpperLevel", CustomerPortraits.Upper, "", 0, 0, 0, new[] { 2, 2 }, stock: RegularGuestStock.Upper, minDiscount: 35, maxDiscount: 35, revisitDays: 3);
+            Add("brokeUpperLevel", CustomerPortraits.UpperMale, "", 0, 0, 0, new[] { 2, 2 }, stock: RegularGuestStock.Upper, minDiscount: 35, maxDiscount: 35, revisitDays: 3);
             Add("spacerMedical", CustomerPortraits.Citizen, "medical", 80, 105, 0, new[] { 1, 1 });
             Add("sickChildCaretaker", CustomerPortraits.Scavenger, "medical", 80, 100, 0, new[] { 1, 1 });
             Add("lowLevelDoctor", CustomerPortraits.Scientist, "medical", 100, 150, 0, new[] { 1, 1, 1, 1, 1 }, variety: true, scannerChance: 50);
@@ -134,7 +140,7 @@ internal static class MarketTradeGuests
             {
                 int revisitDays = kind is "weapon_armor" or "material" ? 3 : 2;
                 Add(kind + "_shortage_client", portrait, kind.Replace('_', ' '), low, high, 0, new[] { 1, 1 }, revisitDays: revisitDays);
-                Add(kind + "_surplus_client", portrait, "", 0, 0, 0, kind == "food" ? new[] { 0, 0 } : new[] { 1 },
+                Add(kind + "_surplus_client", kind == "material" ? CustomerPortraits.Citizen : portrait, "", 0, 0, 0, kind == "food" ? new[] { 0, 0 } : new[] { 1 },
                     surplus: true, revisitDays: revisitDays, severeVariants: new[] { 1 });
             }
         });

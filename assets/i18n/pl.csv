@@ -1,4 +1,5 @@
 interface/chem_finisher:recipes,Receptury
+item/energy_credit_dis:disposable,Bateria jednorazowa: nie można jej ładować
 interface/chem_finisher:match,Dobierz recepturę
 interface/chem_finisher:all_categories,Wszystkie kategorie
 interface/chem_finisher:product,Produkt
@@ -13,3 +14,5 @@ interface/chem_finisher:produce_all,Wytwórz wszystko
 interface/chem_finisher:no_bottle,Włóż pojemnik
 interface/chem_finisher:empty,Pusty pojemnik
 interface/chem_finisher:output_full,Brak miejsca na tacy
+item/current_converter:meter,Zużycie w tym okresie rozliczeniowym: {0} kJ
+item/current_converter:suspended,Zasilanie wstrzymane do czasu opłacenia zaległego rachunku.

@@ -33,7 +33,9 @@ internal sealed class BaseGameContent : ContentMod
             context.RegisterSetting("inventory/follow_layout",false,group:inventory);
         });
         StandardTextEffects.Configure(plan);
+        plan.OnRegister(BuiltInFlows.Assets, writer => GameDataFiles.Declare(writer.RegisterFile));
         GameAudio.Configure(plan);
+        plan.OnPostRegister(BuiltInFlows.Items,GameItemSoundBindings.Register);
         ShopPublicServices.Configure(plan);
         ShopSession.RegisterNightServices(plan);
         IssuedDocuments.Register(plan);
@@ -127,6 +129,7 @@ internal sealed class BaseGameContent : ContentMod
             foreach (var category in new[] { "chemical_supplies", "munition", "midline", "medical_tool", "machine" }) w.RegisterCategory(category);
         });
         plan.OnRegister(BuiltInFlows.Items, DepartmentStock.Register);
+        plan.OnPostRegister(BuiltInFlows.Items, DepartmentStock.RegisterProvenance);
         Machines.HeavyEquipment.Configure(plan);
         Trading.ItemAcquisition.Register(plan);
         plan.OnRegister(BuiltInFlows.Items, Manufacturing.Furnace.Register);

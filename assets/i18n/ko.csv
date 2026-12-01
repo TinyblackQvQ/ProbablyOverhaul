@@ -1,4 +1,5 @@
 interface/chem_finisher:recipes,제품 제조법
+item/energy_credit_dis:disposable,일회용: 충전 불가
 interface/chem_finisher:match,제조법 자동 선택
 interface/chem_finisher:all_categories,모든 분류
 interface/chem_finisher:product,제품
@@ -45,3 +46,5 @@ chemical_grade/street_standard:name,시중 유통 등급
 chemical_grade/cut_product:name,희석 제품
 chemical_grade/junk_grade:name,저질 등급
 chemical_grade/starch_grade:name,전분 등급
+item/current_converter:meter,이번 청구 기간 사용량: {0} kJ
+item/current_converter:suspended,미납 전기 요금을 납부할 때까지 전력 공급이 중단됩니다.

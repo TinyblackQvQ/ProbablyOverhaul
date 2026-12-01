@@ -414,8 +414,14 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         try
         {
             var complete = commission?.PrepareWork(target.Item, item);
+            var runtime = item.Runtime;
+            var cue = item.TryGet<IItemInteractionSounds>(out var sound) ? sound.Target : null;
             bool applied = inspect ? inspector.TryInspect(target.Item) : tool.TryUseOn(target.Item);
-            if (applied) { complete?.Invoke(); source.RootGrid(this)?.RetryPending(); }
+            if (applied)
+            {
+                if (cue is { } clip) runtime?.Events.Publish(new ItemSound(clip));
+                complete?.Invoke(); source.RootGrid(this)?.RetryPending();
+            }
             return applied;
         }
         finally { changing = wasChanging; }
@@ -457,11 +463,21 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         IItemSocket socket = null;
         if (!intoSlot.HasValue)
         {
+            var runtime = item.Runtime;
+            var cue = item.TryGet<IItemInteractionSounds>(out var sounds) ? sounds.Target : null;
             var result = ItemDropTarget.Offer(target.Item, item, ItemDropPhase.Use, out var ordinary);
-            if (result != ItemDropResult.Pass) return result;
+            if (result != ItemDropResult.Pass)
+            {
+                if (result == ItemDropResult.Accept && cue is { } clip) runtime?.Events.Publish(new ItemSound(clip));
+                return result;
+            }
             socket = FindSocket(target.Item, item);
-            if (socket == null && (item.TryGet<IItemTargetTool>(out var tool) && tool.TryUseOn(target.Item) ||
-                ordinary?.Invoke(item, ItemDropPhase.Use) == ItemDropResult.Accept)) return ItemDropResult.Accept;
+            if (socket == null && (ItemDropTarget.SourceAction(item, target.Item, ItemDropPhase.Use) ||
+                ordinary?.Invoke(item, ItemDropPhase.Use) == ItemDropResult.Accept))
+            {
+                if (cue is { } clip) runtime?.Events.Publish(new ItemSound(clip));
+                return ItemDropResult.Accept;
+            }
         }
 
         if (!source.IsPresent(this) || !target.IsPresent(this)) return ItemDropResult.Reject;
@@ -529,7 +545,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         var result = ItemDropTarget.Offer(target, item, ItemDropPhase.Preview, out var ordinaryAction);
         if (result != ItemDropResult.Pass) return result == ItemDropResult.Accept;
         return FindSocket(target, item) != null ||
-            item.TryGet<IItemTargetTool>(out var tool) && tool.CanUseOn(target) ||
+            ItemDropTarget.SourceAction(item, target, ItemDropPhase.Preview) ||
             ordinaryAction?.Invoke(item, ItemDropPhase.Preview) == ItemDropResult.Accept ||
             target.Storage?.FindInput(item) >= 0;
     }
@@ -685,8 +701,12 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         changing = true;
         try
         {
-            if (item.TryGet<IPlayerItemUse>(out var use)) return use.TryUse(Player);
-            return item.TryGet<IManualMachineAction>(out var action) && action.Activate();
+            var runtime = item.Runtime;
+            var cue = item.TryGet<IItemInteractionSounds>(out var sound) ? sound.Activate : null;
+            bool applied = item.TryGet<IPlayerItemUse>(out var use) ? use.TryUse(Player) :
+                item.TryGet<IManualMachineAction>(out var action) && action.Activate();
+            if (applied && cue is { } clip) runtime?.Events.Publish(new ItemSound(clip));
+            return applied;
         }
         finally { changing = false; }
     }

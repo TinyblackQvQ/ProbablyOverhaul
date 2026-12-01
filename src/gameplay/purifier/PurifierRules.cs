@@ -33,7 +33,7 @@ public static class PurifierRules
         var filled = new ShopSpriteReference("Items/items_tool2", "purifier_w");
         empty.Bind(definition);
         definition.Extend(b => b.Add<IItemSpriteVariant>(new PurifierArt(empty, filled)));
-        StockItem.Define(writer, "postit", "Note", 0, "Items/items_tool", "postit", 2, 2, null, "document", "important_tag");
+        StockItem.Define(writer, "postit", "Note", 0, "Items/items_tool", "postit", 2, 2, null, "document", "protected_property");
 
         writer.Register(definition);
         writer.SetWindowBuilder(definition.Id, ItemInventoryWindow.FromItem);

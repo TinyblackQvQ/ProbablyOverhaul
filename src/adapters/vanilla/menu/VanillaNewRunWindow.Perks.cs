@@ -7,6 +7,18 @@ using UnityEngine;
 
 namespace ProbablyOverhaul.Adapters.Vanilla;
 
+internal static class VanillaPerkArt
+{
+    internal static Sprite Resolve(PerkDefinition perk, AssetCatalog assets)
+    {
+        Sprite sprite = null;
+        if (perk.Starting?.Icon is ResourceId id) sprite = assets.GetSprite(id);
+        else if (perk.Id.Source == ResourceId.VanillaSource) StartingPerkIconLoader.perkIcons.TryGetValue(perk.Id.Id,out sprite);
+        if (sprite == null) StartingPerkIconLoader.perkIcons.TryGetValue("default",out sprite);
+        return sprite;
+    }
+}
+
 internal sealed partial class VanillaNewRunWindow
 {
     private void ShowPerks()
@@ -40,10 +52,7 @@ internal sealed partial class VanillaNewRunWindow
                 p.Starting.Excludes(perk.Id) || option.Excludes(p.Id)) : null;
             bool enabled = !setup.FirstRun && (pickedRow || !picked && blocker == null);
             var plate = NewGameUIElements.NewImage(host, perk.Id.FullId, x, y, 64, 72, frame.perkSlotNormal, Color.white, true);
-            Sprite sprite = null;
-            if (option.Icon is ResourceId art) sprite = Scene.Content.Assets.GetSprite(art);
-            else if (perk.Id.Source == ResourceId.VanillaSource) StartingPerkIconLoader.perkIcons.TryGetValue(perk.Id.Id, out sprite);
-            if (sprite == null) StartingPerkIconLoader.perkIcons.TryGetValue("default", out sprite);
+            var sprite = VanillaPerkArt.Resolve(perk,Scene.Content.Assets);
             if (sprite != null)
                 NewGameUIElements.FitPixelArt(NewGameUIElements.NewImage(plate.transform, "Icon", 0, 0, 64, 64, sprite,
                     blocker != null ? NewGameStyle.PERK_LOCKED : NewGameStyle.PerkColor(label.type)), 0, 0, 64, 64);

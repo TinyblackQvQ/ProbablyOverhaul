@@ -55,8 +55,8 @@ internal static class OpeningSupplies
             RegisterMachineBays(w);
             Box(w, "tutorial_book", "Mentor's Handbook", 0, "Items/itematlas", 2, 3, 10, 10, notebook, false, "document", "dossier_item");
             StorageBayExpansion.Define(w, "storage_bay", "Storage Bay", 300, 3, 3, 10, 10, null, 2);
-            Box(w, "nutrifruit_seed_packet", "Nutrifruit Seed Packet", 1, "Items/items_hydroponic_plant", 2, 2, 3, 3, In("seed"), false, "container", "storable_package_tag");
-            Box(w, "nutrient_tablet_container", "Nutrient Tablet Container", 1, "Items/items_hydroponic_plant", 1, 2, 1, 9, Only("nutrient_tablet"), false, "container", "storable_package_tag");
+            Box(w, "nutrifruit_seed_packet", "Nutrifruit Seed Packet", 1, "Items/items_hydroponic_plant", 2, 2, 3, 3, In("seed"), false, "container", "storable_package");
+            Box(w, "nutrient_tablet_container", "Nutrient Tablet Container", 1, "Items/items_hydroponic_plant", 1, 2, 1, 9, Only("nutrient_tablet"), false, "container", "storable_package");
             Box(w, "smuggler_bay", "Smuggler Bay", 250, "Items/items_ship", 3, 3, 5, 5, null, true, "storage", "inspection_concealed");
             var hiddenBay = Define(w, "smuggler_bay_mod", "Modified Smuggler Bay", 400, Art("smuggler_bay_mod"), 3, 3, b =>
             {
@@ -65,8 +65,8 @@ internal static class OpeningSupplies
                 ShabbyItemCondition.AttachTo(b);
             }, "storage", "container", "retained_in_trash", "inspection_concealed");
             w.SetWindowBuilder(hiddenBay.Id, ItemInventoryWindow.FromItem);
-            Define(w, "pack_condom", "Pack of Condoms", 35, Art("pack_condom"), 2, 1, null, "household_good");
-            var charge = Define(w, "c4", "Breaching Charge", 250, Art("c4"), 2, 2, null, "weapon", "munition");
+            Define(w, "pack_condom", "Pack of Condoms", 35, Art("pack_condom"), 2, 3, null, "household_good");
+            var charge = Define(w, "c4", "Breaching Charge", 250, Art("c4"), 3, 3, null, "weapon", "munition");
             Contraband.Mark(charge, w.Categories.Get(Category("contraband")), 3);
             Box(w, "smuggler_bay_mini", "Smuggler Bay Mini", 150, "Items/items_ship", 2, 2, 3, 3, null, true, "storage", "inspection_concealed");
             StorageBayExpansion.Define(w, "storage_bay_large", "Storage Bay Large", 850, 3, 3, 17, 10, null, 1);
@@ -174,8 +174,8 @@ internal static class OpeningSupplies
     {
         var backpack = w.Categories.Get(Category("backpack"));
         var storage = w.Categories.Get(Category("storage"));
-        var nestable = w.Categories.Get(Category("nestable_device_tag"));
-        var package = w.Categories.Get(Category("storable_package_tag"));
+        var nestable = w.Categories.Get(Category("nestable_device"));
+        var package = w.Categories.Get(Category("storable_package"));
         bool Accepts(IGameItem item) => !item.Categories.Contains(backpack) &&
             (!item.Categories.Contains(storage) || item.Categories.Contains(nestable) || item.Categories.Contains(package));
 
@@ -192,7 +192,7 @@ internal static class OpeningSupplies
                 grid.BindInventory(b);
                 if (variants != null)
                     b.Add<IItemSpriteVariant>(new FarmArtwork(_ => variants[Math.Min(grid.ItemCount, variants.Length - 1)]));
-            }, "storage", "container", "important_tag");
+            }, "storage", "container", "protected_property");
             w.SetWindowBuilder(bay.Id, ItemInventoryWindow.FromItem);
         }
     }

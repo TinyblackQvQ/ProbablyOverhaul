@@ -15,12 +15,12 @@ internal sealed class ProduceForm
 {
     internal readonly ShopSpriteReference Art;
     internal readonly ShapeGrid Shape;
-    internal readonly string Name;
+    internal readonly I18n.TextRef Name;
     internal readonly int Price;
     internal readonly int? Calories;
     internal readonly GameLiquid Composition;
     internal readonly Chemical Infusion, ConvertTo;
-    internal ProduceForm(string sprite, int width, int height, string name, int price, int? calories, GameLiquid composition, Chemical infusion = null, Chemical convertTo = null)
+    internal ProduceForm(string sprite, int width, int height, I18n.TextRef name, int price, int? calories, GameLiquid composition, Chemical infusion = null, Chemical convertTo = null)
     {
         Art = new ShopSpriteReference("Items/items_hydroponic_plant", sprite);
         Shape = ShapeGrid.Rectangle(width, height);
@@ -36,7 +36,7 @@ internal sealed class CropProduce : ItemComponent, ISizedProduce, IItemSpriteVar
     private readonly Action<IGameItem, int> applyCategories;
     internal CropProduce(ProduceForm[] forms, int defaultForm, Action<IGameItem, int> applyCategories)
     { this.forms = forms; form = defaultForm; this.applyCategories = applyCategories; }
-    internal string Name => forms[form].Name;
+    internal string Name => forms[form].Name.Value;
     public ShopSpriteReference Art => forms[form].Art;
     public IItemFlip Flip => null;
     public ShapeGrid Grid => forms[form].Shape;

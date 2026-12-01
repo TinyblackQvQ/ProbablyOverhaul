@@ -78,6 +78,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         Windows = new WindowHost(this, windowLayer.SetAsLastSibling);
         Windows.Closed += ReleaseComponentWindow;
         Audio = runtime.Get<Audio.AudioSystem>();
+        if (visuals.ControlSkin != null) visuals.ControlSkin.ClickSound = PlayControlClick;
         shopSounds = Audio.Bind(visuals.Sounds, visuals.FindSound);
         var frontCounter = AddGrid(ShopArea.FrontCounter, "Front counter", .01f, true);
         frontCounterInput = frontCounter.Root.gameObject.AddComponent<CanvasGroup>();
@@ -496,6 +497,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
     public void Unmount()
     {
         if (root == null) return;
+        if (visuals.ControlSkin != null) visuals.ControlSkin.ClickSound = null;
         ReleaseLayoutPreview(); inventorySettings=null;
         shop.AnswerConfirmation(shop.PendingConfirmation, false);
         shop.ConfirmationChanged -= RefreshActionConfirmation;
@@ -528,7 +530,6 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         spriteHighlight = null;
         tooltip = null;
         ClearGroup();
-        Array.Clear(serviceViews, 0, serviceViews.Length);
         drawPage = null;
         readingTarget = null;
         customWindows.Clear();

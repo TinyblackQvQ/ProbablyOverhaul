@@ -15,43 +15,58 @@ namespace ProbablyOverhaul.Shop;
 
 public interface IAlarmTransmitter : IItemComponent { ResourceId Faction { get; } }
 
-internal sealed class AlarmTransmitter : ItemComponent, IAlarmTransmitter, IItemContextActions, IItemStateComponent, IItemInfoProvider
+internal sealed class AlarmTransmitter : ItemComponent, IAlarmTransmitter, IItemContextActions, IItemStateComponent
 {
     private static readonly ResourceId[] targets = { FactionRanks.Security, FactionRanks.Market, FactionRanks.Upper, FactionRanks.Revolution };
-    private int selected;
-    private readonly I18n.TextRef[] names;
-    internal AlarmTransmitter(I18n.TextRef[] names) => this.names = names;
-    public ResourceId Faction => targets[selected];
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output) => output.Add(new ItemInfoEntry(names[selected].Value));
+    private int selected = -1, described = -2;
+    private long language;
+    private string description;
+    public ResourceId Faction => targets[Math.Max(0, selected)];
+    private string Describe(I18n.TextRef initial, I18n.TextRef security, I18n.TextRef[] choices, I18n.TextRef hint)
+    {
+        if (described != selected || language != initial.Revision)
+        {
+            description = selected < 0 ? initial.Format(security.Value) : choices[selected].Value + "\n" + hint.Value;
+            described = selected;
+            language = initial.Revision;
+        }
+        return description;
+    }
     public void GetActions(IGameItem item, Player player, ICollection<ItemContextAction> actions)
     {
         bool Held() => player.HeldItems.Contains(item);
         actions.Add(new ItemContextAction(ItemActionText.Toggle, () =>
         {
             if (!Held()) return;
-            selected = (selected + 1) % targets.Length; MarkDataChanged();
+            selected = (Math.Max(0, selected) + 1) % targets.Length; MarkDataChanged();
         }, Held));
     }
     public string StateKey => "ps::component/alarm_transmitter";
     public int SchemaVersion => 1;
-    public JObject SaveData() => new() { ["faction"] = Faction.FullId };
+    public JObject SaveData() => new() { ["faction"] = Faction.FullId, ["switched"] = selected >= 0 };
     public void ReadData(JObject data, int version)
     {
         selected = Array.IndexOf(targets, ResourceId.Parse((string)data["faction"]));
         if (selected < 0) throw new ArgumentException("Unknown transmitter faction.");
+        if (selected == 0 && (bool?)data["switched"] == false) selected = -1;
     }
     internal static void Register(ItemWriter w)
     {
-        var names = Array.ConvertAll(targets, id => w.Texts.Bind(id, "name"));
-        StockItem.Define(w, "alarm_module_transmitter", "Alarm transmitter", 100, StockItem.Art("alarm_module_transmitter"), 1, 4, b =>
+        var id = StockItem.Item("alarm_module_transmitter");
+        var initial = w.Texts.Bind(id,"description");
+        var hint = w.Texts.Bind(id,"repeat_hint");
+        var security = w.Texts.Bind(FactionRanks.Security,"name");
+        var choices = Array.ConvertAll(new[] { "security", "black_market", "upper", "revolution" }, key => w.Texts.Bind(id, key));
+        var definition = StockItem.Define(w, id.Id, "Alarm transmitter", 100, StockItem.Art(id.Id), 1, 4, b =>
         {
-            var transmitter = new AlarmTransmitter(names);
+            var transmitter = new AlarmTransmitter();
             b.Add<IAlarmTransmitter>(transmitter); b.Add<IItemContextActions>(transmitter);
         }, "module");
+        definition.DescriptionSource = item => ((AlarmTransmitter)item.Get<IAlarmTransmitter>()).Describe(initial, security, choices, hint);
     }
 }
 
-internal sealed class SecurityAlarm : Workstation, IEarlyItemProcessor, ISocketStorage, IItemInfoProvider, IRechargeableMachine
+internal sealed class SecurityAlarm : Workstation, IMachinePowerDraw, IEarlyItemProcessor, ISocketStorage, IItemInfoProvider, IRechargeableMachine
 {
     private static readonly SlotGrid modules = new(1, 7, 5);
     private static readonly ResourceId note = StockItem.Item("postit");
@@ -66,7 +81,9 @@ internal sealed class SecurityAlarm : Workstation, IEarlyItemProcessor, ISocketS
     };
     public bool IsSocketSlot(int index) => !modules.ContainsIndex(index);
     protected override bool CanExport(int index, string side) => base.CanExport(index, side) && (!modules.ContainsIndex(index) || CanRemoveInstalledModule(index));
+    protected override bool IsBatterySocket(int index) => index == 0;
     public void Recharge(int amount) => PowerCharging.ChargeBattery(GetSlot(0).Item, amount);
+    public int PowerDraw => ReadSettings().Cost;
     private (int Cost, int Chance, bool Transmits) ReadSettings()
     {
         ModuleStats stats = default;
@@ -113,7 +130,7 @@ internal sealed class SecurityAlarm : Workstation, IEarlyItemProcessor, ISocketS
         {
             var machine = new SecurityAlarm(d, b, chance);
             machine.BindModuleBay(b, modules);
-            b.Add<IEarlyItemProcessor>(machine); b.Add<IItemMachine>(machine); b.Add<IWorkstationAccess>(machine);
+            b.Add<IEarlyItemProcessor>(machine); b.Add<IMachinePowerDraw>(machine); b.Add<IItemMachine>(machine); b.Add<IWorkstationAccess>(machine);
             b.Add<ISocketStorage>(machine); b.Add<IItemContents>(machine); b.Add<IRechargeableMachine>(machine);
             b.Add<IItemSpriteVariant>(new FarmArtwork(_ => machine.Armed ? armed : idle));
             b.Add<IItemInventoryPanel>(new FarmPanel(() => machine.Slots, new FarmPanel.Section(FarmPanel.Socket(0), "power", FarmPanel.Battery, FarmPanel.Power),

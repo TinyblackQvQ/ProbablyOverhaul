@@ -1,48 +1,14 @@
-interface/shop:pause,店铺菜单
 interface/shop:save,保存店铺
-interface/shop:bulk,整批收购
-interface/shop:weighed,买下秤上商品
-interface/shop:instruction,把货物放到秤台上即可交易。
-interface/shop:unavailable,无法成交
-interface/shop:sell,出售
-interface/shop:lower,接受顾客的剩余预算
-interface/shop:back,返回柜台
+item/energy_credit_dis:disposable,一次性电池，无法充电
 interface/shop:prev,上一页
 interface/shop:next,下一页
-interface/shop:outside,外出
-interface/shop:phone,电话服务
 interface/shop:customers,顾客
 interface/shop:none,暂时没有等候的顾客。
-interface/shop:day,营业日
-interface/shop:rent,下次租金
-interface/shop:sleep,请先关闭卷帘门再休息。
 interface/shop:rent_due,今天需要交租，按铃接待房东。
 interface/shop:saved,店铺已保存
 interface/shop:save_failed,保存失败
 interface/shop:empty,没有可用选项
-interface/shop:continue_game,继续框架游戏
 tooltip/liquid:contents,内容物
-interface/shop:sleep_confirm,休息到明天？
-interface/shop:ledger,账目
-interface/shop:scale,交易秤台
-interface/shop:liquid_euphoria,兴奋性：{0} 点
-interface/shop:liquid_toxicity,毒性：{0} 点
-interface/shop:liquid_below_threshold,{0}（≥{1} 点生效）
-interface/shop:liquid_extract,{0}萃取液
-interface/shop:liquid_mixture,{0}混合液
-interface/shop:liquid_solution,{0}溶液
-interface/shop:liquid_powder,{0}混合粉
-interface/shop:liquid_unknown_substance,未知成分
-interface/shop:liquid_nutrient,植物培养液
-interface/shop:liquid_unknown_quality,未知水质
-interface/shop:liquid_deadly,致命的
-interface/shop:liquid_suspicious,可疑的
-interface/shop:liquid_types_chemical,化学试剂
-interface/shop:liquid_types_mixture,混合液
-interface/shop:liquid_types_solution,溶液
-interface/shop:liquid_types_extract,萃取液
-interface/shop:liquid_types_nutrient,植物培养液
-interface/shop:liquid_empty,空
 tooltip/item:durability,耐久
 tooltip/item:charge,充能
 tooltip/item:action,操作
@@ -141,7 +107,6 @@ interface/item_menu:batch_rename,批量重命名…
 interface/item_menu:batch_label,批量打标…
 interface/item_menu:batch_match,批量匹配实测标签
 window/trade:wholesale_markup,批发加价：{0}%
-item/intel_sec:case_summary,累计案值：{0}\n证据：{1}
 store_service/current_converter:last_night,昨夜用电
 store_service/current_converter:daytime,今日用电
 store_service/current_converter:past_due,逾期欠费
@@ -169,12 +134,11 @@ item/deal_maker:used,已分析这位顾客（议价成功率 +{0}%）。
 item/deal_maker:ready,可以启动以分析当前顾客。
 item/deal_maker:chance,启动后议价成功率 +{0}%
 item/deal_maker:cost,每次消耗 {0} kJ
-item/moisture_farm:collection_rate,每周期集水 {0} 毫升（共 {1} 台分享空气）。
 item/ras:carcasses,水池中只剩下尸体。
 item/ras:no_water,水箱已空，循环已停止。
 item/ras:no_power,电力不足，无法维持循环。
 item/neuroactive_perfume:charges,剩余使用次数：{0}/5
 item/self_refilling_neuroactive_perfume:recharge,再过 {0} 晚恢复一次使用次数。
 item/xray_scanner:silhouette,扫描到的物品
-item/vending_machine:draw,每晚耗电：{0} kJ
-item/vending_fountain:draw,每晚耗电：{0} kJ
+item/current_converter:meter,本期用电：{0} 千焦
+item/current_converter:suspended,电费欠缴，供电已暂停。

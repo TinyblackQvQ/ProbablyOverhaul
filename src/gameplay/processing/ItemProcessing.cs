@@ -65,6 +65,9 @@ public static class NightItemProcessing
     public static void RunNormal(IReadOnlyList<IGameItem> ownedItems) =>
         Run<IItemProcessor>(ownedItems, processor => processor.ProcessOnce(ItemProcessTrigger.Overnight));
 
+    internal static void ProcessNormalItem(IGameItem item) =>
+        Process<IItemProcessor>(item, processor => processor.ProcessOnce(ItemProcessTrigger.Overnight));
+
     public static void RunLate(IReadOnlyList<IGameItem> ownedItems) =>
         Run<ILateNightProcessor>(ownedItems, processor => processor.ProcessLateNight());
 
@@ -72,11 +75,13 @@ public static class NightItemProcessing
     {
         if (items == null) throw new ArgumentNullException(nameof(items));
         for (int i = 0; i < items.Count; i++)
-        {
-            var item = items[i];
-            if (item?.Lifecycle != ItemLifecycle.Alive || !item.TryGet<T>(out var processor)) continue;
-            item.Runtime?.RequireMainThread();
-            process(processor);
-        }
+            Process(items[i], process);
+    }
+
+    private static void Process<T>(IGameItem item, Action<T> process) where T : class, IItemComponent
+    {
+        if (item?.Lifecycle != ItemLifecycle.Alive || !item.TryGet<T>(out var processor)) return;
+        item.Runtime?.RequireMainThread();
+        process(processor);
     }
 }

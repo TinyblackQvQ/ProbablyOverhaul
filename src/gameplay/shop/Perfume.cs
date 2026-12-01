@@ -28,7 +28,7 @@ internal sealed class Perfume : ItemComponent, ISecondHandItem, IItemInfoProvide
         var regular=StockItem.Item("neuroactive_perfume"); var automatic=StockItem.Item("self_refilling_neuroactive_perfume");
         var charges=text.Bind(regular,"charges","Uses remaining: {0}/5");
         var recharge=text.Bind(automatic,"recharge","Refills one use in {0} nights.");
-        var secondHand=text.Bind(StockItem.Item(id),"second_hand");
+        var secondHand=text.Bind(automatic,"second_hand");
         w.Items.Get(StockItem.Item(id)).Extend(b =>
         {
             var spray = new Perfume(kind, refill) { secondHand = secondHand, charges=charges, recharge=recharge };

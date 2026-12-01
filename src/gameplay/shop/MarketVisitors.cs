@@ -86,7 +86,7 @@ internal static class MarketVisitors
                 new[] { 1, 1, 1 });
             Add("criminalBuyerMerc",CustomerPortraits.Mercenary,600,650,"armor medical weapon ammunition",
                 new[] { 1, 1, 1 });
-            Add("iceMiner", CustomerPortraits.Pilot, 65, 75, "substance",
+            Add("iceMiner", CustomerPortraits.Citizen, 65, 75, "substance",
                 new[] { 5, 5 }, stock: Ice, wholesale: (15, 25));
             Add("foreman", CustomerPortraits.Engineer, 400, 400, "material",
                 new[] { 5, 4 });

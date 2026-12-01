@@ -36,7 +36,7 @@ internal static partial class OccasionalVisitors
             flags.Set("butcher.cleaverDay",day);
             shop.RestoreItem(shop.ItemFactory.Create(StockItem.Item("kitchen_cleaver")),ShopArea.FrontCounter);
             string body = string.Join("\n", Enumerable.Range(1,3).Select(n=>shop.Texts.Bind(Butcher,"note_"+n).Value));
-            shop.IssueDocument(IssuedDocuments.GeneralSlip,null,body,it=>it.Get<ISlipText>().Body=body);
+            shop.IssueDocument(IssuedDocuments.GeneralSlip,null,body);
         }
         int cleaver = flags.Get("butcher.cleaverDay",-1);
         if (cleaver >= 0 && day > cleaver && !flags.Get<bool>("butcher.sawyerOffered") && !shop.ButcherHuntCompleted)
