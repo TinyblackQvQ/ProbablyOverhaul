@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Chemistry;
 using ProbablyOverhaul.Events;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Unity;
@@ -23,6 +24,7 @@ public sealed class InstalledGameContent
     private readonly HashSet<ContentMod> packaged = new();
     private readonly ContentRegistration catalog;
     private readonly VanillaAssets assets;
+    internal VanillaItemTargets ItemTargets { get; }
     public I18n.I18n Texts => catalog.Texts;
     private readonly VanillaLocalizationSource gameLanguages;
     private bool registrationClosed, stopped;
@@ -34,6 +36,7 @@ public sealed class InstalledGameContent
             Debug.LogWarning($"[ProbablyOverhaul] {missing.Table.FullId}: missing item definitions, draws for these items are empty: {string.Join(", ",missing.Items)}"));
         assets = new VanillaAssets(reportError);
         catalog = new ContentRegistration(new ItemRegistry(), events, new AssetCatalog(assets));
+        ItemTargets = new VanillaItemTargets(catalog.Categories);
         gameLanguages = new VanillaLocalizationSource(catalog.Texts, catalog.Items, catalog.Categories, catalog.Assets);
         contributions.Add(new BaseGameContent(MainMenuContent.Configure, BindOpeningText, catalog.Assets));
     }
@@ -80,8 +83,9 @@ public sealed class InstalledGameContent
             const string key = UnitySceneApplication.SettingsKey;
             assets.Index(Texts);
             VanillaItemRegistration.BatchNamespaces = assets.Ids;
+            VanillaItemRegistration.BatchBehaviors = new VanillaItemBehaviorImport(ItemTargets, content.Chemistry);
             try { content.BeginLoad(contributions, PlayerPrefs.HasKey(key) ? JObject.Parse(PlayerPrefs.GetString(key)) : null, packaged.Contains); }
-            finally { VanillaItemRegistration.BatchNamespaces = null; }
+            finally { VanillaItemRegistration.BatchNamespaces = null; VanillaItemRegistration.BatchBehaviors = null; }
         }
         finally { contributions.Clear(); packaged.Clear(); }
     }
@@ -90,6 +94,7 @@ public sealed class InstalledGameContent
     {
         RequireGameThread();
         if (!catalog.TryPublish()) return false;
+        if (VanillaItemTooltip.HasSubscribers) ItemTargets.Install();
         catalog.Settings.EnsureStartupApplied();
         gameLanguages.FollowGameLocale();
         framework = catalog;
@@ -114,6 +119,35 @@ public sealed class InstalledGameContent
         return VanillaItemCatalog.TryGetNative(key, out item);
     }
 
+    /// <summary>Pass the returned native GameItem to an unchanged REV13 reader on the game thread.
+    /// Provides player ownership, container, capacity, temperature and current chemical amount tags. Writes to this
+    /// read view do not change PO contents. The view expires when the item or shop is released.</summary>
+    public bool TryGetLiquidReadTarget(IGameItem item, out global::GameItem target)
+    {
+        RequireGameThread();
+        target = null;
+        return item != null && item.TryGet<ILiquidContainer>(out _) && ItemTargets.TryGet(item, out target);
+    }
+
+    /// <summary>Read the mapped category and ownership flags of a live item on the game thread.
+    /// A liquid item shares the same view with TryGetLiquidReadTarget.</summary>
+    public bool TryGetItemReadTarget(IGameItem item, out global::GameItem target)
+    {
+        RequireGameThread();
+        return ItemTargets.TryGet(item, out target);
+    }
+
+    /// <summary>Run one synchronous native operation on two distinct PO containers. Changes to mapped
+    /// composition and temperature are submitted together through the containers' public setters.
+    /// Writes through retained native references after the callback returns are unsupported.
+    /// Native UI, file, inventory and other side effects of the callback are outside this operation.</summary>
+    public bool TryEditLiquidTargets(IGameItem first, IGameItem second, Action<global::GameItem, global::GameItem> action)
+    {
+        RequireGameThread();
+        return first != null && second != null && first.TryGet<ILiquidContainer>(out _) &&
+            second.TryGet<ILiquidContainer>(out _) && ItemTargets.TryEdit(first, second, action);
+    }
+
     private void RequireGameThread()
     {
         if (Environment.CurrentManagedThreadId != gameThread) throw new InvalidOperationException("Use the content service on the game thread.");
@@ -122,6 +156,7 @@ public sealed class InstalledGameContent
 
     internal void Stop()
     {
+        ItemTargets.Dispose();
         gameLanguages.Dispose();
         catalog.Assets.Dispose();
         Texts.Dispose();

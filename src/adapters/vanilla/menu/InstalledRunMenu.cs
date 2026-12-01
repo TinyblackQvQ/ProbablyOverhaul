@@ -19,16 +19,20 @@ internal sealed class InstalledRunMenu : MonoBehaviour
     private Guid activeSlot;
     private Graphic fade;
     private ContentRegistration content;
+    private VanillaItemTargets itemTargets;
     private UnitySceneApplication app;
     private VanillaMenuPresentation menu;
     private VanillaInventoryPresentation inventory;
     private GameRun run;
+    private VanillaRunModData modData;
     private bool transitioning;
     private Audio.AudioSystem audio;
     private Scene menuScene;
 
-    internal void StartHosting(ContentRegistration published, Audio.AudioSystem audio)
+    internal void StartHosting(InstalledGameContent installed, Audio.AudioSystem audio)
     {
+        var published = installed.Framework;
+        itemTargets = installed.ItemTargets;
         this.audio = audio;
         if (published.NewGame.Difficulties.Count == 0) return;
         foreach (var scenario in published.NewGame.Scenarios)
@@ -66,7 +70,7 @@ internal sealed class InstalledRunMenu : MonoBehaviour
             var root = new GameObject("ProbablyOverhaul run menu");
             SceneManager.MoveGameObjectToScene(root, scene);
             app = root.AddComponent<UnitySceneApplication>();
-            inventory = new VanillaInventoryPresentation(scene, menu.Input, content.Assets, menu.Resources.UiText);
+            inventory = new VanillaInventoryPresentation(scene, menu.Input, content.Assets, menu.Resources.UiText, itemTargets);
             saves = new RunSaveLibrary(Path.Combine(ModHelper.GetModDataFolder(InstalledGameContent.ModId), "Runs"), Debug.LogException);
             menu.Resources.SavedRuns = saves;
             menu.Resources.LoadRun = (slot, revision) => Begin(null, slot, revision);
@@ -120,18 +124,27 @@ internal sealed class InstalledRunMenu : MonoBehaviour
                 var shop = ShopSession.ForRun(created, content, ShopSession.StoreScene,
                     storageWidth: created.Player.ShopStorage?.Width ?? 0, storageHeight: created.Player.ShopStorage?.Height ?? 10);
                 shop.Localize = inventory.TranslateVanillaOrMod;
+                shop.Set(modData);
+                VanillaRunQueries.Select(created);
                 return shop;
             }
+            modData = VanillaRunModData.Open();
             run = request == null ? GameRun.Restore(saves.Load(slot, revision), content, CreateShop) :
                 GameRun.Create(request, content, CreateShop);
             activeSlot = slot;
+            itemTargets.SetPlayerItems(run.Player.HeldItems);
             run.Mount(app.Host.Runtime);
             run.Shop.Mount(app.Host.Runtime);
             app.Host.BeginLoading(ShopSession.StoreScene);
             app.Host.Close();
             load = inventory.Load();
         }
-        catch (Exception error) { failure = error; Debug.LogException(error); }
+        catch (Exception error)
+        {
+            VanillaRunQueries.Select(null);
+            failure = error;
+            Debug.LogException(error);
+        }
         if (load != null)
         {
             yield return load;
@@ -196,10 +209,12 @@ internal sealed class InstalledRunMenu : MonoBehaviour
         AsyncOperation unload = null;
         try
         {
-            app.Host.BeginLoading(UnitySceneApplication.MainMenuId);
-            app.Host.Close();
-            run?.Dispose();
-            run = null;
+            try
+            {
+                app.Host.BeginLoading(UnitySceneApplication.MainMenuId);
+                app.Host.Close();
+            }
+            finally { ReleaseRun(); }
             unload = inventory.Return(app.gameObject);
         }
         catch (Exception error) { Debug.LogException(error); }
@@ -220,8 +235,7 @@ internal sealed class InstalledRunMenu : MonoBehaviour
         }
         finally
         {
-            run?.Dispose();
-            run = null;
+            ReleaseRun();
             if (app != null && inventory != null) inventory.Return(app.gameObject);
             inventory?.Dispose();
             inventory = null;
@@ -238,5 +252,18 @@ internal sealed class InstalledRunMenu : MonoBehaviour
         SceneManager.sceneUnloaded -= SceneUnloaded;
         StopAllCoroutines();
         ReleaseView();
+    }
+
+    private void ReleaseRun()
+    {
+        itemTargets?.Clear();
+        VanillaRunQueries.Select(null);
+        try { run?.Dispose(); }
+        finally
+        {
+            run = null;
+            modData?.Dispose();
+            modData = null;
+        }
     }
 }

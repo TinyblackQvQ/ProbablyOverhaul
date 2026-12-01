@@ -30,6 +30,7 @@ internal sealed class VanillaInventoryPresentation : IDisposable
     private CanvasScaler windowScaler, overlayScaler;
 
     private readonly Func<string, string> uiText;
+    private readonly VanillaItemTargets itemTargets;
 
     internal string TranslateVanillaOrMod(string table, string key)
     {
@@ -40,8 +41,10 @@ internal sealed class VanillaInventoryPresentation : IDisposable
 
     internal ShopViewResources Visuals { get; private set; }
     internal EventSystem Input { get; }
-    internal VanillaInventoryPresentation(Scene menu, EventSystem input, Resources.AssetCatalog assets, Func<string, string> uiText)
+    internal VanillaInventoryPresentation(Scene menu, EventSystem input, Resources.AssetCatalog assets, Func<string, string> uiText,
+        VanillaItemTargets itemTargets)
     {
+        this.itemTargets = itemTargets;
         this.menu = menu;
         this.assets = assets;
         this.uiText = uiText;
@@ -117,6 +120,7 @@ internal sealed class VanillaInventoryPresentation : IDisposable
                 renderer.greenSquare, renderer.fill, renderer.outside, renderer.inside, RenderHandler.unknownSprite,
                 CurrentFont, renderer.textColorRed, MachineryStyle.ButtonNormal, MachineryStyle.ButtonHover,
                 MachineryStyle.ButtonPressed, MachineryStyle.BUTTON_TEXT);
+            Visuals.AppendItemTooltip = new VanillaItemTooltip(itemTargets).Append;
             Visuals.GetEffectsVolume = () => AudioManager.Exists && AudioManager.Instance.audioSource2 != null ? AudioManager.Instance.audioSource2.volume : 1;
             Visuals.GetMusicVolume = () => EmporiumOption.Instance.musicVolume;
             Visuals.SetMusicVolume = value =>
