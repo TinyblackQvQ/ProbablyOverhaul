@@ -4,7 +4,6 @@
     <TargetFramework>net7.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../../src/core/resources/*.cs" />
-    <Compile Include="../../../src/core/registration/*.cs" Exclude="../../../src/core/registration/ItemRegistration.cs" />
+    <Compile Include="../../../src/core/**/*.cs" />
   </ItemGroup>
 </Project>

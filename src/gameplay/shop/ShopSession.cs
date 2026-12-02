@@ -45,7 +45,7 @@ public readonly struct ShopPlacementRequest
 /// <summary>Coordinates player storage and the holders belonging to the shop.</summary>
 public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
 {
-    internal ItemTemperatureScope Temperatures { get; } = new() { Environment = new AmbientTemperature(26) };
+    internal ItemTemperatureScope Temperatures { get; }
     public IEnvironmentTemperature EnvironmentTemperature
     {
         get => Temperatures.Environment;
@@ -96,7 +96,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         this.factory = factory ?? throw new ArgumentNullException(nameof(factory));
         Player = player ?? throw new ArgumentNullException(nameof(player));
         Catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
-        Temperatures.Rate = catalog.SimulationRate;
+        Temperatures = new ItemTemperatureScope(new AmbientTemperature(26), catalog.SimulationRate);
         if (!catalog.IsReady) throw new InvalidOperationException("Publish the shop catalog before creating a session.");
         this.dossierItems = dossierItems;
         grids = new[]

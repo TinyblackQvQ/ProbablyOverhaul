@@ -26,9 +26,14 @@ internal interface IInventoryTemperatureRoot
 /// <summary>One physical session, independent of item title. A moved body's index is updated at handoff.</summary>
 internal sealed class ItemTemperatureScope
 {
-    internal IEnvironmentTemperature Environment;
-    internal IItemSimulationRate Rate;
+    internal IEnvironmentTemperature Environment { get; set; }
+    internal IItemSimulationRate Rate { get; }
     private readonly List<ItemHeatExchange> bodies = new();
+    internal ItemTemperatureScope(IEnvironmentTemperature environment, IItemSimulationRate rate)
+    {
+        Environment = environment ?? throw new ArgumentNullException(nameof(environment));
+        Rate = rate;
+    }
     internal int Add(ItemHeatExchange body)
     {
         bodies.Add(body);

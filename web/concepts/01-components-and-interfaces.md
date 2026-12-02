@@ -69,11 +69,12 @@
 
 ## 三、程序集与分层结构
 
-框架代码按职责拆分为四层，各层互相隔离：
+基础代码、游戏内容与原版接入按职责归属于下列目录。
 
 | 目录 | 命名空间示例 | 职责 |
 | :--- | :--- | :--- |
-| `src/core/` | `ProbablyOverhaul.Items`、`ProbablyOverhaul.Components`、`ProbablyOverhaul.Resources`、`ProbablyOverhaul.Scenes` | 物品实例与组件宿主、网格槽位、状态序列化、注册流程与通用场景宿主 |
+| `src/core/` | `ProbablyOverhaul.Content`、`ProbablyOverhaul.Components`、`ProbablyOverhaul.Resources` | 注册批次的开启、执行、发布和停用，通用组件宿主与资源标识 |
+| `src/base/` | `ProbablyOverhaul.Items`、`ProbablyOverhaul.Components` | 物品定义和实例、槽位、库存、物品快照及宿主组件状态 |
 | `src/feature/` | `ProbablyOverhaul.I18n`、`ProbablyOverhaul.Audio`、`ProbablyOverhaul.Settings`、`ProbablyOverhaul.Presentation`、`ProbablyOverhaul.Unity.Visuals` | 本地化、配置、资产加载与音频、声明式 UI 与分层渲染管线 |
 | `src/gameplay/` | `ProbablyOverhaul.Shop`、`ProbablyOverhaul.Chemistry`、`ProbablyOverhaul.Machines`、`ProbablyOverhaul.Manufacturing` | 店铺经营、交易、机器、化学、净水、酿酒、农牧、工业制造与剧情事件 |
 | `src/adapters/vanilla/` | `ProbablyOverhaul.Adapters.Vanilla` | 读取游戏原生资源目录，连接 PO 与游戏加载器和场景 |

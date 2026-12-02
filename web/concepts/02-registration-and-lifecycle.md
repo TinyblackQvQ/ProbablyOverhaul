@@ -2,16 +2,18 @@
 
 ## 一、加载阶段顺序
 
-Mod 内容从启用到发布经过 6 个阶段（`ProbablyOverhaul.Content.ContentPhase`）：
+模组在 `IMod.OnEnable` 期间向已安装的内容服务提交贡献者。Unity 调用启动入口后，Core 关闭本批登记，按模组依赖和流依赖执行注册。在注册回调中可以声明或修改本阶段允许的内容。回调结束后，该次取得的 writer 随即失效。
 
 ```mermaid
 flowchart LR
     A["NotStarted"] --> B["Configuring (ConfigureRegistration)"]
     B --> C["Register (OnRegister)"]
     C --> D["PostRegister (OnPostRegister)"]
+    D -->|下一条流| C
     D --> E["Setup (PostSetupContent)"]
     E --> F["PreparingAssets (异步解码与上传)"]
     F --> G["Published (只读发布)"]
+    G --> H["Stopped (停用)"]
 ```
 
 | 阶段 | 谁执行 | 主要工作 |
@@ -22,6 +24,10 @@ flowchart LR
 | `Setup` | `ContentMod.PostSetupContent(ContentContext)` | 全部流程注册完毕后的跨流程收尾逻辑 |
 | `PreparingAssets` | `AssetCatalog` / `AudioSystem` | 后台读取图片与音效，主线程上传资产 |
 | `Published` | 注册表对外公开 | 可读取完整注册表并创建运行时实例 |
+
+Core 在资源就绪后才调用游戏目录的发布入口。启动设置生效并绑定语言后，内容服务的 `IsReady` 变为真，音频和菜单可开始使用已发布内容。加载失败进入 `Failed`；停用时先关闭已经启动的消费者，再释放目录资源。Unity 每帧检查就绪的行为只发生在启动等待期间。
+
+单独使用基层库存可以直接创建 `ItemRegistry`、`ItemFactory` 和 `SlotStorage`。这些实例的构造与使用独立于上述生命周期。向游戏提供新物品定义时，才通过游戏的物品注册流交付内容。
 
 ---
 

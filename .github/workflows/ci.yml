@@ -68,6 +68,9 @@ jobs:
         run: |
           $runArgs = @('-c', 'Release')
           if ($env:GAME_DIR) { $runArgs += "-p:GameDir=$env:GAME_DIR" }
+          $failed = @()
+          dotnet run --project checks/base/item/BaseItems.csproj @runArgs
+          if ($LASTEXITCODE -ne 0) { $failed += 'base/item' }
           $suites = @(
             'base/host-state',
             'general/resilience',
@@ -85,7 +88,6 @@ jobs:
             'feature/i18n',
             'gameplay/appraisal'
           )
-          $failed = @()
           foreach ($suite in $suites) {
             Write-Host "=== Running suite: $suite ==="
             dotnet build checks/Validation.csproj -m:1 -t:RunChecks @runArgs "-p:CheckSuite=$suite"

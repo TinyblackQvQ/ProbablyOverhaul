@@ -42,7 +42,7 @@ public sealed class ChargeState : ItemComponent, IItemStateComponent
 
 ## 二、持久化与通知 API 参考（`ProbablyOverhaul.Items`）
 
-### 1. 状态组件接口（`src/core/item/IItemStateComponent.cs`）
+### 1. 状态组件接口（`src/base/item/IItemStateComponent.cs`）
 
 ```csharp
 public interface IItemStateComponent : IItemComponent

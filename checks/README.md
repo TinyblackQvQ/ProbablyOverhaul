@@ -4,8 +4,8 @@
 
 | 目录 | 验证范围 |
 | --- | --- |
-| `core/` | 框架运行时。当前 `components` 直接编译组件源码，只需要 .NET SDK。 |
-| `base/` | 游戏公共模型。当前 `host-state` 使用真实物品工厂验证宿主快照。 |
+| `core/` | `registration` 编译整个 Core，用独立模块验证注册、等待、发布、激活、失败和停用。它和 `components` 都只需要 .NET SDK。 |
+| `base/` | `item` 只编译 Core 与 Base 源码，使用 Newtonsoft.Json，直接创建、放置和恢复物品。`host-state` 验证快照中的跨物品引用。 |
 | `feature/` | 音频、本地化、渲染等配套服务。 |
 | `hosts/` | 上层宿主的装配、事件与生命周期。 |
 | `gameplay/` | 每个玩法一个入口。模块迁移后，用该模块和它声明的依赖装配测试。 |
@@ -16,6 +16,8 @@
 
 ```powershell
 dotnet run --project checks/core/components/CoreComponents.csproj -c Release
+dotnet run --project checks/core/registration/CoreRegistration.csproj -c Release
+dotnet run --project checks/base/item/BaseItems.csproj -c Release
 dotnet build checks/Validation.csproj -c Release -m:1 -t:RunChecks -p:CheckSuite=base/host-state
 dotnet build checks/Validation.csproj -c Release -m:1 -t:RunChecks -p:CheckSuite=gameplay/hydroponic
 ```

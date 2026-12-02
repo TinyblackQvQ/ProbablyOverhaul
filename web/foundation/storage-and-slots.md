@@ -46,7 +46,7 @@ if (container.TryGet<IRearrangeableGrid>(out var grid) &&
 
 ## 二、占格与槽位基础 API 参考（`ProbablyOverhaul.Items`）
 
-### 1. 占格形状（`src/core/item/ItemShape.cs`）
+### 1. 占格形状（`src/base/item/ItemShape.cs`）
 
 ```csharp
 public sealed class ShapeGrid
@@ -76,7 +76,7 @@ public interface IDynamicItemShape : IItemShape, IItemStateComponent { }
 public interface IItemFlip { bool Flipped { get; set; } }
 ```
 
-### 2. 槽位与存储能力接口（`src/core/item/Slots.cs`、`SlotPut.cs`、`GridArrangement.cs`）
+### 2. 槽位与存储能力接口（`src/base/item/Slots.cs`、`SlotPut.cs`、`GridArrangement.cs`）
 
 ```csharp
 public interface ISlotBase
@@ -189,7 +189,7 @@ public interface IItemPutReceiver : IItemStorageAccess
 
 ## 三、`SlotStorage`、`ItemGridContainer` 与店铺网格
 
-### `SlotStorage`（`src/core/item/Slots.cs`、`GridArrangement.cs`）
+### `SlotStorage`（`src/base/item/Slots.cs`、`GridArrangement.cs`）
 
 底层矩形网格与散槽存储实现：
 - 事件：`event Action<IGameItem, int> ItemPlaced`、`event Action LayoutChanged`
