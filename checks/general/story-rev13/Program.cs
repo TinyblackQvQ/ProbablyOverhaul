@@ -534,7 +534,7 @@ internal static partial class Program
                 Check(run.Player.Credits == (selected == 0 ? 450 : 600), "delivery charge");
                 Check(run.Player.Get<StoryFlags>().Get<int>("serpico.foodKcal") == (selected == 2 ? 0 : 2000), "food delivered");
                 Save(run, shop);
-            }, r => r.Player.SetWoundState(selected == 1 ? 6 : 5));
+            }, r => r.Player.Properties.Set(ProbablyOverhaul.Scavenging.ScavengingInjuries.Condition, new ProbablyOverhaul.Scavenging.WoundCondition(selected == 1 ? 6 : 5, false)));
             saved["day"] = 52;
             Play(saved, null, (run, shop) => {
                 if (selected == 2) { Check(!WaitingFor(shop, "serpicoOfficerReturn"), "officer stays away when unfed"); return; }

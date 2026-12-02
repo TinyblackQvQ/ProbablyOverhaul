@@ -41,7 +41,7 @@ internal sealed class ShopFixtureHint : MonoBehaviour, IPointerEnterHandler, IPo
         if (Prompt == FixturePrompt.Magnifier) return ("Interactable", "magnifying_screen", 0);
         if (Prompt == FixturePrompt.Door)
         {
-            if (shop.Player.WoundState > 5) return ("Interactable","door_wounded",0);
+            if (Scavenging.ScavengingInjuries.Read(shop.Player).Severity > 5) return ("Interactable","door_wounded",0);
             if (shop.ClosedForDay && shop.Player.Get<Players.PlayerOuting>().LastOutingDay == shop.Day) return ("Interactable","door_too_late",0);
             int nights = shop.OutingRestNightsLeft;
             if (nights > 0) return ("Interactable",nights == 1 ? "door_agoraphobia_rest_last" : "door_agoraphobia_rest",nights);

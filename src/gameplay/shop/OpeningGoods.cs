@@ -196,23 +196,6 @@ internal sealed class NarcoticUse : ItemComponent, IPlayerItemUse
     }
 }
 
-internal sealed class WoundDressing : ItemComponent, IPlayerItemUse
-{
-    private readonly int healing;
-    private readonly Func<IGameItem, bool> eligible;
-    internal WoundDressing(int healing, Func<IGameItem, bool> eligible = null) { this.healing = healing; this.eligible = eligible; }
-    public DialogueText ActionName => PlayerConsumable.UseLabel;
-    public bool CanUse(Player player) => !player.WoundStable && player.WoundState > 0 && eligible?.Invoke(Owner) != false;
-    public bool TryUse(Player player)
-    {
-        if (!CanUse(player)) return false;
-        player.SetWoundState(Math.Max(0,player.WoundState - healing), stable: true);
-        if (player.TryGet<PlayerOuting>(out var outing)) outing.VisitData.Remove("hurt");
-        Owner.Destroy();
-        return true;
-    }
-}
-
 internal static class OpeningGoods
 {
     private static void RegisterBags(ItemWriter writer)
@@ -256,7 +239,6 @@ internal static class OpeningGoods
             w.RegisterCategory("pinned").ShowInTooltip = false;
             w.RegisterCategory("backpack");
             w.RegisterCategory("supply_crate");
-            w.RegisterCategory("wound_dressing").ShowInTooltip = false;
             w.RegisterCategory("storable_package").ShowInTooltip = false;
             w.RegisterCategory("nestable_device").ShowInTooltip = false;
         });
@@ -265,14 +247,8 @@ internal static class OpeningGoods
             Define(w, "wire", "Wire", 16, "Items/items_construction", "wire", 2, 2, null, "material", "basic_material");
             RegisterBags(w);
             SupplyCrates.Register(w);
-            Define(w, "bandage_item", "Bandage", 8, "Items/items_medical", "bandage_small", 1, 2,
-                b => b.Add<IPlayerItemUse>(new WoundDressing(0)), "medical", "wound_dressing");
-            Define(w, "hemostatic_bandage_item", "Hemostatic Bandage", 16, "Items/items_medical", "hemostatic_bandage_small", 1, 2,
-                b => b.Add<IPlayerItemUse>(new WoundDressing(1)), "medical", "wound_dressing");
             Define(w, "pure_white_injector", "Pure White Injector", 30, "Items/items_medical", "injector_pure_white_s", 3, 1,
                 null, "narcotic", "medical");
-            Define(w, "topical_bandage_item", "Topical Bandage", 16, "Items/items_medical", "topical_bandage_small", 1, 2,
-                b => b.Add<IPlayerItemUse>(new WoundDressing(1)), "medical", "wound_dressing");
             Define(w, "magnifier", "Magnifier", 50, "Items/items_tool", "magnifier", 3, 3, b =>
             {
                 var glass = new Magnifier(); b.Add<IItemInspectionTool>(glass); b.Add<IItemTargetTool>(glass); b.Add<IItemWindow>(glass);

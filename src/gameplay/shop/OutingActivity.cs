@@ -325,7 +325,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
         {
             if (luck <= 0 || random.Next(100) >= luck)
             {
-                shop.Player.SetWoundState(shop.Player.WoundState + injury,false);
+                Scavenging.ScavengingInjuries.Injure(shop.Player, injury);
                 state["hurt"] = true;
                 shop.Announce(injury == 2 ? minorWound : majorWound,
                     new Resources.ResourceId("ps", "sound", injury == 2 ? "debris_impact2" : "debris_impact"), warning: true);

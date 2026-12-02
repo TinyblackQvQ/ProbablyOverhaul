@@ -44,6 +44,8 @@ internal sealed class BaseGameContent : ContentMod
         CounterMerchants.Register(plan);
         FirearmLicensing.Register(plan);
         ArmorStock.Register(plan);
+        Medical.DressingMaterials.Configure(plan);
+        Scavenging.ScavengingInjuries.Configure(plan);
         SalvageContent.Register(plan);
         WeeklyLotteryContent.Register(plan);
         RetailFacilityContent.Register(plan);

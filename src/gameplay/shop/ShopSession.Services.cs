@@ -111,7 +111,7 @@ public sealed partial class ShopSession
             return lastOutingDay <= 0 || rest <= 0 ? 0 : (int)Math.Clamp((long)lastOutingDay + 1 + rest - Day, 0, rest);
         }
     }
-    public bool CanOpenTransit => Player.WoundState <= 5 && Player.Get<Story.StoryFlags>().Get<bool>("tutorial.afterhoursIntroduced") && Market?.TransitClosed != true && OutingRestNightsLeft == 0 && (!HasDayCycle || lastOutingDay != Day) && Ending == null && !IsOutside && (HasDayCycle ? ClosedForDay : !IsShutterOpen) && CurrentCustomer == null;
+    public bool CanOpenTransit => Scavenging.ScavengingInjuries.Read(Player).Severity <= 5 && Player.Get<Story.StoryFlags>().Get<bool>("tutorial.afterhoursIntroduced") && Market?.TransitClosed != true && OutingRestNightsLeft == 0 && (!HasDayCycle || lastOutingDay != Day) && Ending == null && !IsOutside && (HasDayCycle ? ClosedForDay : !IsShutterOpen) && CurrentCustomer == null;
 
     public bool CanTravelTo(OutsideDestinationDefinition entry) => CanOpenTransit &&
         Catalog.TryGetOutsideDestination(entry.Id, out var registered) && ReferenceEquals(entry, registered) && entry.Discovered?.Invoke(this) != false &&

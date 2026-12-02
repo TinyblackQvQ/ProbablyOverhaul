@@ -11,6 +11,13 @@ using ProbablyOverhaul.Story;
 
 namespace ProbablyOverhaul.Shop;
 
+/// <summary>After machines and storefront security settle, before the night report and next morning.</summary>
+public readonly struct ShopNightSettling
+{
+    public ShopSession Shop { get; }
+    internal ShopNightSettling(ShopSession shop) => Shop = shop;
+}
+
 public readonly struct ShopNightCompleted
 {
     public int Day { get; }
@@ -138,6 +145,7 @@ public sealed partial class ShopSession
     public int MissedDisplayVisits(ResourceId customer) =>
         missedDisplayVisits.TryGetValue(customer, out int days) ? days : 0;
     private readonly EventBus shopEvents;
+    public IEventSource<ShopNightSettling> NightSettling => shopEvents.GetSource<ShopNightSettling>();
     public IEventSource<ShopNightCompleted> NightCompleted => shopEvents.GetSource<ShopNightCompleted>();
     public IEventSource<ShopShutterOpened> ShutterOpened => shopEvents.GetSource<ShopShutterOpened>();
     public IEventSource<PhoneServicePurchased> ServicePurchased => shopEvents.GetSource<PhoneServicePurchased>();
@@ -226,18 +234,7 @@ public sealed partial class ShopSession
             SettleServices();
             ProcessNightItems();
             ResolveStorefrontNight();
-            if (Player.RecoverOvernight(Gameplay.GameplayRandom.Current) is WoundRecovery recovery)
-                AddNightReportLine(Texts.Bind(WoundReport, recovery switch
-                {
-                    WoundRecovery.Stabilized => "stabilized",
-                    WoundRecovery.Healed => "healed",
-                    WoundRecovery.MobilityRegained => "mobility_regained",
-                    WoundRecovery.Healing => "healing",
-                    WoundRecovery.MobilityLost => "mobility_lost",
-                    WoundRecovery.MajorWorsening => "major_worsening",
-                    WoundRecovery.MinorWorsening => "minor_worsening",
-                    _ => throw new ArgumentOutOfRangeException(nameof(recovery))
-                }));
+            shopEvents.Publish(new ShopNightSettling(this));
             if (OutingRestNightsLeft == 1 && lastOutingDay < Day)
                 AddNightReportLine(Texts.Bind(OutingReport,"ready"));
             if (lastOutingDay == Day && !Player.Properties.Get(ShopPlayerProperties.WaiveOutingPenalty))
@@ -254,8 +251,7 @@ public sealed partial class ShopSession
         finally { endingDay = false; }
     }
 
-    private static readonly ResourceId WoundReport = new("ps", "night_report", "wounds"),
-        OutingReport = new("ps", "night_report", "outing"), AlcoholReport = new("ps", "night_report", "alcohol"),
+    private static readonly ResourceId OutingReport = new("ps", "night_report", "outing"), AlcoholReport = new("ps", "night_report", "alcohol"),
         NicotineReport = new("ps", "night_report", "nicotine"), NarcoticReport = new("ps", "night_report", "narcotic"),
         SentinelReport = new("ps", "night_report", "sentinel");
 

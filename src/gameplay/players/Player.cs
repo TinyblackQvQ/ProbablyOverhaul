@@ -12,8 +12,6 @@ using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Players;
 
-internal enum WoundRecovery { Stabilized, Healed, MobilityRegained, Healing, MobilityLost, MajorWorsening, MinorWorsening }
-
 public sealed class Player : StatefulComponentHost
 {
     private readonly PerkRegistry catalog;
@@ -36,42 +34,6 @@ public sealed class Player : StatefulComponentHost
     public event Action<Player> DayAdvanced;
     internal void AdvanceDay() => DayAdvanced?.Invoke(this);
 
-    public int WoundState { get; private set; }
-    public bool WoundStable { get; private set; } = true;
-
-    internal WoundRecovery? RecoverOvernight(Random random)
-    {
-        if (WoundState == 0) return null;
-        int before = WoundState;
-        if (before > 10)
-        {
-            if (!WoundStable) { SetWoundState(9, true); return WoundRecovery.Stabilized; }
-            before = 10;
-        }
-        if (WoundStable)
-        {
-            SetWoundState(Math.Max(0, before - 4), true);
-            return WoundState == 0 ? WoundRecovery.Healed : before > 5 && WoundState <= 5
-                ? WoundRecovery.MobilityRegained : WoundRecovery.Healing;
-        }
-        if (random.Next(100) < 10)
-        {
-            SetWoundState(before + 1, false);
-            return WoundState == 6 ? WoundRecovery.MobilityLost :
-                WoundState > 6 ? WoundRecovery.MajorWorsening : WoundRecovery.MinorWorsening;
-        }
-        if (random.Next(100) >= 50) return null;
-        SetWoundState(before, true);
-        return WoundRecovery.Stabilized;
-    }
-    public void SetWoundState(int value) => SetWoundState(value, value > WoundState ? false : WoundStable);
-    public void SetWoundState(int value, bool stable)
-    {
-        RequireAccess();
-        if (value < 0) throw new ArgumentOutOfRangeException(nameof(value));
-        WoundState = value;
-        WoundStable = value == 0 || stable;
-    }
     private bool preparingPerks = true;
     private bool changing, faulted, disposed;
     public IReadOnlyList<PerkDefinition> Perks { get; }
@@ -182,7 +144,6 @@ public sealed class Player : StatefulComponentHost
             player.Reputation.ReadData(reputation);
             player.AnimalsButchered = Math.Max(0, data.Value<long?>("animalsButchered") ?? 0);
             player.SetCredits(data.Value<long?>("credits") ?? 600);
-            player.SetWoundState(data.Value<int?>("woundState") ?? 0, data.Value<bool?>("woundStable") ?? true);
             if (data["inventory"] != null)
             {
                 if (data["inventory"] is not JObject inventory) throw new ArgumentException("Invalid player inventory.");
@@ -205,7 +166,7 @@ public sealed class Player : StatefulComponentHost
         var ids = new JArray();
         foreach (var perk in perks) ids.Add(perk.Id.FullId);
         var data = new JObject { ["perks"] = ids, ["reputation"] = Reputation.SaveData(), ["credits"] = Credits,
-            ["animalsButchered"] = AnimalsButchered, ["woundState"] = WoundState, ["woundStable"] = WoundStable };
+            ["animalsButchered"] = AnimalsButchered };
         WriteComponentState(data, snapshot);
         if (ShopStorage != null)
         {

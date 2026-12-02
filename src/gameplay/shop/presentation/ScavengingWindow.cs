@@ -38,12 +38,12 @@ internal sealed class ScavengingWindow : IWindow, Runtime.IUpdatable
     }
     public void OnUpdate(double seconds)
     {
-        if (dirty || wounds != scene.Session.Player.WoundState) Refresh();
+        if (dirty || wounds != Scavenging.ScavengingInjuries.Read(scene.Session.Player).Severity) Refresh();
     }
     private void Refresh()
     {
         dirty = false;
-        wounds = scene.Session.Player.WoundState;
+        wounds = Scavenging.ScavengingInjuries.Read(scene.Session.Player).Severity;
         foreach (var old in containers) old.InformationChanged -= Dirty;
         containers.Clear();
         foreach (var item in scene.Session.OutingItems())

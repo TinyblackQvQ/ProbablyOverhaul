@@ -81,6 +81,7 @@ jobs:
             'gameplay/purifier',
             'gameplay/wine',
             'gameplay/agriculture',
+            'gameplay/scavenging',
             'gameplay/hydroponic',
             'gameplay/manufacturing',
             'general/scenes',

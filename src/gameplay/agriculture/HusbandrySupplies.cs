@@ -106,11 +106,11 @@ internal static class HusbandrySupplies
         Cut("fish_scrap", "Fish Scrap", "fishscrap", 4, 2, 1, 100, scrap: true);
         Cut("caviar", "Caviar", "caviar", 240, 2, 2, 225, route: false, luxury: true);
         Cut("sturgeon_roe", "Sturgeon Roe", "roe_sturgeon", 120, 1, 1, 225, route: false, luxury: true);
-        StockItem.Define(writer, "tilapia_skin_graft", "Tilapia Skin Graft", 24, "Items/items_medical", "bandage_fish", 1, 2, b =>
+        var graft = StockItem.Define(writer, "tilapia_skin_graft", "Tilapia Skin Graft", 24, "Items/items_medical", "bandage_fish", 1, 2, b =>
         {
             b.Add<IHarvestProduct>(new SkinGraft());
-            b.Add<IPlayerItemUse>(new WoundDressing(2));
         }, "medical", "wound_dressing");
+        writer.SetSharedComponent<Medical.IDressingMaterial>(graft, new Medical.DressingMaterial(2));
     }
 
     private sealed class ScrapValue : IItemUnitValue

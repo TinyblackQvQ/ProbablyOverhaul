@@ -128,8 +128,6 @@ internal static class FishSpeciesContent
                     if (medical)
                     {
                         definition.AddCategory(writer.Categories.Get(StockItem.Category("medical")));
-                        definition.Extend(b => b.Add<IPlayerItemUse>(new WoundDressing(3,
-                            item => !item.Get<IAquaticReproduction>().Fertilized)));
                     }
                 }
                 definition.Extend(b => b.Add<IItemSpriteVariant>(new FarmArtwork(item =>
@@ -139,6 +137,9 @@ internal static class FishSpeciesContent
                     return (uint)stage < sprites.Length && sprites[stage] != null ? sprites[stage] : sprites[(int)form];
                 })));
                 writer.Register(definition);
+                if (form == FishForm.Roe && medical)
+                    writer.SetSharedComponent<Medical.IDressingMaterial>(definition, new Medical.DressingMaterial(3,
+                        item => !item.Get<IAquaticReproduction>().Fertilized));
             }
         }
         void TilapiaStock(string id, string name, string variant, int price, string roe, bool gutter = false, bool graft = false) =>
