@@ -9,7 +9,7 @@ namespace ProbablyOverhaul.Story;
 public enum StoryStatus { Inactive, Active, Finished }
 
 /// <summary>Run-owned progress. An object stores active local data, null stores a completion.</summary>
-public sealed class StoryProgress
+public sealed class StoryProgress : Components.IHostComponentLifetime
 {
     private readonly Dictionary<ResourceId, JObject> records = new();
     private StoryEventHost host;
@@ -45,6 +45,7 @@ public sealed class StoryProgress
     internal void Detach(ResourceId id) => records[id] = (JObject)State(id).DeepClone();
     internal void Release() => host = null;
     internal void RequireIdle() => host?.RequireIdle();
+    void Components.IHostComponentLifetime.OnRemoved() => Close();
     internal void Close() => host?.Dispose();
 
     public JObject SaveData()
@@ -54,17 +55,15 @@ public sealed class StoryProgress
         foreach (var pair in records) result[pair.Key.FullId] = pair.Value?.DeepClone() ?? JValue.CreateNull();
         return result;
     }
-    internal static StoryProgress Restore(JObject snapshot)
+    internal void ReadSnapshot(JObject snapshot)
     {
-        var progress = new StoryProgress();
-        if (snapshot == null) return progress;
+        if (snapshot == null) return;
         foreach (var entry in snapshot.Properties())
         {
             var id = ResourceId.Parse(entry.Name);
             if (id.Kind != "story" || entry.Value.Type != JTokenType.Null && entry.Value.Type != JTokenType.Object)
                 throw new ArgumentException("Invalid saved story event " + entry.Name);
-            progress.records.Add(id, entry.Value is JObject data ? (JObject)data.DeepClone() : null);
+            records.Add(id, entry.Value is JObject data ? (JObject)data.DeepClone() : null);
         }
-        return progress;
     }
 }

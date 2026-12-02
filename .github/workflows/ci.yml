@@ -86,6 +86,7 @@ jobs:
             'gameplay/manufacturing',
             'general/scenes',
             'hosts/story',
+            'hosts/run',
             'general/systems',
             'general/flows',
             'feature/i18n',

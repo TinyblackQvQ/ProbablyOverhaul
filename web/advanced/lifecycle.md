@@ -186,6 +186,12 @@ public abstract class ItemComponent : IItemOwnedComponent, IItemComponentLifecyc
 | 固定步长更新 | `IGameItem.OnFixedUpdate(elapsedSeconds)` | 店铺、容器按持有关系逐层分发，每个 PO Tick 推进一次 |
 | 卸载与销毁 | `Unmount()` -> `Destroy()` -> `OnDestroyed()` | `Unmount()` 按挂载逆序调用 `OnUnmount()`；`Destroy()` 触发 `Destroyed` 事件并清空 `Owner` |
 
+#### 本局、玩家与物品的装配
+
+`StartingScenarios` 的 `writer.OnRunCreated(run => ...)` 对新局和恢复各执行一次。此时玩家已创建，店铺随后装配。通过 `run.Set<T>(...)` 挂载的永久 `IHostStateComponent` 与玩家和柜台共用一次物品快照。只在开局发给玩家的奖励仍走 `OnStartingRun`。剧情宿主登记每局的 `StoryProgress` 和每个玩家的 `StoryFlags`。
+
+物品定义由所属玩法登记。另一玩法可以在 Items 的后处理阶段读取该定义，再挂载使用能力。医疗提供绷带和 `IDressingMaterial`，拾荒提供玩家属性 `ScavengingInjuries.Condition`，以及医疗用品的 `IPlayerItemUse`。物品扩展在同一注册批次中通过 `writer.Items.TryGetShared<DressingUseRules>(id, out var rules)` 取得 `CanUse`、`TryUse` 两个函数槽，通过 `writer.Edit(...)` 安装前后回调或替换。玩家伤势用 `player.Properties.GetProperty(ScavengingInjuries.Condition)` 取得可修饰属性，基础值随玩家保存，临时修饰由其提供者管理。
+
 #### PO 固定时钟
 
 在店铺按反引号打开控制台。`/tick set 20` 设为每游戏秒 20 Tick，每步推进 0.05 秒。`/tick pause` 暂停固定模拟，`/tick step` 推进一步，`/tick step 12` 跨帧完成十二步后保持暂停。`/tick resume` 恢复自动推进。暂停时输入、窗口和绘制仍可用，恢复时从当前状态继续。根场景切换或恢复自动推进时会取消剩余手动步数。

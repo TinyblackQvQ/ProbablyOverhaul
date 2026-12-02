@@ -1,5 +1,6 @@
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Players;
+using ProbablyOverhaul.NewGame;
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Resources;
@@ -79,6 +80,7 @@ public sealed class StoryCatalog
     internal FlowOrdering DefineFlow(RegistrationPlan plan)
     {
         plan.OnRegister(PlayerPropertyRegistry.Flow, w => w.OnPlayerCreated(player => player.Set(new StoryFlags())));
+        plan.OnRegister(BuiltInFlows.StartingScenarios, w => w.OnRunCreated(run => run.Set(new StoryProgress())));
         return plan.Define(Flow, c => new DefinitionWriter<StoryEventDefinition>(c, Register, null), () => this, Publish);
     }
 

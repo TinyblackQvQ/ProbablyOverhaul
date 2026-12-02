@@ -109,6 +109,9 @@ public sealed class NewGameCatalog
     public int StartingPerkBudget { get; internal set; } = NewGameSetup.PointBudget;
 
     private Action<GameRun> onStartingRun;
+    private Action<GameRun> onRunCreated;
+    internal void OnRunCreated(Action<GameRun> assemble) => onRunCreated += assemble;
+    internal void Assemble(GameRun run) => onRunCreated?.Invoke(run);
     internal void OnStartingRun(Action<GameRun> initialize) => onStartingRun += initialize;
     internal void Start(GameRun run) => onStartingRun?.Invoke(run);
 

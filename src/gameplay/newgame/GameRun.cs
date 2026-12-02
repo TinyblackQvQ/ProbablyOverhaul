@@ -11,7 +11,7 @@ using ProbablyOverhaul.Story;
 namespace ProbablyOverhaul.NewGame;
 
 /// <summary>Owns the opening choices and one player across scene changes.</summary>
-public sealed class GameRun : IDisposable
+public sealed class GameRun : Components.StatefulComponentHost
 {
     private const int SnapshotVersion = 2;
 
@@ -35,7 +35,7 @@ public sealed class GameRun : IDisposable
         return true;
     }
     public WorldMarketCalendar Market { get; }
-    public StoryProgress Stories { get; private set; } = new();
+    public StoryProgress Stories => Get<StoryProgress>();
     internal void SetDay(int day)
     {
         if (day < 1 || day > int.MaxValue - 14) throw new ArgumentOutOfRangeException(nameof(day));
@@ -78,6 +78,7 @@ public sealed class GameRun : IDisposable
         var run = new GameRun(scenario, difficulty, request.SkipIntro, request.Endless, player, sharedMarket);
         try
         {
+            content.NewGame.Assemble(run);
             run.CreateShop(content, createShop);
             difficulty.InitializeNew?.Invoke(run);
             // Apply the confirmed perks even if an initializer grants another perk.
@@ -136,14 +137,16 @@ public sealed class GameRun : IDisposable
             throw new ArgumentException("Invalid run day or story progress.", nameof(data));
         if (sharedMarket != null && sharedMarket.Day != (data.Value<int?>("day") ?? 1))
             throw new ArgumentException("Store and world must be on the same day.", nameof(sharedMarket));
-        var stories = StoryProgress.Restore((JObject)data["story"]);
         var restoredPlayer = Player.Restore(content.Perks, player, content.ItemFactory, scenario.AssemblePlayer, snapshot);
         restoredPlayer.Reputation.Definitions = content.Shop.Factions;
         var run = new GameRun(scenario, difficulty, data.Value<bool>("skipIntro"), data.Value<bool>("endless"), restoredPlayer, sharedMarket)
-        { Day = data.Value<int?>("day") ?? 1, Stories = stories, Ending = data.Value<string>("ending") };
+        { Day = data.Value<int?>("day") ?? 1, Ending = data.Value<string>("ending") };
         try
         {
             if (sharedMarket == null) run.Market.Restore(data["market"] as JObject, run.Day, content.Shop);
+            catalog.Assemble(run);
+            run.Stories.ReadSnapshot((JObject)data["story"]);
+            run.ReadComponentState(data["components"], snapshot);
             run.CreateShop(content, createShop);
             run.Shop.ReadData(shop, snapshot);
             run.Shop.ReceiveMarketOrders(run.Market);
@@ -190,30 +193,42 @@ public sealed class GameRun : IDisposable
         Player.Unmount();
     }
 
-    public JObject SaveData() => Shop.ItemFactory.WithSharedReferences(snapshot => new JObject
+    public JObject SaveData() => Shop.ItemFactory.WithSharedReferences(snapshot =>
     {
-        ["version"] = SnapshotVersion,
-        ["scenario"] = Scenario.Id.FullId,
-        ["difficulty"] = Difficulty.Id.FullId,
-        ["skipIntro"] = SkipIntro,
-        ["endless"] = Endless,
-        ["day"] = Day,
-        ["market"] = Market.Save(),
-        ["ending"] = Ending,
-        ["story"] = Stories.SaveData(),
-        ["player"] = Player.SaveData(snapshot),
-        ["shop"] = Shop.SaveData(snapshot)
+        var data = new JObject
+        {
+            ["version"] = SnapshotVersion,
+            ["scenario"] = Scenario.Id.FullId,
+            ["difficulty"] = Difficulty.Id.FullId,
+            ["skipIntro"] = SkipIntro,
+            ["endless"] = Endless,
+            ["day"] = Day,
+            ["market"] = Market.Save(),
+            ["ending"] = Ending,
+            ["story"] = Stories.SaveData()
+        };
+        WriteComponentState(data, snapshot);
+        data["player"] = Player.SaveData(snapshot);
+        data["shop"] = Shop.SaveData(snapshot);
+        return data;
     });
 
     private bool disposed;
-    public void Dispose()
+    protected override void RequireComponentChange()
+    {
+        base.RequireComponentChange();
+        Player.Runtime?.RequireMainThread();
+    }
+
+    public override void Dispose()
     {
         if (disposed) return;
-        Stories.RequireIdle();
+        TryGet<StoryProgress>(out var stories);
+        stories?.RequireIdle();
         Shop?.Dispose();
-        Stories.Close();
+        stories?.Close();
         Unmount();
-        Player.Dispose();
-        disposed = true;
+        try { base.Dispose(); }
+        finally { Player.Dispose(); disposed = true; }
     }
 }
