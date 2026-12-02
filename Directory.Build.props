@@ -9,4 +9,8 @@
     <ManagedDir>$(GameDir)/Probably Stolen_Data/Managed</ManagedDir>
     <RestoreSources>$(MSBuildThisFileDirectory)</RestoreSources>
   </PropertyGroup>
+  <!-- Each validation suite can have different project references and restore results. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)'=='Validation' and '$(CheckSuite)'!=''">
+    <BaseIntermediateOutputPath>$(BaseIntermediateOutputPath)$(CheckSuite)/</BaseIntermediateOutputPath>
+  </PropertyGroup>
 </Project>

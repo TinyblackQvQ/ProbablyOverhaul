@@ -87,7 +87,7 @@ internal static class AssetChecks
 
         foreach (var (name, decoder) in new (string Name, AudioDecoder Decoder)[] { ("tone.ogg", LocalAudio.Vorbis), ("tone.mp3", LocalAudio.Mpeg) })
         {
-            Func<Stream> open = () => File.OpenRead(Path.Combine("checks/audio/fixtures", name));
+            Func<Stream> open = () => File.OpenRead(Path.Combine("checks/feature/audio/fixtures", name));
             var clip = LocalAudio.Prepare(open, decoder, AudioLoadMode.Auto, default);
             Check(!clip.Streaming && clip.SampleRate == 44100 && clip.Samples.Length > 10000 && clip.Samples.Any(v => Math.Abs(v) > .05f), "decode actual " + name);
             var force = LocalAudio.Prepare(open, decoder, AudioLoadMode.RuntimeDecode, default);

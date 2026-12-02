@@ -9,8 +9,8 @@ import argparse
 import shutil
 import subprocess
 
-ROOT = Path(__file__).resolve().parents[2]
-SUITE = ROOT/'checks/playtest-ui'
+ROOT = Path(__file__).resolve().parents[3]
+SUITE = ROOT/'checks/general/playtest-ui'
 
 
 def main():

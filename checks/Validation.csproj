@@ -1,57 +1,61 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <CheckSuite Condition="'$(CheckSuite)'==''">item</CheckSuite>
-    <CheckDirectory>$(CheckSuite)</CheckDirectory>
     <OutputType>Exe</OutputType>
     <TargetFramework>net7.0</TargetFramework>
     <AssemblyName>ProbablyOverhaul.Validation</AssemblyName>
     <OutputPath>$(BaseOutputPath)$(Configuration)/$(CheckSuite)/</OutputPath>
-    <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(Configuration)/$(CheckSuite)/</IntermediateOutputPath>
     <EnableDefaultItems>false</EnableDefaultItems>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../ProbablyOverhaul.csproj" />
-    <Compile Include="$(CheckDirectory)/*.cs" />
-    <Compile Include="../experiments/scene-prototype/PermitStory.cs" Condition="'$(CheckSuite)'=='story'" />
+    <Compile Include="$(CheckSuite)/*.cs" Condition="'$(CheckSuite)'!=''" />
     <Reference Include="Newtonsoft.Json">
       <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
       <Private>true</Private>
     </Reference>
   </ItemGroup>
-  <ItemGroup Condition="'$(CheckSuite)'=='appraisal' Or '$(CheckSuite)'=='rendering' Or '$(CheckSuite)'=='flows' Or '$(CheckSuite)'=='purifier' Or '$(CheckSuite)'=='item' Or '$(CheckSuite)'=='agriculture' Or '$(CheckSuite)'=='manufacturing' Or '$(CheckSuite)'=='story-rev13' Or '$(CheckSuite)'=='wine' Or '$(CheckSuite)'=='scenes' Or '$(CheckSuite)'=='resilience' Or '$(CheckSuite)'=='temp-parity'">
+  <ItemGroup Condition="'$(CheckSuite)'=='gameplay/appraisal' Or '$(CheckSuite)'=='feature/rendering' Or '$(CheckSuite)'=='general/flows' Or '$(CheckSuite)'=='gameplay/purifier' Or '$(CheckSuite)'=='general/item' Or '$(CheckSuite)'=='gameplay/agriculture' Or '$(CheckSuite)'=='gameplay/manufacturing' Or '$(CheckSuite)'=='general/story-rev13' Or '$(CheckSuite)'=='gameplay/wine' Or '$(CheckSuite)'=='general/scenes' Or '$(CheckSuite)'=='general/resilience' Or '$(CheckSuite)'=='general/temp-parity'">
     <Reference Include="UnityEngine.CoreModule;UnityEngine.UI;UnityEngine.UIModule">
       <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
       <Private>true</Private>
     </Reference>
   </ItemGroup>
-  <ItemGroup Condition="'$(CheckSuite)'=='flows' Or '$(CheckSuite)'=='purifier' Or '$(CheckSuite)'=='item' Or '$(CheckSuite)'=='agriculture' Or '$(CheckSuite)'=='manufacturing' Or '$(CheckSuite)'=='story-rev13' Or '$(CheckSuite)'=='wine' Or '$(CheckSuite)'=='scenes' Or '$(CheckSuite)'=='resilience' Or '$(CheckSuite)'=='temp-parity'">
+  <ItemGroup Condition="'$(CheckSuite)'=='general/flows' Or '$(CheckSuite)'=='gameplay/purifier' Or '$(CheckSuite)'=='general/item' Or '$(CheckSuite)'=='gameplay/agriculture' Or '$(CheckSuite)'=='gameplay/manufacturing' Or '$(CheckSuite)'=='general/story-rev13' Or '$(CheckSuite)'=='gameplay/wine' Or '$(CheckSuite)'=='general/scenes' Or '$(CheckSuite)'=='general/resilience' Or '$(CheckSuite)'=='general/temp-parity'">
     <Reference Include="Unity.TextMeshPro"><HintPath>$(ManagedDir)/Unity.TextMeshPro.dll</HintPath><Private>true</Private></Reference>
   </ItemGroup>
-  <ItemGroup Condition="'$(CheckSuite)'=='appraisal-parity'">
+  <ItemGroup Condition="'$(CheckSuite)'=='general/appraisal-parity'">
     <Reference Include="Assembly-CSharp;UnityEngine.CoreModule;UnityEngine.UI;UnityEngine.UIModule;Unity.TextMeshPro;Unity.Localization;Unity.ResourceManager">
       <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
       <Private>true</Private>
     </Reference>
   </ItemGroup>
-  <ItemGroup Condition="'$(CheckSuite)'=='native-item-text' Or '$(CheckSuite)'=='playtest-audit'">
+  <ItemGroup Condition="'$(CheckSuite)'=='adapters/native-item-text' Or '$(CheckSuite)'=='general/playtest-audit'">
     <Reference Include="Unity.Localization;UnityEngine.CoreModule;Unity.ResourceManager">
       <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
       <Private>true</Private>
     </Reference>
   </ItemGroup>
-  <ItemGroup Condition="'$(CheckSuite)'=='playtest-audit'">
+  <ItemGroup Condition="'$(CheckSuite)'=='general/playtest-audit'">
     <Reference Include="Unity.TextMeshPro;UnityEngine.UI;UnityEngine.UIModule">
       <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
       <Private>true</Private>
     </Reference>
   </ItemGroup>
-  <ItemGroup Condition="'$(CheckSuite)'=='audio'">
+  <ItemGroup Condition="'$(CheckSuite)'=='feature/audio'">
     <Reference Include="UnityEngine.CoreModule;UnityEngine.AudioModule">
       <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
       <Private>true</Private>
     </Reference>
   </ItemGroup>
-  <ItemGroup Condition="'$(CheckSuite)'=='flows' Or '$(CheckSuite)'=='audio'">
-    <ProjectReference Include="flows/contributor/Orchard.csproj" />
+  <ItemGroup Condition="'$(CheckSuite)'=='general/flows' Or '$(CheckSuite)'=='feature/audio'">
+    <ProjectReference Include="general/flows/contributor/Orchard.csproj" />
   </ItemGroup>
+  <Target Name="RequireCheckSuite" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(CheckSuite)'==''" Text="Select a suite, for example -p:CheckSuite=base/host-state. To build and run it, add -t:RunChecks." />
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)/$(CheckSuite)')" Text="Unknown check suite: $(CheckSuite). Use its checks-relative layer/module path." />
+  </Target>
+  <Target Name="RunChecks" DependsOnTargets="Build">
+    <Message Text="Running $(CheckSuite) from $(TargetPath)" Importance="high" />
+    <Exec Command="dotnet &quot;$(TargetPath)&quot;" WorkingDirectory="$(MSBuildProjectDirectory)/.." />
+  </Target>
 </Project>

@@ -6,13 +6,15 @@
 
 ## 一、仓库目录与职责
 
-核心思路是**通用能力和游戏玩法分开，游戏宿主接入放在适配层**：
+新代码按下表归属。现有物品目录和部分宿主仍在迁移中。
 
 | 目录 | 负责什么 | 不能放什么 |
 | --- | --- | --- |
-| `src/core/` | 通用基础：物品与组件宿主、网格槽位、基础状态保存、注册流程骨架、通用资源 ID、场景宿主 | **不能**出现具体机器名称、游戏日结规则、金钱/声望公式或具体 UI 窗口类型 |
+| `src/core/` | 框架运行时、组件绑定与生命周期、注册流程、通用资源 ID | 物品工厂、游戏存档协议或具体玩法 |
+| `src/base/` | 物品、库存、网格等游戏公共契约与实现，以及需要物品引用的宿主快照 | 某个玩法或设备专用的规则 |
 | `src/feature/` | 通用设施：本地化（`I18n`）、设置（`SettingsRegistry`）、资产与音频解码播放、声明式 UI 与分层渲染 | 不绑定具体游戏剧情或某一类商品规则 |
-| `src/gameplay/` | 游戏本身的内容与系统：店铺、交易、化学、净水、酿酒、农牧、制造、顾客与剧情（全部通过公开注册入口声明与挂载） | **不能**因为自己是本体玩法就走私有后门，必须让第三方 Mod 也能走同一套入口扩展或覆盖 |
+| `src/hosts/` | 本局、玩家、店铺、剧情等上层宿主的装配和生命周期 | 由具体玩法提供的属性、规则或内容 |
+| `src/gameplay/` | 通过公开入口注册的交易、化学、酿酒、农牧、制造、顾客与剧情内容 | 仅本体玩法可调用的注册捷径 |
 | `src/adapters/vanilla/` | 原版接入层：读取游戏图集、语言表和预制体，连接游戏加载器、菜单和场景 | 纯适配与转发，不承担核心业务规则计算 |
 | `generators/` | 编译期源码生成器：把 `[ContentEntry]` 收集成直接调用列表 | — |
 
@@ -49,20 +51,19 @@ dotnet build ProbablyOverhaul.csproj -c Release
 dotnet build mod/ProbablyOverhaul.Mod.csproj -c Release
 ```
 
-### 2. 测试分层规范（重要）
+### 2. 按层和模块运行测试
 
-本仓库把测试严格分成两类，提 PR 时请放对位置：
+测试按被测契约放在 `checks/<层>/<模块>/`。跨模块流程放在 `checks/general/`。单个玩法迁移时，把只需要它及其注册依赖的用例归入对应模块。
 
-- **长期 CI 套件（`checks/<suite>/`）**：
-  - `.github/workflows/ci.yml` 默认运行：`resilience`、`item`、`chemical`、`purifier`、`wine`、`agriculture`、`hydroponic`、`manufacturing`、`scenes`、`story`、`systems`、`flows`、`i18n`、`appraisal`。
-  - **要求**：长期测试仅用于验证复杂逻辑流程、领域不变式（例如质量守恒、回滚正确性、子物品不丢失）以及合法的极端输入（例如规模放大性能、零电或零速防锁死、缺省配置处理），**禁止在长期 CI 中绑定特定原版版本号的固定天数行程或具体台词顺序**。
-- **临时版本测试（`checks/temp-parity/`）**：
-  - 如需核对特定原版版本第几天出现的固定角色、固定对话步数或目录数量，应放入 `checks/temp-parity/` 并在文件顶部标注对照版本号（例如 `// TEMP-PARITY: REV13`）。此类测试不纳入长期 CI 流程。
+- 长期 CI 验证复杂流程、领域不变量和合法的极端输入，启用清单见 `.github/workflows/ci.yml`。
+- 固定版本的日期、台词和目录数量对照放在 `checks/general/temp-parity/`，标记目标版本后手动运行。
+- 旧契约已经撤销时，可先停用对应套件并记录原因，待模块迁移时决定保留或删除。
 
-运行单个或全部 CI 套件：
+在仓库根目录可单独运行组件生命周期或任一已迁移的套件。完整分类与命令见 [checks/README.md](https://github.com/TinyblackQvQ/ProbablyOverhaul/blob/master/checks/README.md)。
 
 ```powershell
-dotnet run --project checks/Validation.csproj -c Release -p:CheckSuite=resilience
+dotnet run --project checks/core/components/CoreComponents.csproj -c Release
+dotnet build checks/Validation.csproj -c Release -m:1 -t:RunChecks -p:CheckSuite=base/host-state
 ```
 
 ---
@@ -70,6 +71,6 @@ dotnet run --project checks/Validation.csproj -c Release -p:CheckSuite=resilienc
 ## 四、提交流程
 
 1. 修改架构或新增公开接口前，先在对应模块说明中明确职责分工、调用方与存取档兼容方案；
-2. 编码与测试补全后，先在本地完整跑通上面列出的全部 CI 验证套件（零警告零错误，不得通过删除或放宽既有断言来通过验证）；
+2. 在本地运行受影响的模块及其相关集成检查，修复仍适用的失败断言所揭示的问题；
 3. 建议由独立审查视角复核逻辑、性能与第三方 Mod 扩展路径；
 4. 需要实际确认 UI 排版、鼠标/键盘输入与音效时，将 `dist/packages/ProbablyOverhaul/*` 部署到测试游戏目录完成实机验证后再合并。

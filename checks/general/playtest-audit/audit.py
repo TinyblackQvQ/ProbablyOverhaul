@@ -1,6 +1,6 @@
 """Audit installed REV13 string tables, mappings and source-level audio/tooltip callbacks.
 
-Run python checks/playtest-audit/audit.py --game-data PATH --output PATH.
+Run python checks/general/playtest-audit/audit.py --game-data PATH --output PATH.
 Requires UnityPy. The output is diagnostic TSV, never a game runtime dependency.
 """
 
@@ -22,7 +22,7 @@ from visual_assets import verify_visual_assets
 from panel_inputs import write_report as write_panel_inputs
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 # The outer argument can contain nested Unity plural alternatives, e.g. {1:plural:{} unit|{} units}.
 SLOTS = re.compile(r'(?<!\{)\{(\d+)(?=[:,}])')
 RAW = re.compile(r'probablystolen::localization/([^:]+):(.+)')
@@ -344,9 +344,9 @@ def main():
         data = {'locale':locale, 'native':{t+':'+k:v for (t,k),v in table.items()}, 'po':po_tables.get(locale,{})}
         path.write_text(json.dumps(data, ensure_ascii=False),encoding='utf-8')
         exports.append(str(path))
-    subprocess.run(['dotnet','build','checks/Validation.csproj','-m:1','-nr:false','-c','Release','-p:CheckSuite=playtest-audit',
+    subprocess.run(['dotnet','build','checks/Validation.csproj','-m:1','-nr:false','-c','Release','-p:CheckSuite=general/playtest-audit',
                     '-p:GameDir='+str(args.game_data.resolve().parent),'-v:q'],cwd=ROOT,check=True)
-    assembly = ROOT/'dist/bin/Validation/Release/playtest-audit/net7.0/ProbablyOverhaul.Validation.dll'
+    assembly = ROOT/'dist/bin/Validation/Release/general/playtest-audit/net7.0/ProbablyOverhaul.Validation.dll'
     subprocess.run(['dotnet',str(assembly),str(args.game_data/'Managed'),str(args.output/'content.json'),*exports],check=True)
     content = json.loads((args.output/'content.json').read_text(encoding='utf-8'))
     catalog_failures = write_coverage(args.rev13, evidence, registration_directories, content['items'], args.output)
@@ -436,7 +436,7 @@ def main():
           f'{len(soundmap)} installed sound bindings, {issues} findings in the Jackson catalog, binding, presentation and asset checks')
     inventory([('rev13', args.rev13, [('audio registration', SOUND), ('audio playback', SOURCE_PLAY), ('tooltip', TIP), ('control',REV_CONTROL)]),
                ('po', ROOT/'src', [('audio', PO_SOUND), ('tooltip', PO_TIP), ('control',PO_CONTROL)])], args.output)
-    subprocess.run([sys.executable, str(ROOT/'checks/playtest-audit/ui_inputs.py'), '--game', str(args.game_data.resolve().parent)], check=True)
+    subprocess.run([sys.executable, str(ROOT/'checks/general/playtest-audit/ui_inputs.py'), '--game', str(args.game_data.resolve().parent)], check=True)
     return 1 if issues else 0
 
 

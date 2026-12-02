@@ -7,7 +7,7 @@
       <Private>false</Private>
     </Reference>
   </ItemGroup>
-  <Import Project="../../../generators/ContentEntries.props" />
+  <Import Project="../../../../generators/ContentEntries.props" />
   <ItemGroup Condition="'$(CheckInvalidEntries)' == 'true'">
     <Compile Include="../invalid/InvalidEntries.cs" />
   </ItemGroup>

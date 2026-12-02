@@ -1,0 +1,25 @@
+# 按模块运行测试
+
+测试路径为 `checks/<层>/<模块>/`。归属取决于断言验证的契约。例如，物品工厂恢复组件中的物品引用归 Base，剧情宿主挂起和恢复事件归 Hosts，店铺、交易与持有状态联合变化归 General。
+
+| 目录 | 验证范围 |
+| --- | --- |
+| `core/` | 框架运行时。当前 `components` 直接编译组件源码，只需要 .NET SDK。 |
+| `base/` | 游戏公共模型。当前 `host-state` 使用真实物品工厂验证宿主快照。 |
+| `feature/` | 音频、本地化、渲染等配套服务。 |
+| `hosts/` | 上层宿主的装配、事件与生命周期。 |
+| `gameplay/` | 每个玩法一个入口。模块迁移后，用该模块和它声明的依赖装配测试。 |
+| `adapters/` | 游戏接入，例如从已安装游戏读取物品文本。 |
+| `general/` | 跨模块集成、原版对照和实机检查。现有 `item`、`flows` 和 `scenes` 都会装配多个玩法，随各模块迁移逐项拆分。 |
+
+从仓库根目录运行一个模块。使用共享验证工程的套件以完整目录名选择，编译产物和还原缓存按套件隔离。游戏依赖取自本机安装，可用 `-p:GameDir="<游戏目录>"` 指定。
+
+```powershell
+dotnet run --project checks/core/components/CoreComponents.csproj -c Release
+dotnet build checks/Validation.csproj -c Release -m:1 -t:RunChecks -p:CheckSuite=base/host-state
+dotnet build checks/Validation.csproj -c Release -m:1 -t:RunChecks -p:CheckSuite=gameplay/hydroponic
+```
+
+`RunChecks` 启动本次构建生成的程序集，首行打印套件名及产物路径。独立工程和需要启动参数的实机探针使用各自的入口。安装资源及实机核对见[实机检查说明](general/playtest-audit/README.md)。
+
+**启用与停用。** [CI 配置](../.github/workflows/ci.yml)列出长期检查。固定 REV13 排期、台词和目录数量的 `general/story-rev13`、`general/temp-parity` 只在核对对应版本时手动运行。停用旧套件时保留源码，在其 README 记下失效的契约或基线，并从自动运行清单移出。待所属模块迁移，再决定迁移哪些断言或删除套件。仍符合现行契约的失败继续作为回归处理。

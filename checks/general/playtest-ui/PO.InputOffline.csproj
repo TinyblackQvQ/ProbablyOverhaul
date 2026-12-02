@@ -7,7 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Offline.cs" />
-    <ProjectReference Include="../../mod/ProbablyOverhaul.Runtime.csproj" />
+    <ProjectReference Include="../../../mod/ProbablyOverhaul.Runtime.csproj" />
     <Reference Include="Assembly-CSharp;DseCecil;UnityEngine.CoreModule;UnityEngine.UI;UnityEngine.UIModule;Unity.TextMeshPro;Newtonsoft.Json">
       <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
     </Reference>

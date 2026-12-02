@@ -4,16 +4,16 @@
 
 每次修改注册或展示逻辑，先从报告中的玩家操作追到实际写入和读取的公共入口，再枚举同一入口的消费者。保留一个能在修改前失败的检查。语言问题需要比较玩家看到的最终文本、语言切换后的绑定和模板参数。原版数据、已登记的 PO 定义、实际显示值各自取证。Unity 输入和绘制才能观察的结果单列。
 
-每次推送与 PR 都运行 `python checks/playtest-audit/resource_contracts.py`。这个检查使用 Python 标准库，拒绝 PO 的原版 Tag 型资源名、重复映射目标、重复语言字段、跨语言参数不一致和成型机缺译。它也报告玩法消费者直接检查玩家 perk 列表、在注册文件外写入内置 perk RID，以及将 `Get<I契约>()` 的结果直接强转为具体类的常见写法。原生 API 接收的键保留在适配器中。
+每次推送与 PR 都运行 `python checks/general/playtest-audit/resource_contracts.py`。这个检查使用 Python 标准库，拒绝 PO 的原版 Tag 型资源名、重复映射目标、重复语言字段、跨语言参数不一致和成型机缺译。它也报告玩法消费者直接检查玩家 perk 列表、在注册文件外写入内置 perk RID，以及将 `Get<I契约>()` 的结果直接强转为具体类的常见写法。原生 API 接收的键保留在适配器中。
 
-目录审计从 REV13 已识别的物品注册点反查 PO 发布的目录。仅由 `UnusedDirectory` 注册的 ID 排除，其余缺少同名物品的 ID 均列入 `native-catalog-gaps.tsv`。报告同时记录注册目录、工厂方法，以及 Jackson 常规或特供方法中直接提到该 ID 的位置。直接引用也可能是持有条件，间接供货需查看对应方法。可独立运行 `python checks/playtest-audit/catalog_coverage.py dist/baselines/rev13-src dist/playtest-audit/ui-review/content.json`。Jackson 仍有未匹配的直接引用时退出码为 1。
+目录审计从 REV13 已识别的物品注册点反查 PO 发布的目录。仅由 `UnusedDirectory` 注册的 ID 排除，其余缺少同名物品的 ID 均列入 `native-catalog-gaps.tsv`。报告同时记录注册目录、工厂方法，以及 Jackson 常规或特供方法中直接提到该 ID 的位置。直接引用也可能是持有条件，间接供货需查看对应方法。可独立运行 `python checks/general/playtest-audit/catalog_coverage.py dist/baselines/rev13-src dist/playtest-audit/ui-review/content.json`。Jackson 仍有未匹配的直接引用时退出码为 1。
 
 有 REV13 安装的 Windows runner 设置仓库变量 `REV13_AUDIT_AVAILABLE=true`、`REV13_GAME_DATA`（游戏 Data 目录）及 `REV13_SOURCE`（反编译基线目录），并安装 .NET SDK 和 UnityPy。工作流会运行下方命令。完整检查经过游戏使用的本地化发布入口，读回目录里的字段，并用已安装的 REV13 特性类选择描述键和参数，与 PO 开局页、日历使用的最终特性说明逐项比较。
 
 在项目根目录运行以下命令。需要对应 REV13 安装、仓库本地反编译基线、.NET SDK 和 Python 的 UnityPy 包。输出目录可替换。检查会构建并加载当前 PO，读取游戏安装的 Unity 语言包，全程离线。
 
 ```powershell
-python checks/playtest-audit/audit.py --game-data "F:/Steam/steamapps/common/Probably Stolen/Probably Stolen_Data" --output dist/playtest-audit
+python checks/general/playtest-audit/audit.py --game-data "F:/Steam/steamapps/common/Probably Stolen/Probably Stolen_Data" --output dist/playtest-audit
 ```
 
 脚本枚举 11 套语言资源、当前映射表、575 个原版物品工厂，以及当前 PO 实际装配的 453 种物品。默认实例以英文生成摘要和详情。机器升级提示在每种已安装语言下，使用实际 PO 物品、升级操作及 Tooltip 生成器逐级与 REV13 原文比较。原版缺译的字段沿用英文。商店定向验证另覆盖两种教程设置、四种首日供应商、暗灯及电话付款。
@@ -78,8 +78,8 @@ python checks/playtest-audit/audit.py --game-data "F:/Steam/steamapps/common/Pro
 全量入口和商店定向入口使用同一套升级检查，均须提供安装包原文。每种语言执行 836 项断言，涵盖材料名称、升至各级的次数、充能与耗电、供电状态切换、进度条与满级提示。各语言的复数形式按 Unity 语言表和对应文化格式化。下面的命令单独核对英文，可在末尾追加其他语言的导出文件。排版、音量和手感仍由实机确认。
 
 ```powershell
-dotnet build checks/Validation.csproj -c Release -p:CheckSuite=playtest-audit
-dotnet dist/bin/Validation/Release/playtest-audit/net7.0/ProbablyOverhaul.Validation.dll "F:/Steam/steamapps/common/Probably Stolen/Probably Stolen_Data/Managed" --shop-only dist/playtest-audit/en.json
+dotnet build checks/Validation.csproj -c Release -p:CheckSuite=general/playtest-audit
+dotnet dist/bin/Validation/Release/general/playtest-audit/net7.0/ProbablyOverhaul.Validation.dll "F:/Steam/steamapps/common/Probably Stolen/Probably Stolen_Data/Managed" --shop-only dist/playtest-audit/en.json
 ```
 
 | 物品或目标 | 已对照的可见状态 |
@@ -107,7 +107,7 @@ Georgio 的两次开场来访逐句推进至交货，从柜台获取废铁和大
 
 拾荒库存同时检查向拾得容器的指定格落位和向手持容器图标直接投放。机器空格按其所在区域提供整理。实机输入用例通过动物笼的储藏区执行整理，同时检查专用饲料槽右键和已占格内容的右键菜单。离线检查另核对整理后撤销、两条拾荒转移路径和持有关系。
 
-地下交易所清单的 Unity 用例分别打开三组促销，覆盖七种促销模板。检查常驻七行、当期三行以及随行高变化的间距。「随机合法商品」按 REV13 仅显示说明。用相同语言和分辨率分别运行 `-po-rev13-views` 与 `-po-views-only` 的采样后，执行 `python checks/playtest-ui/compare_exchange.py <共同输出目录>` 可逐项比对画面中的精灵、文字、字体、颜色和屏幕坐标。交换清单只在开窗、更新可见行或画布重新布局时排版。
+地下交易所清单的 Unity 用例分别打开三组促销，覆盖七种促销模板。检查常驻七行、当期三行以及随行高变化的间距。「随机合法商品」按 REV13 仅显示说明。用相同语言和分辨率分别运行 `-po-rev13-views` 与 `-po-views-only` 的采样后，执行 `python checks/general/playtest-ui/compare_exchange.py <共同输出目录>` 可逐项比对画面中的精灵、文字、字体、颜色和屏幕坐标。交换清单只在开窗、更新可见行或画布重新布局时排版。
 
 
 ### Jackson 场景与库存返还
@@ -115,7 +115,7 @@ Georgio 的两次开场来访逐句推进至交货，从柜台获取废铁和大
 从安装目录中的 `level1` 和关联贴图导出原始场景及交互控件坐标：
 
 ```powershell
-python checks/playtest-audit/jackson_scene.py "F:/Steam/steamapps/common/Probably Stolen/Probably Stolen_Data" dist/baselines/rev13-src dist/playtest-audit/rev13-jackson
+python checks/general/playtest-audit/jackson_scene.py "F:/Steam/steamapps/common/Probably Stolen/Probably Stolen_Data" dist/baselines/rev13-src dist/playtest-audit/rev13-jackson
 ```
 
 `rev13-jackson-stage.png` 是场景文件引用的 960×540 底图。人物、墙上的售货单和桌面蓝纸均在这张图中。货架中的货物、余额、按钮及柜台网格由游戏运行时绘制。`rev13-scene.json` 记录原版返回按钮、余额文字、提示气泡、画布和售货单碰撞区域的来源与坐标。Unity 检查另行通过返回按钮观察结账后的物品及其精灵。离线库存检查保留一个可用空格，并验证较大的已购货物在腾出后柜台空间后即可取回。
@@ -128,4 +128,4 @@ python checks/playtest-audit/jackson_scene.py "F:/Steam/steamapps/common/Probabl
 
 1. 用 `ui_inputs.py --stage-rev13-views` 打包独立的原版采样模组。用原版模组界面启用它，重启时传入 `-po-rev13-views -po-view-output "<原版样本目录>"`。采样进程在临时新局中打开两档证书与交易所清单，再通过原版夜游入口抵达 Jackson。探针仅在这个模式下拦截开局写盘。
 2. 换入 PO 与 `PO.InputChecks`。通过原版加载器启用后，用 `-po-input-check -po-views-only -po-view-output "<PO 样本目录>"` 运行。两套探针均在帧末写入 PNG，以及可见控件的屏幕坐标、图案和文本。
-3. 用 `python checks/playtest-audit/view_parity.py "<原版样本目录>" "<PO 样本目录>"` 对照鉴定证书与 Jackson。柜台商品的抽取含随机因素，样本保留两端逐件货品及落格数据供查看。交易所清单的 PO 输入检查另按固定促销组合核对每一行。
+3. 用 `python checks/general/playtest-audit/view_parity.py "<原版样本目录>" "<PO 样本目录>"` 对照鉴定证书与 Jackson。柜台商品的抽取含随机因素，样本保留两端逐件货品及落格数据供查看。交易所清单的 PO 输入检查另按固定促销组合核对每一行。

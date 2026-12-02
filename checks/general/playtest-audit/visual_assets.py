@@ -262,7 +262,7 @@ def verify_visual_assets(game_data, source, output):
     native = item_evidence(source, sprite_cells(game_data))
     entries = portrait_entries(game_data)
     visitors, names = native_visitors(source, entries)
-    map_path = Path(__file__).resolve().parents[2]/'assets/i18n/vanilla-map.tsv'
+    map_path = Path(__file__).resolve().parents[3]/'assets/i18n/vanilla-map.tsv'
     with map_path.open(encoding='utf-8') as mappings:
         mapped = {row[1][len('probablystolen::customer/'):-len(':name')]: row[0].split('ClientName:')[-1]
                   for row in csv.reader(mappings, delimiter='\t') if row[1].startswith('probablystolen::customer/')

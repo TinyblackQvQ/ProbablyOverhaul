@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 TAG = re.compile(r'\b[\w]+_tags?\b', re.IGNORECASE)
 RID = re.compile(r'\b(?:probablystolen|ps)::([\w./-]+)', re.IGNORECASE)
 CONSTRUCTOR = re.compile(r'\bnew\s*(?:ResourceId\s*)?\(\s*(?:"(?:ps|probablystolen)"|ResourceId\.VanillaSource)'

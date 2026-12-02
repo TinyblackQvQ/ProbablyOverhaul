@@ -47,23 +47,22 @@
 !/.github/
 !/.github/**
 !/checks/
-/checks/*
+/checks/**/*
+!/checks/**/
 !/checks/Validation.csproj
-!/checks/*/
-/checks/*/*
-!/checks/*/*.cs
-!/checks/*/README.md
-!/checks/playtest-audit/*.py
-!/checks/playtest-ui/*.csproj
+!/checks/README.md
+!/checks/**/*.cs
+!/checks/**/README.md
+!/checks/**/*.csproj
+!/checks/general/playtest-audit/*.py
+!/checks/general/playtest-ui/compare_exchange.py
+!/checks/feature/audio/fixtures/tone.mp3
+!/checks/feature/audio/fixtures/tone.ogg
+/checks/**/bin/
+/checks/**/obj/
 !/experiments/
 /experiments/*
 !/experiments/tooltip-parity/
-!/checks/audio/fixtures/
-!/checks/audio/fixtures/**
-!/checks/flows/*/
-/checks/flows/*/*
-!/checks/flows/*/*.cs
-!/checks/flows/*/*.csproj
 !/RuntimeSources.props
 
 
