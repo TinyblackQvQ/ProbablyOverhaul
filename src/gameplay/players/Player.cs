@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Components;
-using ProbablyOverhaul.Story;
 using ProbablyOverhaul.Trading;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Content;
@@ -87,7 +86,6 @@ public sealed class Player : StatefulComponentHost
         this.catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         if (!catalog.IsReady) throw new InvalidOperationException("Publish perk definitions before creating a player.");
         Set(new PlayerProperties(this, catalog.OwnerProperties));
-        Set(new StoryFlags());
         Set(new PlayerCarryInventory(this));
         Set(new PlayerOuting());
         Set<ITradeAbility>(new PlayerTrade(this));

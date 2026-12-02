@@ -43,6 +43,25 @@ public sealed class RegistrationPlan
         return new FlowOrdering(this, key);
     }
 
+    public FlowOrdering Define<TWriter, TResult>(ContentFlow<TWriter, TResult> key,
+        Func<ContentContext, TWriter> open, Func<TResult> complete, Action publish = null)
+    {
+        if (open == null || complete == null) throw new ArgumentNullException(open == null ? nameof(open) : nameof(complete));
+        return Define(key, () => new Handler<TWriter, TResult>(open, complete, publish));
+    }
+
+    private sealed class Handler<TWriter, TResult> : IContentFlowHandler<TWriter, TResult>, IContentFlowPublisher
+    {
+        private readonly Func<ContentContext, TWriter> open;
+        private readonly Func<TResult> complete;
+        private readonly Action publish;
+        internal Handler(Func<ContentContext, TWriter> open, Func<TResult> complete, Action publish)
+        { this.open = open; this.complete = complete; this.publish = publish; }
+        public TWriter OpenWriter(ContentContext context) => open(context);
+        public TResult Complete() => complete();
+        public void Publish(FlowResults results) => publish?.Invoke();
+    }
+
     public void OnRegister<TWriter, TResult>(ContentFlow<TWriter, TResult> key, Action<TWriter, FlowResults> action) =>
         Schedule.Subscribe(key, Source, false, action);
     public void OnPostRegister<TWriter, TResult>(ContentFlow<TWriter, TResult> key, Action<TWriter, FlowResults> action) =>

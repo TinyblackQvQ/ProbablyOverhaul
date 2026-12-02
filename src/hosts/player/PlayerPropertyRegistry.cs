@@ -43,6 +43,11 @@ public sealed class PlayerPropertyWriter : ContentContext
 
 public sealed class PlayerPropertyRegistry
 {
+    public static ContentFlow<PlayerPropertyWriter, PlayerPropertyRegistry> Flow { get; } =
+        new(ResourceId.Parse("ps::flow/player_properties"));
+    internal FlowOrdering DefineFlow(RegistrationPlan plan) =>
+        plan.Define(Flow, context => new PlayerPropertyWriter(context), () => this);
+
     private Action<Player> assemblePlayer;
     internal void OnPlayerCreated(Action<Player> assemble) => assemblePlayer += assemble;
     internal void Assemble(Player player) => assemblePlayer?.Invoke(player);
@@ -83,10 +88,10 @@ internal abstract class PropertyDefinition
 
 internal sealed class PropertyDefinition<T> : PropertyDefinition
 {
-    internal readonly PlayerPropertyKey<T> Key;
-    internal readonly T Default;
-    internal readonly Func<T,T,T> Combine;
-    internal readonly SettingCodec<T> Codec;
+    internal PlayerPropertyKey<T> Key { get; }
+    internal T Default { get; }
+    internal Func<T,T,T> Combine { get; }
+    internal SettingCodec<T> Codec { get; }
     internal PropertyDefinition(PlayerPropertyKey<T> key, T value, Func<T,T,T> combine, SettingCodec<T> codec)
     {
         Key = key; Default = value; Combine = combine; Codec = codec;

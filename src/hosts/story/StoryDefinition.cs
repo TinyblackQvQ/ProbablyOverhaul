@@ -1,3 +1,5 @@
+using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Resources;
@@ -71,6 +73,15 @@ public sealed class StoryEventDefinition : IContentDefinition
 
 public sealed class StoryCatalog
 {
+    public static ContentFlow<DefinitionWriter<StoryEventDefinition>, StoryCatalog> Flow { get; } =
+        new(ResourceId.Parse("ps::flow/story_events"));
+
+    internal FlowOrdering DefineFlow(RegistrationPlan plan)
+    {
+        plan.OnRegister(PlayerPropertyRegistry.Flow, w => w.OnPlayerCreated(player => player.Set(new StoryFlags())));
+        return plan.Define(Flow, c => new DefinitionWriter<StoryEventDefinition>(c, Register, null), () => this, Publish);
+    }
+
     private readonly Dictionary<ResourceId, StoryEventDefinition> definitions = new();
     private readonly Dictionary<ResourceId, List<StoryEventDefinition>> byScene = new();
     public IEnumerable<StoryEventDefinition> Definitions => definitions.Values;

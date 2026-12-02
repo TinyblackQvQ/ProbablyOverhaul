@@ -47,7 +47,7 @@ public static class BuiltInFlows
     public static readonly ContentFlow<DefinitionWriter<DifficultyDefinition>, NewGameCatalog> Difficulties =
         new(Id("difficulties"));
 
-    public static readonly ContentFlow<PlayerPropertyWriter, PlayerPropertyRegistry> PlayerProperties = new(Id("player_properties"));
+    public static readonly ContentFlow<PlayerPropertyWriter, PlayerPropertyRegistry> PlayerProperties = PlayerPropertyRegistry.Flow;
     public static readonly ContentFlow<DefinitionWriter<PerkDefinition>, PerkRegistry> Perks =
         new(Id("perks"));
 
@@ -71,22 +71,10 @@ public static class BuiltInFlows
     public static readonly ContentFlow<DefinitionWriter<OutsideDestinationDefinition>, IReadOnlyList<OutsideDestinationDefinition>> OutsideDestinations =
         new(Id("outside_destinations"));
 
-    public static readonly ContentFlow<DefinitionWriter<StoryEventDefinition>, StoryCatalog> StoryEvents = new(Id("story_events"));
+    public static readonly ContentFlow<DefinitionWriter<StoryEventDefinition>, StoryCatalog> StoryEvents = StoryCatalog.Flow;
 
     public static readonly ContentFlow<WineRecipeWriter, WineRecipeCatalog> WineRecipes =
         new(Id("wine_recipes"));
-
-    private sealed class Handler<TWriter, TResult> : IContentFlowHandler<TWriter, TResult>, IContentFlowPublisher
-    {
-        private readonly Func<ContentContext, TWriter> open;
-        private readonly Func<TResult> complete;
-        private readonly Action publish;
-        internal Handler(Func<ContentContext, TWriter> open, Func<TResult> complete, Action publish)
-        { this.open = open; this.complete = complete; this.publish = publish; }
-        public TWriter OpenWriter(ContentContext context) => open(context);
-        public TResult Complete() => complete();
-        public void Publish(FlowResults results) => publish?.Invoke();
-    }
 
     internal static void Define(FlowSchedule<ContentContext> schedule, ContentRegistration content, JObject savedSettings)
     {
@@ -105,7 +93,7 @@ public static class BuiltInFlows
         }
         void Add<TWriter, TResult>(ContentFlow<TWriter, TResult> key, Func<ContentContext, TWriter> open,
             Func<TResult> complete, Action publish = null) =>
-            InSequence(plan.Define(key, () => new Handler<TWriter, TResult>(open, complete, publish)));
+            InSequence(plan.Define(key, open, complete, publish));
         void Definitions<T, TResult>(ContentFlow<DefinitionWriter<T>, TResult> key, Action<T> register,
             Func<TResult> complete, Action publish = null, Action<ContentContext, T> onRegistered = null)
             where T : class, IContentDefinition =>
@@ -123,7 +111,7 @@ public static class BuiltInFlows
         InSequence(plan.Define(Items, content.OpenItems));
         Add(ChemicalRecipes, c => new ChemicalRecipeWriter(c), () => content.Chemistry, content.Chemistry.PublishRecipes);
         Add(WineRecipes, c => new WineRecipeWriter(c), () => content.WineRecipes, content.WineRecipes.Publish);
-        Add(PlayerProperties, c => new Players.PlayerPropertyWriter(c), () => content.PlayerProperties);
+        InSequence(content.PlayerProperties.DefineFlow(plan));
         Definitions(Perks, content.Perks.Register, () => content.Perks, content.Perks.Publish);
         Definitions(StartingScenarios, content.NewGame.Register, () => content.NewGame);
         Definitions(Difficulties, content.NewGame.Register, () => content.NewGame, content.NewGame.Publish);
@@ -152,7 +140,7 @@ public static class BuiltInFlows
         Definitions(NetworkUpgrades, content.Shop.Register, content.Shop.CloseNetworkUpgrades);
         Definitions(PhoneServices, content.Shop.Register, content.Shop.ClosePhoneServices);
         Definitions(OutsideDestinations, content.Shop.Register, content.Shop.CloseDestinations, content.Shop.Publish);
-        Definitions(StoryEvents, content.Stories.Register, () => content.Stories, content.Stories.Publish);
+        InSequence(content.Stories.DefineFlow(plan));
         Definitions(Scenes, content.Scenes.Register, () => content.Scenes, content.Scenes.Publish,
             (c, scene) => c.Record(scene.Id, scene.Id, "Slot:" + scene.FactorySlot.Key));
 

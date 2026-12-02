@@ -15,7 +15,7 @@ public sealed class StoryEventScope
     private bool active = true;
     private bool mounting = true;
     private bool finishRequested;
-    internal readonly IStoryEvent Instance;
+    internal IStoryEvent Instance { get; }
     public ResourceId Id { get; }
     private readonly JObject local;
     public JObject State { get { RequireActive(); return local; } }

@@ -16,7 +16,7 @@ public sealed class StoryFlags : IHostStateComponent
     void IHostStateComponent.RestoreState(JObject state, IItemFactory factory) => Read(state);
 
     private readonly Dictionary<string, string> values = new(StringComparer.Ordinal);
-    internal event Action<string> Changed;
+    public event Action<string> Changed;
     public T Get<T>(string id, T fallback = default)
     {
         if (!values.TryGetValue(id, out string value) || value == null) return fallback;
