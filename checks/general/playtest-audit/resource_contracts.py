@@ -38,7 +38,7 @@ def check(root):
         adapter = 'adapters' in path.relative_to(root / 'src').parts
         source = path.read_text(encoding='utf-8-sig')
         relative = path.relative_to(root / 'src').as_posix()
-        if relative.startswith('gameplay/'):
+        if relative.startswith(('base/', 'hosts/', 'gameplay/')):
             for number, line in enumerate(source.splitlines(), 1):
                 code = line.partition('//')[0]
                 if PERK_ID.search(code) and 'OnRegister(BuiltInFlows.Perks,' not in source:
