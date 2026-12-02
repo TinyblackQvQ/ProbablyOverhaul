@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -22,17 +23,14 @@ internal sealed class ShopConsoleCommands
 {
     private readonly ShopSession shop;
     private readonly RuntimeLoop loop;
-    internal ShopConsoleCommands(ShopSession shop, RuntimeLoop loop)
+    private readonly RuntimeStatsDisplay stats;
+    internal ShopConsoleCommands(ShopSession shop, ItemRuntimeContext runtime)
     {
         this.shop = shop;
-        this.loop = loop;
+        loop = runtime.Loop;
+        stats = runtime.Get<RuntimeStatsDisplay>();
     }
 
-    internal string TickStatus()
-    {
-        var actual = loop.ActualTicksPerSecond?.ToString("0.##", CultureInfo.InvariantCulture) ?? "—";
-        return FormattableString.Invariant($"TPS {actual} / {loop.TargetTicksPerSecond:G} (actual / target)");
-    }
     internal string Execute(string line, IGameItem pointer)
     {
         string rest = line.Trim();
@@ -47,18 +45,47 @@ internal sealed class ShopConsoleCommands
         string command = Word().TrimStart('/').ToLowerInvariant();
         if (command == "tick")
         {
-            if (rest.Length == 0 || rest.Equals("query", StringComparison.OrdinalIgnoreCase)) return TickStatus();
-            if (!Word().Equals("set", StringComparison.OrdinalIgnoreCase) ||
-                !double.TryParse(rest, NumberStyles.Float, CultureInfo.InvariantCulture, out double rate))
-                throw new FormatException("Usage: /tick set <TPS>");
-            loop.SetTickRate(rate);
-            return TickStatus();
+            string operation = Word().ToLowerInvariant();
+            switch (operation)
+            {
+                case "set" when double.TryParse(rest, NumberStyles.Float, CultureInfo.InvariantCulture, out double rate):
+                    loop.SetTickRate(rate);
+                    return FormattableString.Invariant($"Target {rate:G} TPS");
+                case "pause" when rest.Length == 0:
+                case "resume" when rest.Length == 0:
+                    loop.SetPaused(operation == "pause");
+                    return loop.IsPaused ? "Paused" : "Resumed";
+                case "step":
+                    int count = 1;
+                    if (rest.Length != 0 && !int.TryParse(rest, NumberStyles.None, CultureInfo.InvariantCulture, out count))
+                        throw new FormatException("Usage: /tick step [count]");
+                    loop.Step(count);
+                    return FormattableString.Invariant($"Queued {count} ticks");
+                default: throw new FormatException("Usage: /tick set <TPS> | pause | resume | step [count]");
+            }
+        }
+        if (command == "debug")
+        {
+            string operation = Word().ToLowerInvariant();
+            if ((operation != "show" && operation != "hide") || !Word().Equals("stats", StringComparison.OrdinalIgnoreCase))
+                throw new FormatException("Usage: /debug show|hide stats [FPS,TPS]");
+            var metrics = RuntimeStat.None;
+            if (rest.Length == 0) metrics = RuntimeStat.All;
+            else foreach (string metric in rest.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (metric.Equals("fps", StringComparison.OrdinalIgnoreCase)) metrics |= RuntimeStat.FPS;
+                else if (metric.Equals("tps", StringComparison.OrdinalIgnoreCase)) metrics |= RuntimeStat.TPS;
+                else throw new FormatException("Unknown statistic: " + metric);
+            }
+            if (metrics == RuntimeStat.None) throw new FormatException("Expected FPS or TPS.");
+            stats.SetVisible(metrics, operation == "show");
+            return "Stats: " + stats.Visible;
         }
         string target = rest.StartsWith("@", StringComparison.Ordinal) ? Word() : command == "data" ? "@p" : "@s";
         if (target != "@s" && (target != "@p" || command != "data")) throw new FormatException("Unknown target " + target);
         switch (command)
         {
-            case "help": return "/give [@s] item [count] [JSON]\n/setMoney [@s] amount\n/setDay [@s] day\n/createCalendarEvent day title\n/data [@p | @s]\n/tick [query | set <TPS>]";
+            case "help": return "/give [@s] item [count] [JSON]\n/setMoney [@s] amount\n/setDay [@s] day\n/createCalendarEvent day title\n/data [@p | @s]\n/tick set <TPS> | pause | resume | step [count]\n/debug show|hide stats [FPS,TPS]";
             case "setmoney":
                 long money = long.Parse(rest, NumberStyles.Integer, CultureInfo.InvariantCulture);
                 if (money < 0) throw new FormatException("Money must be nonnegative.");

@@ -12,7 +12,9 @@ public sealed class RuntimeLoop
     private readonly ItemRuntimeContext runtime;
     private IRuntimeUpdates simulation, presentation;
     private double pendingSeconds, step, sampleSeconds;
-    private long sampleTicks;
+    private long sampleTicks, sampleFrames;
+    private int requestedSteps;
+    private double manualFrameSeconds;
     private bool updating;
     private uint rootRevision;
 
@@ -25,7 +27,28 @@ public sealed class RuntimeLoop
     public double TargetTicksPerSecond { get; private set; }
     /// <summary>Completed ticks per unscaled second in the last sample, available after one second.</summary>
     public double? ActualTicksPerSecond { get; private set; }
+    public double? ActualFramesPerSecond { get; private set; }
+    public bool IsPaused { get; private set; }
+    public event Action SampleCompleted;
     public event Action TickRateChanged;
+
+    public void SetPaused(bool paused)
+    {
+        runtime.RequireMainThread();
+        if (IsPaused == paused) return;
+        IsPaused = paused;
+        requestedSteps = 0;
+        pendingSeconds = 0;
+    }
+
+    /// <summary>Advance this many fixed ticks across upcoming frames, remaining paused afterwards.</summary>
+    public void Step(int count = 1)
+    {
+        runtime.RequireMainThread();
+        if (!IsPaused) throw new InvalidOperationException("Pause the simulation before stepping.");
+        if (count <= 0 || count > int.MaxValue - requestedSteps) throw new ArgumentOutOfRangeException(nameof(count));
+        requestedSteps += count;
+    }
 
     internal static void ValidateRate(double rate)
     {
@@ -58,6 +81,8 @@ public sealed class RuntimeLoop
         {
             rootRevision++;
             pendingSeconds = 0;
+            requestedSteps = 0;
+            manualFrameSeconds = 0;
         }
     }
 
@@ -66,9 +91,14 @@ public sealed class RuntimeLoop
         runtime.RequireMainThread();
         simulation = presentation = null;
         pendingSeconds = sampleSeconds = 0;
-        sampleTicks = 0;
+        sampleTicks = sampleFrames = 0;
+        requestedSteps = 0;
+        IsPaused = false;
+        manualFrameSeconds = 0;
         ActualTicksPerSecond = null;
+        ActualFramesPerSecond = null;
         TickRateChanged = null;
+        SampleCompleted = null;
     }
 
     internal void Update(double gameSeconds, double realSeconds, bool active)
@@ -82,24 +112,41 @@ public sealed class RuntimeLoop
         try
         {
             sampleSeconds += realSeconds;
-            if (!active) pendingSeconds = 0;
-            else if (gameSeconds > 0)
+            sampleFrames++;
+            manualFrameSeconds = 0;
+            if (!active)
+            {
+                pendingSeconds = 0;
+                requestedSteps = 0;
+            }
+            else if (IsPaused || gameSeconds > 0)
             {
                 // Retain at most one further frame's catch-up budget after this frame.
-                pendingSeconds = Math.Min(pendingSeconds + gameSeconds, Math.Min(double.MaxValue, step * (2 * MaxTicksPerFrame)));
+                if (!IsPaused) pendingSeconds = Math.Min(pendingSeconds + gameSeconds, step * (2 * MaxTicksPerFrame));
                 for (int i = 0; i < MaxTicksPerFrame && simulation != null; i++)
                 {
                     double elapsed = step;
-                    // Repeated subtraction can put an exact tick boundary a few ulps below its period.
-                    if (elapsed - pendingSeconds > elapsed * 1e-12) break;
-                    pendingSeconds = Math.Max(0, pendingSeconds - elapsed);
+                    bool manual = IsPaused;
+                    if (manual)
+                    {
+                        if (requestedSteps == 0) break;
+                        requestedSteps--;
+                    }
+                    else
+                    {
+                        // Repeated subtraction can put an exact boundary a few ulps below its period.
+                        if (elapsed - pendingSeconds > elapsed * 1e-12) break;
+                        pendingSeconds = Math.Max(0, pendingSeconds - elapsed);
+                    }
                     uint revision = rootRevision;
                     simulation.OnFixedUpdate(elapsed);
-                    if (revision == rootRevision) presentation?.OnFixedUpdate(elapsed);
+                    if (revision != rootRevision || simulation == null) break;
+                    presentation?.OnFixedUpdate(elapsed);
+                    if (manual) manualFrameSeconds += elapsed;
                     if (simulation != null) sampleTicks++;
                 }
             }
-            simulation?.OnUpdate(gameSeconds);
+            simulation?.OnUpdate(IsPaused ? manualFrameSeconds : gameSeconds);
             presentation?.OnUpdate(realSeconds);
         }
         finally
@@ -108,13 +155,15 @@ public sealed class RuntimeLoop
             if (sampleSeconds >= 1)
             {
                 double rate = sampleTicks / sampleSeconds;
+                ActualFramesPerSecond = sampleFrames / sampleSeconds;
                 sampleSeconds = 0;
-                sampleTicks = 0;
+                sampleTicks = sampleFrames = 0;
                 if (ActualTicksPerSecond != rate)
                 {
                     ActualTicksPerSecond = rate;
                     TickRateChanged?.Invoke();
                 }
+                SampleCompleted?.Invoke();
             }
         }
     }
@@ -122,7 +171,7 @@ public sealed class RuntimeLoop
     internal void LateUpdate(double gameSeconds, double realSeconds)
     {
         runtime.RequireMainThread();
-        simulation?.OnLateUpdate(gameSeconds);
+        simulation?.OnLateUpdate(IsPaused ? manualFrameSeconds : gameSeconds);
         presentation?.OnLateUpdate(realSeconds);
     }
 }

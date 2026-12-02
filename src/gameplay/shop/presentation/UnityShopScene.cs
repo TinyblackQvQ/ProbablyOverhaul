@@ -124,7 +124,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         statusPanel = pointerLayer.gameObject.AddComponent<ShopStatusPanel>();
         BindTravel(runtime);
         BindStorageRoots();
-        console = new ShopConsoleView(shop, runtime.Loop, pointerLayer, visuals.Font, () =>
+        console = new ShopConsoleView(shop, runtime, pointerLayer, visuals.Font, () =>
         {
             RefreshChangedGrids();
             RefreshCalendar();
@@ -554,7 +554,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         handledItem = null;
         hoverPointer = null;
         HideItemHover();
-        console?.Unmount(); console = null;
+        console = null;
         if (shutter != null) { shutter.enabled = false; UnityEngine.Object.Destroy(shutter); shutter = null; }
         soundListener?.Dispose();
         stopDeckFeedback?.Invoke(); stopDeckFeedback = null;

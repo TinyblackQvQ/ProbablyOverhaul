@@ -54,6 +54,30 @@ catch (FormatException) { }
 Check(loop.ActualTicksPerSecond == 0, "partial tick excluded from measured rate");
 logic.DuringTick = null;
 
+int samples = 0;
+loop.SampleCompleted += () => samples++;
+loop.SetPaused(true);
+before = logic.Ticks;
+loop.Update(1, 1, true);
+Check(logic.Ticks == before && logic.FrameSeconds == 0 && loop.ActualFramesPerSecond == 1 &&
+    loop.ActualTicksPerSecond == 0 && samples == 1, "paused clock measures frames independently");
+loop.Step(11);
+loop.Update(0, .5, true);
+Check(logic.Ticks == before + 8 && Math.Abs(logic.FrameSeconds - .08) < 1e-10, "manual steps use per-frame budget");
+loop.Update(.5, .5, true);
+loop.LateUpdate(.5, .5);
+Check(logic.Ticks == before + 11 && logic.LateSeconds == .03 && loop.ActualTicksPerSecond == 11 &&
+    loop.ActualFramesPerSecond == 2 && loop.IsPaused, "step advances the same scaled frame and late clock");
+loop.Step(2);
+loop.ResetPending(logic);
+loop.Update(1, 1, true);
+Check(logic.Ticks == before + 11, "step requests stay with their scene");
+loop.Step();
+loop.SetPaused(false);
+loop.Update(.01, .01, true);
+Check(logic.Ticks == before + 12, "resume discards pending commands and paused wall time");
+try { loop.Step(); throw new Exception("stepped unpaused"); } catch (InvalidOperationException) { }
+
 loop.SetTickRate(50);
 for (int i = 0; i < 10000; i++) loop.Update(.02, .02, true);
 var watch = new Stopwatch();
@@ -79,9 +103,9 @@ static void Check(bool passed, string message)
 sealed class Probe : IRuntimeUpdates
 {
     internal int Ticks, Frames, LateFrames;
-    internal double Step, FrameSeconds;
+    internal double Step, FrameSeconds, LateSeconds;
     internal Action DuringTick;
     public void OnFixedUpdate(double elapsed) { Ticks++; Step = elapsed; DuringTick?.Invoke(); }
     public void OnUpdate(double elapsed) { Frames++; FrameSeconds = elapsed; }
-    public void OnLateUpdate(double elapsed) { LateFrames++; }
+    public void OnLateUpdate(double elapsed) { LateFrames++; LateSeconds = elapsed; }
 }

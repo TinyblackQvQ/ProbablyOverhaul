@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Diagnostics;
 using System;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Audio;
@@ -64,6 +65,7 @@ public sealed class UnitySceneApplication : MonoBehaviour
     public static readonly ResourceId MainMenuId = new ResourceId("ps", "scene", "main_menu");
     SceneHost host;
     private UnityAudioHost ownedAudio;
+    private RuntimeStatsOverlay statsOverlay;
     private IDisposable menuSounds;
     GameObject inputRoot;
     MenuResources resources;
@@ -111,6 +113,9 @@ public sealed class UnitySceneApplication : MonoBehaviour
             menuSounds = audio.Bind(resources.Sounds);
             var runtime = new ItemRuntimeContext(content.Events, content.DefaultTicksPerSecond ?? 1f / Time.fixedDeltaTime);
             runtime.Set(audio);
+            var stats = new RuntimeStatsDisplay();
+            runtime.Set(stats);
+            statsOverlay = new RuntimeStatsOverlay(transform, resources.Font, runtime.Loop, stats);
             var renderQueue = new Visuals.ItemRenderQueue();
             runtime.Set(renderQueue);
             host = new SceneHost(Content.Scenes, runtime, scene =>
@@ -159,7 +164,11 @@ public sealed class UnitySceneApplication : MonoBehaviour
         SettingsSaved?.Invoke();
         Debug.Log("[AO.ScenePrototype] Settings applied and saved through the new settings registry.");
     }
-    void Update() => host?.Runtime.Loop.Update(Time.deltaTime, Time.unscaledDeltaTime, host.Active != null);
+    void Update()
+    {
+        statsOverlay?.ReadShortcuts();
+        host?.Runtime.Loop.Update(Time.deltaTime, Time.unscaledDeltaTime, host.Active != null);
+    }
     void LateUpdate() => host?.Runtime.Loop.LateUpdate(Time.deltaTime, Time.unscaledDeltaTime);
     void OnDestroy() => ReleaseApplication();
     internal void CloseApplication() => ReleaseApplication();
@@ -168,6 +177,7 @@ public sealed class UnitySceneApplication : MonoBehaviour
         try { host?.Runtime.Loop.Stop(); host?.Dispose(); }
         finally
         {
+            statsOverlay?.Dispose(); statsOverlay = null;
             startNewGame = null; isFirstRun = null;
             menuSounds?.Dispose(); menuSounds = null;
             if (resources != null) resources.Audio = null;

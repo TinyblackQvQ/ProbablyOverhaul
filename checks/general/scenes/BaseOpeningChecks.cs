@@ -480,11 +480,18 @@ internal static class BaseOpeningChecks
         {
             var shop = debug.Shop;
             debug.Mount(runtime); shop.Mount(runtime);
-            var console = new ShopConsoleCommands(shop, runtime.Loop);
+            var stats = new ProbablyOverhaul.Diagnostics.RuntimeStatsDisplay();
+            runtime.Set(stats);
+            var console = new ShopConsoleCommands(shop, runtime);
             var initialRate = runtime.Loop.TargetTicksPerSecond;
             console.Execute("/tick set 25", null);
-            Check(runtime.Loop.TargetTicksPerSecond == 25 && console.Execute("/tick", null) == console.Execute("/tick query", null) &&
-                console.Execute("/tick", null).Contains(" / 25 "), "console sets and reads this runtime's tick rate");
+            console.Execute("/tick pause", null);
+            console.Execute("/tick step 2", null);
+            Check(runtime.Loop.TargetTicksPerSecond == 25 && runtime.Loop.IsPaused, "console controls the runtime clock");
+            console.Execute("/tick resume", null);
+            console.Execute("/debug show stats FPS,TPS", null);
+            console.Execute("/debug hide stats fps", null);
+            Check(stats.Visible == ProbablyOverhaul.Diagnostics.RuntimeStat.TPS && !runtime.Loop.IsPaused, "select individual graph series");
             runtime.Loop.SetTickRate(initialRate);
             console.Execute("/give water_jug {\"this\":{\"UnitValue\":100},\"ILiquidContainer\":{\"IGameLiquid\":{\"components\":{\"ps::liquid/water\":\"100mL\"}}}}", null);
             var granted = shop.Storage.Placed.Select(p => p.Item).Single(i => i.Definition.Id.Equals(Id("item/water_jug")) && i.UnitValue == 100);
