@@ -3,7 +3,6 @@ item/energy_credit_dis:disposable,Disposable: cannot be recharged
 interface/shop:prev,Previous
 interface/shop:next,Next
 interface/shop:customers,Customers
-interface/shop:none,No customers waiting.
 interface/shop:rent_due,The landlord is due today. Ring the bell to settle rent.
 interface/shop:saved,Shop saved
 interface/shop:save_failed,Save failed

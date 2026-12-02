@@ -147,11 +147,11 @@ internal sealed class WaterQualityLabel : ItemComponent, IWaterQualityLabel, IWa
     internal static readonly string[] Grades = { "pure_water", "high_quality_water", "basewater", "ghostwater", "rustwater", "gutterflow" };
     private static readonly int[] DeclaredValues = { 9990, 9900, 9800, 9600, 9000, 3500 };
     internal static readonly int[] PriceModifiers = { 100, 50, 0, -33, -75, -90 };
-    private static readonly IReadOnlyList<ItemLabelChoice> options = Array.AsReadOnly(Array.ConvertAll(Grades,
+    internal static readonly IReadOnlyList<ItemLabelChoice> Options = Array.AsReadOnly(Array.ConvertAll(Grades,
         id => new ItemLabelChoice(id,new Dialogue.DialogueText("Mechanic","mech_condition_"+id),PriceModifiers[Array.IndexOf(Grades,id)])));
     public ResourceId LabelId => new("ps","label","water_purity");
     public Dialogue.DialogueText Title { get; } = new("Mechanic","item_feature_category_water_purity");
-    public IReadOnlyList<ItemLabelChoice> Choices => options;
+    public IReadOnlyList<ItemLabelChoice> Choices => Options;
     public string SelectedId => Grades[WaterTestStrip.Band(DisplayPurity)];
     public bool TrySelect(string id)
     {
@@ -239,6 +239,14 @@ internal sealed class BottledLiquidTrade : ItemComponent, IItemUnitValue, Tradin
     public long UnitValue => !filled ? BaseValue : checked(Owner.Definition.DefaultUnitValue + (long)decimal.Round(
         LiquidValue * (100m + WaterQualityLabel.PriceModifiers[WaterTestStrip.Band(Owner.Get<IWaterQualityLabel>().DisplayPurity)]) / 100m));
     public long BaseValue => checked(Owner.Definition.DefaultUnitValue + LiquidValue);
+    public void ExplainValue(Action<Trading.TradePriceLine> record)
+    {
+        if (!filled) return;
+        int grade = WaterTestStrip.Band(Owner.Get<IWaterQualityLabel>().DisplayPurity);
+        var choice = WaterQualityLabel.Options[grade];
+        // The modifier applies to the water, excluding the bottle.
+        Trading.TradePriceReasons.Percent(record, choice.Caption, WaterQualityLabel.PriceModifiers[grade]);
+    }
 
     protected override void OnCreated()
     {

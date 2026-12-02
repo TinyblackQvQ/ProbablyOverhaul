@@ -60,15 +60,22 @@ public sealed class AccessCardStorage : ItemGridContainer, ILockableStorage
             return ItemDropResult.Reject;
         }
         using var transfer = ItemPossession.BeginTransfer();
+        Unlock(item);
+        if (box.Lifecycle == ItemLifecycle.Alive && openSound is { } sound) ItemSound.Play(box, sound);
+        return ItemDropResult.Accept;
+    }
+
+    internal void Unlock(IGameItem spentCard = null)
+    {
+        if (!sealedCrate) return;
+        var box = Owner;
         sealedCrate = false;
         try { Type.SealedCrates.SetActive(box, false); }
         finally
         {
-            try { item.Destroy(); }
+            try { spentCard?.Destroy(); }
             finally { if (box.Lifecycle == ItemLifecycle.Alive) Opened?.Invoke(box); }
         }
-        if (box.Lifecycle == ItemLifecycle.Alive && openSound is { } sound) ItemSound.Play(box, sound);
-        return ItemDropResult.Accept;
     }
 
     protected override void OnCreated()

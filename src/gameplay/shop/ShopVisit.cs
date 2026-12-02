@@ -17,6 +17,8 @@ public sealed class ShopVisit : StatefulComponentHost
     /// <summary>The content which attracted this occurrence, such as a showcase category or a market event.</summary>
     public ResourceId? Attraction { get; set; }
     public JObject Data { get; }
+    /// <summary>A visit can present a different identity from the registered customer.</summary>
+    public DialogueText DisplayName { get; set; }
     /// <summary>A visit can supply its own arrest script over the security subject's ordinary response.</summary>
     public IArrestConversation ArrestConversation => TryGet<IArrestConversation>(out var script) ? script :
         TryGet<ICounterSecuritySubject>(out var subject) ? subject as IArrestConversation : null;
@@ -198,7 +200,7 @@ public sealed partial class ShopSession
     public bool TryCallNextCustomer()
     {
         RequireServiceAccess();
-        if (Ending != null || CurrentVisit != null || IsOutside || !IsShutterOpen) return false;
+        if (Ending != null || EndingPending || CurrentVisit != null || IsOutside || !IsShutterOpen) return false;
         while (waiting.First != null)
         {
             var visit = waiting.First.Value;

@@ -31,7 +31,7 @@ internal sealed class ScratchTicketWindow : IWindow,IWindowFocus,IPositionedWind
         var skin = ui.ScratchArtwork ?? throw new InvalidOperationException("Missing scratch ticket artwork.");
         layers = skin.Build(scene.WindowRoot);
         scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopDocumentWindow.Pickup);
-        WindowInput.Bind(Surface,this);
+        WindowInput.BindSurface(Surface,this);
         Surface.gameObject.AddComponent<PaperWindowLayout>().Bind(Surface,scene.WindowRoot,1920);
         if (skin.Slots.ContainsKey("close")) Bind("close",() => host.Close(this));
         var back = skin.Slot(layers,"back");

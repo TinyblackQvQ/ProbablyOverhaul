@@ -55,6 +55,7 @@ internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWi
     private readonly Action<string> showHint;
     private readonly RectTransform layer;
     private readonly WindowPanel panel;
+    private Audio.EffectsChannel effects;
     private readonly List<CalendarDay> days = new();
     private static readonly ProbablyOverhaul.Resources.ResourceId CalendarId=new("ps","interface","calendar");
     private int currentTab;
@@ -64,6 +65,8 @@ internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWi
     public void Mount(WindowHost host)
     {
         panel.Mount(layer, this);
+        effects = ((UnityShopScene)host.Scene).Audio.Channel<Audio.EffectsChannel>();
+        effects.Play(ShopWindows.CalendarOpen);
         SetText(art.detailNameTMP, "");
         SetText(art.detailDescriptionTMP, "");
         WindowControls.Bind(art.calendarButton, () => Select(0)); WindowControls.Bind(art.nightlyReportButton, () => Select(1)); WindowControls.Bind(art.statusButton, ShowStatus);
@@ -145,6 +148,8 @@ internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWi
     };
     public void Unmount()
     {
+        effects?.Play(ShopWindows.CalendarOpen);
+        effects = null;
         foreach (var close in art.Close) close.onClick.RemoveAllListeners();
         art.calendarButton.onClick.RemoveAllListeners(); art.nightlyReportButton.onClick.RemoveAllListeners(); art.statusButton.onClick.RemoveAllListeners();
         foreach (var day in days) { day.gameObject.SetActive(false); UnityEngine.Object.Destroy(day.gameObject); }
@@ -336,7 +341,6 @@ public sealed partial class UnityShopScene
         if (!Windows.IsRegistered(ShopWindows.Calendar)) return;
         if (!status && Windows.Close(ShopWindows.Calendar)) return;
         var window = Windows.Open(ShopWindows.Calendar);
-        Audio.Channel<Audio.EffectsChannel>().Play(ShopWindows.CalendarOpen);
         if (status && window is IShopCalendarWindow calendar) calendar.ShowStatus();
     }
     private void RefreshCalendar()

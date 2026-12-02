@@ -26,7 +26,6 @@ internal static class WantedEncounters
         subject.Respond = c =>
         {
             if (c.Outcome != SecurityOutcome.WantedCapture) return;
-            c.Player.Reputation.ForFaction(Revolution).Change(-6);
             c.Shop.AddCalendarNote(c.Shop.Day+1,c.Shop.Text("Mechanic","event_wanted3_news"));
         };
     }
@@ -41,7 +40,6 @@ internal static class WantedEncounters
             flags.Set("odin.available", false);
             flags.Set("odin.unavailable", true);
             flags.Remove("odin.visitDay");
-            if (c.Outcome == SecurityOutcome.WantedCapture) c.Player.Reputation.ForFaction(Revolution).Change(-6);
         };
     }
 

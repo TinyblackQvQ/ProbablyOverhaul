@@ -141,7 +141,9 @@ public sealed partial class ShopSession
     }
 
     /// <summary>Place a detached returning item on the home counter, in storage, then in the display. If all are full, storage retains it until space opens.</summary>
-    public void ReturnToShop(IGameItem item)
+    public void ReturnToShop(IGameItem item) => ReturnToShop(item, ShopArea.Storage);
+
+    private void ReturnToShop(IGameItem item, ShopArea overflow)
     {
         RequireSessionThread();
         if (item == null || item.Lifecycle != ItemLifecycle.Alive || item.IsHeld() || item.IsMounted) throw new System.ArgumentException("A detached live item is required.",nameof(item));
@@ -150,7 +152,7 @@ public sealed partial class ShopSession
             var grid = HomeGrid(area);
             if (grid.FindReturnPlacement(item,out var placement) && grid.PlaceReturnedItem(placement)) return;
         }
-        RestoreItem(item, ShopArea.Storage);
+        HomeGrid(overflow).KeepForNextSpace(item);
     }
     /// <summary>Place an equipped item on a visiting merchant's active trade counter.</summary>
     public bool TryRetrieveCarrySlot(CarrySlot slot, ShopArea target, int x, int y)

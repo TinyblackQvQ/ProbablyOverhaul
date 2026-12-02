@@ -4,42 +4,35 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Adapters.Vanilla;
 
-/// <summary>One mapping for the enabled native manifests in a registration batch.</summary>
-internal sealed class VanillaModIds
+/// <summary>Resolves installed packages for sources declared in the PO registration batch.</summary>
+internal static class VanillaModIds
 {
-    private readonly Dictionary<string, string> owners = new(StringComparer.Ordinal);
-    internal VanillaModIds(IEnumerable<string> rawIds, Action<string> warn)
+    internal static void BindInstalled(IEnumerable<string> manifests, IEnumerable<string> sources,
+        Dictionary<string, string> owners, Action<string> warn)
     {
+        var requested = new HashSet<string>(sources, StringComparer.OrdinalIgnoreCase);
+        requested.ExceptWith(owners.Keys);
         var groups = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
-        foreach (var raw in rawIds)
+        foreach (var manifest in manifests)
         {
-            string source = ResourceId.NormalizeSource(raw);
+            if (!requested.Contains(manifest)) continue;
+            string source = ResourceId.NormalizeSource(manifest);
+            if (source == ResourceId.VanillaSource) continue;
             if (!groups.TryGetValue(source, out var group)) groups.Add(source, group = new(StringComparer.Ordinal));
-            group.Add(raw);
+            group.Add(manifest);
         }
         foreach (var entry in groups)
         {
-            if (entry.Key == ResourceId.VanillaSource || entry.Value.Count != 1)
-            {
-                unavailable.Add(entry.Key);
-                warn?.Invoke("Cannot import native namespace '" + entry.Key + "' from " + string.Join(", ", entry.Value) + ".");
-            }
-            else owners.Add(entry.Key, entry.Value.Min);
+            if (entry.Value.Count == 1) owners.Add(entry.Key, entry.Value.Min);
+            else warn?.Invoke("Multiple installed packages match PO source '" + entry.Key + "': " + string.Join(", ", entry.Value) + ".");
         }
     }
-    private readonly HashSet<string> unavailable = new(StringComparer.Ordinal);
-    internal bool Unavailable(string source) => source == ResourceId.VanillaSource || unavailable.Contains(source);
-    internal bool TrySource(string manifest, out string source)
+
+    internal static void ImportTexts(LoadedMod mod, string source, I18n.I18n texts)
     {
-        source = ResourceId.NormalizeSource(manifest);
-        return owners.TryGetValue(source, out var raw) && raw == manifest;
-    }
-    internal void ImportTexts(LoadedMod mod, I18n.I18n texts, bool replace = false)
-    {
-        if (!TrySource(mod.Manifest.ID, out var source)) return;
         var target = texts.ForSource(source);
         foreach (var language in mod.Localization)
-            target.Register(language.Key, Entries(language.Value, mod.Manifest.ID), replace);
+            target.Register(language.Key, Entries(language.Value, mod.Manifest.ID));
     }
     private static IEnumerable<KeyValuePair<string, string>> Entries(Dictionary<string, string> table, string manifest)
     {
@@ -52,5 +45,4 @@ internal sealed class VanillaModIds
                 yield return new KeyValuePair<string, string>(pair.Key.Substring(separator + 2), pair.Value);
         }
     }
-    internal bool TryManifest(string source, out string manifest) => owners.TryGetValue(source, out manifest);
 }

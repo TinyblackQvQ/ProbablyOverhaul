@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Agriculture;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Events;
 using ProbablyOverhaul.Gameplay;
@@ -19,6 +20,40 @@ using UnityEngine;
 
 internal static class MachineInteractionChecks
 {
+    private static void CheckActionAudio(ContentRegistration catalog, ItemRuntimeContext runtime, List<string> heard,
+        JObject native, string output)
+    {
+        var rows = new List<string> { "action\tcues" };
+        using var dispenser = catalog.ItemFactory.Create(StockItem.Item("livestock_feed_dispenser"));
+        dispenser.Mount(runtime);
+        var blender = dispenser.Get<IFeedBlender>();
+        heard.Clear();
+        Require(!blender.Blend() && heard.Count == 0, "empty feed intake stays silent");
+        using var feed = catalog.ItemFactory.Create(StockItem.Item("industrial_fish_feed"));
+        Require(dispenser.Storage.TryPutItem(feed, 0) && blender.Blend(), "blend registered food through dispenser");
+        AssertCues("feedBlend");
+        blender.SetAutoBlend(true);
+        AssertCues("feedMode");
+        using var sequencer = catalog.ItemFactory.Create(StockItem.Item("desequencer"));
+        sequencer.Mount(runtime);
+        using var chip = catalog.ItemFactory.Create(StockItem.Item("crypto_module_sec"));
+        var slots = sequencer.Storage;
+        int socket = slots.FindInput(chip);
+        Require(socket >= 0 && slots.TryPutItem(chip, socket) &&
+            slots.TryExportItem(socket, out var removed) && ReferenceEquals(chip, removed), "move actual crypto chip");
+        AssertCues("cryptoChip");
+        File.WriteAllLines(Path.Combine(output, "machine-action-audio.tsv"), rows);
+
+        void AssertCues(string action)
+        {
+            var expected = native[action].Values<string>();
+            Require(heard.SequenceEqual(expected), action + " expected " + string.Join("/", expected) +
+                ", heard " + string.Join("/", heard));
+            rows.Add(action + "\t" + string.Join(",", heard));
+            heard.Clear();
+        }
+    }
+
     internal sealed class Sprites : ISpriteLayerSource
     {
         private readonly Texture texture = (Texture)RuntimeHelpers.GetUninitializedObject(typeof(Texture2D));
@@ -44,7 +79,7 @@ internal static class MachineInteractionChecks
         {
             if (!machines.TryGetValue(StockItem.Item(name), out var def))
             {
-                Require(name is "box_dispenser" or "mirage_projector", "missing previously registered REV13 machine " + name);
+                Require(name == "box_dispenser", "missing previously registered REV13 machine " + name);
                 report.Add(name + "\tPO item absent\t\t");
                 continue;
             }
@@ -68,6 +103,7 @@ internal static class MachineInteractionChecks
             report.Add(string.Join("\t", name, slot, heard[0], heard[1]));
         }
         File.WriteAllLines(Path.Combine(output, "battery-sockets.tsv"), report);
+        CheckActionAudio(catalog, runtime, heard, (JObject)reference["actions"], output);
         VerifyFaceplate(catalog, runtime, sprites);
         int clicks = 0;
         bool interactive = true;

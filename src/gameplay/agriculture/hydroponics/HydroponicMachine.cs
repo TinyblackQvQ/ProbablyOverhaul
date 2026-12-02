@@ -146,8 +146,8 @@ public sealed class HydroponicMachine : ItemMachine, IMachinePowerDraw, IModuleB
     }
 
     public override bool TryPutItem(IGameItem item, int index, int? rotation = null, string side = null) =>
-        CanPutItem(item, index, rotation, side) && (HydroponicDefinition.Modules.ContainsIndex(index) ?
-            ModulePlacement(item, index, rotation ?? item.Shape.Rotation, true) : CompleteInsertion(index, Storage.TryPutSingle(item, index)));
+        CanPutItem(item, index, rotation, side) && CompleteInsertion(index, HydroponicDefinition.Modules.ContainsIndex(index) ?
+            ModulePlacement(item, index, rotation ?? item.Shape.Rotation, true) : Storage.TryPutSingle(item, index));
 
     public int FindInput(IGameItem item)
     {

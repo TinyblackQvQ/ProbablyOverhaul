@@ -112,6 +112,14 @@ internal static class ShopStoryContent
                 shop.OpenNetworkServices();
             }).Register(plan,CustomerPortraits.Fixed("joe"));
         new StoryVisit("mentor/opening", "mentor", "Mentor", null, MentorOpening).Register(plan, CustomerPortraits.Fixed("mentor"));
+        new StoryVisit("mentor/event_tip", "mentor_event_tip", "Mentor", null,
+            StoryVisit.Lines("name_mentor", "dialog_mentor_intro2_", 7), onEnd: (shop, _) =>
+            {
+                GiveMentorPage(shop, "events");
+                var eventId = new ResourceId("ps", "market_event", "miningExpeditionReturn");
+                if (shop.Market != null && shop.Catalog.TryMarketEvent(eventId, out var mining))
+                    shop.Market.ScheduleFor(mining, shop.Day + 1, 1, announced: true);
+            }).Register(plan, CustomerPortraits.Fixed("mentor"));
         new StoryVisit("wild/insurance", "insuranceIntroduction", "Joe Wild", null,
             StoryVisit.Lines("name_joe_wild", "dialog_insurance_", 11),
             onEnd: (shop, _) => shop.IntroduceService(Insurance)).Register(plan, CustomerPortraits.Fixed("joe"));
@@ -165,6 +173,7 @@ internal static class ShopStoryContent
         EleanorRelief.Register(plan);
         CharacterVisits.BeforeOpening(plan);
         OpeningSchedule.Configure(plan);
+        WeeklySupplier.Register(plan);
         OccasionalVisitors.Register(plan);
         GeorgioLoan.RegisterRepayment(plan);
         LandlordVisit.Register(plan);
@@ -204,7 +213,8 @@ internal static class ShopStoryContent
                 var note = item.Get<HandwrittenNote>();
                 return (note.Body ?? item.Description, note.Signature);
             }, item => item.Get<HandwrittenNote>().Heading);
-            def.Extend(b => b.Add<HandwrittenNote>(new HandwrittenNote()));
+            var templates = tutorial ? MentorPages.Bind(writer.Texts) : null;
+            def.Extend(b => b.Add<HandwrittenNote>(new HandwrittenNote(templates)));
             if (tutorial) def.NameSource = item => item.Get<HandwrittenNote>().Heading ?? def.DefaultName;
             def.Extend(b => b.Add<ReadableDocument>(document));
             def.AddCategory(writer.Categories.Get(ResourceId.Parse("ps::category/document")));
@@ -231,13 +241,6 @@ internal static class ShopStoryContent
             } : null);
     }
 
-    internal static void GiveMentorPage(ShopSession shop, string topic)
-    {
-        var note = new ResourceId("ps","mentor_note",topic);
-        shop.GiveCounterItem(Paper, ShopArea.FrontCounter, item =>
-        {
-            item.Get<HandwrittenNote>().Write(shop.Texts.Bind(note,"title").Value, shop.Texts.Bind(note,"body").Value,
-                shop.Texts.Bind(new ResourceId("ps","mentor_note","signature"),"text").Value);
-        });
-    }
+    internal static void GiveMentorPage(ShopSession shop, string topic) =>
+        shop.GiveCounterItem(Paper, ShopArea.FrontCounter, item => MentorPages.Print(item, topic));
 }

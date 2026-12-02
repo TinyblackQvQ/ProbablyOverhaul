@@ -46,7 +46,7 @@ internal static class StockItem
             item.DescriptionSource = _ => description.Value;
         }
         var flavor = new ItemFlavorText(texts.Bind(item.Id, "flavor", ""));
-        item.Extend(b => b.Add<ItemFlavorText>(flavor));
+        item.Extend(b => b.Add<IItemFlavorText>(flavor));
     }
 
     internal static void Fill(IItemFactory factory, IItemStorageAccess holder, string id, int count, Action<IGameItem> prepare = null)

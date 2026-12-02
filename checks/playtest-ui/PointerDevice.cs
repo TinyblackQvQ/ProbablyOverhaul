@@ -9,7 +9,7 @@ namespace ProbablyOverhaul.InputChecks;
 
 internal sealed class PointerDevice : BaseInput
 {
-    private Vector2 point;
+    private Vector2 point, wheel;
     private int down=-1, up=-1, held=-1;
     private BaseInput original;
     private StandaloneInputModule module;
@@ -25,6 +25,7 @@ internal sealed class PointerDevice : BaseInput
     private void Update() { if(events && !events.isFocused)events.SendMessage("OnApplicationFocus",true); }
     public override bool mousePresent=>true;
     public override Vector2 mousePosition=>point;
+    public override Vector2 mouseScrollDelta=>wheel;
     public override bool GetMouseButtonDown(int i)=>i==down;
     public override bool GetMouseButtonUp(int i)=>i==up;
     public override bool GetMouseButton(int i)=>i==held;
@@ -32,12 +33,26 @@ internal sealed class PointerDevice : BaseInput
     public override bool GetButtonDown(string name)=>false;
     internal Vector2 Screen(RectTransform rect,Vector2 local) =>
         RectTransformUtility.WorldToScreenPoint(rect.GetComponentInParent<GraphicRaycaster>().eventCamera,rect.TransformPoint(local));
-    private void RequireHit(Component target,Vector2 at)
+    internal void RequireHit(Component target,Vector2 at)
     {
         hits.Clear();
         events.RaycastAll(new PointerEventData(events){position=at},hits);
         if (hits.Count==0 || !hits[0].gameObject.transform.IsChildOf(target.transform))
             throw new InvalidOperationException($"UI raycast for {target.name} at {at} hit {(hits.Count==0 ? "nothing" : hits[0].gameObject.name)}");
+    }
+    internal IEnumerator Move(Vector2 position)
+    {
+        point=position;
+        yield return null;
+    }
+    internal IEnumerator Wheel(Vector2 position, float steps)
+    {
+        point=position;
+        yield return null;
+        wheel=new Vector2(0,steps);
+        yield return null;
+        wheel=Vector2.zero;
+        yield return null;
     }
     internal IEnumerator Click(Component target,int button=0)
     {
@@ -49,6 +64,39 @@ internal sealed class PointerDevice : BaseInput
         held=down=-1; up=button; yield return null;
         up=-1; yield return null;
     }
+
+    internal IEnumerator HoldAt(Component target, Vector2 position, float seconds, bool leave = false)
+    {
+        RequireHit(target,position);
+        point = position;
+        yield return null;
+        down = held = 0;
+        yield return null;
+        down = -1;
+        if (leave) point = Vector2.zero;
+        if (seconds > 0) yield return new WaitForSecondsRealtime(seconds);
+        held = -1;
+        up = 0;
+        yield return null;
+        up = -1;
+        yield return null;
+    }
+    internal IEnumerator TraceDrag(Component target, Vector2 from, IReadOnlyList<Vector2> samples, Action<int> observe)
+    {
+        RequireHit(target, from);
+        point = from; yield return null;
+        down = held = 0; yield return null;
+        down = -1;
+        for (int i = 0; i < samples.Count; i++)
+        {
+            point = samples[i]; yield return null; yield return null;
+            RequireHit(target, point);
+            observe(i);
+        }
+        held = -1; up = 0; yield return null;
+        up = -1; yield return null;
+    }
+
     internal IEnumerator Drag(Component target,Vector2 from,Vector2 to)
     {
         RequireHit(target,from); point=from; yield return null;

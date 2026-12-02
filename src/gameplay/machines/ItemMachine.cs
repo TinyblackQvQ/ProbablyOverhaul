@@ -25,14 +25,21 @@ public interface IItemMachine : IItemSlotTransfer
     new bool TryExportItem(int index, out IGameItem item, string side = null);
 }
 
-public abstract class ItemMachine : ItemComponent, IItemMachine, IItemSlotAdmission, IItemExportPolicy, IItemShapePolicy, IItemContents, ISlotStorageOwner, IItemStateComponent, IFixedUpdatable, IItemRuntimeLifecycle
+public abstract class ItemMachine : ItemComponent, IItemMachine, IItemSlotAdmission, IItemExportPolicy, IItemShapePolicy, IItemContents, ISlotStorageOwner, IItemStateComponent, IFixedUpdatable, IItemRuntimeLifecycle, ISectionGridArrangement
 {
     private static readonly ResourceId BatteryInsert = new("ps", "sound", "battery_insert");
     private static readonly ResourceId BatteryRemove = new("ps", "sound", "battery_removed");
     protected virtual bool IsBatterySocket(int index) => false;
+    internal bool AcceptsLayoutEffect(int index) => IsModuleSocket(index);
+    protected virtual bool IsModuleSocket(int index) => ModuleBay?.Contains(index) == true;
+    private void PlaySlotSound(int index, bool inserted)
+    {
+        if (IsBatterySocket(index)) Gameplay.ItemSound.Play(Owner, inserted ? BatteryInsert : BatteryRemove);
+        else if (IsModuleSocket(index)) Gameplay.ItemSound.Play(Owner, inserted ? Gameplay.GameAudio.ModuleInsert : Gameplay.GameAudio.ModuleRemove);
+    }
     protected bool CompleteInsertion(int index, bool inserted)
     {
-        if (inserted && IsBatterySocket(index)) Gameplay.ItemSound.Play(Owner, BatteryInsert);
+        if (inserted) PlaySlotSound(index, true);
         return inserted;
     }
     protected SlotStorage Storage { get; private protected set; }
@@ -64,10 +71,20 @@ public abstract class ItemMachine : ItemComponent, IItemMachine, IItemSlotAdmiss
         RequireRuntimeMutation();
         item = null;
         if (Owner?.Lifecycle != ItemLifecycle.Alive || !CanExport(index, side) || !Storage.TryExport(index, out item)) return false;
-        if (IsBatterySocket(index)) Gameplay.ItemSound.Play(Owner, BatteryRemove);
+        PlaySlotSound(index, false);
         return true;
     }
     public bool CanExportItem(IGameItem item) => item != null && Storage.TryGetPlacement(item, out var at) && CanExport(at.MainIndex, null);
+    bool ISectionGridArrangement.TryRearrange(SlotGrid region, IReadOnlyList<GridMove> moves)
+    {
+        RequireRuntimeMutation();
+        if (moves == null || moves.Count == 0) return false;
+        foreach (var move in moves)
+            if (move.Item == null || Storage.GridOf(move.Item) is not { } grid ||
+                grid.Start != region.Start || grid.Width != region.Width || grid.Height != region.Height ||
+                !grid.ContainsIndex(move.Origin) || !CanExport(move.Origin, null)) return false;
+        return Storage.TryRearrange(moves);
+    }
     bool IItemShapePolicy.CanChangeItemShape(IGameItem item) => CanExportItem(item);
     protected virtual bool CanExport(int index, string side) => (uint)index < Storage.Count;
     protected bool CanRemoveInstalledModule(int index)

@@ -31,9 +31,8 @@ internal sealed class ItemRegistration : IDisposable
             if (!definition.IsFrozen) definition.Publish(categories);
     }
 
-    internal void ReplaceInfoBuilder<T>(ComponentInfoBuilder<T> build) where T : class, IItemComponent
+    internal void ReplaceInfoBuilder<T>(ItemInfoRule<T> replacement) where T : class, IItemComponent
     {
-        var replacement = new ItemInfoRule<T>(build);
         for (int i = 0; i < infoBuilders.Count; i++)
             if (infoBuilders[i] is ItemInfoRule<T>) { infoBuilders.RemoveAt(i); break; }
         infoBuilders.Add(replacement);

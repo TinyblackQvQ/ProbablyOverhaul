@@ -20,8 +20,10 @@ public interface IRefrigeratedProduct : IItemComponent
 }
 
 internal sealed class RefrigeratedGoods : ItemComponent, IRefrigeratedProduct, IEarlyItemProcessor, ILateNightProcessor,
-    IItemStateComponent, IItemInfoProvider
+    IItemStateComponent, IItemInfoProvider, Trading.ITradePriceSource
 {
+    public void DescribePrice(int percent, System.Action<Trading.TradePriceLine> record) =>
+        record(new Trading.TradePriceLine(labels[(int)Condition], percent, true));
     private readonly ColdCondition chill, freeze;
     private readonly TextRef[] labels;
     private bool kept;

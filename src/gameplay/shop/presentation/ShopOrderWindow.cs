@@ -34,6 +34,13 @@ internal sealed class ShopOrderWindow : ShopInformationSheet
                 grid.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
         }
         Draw();
+        Scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.PanelOpen);
+    }
+
+    public override void Unmount()
+    {
+        if (Surface != null) Scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.PanelClose);
+        base.Unmount();
     }
 
     private void Draw()

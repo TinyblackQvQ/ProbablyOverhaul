@@ -14,7 +14,7 @@ internal sealed class StoryArrest : IArrestConversation
             if (key == "alarm") return new DialogueLine("SEC", "", "0", () => visit.Data["arrest.line"] = "0");
             int index = int.Parse(key);
             string field = fields[index];
-            var speaker = field.Contains("client") ? shop.CurrentCustomer.LocalizedName ?? (DialogueText)shop.CurrentCustomer.Name : "SEC";
+            var speaker = field.Contains("client") ? shop.CurrentCustomerName : "SEC";
             return Line(shop, visit, speaker, field, index, fields.Length);
         });
 
@@ -38,7 +38,7 @@ internal sealed class StoryShot : IShotConversation
         new Conversation(cursor, key =>
         {
             int index = int.Parse(key);
-            var speaker = customerSpeaks ? shop.CurrentCustomer.LocalizedName ?? (DialogueText)shop.CurrentCustomer.Name : "SEC";
+            var speaker = customerSpeaks ? shop.CurrentCustomerName : "SEC";
             return StoryArrest.Line(shop, visit, speaker, "shot_" + (index + 1), index, count, textOwner);
         });
 }

@@ -16,3 +16,9 @@ interface/chem_finisher:empty,Pusty pojemnik
 interface/chem_finisher:output_full,Brak miejsca na tacy
 item/current_converter:meter,Zużycie w tym okresie rozliczeniowym: {0} kJ
 item/current_converter:suspended,Zasilanie wstrzymane do czasu opłacenia zaległego rachunku.
+interface/shop:quote_basis,Wartość bazowa z zawartością
+interface/shop:quote_intrinsic,Zmiana wartości
+interface/shop:quote_ask,Cena żądana przez klienta
+interface/shop:quote_offer,Oferta klienta
+interface/shop:quote_player_pct,Korekta ceny gracza
+interface/shop:quote_factor_pct,Mnożnik ceny sprzedaży

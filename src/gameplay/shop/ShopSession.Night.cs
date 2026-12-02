@@ -40,6 +40,7 @@ public sealed partial class ShopSession
 
     public void RunNightEarly() => RunPhase(items =>
     {
+        ProjectorAttractiveness = 0;
         NightItemProcessing.RunBeforePower(items);
         NightItemProcessing.RunEarly(items);
     });

@@ -43,6 +43,7 @@ internal sealed class CropProduce : ItemComponent, ISizedProduce, IItemSpriteVar
     public int Rotation { get => rotation; set { ShapeGrid.ValidateRotation(value); rotation = value; } }
     public long UnitValue => forms[form].Price;
     internal ProduceForm Current => forms[form];
+    internal bool IsEdibleCap => applyCategories != null && form >= 3;
     public void SetSize(ProduceSize size) => Select((int)size + (applyCategories != null && form >= 3 ? 3 : 0));
     internal void MakeEdible() { if (form < 3) Select(form + 3); }
     private void Select(int index, bool harvesting = true)

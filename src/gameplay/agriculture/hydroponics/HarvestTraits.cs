@@ -9,8 +9,16 @@ using Newtonsoft.Json.Linq;
 
 namespace ProbablyOverhaul.Agriculture;
 
-internal sealed class HarvestNutrition : ItemComponent, IItemCalories, IAnimalFood
+internal sealed class HarvestNutrition : ItemComponent, IItemCalories, IAnimalFood, Trading.ITradePriceSource
 {
+    private List<(ResourceId Gene, float Percent)> tasteSources;
+    public void DescribePrice(int percent, Action<Trading.TradePriceLine> record)
+    {
+        if (tasteSources == null) return;
+        foreach (var effect in tasteSources)
+            record(new Trading.TradePriceLine(new Dialogue.DialogueText(effect.Gene,"name",null), (decimal)effect.Percent, true));
+    }
+    private void RecordTaste(IPlantGene source, float percent) => (tasteSources ??= new()).Add((source.Id, percent));
     private readonly IPlantGeneHost genome;
     private readonly Func<int?> baseCalories;
     private int revision = -1;
@@ -35,7 +43,8 @@ internal sealed class HarvestNutrition : ItemComponent, IItemCalories, IAnimalFo
         if (revision != genome.Revision)
         {
             multiplier = CropTraits.Multiplier(genome, PlantAttribute.Calories);
-            taste = (int)Math.Round(100d * (CropTraits.Multiplier(genome, PlantAttribute.Taste) - 1));
+            tasteSources?.Clear();
+            taste = (int)Math.Round(100d * (CropTraits.Multiplier(genome, PlantAttribute.Taste, RecordTaste) - 1));
             edible = false;
             foreach (var trait in genome.Traits) if (trait.Gene is IEdiblePlantGene) { edible = true; break; }
             revision = genome.Revision;

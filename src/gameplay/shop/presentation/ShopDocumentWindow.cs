@@ -28,7 +28,7 @@ internal sealed class DocumentLayout
     internal (GameObject Handle, bool IgnoreClamp)[] Drag;
 }
 
-internal sealed class ShopDocumentWindow : IWindow, IWindowFocus, Presentation.IPositionedWindow, Runtime.IUpdatable
+internal sealed class ShopDocumentWindow : IWindow, IWindowFocus, Presentation.IPositionedWindow, Runtime.IUpdatable, I18n.ILanguageRoot
 {
     public RectTransform Surface => (RectTransform)view.Panel.transform;
     private readonly DocumentLayout view;
@@ -46,6 +46,7 @@ internal sealed class ShopDocumentWindow : IWindow, IWindowFocus, Presentation.I
     private bool owned, customerStock, mayDiscuss;
     private static readonly string[] Colors = { "#3d823f", "#7ab053", "#ccb987", "#ba8953", "#9b4a3d", "#74313b" };
     private readonly ItemDocumentWindow document;
+    private IDisposable language;
     internal ShopDocumentWindow(DocumentLayout view, ItemDocumentWindow document, IGameItem item, RectTransform layer, ShopSession shop, EffectsChannel audio, Action closed)
     {
         this.document = document;
@@ -91,13 +92,17 @@ internal sealed class ShopDocumentWindow : IWindow, IWindowFocus, Presentation.I
         }
         else if (view.Title != null)
         {
-            var (body, signature) = document.ReadText?.Invoke(item) ?? (item.Description ?? "", "");
-            view.Title.text = document.ReadTitle?.Invoke(item) ?? item.DisplayName;
-            view.Body.text = body;
-            if (view.Signature != null) view.Signature.text = signature;
+            language = shop.Texts.MountRoot(this);
             if (view.Paper != null) view.Paper.sprite = view.Background;
         }
         audio.Play(Pickup);
+    }
+    public void OnLanguageChanged(I18n.LanguageChange change)
+    {
+        var (body, signature) = document.ReadText?.Invoke(item) ?? (item.Description ?? "", "");
+        view.Title.text = document.ReadTitle?.Invoke(item) ?? item.DisplayName;
+        view.Body.text = body;
+        if (view.Signature != null) view.Signature.text = signature;
     }
     private void ApplyOpacity(float value)
     {
@@ -136,6 +141,8 @@ internal sealed class ShopDocumentWindow : IWindow, IWindowFocus, Presentation.I
     public void BringToFront() => panel.Focus();
     public void Unmount()
     {
+        language?.Dispose();
+        language = null;
         if (view.Opacity != null) view.Opacity.onValueChanged.RemoveListener(ApplyOpacity);
         panel.Unmount();
         foreach (var button in view.Close) button.onClick.RemoveAllListeners();

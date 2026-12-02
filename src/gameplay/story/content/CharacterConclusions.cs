@@ -224,6 +224,11 @@ internal static class CharacterConclusions
             if (choice != 3)
             {
                 visit.Set<IWantedCustomer>(new WantedCustomer(visit, 600));
+                if (visit.TryGet<ICounterSecuritySubject>(out var security) && security is CounterSecuritySubject finale)
+                {
+                    finale.DegradeFactionOnGoodsReport = false;
+                    finale.ReportFactionChange = 0;
+                }
                 var script = new StoryArrest(choice == 1 ?
                     new[] { "rev_client_1", "rev_officer_1", "rev_client_2", "rev_officer_2", "dispatch_1", "dispatch_2", "dispatch_3", "rev_officer_3" } :
                     new[] { "market_client_1", "market_officer_1", "dispatch_1", "dispatch_2", "dispatch_3", "market_officer_2" });

@@ -129,6 +129,7 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
         if (bottle == null || !bottle.TryGet<ILiquidContainer>(out var container)) return 0;
         int capacity = bottle.TryGet<ILiquidCapacity>(out var limit) ? limit.Microlitres : int.MaxValue;
         if (container.Contents.Volume >= capacity) return 0;
+        ItemSound.Play(Owner, GameAudio.Blender);
         var ingredients = new List<IGameItem>();
         int modules = 0;
         foreach (var p in trays.Slots.Contents)

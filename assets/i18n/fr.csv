@@ -16,3 +16,9 @@ interface/chem_finisher:empty,Récipient vide
 interface/chem_finisher:output_full,Bac de sortie plein
 item/current_converter:meter,Consommation sur la période : {0} kJ
 item/current_converter:suspended,Alimentation suspendue jusqu’au paiement de la facture.
+interface/shop:quote_basis,Valeur de base avec contenu
+interface/shop:quote_intrinsic,Ajustement de valeur
+interface/shop:quote_ask,Prix demandé par le client
+interface/shop:quote_offer,Offre du client
+interface/shop:quote_player_pct,Ajustement du joueur
+interface/shop:quote_factor_pct,Multiplicateur de vente

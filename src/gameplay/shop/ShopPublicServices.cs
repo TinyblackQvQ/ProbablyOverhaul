@@ -73,16 +73,17 @@ internal static class ShopPublicServices
         CommissaryStock.Register(plan);
         plan.OnRegister(BuiltInFlows.OutsideDestinations, (w, results) =>
         {
-            void Route(string id, System.Func<ShopSession, bool> discovered, OutingActivity activity = null, ResourceId? window = null, DestinationMerchant merchant = null, System.Action<ShopSession> leave = null, bool allowsWaste = false)
+            void Route(string id, System.Func<ShopSession, bool> discovered, OutingActivity activity = null, ResourceId? window = null, DestinationMerchant merchant = null, System.Action<ShopSession> leave = null, bool allowsWaste = false, Dialogue.DialogueText warning = null)
             {
                 var key = new ResourceId("ps", "outside_destination", id);
                 w.Register(new OutsideDestinationDefinition(key, id, _ => { }, leave)
-                { AllowsHazardousWaste = allowsWaste, Title = w.Texts.Bind(key, "title"), StageArtwork = id, Activity = activity, ActivityWindow = window, Merchant = merchant, Discovered = discovered, Ambience = new ResourceId("ps", "sound", "shop/ambient/" + id) });
+                { AllowsHazardousWaste = allowsWaste, LeaveWarning = warning, Title = w.Texts.Bind(key, "title"), StageArtwork = id, Activity = activity, ActivityWindow = window, Merchant = merchant, Discovered = discovered, Ambience = new ResourceId("ps", "sound", "shop/ambient/" + id) });
             }
             Route("dumping_ground", shop => shop.Player.Properties.Get(ShopPlayerProperties.CanScavenge), new DumpingGroundActivity(results.Get(ShopLoot.Tables)[DumpingGroundLoot.Key], results.Get(BuiltInFlows.Items), w.Texts.ForSource(w.Source)), Unity.ShopWindows.Scavenging, leave: DumpingGroundActivity.Leave, allowsWaste: true);
             Route("commissary", shop => shop.Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.StampsIntroduced) && shop.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess), window: Unity.ShopWindows.Commissary);
             Route("dr_jackson", shop => shop.Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.JacksonIntroduced) &&
-                !shop.Player.Properties.GetOrDefault(ShopReputationProperties.SupplierBoycott), merchant: new DestinationMerchant(WaterMerchants.OutingMerchant, 14, 21));
+                !shop.Player.Properties.GetOrDefault(ShopReputationProperties.SupplierBoycott), merchant: new DestinationMerchant(WaterMerchants.OutingMerchant, 14, 21),
+                warning: w.Texts.Bind(OutingEvents.Jackson, "leave_warning"));
         });
     }
 }

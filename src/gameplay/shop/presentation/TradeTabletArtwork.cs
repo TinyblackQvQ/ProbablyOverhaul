@@ -91,6 +91,7 @@ internal sealed class TradeTabletArtwork
             label.enableWordWrapping = wrap;
             return label;
         }
+        internal void RefreshFont(TMP_Text label) => label.font = font();
     }
     internal readonly struct Control
     {

@@ -28,13 +28,17 @@ public static class VanillaItemRegistration
 
     /// <summary>Project stock into this mod's namespace and bind the native tags to registered categories.</summary>
     public static StockItemDefinition Import(ItemWriter writer, string legacyId) =>
-        Project(new ResourceId(writer.Source, "item", legacyId), Capture(legacyId, DirectoryMaster.GetFactory<global::GameItem>(legacyId)), writer.Categories);
+        Project(new ResourceId(writer.Source, "item", legacyId), RegisteredFactory(legacyId), writer.Categories);
 
     public static StockItemDefinition Import(string source, string legacyId)
     {
         var id = new ResourceId(ResolveSource(source), "item", legacyId);
-        return Project(id, Capture(legacyId, DirectoryMaster.GetFactory<global::GameItem>(legacyId)));
+        return Project(id, RegisteredFactory(legacyId));
     }
+
+    private static Func<global::GameItem> RegisteredFactory(string key) =>
+        VanillaItemCatalog.TryGetNativeFactory(key, out var factory) ? Capture(key, factory) :
+            throw new InvalidOperationException("No native factory registered " + key + ".");
 
     /// <summary>Captures accepted native Add/Set calls during a plain item's registration, before publishing the new registry.</summary>
     public static StockItemDefinition Bridge(ItemWriter writer, string legacyId, Action registerLegacy) =>

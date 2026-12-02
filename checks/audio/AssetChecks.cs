@@ -21,10 +21,17 @@ internal static class AssetChecks
     internal static void Run(string[] args)
     {
         var warnings = new List<string>();
-        var ids = new VanillaModIds(new[] { "ExampleMod", "Pairs", "pairs", "ps", "ProbablyStolen" }, warnings.Add);
-        Check(ids.TrySource("ExampleMod", out var source) && source == "examplemod" && ids.TryManifest(source, out var raw) && raw == "ExampleMod", "native namespace roundtrip");
-        Check(!ids.TrySource("Pairs", out _) && !ids.TrySource("pairs", out _) && !ids.TrySource("ps", out _) &&
-            !ids.TrySource("ProbablyStolen", out _) && warnings.Count == 2, "colliding or reserved manifests isolated");
+        var owners = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [ResourceId.VanillaSource] = InstalledGameContent.ModId,
+            ["orchard"] = "Author.Orchard"
+        };
+        VanillaModIds.BindInstalled(new[] { "ExampleMod", "Pairs", "pairs", "ps", "ProbablyStolen", "OldOnly", "bad/key", "Orchard", "Author.Orchard" },
+            new[] { "examplemod", "pairs", "orchard", ResourceId.VanillaSource }, owners, warnings.Add);
+        Check(owners.Count == 3 && owners["examplemod"] == "ExampleMod" &&
+            owners["orchard"] == "Author.Orchard" && owners[ResourceId.VanillaSource] == InstalledGameContent.ModId,
+            "only registered PO sources resolve and explicit package owners take precedence");
+        Check(!owners.ContainsKey("pairs") && warnings.Count == 1, "ambiguous package names are reported and skipped");
         using var events = new EventBus(e => throw e);
         var host = new Host();
         using var assets = new AssetCatalog(host);

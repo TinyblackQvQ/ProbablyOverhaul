@@ -30,8 +30,7 @@ internal abstract class ShopInformationSheet : IWindow, IWindowFocus, IPositione
         Parts = Skin.Build(Scene.WindowRoot);
         var paper = Surface.gameObject.AddComponent<PaperWindowLayout>();
         paper.Bind(Surface,Scene.WindowRoot,1920);
-        WindowInput.Bind(Surface,this);
-        if (Surface.TryGetComponent<Image>(out var plate)) plate.raycastTarget = true;
+        WindowInput.BindSurface(Surface,this);
         Surface.gameObject.AddComponent<ShopPaperDrag>().Focus = () => host.Focus(this);
         var close = Skin.Slots.ContainsKey("close") ? Slot("close") : Surface.Find("CloseButton") as RectTransform;
         if (close != null) BindButton(close,() => host.Close(this));
@@ -250,7 +249,7 @@ internal sealed class ShopClienteleWindow : ShopInformationSheet, IShopClientele
                 if (entry.Item.Definition.Id.Equals(ShopStoryContent.Token))
                 {
                     arrivals.Append("- ").Append(entry.Item.DisplayName).Append(": ")
-                        .Append(scavenger.LocalizedName?.Resolve(shop.Text) ?? scavenger.Name).Append(" (").Append(chance).Append("%)");
+                        .Append(scavenger.LocalizedName?.ResolveIn(shop.Texts, shop.Text) ?? scavenger.Name).Append(" (").Append(chance).Append("%)");
                     break;
                 }
         }
@@ -258,13 +257,13 @@ internal sealed class ShopClienteleWindow : ShopInformationSheet, IShopClientele
         {
             if (arrivals.Length > 0) arrivals.AppendLine();
             arrivals.Append("- ").Append(sign.DisplayName).Append(": ")
-                .Append(supplier.LocalizedName?.Resolve(shop.Text) ?? supplier.Name).Append(" (75%)");
+                .Append(supplier.LocalizedName?.ResolveIn(shop.Texts, shop.Text) ?? supplier.Name).Append(" (75%)");
         }
         foreach (var display in RegularVisitors.DisplayVisitors(shop))
         {
             if (!shop.Catalog.TryGetCustomer(display.Customer,out var guest)) continue;
             if (arrivals.Length > 0) arrivals.AppendLine();
-            arrivals.Append("- ").Append(display.Item.DisplayName).Append(": ").Append(guest.LocalizedName?.Resolve(shop.Text) ?? guest.Name)
+            arrivals.Append("- ").Append(display.Item.DisplayName).Append(": ").Append(guest.LocalizedName?.ResolveIn(shop.Texts, shop.Text) ?? guest.Name)
                 .Append(" (").Append(display.Rule.Chance(shop)).Append("%)");
         }
         if (arrivals.Length == 0) for (int i = 0; i < count; i++) arrivals.Append("- ").AppendLine(T("ui_clientele_random_customer"));

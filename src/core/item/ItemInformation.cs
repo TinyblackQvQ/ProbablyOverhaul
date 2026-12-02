@@ -107,15 +107,20 @@ public readonly struct ItemInfo
 internal abstract class ItemInfoRule
 {
     internal abstract bool Matches(IItemComponent component);
-    internal abstract ItemInfo Build(IItemComponent component);
+    internal abstract ItemInfo Build(IGameItem item, IItemComponent component);
 }
 
 internal sealed class ItemInfoRule<T> : ItemInfoRule where T : class, IItemComponent
 {
-    private readonly ComponentInfoBuilder<T> build;
-    internal ItemInfoRule(ComponentInfoBuilder<T> build) => this.build = build ?? throw new ArgumentNullException(nameof(build));
+    private readonly Func<IGameItem, T, ItemInfo> build;
+    internal ItemInfoRule(Func<IGameItem, T, ItemInfo> build) => this.build = build ?? throw new ArgumentNullException(nameof(build));
+    internal ItemInfoRule(ComponentInfoBuilder<T> build)
+    {
+        if (build == null) throw new ArgumentNullException(nameof(build));
+        this.build = (_, component) => build(component);
+    }
     internal override bool Matches(IItemComponent component) => component is T;
-    internal override ItemInfo Build(IItemComponent component) => build((T)component);
+    internal override ItemInfo Build(IGameItem item, IItemComponent component) => build(item, (T)component);
 }
 
 internal readonly struct ItemInfoSource
@@ -128,7 +133,7 @@ internal readonly struct ItemInfoSource
     internal void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
     {
         if (rule == null) ((IItemInfoProvider)component).WriteInfo(item, view, output);
-        else rule.Build(component).Write(view, output);
+        else rule.Build(item, component).Write(view, output);
     }
 }
 

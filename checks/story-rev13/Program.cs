@@ -263,16 +263,17 @@ internal static partial class Program
             warrant.Bounty = 812;
             long cash = run.Player.Credits;
             Check(!CounterSecuritySystem.TryAct(shop,run.Player,guest,CounterAction.Draw),"locked sidearm");
-            Check(CounterSecuritySystem.TryAct(shop,run.Player,guest,CounterAction.Report) && run.Player.Credits==cash+812,"unposted visitor pays current personal bounty");
+            Check(CounterSecuritySystem.TryAct(shop,run.Player,guest,CounterAction.Report) && run.Player.Credits==cash,"bounty awaits escort");
             Check(!CounterSecuritySystem.TryAct(shop,run.Player,guest,CounterAction.Report),"resolved report cannot pay twice");
             Check(shop.CurrentVisit == guest && !shop.TryDismissCustomer(),"reported visitor waits for the patrol");
             Check(shop.Conversation.Advance() && shop.Conversation.Advance() && shop.Conversation.Current.Position == ProbablyOverhaul.Dialogue.DialogueSpeakerPosition.Security &&
-                shop.Conversation.Advance() && shop.CurrentVisit == null,"patrol speaks and takes the visitor away");
+                shop.Conversation.Advance() && shop.CurrentVisit == null && run.Player.Credits == cash+812,"patrol takes the visitor away before the reward");
             Welcome();
             ((WantedCustomer)shop.CurrentVisit.Get<IWantedCustomer>()).IsWanted = false;
             cash = run.Player.Credits;
-            Check(CounterSecuritySystem.TryAct(shop,run.Player,shop.CurrentVisit,CounterAction.Report) && run.Player.Credits==cash-50,"revoked warrant follows false report rules");
+            Check(CounterSecuritySystem.TryAct(shop,run.Player,shop.CurrentVisit,CounterAction.Report) && run.Player.Credits==cash,"false report awaits escort");
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            Check(run.Player.Credits==cash-50,"revoked warrant follows false report rules");
             Welcome(); guest = shop.CurrentVisit;
             flags.Set(ProbablyOverhaul.Story.Content.ShopStoryContent.SidearmUnlocked,true);
             Check(CounterSecuritySystem.TryAct(shop,run.Player,guest,CounterAction.Draw) && shop.IsAiming,"draw for this visit");

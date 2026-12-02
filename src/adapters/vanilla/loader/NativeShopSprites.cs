@@ -130,6 +130,7 @@ internal static class NativeShopSprites
             "item/security_alarm/armed" => ("Items/items_tool","alarm_system_r"),
             "item/alarm_module_transmitter" => ("Items/items_module","farm_module_l7"),
             "item/deal_maker" => ("Items/items_tool", "dealmaker"),
+            "item/mirage_projector" => ("Items/items_tool2", "projector"),
             "item/chem_finisher" => ("Items/items_tool2", "chem_finisher"),
             "item/chem_finisher/loaded" => ("Items/items_tool2", "chem_finisher_b"),
             "item/dream_dust" => ("Items/items_medical", "dream_dust"),

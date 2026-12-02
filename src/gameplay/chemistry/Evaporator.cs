@@ -35,6 +35,7 @@ internal sealed class Evaporator : LaboratoryStation, IMachinePowerDraw, IItemPr
         Note => item.Definition.Id.Equals(manual),
         _ => Modules.ContainsIndex(slot) && (item.TryGet<IMachineModule>(out _) || item.TryGet<ISolventRecovery>(out _))
     };
+    protected override bool IsModuleSocket(int index) => Modules.ContainsIndex(index);
     public override bool IsSocketSlot(int index) => !Modules.ContainsIndex(index);
     public void Recharge(int amount) => PowerCharging.ChargeBattery(GetSlot(Battery).Item,amount);
     bool IModuleBreakdownReceiver.TryReplaceModule(IGameItem installed,IGameItem product) =>
@@ -42,7 +43,18 @@ internal sealed class Evaporator : LaboratoryStation, IMachinePowerDraw, IItemPr
         Accept(product,old.OriginIndex) && Storage.TryReplaceGridItem(installed,product);
 
     private static int Cost(ModuleStats stats) => (int)Math.Clamp(6 - 6L * stats.Efficiency / 100, 0, int.MaxValue);
-    public int PowerDraw => Cost(ModuleStats.FromBay(Storage, Modules));
+    private ModuleStats InstalledStats()
+    {
+        ModuleStats stats = default;
+        foreach (var p in Storage.Contents)
+        {
+            if (!Modules.ContainsIndex(p.OriginIndex)) continue;
+            if (p.Item.TryGet<IMachineModule>(out var universal)) stats += universal.Contribution;
+            if (p.Item.TryGet<ISolventRecovery>(out var filter)) stats += filter.Contribution;
+        }
+        return stats;
+    }
+    public int PowerDraw => Cost(InstalledStats());
     public bool ProcessOnce(ItemProcessTrigger trigger)
     {
         RequireRuntimeMutation();
@@ -52,7 +64,7 @@ internal sealed class Evaporator : LaboratoryStation, IMachinePowerDraw, IItemPr
         long total = 0;
         foreach (var chemical in volatileParts) total += current.GetAmount(chemical);
         if (total == 0) return false;
-        var stats = ModuleStats.FromBay(Storage, Modules);
+        var stats = InstalledStats();
         int cost = Cost(stats);
         long budget = Math.Min(total,Math.Max(0,300000L*(100L+stats.Performance)/100));
         if (budget == 0 || !power.CanSupply(cost)) return false;

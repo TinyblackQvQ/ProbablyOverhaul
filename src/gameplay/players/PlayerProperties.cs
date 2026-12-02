@@ -51,6 +51,12 @@ public sealed class PlayerProperties : IHostStateComponent
         if (!registry.Find(key, out int slot)) throw new KeyNotFoundException(key.Id.FullId);
         ((PropertyValue<T>)values[slot])?.Modify(source, default, true);
     }
+    internal void VisitContributions<T>(PlayerPropertyKey<T> key, Action<object,T> read)
+    {
+        if (!registry.Find(key, out int slot)) return;
+        if (values[slot] is PropertyValue<T> value) value.VisitContributions(read);
+        else read(null, ((PropertyDefinition<T>)registry[slot]).Default);
+    }
     private PropertyValue<T> Cell<T>(PlayerPropertyKey<T> key)
     {
         owner.RequireAccess();
@@ -92,6 +98,11 @@ internal sealed class PropertyValue<T> : PropertyValue
     internal PropertyValue(PropertyDefinition<T> definition, T initial)
     { this.definition = definition; baseValue = Effective = initial; }
 
+    internal void VisitContributions(Action<object,T> read)
+    {
+        read(null, baseValue);
+        if (modifiers != null) foreach (var modifier in modifiers) read(modifier.Source, modifier.Value);
+    }
     internal void Set(T value)
     {
         definition.Validate(value);

@@ -73,7 +73,7 @@ internal static class CropTraits
         w.Register(new AttributeGene("unappetizing", -2, PlantAttribute.Taste, -15));
     }
     private static float Ranked(float percent, int rank) => Math.Max(-99.99f, percent * MathF.Pow(rank, .75f));
-    internal static float Multiplier(IPlantTraits host, PlantAttribute attribute)
+    internal static float Multiplier(IPlantTraits host, PlantAttribute attribute, Action<IPlantGene,float> report = null)
     {
         float result = 1;
         foreach (var (gene, rank) in host.Traits)
@@ -86,6 +86,7 @@ internal static class CropTraits
                 IPlantResilienceGene g when attribute == PlantAttribute.Sensitivity => Ranked((float)(g.ContaminantSensitivity - 1) * 100, rank),
                 _ => 0
             };
+            if (percent != 0) report?.Invoke(gene, percent);
             result *= 1 + percent / 100;
         }
         return Math.Max(.000100016594f, result);

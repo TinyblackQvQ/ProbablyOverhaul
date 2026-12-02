@@ -1,5 +1,6 @@
 using System;
 using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Machines;
 using ProbablyOverhaul.Nutrition;
@@ -21,7 +22,7 @@ internal sealed class FeedBlender : ItemComponent, ProbablyOverhaul.Shop.IItemCo
     public bool Activate() => Blend();
     private readonly IItemFactory factory;
     private readonly LivestockFeedDispenser dispenser;
-    private bool pending, blending;
+    private bool pending, blendedDuringInsertion, blending;
     private IDisposable nextFrame;
     public AnimalEnclosure Intake { get; }
     public bool AutoBlend { get; private set; }
@@ -43,7 +44,10 @@ internal sealed class FeedBlender : ItemComponent, ProbablyOverhaul.Shop.IItemCo
     {
         Owner.Runtime?.RequireMainThread();
         if (AutoBlend == enabled) return;
-        AutoBlend = enabled; pending = false;
+        if (blendedDuringInsertion) ItemSound.Play(Owner, GameAudio.Blender);
+        pending = blendedDuringInsertion = false;
+        AutoBlend = enabled;
+        ItemSound.Play(Owner, GameAudio.MechanicalClick);
         CancelFrame();
         if (enabled) Blend();
         MarkDataChanged();
@@ -53,7 +57,7 @@ internal sealed class FeedBlender : ItemComponent, ProbablyOverhaul.Shop.IItemCo
         if (!AutoBlend || blending) return;
         pending = true;
         Schedule(Owner.Runtime);
-        BlendExcept(item);
+        blendedDuringInsertion |= BlendExcept(item);
     }
     public void OnMount(ItemRuntimeContext context) => Schedule(context);
     public void OnUnmount() => CancelFrame();
@@ -75,9 +79,16 @@ internal sealed class FeedBlender : ItemComponent, ProbablyOverhaul.Shop.IItemCo
         nextFrame = null;
         if (!pending) return;
         pending = false;
-        Blend();
+        bool alreadyBlended = blendedDuringInsertion;
+        blendedDuringInsertion = false;
+        if (BlendExcept(null) || alreadyBlended) ItemSound.Play(Owner, GameAudio.Blender);
     }
-    public bool Blend() => BlendExcept(null);
+    public bool Blend()
+    {
+        if (!BlendExcept(null)) return false;
+        ItemSound.Play(Owner, GameAudio.Blender);
+        return true;
+    }
     private bool BlendExcept(IGameItem except)
     {
         Owner.Runtime?.RequireMainThread();
@@ -112,6 +123,6 @@ internal sealed class FeedBlender : ItemComponent, ProbablyOverhaul.Shop.IItemCo
         if (version != 1) throw new ArgumentException("Unknown blender state.");
         CancelFrame();
         AutoBlend = data.Value<bool>("auto");
-        pending = false;
+        pending = blendedDuringInsertion = false;
     }
 }

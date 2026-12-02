@@ -67,16 +67,15 @@ internal static class WineContent
         bottle.AgeText = Hint("age", "mech_wine_age", "Aged {0} days");
         WineArtwork.BindBottle(bottle, sprites);
         writer.Register(bottle);
-        writer.SetWindowBuilder(Bottle, item =>
+        writer.SetContentWindowBuilder(Bottle, item =>
         {
             var wine = item.Get<IWineBottle>();
-            if (wine.Stage != WineStage.Preparing) return null;
             var layout = item.Get<IItemInventoryPanel>();
             var commands = item.Get<IItemCommands>();
             return new ItemInventoryWindow(layout, commands, null, controls => controls.SectionRow(
                 MachineSection.Inventory(layout, 0), MachineSection.Actions(commands)), sectionFrames: true)
             { KeepOpen = () => wine.Stage == WineStage.Preparing };
-        });
+        },item => item.Get<IWineBottle>().Stage == WineStage.Preparing);
 
         var rack = new WineRackDefinition(StockItem.Item("wine_rack"), ShapeGrid.Rectangle(3, 3), PurifierRules.AcceptPurifierNote)
             { DefaultName = "AgeWell", DefaultUnitValue = 350 };

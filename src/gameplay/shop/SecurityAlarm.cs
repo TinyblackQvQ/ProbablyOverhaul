@@ -13,7 +13,11 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Shop;
 
-public interface IAlarmTransmitter : IItemComponent { ResourceId Faction { get; } }
+public interface IAlarmTransmitter : IItemComponent
+{
+    ResourceId Faction { get; }
+    ModuleStats Contribution => new(0, -50, 0);
+}
 
 internal sealed class AlarmTransmitter : ItemComponent, IAlarmTransmitter, IItemContextActions, IItemStateComponent
 {
@@ -92,10 +96,10 @@ internal sealed class SecurityAlarm : Workstation, IMachinePowerDraw, IEarlyItem
         {
             if (!modules.ContainsIndex(p.MainIndex)) continue;
             if (p.Item.TryGet<IMachineModule>(out var generic)) stats += generic.Contribution;
-            if (p.Item.TryGet<IAlarmTransmitter>(out _))
+            if (p.Item.TryGet<IAlarmTransmitter>(out var transmitter))
             {
                 transmits = true;
-                stats += new ModuleStats(0, -50, 0);
+                stats += transmitter.Contribution;
             }
         }
         return ((int)Math.Clamp(4L - 4L * stats.Efficiency / 100, 0, int.MaxValue), (int)Math.Clamp(50L + stats.Performance, 0, int.MaxValue), transmits);

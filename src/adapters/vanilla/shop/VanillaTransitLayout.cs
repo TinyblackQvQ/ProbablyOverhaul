@@ -1,3 +1,5 @@
+using TMPro;
+using UnityEngine.UI;
 using ProbablyOverhaul.Unity;
 using UnityEngine;
 using UnityEngine.Localization.Settings;
@@ -6,7 +8,7 @@ namespace ProbablyOverhaul.Adapters.Vanilla;
 
 internal static class VanillaTransitLayout
 {
-    internal static TransitLayout Read(MapUIManager source)
+    internal static TransitLayout Read(MapUIManager source, StoreUIManager store)
     {
         var layout = new TransitLayout {
             Scavenging = ReadScavenging(source),
@@ -25,21 +27,36 @@ internal static class VanillaTransitLayout
         };
         AddBackdrop("dumping_ground", source.scavengingScene);
         AddBackdrop("commissary", source.commissaryScene);
-        AddBackdrop("dr_jackson", source.upgradeStoreScene);
-        if (source.upgradeStoreScene && source.upgradeStoreScene.GetComponentInChildren<SpriteRenderer>(true) is { sprite: { } sprite } backdrop)
+        var stage = source.upgradeStoreScene;
+        var location = AfterhourLocation.Get("dr_jackson");
+        if (stage && location != null)
         {
-            // DrJacksonLocation.EnsureSheetTablet creates this collider in stage-local units.
-            Vector2 Point(float x,float y)
+            var camera = store.mainCamera.GetComponent<Camera>();
+            var leave = source.UIUpgradeMerchantPanel.GetComponentInChildren<Button>(true);
+            var label = leave.GetComponentInChildren<TMP_Text>(true);
+            var localized = label.GetComponent<UnityEngine.Localization.Components.LocalizeStringEvent>().StringReference;
+            var layoutForMerchant = MerchantStage(location);
+            layoutForMerchant.Scenery = stage;
+            // DrJacksonLocation creates only the tablet collider. The doctor and shelves are painted into the world sprite.
+            layoutForMerchant.TabletViewport = () =>
             {
-                var point = backdrop.transform.InverseTransformPoint(source.upgradeStoreScene.transform.TransformPoint(new Vector3(x,y)));
-                var bounds = sprite.bounds;
-                return new Vector2((point.x-bounds.min.x)/bounds.size.x,(point.y-bounds.min.y)/bounds.size.y);
-            }
-            var low = Point(-3.05f,.85f);
-            var high = Point(-2.15f,1.85f);
-            var location = AfterhourLocation.Get("dr_jackson");
-            if (location != null)
-                layout.TradeAreas.Add("dr_jackson",MerchantStage(Rect.MinMaxRect(low.x,low.y,high.x,high.y),location));
+                Vector2 low = camera.WorldToViewportPoint(stage.transform.TransformPoint(new Vector3(-3.05f, .85f)));
+                Vector2 high = camera.WorldToViewportPoint(stage.transform.TransformPoint(new Vector3(-2.15f, 1.85f)));
+                return Rect.MinMaxRect(low.x,low.y,high.x,high.y);
+            };
+            layoutForMerchant.ReferenceWidth = leave.GetComponentInParent<CanvasScaler>(true).referenceResolution.x;
+            layoutForMerchant.ReturnButton = new(leave);
+            // ReturnButton uses ButtonTextColor for its independent caption state.
+            layoutForMerchant.ReturnInk = new ColorBlock { normalColor = new Color32(138,191,187,255),
+                highlightedColor = new Color32(224,208,155,255), pressedColor = new Color32(69,145,139,255) };
+            layoutForMerchant.ReturnCaption = VanillaTradeLayout.Caption(label);
+            layoutForMerchant.ReturnLabel = () => localized.GetLocalizedString();
+            layoutForMerchant.Balance = VanillaTradeLayout.Caption(store.storeCreditDisplay.creditDisplayText);
+            // MapUIManager.SetCreditDisplayPositionToDrJackson overrides only these two label properties.
+            layoutForMerchant.BalancePosition = new Vector2(-525.9f, 215.9f);
+            layoutForMerchant.BalanceInk = new Color32(0xcc, 0x77, 0x55, 0xff);
+            layoutForMerchant.Currency = GeneralHelper.CreditIcon();
+            layout.TradeAreas.Add("dr_jackson", layoutForMerchant);
         }
         return layout;
 
@@ -51,8 +68,8 @@ internal static class VanillaTransitLayout
     }
 
 
-    internal static MerchantStageLayout MerchantStage(Rect tablet, AfterhourLocation location) =>
-        new(tablet,location.GetFrontCounterPosition,location.GetBackCounterPosition);
+    internal static MerchantStageLayout MerchantStage(AfterhourLocation location) =>
+        new(location.GetFrontCounterPosition,location.GetBackCounterPosition);
 
     private static ShopPanelArtwork ReadScavenging(MapUIManager source)
     {

@@ -31,13 +31,24 @@ internal sealed class ShopWindowTarget
     internal readonly ShopArea Area;
     internal readonly IGameItem Item, Root;
     internal readonly OutingPocket? Pocket;
-    internal ShopGrid RootGrid(ShopSession shop) => Pocket == OutingPocket.Ground ? shop.OutingGround : Pocket.HasValue ? null : shop.GetGrid(Area);
+    private readonly ShopGrid boundHome;
+    internal bool IsBoundHome => boundHome != null;
+    internal ShopGrid RootGrid(ShopSession shop) => boundHome ?? (Pocket == OutingPocket.Ground ? shop.OutingGround : Pocket.HasValue ? null : shop.GetGrid(Area));
+    internal bool HasOwnedPath(ShopSession shop)
+    {
+        for (var node = this; node != null; node = node.parent)
+            if (!shop.Player.HeldItems.Contains(node.Item)) return false;
+        return true;
+    }
     private readonly ShopWindowTarget parent;
     private readonly IItemStorageAccess container;
     private readonly int slot;
 
-    internal ShopWindowTarget(ShopArea area, IGameItem item)
+    internal ShopWindowTarget(ShopArea area, IGameItem item) : this(area,item,null) { }
+    internal static ShopWindowTarget BoundHome(ShopArea area, IGameItem root, ShopGrid home) => new(area,root,home);
+    private ShopWindowTarget(ShopArea area, IGameItem item, ShopGrid boundHome)
     {
+        this.boundHome = boundHome;
         Area = area;
         Item = Root = item;
     }
@@ -50,6 +61,7 @@ internal sealed class ShopWindowTarget
     internal ShopWindowTarget(ShopWindowTarget parent, IItemStorageAccess container, int slot, IGameItem item)
     {
         this.parent = parent;
+        boundHome = parent.boundHome;
         this.container = container;
         this.slot = slot;
         Item = item;
@@ -127,8 +139,7 @@ internal sealed class ShopWindowTarget
     {
         if (parent == null && Pocket.HasValue)
         {
-            if (Pocket != OutingPocket.Ground || shop.OutingGround == null) { surface = default; placement = default; return false; }
-            surface = new InventorySurface(shop.OutingGround,null);
+            if (!shop.TryOutingSurface(Pocket.Value, out surface)) { placement = default; return false; }
         }
         else if (parent == null) surface = new InventorySurface(shop, Area);
         else if (parent.Item.TryGet<IItemInventoryPanel>(out var layout) && layout.TryGetPlacement(Item, out placement))

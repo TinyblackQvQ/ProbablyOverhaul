@@ -1,6 +1,6 @@
 """Run the offline UI-route and shop transaction checks against an installed REV13 game.
---stage-unity-check additionally builds the mouse/graphics probe. To run it, enable the
-two staged mods in an independent player named "PO QA Input Verify" and launch with
+--stage-unity-check builds the two packages under dist/playtest-audit/ui-input/Mods.
+Enable these packages in the existing test installation and launch it with
 -po-input-check. Its log ends with [PO.InputCheck] COMPLETE or FAILED.
 """
 from pathlib import Path
@@ -17,12 +17,30 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--game', type=Path, default=Path('F:/Steam/steamapps/common/Probably Stolen'))
     parser.add_argument('--stage-unity-check', action='store_true')
+    parser.add_argument('--stage-rev13-views', action='store_true', help='Build only the standalone REV13 screen capture package')
     args = parser.parse_args()
     game = args.game.resolve()
     managed = game/'Probably Stolen_Data/Managed'
     game_property = '-p:GameDir='+str(game)
     def build(project, *extra):
         subprocess.run(['dotnet','build',str(project),'-m:1','-c','Release','-v:q',game_property,*extra],cwd=ROOT,check=True)
+    if args.stage_rev13_views:
+        build(SUITE/'PO.Rev13Views.csproj')
+        package = ROOT/'dist/playtest-audit/rev13-views/Mods/Rev13Views'
+        package.mkdir(parents=True,exist_ok=True)
+        assembly = 'ProbablyOverhaul.Rev13Views.dll'
+        shutil.copy2(ROOT/'dist/bin/PO.Rev13Views/Release/netstandard2.1'/assembly, package/assembly)
+        manifest = ET.Element('Manifest')
+        for key,value in {'ID':'tinyblack.qa.rev13views','Name':'REV13 view capture','ModVersion':'0.1.0','Author':'PO QA',
+                          'Description':'Runtime captures of the original certificate and Jackson shop.'}.items():
+            ET.SubElement(manifest,key).text=value
+        ET.SubElement(ET.SubElement(manifest,'Assemblies'),'Assembly').text=assembly
+        caps = ET.SubElement(manifest,'Capabilities')
+        for cap in ('reflection-external','files'):
+            ET.SubElement(caps,'Capability').text=cap
+        ET.ElementTree(manifest).write(package/'manifest.xml',encoding='utf-8',xml_declaration=True)
+        print(package,flush=True)
+        return
     build(SUITE/'PO.InputOffline.csproj')
     runner = ROOT/'dist/bin/PO.InputOffline/Release/net7.0/ProbablyOverhaul.Validation.dll'
     subprocess.run(['dotnet',str(runner),str(managed),str(ROOT)],cwd=ROOT,check=True)

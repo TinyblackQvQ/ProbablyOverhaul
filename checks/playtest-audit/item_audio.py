@@ -12,9 +12,10 @@ CONSTRUCTOR = re.compile(r'\b(sound\w+)\s*=\s*(?:"([^"]+)"|null);')
 FIELDS = ('soundDragStart','soundDragEnd','soundContainerOpen','soundContainerClose','soundSelect','soundActivate','soundUse','soundToggle','soundExamineOpen')
 
 
-def extract(root):
+def extract(root, registration_directories=None):
     methods = defaultdict(list)
     factories = {}
+    wrapped = {}
     species = {}
     source = (root/'FishSpecies.cs').read_text(encoding='utf-8-sig')
     for name, body in re.findall(r'public static readonly FishSpecies (\w+) = new FishSpecies\s*\{(.*?)\};',source,re.S):
@@ -25,7 +26,17 @@ def extract(root):
         if ': ItemDirectory' in source:
             for token, qualified in re.findall(r'\bAdd\(("[^"]+"|FishSpecies\.[\w.]+),\s*\(\)\s*=>\s*([\w.]+)\(',source):
                 item = token[1:-1] if token.startswith('"') else species[token]
+                if registration_directories is not None:
+                    registration_directories.setdefault(item, set()).add(path.stem)
+                if item in factories and path.stem == 'UnusedDirectory':
+                    continue
                 factories[item] = qualified if '.' in qualified else path.stem+'.'+qualified
+            # Add("id", () => Decorate(BaseFactory(...))) inherits the inner item's sounds
+            # when the outer function returns that same parameter.
+            for item, outer, inner in re.findall(
+                    r'\bAdd\("([^"]+)",\s*\(\)\s*=>\s*([\w.]+)\(\s*([\w.]+)\([^()]*\)\)\);', source):
+                qualify = lambda call: call if '.' in call else path.stem + '.' + call
+                wrapped[item] = qualify(outer), qualify(inner)
         for match in METHOD.finditer(source):
             result, name, parameters, body = match.groups()
             parameters = [re.search(r'\bGameItem\s+(\w+)', p) for p in parameters.split(',')]
@@ -93,5 +104,15 @@ def extract(root):
         return 'explicit fields',result
     for item, origin in factories.items():
         status, info = resolve(*origin.rsplit('.',1),set())
+        if item in wrapped and wrapped[item][0] == origin:
+            outer, inner = wrapped[item]
+            wrappers = [(args, body) for result, args, body in methods[tuple(outer.rsplit('.',1))]
+                        if result == 'GameItem' and len(args) == 1 and args[0]]
+            if len(wrappers) == 1:
+                args, body = wrappers[0]
+                if set(re.findall(r'^\t\treturn (\w+);',body,re.M)) == {args[0][1]}:
+                    inherited, base = resolve(*inner.rsplit('.',1), set())
+                    info = {**{k:v for k,v in base.items() if k in FIELDS}, **info}
+                    status = 'wrapped ' + inherited
         evidence[item] = origin,status,info
     return evidence

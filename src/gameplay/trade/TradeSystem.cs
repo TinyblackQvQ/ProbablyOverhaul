@@ -24,6 +24,12 @@ public readonly struct TradeChange
     public TradeChange(Action undo, Action notify = null) { Undo = undo; Notify = notify; }
 }
 
+public interface INotForResale : IItemComponent { }
+internal sealed class NotForResale : INotForResale, ISharableComponent
+{
+    internal static readonly NotForResale Instance = new();
+}
+
 public interface ITradeAbility : IComponent
 {
     long? Funds { get; }
@@ -42,10 +48,10 @@ public interface INegotiableBudget : ITradeAbility
     bool TryAdjustBudget(int percentChange);
 }
 
-/// <summary>Optionally explains the same bid while computing it. The argument is a localization key and a numeric amount.</summary>
+/// <summary>Optionally explains the same bid while computing it. Each line carries the localized source and its monetary or percentage contribution.</summary>
 public interface IExplainedBid : ITradeAbility
 {
-    long? Bid(IComponentHost seller, IGameItem item, long? askingPrice, Action<string,decimal> explain);
+    long? Bid(IComponentHost seller, IGameItem item, long? askingPrice, Action<TradePriceLine> explain);
 }
 
 public abstract class TradeAbility : ITradeAbility
@@ -150,11 +156,11 @@ public static partial class TradeSystem
         TryQuote(session,buyer,item,ask,acceptRemainingFunds,out trade,null);
 
     public static bool TryQuote(TradeSession session, IComponentHost buyer, IGameItem item, long? ask,
-        bool acceptRemainingFunds, out TradeReceipt trade, Action<string,decimal> explain) =>
+        bool acceptRemainingFunds, out TradeReceipt trade, Action<TradePriceLine> explain) =>
         Quote(session, buyer, item, ask, acceptRemainingFunds, out trade, out _, out _, explain);
 
     private static bool Quote(TradeSession session, IComponentHost buyer, IGameItem item, long? ask,
-        bool acceptRemainingFunds, out TradeReceipt trade, out ITradeAbility purchasing, out ITradeAbility selling, Action<string,decimal> explain = null)
+        bool acceptRemainingFunds, out TradeReceipt trade, out ITradeAbility purchasing, out ITradeAbility selling, Action<TradePriceLine> explain = null)
     {
         trade = default;
         purchasing = selling = null;

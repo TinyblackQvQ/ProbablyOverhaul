@@ -176,7 +176,7 @@ public sealed partial class ShopSession
         run?.Finish(ending.FullId);
     }
     public bool HasDayCycle => run != null;
-    public bool CanEndDay => ClosedForDay && !IsOutside && HasDayCycle && runtime != null && Ending == null && Lease?.Due(Day) != true &&
+    public bool CanEndDay => !EndingPending && ClosedForDay && !IsOutside && HasDayCycle && runtime != null && Ending == null && Lease?.Due(Day) != true &&
         Conversation.AllowsDismiss && !endingDay && !processingNight && !committingTrade && !reviewingSales;
 
     internal bool BelongsTo(GameRun owner) => ReferenceEquals(run, owner);

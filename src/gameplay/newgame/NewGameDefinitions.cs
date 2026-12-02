@@ -68,12 +68,14 @@ public sealed class DifficultyDefinition : IContentDefinition
     public int FirstPurchaseDiscountPercent { get; set; } = 75;
     public int InventorMarkup { get; set; } = 15;
     public int RetiredSupplierMarkup { get; set; } = 15;
+    public int SupplierMarkupMultiplier { get; set; } = 1;
     public int MerchantPurchaseDiscount { get; set; } = 15;
     public int NetworkIntroFavor { get; set; } = 200;
     public decimal TradeFavorRate { get; set; } = .05m;
     public decimal ServiceFavorRefund { get; set; } = .5m;
     public int AugKillPresenceDrop { get; set; } = 25;
     public int AugEscapePresenceRise { get; set; } = 10;
+    public int LouDemandValue { get; set; } = 750;
     public int BusinessPermitFee { get; set; } = 1500;
     public int RetailMarkupPercent { get; }
 

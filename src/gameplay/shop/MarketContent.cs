@@ -55,6 +55,8 @@ internal static class MarketContent
             }
             static void Queue(GenerateShopCustomers queue, string id) => queue.Enqueue(new ShopVisit(new ResourceId("ps","customer",id)));
             static bool Chance(int percent) => Gameplay.GameplayRandom.Current.Next(100) < percent;
+            Add("louAdmiralAssassinated", 1, 8, 0, true).DrawRandomly = false;
+            Add("louWarehouseShootout", 1, 8, 0, true).DrawRandomly = false;
             Add("ll_riot", 1, 10, 8, false, ("food", 30), ("weapon", 50), ("ammunition", 50)).Operation =
                 new FactionOperation(FactionRanks.Lower, (a, day) => a.Unrest >= 85, a => a.Change(unrest: -40, revolution: 10),
                     player => player.Properties.GetOrDefault(ShopReputationProperties.LowerMarketIntelligence));

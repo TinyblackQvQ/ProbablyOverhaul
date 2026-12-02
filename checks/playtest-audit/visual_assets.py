@@ -107,7 +107,7 @@ def native_visitors(source, installed):
             pool.update(options(called, (*seen, name)))
         return pool
 
-    visitors, methods = {}, {}
+    visitors, names, methods = {}, {}, {}
     for path in source.glob('StoreClient*.cs'):
         for result, name, _, body in METHOD.findall(path.read_text(encoding='utf-8-sig')):
             if result == 'StoreClient':
@@ -138,20 +138,34 @@ def native_visitors(source, installed):
             return faces(forwarded[1] or owner, forwarded[2], (*seen, (owner,method)))
         return set()
 
+    def display_names(owner, method, seen=()):
+        if (owner, method) in seen:
+            return set()
+        body = methods.get((owner, method), '')
+        # A wanted person's real identity or a speaker inside a nested dialogue is not the tablet display name.
+        assigned = re.findall(r'\b(?:\w+\.)?displayName\s*=\s*LocHelper\.GetLocalizedClientName\("([^"]+)"\)', body)
+        if assigned:
+            return set(assigned)
+        parent = re.search(r'(?:\breturn|StoreClient \w+ =) (?:(\w+)\.)?(Create\w+)\(', body)
+        return display_names(parent[1] or owner, parent[2], (*seen, (owner,method))) if parent else set()
+
     for (owner, method), body in methods.items():
         ids = re.findall(r'\bidentifier\s*=\s*"([^"]+)"\s*[,;}]', body)
         if len(set(ids)) == 1:
             visitors[ids[0]] = faces(owner, method)
+            names.setdefault(ids[0], set()).update(display_names(owner, method))
     directory = (source/'StoreClientListDict.cs').read_text(encoding='utf-8-sig')
     for key, owner, method in re.findall(r'"([^"]+)",\s*(\w+)\.(\w+)\s*}', directory):
         visitors[key] = faces(owner, method)
+        names[key] = display_names(owner, method)
     # PO assigns descriptive resource IDs to these visits. REV13 registers the named factories above.
     for po, native in {'lottery_representative':'lotteryRep', 'aug_all_clear':'securityOfficerAugAllClear',
                        'business_permit_official':'businessPermitOfficial', 'evidence_seller':'evidenceSeller',
                        'landlord_vending':'landlordVending', 'lucky_scavenger':'luckyScavStory',
                        'permit_officer':'securityOfficerRevokePermit', 'weapon_armor_surplus':'weapon_armor_surplus_client'}.items():
         visitors[po] = visitors[native]
-    return visitors
+        names[po] = names[native]
+    return visitors, names
 
 
 def item_evidence(source, cells):
@@ -247,7 +261,18 @@ def verify_visual_assets(game_data, source, output):
     po = json.loads((output / 'po-visual-assets.json').read_text(encoding='utf-8-sig'))
     native = item_evidence(source, sprite_cells(game_data))
     entries = portrait_entries(game_data)
-    visitors = native_visitors(source, entries)
+    visitors, names = native_visitors(source, entries)
+    map_path = Path(__file__).resolve().parents[2]/'assets/i18n/vanilla-map.tsv'
+    with map_path.open(encoding='utf-8') as mappings:
+        mapped = {row[1][len('probablystolen::customer/'):-len(':name')]: row[0].split('ClientName:')[-1]
+                  for row in csv.reader(mappings, delimiter='\t') if row[1].startswith('probablystolen::customer/')
+                  and row[1].endswith(':name') and '::localization/ClientName:' in row[0]}
+    for visitor in po['customers']:
+        if visitor not in mapped:
+            raise ValueError(f'No tablet display name for {visitor}')
+        if native_names := names.get(visitor):
+            if mapped[visitor] not in native_names:
+                raise ValueError(f'{visitor} maps to {mapped[visitor]} but REV13 uses {sorted(native_names)}')
     for item in ('exchange_directive','intel_sec'):
         if item not in native or item not in po['items']:
             raise ValueError('Missing document factory: ' + item)
@@ -276,7 +301,7 @@ def verify_visual_assets(game_data, source, output):
                             'wanted_paper':'WantedBulletinWindow', 'newspaper':'IssuedPaperWindow',
                             'sec_slip':'IssuedPaperWindow', 'intel_sec':'SecurityRecordWindow',
                             'exchange_directive':'ExchangeDirectiveWindow'}
-                expected_view = ('AppraisalCertificateWindow' if native_ui == [('AppraisalItemsWindow','Open')] else
+                expected_view = ('probablystolen::window/appraisal_types' if native_ui == [('AppraisalItemsWindow','Open')] else
                                  'ItemInventoryWindow' if native_ui == [('DirectoryUtils','CreateBookWindow')] else
                                  standard.get(item,item))
                 if route != expected_view or item in ('intel_sec','exchange_directive') and not actual.get('readOnly'):

@@ -40,6 +40,7 @@ internal static class VisualAssetChecks
             {
                 var view = ItemWindows.Build(item);
                 data["view"] = view switch {
+                    ItemServiceWindow service => service.Id.FullId,
                     ItemHostedWindow hosted => hosted.Window.GetType().Name,
                     ItemDocumentWindow reader => reader.PageSet.Id,
                     _ => view?.GetType().Name

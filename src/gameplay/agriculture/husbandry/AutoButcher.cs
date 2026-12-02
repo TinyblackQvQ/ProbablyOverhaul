@@ -66,8 +66,9 @@ internal sealed class AutoButcher : ItemComponent, IAutoButcher, IItemDropTarget
         item.TryGet<IHarvestableStock>(out var stock) && stock.Dead ||
         item.TryGet<IAquaticStock>(out var roe) && roe.Form == FishForm.Roe;
 
-    public void ProcessLateNight() => Run();
-    public void Run()
+    public void ProcessLateNight() => Run(false);
+    public void Run() => Run(true);
+    private void Run(bool manual)
     {
         Owner.Runtime?.RequireMainThread();
         if (busy) return;
@@ -93,6 +94,7 @@ internal sealed class AutoButcher : ItemComponent, IAutoButcher, IItemDropTarget
                 RunArea(area, StockHabitat.Water, null, ledger, ref count, ref roe);
             }
             else return;
+            if (manual && count > 0) ItemSound.Play(Owner, GameAudio.Blender);
             if (LastCount != count || LastRoe != roe)
             {
                 LastCount = count; LastRoe = roe;
@@ -210,7 +212,14 @@ internal sealed class AutoButcher : ItemComponent, IAutoButcher, IItemDropTarget
         if (owner != null && from != null && !ReferenceEquals(owner, from) &&
             !(owner is IAnimalRoamingArea world && from is IAnimalRoamingArea other && world.RoamingAreas != null && world.RoamingAreas == other.RoamingAreas)) return false;
         busy = true;
-        try { return Process(animal, stock, AnimalEnclosure.Of(animal), null, owner as IAnimalHarvestLedger); }
+        try
+        {
+            var cry = !stock.Dead && animal.TryGet<ILandHarvestTraits>(out var land) ? land.ButcherSound : null;
+            if (!Process(animal, stock, AnimalEnclosure.Of(animal), null, owner as IAnimalHarvestLedger)) return false;
+            if (cry.HasValue) ItemSound.Play(Owner, cry.Value);
+            ItemSound.Play(Owner, GameAudio.Blender);
+            return true;
+        }
         finally { busy = false; }
     }
     public int ButcherContents()
@@ -226,6 +235,7 @@ internal sealed class AutoButcher : ItemComponent, IAutoButcher, IItemDropTarget
             foreach (var item in Tray.Residents())
                 if (!Protected(item) && item.TryGet<IHarvestableStock>(out var stock) && stock.Dead &&
                     StockProcessing.Cut(item, stock, factory, Tray, null, false, overflow, ledger)) count++;
+            if (count > 0) ItemSound.Play(Owner, GameAudio.Blender);
             return count;
         }
         finally { busy = false; }

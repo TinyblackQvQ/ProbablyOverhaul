@@ -16,6 +16,9 @@ public interface IShopSeizureRules : IComponent
     SeizureDisposition Classify(IGameItem item);
 }
 
+/// <summary>Whether burglary and repossession must skip the contents of this container.</summary>
+public interface ISeizureProtectedStorage : IItemComponent { bool ProtectsContents { get; } }
+
 internal sealed class StockSeizureRules : IShopSeizureRules
 {
     internal static readonly ResourceId Eligible = StockItem.Category("seizable");
@@ -33,7 +36,7 @@ internal sealed class StockSeizureRules : IShopSeizureRules
     public SeizureDisposition Classify(IGameItem item)
     {
         var categories = item.Categories;
-        if (categories.Contains(concealed)) return SeizureDisposition.Protected;
+        if (categories.Contains(concealed) || item.TryGet<ISeizureProtectedStorage>(out var storage) && storage.ProtectsContents) return SeizureDisposition.Protected;
         if (categories.Contains(eligible)) return SeizureDisposition.Take;
         if (!categories.Contains(important) && !categories.Contains(document) && !categories.Contains(container) &&
             !item.TryGet<IItemMachine>(out _) && TradeValue.Of(item) > 0) return SeizureDisposition.Take;

@@ -48,3 +48,9 @@ chemical_grade/junk_grade:name,Qualidade inferior
 chemical_grade/starch_grade:name,Grau de amido
 item/current_converter:meter,Consumo neste período: {0} kJ
 item/current_converter:suspended,Fornecimento suspenso até o pagamento da conta em atraso.
+interface/shop:quote_basis,Valor base com o conteúdo
+interface/shop:quote_intrinsic,Ajuste de valor
+interface/shop:quote_ask,Preço pedido pelo cliente
+interface/shop:quote_offer,Oferta do cliente
+interface/shop:quote_player_pct,Ajuste de preço do jogador
+interface/shop:quote_factor_pct,Multiplicador de venda

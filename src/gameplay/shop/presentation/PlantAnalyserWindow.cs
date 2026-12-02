@@ -17,7 +17,7 @@ internal sealed class PlantAnalyserWindow : ItemToolSheet, Runtime.IUpdatable
     protected override void Draw()
     {
         seed = target.Get<IItemHydroponicSeed>();
-        scene.Audio.Channel<Audio.EffectsChannel>().Play(WaterScannerWindow.ScanSound);
+        scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.PanelButton);
         Refresh();
     }
     public void OnUpdate(double elapsed)

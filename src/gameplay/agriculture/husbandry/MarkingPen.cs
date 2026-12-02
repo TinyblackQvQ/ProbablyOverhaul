@@ -48,7 +48,7 @@ internal sealed class MarkingPen : ItemComponent, IMarkingPen, IItemTargetTool, 
             b.Add<IItemTargetTool>(pen);
             b.Add<IItemInfoProvider>(pen);
         }, "toolbox_item", "dossier_item");
-        writer.SetWindowBuilder(definition.Id, item =>
+        writer.SetContentWindowBuilder(definition.Id, item =>
         {
             var pen = item.Get<IMarkingPen>();
             var captions = Array.ConvertAll(names, name => new WindowCaption(_ => name.Value));

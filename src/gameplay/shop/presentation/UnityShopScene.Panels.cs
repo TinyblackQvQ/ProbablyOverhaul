@@ -24,9 +24,27 @@ public sealed partial class UnityShopScene
     private CassettePlayback lastPlayback;
     private Audio.AudioPlayback deck;
     private float deckVolume;
+    private Action stopDeckFeedback, stopTapeStorageFeedback;
+
+    private Action ListenForCassetteChanges(ShopGrid grid)
+    {
+        int count = grid.PlacedCount;
+        grid.LayoutChanged += Changed;
+        return () => grid.LayoutChanged -= Changed;
+
+        void Changed()
+        {
+            int previous = count;
+            count = grid.PlacedCount;
+            if (count != previous)
+                Audio.Channel<Audio.EffectsChannel>().Play(count > previous ? ShopSounds.TapeInsert : ShopSounds.TapeRemove);
+        }
+    }
 
     private void MountShopPanels()
     {
+        stopDeckFeedback = ListenForCassetteChanges(shop.GetGrid(ShopArea.CassetteDeck));
+        stopTapeStorageFeedback = ListenForCassetteChanges(shop.GetGrid(ShopArea.CassetteStorage));
         var pages = new GameObject("Document pages", typeof(RectTransform)).GetComponent<RectTransform>();
         int pageHeight = Mathf.Clamp(Mathf.FloorToInt(root.rect.height) - 70, 150, 620);
         int pageWidth = Mathf.Min(Mathf.FloorToInt(root.rect.width) - 24, Mathf.CeilToInt(pageHeight * .86f));
@@ -45,8 +63,12 @@ public sealed partial class UnityShopScene
 
         visuals.BindBed?.Invoke(() =>
         {
-            if (!shop.ClosedForDay) { statusPanel.ShowMessage(shop.Text("UI", shop.IsShutterOpen ? "inte_sleep_cant_open" : "inte_sleep_cant")); return; }
-            if (Windows.IsRegistered(ShopWindows.NightServices)) ToggleWindow(ShopWindows.NightServices);
+            if (!shop.ClosedForDay) return;
+            if (Windows.IsRegistered(ShopWindows.NightServices))
+            {
+                if (!Windows.IsOpen(ShopWindows.NightServices)) PlayItemEffect(ShopSounds.Bedroll);
+                ToggleWindow(ShopWindows.NightServices);
+            }
             else statusPanel.ShowMessage(visuals.Ui("unavailable"));
         });
         deckVolume = visuals.GetMusicVolume?.Invoke() ?? 1f;
@@ -103,9 +125,9 @@ public sealed partial class UnityShopScene
         ToggleWindow(ShopWindows.Pause);
     }
 
-    private void UpdateShopPanels()
+    private void UpdateShopPanels(bool keyboardConsumed)
     {
-        if (Input.GetKeyDown(KeyCode.Escape) && shop.Ending == null)
+        if (!keyboardConsumed && Input.GetKeyDown(KeyCode.Escape) && shop.Ending == null)
         {
             if (visuals.Pause?.CloseSettings?.Invoke() == true || Windows.CloseTop()) return;
             TogglePause();
@@ -180,7 +202,7 @@ public sealed partial class UnityShopScene
             button.targetGraphic = image;
             button.transition = Selectable.Transition.SpriteSwap;
             button.spriteState = new SpriteState { highlightedSprite = Art("_hl") ?? normal, pressedSprite = Art("_c") ?? normal };
-            button.onClick.AddListener(() => click());
+            button.onClick.AddListener(() => { PlayControlClick(); click(); });
             x += w + visuals.MachineSkin.StackGap;
             h = Math.Max(height, h);
         }

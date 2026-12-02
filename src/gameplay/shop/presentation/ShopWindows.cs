@@ -15,6 +15,7 @@ public static class ShopWindows
     public static readonly ResourceId Commissary = new("ps","window","commissary");
     public static readonly ResourceId Scavenging = new("ps","window","scavenging");
     public static readonly ResourceId TravelPacking = new("ps", "window", "travel_packing");
+    public static readonly ResourceId AppraisalTypes = new("ps","window","appraisal_types");
     public static readonly ResourceId Orders = new("ps","window","shop_orders");
     public static readonly ResourceId Transit = new("ps", "window", "transit");
     public static readonly ResourceId NightServices = new("ps", "window", "night_services");
@@ -45,8 +46,9 @@ public static class ShopWindows
         if (visuals.Transit != null) windows.Register(Transit, scene.CreateTransitWindow);
         if (visuals.Calendar != null) windows.Register(Calendar, () => new ShopCalendarWindow(scene.Session, visuals.Calendar, scene.WindowRoot, scene.SetControlHint));
         if (visuals.TradeTablet != null) windows.Register(NightServices, () => new NightServiceWindow(scene, scene.EndDay));
-        if (visuals.TradeTablet != null) windows.Register(Trade, () => new ShopTradeWindow(scene.Session, scene.WindowRoot, visuals.TradeTablet.Build, scene.CommitTabletTrade, visuals.Ui));
+        if (visuals.TradeTablet != null) windows.Register(Trade, () => new ShopTradeWindow(scene.Session, scene.WindowRoot, visuals.TradeTablet.Build, scene.CommitTabletTrade));
         if (visuals.Phone != null) windows.Register(Phone, () => new ShopPhoneWindow(visuals.Phone, scene.WindowRoot, scene.Session, scene.Audio.Channel<Audio.EffectsChannel>()));
+        if (visuals.PaperForm != null) windows.Register(AppraisalTypes, () => new AppraisalCertificateWindow());
         if (visuals.Network != null) windows.Register(Network, () => new NetworkWindow(scene,visuals.Network));
     }
 }
@@ -68,6 +70,19 @@ public sealed partial class UnityShopScene
 
 internal static class ShopSounds
 {
+    internal static readonly ResourceId DrawSidearm = new("ps", "sound", "shotgun_pump");
+    internal static readonly ResourceId Holster = new("ps", "sound", "shotgun_cock");
+    internal static readonly ResourceId CounterShot = new("ps", "sound", "shotgun_fire");
+    internal static readonly ResourceId PanelButton = new("ps", "sound", "shop/panel_button");
+    internal static readonly ResourceId PanelBack = new("ps", "sound", "shop/panel_back");
+    internal static readonly ResourceId PanelOpen = new("ps", "sound", "shop/panel_open");
+    internal static readonly ResourceId PanelClose = new("ps", "sound", "shop/panel_close");
+    internal static readonly ResourceId Bedroll = new("ps", "sound", "shop/bedroll");
+    internal static readonly ResourceId SecurityButton = new("ps", "sound", "shop/security_button");
+    internal static readonly ResourceId LampClick = new("ps", "sound", "shop/lamp_click");
+    internal static readonly ResourceId TapeInsert = new("ps", "sound", "cassette_insert");
+    internal static readonly ResourceId TapeRemove = new("ps", "sound", "cassette_remove");
+    internal static readonly ResourceId Door = new("ps", "sound", "close_door");
     internal static readonly ResourceId Bell = new("ps", "sound", "shop/bell"), Dismiss = new("ps", "sound", "shop/dismiss"),
         Transfer = new("ps", "sound", "shop/transfer");
 }

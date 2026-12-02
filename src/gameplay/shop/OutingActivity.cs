@@ -41,8 +41,8 @@ public sealed partial class ShopSession
             foreach (var item in ItemTree(child)) yield return item;
     }
     public ShopGrid OutingGround => Outing.Ground;
-    internal event Action<DialogueText, Resources.ResourceId?> Feedback;
-    internal void Announce(DialogueText message, Resources.ResourceId? sound = null) => Feedback?.Invoke(message, sound);
+    internal event Action<DialogueText, Resources.ResourceId?, bool> Feedback;
+    internal void Announce(DialogueText message, Resources.ResourceId? sound = null, bool warning = false) => Feedback?.Invoke(message, sound, warning);
     public bool TryDoOutingActivity()
     {
         RequireServiceAccess();
@@ -328,7 +328,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
                 shop.Player.SetWoundState(shop.Player.WoundState + injury,false);
                 state["hurt"] = true;
                 shop.Announce(injury == 2 ? minorWound : majorWound,
-                    new Resources.ResourceId("ps", "sound", injury == 2 ? "debris_impact2" : "debris_impact"));
+                    new Resources.ResourceId("ps", "sound", injury == 2 ? "debris_impact2" : "debris_impact"), warning: true);
             }
             else shop.Announce(luckSaved);
         }
@@ -367,7 +367,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
             }
         }
         if (injury == 0)
-            shop.Announce(foundLoot ? success : empty, new Resources.ResourceId("ps", "sound", "debris"));
+            shop.Announce(foundLoot ? success : empty, foundLoot ? new Resources.ResourceId("ps", "sound", "debris") : null, warning: !foundLoot);
         state["searches"] = used + 1;
         flags.Set("ps::dumping_ground/searches",total+1);
 

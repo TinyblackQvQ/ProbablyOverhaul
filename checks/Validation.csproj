@@ -2,15 +2,8 @@
   <PropertyGroup>
     <CheckSuite Condition="'$(CheckSuite)'==''">item</CheckSuite>
     <CheckDirectory>$(CheckSuite)</CheckDirectory>
-    <CheckDirectory Condition="'$(CheckSuite)'=='option-section'">compatibility/option-section</CheckDirectory>
-    <CheckDirectory Condition="'$(CheckSuite)'=='i18n-compatibility'">compatibility/i18n</CheckDirectory>
-    <CheckDirectory Condition="'$(CheckSuite)'=='run-mod-data'">compatibility/run-mod-data</CheckDirectory>
-    <CheckDirectory Condition="'$(CheckSuite)'=='run-queries'">compatibility/run-queries</CheckDirectory>
-    <CheckDirectory Condition="'$(CheckSuite)'=='liquid-tags'">compatibility/liquid-tags</CheckDirectory>
-    <NativeCheck Condition="'$(CheckSuite)'=='option-section' Or '$(CheckSuite)'=='i18n-compatibility' Or '$(CheckSuite)'=='run-mod-data' Or '$(CheckSuite)'=='run-queries' Or '$(CheckSuite)'=='liquid-tags'">true</NativeCheck>
     <OutputType>Exe</OutputType>
-    <TargetFramework Condition="'$(NativeCheck)'!='true'">net7.0</TargetFramework>
-    <TargetFramework Condition="'$(NativeCheck)'=='true'">netstandard2.1</TargetFramework>
+    <TargetFramework>net7.0</TargetFramework>
     <AssemblyName>ProbablyOverhaul.Validation</AssemblyName>
     <OutputPath>$(BaseOutputPath)$(Configuration)/$(CheckSuite)/</OutputPath>
     <IntermediateOutputPath>$(BaseIntermediateOutputPath)$(Configuration)/$(CheckSuite)/</IntermediateOutputPath>
@@ -60,20 +53,5 @@
   </ItemGroup>
   <ItemGroup Condition="'$(CheckSuite)'=='flows' Or '$(CheckSuite)'=='audio'">
     <ProjectReference Include="flows/contributor/Orchard.csproj" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(NativeCheck)'=='true'">
-    <Reference Include="Assembly-CSharp;0Harmony;DseCecil;UnityEngine.CoreModule">
-      <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition="'$(CheckSuite)'=='option-section'">
-    <Compile Include="../experiments/settings-prototype/MenuSettingsContent.cs" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(CheckSuite)'=='i18n-compatibility'">
-    <Reference Include="Assembly-CSharp-firstpass;Unity.Localization;Unity.ResourceManager;UnityEngine.AudioModule">
-      <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
-      <Private>false</Private>
-    </Reference>
   </ItemGroup>
 </Project>

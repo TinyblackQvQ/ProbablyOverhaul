@@ -145,7 +145,7 @@ internal sealed class TooltipParityDriver : MonoBehaviour
         if (!string.Equals(I18n.I18n.NormalizeLocale(nativeLocale), locale, StringComparison.Ordinal))
             throw new InvalidOperationException("The two active locales differ. Capture once both installed language tables are ready.");
         if (GameplayRng == null) throw new MissingFieldException(typeof(GameplayRandom).FullName, "random");
-        var native = new HashSet<string>(VanillaItemCatalog.GetNativeIdentifiers(), StringComparer.Ordinal);
+        var native = new HashSet<string>(DirectoryMaster.GetIdentifierList<global::GameItem>(), StringComparer.Ordinal);
         if (native.Count == 0) throw new InvalidOperationException("Native item directories have not loaded.");
         var registry = (ItemDefinitions)installed.Framework.Results.Get(BuiltInFlows.Items);
         var definitions = registry.Definitions.Where(d => d.Id.Source == ResourceId.VanillaSource).ToDictionary(d => d.Id.Id, StringComparer.Ordinal);

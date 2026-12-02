@@ -21,9 +21,9 @@ internal sealed class NightServiceWindow : IWindow, IWindowFocus, Runtime.IUpdat
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f,.5f);
         var paper = rect.gameObject.AddComponent<PaperWindowLayout>();
         paper.Bind(rect,scene.WindowRoot,1920);
-        WindowInput.Bind(rect,this);
+        WindowInput.BindSurface(rect,this);
         frame.BindDrag(() => host.Focus(this));
-        WindowControls.Bind(frame.closeButton, () => host.Close(this));
+        WindowControls.Bind(frame.closeButton, () => { scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.PanelBack); host.Close(this); });
         int zoom = 0;
         WindowControls.Bind(frame.resizeButton, () => { zoom = (zoom + 1) % 3; paper.SetZoom(zoom == 0 ? 1 : zoom == 1 ? .5f : .75f); });
         frame.clientSubtitle.gameObject.SetActive(false); frame.bargainButton.gameObject.SetActive(false);
@@ -45,13 +45,17 @@ internal sealed class NightServiceWindow : IWindow, IWindowFocus, Runtime.IUpdat
             var service = quote.Service;
             frame.ServiceRow(service.Name.Resolve(shop.Text), frame.Credits(quote.Cost), quote.Selected, service.Mandatory ? null : () =>
             {
-                if (shop.SelectNightService(service, !quote.Selected)) Draw();
+                if (shop.SelectNightService(service, !quote.Selected))
+                {
+                    scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.PanelButton);
+                    Draw();
+                }
             });
             service.DescribeBill?.Invoke(shop, quote.Paid, (label, value) => frame.Detail(label.Resolve(shop.Text), value));
         }
         frame.Footer(0,T("ui_nego_your_funds"),frame.Credits(shop.Player.Credits));
         frame.Footer(35,T("ui_nego_total"),frame.Credits((long)Math.Min(total,long.MaxValue)),total > shop.Player.Credits ? frame.Red : null);
-        frame.ActionButton(frame.buttonHost,153,T("ui_end_day"),() => { host.Close(this); rest(); },shop.CanEndDay && total <= shop.Player.Credits);
+        frame.ActionButton(frame.buttonHost,153,T("ui_end_day"),() => { scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.PanelBack); host.Close(this); rest(); },shop.CanEndDay && total <= shop.Player.Credits);
         frame.Layout(true);
     }
     public void OnUpdate(double seconds)

@@ -1,33 +1,36 @@
 using System;
-using TMPro;
 using UnityEngine;
 
 namespace ProbablyOverhaul.Unity;
 
 internal sealed class ShopStatusPanel : MonoBehaviour
 {
-    private TMP_Text label;
+    private Action<string, bool> draw;
     private Action<string> log;
-    private float expiry;
-    internal void Mount(TMP_Text status, Action<string> record)
+    private Func<float> duration;
+    private float until;
+
+    internal void Mount(Action<string, bool> draw, Func<float> duration, Action<string> log)
     {
-        label = status;
-        log = record;
-        label.raycastTarget = false;
+        this.draw = draw;
+        this.duration = duration;
+        this.log = log;
         enabled = false;
     }
-    internal void ShowMessage(string message)
+
+    internal void ShowMessage(string message, bool warning = false)
     {
         log?.Invoke(message);
-        label.text = message;
-        expiry = Time.unscaledTime + 3;
+        if (draw == null || string.IsNullOrEmpty(message)) return;
+        draw(message, warning);
+        until = Time.time + duration();
         enabled = true;
     }
+
     private void Update()
     {
-        if (Time.unscaledTime < expiry) return;
-        label.text = "";
-        enabled = false;
+        if (Time.time >= until) enabled = false;
     }
-    internal void Invalidate(TMP_FontAsset font) => label.font = font;
+
+    private void OnDisable() => draw?.Invoke(null, false);
 }

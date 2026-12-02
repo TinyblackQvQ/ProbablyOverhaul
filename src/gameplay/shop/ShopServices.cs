@@ -89,6 +89,7 @@ public sealed class OutsideDestinationDefinition : IContentDefinition
     public string Name { get; }
     internal Func<ShopSession, bool> Available { get; }
     public Dialogue.DialogueText Title { get; set; }
+    public Dialogue.DialogueText LeaveWarning { get; set; }
     public Func<ShopSession, bool> Discovered { get; set; }
     public ResourceId? SceneId { get; set; }
     /// <summary>Supply the travelling player to this particular scene instance before it mounts, including after loading a save.</summary>
@@ -181,7 +182,11 @@ public sealed partial class ShopCatalog
     public IReadOnlyList<OutsideDestinationDefinition> OutsideDestinations { get; private set; } = Array.Empty<OutsideDestinationDefinition>();
     public bool IsReady { get; private set; }
 
-    internal void Register(CustomerDefinition definition) => customers[definition.Id] = definition;
+    internal void Register(CustomerDefinition definition)
+    {
+        definition.LocalizedName ??= Texts.ForSource(definition.Id.Source).Bind(definition.Id, "name", definition.Name);
+        customers[definition.Id] = definition;
+    }
     internal void Register(PhoneServiceDefinition definition) => services[definition.Id] = definition;
     internal void Register(OutsideDestinationDefinition definition) => destinations[definition.Id] = definition;
     public bool TryGetCustomer(ResourceId id, out CustomerDefinition definition) => customers.TryGetValue(id, out definition);

@@ -58,7 +58,7 @@ public abstract class ItemAppraisal : ItemComponent, IItemAppraisal
     {
         string first = dispute ? correct ? CorrectChallengeLine : "ins_cig_confront_wrong" : "ins_cig_talk_genuine";
         string next = dispute ? correct ? DiscountLine : null : correct ? "ins_cig_talk_thanks" : "ins_cig_talk_genuine_deny";
-        var speaker = shop.CurrentCustomer.LocalizedName ?? (DialogueText)shop.CurrentCustomer.Name;
+        var speaker = shop.CurrentCustomerName;
         return new Conversation("claim", key =>
         {
             bool opening = key == "claim";
@@ -95,7 +95,7 @@ public abstract class ItemAppraisal : ItemComponent, IItemAppraisal
             {
                 Confronted = true;
                 Reveal();
-                shop.TryConsign(Owner, Trading.TradeValue.Of(Owner), applyMarket: true, adjustmentPercent: -15);
+                shop.TryConsign(Owner, Trading.TradeValue.Of(Owner), applyMarket: true, adjustmentPercent: -15, adjustmentReason: Trading.TradePriceReasons.InspectionId);
             }
             if (dispute == correct) return;
             var standing = visit.TryGet<ICustomerFaction>(out var affiliation) ? affiliation.GetStanding(shop.Player) :

@@ -66,7 +66,7 @@ public sealed partial class UnityShopScene
         slot = pointer.pointerCurrentRaycast.gameObject?.GetComponentInParent<ShopInnerSlot>();
         outer = slot == null ? DropCell(pointer) : null;
         var pivot = dragInventory == null ? grab : innerPivot;
-        if (slot != null && openInventories.TryGetValue(slot.Target.Item, out var inventory))
+        if (slot != null && slot.Index >= 0 && openInventories.TryGetValue(slot.Target.Item, out var inventory))
         {
             to = new InventorySurface(shop, inventory.Target, inventory.Layout, inventory.Storage, slot.Section);
             int cell = slot.Index - to.Region.Start;
@@ -77,7 +77,7 @@ public sealed partial class UnityShopScene
                 var rect = (RectTransform)slot.transform;
                 var point = LocalPoint(rect, GhostCenterScreen(), pointer.enterEventCamera);
                 var within = new Vector2((point.x - rect.rect.xMin) / rect.rect.width, (rect.rect.yMax - point.y) / rect.rect.height);
-                delta = CenteredOffset(cellPosition + within, pivot);
+                delta = CenteredOffset(cellPosition + within, singleSpan, pivot);
             }
             return true;
         }
@@ -231,7 +231,7 @@ public sealed partial class UnityShopScene
         }
     }
 
-    private void PaintInventoryCell(InventorySurface surface, int x, int y, bool valid)
+    internal void PaintInventoryCell(InventorySurface surface, int x, int y, bool valid)
     {
         if ((uint)x >= surface.Width || (uint)y >= surface.Region.Height) return;
         if (surface.Window == null) { PaintCell(GetView(surface.Area), x, y, valid); return; }

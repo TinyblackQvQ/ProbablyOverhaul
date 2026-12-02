@@ -21,6 +21,8 @@ public sealed class CustomerTrade
     public Func<ShopSession, int> SupplierMarkupPercent { get; set; }
     /// <summary>Item-specific adjustment in percentage points in the ordinary market price calculation.</summary>
     public Func<ShopVisit, IGameItem, int> BidAdjustmentPercent { get; set; }
+    public Dialogue.DialogueText BidAdjustmentLabel { get; set; }
+    public Dialogue.DialogueText SupplierMarkupLabel { get; set; }
     /// <summary>Accepted goods are valued at ordinary buying terms and transferred for zero credits.</summary>
     public bool AcceptsDonations { get; set; }
     public bool RecordsSaleEvidence { get; set; } = true;
@@ -89,7 +91,8 @@ public sealed partial class ShopSession
         internal readonly bool Market;
         internal bool HasValue => Basis.HasValue;
         internal readonly int Adjustment;
-        internal StockPrice(long? basis, bool market, int adjustment) { Basis = basis; Market = market; Adjustment = adjustment; }
+        internal readonly ResourceId? Reason;
+        internal StockPrice(long? basis, bool market, int adjustment, ResourceId? reason) { Basis = basis; Market = market; Adjustment = adjustment; Reason = reason; }
     }
     private readonly Dictionary<IGameItem, StockPrice> consigned = new(ItemReferenceComparer.Instance);
     private int pricedGoods;
@@ -221,24 +224,35 @@ public sealed partial class ShopSession
 
     public IEventSource<ShopTradeCompleted> TradeCompleted => shopEvents.GetSource<ShopTradeCompleted>();
     public long? CustomerBudget => CurrentVisit?.TryGet<ITradeAbility>(out var ability) == true ? ability.Funds : null;
-    public bool CanDiscussTrade => Ending == null && ActiveTrade is { IsClosed: false } &&
+    public bool CanDiscussTrade => Ending == null && ActiveTrade is { IsClosed: false } && !Escorting(CurrentVisit) &&
         (!Conversation.IsActive || Conversation.Current.AllowsTrade);
-    internal bool TryGetCustomerAsk(IGameItem item, out long? ask, Action<string,decimal> explain = null)
+    internal bool TryGetCustomerAsk(IGameItem item, out long? ask, Action<TradePriceLine> explain = null)
     {
         ask = null;
         if (!consigned.TryGetValue(item, out var listed)) return false;
         ask = listed.Basis;
         if (ask.HasValue)
         {
-            decimal market = listed.Market ? (Market?.PricePercent(item) ?? 0) +
-                (CurrentCustomer?.Trade?.SupplierMarkupPercent?.Invoke(this) ?? 0) + TradeRestrictions.MarketPercent(item, Player, true) : 0;
+            explain?.Invoke(new TradePriceLine(TradePriceReasons.Ask, ask.Value, false));
+            decimal market = 0;
+            if (listed.Market)
+            {
+                market = (Market?.PricePercent(item, explain) ?? 0) + TradeRestrictions.MarketPercent(item, Player, true, explain);
+                var terms = CurrentCustomer?.Trade;
+                int supplier = terms?.SupplierMarkupPercent?.Invoke(this) ?? 0;
+                TradePriceReasons.Percent(explain, terms?.SupplierMarkupLabel ?? (supplier > 0 ? TradePriceReasons.Supplier : TradePriceReasons.Discount), supplier);
+                market += supplier;
+            }
             market += listed.Adjustment;
-            var penalty = ShopPlayerProperties.TradePenaltyFor(Player) - CurrentVisit.PerfumePricePercent;
-            var factor = CurrentVisit.TryGet<IBargaining>(out var terms) ? terms.PriceFactor(TradeDirection.PlayerBuys) : 1m;
-            explain?.Invoke("quote_ask",ask.Value);
-            if (penalty != 0) explain?.Invoke("quote_player_pct",penalty);
-            if (market != 0) explain?.Invoke("quote_market_pct",market);
-            if (factor != 1) explain?.Invoke("quote_bargain_pct",(factor-1)*100);
+            if (explain != null && listed.Adjustment != 0)
+            {
+                var label = listed.Reason is { } reason ? new Dialogue.DialogueText(reason, "name", null) : TradePriceReasons.Discount;
+                TradePriceReasons.Percent(explain, label, listed.Adjustment);
+            }
+            int perfume = CurrentVisit.PerfumePricePercent;
+            if (perfume != 0) TradePriceReasons.Percent(explain, TradePriceReasons.Perfume[CurrentVisit.PerfumeInfluence], -perfume);
+            int penalty = ShopPlayerProperties.TradePenaltyFor(Player, explain) - perfume;
+            decimal factor = CurrentVisit.TryGet<IBargaining>(out var bargaining) ? bargaining.PriceFactor(TradeDirection.PlayerBuys, explain) : 1m;
             ask = (long)Math.Clamp(decimal.Round(ask.Value * Math.Max(0, (100m + penalty + market) / 100m) * factor),0,long.MaxValue);
         }
         return true;
@@ -252,12 +266,12 @@ public sealed partial class ShopSession
     // The refusal applies on admission. Previously offered stock keeps its agreed terms if standing changes.
     private bool AllowsNewOffer(IGameItem item) => !WithholdsContraband || item.LevelFor(Player) == 0;
 
-    private void SetStock(IGameItem item, long? price, bool market = false, int adjustment = 0)
+    private void SetStock(IGameItem item, long? price, bool market = false, int adjustment = 0, ResourceId? reason = null)
     {
         bool newCustody = !consigned.TryGetValue(item,out var previous);
         if (newCustody) item.Destroyed += StockDestroyed;
         if (previous.HasValue != price.HasValue) pricedGoods += price.HasValue ? 1 : -1;
-        consigned[item] = new StockPrice(price, market, adjustment);
+        consigned[item] = new StockPrice(price, market, adjustment, reason);
         if (newCustody) ItemPossession.Transfer(item, null);
     }
 
@@ -308,13 +322,13 @@ public sealed partial class ShopSession
     }
 
     /// <summary>Transfer title to this visitor at an agreed price. A free offer still requires acceptance.</summary>
-    public bool TryConsign(IGameItem item, long price, bool applyMarket = false, int adjustmentPercent = 0)
+    public bool TryConsign(IGameItem item, long price, bool applyMarket = false, int adjustmentPercent = 0, ResourceId? adjustmentReason = null)
     {
         using var possessionTransfer = ItemPossession.BeginTransfer();
         RequireAccess();
         if (item == null || price < 0 || ActiveTrade == null || ReferenceEquals(item,CommissionWorkpiece) ||
             !FrontCounter.Contains(item) && !Counter.Contains(item) || !IsPricedStock(item) && !AllowsNewOffer(item)) return false;
-        SetStock(item, price, applyMarket, adjustmentPercent);
+        SetStock(item, price, applyMarket, adjustmentPercent, adjustmentReason);
         ActiveTrade.UpdateItem(CurrentVisit, item);
         return true;
     }
@@ -380,7 +394,7 @@ public sealed partial class ShopSession
         catch
         {
             if (Counter.Owns(item)) Counter.RemoveStock(item);
-            SetStock(item, original.Basis, original.Market, original.Adjustment);
+            SetStock(item, original.Basis, original.Market, original.Adjustment, original.Reason);
             FrontCounter.RestoreDetached(item);
             throw;
         }
@@ -414,7 +428,7 @@ public sealed partial class ShopSession
         return true;
     }
 
-    internal long? CounterListPrice(IGameItem item, Action<string,decimal> explain)
+    internal long? CounterListPrice(IGameItem item, Action<TradePriceLine> explain)
     {
         RequireAccess();
         if (!GetOffer(item,out var direction,out var buyer,out var ask,explain)) return null;
@@ -424,7 +438,7 @@ public sealed partial class ShopSession
 
     private static bool IsTradeArea(ShopArea area) => area == ShopArea.Counter || area == ShopArea.FrontCounter;
 
-    private bool GetOffer(IGameItem item, out TradeDirection direction, out IComponentHost buyer, out long? ask, Action<string,decimal> explain = null)
+    private bool GetOffer(IGameItem item, out TradeDirection direction, out IComponentHost buyer, out long? ask, Action<TradePriceLine> explain = null)
     {
         direction = TradeDirection.PlayerSells;
         buyer = CurrentVisit;
@@ -548,6 +562,7 @@ public sealed partial class ShopSession
                     return true;
                 });
                 if (retained != null) row.Add(retained);
+                if (price.Reason is { } reason) row.Add(reason.FullId);
                 offers.Add(row);
             }
         return offers.Count == 0 ? null : offers;
@@ -557,7 +572,8 @@ public sealed partial class ShopSession
     {
         foreach (var entry in offers)
         {
-            if (entry is not JArray row || row.Count is not (5 or 6) || row.Count == 6 && row[5] is not JArray ||
+            if (entry is not JArray row || row.Count < 5 || row.Count > 7 || row.Count == 6 && row[5] is not JArray && row[5].Type != JTokenType.String ||
+                row.Count == 7 && (row[5] is not JArray || row[6].Type != JTokenType.String) ||
                 row[4].Type != JTokenType.Integer || row[2].Type != JTokenType.Boolean || row[3].Type != JTokenType.Boolean || row[0].Type != JTokenType.Integer ||
                 row[1].Type != JTokenType.Integer && row[1].Type != JTokenType.Null)
                 throw new ArgumentException("Invalid shop stock record.");
@@ -573,8 +589,9 @@ public sealed partial class ShopSession
             }
             int adjustment = (int)row[4];
             if (!price.HasValue && ((bool)row[3] || adjustment != 0)) throw new ArgumentException("An unpriced item cannot have a market quote.");
-            SetStock(items[index], price, (bool)row[3], adjustment);
-            if (row.Count == 6)
+            ResourceId? reason = row.Last.Type == JTokenType.String ? ResourceId.Parse((string)row.Last) : null;
+            SetStock(items[index], price, (bool)row[3], adjustment, reason);
+            if (row.Count >= 6 && row[5] is JArray)
             {
                 var retained = new HashSet<IGameItem>(ItemReferenceComparer.Instance);
                 foreach (var token in (JArray)row[5])

@@ -4,30 +4,58 @@ using System.Linq;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Gameplay;
+using ProbablyOverhaul.I18n;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Story;
 
 namespace ProbablyOverhaul.Shop;
 
+internal sealed class NoteTemplate
+{
+    internal readonly TextRef Title, Body, Signature;
+    internal readonly ResourceId Id;
+    private readonly object[] arguments;
+    internal NoteTemplate(ResourceId id, TextRef title, TextRef body, TextRef signature, params object[] arguments)
+    {
+        Id = id; Title = title; Body = body; Signature = signature; this.arguments = arguments;
+    }
+    internal string ReadBody() => arguments.Length == 0 ? Body.Value : Body.Format(arguments);
+}
+
 /// <summary>Text written on one physical note. The heading can differ from its inventory name.</summary>
 public sealed class HandwrittenNote : ItemComponent, IItemStateComponent
 {
-    public string Heading { get; private set; }
-    public string Body { get; private set; }
-    public string Signature { get; private set; }
+    private readonly IReadOnlyDictionary<ResourceId, NoteTemplate> templates;
+    private NoteTemplate template;
+    private string heading, body, signature;
+    public string Heading => template?.Title.Value ?? heading;
+    public string Body => template?.ReadBody() ?? body;
+    public string Signature => template?.Signature.Value ?? signature;
+    public HandwrittenNote() { }
+    internal HandwrittenNote(IReadOnlyDictionary<ResourceId, NoteTemplate> templates) => this.templates = templates;
     public void Write(string heading, string body, string signature)
     {
-        Heading = heading; Body = body; Signature = signature;
+        template = null;
+        this.heading = heading; this.body = body; this.signature = signature;
+        MarkDataChanged();
+    }
+    internal void Print(ResourceId id)
+    {
+        if (templates == null || !templates.TryGetValue(id, out var entry)) throw new ArgumentException("Unknown note template: " + id);
+        template = entry;
+        heading = body = signature = null;
         MarkDataChanged();
     }
     public string StateKey => "ps::component/handwritten_note";
     public int SchemaVersion => 1;
-    public JObject SaveData() => new() { ["heading"] = Heading, ["body"] = Body, ["signature"] = Signature };
+    public JObject SaveData() => template != null ? new() { ["template"] = template.Id.FullId } :
+        new() { ["heading"] = heading, ["body"] = body, ["signature"] = signature };
     public void ReadData(JObject data, int version)
     {
         if (version != 1 || data == null) throw new ArgumentException("Invalid handwritten note.");
-        Write((string)data["heading"], (string)data["body"], (string)data["signature"]);
+        if (data["template"] != null) Print(ResourceId.Parse((string)data["template"]));
+        else Write((string)data["heading"], (string)data["body"], (string)data["signature"]);
     }
 }
 

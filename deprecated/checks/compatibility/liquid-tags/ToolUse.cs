@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Generic;
+using System.Reflection;
 using System.Runtime.Serialization;
 using ProbablyOverhaul.Adapters.Vanilla;
 using ProbablyOverhaul.Chemistry;
@@ -80,11 +80,40 @@ internal static class ToolUse
         typeof(GameMaster).GetProperty(nameof(GameMaster.current)).GetSetMethod(true)
             .Invoke(null, new[] { FormatterServices.GetUninitializedObject(typeof(GameMaster)) });
         var directory = (ModItemDirectory)FormatterServices.GetUninitializedObject(typeof(ModItemDirectory));
-        typeof(Directory<NativeItem>).GetProperty("factoryDictionary").GetSetMethod(true)
-            .Invoke(directory, new object[] { new Dictionary<string, Func<NativeItem>>() });
-        if (!DirectoryMaster.AddDirectory<NativeItem>(directory) || !directory.Add(Id.Id, () => new Sampler()) ||
-            !directory.Add(ReceiverId.Id, Receiver))
-            throw new Exception("Register native item factory");
+        int notifications = 0, before = created;
+        bool accepted = false;
+        Func<NativeItem> samplerFactory = () => new Sampler();
+        void Register(ModItemDirectory live)
+        {
+            notifications++;
+            accepted = ReferenceEquals(live, directory) &&
+                live.Add(Id.Id, samplerFactory) && live.Set(ReceiverId.Id, Receiver) &&
+                live.Add("withdrawn_sample", Receiver) && live.Remove("withdrawn_sample");
+        }
+        ModHook.OnModItemDirectoryInit += Register;
+        try
+        {
+            // Execute REV13's Directory.Awake -> InitDirectory -> ModHook dispatcher.
+            typeof(Directory<NativeItem>).GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(directory, null);
+        }
+        finally { ModHook.OnModItemDirectoryInit -= Register; }
+        var keys = DirectoryMaster.GetIdentifierList<NativeItem>(nameof(ModItemDirectory));
+        if (notifications != 1 || !accepted || created != before || !keys.Contains(Id.Id) ||
+            !keys.Contains(ReceiverId.Id) || keys.Contains("withdrawn_sample"))
+            throw new Exception("REV13 directory must fire once and register surviving factories without constructing items.");
+        if (!VanillaItemCatalog.TryGetNativeFactory(Id.Id, out var captured) ||
+            !ReferenceEquals(captured, samplerFactory) ||
+            VanillaItemCatalog.TryGetNativeFactory("withdrawn_sample", out _) || created != before)
+            throw new Exception("Factory lookup must expose the original delegate without invoking it.");
+        var first = captured();
+        var second = captured();
+        if (created != before + 2 || ReferenceEquals(first, second) ||
+            first.onThisTargetItemFunc == null || second.onThisTargetItemFunc == null ||
+            ReferenceEquals(first.onThisTargetItemFunc, second.onThisTargetItemFunc))
+            throw new Exception("Invoking the registered factory must create distinct tools with their own callbacks.");
+        first.Destroy();
+        second.Destroy();
         var a = directory.Create(Id.Id);
         categoryBaseline = CategoryUse.Baseline(directory);
         var b = directory.Create(Id.Id);

@@ -23,6 +23,7 @@ internal abstract class ItemToolSheet : IWindow, IWindowFocus, IPositionedWindow
     public RectTransform Surface => parts?[0];
     protected ItemToolSheet(IGameItem target) => this.target = target;
     protected abstract ShopPanelArtwork Artwork(ShopViewResources resources);
+    protected virtual ResourceId CloseSound => ShopSounds.PanelButton;
     protected abstract void Draw();
     protected RectTransform Slot(string id) => art.Slot(parts,id);
     public void Mount(WindowHost owner)
@@ -30,8 +31,7 @@ internal abstract class ItemToolSheet : IWindow, IWindowFocus, IPositionedWindow
         host = owner; scene = (UnityShopScene)owner.Scene; art = Artwork(scene.ViewResources);
         if (art == null || !art.Slots.ContainsKey("close")) throw new InvalidOperationException("Missing item tool artwork.");
         parts = art.Build(scene.WindowRoot);
-        WindowInput.Bind(Surface,this);
-        Surface.GetComponent<Image>().raycastTarget = true;
+        WindowInput.BindSurface(Surface,this);
         Surface.gameObject.AddComponent<PaperWindowLayout>().Bind(Surface,scene.WindowRoot,1920);
         Surface.gameObject.AddComponent<ShopPaperDrag>().Focus = () => host.Focus(this);
         WindowUI.Button(Slot("close").GetComponent<Image>(),() => host.Close(this));
@@ -42,6 +42,7 @@ internal abstract class ItemToolSheet : IWindow, IWindowFocus, IPositionedWindow
     public void BringToFront() => Surface.SetAsLastSibling();
     public virtual void Unmount()
     {
+        scene.Audio.Channel<Audio.EffectsChannel>().Play(CloseSound);
         target.Destroyed -= Close;
         if (Surface) { Surface.gameObject.SetActive(false); UnityEngine.Object.Destroy(Surface.gameObject); }
         parts = null;
@@ -50,7 +51,8 @@ internal abstract class ItemToolSheet : IWindow, IWindowFocus, IPositionedWindow
 
 internal sealed class WaterScannerWindow : ItemToolSheet, Runtime.IUpdatable
 {
-    internal static readonly ResourceId ScanSound = new("ps","sound","tools/scan"), PrintSound = new("ps","sound","tools/label");
+    protected override ResourceId CloseSound => ShopSounds.PanelClose;
+    internal static readonly ResourceId PrintSound = new("ps","sound","tools/label");
     private readonly WaterScanner scanner;
     private int version;
     private Shop.ShopVisit visit;
@@ -59,7 +61,7 @@ internal sealed class WaterScannerWindow : ItemToolSheet, Runtime.IUpdatable
     protected override ShopPanelArtwork Artwork(ShopViewResources resources) => resources.WaterScanner;
     protected override void Draw()
     {
-        scene.Audio.Channel<Audio.EffectsChannel>().Play(ScanSound);
+        scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.PanelBack);
         WindowUI.Button(Slot("match").GetComponent<Image>(),() =>
         {
             if (scanner.Match(target,scene.Session)) scene.Audio.Channel<Audio.EffectsChannel>().Play(PrintSound);

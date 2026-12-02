@@ -213,7 +213,7 @@ public sealed class AppraisalClient : IAppraisalClient
         if (owner != shop.CurrentVisit || shop.Conversation.IsActive ||
             owner.Data["appraisal.replies"] is not JArray replies || replies.First is not JObject reply) return;
         var lines = (JArray)reply["lines"];
-        var speaker = shop.CurrentCustomer.LocalizedName ?? (DialogueText)shop.CurrentCustomer.Name;
+        var speaker = shop.CurrentCustomerName;
         var conversation = new Conversation("0", key =>
         {
             int line = int.Parse(key);

@@ -48,3 +48,9 @@ chemical_grade/junk_grade:name,저질 등급
 chemical_grade/starch_grade:name,전분 등급
 item/current_converter:meter,이번 청구 기간 사용량: {0} kJ
 item/current_converter:suspended,미납 전기 요금을 납부할 때까지 전력 공급이 중단됩니다.
+interface/shop:quote_basis,내용물 포함 기본 가치
+interface/shop:quote_intrinsic,물품 가치 보정
+interface/shop:quote_ask,고객의 판매가
+interface/shop:quote_offer,고객의 매입가
+interface/shop:quote_player_pct,플레이어 가격 보정
+interface/shop:quote_factor_pct,판매가 배율

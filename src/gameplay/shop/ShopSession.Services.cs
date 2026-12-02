@@ -22,13 +22,14 @@ public sealed partial class ShopSession
     public Player Player { get; }
     public ShopCatalog Catalog { get; }
     public CustomerDefinition CurrentCustomer => CurrentVisit != null && Catalog.TryGetCustomer(CurrentVisit.Customer, out var entry) ? entry : null;
+    public Dialogue.DialogueText CurrentCustomerName => CurrentVisit?.DisplayName ?? CurrentCustomer?.LocalizedName;
     public OutsideDestinationDefinition CurrentDestination => destination.HasValue && Catalog.TryGetOutsideDestination(destination.Value, out var entry) ? entry : null;
     public bool IsOutside => destination.HasValue;
     internal void PrepareDestinationScene(Scenes.IScene instance) => CurrentDestination?.PrepareScene?.Invoke(instance, Player);
 
     public bool HasPhoneUpgrade(ResourceId id) => purchasedUpgrades.Contains(id);
 
-    public bool CanWelcomeCustomer(CustomerDefinition entry) => Ending == null && !IsOutside && IsShutterOpen && CurrentCustomer == null &&
+    public bool CanWelcomeCustomer(CustomerDefinition entry) => !EndingPending && Ending == null && !IsOutside && IsShutterOpen && CurrentCustomer == null &&
         Catalog.TryGetCustomer(entry.Id, out var registered) && ReferenceEquals(entry, registered) &&
         (!entry.RequiresInvitation || invitations.Contains(entry.Id)) && entry.Available?.Invoke(this) != false;
 
@@ -47,7 +48,7 @@ public sealed partial class ShopSession
     public bool TryDismissCustomer()
     {
         RequireServiceAccess();
-        if (HasMerchantCounters || !Conversation.AllowsDismiss || CurrentVisit?.TryGet<ICounterDismissal>(out var dismissal) == true && dismissal.Intercept(this,CurrentVisit)) return false;
+        if (HasMerchantCounters || Escorting(CurrentVisit) || !Conversation.AllowsDismiss || CurrentVisit?.TryGet<ICounterDismissal>(out var dismissal) == true && dismissal.Intercept(this,CurrentVisit)) return false;
         return Depart();
     }
 
@@ -144,7 +145,6 @@ public sealed partial class ShopSession
             Outing.Ground.GroundAdmission = MayLeaveOnGround;
             if (entry.Merchant != null) EnterMerchant(entry.Merchant);
             InvokeService(entry.Enter);
-            if (HasMerchantCounters && entry.UsesCarriedInventory) UnpackMerchantCounter();
         }
         catch
         {
@@ -177,7 +177,7 @@ public sealed partial class ShopSession
     {
         using var possessionTransfer = ItemPossession.BeginTransfer();
         RequireServiceAccess();
-        if (!IsOutside || !HasMerchantCounters && !abandonGroundItems && Outing.Ground?.IsEmpty == false) return false;
+        if (!IsOutside || !abandonGroundItems && Outing.Ground?.IsEmpty == false) return false;
         InvokeService(shop =>
         {
             CurrentDestination?.Return?.Invoke(shop);

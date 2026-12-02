@@ -31,6 +31,13 @@ public static partial class WindowUI
         image.raycastTarget = false;
         return image;
     }
+    // A bounded panel or viewport receives pointer input across its full rectangle, including unpainted areas.
+    internal static void ReceivePointer(RectTransform surface)
+    {
+        if (!surface.TryGetComponent<Graphic>(out var face)) face = Image(surface, null, Color.clear);
+        face.raycastTarget = true;
+    }
+
     public static Button Button(Image face, Action onClick)
     {
         face.raycastTarget = true;

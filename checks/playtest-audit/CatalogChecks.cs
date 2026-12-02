@@ -28,6 +28,21 @@ internal static class CatalogChecks
                 key.StartsWith("PhoneDialogue:", StringComparison.Ordinal)) ? DialogueMarkup.Translate(value) : value;
         }
 
+        // Normal inventory exports only instantiate the unprocessed crop. Exercise each harvest
+        // size and the neutralizer, then compare the actual instance text with REV13's two fields.
+        string CropText(string key) => (string)table["Item:" + key] ?? (string)english["Item:" + key]
+            ?? throw new InvalidDataException("Missing native crop text " + key);
+        foreach (var size in new[] { ProbablyOverhaul.Agriculture.ProduceSize.Small,
+                     ProbablyOverhaul.Agriculture.ProduceSize.Normal, ProbablyOverhaul.Agriculture.ProduceSize.Large })
+        {
+            using var mushroom = content.ItemFactory.Create(ResourceId.Parse("ps::item/dream_cap"));
+            mushroom.Get<ProbablyOverhaul.Agriculture.ISizedProduce>().SetSize(size);
+            if (mushroom.Description != CropText("item_dream_cap_desc")) failures.Add($"{locale}: {size} dream cap description");
+            mushroom.Get<ProbablyOverhaul.Agriculture.IMealCap>().MakeEdible();
+            if (mushroom.Description != CropText("item_meal_cap_desc")) failures.Add($"{locale}: {size} meal cap description");
+        }
+
+        var visitorNames = new Dictionary<string,string>(StringComparer.Ordinal);
         // Use the shipped declaration as the oracle. Multiple targets and the native field must all survive.
         using var reader = new StreamReader(content.Assets.OpenRead(GameDataFiles.NativeTextMap));
         reader.ReadLine();
@@ -36,6 +51,10 @@ internal static class CatalogChecks
             var columns = line.Split('\t');
             const string prefix = "probablystolen::localization/";
             string nativeKey = columns[0].Substring(prefix.Length);
+            if (nativeKey.StartsWith("ClientName:", StringComparison.Ordinal) &&
+                columns[1].StartsWith("probablystolen::customer/", StringComparison.Ordinal) &&
+                columns[1].EndsWith(":name", StringComparison.Ordinal))
+                visitorNames.Add(columns[1].Substring(0, columns[1].Length - ":name".Length), nativeKey);
             string value = Read(nativeKey);
             if (value == null) continue;
             if (columns.Length == 3)
@@ -51,6 +70,19 @@ internal static class CatalogChecks
             }
             Expect(columns[1].Split(new[] { "::" }, 2, StringSplitOptions.None)[1], value);
             Expect("localization/" + nativeKey, Read(nativeKey));
+        }
+        foreach (var visitor in content.Shop.Customers)
+        {
+            if (!visitorNames.TryGetValue(visitor.Id.FullId, out var key))
+            {
+                failures.Add($"{locale} {visitor.Id}: no REV13 visitor display name mapping");
+                continue;
+            }
+            string Native(string source, string field) => Read(source + ":" + field) ?? (string)english[source + ":" + field];
+            string expected = Read(key) ?? (string)english[key];
+            string displayed = visitor.LocalizedName?.ResolveIn(content.Texts, Native);
+            if (string.IsNullOrWhiteSpace(expected) || displayed != expected)
+                failures.Add($"{locale} {visitor.Id}: tablet expected '{expected}' ({key}), got '{displayed}'");
         }
         foreach (var entry in table.Properties().Where(p => p.Name.StartsWith("Mechanic:type_", StringComparison.Ordinal)))
         {
@@ -97,6 +129,38 @@ internal static class CatalogChecks
             }
             catch (FormatException error) { failures.Add($"{locale} {perk.Id}: {error.Message}"); }
         }
+    }
+
+    internal static void VerifyVisitorAliases(ProbablyOverhaul.Shop.ShopSession shop, IReadOnlyDictionary<string,JObject> languages)
+    {
+        string original = shop.Texts.Locale;
+        try
+        {
+            void CheckVisit(string customer, string field, int variant, string expected)
+            {
+                var id = new ResourceId("ps","customer",customer);
+                using var visit = new ProbablyOverhaul.Shop.ShopVisit(id, new JObject { [field] = variant });
+                if (!shop.Catalog.TryGetCustomer(id,out var definition)) throw new InvalidDataException(id.FullId);
+                visit.Prepare(shop, definition);
+                foreach (var (locale,native) in languages)
+                {
+                    shop.Texts.SetLocale(locale);
+                    string Translate(string table,string entry) => (string)native[table + ":" + entry] ?? (string)languages["en"][table + ":" + entry];
+                    string shown = visit.DisplayName?.ResolveIn(shop.Texts,Translate);
+                    if (shown != Translate("ClientName",expected))
+                        throw new InvalidDataException($"{locale} {customer} {field}={variant}: expected {expected}, got '{shown}'");
+                }
+            }
+            string[] inspectors = { "name_security_inspector","name_shady_security_inspector","name_lazy_security_inspector" };
+            string[] factions = { "name_upper_level_citizen","name_thief","name_lower_levels_citizen" };
+            for (int index = 0; index < 3; index++)
+            {
+                CheckVisit("securityInspector", "personality", index, inspectors[index]);
+                CheckVisit("aug_med", "faction", index, factions[index]);
+                CheckVisit("aug_material", "faction", index, factions[index]);
+            }
+        }
+        finally { shop.Texts.SetLocale(original); }
     }
 
     private static string PerkDescription(CultureInfo culture, string template, object[] args)

@@ -56,6 +56,7 @@ internal sealed class DealMaker : Workstation, IMachinePowerDraw, IPlayerItemUse
         if (Visit(player) is not { BargainAnalysisBonus: null } visit || GetSlot(0).Item?.TryGet<IItemPower>(out var battery) != true) return false;
         var settings = Settings();
         if (!visit.TryApplyBargainAnalysis(settings.Bonus,() => battery.TrySupply(settings.Power))) return false;
+        Gameplay.ItemSound.Play(Owner, Gameplay.GameAudio.ModuleInsert);
         MarkDataChanged();
         return true;
     }

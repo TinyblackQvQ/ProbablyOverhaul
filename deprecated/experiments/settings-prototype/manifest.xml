@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Manifest>
+  <ID>tinyblack.probablyoverhaul.settingsprototype</ID>
+  <Name>ProbablyOverhaul Settings Prototype</Name>
+  <Author>Tinyblack</Author>
+  <ModVersion>0.0.1-local</ModVersion>
+  <Description>Local test of a replacement settings panel in the native menu. Activated with -probablyoverhaul-settings.</Description>
+  <Prerequisites />
+  <Assemblies>
+    <Assembly>ProbablyOverhaul.dll</Assembly>
+    <Assembly>ProbablyOverhaul.SettingsPrototype.dll</Assembly>
+  </Assemblies>
+  <Capabilities><Capability>reflection-external</Capability><Capability>dynamic-code</Capability></Capabilities>
+</Manifest>

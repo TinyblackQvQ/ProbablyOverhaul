@@ -30,9 +30,20 @@ public static class InventoryOrganization
     public static bool TrySort(IRearrangeableGrid storage, SlotGrid region, InventoryOrder order,
         bool rotate, out IReadOnlyList<GridMove> undo)
     {
-        undo = null;
-        if (storage == null || storage is ILockableStorage { IsLocked: true } ||
-            region.Width < 1 || region.Height < 1 || !Enum.IsDefined(typeof(InventoryOrder), order)) return false;
+        return TrySort(storage, null, region, region.Width, order, rotate, out undo);
+    }
+
+    internal static bool CanOrganize(IItemStorageAccess storage, IItemInventoryPanel panel, int section)
+    {
+        var region = panel.Region(section);
+        if (storage is IRearrangeableGrid single) return OwnsRegion(single, region);
+        return storage is ISectionGridArrangement && panel.VisibleWidth(section) * region.Height > 1 &&
+            (storage is not ISocketStorage equipment || !equipment.IsSocketSlot(region.Start)) &&
+            (panel is not ISocketInventoryPanel sockets || sockets.SocketBackdrop(section) == null);
+    }
+
+    private static bool OwnsRegion(IRearrangeableGrid storage, SlotGrid region)
+    {
         var available = storage.Grid;
         if (storage is IExpandableStorageBay pages)
         {
@@ -41,7 +52,20 @@ public static class InventoryOrganization
             if (number >= pages.PageCount) return false;
             available = pages.PageRegion(number);
         }
-        if (region.Start != available.Start || region.Width != available.Width || region.Height != available.Height) return false;
+        return region.Start == available.Start && region.Width == available.Width && region.Height == available.Height;
+    }
+
+    internal static bool Rearrange(IItemStorageAccess storage, SlotGrid region, IReadOnlyList<GridMove> moves) =>
+        storage is IRearrangeableGrid grid ? OwnsRegion(grid, region) && grid.TryRearrange(moves) :
+        storage is ISectionGridArrangement sections && sections.TryRearrange(region, moves);
+
+    internal static bool TrySort(IItemStorageAccess storage, IItemInventoryPanel panel, SlotGrid region, int visibleWidth,
+        InventoryOrder order, bool rotate, out IReadOnlyList<GridMove> undo)
+    {
+        undo = null;
+        if (storage == null || storage is ILockableStorage { IsLocked: true } || region.Width < 1 || region.Height < 1 ||
+            !Enum.IsDefined(typeof(InventoryOrder), order) || (storage is IRearrangeableGrid single ?
+                !OwnsRegion(single, region) : panel == null || storage is not ISectionGridArrangement)) return false;
         var blocked = new bool[checked(region.Width * region.Height)];
         var items = new List<Candidate>();
         var previous = new List<GridMove>();
@@ -50,10 +74,13 @@ public static class InventoryOrganization
         {
             var cell = storage.GetSlot(region.Start + i);
             var item = cell is ModuleOccupy occupied ? occupied.MainSlot.Item : cell?.Item;
-            if (cell == null || cell is LockableSlot { IsLocked: true } || item != null &&
+            if (i % region.Width >= visibleWidth || cell == null || cell is LockableSlot { IsLocked: true } || item != null &&
                 (IsPinned(item) || !ShopGrid.CanLift(item) || storage is IItemExportPolicy policy && !policy.CanExportItem(item)))
             { blocked[i] = true; continue; }
-            if (cell?.Item == null || !storage.TryGetPlacement(item, out var placement)) continue;
+            if (cell.Item == null) continue;
+            SlotPlacement placement;
+            if (!(panel != null ? panel.TryGetPlacement(item, out placement) :
+                ((IRearrangeableGrid)storage).TryGetPlacement(item, out placement))) continue;
             var shape = item.Shape;
             var forms = new List<(ShapeGrid Shape, int Rotation, bool Flipped)>();
             bool before = shape.Flip?.Flipped == true;
@@ -164,7 +191,7 @@ public static class InventoryOrganization
             return false;
         }
         for (int i = 0; i < items.Count; i++) if (!packed[i] && !Pack(i)) return false;
-        if (!storage.TryRearrange(moves)) return false;
+        if (!Rearrange(storage,region,moves)) return false;
         undo = previous;
         return true;
     }

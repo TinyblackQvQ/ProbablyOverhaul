@@ -14,8 +14,10 @@ public interface ISecondHandItem : IItemComponent
     void SetSecondHand(bool value);
 }
 
-internal sealed class Perfume : ItemComponent, ISecondHandItem, IItemInfoProvider, IPlayerItemUse, IItemStateComponent, ILateNightProcessor, IItemUnitValue
+internal sealed class Perfume : ItemComponent, ISecondHandItem, IItemInfoProvider, IPlayerItemUse, IItemStateComponent, ILateNightProcessor, IItemUnitValue, Trading.ITradePriceSource
 {
+    public void DescribePrice(int percent, System.Action<Trading.TradePriceLine> record) =>
+        record(new Trading.TradePriceLine(Trading.TradePriceReasons.SecondHand, percent, true));
     private readonly int kind;
     private readonly bool refill;
     private int uses = 5, nights;

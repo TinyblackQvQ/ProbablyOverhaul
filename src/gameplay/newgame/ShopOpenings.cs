@@ -244,7 +244,10 @@ internal static class ShopOpenings
             Dependence("nicotine_addiction", ShopPlayerProperties.NicotineDependence, ShopPlayerProperties.DaysSinceNicotineUse, "packet_red_cigarette");
             Dependence("narcotic_addiction", ShopPlayerProperties.NarcoticDependence, ShopPlayerProperties.DaysSinceNarcoticUse, "pink_injector");
             Property(Perk("sentinel"), -3, ShopPlayerProperties.Sentinel, true, Array.Empty<ResourceId>(), run =>
-                run.Shop.AddStartingItem(StockItem.Item("large_purple_injector")));
+            {
+                run.Shop.AddStartingItem(StockItem.Item("large_purple_injector"));
+                run.Shop.AddStartingItem(Story.Content.ShopStoryContent.Paper, prepare: page => Story.Content.MentorPages.Print(page, "scd"));
+            });
             Property(Perk("gambling_addiction"),-1,WeeklyLotteryContent.EarlyAccess,true,Array.Empty<ResourceId>(),run =>
             {
                 run.Shop.AddStartingItem(WeeklyLotteryContent.Coin);
@@ -273,7 +276,10 @@ internal static class ShopOpenings
                         if (grace) run.Shop.GrantNetworkAccess(Story.Content.LandlordVisit.Grace);
                     },markup) { ImpostorTell=key is "cozy" or "normal", MortgageDownShare=downShare, MortgageWeeks=weeks, MortgageInterest=interest, PropertyBasePrice=price, PropertyDailyStep=step, PropertyIncreaseCap=cap, UpgradePriceMultiplier=upgrade,
                     PowerMultiplier=power, InitialPowerBonus=startPower, InitialJanitorialBonus=startCleaning, InitialInsuranceBonus=startInsurance, InsuranceMultiplier=insurance, AppraisalFeeMultiplier=appraisalFee, MerchantPurchaseDiscount=merchantDiscount, NetworkIntroFavor=introFavor, TradeFavorRate=tradeFavorRate, ServiceFavorRefund=serviceRefund,
-                    AppraisalProgressGain=appraisalGain, AppraisalProgressLoss=appraisalLoss, InventorMarkup=inventor, RetiredSupplierMarkup=retired, BusinessPermitFee=permitFee, AugKillPresenceDrop=augKill, AugEscapePresenceRise=augEscape, FirstPurchaseDiscountPercent=firstPurchaseDiscount });
+                    AppraisalProgressGain=appraisalGain, AppraisalProgressLoss=appraisalLoss, InventorMarkup=inventor, RetiredSupplierMarkup=retired,
+                    SupplierMarkupMultiplier=key switch { "hard" => 2, "challenge" => 3, _ => 1 },
+                    LouDemandValue = key switch { "cozy" => 500, "hard" => 1000, "challenge" => 1500, _ => 750 },
+                    BusinessPermitFee=permitFee, AugKillPresenceDrop=augKill, AugEscapePresenceRise=augEscape, FirstPurchaseDiscountPercent=firstPurchaseDiscount });
             }
             Mode("cozy","Price Gouge","Cozy Mode",20,1.025f,1.5,.5,12000,25,3000,1,1,1,0,0,0,true,1,1.25m,.5m,0,0,75,500,25,10,.2m,8,25,10,300,.10m,.75m);
             Mode("normal","Mark Up","Normal Mode",15,1.05f,1,1,12000,50,5000,1,1,1,0,0,0,true,1,1,1,15,15,75,1500,25,10,.15m,12,50,15,200,.05m,.5m);
@@ -295,16 +301,6 @@ internal static class ShopOpenings
                 flags.Set(InspectionSupplies.InjectorsIntroduced, true);
             });
             var factory = w.Registration.ItemFactory;
-            var topics = new[] { "basic_trading", "food", "wholesale", "events", "barter", "contraband",
-                "inspection", "display_case", "visual_inspection", "afterhours", "stolen", "upgrades", "commissary", "labels", "stamp" };
-            var signature = Label(w, new ResourceId("ps", "mentor_note", "signature"), "text", "intel_mentor_signature", "The Mentor");
-            var notes = topics.Select(topic =>
-            {
-                var id = new ResourceId("ps", "mentor_note", topic);
-                string prefix = "intel_mentor_note_" + topic;
-                return (topic, title: Label(w, id, "title", prefix + "_title", prefix + "_title"),
-                    body: Label(w, id, "body", prefix + "_body", prefix + "_body"));
-            }).ToArray();
             Scenario("apprentice", "generalist", "Apprentice", "Start with a storage bay, food and household goods.", Apprentice);
             Scenario("rancher", "rancher", "Rancher", "Raise livestock.", run => FarmConnections.StartRanch(run,factory));
             Scenario("aquafarmer", "aquafarmer", "Aquafarmer", "Breed fish in recirculating aquaculture systems.", run => FarmConnections.StartAquaculture(run,factory));
@@ -395,17 +391,10 @@ internal static class ShopOpenings
                             {
                                 var storage = book.Get<IItemStorageAccess>();
                                 bool banned = !run.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess);
-                                foreach (var note in notes)
+                                foreach (string topic in Story.Content.MentorPages.HandbookTopics)
                                 {
-                                    if (banned && note.topic is "commissary" or "stamp") continue;
-                                    StockItem.Fill(factory, storage, "tutorial_page", 1, page =>
-                                    {
-                                        page.CustomName = note.title.Value;
-                                        string body = note.body.Value;
-                                        if (note.topic == "contraband")
-                                            body = string.Format(System.Globalization.CultureInfo.CurrentCulture, body, 35, 70, 100, 150);
-                                        page.CustomDescription = body + "\n" + signature.Value;
-                                    });
+                                    if (banned && topic is "commissary" or "stamp") continue;
+                                    StockItem.Fill(factory, storage, "tutorial_page", 1, page => Story.Content.MentorPages.Print(page, topic));
                                 }
                             });
                         }

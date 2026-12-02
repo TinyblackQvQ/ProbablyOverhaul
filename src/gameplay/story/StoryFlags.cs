@@ -16,14 +16,26 @@ public sealed class StoryFlags : IHostStateComponent
     void IHostStateComponent.RestoreState(JObject state, IItemFactory factory) => Read(state);
 
     private readonly Dictionary<string, string> values = new(StringComparer.Ordinal);
+    internal event Action<string> Changed;
     public T Get<T>(string id, T fallback = default)
     {
         if (!values.TryGetValue(id, out string value) || value == null) return fallback;
         var type = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
         return (T)(type.IsEnum ? Enum.Parse(type, value) : Convert.ChangeType(value, type, CultureInfo.InvariantCulture));
     }
-    public void Set<T>(string id, T value) => values[id] = Convert.ToString(value, CultureInfo.InvariantCulture);
-    public bool Remove(string id) => values.Remove(id);
+    public void Set<T>(string id, T value)
+    {
+        var text = Convert.ToString(value, CultureInfo.InvariantCulture);
+        if (values.TryGetValue(id, out var previous) && text == previous) return;
+        values[id] = text;
+        Changed?.Invoke(id);
+    }
+    public bool Remove(string id)
+    {
+        if (!values.Remove(id)) return false;
+        Changed?.Invoke(id);
+        return true;
+    }
     internal JObject Save() => JObject.FromObject(values);
 
     internal void Read(JToken data)
@@ -31,6 +43,7 @@ public sealed class StoryFlags : IHostStateComponent
         if (data == null) return;
         if (data is not JObject saved) throw new ArgumentException("Invalid story flags.");
         foreach (var field in saved.Properties()) values[field.Name] = Text(field.Value);
+        Changed?.Invoke(null);
     }
     private static string Text(JToken value) => value.Type == JTokenType.String ? (string)value :
         value.Type == JTokenType.Null ? null : value.ToString(Formatting.None);

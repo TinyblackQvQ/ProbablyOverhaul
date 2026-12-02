@@ -173,7 +173,7 @@ public interface IPlantDnaModule : IItemComponent
     ModuleStats Contribution { get; }
     IPlantGene SelectedGene { get; }
 }
-internal sealed class PlantModule : ItemComponent, IPlantDnaModule, IItemTargetTool, IItemStateComponent, IItemInfoProvider
+internal sealed class PlantModule : ItemComponent, IPlantDnaModule, IItemTargetTool, IItemStateComponent
 {
     public PlantModuleMode Mode { get; }
     public ModuleStats Contribution { get; }
@@ -190,10 +190,11 @@ internal sealed class PlantModule : ItemComponent, IPlantDnaModule, IItemTargetT
     public bool TryUseOn(IGameItem target)
     {
         if (!CanUseOn(target)) return false;
-        SelectedGene = target.Get<IPlantDnaDisk>().Gene; selectedName = names[SelectedGene.Id]; MarkDataChanged(); return true;
+        SelectedGene = target.Get<IPlantDnaDisk>().Gene; selectedName = names[SelectedGene.Id]; MarkDataChanged();
+        Gameplay.ItemSound.Play(Owner, Gameplay.GameAudio.Scan);
+        return true;
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
-    { if (selectedName != null) output.Add(new ItemInfoEntry(selectedName.Value)); }
+    internal string SelectedName => selectedName?.Value;
     public string StateKey => "ps::component/plant_module";
     public int SchemaVersion => 1;
     public JObject SaveData() => new() { ["selected"] = SelectedGene?.Id.FullId };

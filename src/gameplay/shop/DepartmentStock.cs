@@ -39,6 +39,8 @@ internal static class DepartmentStock
         Good("chemistry_guide", 50, "Items/items_misc", "book2", "11/11/11", 0, "document", "protected_property", "dossier_item");
         Good("common_chemical", 50, "Items/items_material", "chemical1", "111/111", 0, "chemical_supplies");
         Good("common_medical", 40, "Items/items_material", "med1", "111/111", 0, "medical");
+        Good("c4_set", 250, "Items/itematlas", "c4", "111/111/111", 3, "weapon", "munition");
+        Good("lou_etched_round", 30, "Items/items_sec", "heavy_pistol_ammo", "1", 1, "ammunition");
         Good("flashbang_grenade", 85, "Items/itematlas", "small_flash", "1/1", 2, "weapon", "munition");
         Good("flashlight", 40, "Items/items_misc", "flashlight3", "111", 0, "tool");
         Good("furnace_module_blast", 150, "Items/items_module", "farm_module_l8", "1/1/1/1", 0, "module");
@@ -64,7 +66,6 @@ internal static class DepartmentStock
         Good("stun_baton", 165, "Items/items_weapons_melee", "stun_baton", "111111", 1, "melee_weapon", "weapon");
         Good("stun_gun", 250, "Items/items_weapons_ranged_energy", "stun_gun", "1111/1111/1100", 0, "weapon", "midline", "gunsmith_supply");
         Good("surgery_tool", 200, "Items/items_tool", "surgery_toolkit", "1111/1111", 0, "medical", "medical_tool");
-        Good("system_capped_neural_core", 250, "Items/items_module", "module_black_4", "11/11", 3, "module");
         Good("tazer", 100, "Items/items_sec", "tazer", "11/11/11", 0, "weapon", "melee_weapon", "gunsmith_supply");
         Good("unlicensed_phagimycin_pill", 5, "Items/items_medical", "pill2", "1", 2, "medical");
         Good("card_brewer", 0, "Items/items_misc", "card_brewer", "11", 0, "document", "protected_property", "dossier_item");

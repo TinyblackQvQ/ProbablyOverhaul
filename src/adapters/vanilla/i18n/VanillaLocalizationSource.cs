@@ -64,8 +64,11 @@ public sealed class VanillaLocalizationSource : IDisposable
     public void FollowGameLocale()
     {
         if (following) return;
-        RefreshDirectory();
-        SceneManager.sceneLoaded += DirectoryLoaded;
+        if (frameworkItems == null)
+        {
+            RefreshDirectory();
+            SceneManager.sceneLoaded += DirectoryLoaded;
+        }
         following = true;
         LocalizationSettings.SelectedLocaleChanged += LocaleChanged;
         initialization = LocalizationSettings.InitializationOperation;
@@ -79,7 +82,7 @@ public sealed class VanillaLocalizationSource : IDisposable
     {
         var catalog = texts.ForSource(ResourceId.VanillaSource);
         bool changed = false;
-        foreach (string id in VanillaItemCatalog.GetNativeIdentifiers())
+        foreach (string id in DirectoryMaster.GetIdentifierList<global::GameItem>())
         {
             if (!itemIds.Add(id) || inputLocales.Count == 0) continue;
             foreach (string suffix in ItemSuffixes)
@@ -228,7 +231,7 @@ public sealed class VanillaLocalizationSource : IDisposable
         if (following)
         {
             following = false;
-            SceneManager.sceneLoaded -= DirectoryLoaded;
+            if (frameworkItems == null) SceneManager.sceneLoaded -= DirectoryLoaded;
             LocalizationSettings.SelectedLocaleChanged -= LocaleChanged;
             if (initialization.IsValid()) initialization.Completed -= Initialized;
         }

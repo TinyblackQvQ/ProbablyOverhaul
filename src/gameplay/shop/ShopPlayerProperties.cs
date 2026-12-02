@@ -21,8 +21,30 @@ public static class ShopPlayerProperties
         seller != null && seller.TryGet<PlayerProperties>(out var properties) && properties.TryGet(SaleMultiplier, out decimal value) ? value : 1m;
 
     public static readonly PlayerPropertyKey<int> TradePenaltyPercent = new("ps::player_property/trade_penalty_percent");
-    internal static int TradePenaltyFor(IComponentHost party) =>
-        party != null && party.TryGet<PlayerProperties>(out var properties) && properties.TryGet(TradePenaltyPercent,out int value) ? value : 0;
+    internal static int TradePenaltyFor(IComponentHost party, System.Action<Trading.TradePriceLine> explain = null, int sign = 1)
+    {
+        if (party == null || !party.TryGet<PlayerProperties>(out var properties) || !properties.TryGet(TradePenaltyPercent, out int value)) return 0;
+        if (explain != null) ExplainPenalty(properties, sign, explain);
+        return value;
+    }
+    private static void ExplainPenalty(PlayerProperties properties, int sign, System.Action<Trading.TradePriceLine> explain)
+    {
+        int withdrawal = 0;
+        properties.VisitContributions(TradePenaltyPercent, (source, amount) => {
+            if (amount == 0) return;
+            if (source == DaysSinceNarcoticUse || source == DaysSinceNicotineUse || source == DaysSinceAlcoholUse)
+            {
+                withdrawal += amount;
+                return;
+            }
+            var label = source is Perks.PerkDefinition perk && perk.Id.Equals(AwfulNegotiator) ? Trading.TradePriceReasons.PoorNegotiator :
+                source is Resources.IContentDefinition definition ? new Dialogue.DialogueText(definition.Id, "name", null) :
+                source as Dialogue.DialogueText ?? Trading.TradePriceReasons.Player;
+            Trading.TradePriceReasons.Percent(explain, label, sign * amount);
+        });
+        Trading.TradePriceReasons.Percent(explain, Trading.TradePriceReasons.Addiction, sign * withdrawal);
+    }
+    private static readonly Resources.ResourceId AwfulNegotiator = new("ps", "perk", "awful_negotiator");
     internal static void SetAlcoholDays(Player player, int days) => SetWithdrawal(player, DaysSinceAlcoholUse, days);
 
     public static readonly PlayerPropertyKey<bool> NicotineDependence = new("ps::player_property/nicotine_dependence");

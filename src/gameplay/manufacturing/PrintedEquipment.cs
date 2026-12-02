@@ -46,8 +46,10 @@ internal sealed class EquipmentRepair : ItemComponent, IItemDropTarget, IItemSta
     }
 }
 
-internal class Equipment : ItemComponent, IEquipmentGrade, IItemStateComponent
+internal class Equipment : ItemComponent, IEquipmentGrade, IItemStateComponent, Trading.ITradePriceSource
 {
+    public void DescribePrice(int percent, System.Action<Trading.TradePriceLine> record) =>
+        record(new Trading.TradePriceLine(new Dialogue.DialogueText(new ResourceId("ps","equipment_grade",grade.ToString().ToLowerInvariant()),"name",null), percent, true));
     private static readonly int[] gradePrice = { -25, -12, 0, 12, 25 };
     private EquipmentGrade grade;
     protected int? PrintQuality;

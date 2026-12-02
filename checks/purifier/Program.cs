@@ -581,8 +581,10 @@ static class Program
         private sealed class TestPresentation : IItemInfoPresentation { }
         internal static readonly IItemInfoPresentation Style = new TestPresentation();
         internal static int InfoReads { get; private set; }
-        private static ItemInfo BuildLiquidInfo(LiquidContainer liquid)
+        private static ItemInfo BuildLiquidInfo(IGameItem item, LiquidContainer liquid)
         {
+            if (!ReferenceEquals(item.Get<ILiquidContainer>(), liquid))
+                throw new InvalidOperationException("Registered info builder received another item's liquid.");
             InfoReads++;
             return LiquidContainer.BuildDefaultInfo(liquid, Style);
         }

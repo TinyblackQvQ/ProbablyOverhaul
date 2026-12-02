@@ -61,7 +61,7 @@ internal sealed class CigaretteMarkings : ItemAppraisal, ICigaretteMarkings, IAu
     {
         if (!dispute || !correct || !shop.CurrentVisit.Customer.Equals(georgioVisit))
             return base.CreateResponse(shop, dispute, correct, resolve);
-        var speaker = shop.CurrentCustomer.LocalizedName ?? (DialogueText)shop.CurrentCustomer.Name;
+        var speaker = shop.CurrentCustomerName;
         return new Conversation("first", key => key switch
         {
             "first" when damagedBox => new DialogueLine("PLAYER", new DialogueText("Mechanic", "ins_cig_georgio_everything_wrong"), "answer"),
@@ -237,6 +237,7 @@ internal static class OpeningGoods
         {
             Define(writer, id, name, value, "Items/items_backpack2", sprite, width, height, b =>
             {
+                if (id == "backpack_small") ShabbyItemCondition.AttachTo(b);
                 var grid = new ItemGridContainer(b.Factory, columns, rows, Accepts);
                 b.Add<IItemStorageAccess>(grid);
                 b.Add<IItemGridStorage>(grid);
@@ -303,10 +304,10 @@ internal static class OpeningGoods
             w.SetWindowBuilder(joe.Id, ItemDocumentWindow.FromItem);
             var record = Define(w, "intel_sec", "Security Record", 0, Art("intel_sec"), 3, 2,
                 null, "document", "dossier_item", "protected_property");
-            w.SetWindowBuilder(record.Id, _ => new ItemHostedWindow(new Unity.SecurityRecordWindow(), readOnly: true));
+            w.SetWindowBuilder(record.Id, _ => new ItemHostedWindow(new Unity.SecurityRecordWindow(), readOnly: true) { OpenBesideItem = false });
             var directive = Define(w, "exchange_directive", "Exchange Directive", 0, Art("exchange_directive"), 2, 3,
                 null, "document", "dossier_item", "protected_property");
-            w.SetWindowBuilder(directive.Id, _ => new ItemHostedWindow(new Unity.ExchangeDirectiveWindow(), readOnly: true));
+            w.SetWindowBuilder(directive.Id, _ => new ItemHostedWindow(new Unity.ExchangeDirectiveWindow(), readOnly: true) { OpenBesideItem = false });
             var card = new ReadableDocument(StockItem.Document("card_rev"));
             var odin = Define(w, "card_rev", "Odin's Card", 0, "Items/items_misc", "card_rev", 2, 1,
                 b => b.Add<ReadableDocument>(card), "document");

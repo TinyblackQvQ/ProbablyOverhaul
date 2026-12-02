@@ -3,6 +3,7 @@ using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Shop;
 using static ProbablyOverhaul.Gameplay.StockItem;
 
@@ -37,17 +38,18 @@ internal static class GeorgioVisits
                 }
             }).Register(plan, CustomerPortraits.Fixed("george"));
         }
-        void Disguise(ShopSession shop, string id, string text)
+        plan.OnPostRegister(BuiltInFlows.Items, w =>
+        {
+            GeorgioGoods.Register(w, "scrap_metal", new ResourceId("ps", "customer", "georgio1"), true);
+            GeorgioGoods.Register(w, "large_bottled_water", new ResourceId("ps", "customer", "georgio1_1"), false);
+        });
+        void OfferDisguised(ShopSession shop, string id)
         {
             for (int i = 0; i < 4; i++)
-                shop.OfferCounterItem(Item(id), item =>
-                {
-                    item.CustomName = shop.Text("Item", "item_" + text + "_name");
-                    item.CustomDescription = shop.Text("Item", "item_" + text + "_flavor");
-                });
+                shop.OfferCounterItem(Item(id), item => item.Get<GeorgioGoods>().Disguise());
         }
-        Seller("georgio1", "dialog_georgio_intro_", 5, 15, shop => Disguise(shop, "scrap_metal", "ancient_alien_relics"));
-        Seller("georgio1_1", "dialog_georgio_intro2_", 5, 75, shop => Disguise(shop, "large_bottled_water", "dehydrated_water"));
+        Seller("georgio1", "dialog_georgio_intro_", 5, 15, shop => OfferDisguised(shop, "scrap_metal"));
+        Seller("georgio1_1", "dialog_georgio_intro2_", 5, 75, shop => OfferDisguised(shop, "large_bottled_water"));
         Seller("georgio_backpack", "dialog_georgio_backpack_", 3, 40, shop => shop.OfferCounterItem(Item("kids_backpack_large")));
         Seller("georgio2", "dialog_georgio2_", 4, 25, shop =>
         {

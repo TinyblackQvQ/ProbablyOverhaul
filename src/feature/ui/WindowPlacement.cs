@@ -6,10 +6,12 @@ namespace ProbablyOverhaul.Presentation;
 public readonly struct WindowPlacement
 {
     private readonly Vector2? point;
+    private readonly Vector2 offset;
     private readonly RectTransform beside;
-    private WindowPlacement(Vector2? point, RectTransform beside) { this.point = point; this.beside = beside; }
-    public static WindowPlacement AtScreenPoint(Vector2 point) => new(point, null);
-    public static WindowPlacement Beside(RectTransform anchor) => new(null, anchor);
+    private WindowPlacement(Vector2? point, Vector2 offset, RectTransform beside) { this.point = point; this.offset = offset; this.beside = beside; }
+    public static WindowPlacement AtScreenPoint(Vector2 point) => AtScreenPoint(point, default);
+    public static WindowPlacement AtScreenPoint(Vector2 point, Vector2 offset) => new(point, offset, null);
+    public static WindowPlacement Beside(RectTransform anchor) => new(null, default, anchor);
     public void Apply(RectTransform panel) => Apply(panel, null);
 
     public void Apply(RectTransform panel, Scenes.WindowHost windows)
@@ -46,7 +48,7 @@ public readonly struct WindowPlacement
         if (point.HasValue)
         {
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(parent,point.Value,camera,out var p)) return;
-            position = Clamp(p - new Vector2(0,size.y));
+            position = Clamp(p + offset - new Vector2(0,size.y));
         }
         else
         {

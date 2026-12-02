@@ -12,7 +12,7 @@ internal sealed class CounterVisitorActor : MonoBehaviour
     private MaterialPropertyBlock tint;
     private SpriteRenderer face;
     private Func<Transform, bool, Tween> walk;
-    internal Func<Transform,Tween> ReverseDeparture;
+    internal bool ReverseNormalDeparture;
     internal bool LeaveByEntrance;
     private Tween tween;
     private Vector3 entrance, counter, idleAxis;
@@ -26,6 +26,10 @@ internal sealed class CounterVisitorActor : MonoBehaviour
     private float poseAmplitude, poseFrequency;
     internal bool CanAdvance(object visit) => !leaving && currentVisit == visit && requestedVisit == visit && (current == null || idle);
     internal bool AtCounter => idle && currentVisit == requestedVisit;
+    internal void ArriveAtCounter()
+    {
+        if (!leaving && !idle) tween?.Complete();
+    }
 
     internal void Configure(SpriteRenderer renderer, Vector3 entrance, Func<Transform, bool, Tween> walk,
         Vector3 axis, float amplitude, float frequency, bool unscaledIdle, Color shadow, float solidPhase, AnimationCurve fade)
@@ -43,16 +47,24 @@ internal sealed class CounterVisitorActor : MonoBehaviour
         requestedVisit = visit; requested = sprite;
         if (leaving) return;
         if (current == null) { Enter(); return; }
-        tween?.Kill();
         leaving = true;
         idle = false;
-        tween = LeaveByEntrance && ReverseDeparture != null ? ReverseDeparture(transform) : walk(transform,true);
+        bool reverse = LeaveByEntrance || ReverseNormalDeparture;
         LeaveByEntrance = false;
+        if (reverse)
+        {
+            if (tween.Elapsed() <= 0) { Enter(); return; }
+            tween.OnRewind(Enter).PlayBackwards();
+            return;
+        }
+        tween.Kill();
+        tween = walk(transform,true);
         tween.OnUpdate(() => Shade(1 - tween.ElapsedPercentage())).OnComplete(Enter);
     }
 
     private void Enter()
     {
+        tween?.Kill(); tween = null;
         leaving = idle = false;
         current = requested; currentVisit = requestedVisit;
         face.sprite = current;
@@ -65,10 +77,10 @@ internal sealed class CounterVisitorActor : MonoBehaviour
         if (current == null) { tween = null; return; }
         transform.position = entrance;
         Shade(0);
-        tween = walk(transform, false);
+        tween = walk(transform, false).SetAutoKill(false);
         tween.OnUpdate(() => Shade(tween.ElapsedPercentage())).OnComplete(() =>
         {
-            Shade(1); counter = transform.position; idleTime = 0; idle = true; tween = null;
+            Shade(1); counter = transform.position; idleTime = 0; idle = true;
         });
     }
 

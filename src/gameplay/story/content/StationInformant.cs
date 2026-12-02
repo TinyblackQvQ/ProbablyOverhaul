@@ -79,7 +79,6 @@ internal static class StationInformant
                 bool Available() => (bool?)saved["bought"] != true && shop.Player.Credits >= TipPrice && shop.Market != null && !shop.Market.OnCooldown(id);
                 visit.Set<IConversation>(new Conversation("1",cursor =>
                 {
-                    if (cursor == "leave") return new DialogueLine(name,texts.Bind(Visitor,"done"));
                     if (cursor[0] == 's')
                     {
                         int n = int.Parse(cursor.Substring(1));
@@ -90,7 +89,7 @@ internal static class StationInformant
                     var text = texts.Bind(Visitor,"intro_"+line+"_"+intro[line-1]);
                     if (line < 3) return new DialogueLine(name,text,(line+1).ToString());
                     return new DialogueLine(name,text,choices:new[] {
-                        new DialogueChoice(buy,"s0",Purchase,Available),new DialogueChoice(decline,"leave")
+                        new DialogueChoice(buy,"s0",Purchase,Available),new DialogueChoice(decline,null,() => shop.TryDismissCustomer())
                     });
                 },true));
                 void Purchase()

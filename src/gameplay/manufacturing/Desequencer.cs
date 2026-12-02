@@ -52,6 +52,7 @@ internal sealed class Desequencer : ProcessingWorkstation
         PreferredOutput = FarmPanel.Socket(Output);
         Locked = i => Active && i == Input;
     }
+    protected override bool IsModuleSocket(int index) => index == Chip || base.IsModuleSocket(index);
     internal override int InputPriority(IGameItem item,int slot) => slot == Input ? 2 : slot == Output ? 1 : 0;
     private static int Cost(ModuleStats stats) => (int)Math.Clamp(10 - 10L * stats.Efficiency / 100, 1, int.MaxValue);
     public override int PowerDraw => Cost(ModuleStats.FromBay(Storage, Modules));

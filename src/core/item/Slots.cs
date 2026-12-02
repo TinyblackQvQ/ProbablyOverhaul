@@ -15,6 +15,12 @@ public interface ISlotBase
 
 public interface ISlotStorageOwner { }
 
+/// <summary>Optional constraint on the destination of an item, checked by both placement previews and commits.</summary>
+public interface IItemDestinationRule : IItemComponent
+{
+    bool Allows(ISlotStorageOwner destination);
+}
+
 public interface IItemSlotTransfer : IItemComponent
 {
     ISlotBase GetSlot(int index);
@@ -385,7 +391,7 @@ public sealed partial class SlotStorage : IFixedUpdatable
         NotifyHolderChanged();
     }
     public bool CanPutSingle(IGameItem item, int index, Func<int, bool> usable = null) =>
-        IsLive(item) && Available(item, index, usable);
+        IsLive(item) && item.Components.DestinationRule?.Allows(holder) != false && Available(item, index, usable);
 
     public bool TryPutSingle(IGameItem item, int index, Func<int, bool> usable = null)
     {
@@ -414,7 +420,7 @@ public sealed partial class SlotStorage : IFixedUpdatable
 
     internal bool CanPutGridAfterRemoval(IGameItem item, SlotGrid grid, int x, int y, int rotation, IGameItem vacating, Func<int, bool> usable = null, ShapeGrid previewFootprint = null)
     {
-        if (!IsLive(item)) return false;
+        if (!IsLive(item) || item.Components.DestinationRule?.Allows(holder) == false) return false;
         var footprint = previewFootprint ?? item.Shape.Grid;
         int width = footprint.GetWidth(rotation), height = footprint.GetHeight(rotation);
         if (!grid.Fits(x, y, width, height) ||

@@ -37,13 +37,13 @@ internal abstract class WaterInspectionTool : ItemComponent
         bool higher = actual > label.DisplayPurity;
         string reason = higher ? "higher" : WaterTestStrip.Band(actual) switch { 4=>"rust",5=>"gutter",3=>"ghost",2=>"base",_=>"incorrect" };
         var visit = shop.CurrentVisit;
-        var speaker = shop.CurrentCustomer.LocalizedName ?? (DialogueText)shop.CurrentCustomer.Name;
+        var speaker = shop.CurrentCustomerName;
         shop.Conversation.Open(new Conversation("player",key => key == "player"
             ? new DialogueLine(null,new DialogueText("Mechanic","water_"+reason+"_player"),"customer") { Position = DialogueSpeakerPosition.Player }
             : new DialogueLine(speaker,new DialogueText("Mechanic","water_"+(reason=="base"?"ghost":reason)+"_client"))));
         label.SetLabel(actual,true);
         if (higher && visit.TryGet<ICustomerFaction>(out var faction)) faction.GetStanding(shop.Player)?.Change(3);
-        shop.TryConsign(item,Trading.TradeValue.Of(item), applyMarket: true, adjustmentPercent: -15);
+        shop.TryConsign(item,Trading.TradeValue.Of(item), applyMarket: true, adjustmentPercent: -15, adjustmentReason: Trading.TradePriceReasons.InspectionId);
         return true;
     }
 }

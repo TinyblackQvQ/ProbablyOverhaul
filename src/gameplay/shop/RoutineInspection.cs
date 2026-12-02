@@ -23,7 +23,7 @@ internal static class RoutineInspection
         plan.OnRegister(BuiltInFlows.NetworkUpgrades, w => w.Register(new NetworkUpgradeDefinition(Grace,
             w.Texts.Bind(Grace, "title"), 250) { RenewalDays = 0, RenewalCostIncrease = 100 }));
         new StoryVisit("security/inspection", "securityInspector", "Security Inspector", null, Build, recurring: true)
-            .Register(plan, CustomerPortraits.Security);
+            .Register(plan, CustomerPortraits.Security, (_, visit) => visit.DisplayName = InspectorName(visit.Data.Value<int>("personality")));
     }
 
     internal static void Schedule(GenerateShopCustomers day,int personality = 0,bool fromShowcase = false)
@@ -35,11 +35,17 @@ internal static class RoutineInspection
                 {
                     prior.Data["fromShowcase"] = true;
                     prior.Data["personality"] = 0;
+                    prior.DisplayName = InspectorName(0);
                 }
                 return;
             }
         day.Enqueue(new ShopVisit(Inspector,new JObject { ["personality"] = personality, ["fromShowcase"] = fromShowcase }));
     }
+
+    private static DialogueText InspectorName(int personality) => StoryVisit.Name(personality switch
+    {
+        1 => "name_shady_security_inspector", 2 => "name_lazy_security_inspector", _ => "name_security_inspector"
+    });
 
     private static DialogueLine Build(ShopSession shop, Story.StoryEventScope _, string line) => InspectionLine(shop,line);
 
@@ -47,7 +53,7 @@ internal static class RoutineInspection
     {
         var state = shop.CurrentVisit.Data;
         int personality = state.Value<int>("personality");
-        var speaker = StoryVisit.Name(personality switch { 1 => "name_shady_security_inspector", 2 => "name_lazy_security_inspector", _ => "name_security_inspector" });
+        var speaker = shop.CurrentCustomerName;
         if (line == "1" || line == "2") return new DialogueLine(speaker,
             shop.Texts.Bind(Inspector,(state.Value<bool>("fromShowcase") ? "showcase_" : "routine_") + line), line == "1" ? "2" : "choose");
         if (line == "choose")

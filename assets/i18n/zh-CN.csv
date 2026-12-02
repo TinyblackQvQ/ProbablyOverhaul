@@ -3,7 +3,6 @@ item/energy_credit_dis:disposable,一次性电池，无法充电
 interface/shop:prev,上一页
 interface/shop:next,下一页
 interface/shop:customers,顾客
-interface/shop:none,暂时没有等候的顾客。
 interface/shop:rent_due,今天需要交租，按铃接待房东。
 interface/shop:saved,店铺已保存
 interface/shop:save_failed,保存失败

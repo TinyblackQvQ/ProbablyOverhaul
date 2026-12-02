@@ -12,6 +12,14 @@ public static class VanillaItemCatalog
     /// <summary>Take a discovery snapshot on the game thread. This enumerates keys without calling any item factory.</summary>
     public static IReadOnlyList<string> GetNativeIdentifiers() => DirectoryMaster.GetIdentifierList<NativeItem>();
 
+    /// <summary>Read the current REV13 construction delegate on the game thread, without creating a sample.
+    /// The returned delegate is the registration at lookup time. Look it up again after Set or Remove.</summary>
+    public static bool TryGetNativeFactory(string key, out Func<NativeItem> factory)
+    {
+        factory = DirectoryMaster.GetFactory<NativeItem>(key);
+        return factory != null;
+    }
+
     /// <summary>Native registration keys are opaque and need not be valid framework resource IDs.</summary>
     public static bool TryGetNative(string key, out VanillaItemReference item)
     {

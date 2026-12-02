@@ -32,6 +32,9 @@ internal static partial class Rev13ReviewChecks
 
     internal static void Run(ContentRegistration content, ItemRuntimeContext runtime)
     {
+        CheckCatalogItems(content, runtime);
+        CheckLou(content, runtime);
+        CheckJacksonMachines(content, runtime);
         using (var run = NewRun(content, "apprentice", "normal", true))
         {
             run.Mount(runtime);
@@ -314,7 +317,7 @@ internal static partial class Rev13ReviewChecks
         flags.Set("serpico.letterDelivered", true);
         flags.Set("serpico.foodKcal", 1750);
         int notices = 0;
-        shop.Feedback += (_, _) => notices++;
+        shop.Feedback += (_, _, _) => notices++;
         Check(shop.TryTravelTo(Id("outside_destination/dumping_ground")), "Travel to the dump during the food delivery window");
         IGameItem Make(string id) => content.ItemFactory.Create(Id("item/" + id));
         Check(shop.DropOnOutingGround(Make("nuclear_waste")) && shop.DropOnOutingGround(Make("industrial_fish_feed")),

@@ -23,6 +23,7 @@ internal sealed class PrinterTrays : Workstation, IModuleBreakdownReceiver
     private static readonly ResourceId Note = new("ps", "item", "postit");
     internal PrinterTrays(MachineDefinition def, IItemFactory factory) : base(def, factory, PrinterSlots.Manual + 1, Accepts,
         null, new[] { PrinterSlots.Input, PrinterSlots.Output, PrinterSlots.Modules }, true) { PreferredOutput = PrinterSlots.Output; }
+    protected override bool IsModuleSocket(int index) => index == PrinterSlots.Chip || base.IsModuleSocket(index);
     protected override bool IsBatterySocket(int index) => index == PrinterSlots.Battery;
     internal override int InputPriority(IGameItem item, int slot) => PrinterSlots.Input.ContainsIndex(slot) ? 0 : 1;
     protected override bool CanExport(int index, string side) =>

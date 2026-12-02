@@ -71,7 +71,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
     public ShopGrid FrontCounter => GetGrid(ShopArea.FrontCounter);
     public bool IsShutterOpen { get; private set; }
     public bool ClosedForDay { get; private set; }
-    public bool CanCloseShutter => IsShutterOpen && (!HasDayCycle || Lease?.Due(Day) != true && Conversation.AllowsDismiss &&
+    public bool CanCloseShutter => !EndingPending && IsShutterOpen && (!HasDayCycle || Lease?.Due(Day) != true && Conversation.AllowsDismiss &&
         CurrentCustomer?.RequiresVisitBeforeClosing != true && !waiting.Any(v => Catalog.TryGetCustomer(v.Customer, out var c) && c.RequiresVisitBeforeClosing));
     public bool IsPosterRaised { get; private set; }
 
@@ -128,6 +128,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         try
         {
             Set<ICounterSecurityRules>(DefaultCounterSecurityRules.Instance);
+            Set(new InventoryWindowPositions());
             Catalog.Assemble(this);
         }
         catch { Dispose(); throw; }
@@ -443,7 +444,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
                 {
                     var completed = commission.PrepareWork(target.Item, item);
                     var applied = UseOrPlace(source, target, intoSlot, fromCell, toCell);
-                    if (applied == ItemDropResult.Accept) { completed?.Invoke(); GetGrid(source.Area).RetryPending(); }
+                    if (applied == ItemDropResult.Accept) { completed?.Invoke(); source.RootGrid(this)?.RetryPending(); }
                     return applied;
                 }
                 return !intoSlot.HasValue && item.TryGet<IItemInspectionTool>(out var inspector) && inspector.TryInspect(target.Item)
@@ -451,7 +452,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
             }
 
             var result = UseOrPlace(source, target, intoSlot, fromCell, toCell);
-            if (result == ItemDropResult.Accept) GetGrid(source.Area).RetryPending();
+            if (result == ItemDropResult.Accept) source.RootGrid(this)?.RetryPending();
             return result;
         }
         finally { changing = false; }
@@ -489,12 +490,16 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
             index = intoSlot ?? storage.FindInput(item);
             if (index < 0) return ItemDropResult.Pass;
         }
-        var from = GetGrid(source.Area);
-        var to = GetGrid(target.Area);
-        if (fromCell < 0) fromCell = from.Position(source.Root).MainIndex;
-        if (toCell < 0) toCell = to.Position(target.Root).MainIndex;
-        if (!AllowsMove(item, source.Area, fromCell % from.Width, fromCell / from.Width,
-            target.Area, toCell % to.Width, toCell / to.Width) || !source.Locate(this, out var origin, out var placement)) return ItemDropResult.Reject;
+        if (!source.Locate(this, out var origin, out var placement)) return ItemDropResult.Reject;
+        if (!source.Pocket.HasValue && !target.Pocket.HasValue)
+        {
+            var from = GetGrid(source.Area);
+            var to = GetGrid(target.Area);
+            if (fromCell < 0) fromCell = from.Position(source.Root).MainIndex;
+            if (toCell < 0) toCell = to.Position(target.Root).MainIndex;
+            if (!AllowsMove(item, source.Area, fromCell % from.Width, fromCell / from.Width,
+                target.Area, toCell % to.Width, toCell / to.Width)) return ItemDropResult.Reject;
+        }
 
         if (socket == null) return PutDrop(origin, placement, new InventorySurface(this, target, storage, index), index)
             ? ItemDropResult.Accept : ItemDropResult.Reject;
@@ -784,7 +789,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         CanInteractWith(window, readOnly) && window.Item.Storage is not ILockableStorage { IsLocked: true };
 
     internal bool CanInteractWith(ShopWindowTarget window, bool readOnly = false) =>
-        (window.Pocket.HasValue ? Ending == null : CanAccess(window.Area)) && window.IsPresent(this) &&
+        (window.IsBoundHome ? Ending == null && window.HasOwnedPath(this) : window.Pocket.HasValue ? Ending == null : CanAccess(window.Area)) && window.IsPresent(this) &&
         (readOnly || !IsCustomerStock(window.Root) && !IsCustomerStock(window.Item));
 
     internal bool CanOrganize(ShopArea area) => CanAccess(area) && area != ShopArea.Facilities;
@@ -927,9 +932,13 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         return true;
     }
 
+    internal event Action<double> FixedStep;
+
     public void OnFixedUpdate(double elapsedSeconds)
     {
         if (runtime == null || disposed) return;
+        TickPendingEnding(elapsedSeconds);
+        FixedStep?.Invoke(elapsedSeconds);
         HopperRoutes?.FlushPending();
         var carry = Player.Carry;
         carry.Tick(elapsedSeconds);
@@ -986,6 +995,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         WriteCalendar(data);
         data["investigation"] = Investigation.Save();
         WriteInvitations(data);
+        WritePendingEnding(data);
         WriteVisits(data, snapshot);
         WritePastSales(data, snapshot);
         WriteComponentState(data, snapshot);
@@ -1029,6 +1039,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
             ReadServices(data);
             ReadComponentState(data["components"], snapshot);
             ReadPastSales(data, snapshot);
+            ReadPendingEnding(data);
             ReadVisits(data, snapshot);
             if (CurrentDestination?.Merchant is {} merchant)
             {

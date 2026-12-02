@@ -46,6 +46,7 @@ internal sealed class MachineModuleBay : IExpandableModuleBay
     private readonly SlotGrid region;
     internal MachineModuleBay(ItemMachine machine, SlotGrid region) { this.machine = machine; this.region = region; }
     public int ExpansionLevel { get; private set; }
+    internal bool Contains(int slot) => region.ContainsIndex(slot);
     internal bool Usable(int slot, int level)
     {
         if (!region.ContainsIndex(slot) || level == 2) return true;

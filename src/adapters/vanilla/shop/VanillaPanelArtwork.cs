@@ -23,7 +23,13 @@ internal static class VanillaPanelArtwork
     {
         return Read(root,null,slots);
     }
-    internal static ShopPanelArtwork Read(RectTransform root, Transform dynamicContents, params (string Key, Component View)[] slots)
+    internal static ShopPanelArtwork Read(RectTransform root, Transform dynamicContents, params (string Key, Component View)[] slots) =>
+        CaptureTree(root, dynamicContents, false, false, slots);
+
+    internal static ShopPanelArtwork ReadForm(RectTransform root, params (string Key, Component View)[] slots) =>
+        CaptureTree(root, null, true, true, slots);
+
+    private static ShopPanelArtwork CaptureTree(RectTransform root, Transform dynamicContents, bool form, bool layout, (string Key, Component View)[] slots)
     {
         var art = new ShopPanelArtwork();
         var indices = new Dictionary<Transform,int>();
@@ -42,6 +48,12 @@ internal static class VanillaPanelArtwork
                 if (reference != null && !reference.IsEmpty) layer.LocalizedText = () => reference.GetLocalizedString();
             }
             else if (rect.TryGetComponent<Image>(out var image)) layer.Image = new TradeTabletArtwork.Plate(image);
+            if (form)
+            {
+                layer.LocalizedText = null; // The form supplies every caption, including the translated title.
+                if (rect.TryGetComponent<Mask>(out var mask) && !mask.showMaskGraphic) layer.Image = null;
+            }
+            if (layout) layer.BuildLayout = CaptureLayout(rect);
             art.Layers.Add(layer);
             if (rect == dynamicContents) return;
             foreach (Transform child in rect)
@@ -49,18 +61,71 @@ internal static class VanillaPanelArtwork
         }
         Capture(root,-1);
         foreach (var slot in slots)
-            if (slot.View != null && indices.TryGetValue(slot.View.transform,out int index)) art.Slots.Add(slot.Key,index);
+        {
+            if (slot.View == null || !indices.TryGetValue(slot.View.transform, out int index)) continue;
+            art.Slots.Add(slot.Key, index);
+            if (slot.Key == "scroll" && slot.View is ScrollRect scroll)
+            {
+                art.ScrollSensitivity = scroll.scrollSensitivity;
+                art.ScrollMovement = scroll.movementType;
+                art.ScrollInertia = scroll.inertia;
+                art.ScrollDeceleration = scroll.decelerationRate;
+                if (scroll.verticalScrollbar) art.BarDirection = scroll.verticalScrollbar.direction;
+            }
+        }
         return art;
     }
 
+    // The installed paper form templates mix Unity layout groups with live game controllers.
+    // Copy only their layout settings, keeping execution and input on the PO window.
+    private static System.Action<RectTransform> CaptureLayout(RectTransform template)
+    {
+        System.Action<RectTransform> build = null;
+        if (template.TryGetComponent<LayoutElement>(out var element)) build += rect =>
+        {
+            var copy = rect.gameObject.AddComponent<LayoutElement>();
+            copy.minWidth = element.minWidth; copy.minHeight = element.minHeight;
+            copy.preferredWidth = element.preferredWidth; copy.preferredHeight = element.preferredHeight;
+            copy.flexibleWidth = element.flexibleWidth; copy.flexibleHeight = element.flexibleHeight;
+            copy.ignoreLayout = element.ignoreLayout; copy.layoutPriority = element.layoutPriority;
+        };
+        if (template.TryGetComponent<HorizontalOrVerticalLayoutGroup>(out var group)) build += rect =>
+        {
+            HorizontalOrVerticalLayoutGroup copy = group switch {
+                PixelPerfectHorizontalLayoutGroup => rect.gameObject.AddComponent<Presentation.PixelAlignedRow>(),
+                HorizontalLayoutGroup => rect.gameObject.AddComponent<HorizontalLayoutGroup>(),
+                _ => rect.gameObject.AddComponent<VerticalLayoutGroup>()
+            };
+            var pad = group.padding;
+            copy.padding = new RectOffset(pad.left, pad.right, pad.top, pad.bottom);
+            copy.spacing = group.spacing; copy.childAlignment = group.childAlignment;
+            copy.childControlWidth = group.childControlWidth; copy.childControlHeight = group.childControlHeight;
+            copy.childForceExpandWidth = group.childForceExpandWidth; copy.childForceExpandHeight = group.childForceExpandHeight;
+            copy.childScaleWidth = group.childScaleWidth; copy.childScaleHeight = group.childScaleHeight;
+            copy.reverseArrangement = group.reverseArrangement;
+        };
+        if (template.TryGetComponent<ContentSizeFitter>(out var fitter)) build += rect =>
+        {
+            var copy = rect.gameObject.AddComponent<ContentSizeFitter>();
+            copy.horizontalFit = fitter.horizontalFit; copy.verticalFit = fitter.verticalFit;
+        };
+        return build;
+    }
+
     internal static ShopPanelArtwork ReadSheet(RectTransform root, Transform contents, params (string Key, Component View)[] slots)
+        => ReadSheet(root, contents, false, slots);
+
+    internal static ShopPanelArtwork ReadLayoutSheet(RectTransform root, params (string Key, Component View)[] slots)
+        => ReadSheet(root, null, true, slots);
+
+    private static ShopPanelArtwork ReadSheet(RectTransform root, Transform contents, bool layout, (string Key, Component View)[] slots)
     {
         var controls = new List<(string Key,Component View)>(slots);
         foreach (var button in root.GetComponentsInChildren<Button>(true))
             for (int i = 0; i < button.onClick.GetPersistentEventCount(); i++)
                 if (button.onClick.GetPersistentMethodName(i) is "Close" or "CloseUI" or "CloseCard" or "ClosePanel" or "HideUI" or "ToggleUI" or "Toggle")
-                { controls.Add(("close",button)); return Read(root,contents,controls.ToArray()); }
-        return Read(root,contents,controls.ToArray());
+                { controls.Add(("close",button)); return CaptureTree(root,contents,false,layout,controls.ToArray()); }
+        return CaptureTree(root,contents,false,layout,controls.ToArray());
     }
     internal static ShopPanelArtwork ReadNews(NewsUIManager news)
     {

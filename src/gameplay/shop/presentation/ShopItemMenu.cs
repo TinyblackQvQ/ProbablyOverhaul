@@ -122,31 +122,32 @@ public sealed partial class UnityShopScene
         if (!openInventories.TryGetValue(slot.Target.Item, out var inventory)) return;
         if (slot.Item == null)
         {
-            if (slot.Index >= 0 && inventory.Storage is IRearrangeableGrid grid && shop.CanOpenWindow(slot.Target))
-                ShowOrganization(grid,inventory.Layout.Region(slot.Section),position,() => shop.CanOpenWindow(slot.Target));
-            else if (slot.Index >= 0)
-                ShowItemMenu(slot.Target,position,(RectTransform)slot.transform);
+            if (slot.Index >= 0 && InventoryOrganization.CanOrganize(inventory.Storage, inventory.Layout, slot.Section))
+                ShowOrganization(inventory.Storage,inventory.Layout.Region(slot.Section),position,() => shop.CanOpenWindow(slot.Target),
+                    inventory.Layout,slot.Section);
             return;
         }
         ShowItemMenu(new ShopWindowTarget(slot.Target, inventory.Storage, slot.MainIndex, slot.Item), position,
             slot.Icon?.rectTransform ?? (RectTransform)slot.transform);
     }
 
-    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<IRearrangeableGrid, SortUndo> sortHistory = new();
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<IItemStorageAccess, SortUndo> sortHistory = new();
     private sealed class SortUndo { internal IReadOnlyList<GridMove> Moves; internal int Revision, Page; }
 
-    private void ShowOrganization(IRearrangeableGrid grid, SlotGrid region, Vector2 position, Func<bool> allowed)
+    private void ShowOrganization(IItemStorageAccess grid, SlotGrid region, Vector2 position, Func<bool> allowed,
+        IItemInventoryPanel layout = null, int section = 0)
     {
         if (!allowed()) return;
         Windows.Close(ShopWindows.ItemMenu);
         var undo = sortHistory.GetOrCreateValue(grid);
+        int Revision() => layout?.Revision ?? ((IRearrangeableGrid)grid).Revision;
         var actions = new List<ItemContextAction>();
-        void Refresh() { foreach (var view in views) if (view.DrawnPlacementVersion != view.Grid.PlacementVersion) RefreshItems(view); UpdateInventories(); }
         foreach (InventoryOrder order in Enum.GetValues(typeof(InventoryOrder)))
             actions.Add(new ItemContextAction(shop.Texts.Bind(ItemActionText.Menu,"sort_" + order.ToString().ToLowerInvariant()), () =>
             {
-                if (allowed() && InventoryOrganization.TrySort(grid,region,order,true,out var moves))
-                { undo.Moves=moves; undo.Revision=grid.Revision; undo.Page=region.Start; Refresh(); }
+                if (allowed() && (layout == null || InventoryOrganization.CanOrganize(grid,layout,section)) &&
+                    InventoryOrganization.TrySort(grid,layout,region,layout?.VisibleWidth(section) ?? region.Width,order,true,out var moves))
+                { undo.Moves=moves; undo.Revision=Revision(); undo.Page=region.Start; RefreshAfterInventoryAction(); }
             }, allowed));
         if (inventorySettings!=null)
             actions.Add(new ItemContextAction(shop.Texts.Bind(ItemActionText.Menu,shop.FollowStorageLayout?"follow_on":"follow_off"),()=>
@@ -155,13 +156,13 @@ public sealed partial class UnityShopScene
                 inventorySettings.SaveSettings();
                 shop.FollowStorageLayout=inventorySettings.FollowStorageLayout.AppliedValue;
             }));
-        bool CanUndo() => allowed() && undo.Moves != null && undo.Page == region.Start && undo.Revision == grid.Revision;
+        bool CanUndo() => allowed() && undo.Moves != null && undo.Page == region.Start && undo.Revision == Revision();
         actions.Add(new ItemContextAction(shop.Texts.Bind(ItemActionText.Menu,"sort_undo"), () =>
         {
             if (!CanUndo()) return;
             foreach (var move in undo.Moves)
                 if (InventoryOrganization.IsPinned(move.Item)) return;
-            if (grid.TryRearrange(undo.Moves)) { undo.Moves = null; Refresh(); }
+            if (InventoryOrganization.Rearrange(grid,region,undo.Moves)) { undo.Moves = null; RefreshAfterInventoryAction(); }
         }, CanUndo));
         if (Windows.Open(ShopWindows.ItemMenu) is IShopItemMenu menu) menu.Show(null, position, actions);
     }

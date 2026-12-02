@@ -43,7 +43,14 @@ public sealed class ItemWriter : ContentContext
     public void ReplaceInfoBuilder<T>(ComponentInfoBuilder<T> build) where T : class, IItemComponent
     {
         RequireActive();
-        Registration.ItemEdits.ReplaceInfoBuilder(build);
+        Registration.ItemEdits.ReplaceInfoBuilder(new ItemInfoRule<T>(build));
+    }
+
+    /// <summary>Build this component's rows using the item currently being displayed.</summary>
+    public void ReplaceInfoBuilder<T>(Func<IGameItem, T, ItemInfo> build) where T : class, IItemComponent
+    {
+        RequireActive();
+        Registration.ItemEdits.ReplaceInfoBuilder(new ItemInfoRule<T>(build));
     }
 
     internal void SetSharedComponent<T>(ResourceId target, T component) where T : class, IItemComponent

@@ -84,6 +84,17 @@ public sealed partial class UnityShopScene
         tooltip?.Hide();
     }
 
+    private void ShowItemHover(IGameItem item, Image icon, Vector2 screenPoint, bool unpaid)
+    {
+        if (icon != hoveredIcon)
+        {
+            if (hoveredIcon != null) spriteHighlight.Hide(hoveredIcon);
+            hoveredIcon = icon;
+            if (icon != null) spriteHighlight.Show(icon);
+        }
+        tooltip.Show(item, ItemInfoView.Details, PointerPoint(screenPoint), unpaid);
+    }
+
     private IGameItem HoveredItem()
     {
         if (hoverInnerSlot != null) return hoverInnerSlot.Item;
@@ -96,8 +107,24 @@ public sealed partial class UnityShopScene
     private void DrawItemHover()
     {
         DrawQuickToolCursor();
-        if (hoverTravel?.Lifecycle == ItemLifecycle.Alive && travelPointer != null && !travelPointer.dragging && !Windows.IsOpen(ShopWindows.ItemMenu))
-        { tooltip.Show(hoverTravel,ItemInfoView.Details,PointerPoint(travelPointer.position),false); return; }
+        if (CoordinatorEditor?.IsPicking == true)
+        {
+            var candidate = hoverTravel && travelPointer != null && hoverTravel.Owner.TryHoveredIcon(hoverTravel,travelPointer,out var outside,out _)
+                ? outside : HoveredItem();
+            if (CoordinatorEditor.TryPickHint(candidate,out var hint))
+            {
+                if (hoveredIcon) { spriteHighlight.Hide(hoveredIcon); hoveredIcon = null; }
+                tooltip.ShowHint(hint,PointerPoint(Input.mousePosition));
+                return;
+            }
+        }
+        if (hoverTravel && travelPointer != null && !travelPointer.dragging && !Windows.IsOpen(ShopWindows.ItemMenu))
+        {
+            if (hoverTravel.Owner.TryHoveredIcon(hoverTravel, travelPointer, out var travelItem, out var travelIcon))
+                ShowItemHover(travelItem, travelIcon, travelPointer.position, false);
+            else HideItemHover();
+            return;
+        }
         if (slotPutHint != null && (moving || dragInventory != null))
         {
             if (hoveredIcon != null) { spriteHighlight.Hide(hoveredIcon); hoveredIcon = null; }
@@ -115,14 +142,7 @@ public sealed partial class UnityShopScene
         if (hoverInnerSlot != null && hoverPointer != null && !hoverPointer.dragging && !moving && !banding &&
             hoverInnerSlot.Item?.Lifecycle == ItemLifecycle.Alive)
         {
-            var innerIcon = hoverInnerSlot.Icon;
-            if (hoveredIcon != innerIcon)
-            {
-                if (hoveredIcon != null) spriteHighlight.Hide(hoveredIcon);
-                hoveredIcon = innerIcon;
-                if (innerIcon != null) spriteHighlight.Show(innerIcon);
-            }
-            tooltip.Show(hoverInnerSlot.Item, ItemInfoView.Details, PointerPoint(hoverPointer.position), shop.IsCustomerStock(hoverInnerSlot.Target.Root));
+            ShowItemHover(hoverInnerSlot.Item, hoverInnerSlot.Icon, hoverPointer.position, shop.IsCustomerStock(hoverInnerSlot.Target.Root));
             return;
         }
         if (hoverSurface == null || moving || banding || hoverPointer == null || hoverPointer.dragging)
@@ -139,12 +159,7 @@ public sealed partial class UnityShopScene
             HideItemHover();
             return;
         }
-        if (icon != hoveredIcon)
-        {
-            hoveredIcon = icon;
-            spriteHighlight.Show(icon);
-        }
-        tooltip.Show(item, ItemInfoView.Details, PointerPoint(point), shop.IsCustomerStock(item));
+        ShowItemHover(item, icon, point, shop.IsCustomerStock(item));
     }
 
     internal void ScrollItemHover(float delta) => tooltip?.Scroll(delta);
@@ -352,11 +367,11 @@ public sealed partial class UnityShopScene
     internal bool PickInner(ShopInnerSlot cell) => PickShopItem(cell.Item != null && openInventories.TryGetValue(cell.Target.Item,out var window)
         ? new ShopWindowTarget(cell.Target,window.Storage,cell.MainIndex,cell.Item) : null);
 
-    internal void DoubleClickItem(ShopWindowTarget target, RectTransform anchor)
+    internal void DoubleClickItem(ShopWindowTarget target, RectTransform anchor, Vector2? screenPoint = null)
     {
         var item = target.Item;
         if (item.TryGet<IItemWindow>(out var window) && window is ITargetToolWindow && SetQuickTool(target, sticky: false)) return;
-        if (ToggleItemWindow(target, anchor)) return;
+        if (ToggleItemWindow(target, anchor, screenPoint)) return;
         if (item.TryGet<Gameplay.IItemTargetTool>(out _) && !item.TryGet<Gameplay.IPlayerItemUse>(out _) && !item.TryGet<Machines.IManualMachineAction>(out _))
         {
             SetQuickTool(target, sticky: false);
@@ -378,7 +393,7 @@ public sealed partial class UnityShopScene
         if ((uint)cell.x >= (uint)view.Grid.Width || (uint)cell.y >= (uint)view.Grid.Height) return;
         if (pointer.button == PointerEventData.InputButton.Right)
         {
-            if (ClearQuickTool()) return;
+            if (CancelSecondaryAction()) return;
             var target = view.Grid.GetItem(cell.x, cell.y);
             if (target != null) ShowItemMenu(new ShopWindowTarget(area,target), pointer.position,
                 view.ItemImages.TryGetValue(target,out var image) ? image.rectTransform : null);
@@ -393,7 +408,7 @@ public sealed partial class UnityShopScene
         lastClickedItem = activate ? null : clicked;
         if (activate)
         {
-            DoubleClickItem(new ShopWindowTarget(area, clicked), view.ItemImages.TryGetValue(clicked, out var icon) ? icon.rectTransform : null);
+            DoubleClickItem(new ShopWindowTarget(area, clicked), view.ItemImages.TryGetValue(clicked, out var icon) ? icon.rectTransform : null, pointer.position);
             return;
         }
         EventSystem.current.SetSelectedGameObject(view.Cells[cell.x, cell.y].gameObject, pointer);
@@ -690,12 +705,15 @@ public sealed partial class UnityShopScene
             rect.TransformPoint(rect.rect.center));
     }
 
-    private Vector2Int CenteredOffset(Vector2 center, Vector2Int pivot) =>
-        Vector2Int.RoundToInt(center - (Vector2)singleSpan * .5f) + new Vector2Int(singleSpan.x / 2, singleSpan.y / 2) - pivot;
+    internal static Vector2Int CenteredOffset(Vector2 center, Vector2Int span, Vector2Int pivot) =>
+        Vector2Int.RoundToInt(center - (Vector2)span * .5f) + new Vector2Int(span.x / 2, span.y / 2) - pivot;
 
     private Vector2Int PlacementOffset(GridView view, Vector2Int cell, Vector2Int pivot, PointerEventData pointer) =>
         formation.Centered && ghostImages.Count > 0
-            ? CenteredOffset(GridPoint(view, GhostCenterScreen(), pointer.enterEventCamera), pivot) : cell - pivot;
+            ? CenteredOffset(GridPoint(view, GhostCenterScreen(), pointer.enterEventCamera), singleSpan, pivot) : cell - pivot;
+
+    internal static Vector2 CenterDragOffset(Vector2 offset, float speed) =>
+        Vector2.Lerp(offset, Vector2.zero, float.IsPositiveInfinity(speed) ? 1f : speed * Time.deltaTime);
 
     private bool CenterSingleGhost()
     {
@@ -703,7 +721,7 @@ public sealed partial class UnityShopScene
         {
             var rect = ghostImages[0].rectTransform;
             var previous = rect.anchoredPosition;
-            rect.anchoredPosition = Vector2.Lerp(rect.anchoredPosition, Vector2.zero, float.IsPositiveInfinity(visuals.DragSnapSpeed) ? 1f : visuals.DragSnapSpeed * Time.deltaTime);
+            rect.anchoredPosition = CenterDragOffset(previous, visuals.DragSnapSpeed);
             return previous != rect.anchoredPosition;
         }
         return false;
@@ -782,7 +800,7 @@ public sealed partial class UnityShopScene
         placementCells.Add(image);
     }
 
-    private void ClearPlacementPreview()
+    internal void ClearPlacementPreview()
     {
         slotPutHint = null;
         watchingPut = false;

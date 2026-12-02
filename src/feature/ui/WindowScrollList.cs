@@ -93,7 +93,7 @@ public static partial class WindowUI
     // A transparent hit surface receives wheel and drag input even in the unused portion of a short list.
     internal static WindowScrollSurface MountScrollSurface(RectTransform root, WindowControlSkin skin, bool withBar, out Scrollbar bar)
     {
-        if (!root.TryGetComponent<Image>(out _)) Image(root, null, Color.clear).raycastTarget = true;
+        ReceivePointer(root);
         var view = Stretch(root, "Viewport");
         view.gameObject.AddComponent<RectMask2D>();
         var body = Box(view, "Rows", 0, 0, 0, 0);

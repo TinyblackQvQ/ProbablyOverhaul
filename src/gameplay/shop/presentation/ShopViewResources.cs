@@ -51,10 +51,10 @@ internal sealed class ShopViewResources
     internal Func<long,long,string> EstimatedValue;
     internal Func<long,string> BoughtAt;
     internal Func<string> OpenItemHint;
-    internal Action<IGameItem, IItemInfoWriter> AppendItemTooltip;
     internal ReputationLayout Reputation;
     internal PhoneLayout Phone;
     internal NetworkArtwork Network;
+    internal PaperFormControls PaperForm;
     internal Func<Resources.ResourceId, Audio.AudioCue> FindSound;
     internal readonly Audio.AudioCue[] CharacterCues = new Audio.AudioCue[3];
     internal readonly Dictionary<Resources.ResourceId, Audio.AudioCue> Sounds = new();
@@ -68,9 +68,11 @@ internal sealed class ShopViewResources
     internal ShopPanelArtwork NewspaperSheet, SecurityReceipt;
     internal ShopPanelArtwork SecurityRecord, ExchangeDirective;
     internal Action<Transform> ArrangeLabelRows, ArrangeLabelControls;
-    internal Action<Action> BindAlarm;
-    internal Action<Action,Func<bool>> BindSidearm;
-    internal Action<bool> ShowSidearm;
+    internal GameObject AlarmControl, SidearmControl, BellControl, DismissControl;
+    internal Func<bool> InstantReport, InstantBell, InstantDismiss;
+    internal Func<(bool pressed, bool held, bool allowed)> BellKey;
+    internal Color HoldBackground;
+    internal Action<bool> ShowSidearm, ShowEquippedView;
     internal Dictionary<Resources.ResourceId, DocumentLayout> Documents;
     internal Sprite SpriteFor(IGameItem item)
     {
@@ -103,6 +105,8 @@ internal sealed class ShopViewResources
     internal ConfirmationLayout ConfirmShutter;
     internal Action<int?> ShowWaiting;
     internal Func<int, string> WaitingHint;
+    internal Action<string, bool> DrawNotification;
+    internal Func<float> NotificationDuration;
     internal Action<Action> BindCounterTransfer { get; set; }
     internal Action<Action> BindPoster { get; set; }
     internal Action<bool, bool> ShowPoster { get; set; }
@@ -111,6 +115,7 @@ internal sealed class ShopViewResources
     internal string TrashLabel { get; set; }
     internal string DossierLabel { get; set; }
     internal Func<(bool CW, bool CCW, bool Flip, bool Reset)> ReadDragKeys;
+    internal Func<bool> SecondaryPressed;
     internal float DragSnapSpeed = float.PositiveInfinity;
     internal float DragOpacity = .7f;
     internal Sprite BlockedCell;
@@ -125,6 +130,7 @@ internal sealed class ShopViewResources
     internal Func<bool> SingleClickChoice;
     internal Sprite SelectionCell { get; set; }
     internal Sprite FixtureCell { get; set; }
+    internal Vector2 InventoryWindowOffset;
     internal Presentation.WindowControlSkin ControlSkin { get; set; }
     internal MachinePanelSkin MachineSkin { get; set; }
     internal Sprite WindowFrame { get; set; }
@@ -135,8 +141,6 @@ internal sealed class ShopViewResources
     internal Color WindowPanelColor { get; set; }
     internal Color WindowRuleColor { get; set; }
     internal Color WindowTitleColor { get; set; }
-    internal Action<Action> BindBell { get; set; }
-    internal Action<Action> BindDismiss { get; set; }
     internal Action<Action> BindPhone { get; set; }
     internal Action<Action> BindDoor { get; set; }
 

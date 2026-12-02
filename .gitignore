@@ -2,6 +2,24 @@
 /*
 !/.gitignore
 !/README.md
+
+!/docs/
+/docs/*
+
+!/deprecated/
+/deprecated/**/*
+!/deprecated/**/
+!/deprecated/**/*.md
+!/deprecated/**/*.cs
+!/deprecated/**/*.csproj
+!/deprecated/**/*.ps1
+!/deprecated/**/*.py
+!/deprecated/**/*.tsv
+!/deprecated/**/*.txt
+!/deprecated/**/*.xml
+/deprecated/**/bin/
+/deprecated/**/obj/
+
 !/DESIGN.md
 !/Directory.Build.props
 !/ProbablyOverhaul.csproj
@@ -46,11 +64,13 @@
 /checks/flows/*/*
 !/checks/flows/*/*.cs
 !/checks/flows/*/*.csproj
-!/checks/compatibility/*/
-/checks/compatibility/*/*
-!/checks/compatibility/*/*.cs
 !/RuntimeSources.props
 
 
-/web/**/*
+!/web/
+/web/node_modules/
+/web/.vitepress/cache/
+/web/.vitepress/dist/
+/web/.vitepress/*.timestamp-*.mjs
+
 /DESIGN.md

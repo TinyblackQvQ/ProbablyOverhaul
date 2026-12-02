@@ -107,6 +107,7 @@ public sealed class FactionTradeReputation : ITradeStandingForecast, ITradeReput
             Group("lower_level", .66, "stationEngineerMinor minerMinor nurseMinor2 scavWaterMinor scavHaul minorMerc annoyedEngineer salvagePilot sickLowers lowerLevelElder OldScav1 lover farmerMinor lotteryWinnerMinor peatMinorClient conspiracyMinor wanted1 wanted1_return wanted2 wanted2_return wanted6 wanted6_supply wanted6_finale wanted7 wanted8 wanted8_weekly wanted8_return wanted8_vandal wanted9");
             Group("upper_level", 1.2000000476837158, "upperLevelVisitorMinor upperLevelCitizenPowerBuying");
             Group("lower_level", .66, "foodBankBuyer", 3);
+            Group("lower_level", .66, "supplier supplierIntro");
             Group("lower_level", .66, "iceMiner foreman scavengerHousehold panicBuyer corporateBuyer generic_water_buyer foodBuyer pharmacist farmerSeedBuyer lynching_citizen lowerLevelCitizenPowerBuying lowerLevelCitizenMaintenanceBuying panickedShopkeeperWeaponBuyer clinicVolunteer desperateAddict shadyFarmer");
             Group("lower_level", .66, "food_shortage_client food_surplus_client medical_shortage_client medical_surplus_client substance_shortage_client substance_surplus_client material_shortage_client material_surplus_client weapon_armor_shortage_client weapon_armor_surplus_client");
             var tourist = new TouristFaction();
@@ -115,6 +116,7 @@ public sealed class FactionTradeReputation : ITradeStandingForecast, ITradeReput
                 {
                     customer.Extend(v => v.Set<ICustomerFaction>(tourist));
                     customer.Trade.BidAdjustmentPercent = (_, _) => 15;
+                    customer.Trade.BidAdjustmentLabel = Trading.TradePriceReasons.Tourist;
                 }
             Group("security", 1, "patrolOfficer");
             Group("black_market", 1, "woundedMan sawyerButcherOffer");

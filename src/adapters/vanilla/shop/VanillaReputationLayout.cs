@@ -7,6 +7,29 @@ namespace ProbablyOverhaul.Adapters.Vanilla;
 
 internal static class VanillaReputationLayout
 {
+    internal static void BindNotification(ReputationUIManager source, ShopViewResources visuals)
+    {
+        var panel = source.reputationNotifier;
+        var label = source.reputationNotifierTMP;
+        var background = source.reputationNotifierImage;
+        if (!panel || !label || !background) return;
+        if (label.TryGetComponent<UnityEngine.Localization.Components.LocalizeStringEvent>(out var placeholder))
+            placeholder.enabled = false;
+        label.raycastTarget = background.raycastTarget = false;
+        var skins = StoreUIManager.Instance.dialogBubbleList;
+        var normal = skins.GetSprite("defaultp");
+        var warning = skins.GetSprite("secp");
+        visuals.NotificationDuration = () => EmporiumOption.Instance && !EmporiumOption.Instance.autoNextDialog ? 6f : 3f;
+        visuals.DrawNotification = (message, alert) =>
+        {
+            if (!panel) return;
+            if (message == null) { panel.SetActive(false); return; }
+            background.sprite = alert ? warning : normal;
+            label.text = message;
+            VanillaShopSurface.Reveal(panel);
+        };
+    }
+
     internal static ReputationLayout Read(ReputationUIManager source)
     {
         // These five fields display the hovered rank. Prefab localization listeners otherwise

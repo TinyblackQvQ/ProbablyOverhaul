@@ -47,6 +47,12 @@ internal sealed class WindowInput
         var marker = root.GetComponent<WindowHit>() ?? root.gameObject.AddComponent<WindowHit>();
         marker.Window = window;
     }
+    internal static void BindSurface(RectTransform surface, IWindow window)
+    {
+        Bind(surface, window);
+        Presentation.WindowUI.ReceivePointer(surface);
+    }
+
     internal void Update(WindowHost host)
     {
         if (host.Count < 2 || !Input.GetMouseButtonDown(0) || EventSystem.current == null) return;

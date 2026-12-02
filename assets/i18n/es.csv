@@ -16,3 +16,9 @@ interface/chem_finisher:empty,Recipiente vacío
 interface/chem_finisher:output_full,Sin espacio en la bandeja
 item/current_converter:meter,Consumo de este periodo: {0} kJ
 item/current_converter:suspended,Suministro suspendido hasta que se pague la factura pendiente.
+interface/shop:quote_basis,Valor base con contenido
+interface/shop:quote_intrinsic,Ajuste de valor
+interface/shop:quote_ask,Precio pedido por el cliente
+interface/shop:quote_offer,Oferta del cliente
+interface/shop:quote_player_pct,Ajuste de precio del jugador
+interface/shop:quote_factor_pct,Multiplicador de venta

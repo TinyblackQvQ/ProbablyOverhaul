@@ -31,7 +31,7 @@ public interface IBargaining : IComponent
 {
     bool CanOffer(BargainOffer offer);
     bool Propose(BargainOffer offer, int percent);
-    decimal PriceFactor(TradeDirection direction);
+    decimal PriceFactor(TradeDirection direction, Action<TradePriceLine> explain = null);
     double ReputationFactor(TradeDirection direction, double initial);
 }
 
@@ -78,12 +78,18 @@ internal sealed class CustomerBargaining : IBargaining, IBargainForecast, IVisit
             _ => false
         };
     }
-    public decimal PriceFactor(TradeDirection direction)
+    public decimal PriceFactor(TradeDirection direction, Action<TradePriceLine> explain = null)
     {
         bool buying = direction == TradeDirection.PlayerBuys;
         int adjustment = buying ? Applied(BargainOffer.BuyingMarkup) - Applied(BargainOffer.BuyingDiscount) : Applied(BargainOffer.Markup) - Applied(BargainOffer.Discount);
         int sign = buying ? -1 : 1;
-        return (1 + adjustment / 100m) * (1 + sign * Applied(BargainOffer.Blackmail) / 100m) * (1 + sign * Applied(BargainOffer.Threaten) / 100m);
+        int blackmail = sign * Applied(BargainOffer.Blackmail), threat = sign * Applied(BargainOffer.Threaten);
+        var label = buying ? (adjustment < 0 ? TradePriceReasons.BuyingDiscount : TradePriceReasons.BuyingMarkup) :
+            (adjustment < 0 ? TradePriceReasons.BargainDiscount : TradePriceReasons.BargainMarkup);
+        TradePriceReasons.Percent(explain, label, adjustment);
+        TradePriceReasons.Percent(explain, TradePriceReasons.Blackmail, blackmail);
+        TradePriceReasons.Percent(explain, TradePriceReasons.Threat, threat);
+        return (1 + adjustment / 100m) * (1 + blackmail / 100m) * (1 + threat / 100m);
     }
     public double ReputationFactor(TradeDirection direction, double initial) => Reputation(direction,initial,null,0);
     public double PreviewReputation(TradeDirection direction, double initial, BargainOffer offer, int percent) =>
@@ -165,7 +171,7 @@ internal sealed class CustomerBargaining : IBargaining, IBargainForecast, IVisit
     public void Resume()
     {
         if (visit.Data["bargain"]?["lines"] is not JArray lines || lines.Count == 0) return;
-        var speaker = shop.CurrentCustomer?.LocalizedName ?? (DialogueText)shop.CurrentCustomer?.Name;
+        var speaker = shop.CurrentCustomerName;
         var model = new Conversation("line", _ => new DialogueLine(speaker,new DialogueText("Dialogue",(string)lines[0]),
             lines.Count > 1 ? "line" : null, () => lines.RemoveAt(0)) { AllowsTrade = (bool?)Data["leave"] != true });
         shop.Conversation.Open(model, () =>

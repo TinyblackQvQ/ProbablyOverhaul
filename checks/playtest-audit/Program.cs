@@ -54,6 +54,7 @@ internal static class Program
         }
         var sprites = new MachineInteractionChecks.Sprites();
         catalog.Load(new ContentMod[] { new BaseGameContent(openingText: Bind, liquidSprites: sprites) });
+        var mentorPages = MentorPageChecks.IssueBeforeLocaleImport(catalog, events);
         var defs = (ItemDefinitions)typeof(ItemRegistry).GetField("definitions",BindingFlags.Instance | BindingFlags.NonPublic).GetValue(items);
         var canonical = new JObject();
         var languages = new Dictionary<string,JObject>();
@@ -99,6 +100,7 @@ internal static class Program
             foreach (string failure in failures) Console.Error.WriteLine(failure);
             return 1;
         }
+        MentorPageChecks.Verify(catalog, languages, mentorPages);
         HypertechHoverChecks.Verify(catalog, languages);
         catalog.Texts.SetLocale("en");
         if (path == "--shop-only")
@@ -107,6 +109,7 @@ internal static class Program
             return 0;
         }
         string output = Path.GetDirectoryName(Path.GetFullPath(path));
+        ModuleTooltipChecks.Verify(catalog, languages, output);
         PanelInputChecks.VerifyEstimates(Path.Combine(output, "panel-inputs.json"));
         MachineInteractionChecks.Verify(catalog, events, defs.Definitions, sprites, output);
         var all = new JObject();
@@ -126,6 +129,7 @@ internal static class Program
                 if (item.TryGet<ProbablyOverhaul.Machines.IMachinePowerDraw>(out _)) data["hasPowerDraw"] = true;
                 data["name"] = item.DisplayName;
                 data["description"] = item.Description;
+                if (item.TryGet<ProbablyOverhaul.Shop.IMusicCassette>(out var tape)) data["musicTrack"] = tape.Track.FullId;
                 if (item.TryGet<IItemHandlingSound>(out var handling))
                 {
                     data["soundDragStart"] = handling.PickUp.FullId;

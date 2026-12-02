@@ -56,7 +56,7 @@ internal static class HusbandryWindows
         return new ItemInventoryWindow(item.Get<IItemInventoryPanel>(), null, null, controls => mount =>
         {
             var clipboard = item.Components.Possession is { } owner ? clipboards.GetValue(owner, _ => new Clipboard()) : new Clipboard();
-            var view = new ButcherPage(machine, clipboard);
+            var view = new ButcherPage(machine, clipboard, () => Gameplay.ItemSound.Play(item, Gameplay.GameAudio.MechanicalClick));
             view.Mount(mount);
             int initial = item.Slots() is { } slots &&
                 slots.Holder is IItemOwnedComponent holder &&
@@ -75,7 +75,9 @@ internal static class HusbandryWindows
         private readonly Clipboard clipboard;
         private ButcherSettings snapshot;
         private event Action Changed;
-        internal ButcherPage(IAutoButcher machine, Clipboard clipboard) { this.machine = machine; this.clipboard = clipboard; }
+        private readonly Action acknowledge;
+        internal ButcherPage(IAutoButcher machine, Clipboard clipboard, Action acknowledge)
+        { this.machine = machine; this.clipboard = clipboard; this.acknowledge = acknowledge; }
         internal void Mount(WindowMount mount)
         {
             snapshot = machine.CopySettings();
@@ -97,9 +99,9 @@ internal static class HusbandryWindows
         internal WindowElement Output(WindowElement slots) => Column(4, slots,
             Button(Caption("btn_butcher_now"), machine.Run, minWidth: 72),
             Button(Caption("btn_butcher_content"), () => machine.ButcherContents(), minWidth: 72),
-            Button(Caption("btn_copy"), () => clipboard.Copy(machine.CopySettings()), minWidth: 72),
+            Button(Caption("btn_copy"), () => { clipboard.Copy(machine.CopySettings()); acknowledge(); }, minWidth: 72),
             ShowWhen(new WindowValue<bool>(() => clipboard.Value != null, clipboard.Observe),
-                Button(Caption("btn_paste"), () => { if (clipboard.Value != null) machine.ApplySettings(clipboard.Value); }, minWidth: 72)),
+                Button(Caption("btn_paste"), () => { if (clipboard.Value != null) { machine.ApplySettings(clipboard.Value); acknowledge(); } }, minWidth: 72)),
             Flag("drop", s => s.DropOn, (s,v) => s.DropOn = v),
             Flag("kill_store", s => s.StoreCarcasses, (s,v) => s.StoreCarcasses = v));
 

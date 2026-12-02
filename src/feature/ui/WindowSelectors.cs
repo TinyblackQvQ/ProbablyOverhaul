@@ -172,13 +172,15 @@ public static partial class WindowUI
             var bodies = new WindowMount[definitions.Length];
             var faces = new Image[definitions.Length];
             int selected = initial;
+            var state = mount.Root.gameObject.AddComponent<WindowTabSelection>();
+            state.Initialize(initial, definitions.Length, Select);
             bool ready = false;
             void Select(int index)
             {
                 if (index == selected) return;
                 faces[selected].color = new Color(.84f,.82f,.72f,.15f);
                 bodies[selected].Root.gameObject.SetActive(false);
-                selected = index;
+                selected = state.Selected = index;
                 faces[index].color = new Color(.84f,.82f,.72f,.30f);
                 bodies[index].Root.gameObject.SetActive(true);
             }

@@ -8,7 +8,7 @@ internal sealed class PlayerTrade : TradeAbility
     private readonly Player player;
     internal PlayerTrade(Player player) { this.player = player; }
     public override long? Funds => player.Credits;
-    public override bool CanSell(TradeReceipt trade) => trade.Price <= long.MaxValue - player.Credits;
+    public override bool CanSell(TradeReceipt trade) => !trade.Item.TryGet<INotForResale>(out _) && trade.Price <= long.MaxValue - player.Credits;
     protected override Action ApplyPurchase(TradeReceipt trade)
     {
         player.AddCredits(-trade.Price);

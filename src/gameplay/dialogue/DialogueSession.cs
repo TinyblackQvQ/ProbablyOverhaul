@@ -26,8 +26,8 @@ public sealed class DialogueText
         Key = id.FullId + ":" + field;
         Fallback = fallback;
     }
-    internal DialogueText(ProbablyOverhaul.I18n.TextRef resource, string suffix = null)
-    { this.resource = resource; Key = resource.FullKey; this.suffix = suffix; }
+    internal DialogueText(ProbablyOverhaul.I18n.TextRef resource, string suffix = null, params object[] arguments)
+    { this.resource = resource; Key = resource.FullKey; this.suffix = suffix; this.arguments = arguments; }
     public static implicit operator DialogueText(ProbablyOverhaul.I18n.TextRef resource) => resource == null ? null : new(resource);
     public static implicit operator DialogueText(string literal) => new((string)null, literal);
     public string ResolveIn(I18n.I18n texts, Func<string, string, string> translate = null) =>
@@ -35,7 +35,7 @@ public sealed class DialogueText
             ? caption : Resolve(translate);
     public string Resolve(Func<string, string, string> translate)
     {
-        if (resource != null) return string.Concat(resource.Value, suffix);
+        if (resource != null) return string.Concat(arguments?.Length > 0 ? resource.Format(arguments) : resource.Value, suffix);
         if (resourceSource != null) return Fallback ?? Key;
         var text = Table == null ? Key : translate?.Invoke(Table, Key) ?? Key;
         if (Fallback != null && text == Key) text = Fallback;
@@ -66,6 +66,8 @@ public sealed class DialogueLine
     internal Action Leave { get; }
     public Action Enter { get; set; }
     public bool AllowsTrade { get; set; }
+    /// <summary>Override the conversation dismissal rule while this line is active.</summary>
+    public bool? AllowsDismiss { get; set; }
     public DialogueLine(DialogueText speaker, DialogueText text, string next = null, Action leave = null, params DialogueChoice[] choices)
     {
         Speaker = speaker; Text = text; Next = next; Leave = leave; Choices = Array.AsReadOnly(choices);
@@ -110,7 +112,7 @@ public sealed class DialogueSession
     internal string Cursor => active?.Model.Cursor;
     public DialogueLine Current => active?.Line;
     public bool IsActive => active != null;
-    public bool AllowsDismiss => active?.Model.AllowsDismiss != false;
+    public bool AllowsDismiss => active?.Line.AllowsDismiss ?? (active?.Model.AllowsDismiss != false);
     public void Close() => active?.Dispose();
 
     public IDisposable Open(IConversation model, Action completed = null)

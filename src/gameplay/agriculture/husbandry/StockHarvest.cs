@@ -29,6 +29,7 @@ public interface ILandHarvestTraits : IItemComponent
     bool Pregnant { get; }
     bool Sick { get; }
     bool CarriesPrions { get; }
+    ResourceId? ButcherSound => null;
 }
 
 public interface IEggLayer : IItemComponent
@@ -167,6 +168,8 @@ internal sealed class RatHarvest : IHarvestableStock, ILandHarvestTraits
     public int Age => rat.State.Age;
     public bool Dead => rat.Dead;
     public bool Female => rat.State.Female;
+    private static readonly ResourceId RatKill = new("ps", "sound", "rat_kill");
+    public ResourceId? ButcherSound => RatKill;
     public bool Neutered => rat.State.Neutered;
     public bool Pregnant => rat.State.PartnerAlleles != null;
     public bool Sick => rat.State.Diseased;

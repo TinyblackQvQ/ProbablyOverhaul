@@ -167,10 +167,9 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
             Add(currentScan.Read(genome, item, visuals?.Translate));
         }
         else currentScan = null;
-        if (includeItemText && item != null) visuals?.AppendItemTooltip?.Invoke(item, this);
         if (includeItemText && item?.Description is { Length: > 0 } description)
             Add(new ItemInfoEntry(Styled(ref plainDescription, ref this.description, description, "<color=#C4C4B0>", "</color>")));
-        if (includeItemText && item != null && item.TryGet<Gameplay.ItemFlavorText>(out var note) && note.Text is { Length: > 0 } text)
+        if (includeItemText && item != null && item.TryGet<Gameplay.IItemFlavorText>(out var note) && note.Text is { Length: > 0 } text)
             Add(new ItemInfoEntry(Styled(ref plainFlavor, ref flavor, text, "<i><color=#88948A> ", "</color></i>")));
         if (includeItemText && visuals?.OpenItemHint != null && Shop.ItemWindows.CanOpen(item))
         {
@@ -224,14 +223,21 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
     {
         if (row.Presentation is Presentation.ItemHintStyle style)
         {
+            if (style == Presentation.ItemHintStyle.Nutrition) return "<color=#42a2aa> " + row.Text + "</color>";
             if (style == Presentation.ItemHintStyle.Signal) return "<color=#c07d7d><b>" + row.Text + "</b></color>";
             if (style == Presentation.ItemHintStyle.Instruction) return "<color=#429cbd><i>" + row.Text + "</i></color>";
             string color = style == Presentation.ItemHintStyle.Caution ? "#b8855a" : style == Presentation.ItemHintStyle.Stolen || style == Presentation.ItemHintStyle.Warning ? "#c07d7d" : style == Presentation.ItemHintStyle.Action ? "#429cbd" : style == Presentation.ItemHintStyle.Reward || style == Presentation.ItemHintStyle.Complete ? "#7a9d4a" :
                 style == Presentation.ItemHintStyle.Progress ? "#42a2aa" : style == Presentation.ItemHintStyle.Recovery ? "#9d5c9d" : "#88948a";
             return "<color="+color+">"+(style == Presentation.ItemHintStyle.Reward ? "<b>"+row.Text+"</b>" : row.Text)+"</color>";
         }
-        if (row.Presentation == Machines.ModuleAffixText.Name) return "<color=#a6bacd><b>" + row.Text + "</b></color>";
-        if (row.Presentation == Machines.ModuleAffixText.Description) return "<color=#a6bacd>" + row.Text + "</color>";
+        if (row.Presentation is Machines.ModuleAffixText module)
+        {
+            if (module == Machines.ModuleAffixText.Name) return "<color=#429cbd><b>" + row.Text + "</b></color>";
+            string color = module == Machines.ModuleAffixText.Header ? "#008990" :
+                module == Machines.ModuleAffixText.Bonus ? "#42a2aa" : module == Machines.ModuleAffixText.Penalty ? "#b8855a" :
+                module == Machines.ModuleAffixText.Stuck ? "#c07d7d" : "#429cbd";
+            return "<color=" + color + ">" + row.Text + "</color>";
+        }
         return row.Text;
     }
 

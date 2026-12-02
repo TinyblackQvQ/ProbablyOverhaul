@@ -19,12 +19,10 @@ internal sealed class InstalledRunMenu : MonoBehaviour
     private Guid activeSlot;
     private Graphic fade;
     private ContentRegistration content;
-    private VanillaItemTargets itemTargets;
     private UnitySceneApplication app;
     private VanillaMenuPresentation menu;
     private VanillaInventoryPresentation inventory;
     private GameRun run;
-    private VanillaRunModData modData;
     private bool transitioning;
     private Audio.AudioSystem audio;
     private Scene menuScene;
@@ -32,7 +30,6 @@ internal sealed class InstalledRunMenu : MonoBehaviour
     internal void StartHosting(InstalledGameContent installed, Audio.AudioSystem audio)
     {
         var published = installed.Framework;
-        itemTargets = installed.ItemTargets;
         this.audio = audio;
         if (published.NewGame.Difficulties.Count == 0) return;
         foreach (var scenario in published.NewGame.Scenarios)
@@ -70,7 +67,7 @@ internal sealed class InstalledRunMenu : MonoBehaviour
             var root = new GameObject("ProbablyOverhaul run menu");
             SceneManager.MoveGameObjectToScene(root, scene);
             app = root.AddComponent<UnitySceneApplication>();
-            inventory = new VanillaInventoryPresentation(scene, menu.Input, content.Assets, menu.Resources.UiText, itemTargets);
+            inventory = new VanillaInventoryPresentation(scene, menu.Input, content.Assets, menu.Resources.UiText);
             saves = new RunSaveLibrary(Path.Combine(ModHelper.GetModDataFolder(InstalledGameContent.ModId), "Runs"), Debug.LogException);
             menu.Resources.SavedRuns = saves;
             menu.Resources.LoadRun = (slot, revision) => Begin(null, slot, revision);
@@ -124,15 +121,11 @@ internal sealed class InstalledRunMenu : MonoBehaviour
                 var shop = ShopSession.ForRun(created, content, ShopSession.StoreScene,
                     storageWidth: created.Player.ShopStorage?.Width ?? 0, storageHeight: created.Player.ShopStorage?.Height ?? 10);
                 shop.Localize = inventory.TranslateVanillaOrMod;
-                shop.Set(modData);
-                VanillaRunQueries.Select(created);
                 return shop;
             }
-            modData = VanillaRunModData.Open();
             run = request == null ? GameRun.Restore(saves.Load(slot, revision), content, CreateShop) :
                 GameRun.Create(request, content, CreateShop);
             activeSlot = slot;
-            itemTargets.SetPlayerItems(run.Player.HeldItems);
             run.Mount(app.Host.Runtime);
             run.Shop.Mount(app.Host.Runtime);
             app.Host.BeginLoading(ShopSession.StoreScene);
@@ -141,7 +134,6 @@ internal sealed class InstalledRunMenu : MonoBehaviour
         }
         catch (Exception error)
         {
-            VanillaRunQueries.Select(null);
             failure = error;
             Debug.LogException(error);
         }
@@ -256,14 +248,8 @@ internal sealed class InstalledRunMenu : MonoBehaviour
 
     private void ReleaseRun()
     {
-        itemTargets?.Clear();
-        VanillaRunQueries.Select(null);
-        try { run?.Dispose(); }
-        finally
-        {
-            run = null;
-            modData?.Dispose();
-            modData = null;
-        }
+        var closing = run;
+        run = null;
+        closing?.Dispose();
     }
 }

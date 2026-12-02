@@ -45,7 +45,7 @@ internal static class AppraisalGuild
                 string id="cert"+i;
                 StockItem.Define(w,id,"Appraisal certificate",0,"Items/items_misc",id,3,2,
                     b => b.Add<IDisplayVisitor>(AppraisalCertificate.Instance),"document");
-                w.SetWindowBuilder(StockItem.Item(id),_ => new ItemHostedWindow(new Unity.AppraisalCertificateWindow()));
+                w.SetWindowBuilder(StockItem.Item(id),_ => new ItemServiceWindow(Unity.ShopWindows.AppraisalTypes));
             }
         });
         new StoryVisit("appraisal/promotion","appraisalBoardPromotion","Appraisal Board Member",
@@ -173,6 +173,15 @@ internal static class AppraisalGuild
 
     internal static bool Blocked(ShopSession shop,AppraisalTypeDefinition type,AppraisalTypeDefinition[] unlocked) =>
         CanBlock(shop,type,unlocked) && shop.Player.Get<StoryFlags>().Get<bool>("appraisal.blocked/"+type.Id.FullId);
+
+    internal static bool TrySetAllowed(ShopSession shop,AppraisalTypeDefinition type,bool allowed)
+    {
+        var unlocked = Unlocked(shop);
+        if (!unlocked.Contains(type) || !CanBlock(shop,type,unlocked) || (!allowed && !Blocked(shop,type,unlocked) && Pool(shop).Length <= 1))
+            return false;
+        shop.Player.Get<StoryFlags>().Set("appraisal.blocked/"+type.Id.FullId,!allowed);
+        return true;
+    }
 
     internal static AppraisalTypeDefinition[] Pool(ShopSession shop)
     {

@@ -1,0 +1,14 @@
+﻿first=tag queries7_ms=106.546 tag1_ms=793.725
+﻿first=queries queries7_ms=542.836 tag1_ms=3.212
+﻿first=queries queries7_ms=502.376 tag1_ms=3.153
+﻿first=tag queries7_ms=48.362 tag1_ms=542.594
+﻿first=tag queries7_ms=46.336 tag1_ms=543.670
+﻿first=queries queries7_ms=588.686 tag1_ms=3.036
+﻿first=queries queries7_ms=601.068 tag1_ms=3.030
+﻿first=tag queries7_ms=52.242 tag1_ms=541.922
+﻿first=tag queries7_ms=50.318 tag1_ms=564.115
+﻿first=queries queries7_ms=585.780 tag1_ms=3.362
+﻿first=queries queries7_ms=570.320 tag1_ms=3.054
+﻿first=tag queries7_ms=61.884 tag1_ms=592.932
+﻿first=tag queries7_ms=48.253 tag1_ms=515.041
+﻿first=queries queries7_ms=592.925 tag1_ms=1.872

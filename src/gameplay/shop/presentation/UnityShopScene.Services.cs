@@ -29,20 +29,47 @@ public sealed partial class UnityShopScene
         });
         shop.OrdersChanged += RefreshOrderMail;
         RefreshOrderMail();
-        visuals.BindBell?.Invoke(() => { Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.Bell); RingBell(); });
-        visuals.BindDismiss?.Invoke(() =>
+        if (visuals.BellControl) bellInput = RegisterControl(visuals.BellControl, new SceneControl(
+            () => { Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.Bell); RingBell(); },
+            () => shop.CurrentVisit != null && !visuals.InstantBell(), .4f));
+        if (visuals.DismissControl) RegisterControl(visuals.DismissControl, new SceneControl(() =>
         {
             Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.Dismiss);
             if (shop.CurrentVisit == null || !CanAdvanceVisit()) return;
             if (PerformVisitAction(shop.TryDismissCustomer)) CloseServices();
-        });
+        }, () => shop.CurrentVisit != null && shop.Conversation.AllowsDismiss && !visuals.InstantDismiss(), .4f));
         shop.NetworkServicesRequested += OpenNetwork;
-        bool Act(CounterAction action) => PerformVisitAction(() => CounterSecuritySystem.TryAct(shop,shop.Player,shop.CurrentVisit,action));
-        visuals.BindAlarm?.Invoke(() => Act(CounterAction.Report));
-        visuals.BindSidearm?.Invoke(() => Act(shop.IsAiming ? CounterAction.Holster : CounterAction.Draw), () => !shop.IsAiming);
+        if (visuals.AlarmControl) RegisterControl(visuals.AlarmControl, new SceneControl(() =>
+        {
+            Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.SecurityButton);
+            CounterAct(CounterAction.Report);
+        }, () => !visuals.InstantReport() && shop.CanReportVisitor, .4f));
+        if (visuals.SidearmControl) RegisterControl(visuals.SidearmControl, new SceneControl(
+            () => CounterAct(shop.IsAiming ? CounterAction.Holster : CounterAction.Draw), () => !shop.IsAiming && shop.CanDrawSidearm, .4f));
         visuals.BindPhone?.Invoke(() => ToggleWindow(ShopWindows.Phone));
         visuals.BindDoor?.Invoke(ShowTransit);
     }
+
+    private SceneControlInput bellInput;
+    private const int BellKeyboard = int.MinValue;
+    private bool bellKeyDown;
+
+    private void UpdateBellKey(bool available)
+    {
+        if (!bellInput) return;
+        var key = available ? visuals.BellKey() : default;
+        if (!key.allowed)
+        {
+            if (bellKeyDown) bellInput.Cancel(BellKeyboard);
+            bellKeyDown = false;
+            return;
+        }
+        if (key.pressed) { bellKeyDown = true; bellInput.Begin(BellKeyboard); }
+        else if (bellKeyDown && !key.held) { bellKeyDown = false; bellInput.End(BellKeyboard); }
+    }
+
+    private bool CounterAct(CounterAction action) =>
+        PerformVisitAction(() => CounterSecuritySystem.TryAct(shop,shop.Player,shop.CurrentVisit,action));
 
     private void OpenNetwork()
     {
@@ -60,7 +87,6 @@ public sealed partial class UnityShopScene
         if (shop.WaitingCustomers > 0)
             PerformVisitAction(shop.TryCallNextCustomer);
         else if ((shop.HasInvitations || !shop.HasDayCycle) && shop.CustomerChoices.Count != 0) OpenServices();
-        else if (!replacing) statusPanel.ShowMessage(visuals.Ui("none"));
     }
 
     private void OpenServices()
@@ -157,7 +183,7 @@ public sealed partial class UnityShopScene
         catch (Exception error)
         {
             Debug.LogException(error);
-            statusPanel.ShowMessage(error.Message);
+            console?.Log(error.Message);
             return false;
         }
     }

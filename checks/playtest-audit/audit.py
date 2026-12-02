@@ -14,7 +14,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import UnityPy
-from item_audio import extract, FIELDS
+from item_audio import extract, FIELDS, METHOD
+from catalog_coverage import write_coverage
+from module_readouts import module_readouts
 from resource_contracts import check as check_resource_contracts
 from visual_assets import verify_visual_assets
 from panel_inputs import write_report as write_panel_inputs
@@ -24,6 +26,8 @@ ROOT = Path(__file__).resolve().parents[2]
 # The outer argument can contain nested Unity plural alternatives, e.g. {1:plural:{} unit|{} units}.
 SLOTS = re.compile(r'(?<!\{)\{(\d+)(?=[:,}])')
 RAW = re.compile(r'probablystolen::localization/([^:]+):(.+)')
+# Separate instance sound bindings from imperative playback in controls and machine callbacks.
+SOURCE_PLAY = re.compile(r'\b(?:EmporiumAudioPlayer\.Instance\.(?:\w+\.)?\w+|(?:\w+\.)*(?:\w*[Aa]udio\w*)\.Play|AudioManager\.Instance\.Play\w*)\s*\(')
 SOUND = re.compile(r'\b(?:AudioHelper\.Init\w+|AudioManager\.Instance\.(?:Play\w*|GetTrack)|sound(?:DragStart|DragEnd|Use|Open|Close))\b')
 TIP = re.compile(r'\b(?:\w*[Tt]ooltip\w*|[Gg]etItemDetail\w*)\b')
 PO_SOUND = re.compile(r'\b(?:IItemHandlingSound|ItemHandlingSound|ItemSound\.Play|EffectsChannel|GameAudio\.\w+)\b')
@@ -161,6 +165,21 @@ def check_locales(tables, csv_tables, output, content):
     return len(mappings), sum(counts.values()), len(findings)
 
 
+def machine_action_cues(root):
+    def calls(owner, method):
+        source = (root / (owner + '.cs')).read_text(encoding='utf-8-sig')
+        body, = (match[4] for match in METHOD.finditer(source) if match[2] == method)
+        cues = re.findall(r'AudioManager\.Instance\.Play[23]?\("([^"]+)"\)', body)
+        if not cues:
+            raise ValueError(f'{owner}.{method} no longer calls the expected directory playback API')
+        return cues
+    return {
+        'feedMode': calls('MachineFeedDispenser', 'CreateFeedDispenser'),
+        'feedBlend': calls('MachineFeedDispenser', 'Blend'),
+        'cryptoChip': calls('MachineDesequencer', 'Desequencer'),
+    }
+
+
 def inventory(roots, output):
     for name, root, patterns in roots:
         records = []
@@ -233,8 +252,20 @@ def tooltip_providers(source, tables, content, output):
             path=source/(owner+'.cs')
             files[owner]=path.read_text(encoding='utf-8-sig') if path.is_file() else ''
         found=re.search(r'\b'+re.escape(method)+r'\([^\n]*\)\s*\n\t\{(.*?)^\t\}',files[owner],re.S|re.M)
-        native_keys=sorted(set(re.findall(r'GetLocalized(\w+)\("([^"]+)"',found[1]))) if found else []
-        for table,key in native_keys or [('','')]:
+        native_keys = set()
+        if found:
+            body = found[1]
+            for table, argument in re.findall(r'GetLocalized(\w+)\(\s*("[^"]+"|\w+)', body):
+                if argument.startswith('"'):
+                    native_keys.add((table, argument[1:-1]))
+                    continue
+                assignment = re.search(r'\b' + re.escape(argument) + r'\s*=\s*([^;]+);', body)
+                if assignment:
+                    # Track both literal outputs of a conditional (e.g. the normal/meat calorie labels).
+                    branches = re.search(r'\?\s*"([^"]+)"\s*:\s*"([^"]+)"\s*\)?\s*$', assignment[1])
+                    if branches:
+                        native_keys.update((table, key) for key in branches.groups())
+        for table,key in sorted(native_keys) or [('','')]:
             target=content['canonical'].get(table+':'+key,'')
             bound=target in content['keys'] or table+':'+key in content['native'].values()
             records.append((n,owner,method,table,key,target,'registered' if bound else 'inspect provider or direct text lookup'))
@@ -295,14 +326,16 @@ def main():
         parser.error('REV13 decompiled source is required')
     args.output.mkdir(parents=True, exist_ok=True)
     write_panel_inputs(args.game_data, args.output/'panel-inputs.json')
-    evidence = extract(args.rev13)
+    (args.output / "module-readouts.json").write_text(json.dumps(module_readouts(args.rev13)), encoding="utf-8")
+    registration_directories = {}
+    evidence = extract(args.rev13, registration_directories)
     sockets = sorted(item for item, (_, _, fields) in evidence.items() if fields.get('batterySocket'))
     helper = (args.rev13/'MachineHelper.cs').read_text(encoding='utf-8-sig')
     method = re.search(r'void SetupBatterySlot\(.*?^\t\}', helper, re.M | re.S)[0]
     cues = re.findall(r'AudioManager\.Instance\.Play3\("([^"]+)"\)', method)
     if len(cues) != 2 or not sockets:
         raise ValueError('Could not resolve the REV13 power socket bindings.')
-    (args.output/'battery-sockets.json').write_text(json.dumps({'machines': sockets, 'cues': cues}), encoding='utf-8')
+    (args.output/'battery-sockets.json').write_text(json.dumps({'machines': sockets, 'cues': cues, 'actions': machine_action_cues(args.rev13)}), encoding='utf-8')
     tables = read_tables(args.game_data)
     po_tables = read_po_tables(ROOT/'assets/i18n')
     exports = []
@@ -316,7 +349,9 @@ def main():
     assembly = ROOT/'dist/bin/Validation/Release/playtest-audit/net7.0/ProbablyOverhaul.Validation.dll'
     subprocess.run(['dotnet',str(assembly),str(args.game_data/'Managed'),str(args.output/'content.json'),*exports],check=True)
     content = json.loads((args.output/'content.json').read_text(encoding='utf-8'))
+    catalog_failures = write_coverage(args.rev13, evidence, registration_directories, content['items'], args.output)
     mappings, checked, issues = check_locales(tables, po_tables, args.output, content)
+    issues += len(catalog_failures)
     issues += verify_visual_assets(args.game_data, args.rev13, args.output)
     issues += check_hover_fields(evidence, tables, po_tables, content['items'], args.output)
     direct_findings = direct_strings(tables,args.output)
@@ -398,8 +433,8 @@ def main():
         print('Installed item sound map differs from the extracted bindings.')
         issues += 1
     print(f'{len(tables)} locales, {mappings} mappings, {checked} mapping/locale pairs, {len(evidence)} native item sound definitions, '
-          f'{len(soundmap)} installed sound bindings, {issues} findings')
-    inventory([('rev13', args.rev13, [('audio', SOUND), ('tooltip', TIP), ('control',REV_CONTROL)]),
+          f'{len(soundmap)} installed sound bindings, {issues} findings in the Jackson catalog, binding, presentation and asset checks')
+    inventory([('rev13', args.rev13, [('audio registration', SOUND), ('audio playback', SOURCE_PLAY), ('tooltip', TIP), ('control',REV_CONTROL)]),
                ('po', ROOT/'src', [('audio', PO_SOUND), ('tooltip', PO_TIP), ('control',PO_CONTROL)])], args.output)
     subprocess.run([sys.executable, str(ROOT/'checks/playtest-audit/ui_inputs.py'), '--game', str(args.game_data.resolve().parent)], check=True)
     return 1 if issues else 0

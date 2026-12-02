@@ -19,6 +19,12 @@ public interface IRearrangeableGrid : IItemGridStorage, IItemContents
     bool TryRearrange(IReadOnlyList<GridMove> moves);
 }
 
+/// <summary>Rearrange the contents of one rectangular tray in a multi-section storage.</summary>
+public interface ISectionGridArrangement
+{
+    bool TryRearrange(SlotGrid region, IReadOnlyList<GridMove> moves);
+}
+
 public sealed partial class SlotStorage
 {
     public bool TryRearrange(IReadOnlyList<GridMove> moves)

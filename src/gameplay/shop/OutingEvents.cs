@@ -106,7 +106,7 @@ internal static class OutingEvents
                 foreach (var effect in effects)
                 {
                     int good = effect.Key.Equals(Junk) || effect.Key.Equals(Injury) || effect.Key.Equals(Price) ? -Math.Sign(effect.Amount) : Math.Sign(effect.Amount);
-                    lines.Add((w.Texts.Bind(key,effect.Key.Id).Format(Math.Abs(effect.Amount)),good));
+                    lines.Add((new DialogueText(w.Texts.Bind(key, effect.Key.Id), null, Math.Abs(effect.Amount)), good));
                 }
                 e.Tone = id == "jackson_closed" || id == "commissary_burglary" ? -1 : lines.TrueForAll(line => line.Item2 > 0) ? 1 : 0;
                 e.Details = lines.AsReadOnly();

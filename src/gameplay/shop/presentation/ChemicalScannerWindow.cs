@@ -14,9 +14,10 @@ internal sealed class ChemicalScannerWindow : ItemToolSheet, Runtime.IUpdatable
     private bool correct,challenge;
     internal ChemicalScannerWindow(ChemicalScanner scanner,IGameItem target) : base(target) => this.scanner = scanner;
     protected override ShopPanelArtwork Artwork(ShopViewResources resources) => resources.ChemicalScanner;
+    protected override Resources.ResourceId CloseSound => ShopSounds.PanelClose;
     protected override void Draw()
     {
-        scene.Audio.Channel<Audio.EffectsChannel>().Play(WaterScannerWindow.ScanSound);
+        scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.PanelBack);
         WindowUI.Button(Slot("match").GetComponent<Image>(),() =>
         {
             if (scanner.Correct(target,scene.Session)) scene.Audio.Channel<Audio.EffectsChannel>().Play(WaterScannerWindow.PrintSound);

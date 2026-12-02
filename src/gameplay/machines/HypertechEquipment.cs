@@ -36,12 +36,20 @@ internal static class HypertechEquipment
             b.Add<IItemPower>(cell); b.Add<IItemUnitValue>(cell); b.Add<IItemDropTarget>(cell);
         },"power_source","energy_cell");
         var shape = ShapeGrid.Rectangle(2,2);
-        var art = new[]{StockItem.Art("system_uncapped_neural_core")};
-        var core = new ItemDefinition(StockItem.Item("system_uncapped_neural_core"), b =>
-            UniversalModule.Attach(b,art,new ModuleStats(200,-100,100),2,StockItem.Item("system_module_ruined"),affixes,fixedShape:shape))
-            { DefaultName="Uncapped Neural Core", DefaultUnitValue=1500 };
-        core.AddCategory(w.Categories.Get(StockItem.Category("module")));
-        Contraband.Mark(core,w.Categories.Get(StockItem.Category("contraband")),4); w.Register(core);
+        NeuralCore("system_uncapped_neural_core", "Uncapped Neural Core", 1500, 4, new ModuleStats(200,-100,100),
+            StockItem.Art("system_uncapped_neural_core"));
+        NeuralCore("system_capped_neural_core", "Capped Neural Core", 250, 3, new ModuleStats(100,-100,50),
+            new ShopSpriteReference("Items/items_module","module_black_4"));
+        void NeuralCore(string id, string name, int price, int restriction, ModuleStats stats, ShopSpriteReference sprite)
+        {
+            var art = new[] { sprite };
+            var core = new ItemDefinition(StockItem.Item(id), b =>
+                UniversalModule.Attach(b,art,stats,2,StockItem.Item("system_module_ruined"),affixes,fixedShape:shape))
+                { DefaultName = name, DefaultUnitValue = price };
+            core.AddCategory(w.Categories.Get(StockItem.Category("module")));
+            Contraband.Mark(core,w.Categories.Get(StockItem.Category("contraband")),restriction);
+            w.Register(core);
+        }
         AccumulatingBooster.Register(w,false); AccumulatingBooster.Register(w,true);
     }
 }
@@ -158,6 +166,7 @@ internal sealed class AccumulatingBooster : Workstation,IMachinePowerDraw,ITurbo
             b.Add<IItemInventoryPanel>(new FarmPanel(() => tool.Slots,new FarmPanel.Section(FarmPanel.Socket(0),backdrop:FarmPanel.Battery,icon:FarmPanel.Power)));
             if (!hypertech)
             {
+                ShabbyItemCondition.AttachTo(b);
                 b.Add<IItemSpriteVariant>(new FarmArtwork(_=>states[tool.charge>=15 ? 2 : tool.GetSlot(0).Item?.TryGet<IItemPower>(out var supply)==true && supply.CanSupply(5) ? 1 : 0]));
             }
         });

@@ -43,7 +43,7 @@ internal sealed class IssuedPaperWindow : IWindow,IWindowFocus,IPositionedWindow
             Slot("title").GetComponent<TMP_Text>().text = note.Heading ?? item.DisplayName;
             Slot("body").GetComponent<TMP_Text>().text = note.Body ?? item.Description;
         }
-        WindowInput.Bind(Surface,this);
+        WindowInput.BindSurface(Surface,this);
         Surface.gameObject.AddComponent<ShopPaperDrag>().Focus = () => host.Focus(this);
         Surface.gameObject.AddComponent<PaperWindowLayout>().Bind(Surface,scene.WindowRoot,1920);
         if (art.Slots.ContainsKey("close")) WindowUI.Button(Slot("close").GetComponent<Image>(),() => host.Close(this));

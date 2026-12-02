@@ -9,6 +9,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 using ProbablyOverhaul.Scenes;
+using ProbablyOverhaul.I18n;
 
 namespace ProbablyOverhaul.Unity;
 
@@ -24,10 +25,19 @@ internal sealed class TransitLayout
 }
 internal sealed class MerchantStageLayout
 {
-    internal readonly Rect Tablet;
+    internal GameObject Scenery;
+    internal Func<Rect> TabletViewport;
+    internal TradeTabletArtwork.Control ReturnButton;
+    internal TradeTabletArtwork.Caption ReturnCaption, Balance;
+    internal Func<string> ReturnLabel;
+    internal float ReferenceWidth;
+    internal Color BalanceInk;
+    internal ColorBlock ReturnInk;
+    internal Vector2 BalancePosition;
+    internal string Currency;
     private readonly Func<int,int,Vector2?> front, back;
-    internal MerchantStageLayout(Rect tablet, Func<int,int,Vector2?> front, Func<int,int,Vector2?> back)
-    { Tablet = tablet; this.front = front; this.back = back; }
+    internal MerchantStageLayout(Func<int,int,Vector2?> front, Func<int,int,Vector2?> back)
+    { this.front = front; this.back = back; }
 
     internal void PositionCounters(Vector2 viewport, Action<ShopArea,Vector2> place)
     {
@@ -53,7 +63,7 @@ public interface ITravelDestinationWindow : IWindow
     void SelectBackpack(IGameItem backpack);
 }
 
-internal sealed class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus
+internal sealed class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus, ILanguageRoot
 {
     private readonly TransitLayout assets;
     private readonly RectTransform parent;
@@ -64,6 +74,8 @@ internal sealed class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus
     private readonly List<GameObject> built = new();
     private readonly List<(Image Image, OutsideDestinationDefinition Route)> outlines = new();
     private OutsideDestinationDefinition selected;
+    private Audio.EffectsChannel effects;
+    private IDisposable language;
     private int page;
     private IGameItem backpack;
     public void SelectBackpack(IGameItem item) => backpack = item;
@@ -72,12 +84,14 @@ internal sealed class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus
     public void Mount(WindowHost host)
     {
         if (!shop.CanOpenTransit) { host.Close(this); return; }
+        effects = ((UnityShopScene)host.Scene).Audio.Channel<Audio.EffectsChannel>();
         frame = assets.Instantiate(parent);
         WindowInput.Bind(frame.transform, this);
-        WindowControls.Bind(frame.closeButton, () => host.Close(this));
+        WindowControls.Bind(frame.closeButton, () => { effects.Play(ShopSounds.PanelBack); host.Close(this); });
         WindowControls.Bind(frame.travelButton, () =>
         {
             if (selected == null || !shop.CanTravelTo(selected)) return;
+            effects.Play(ShopSounds.PanelBack);
             var destination = selected;
             var chosen = backpack;
             host.Close(this);
@@ -90,16 +104,22 @@ internal sealed class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus
         routes.Clear();
         foreach (var route in shop.Catalog.OutsideDestinations)
             if (route.Discovered?.Invoke(shop) != false) routes.Add(route);
-        frame.title.text = shop.Text("UI", "ui_transit_title");
-        frame.travelLabel.text = shop.Text("UI", "ui_transit_travel");
         var size = frame.window.rect.size;
         if (size.x > 0 && size.y > 0) frame.transform.localScale = Vector3.one * Mathf.Min(parent.rect.width / size.x, parent.rect.height / size.y, 1f);
-        Page(0);
+        page = 0;
+        language = shop.Texts.MountRoot(this);
+    }
+    public void OnLanguageChanged(LanguageChange change)
+    {
+        frame.title.text = shop.Text("UI", "ui_transit_title");
+        frame.travelLabel.text = shop.Text("UI", "ui_transit_travel");
+        Page(page);
     }
     private void Page(int value)
     {
         ClearCards();
-        page = value; selected = null;
+        if (page != value) selected = null;
+        page = value;
         int start = page * 5, count = Mathf.Min(5, routes.Count - start);
         ImageAt(frame.trackHost, "Track", 0, 175, 1728, 16, null, assets.Track);
         for (int i = 0; i < count; i++)
@@ -112,7 +132,7 @@ internal sealed class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus
             var card = ImageAt(frame.cardsHost, route.Id.Id, x, 0, 320, 448, frame.cardPlate, Color.white);
             ImageAt(card.transform, "Header", 0, 0, 320, 42, frame.cardHeaderPlate, new Color(1,1,1,.05f));
             var header = Label(card.transform, 2, 0, 316, 42, 24, frame.fontLubrifont);
-            header.fontStyle = FontStyles.UpperCase; header.text = route.Title?.Resolve(shop.Text) ?? route.Name;
+            header.fontStyle = FontStyles.UpperCase; header.text = route.Title?.ResolveIn(shop.Texts, shop.Text) ?? route.Name;
             var plate = ImageAt(card.transform, "Background", 12, 54, 296, 168, null, assets.ImagePlate);
             var art = frame.GetImage(route.ImageKey ?? route.Id.Id);
             plate.gameObject.AddComponent<RectMask2D>();
@@ -129,7 +149,7 @@ internal sealed class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus
                 DrawEventDetails(card.rectTransform,route, enabled ? 234 : 270);
             }
             outlines.Add((ImageAt(card.transform, "Outline", 0, 0, 320, 448, frame.cardOutlineNormal, Color.white), route));
-            var choose = WindowUI.Button(card, () => { selected = route; Select(); });
+            var choose = WindowUI.Button(card, () => { selected = route; effects.Play(ShopSounds.PanelButton); Select(); });
             choose.transition = Selectable.Transition.None;
         }
         frame.prevButton.gameObject.SetActive(routes.Count > 5);
@@ -149,11 +169,11 @@ internal sealed class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus
                 var scroll = WindowUI.MountScrollSurface(box,null,false,out _);
                 body = scroll.content; body.anchorMin = body.anchorMax = body.pivot = new Vector2(0,1);
             }
-            Line(e.Title.Resolve(shop.Text),22,e.Tone);
+            Line(e.Title.ResolveIn(shop.Texts, shop.Text),22,e.Tone);
             int days = shop.Market.RemainingOutingDays(e.Id);
             Line(shop.Texts.Bind(OutingEvents.TransitText,days == 1 ? "today" : "days_left").Format(days),16,0);
-            if (e.Description != null) Line(e.Description.Resolve(shop.Text),17,0);
-            foreach (var effect in e.Details) Line(effect.Text.Resolve(shop.Text),17,effect.Polarity);
+            if (e.Description != null) Line(e.Description.ResolveIn(shop.Texts, shop.Text),17,0);
+            foreach (var effect in e.Details) Line(effect.Text.ResolveIn(shop.Texts, shop.Text),17,effect.Polarity);
             offset += 8;
         }
         if (body != null) body.sizeDelta = new Vector2(296,offset);
@@ -199,6 +219,7 @@ internal sealed class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus
     public void BringToFront() => frame.transform.SetAsLastSibling();
     public void Unmount()
     {
+        language?.Dispose(); language = null;
         if (frame != null)
         {
             frame.transform.gameObject.SetActive(false);

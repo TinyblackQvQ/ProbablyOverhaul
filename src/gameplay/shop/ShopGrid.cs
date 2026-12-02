@@ -50,6 +50,7 @@ public sealed partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, II
     internal int PlacementVersion => slots.Version;
     internal IEnumerable<IGameItem> WaitingForSpace { get { foreach (var entry in pending) if (entry.Anywhere && entry.Page == 0) yield return entry.Item; } }
     internal IEnumerable<SlotPlacement> Placed => slots.Contents;
+    internal int PlacedCount => slots.ItemCount;
     internal bool HasPlacedItems => slots.ItemCount != 0;
     internal bool IsEmpty => slots.ItemCount == 0 && pending.Count == 0;
 

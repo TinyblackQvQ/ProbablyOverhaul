@@ -16,3 +16,9 @@ interface/chem_finisher:empty,Ёмкость пуста
 interface/chem_finisher:output_full,Нет места в лотке
 item/current_converter:meter,Расход за расчётный период: {0} кДж
 item/current_converter:suspended,Электроснабжение приостановлено до погашения задолженности.
+interface/shop:quote_basis,Базовая стоимость с содержимым
+interface/shop:quote_intrinsic,Поправка к стоимости
+interface/shop:quote_ask,Цена продавца
+interface/shop:quote_offer,Предложение покупателя
+interface/shop:quote_player_pct,Поправка игрока к цене
+interface/shop:quote_factor_pct,Множитель цены продажи

@@ -87,13 +87,13 @@ internal sealed class ChemicalScanner : WaterInspectionTool, IMeasuredLabelTool,
         string reason = higher ? "higher" : product.ActualGrade switch
         { 6 => "starch", 5 => "junk", 4 => "cut", 3 => "street", 2 => "near_pharma", 1 => "pharma", _ => "incorrect" };
         var visit = shop.CurrentVisit;
-        var speaker = shop.CurrentCustomer.LocalizedName ?? (DialogueText)shop.CurrentCustomer.Name;
+        var speaker = shop.CurrentCustomerName;
         shop.Conversation.Open(new Conversation("player",key => key == "player"
             ? new DialogueLine(null,Text[reason+"_player"],"customer") { Position = DialogueSpeakerPosition.Player }
             : new DialogueLine(speaker,Text[reason+"_customer"])));
         product.MatchLabel();
         if (higher && visit.TryGet<ICustomerFaction>(out var faction)) faction.GetStanding(shop.Player)?.Change(3);
-        shop.TryConsign(target,Trading.TradeValue.Of(target), applyMarket: true, adjustmentPercent: -15);
+        shop.TryConsign(target,Trading.TradeValue.Of(target), applyMarket: true, adjustmentPercent: -15, adjustmentReason: Trading.TradePriceReasons.InspectionId);
         return true;
     }
     internal void Describe(IGameItem target,Action<string,string> label,Action<string,string> effect)

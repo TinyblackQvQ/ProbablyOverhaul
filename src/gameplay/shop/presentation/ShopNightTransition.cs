@@ -10,7 +10,8 @@ internal sealed class ShopNightTransition : MonoBehaviour
 {
     private Image curtain;
     private bool playing;
-    internal void Play(RectTransform parent, Action advance)
+    internal bool IsPlaying => playing;
+    internal void Play(RectTransform parent, Action advance, float fadeSeconds = .2f)
     {
         if (playing) return;
         if (curtain == null)
@@ -24,16 +25,16 @@ internal sealed class ShopNightTransition : MonoBehaviour
         }
         playing = true;
         curtain.gameObject.SetActive(true);
-        StartCoroutine(Transition(advance));
+        StartCoroutine(Transition(advance, fadeSeconds));
     }
-    private IEnumerator Transition(Action advance)
+    private IEnumerator Transition(Action advance, float fadeSeconds)
     {
         try
         {
-            yield return Fade(0, 1);
+            yield return Fade(0, 1, fadeSeconds);
             advance();
             yield return new WaitForSeconds(.25f);
-            yield return Fade(1, 0);
+            yield return Fade(1, 0, fadeSeconds);
         }
         finally
         {
@@ -41,12 +42,12 @@ internal sealed class ShopNightTransition : MonoBehaviour
             if (curtain != null) curtain.gameObject.SetActive(false);
         }
     }
-    private IEnumerator Fade(float from, float to)
+    private IEnumerator Fade(float from, float to, float duration)
     {
         var color = new Color32(41, 34, 52, 255);
-        for (float time = 0; time < .2f; time += Time.deltaTime)
+        for (float time = 0; time < duration; time += Time.deltaTime)
         {
-            color.a = (byte)Mathf.RoundToInt(255 * Mathf.Lerp(from, to, time / .2f));
+            color.a = (byte)Mathf.RoundToInt(255 * Mathf.Lerp(from, to, time / duration));
             curtain.color = color;
             yield return null;
         }

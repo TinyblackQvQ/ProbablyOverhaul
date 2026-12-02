@@ -22,7 +22,7 @@ internal static partial class FieldCrops
         var texts = w.Texts.ForSource(w.Source);
         I18n.TextRef Name(string id, string field, string fallback) => texts.Bind(Item(id),field,fallback);
 
-        void Produce(PlantGeneDefinition traits, string id, int standard, ProduceForm[] forms, string[] categories, bool foodValue = false,
+        ItemDefinition Produce(PlantGeneDefinition traits, string id, int standard, ProduceForm[] forms, string[] categories, bool foodValue = false,
             Action<IGameItem, int> applyCategories = null, int restricted = 0)
         {
             var def = new ItemDefinition(Item(id), b =>
@@ -44,6 +44,7 @@ internal static partial class FieldCrops
             if (restricted > 0) def.AddCategory(contraband);
             foreach (string cat in categories) def.AddCategory(w.Categories.Get(Category(cat)));
             w.Register(def);
+            return def;
         }
         GameLiquid Composition(float scale, params (string Id, float Ml)[] formula)
         {
@@ -89,7 +90,16 @@ internal static partial class FieldCrops
             return new ProduceForm(sprite, width, height, Name(nightmare ? "nightmare_cap" : "dream_cap",field,size + name),
                 price, nightmare ? null : (int)(grams * (meal ? 6 : 3)), sample, dreamMush, meal ? null : active);
         }
-        Produce(mushroom, "dream_cap", 1, new[] {
+        var meal = Mushroom("meal_cap", 1, 2, 32.5f, 19, true);
+        var mealIngredient = new BlendableIngredient(meal.Composition);
+        var mealFood = new GroceryNutrition(meal.Calories.Value, false, false);
+        StockItem.Define(w, "meal_cap", "Meal Cap", meal.Price, meal.Art, 1, 2, b =>
+        {
+            b.Add<IBlendableIngredient>(mealIngredient);
+            b.Add<IItemCalories>(mealFood);
+            b.Add<IAnimalFood>(mealFood);
+        }, "food");
+        var dreamCap = Produce(mushroom, "dream_cap", 1, new[] {
             Mushroom("dream_cap_s", 1, 1, 20.5f, 17), Mushroom("dream_cap", 1, 2, 32.5f, 23), Mushroom("dream_cap_l", 2, 2, 75, 31),
             Mushroom("meal_cap_s", 1, 1, 20.5f, 13, true), Mushroom("meal_cap", 1, 2, 32.5f, 19, true),
             Mushroom("meal_cap_l", 2, 2, 75, 27, true)
@@ -98,6 +108,9 @@ internal static partial class FieldCrops
             item.Categories.Set(food, form >= 3);
             item.Categories.Set(supplies, form < 3);
         }, restricted: 2);
+        var dreamDescription = texts.Bind(dreamCap.Id, "description");
+        var edibleDescription = texts.Bind(dreamCap.Id, "edible_description");
+        dreamCap.DescriptionSource = item => (item.Get<CropProduce>().IsEdibleCap ? edibleDescription : dreamDescription).Value;
         Produce(mushroom, "nightmare_cap", 0, new[] { Mushroom("nightmare_cap", 1, 2, 32.5f, 26, nightmare: true) },
             new[] { "chemical_supplies", "poison" }, restricted: 3);
 

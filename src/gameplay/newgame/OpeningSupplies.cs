@@ -115,8 +115,10 @@ internal static class OpeningSupplies
             for (int i = 0; i < tracks.Length; i++)
             {
                 var (label, sprite) = tracks[i];
-                Tape((i + 1).ToString(), label, sprite, true);
-                if (i < 7) Tape((i + 1).ToString(), label, sprite, false);
+                string number = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                Tape(number, label, sprite, "", " (Pristine)", 150);
+                Tape(number, label, sprite, "l", " (Damaged)", 70);
+                Tape(number, label, sprite, "d", " (Corrupted)", 35);
             }
 
             void Document(string id, string name, int price, string sprite, int height)
@@ -143,13 +145,13 @@ internal static class OpeningSupplies
                     if (invitation != null) b.Add<IDisplayVisitor>(invitation);
                 }, "dossier_item");
             }
-            void Tape(string number, string label, string sprite, bool corrupted = true)
+            void Tape(string number, string label, string sprite, string suffix, string condition, int value)
             {
-                var tape = new MusicCassette("track" + number + (corrupted ? "d" : ""));
-                string condition = corrupted ? " (Corrupted)" : " (Pristine)";
-                var def = Define(w, "cassette" + number + (corrupted ? "d" : ""), label + condition, corrupted ? 35 : 150,
-                    "Items/items_amenities", sprite, 2, 2, b => { b.Add<IMusicCassette>(tape); if (!corrupted) ShabbyItemCondition.AttachTo(b); },
-                    corrupted ? new[] { "art" } : new[] { "art", "luxury_item" });
+                var tape = new MusicCassette("track" + number + suffix);
+                bool pristine = suffix.Length == 0;
+                var def = Define(w, "cassette" + number + suffix, label + condition, value,
+                    "Items/items_amenities", sprite, 2, 2, b => { b.Add<IMusicCassette>(tape); if (pristine) ShabbyItemCondition.AttachTo(b); },
+                    pristine ? new[] { "art", "luxury_item" } : new[] { "art" });
                 var texts = w.Texts.ForSource(def.Id.Source);
                 var prefix = texts.Bind(def.Id, "prefix", "");
                 var track = texts.Bind(def.Id, "track", label);
@@ -158,11 +160,11 @@ internal static class OpeningSupplies
                 def.NameSource = _ =>
                 {
                     string current = track.Value;
-                    string heading = prefix.Value, suffix = state.Value;
-                    if (previous != current || cachedPrefix != heading || cachedSuffix != suffix)
+                    string heading = prefix.Value, ending = state.Value;
+                    if (previous != current || cachedPrefix != heading || cachedSuffix != ending)
                     {
-                        previous = current; cachedPrefix = heading; cachedSuffix = suffix;
-                        cached = heading + current + suffix;
+                        previous = current; cachedPrefix = heading; cachedSuffix = ending;
+                        cached = heading + current + ending;
                     }
                     return cached;
                 };

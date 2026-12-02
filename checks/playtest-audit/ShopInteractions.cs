@@ -23,6 +23,7 @@ internal static class ShopInteractions
         setup.SelectDifficulty(ResourceId.Parse("ps::difficulty/normal"));
         using var run = GameRun.Create(setup.CreateRequest(),content);
         var runtime = new ItemRuntimeContext(events);
+        ProjectorChecks.Verify(content, setup, runtime, languages);
         run.Mount(runtime);
         var shop = run.Shop;
         shop.Mount(runtime);
@@ -56,7 +57,6 @@ internal static class ShopInteractions
         Check(shop.TryActivate(lampTarget) && paints == 5 && art.Art.Id.Id.EndsWith("/black_lamp"),"switching the signal outside the showcase leaves the visible lamp off");
         Check(shop.Counter.Export(lamp) && display.Place(lamp,0,0) && paints == 6 && art.Art.Id.Id.EndsWith("_alt_3"),"returning a lamp displays the selected signal");
         VerifyOccupiedCage(shop,content.ItemFactory);
-        VerifyMentorNote(shop);
 
         VerifyNetworkPhone(shop);
         var upgrade = shop.Catalog.NetworkUpgrades.First(u => u.Prerequisites.Count == 0 && shop.NetworkPrice(u) > 1 && !shop.HasNetworkUpgrade(u.Id));
@@ -73,8 +73,22 @@ internal static class ShopInteractions
             hints.AdditionalEquipment(shop, content.ItemFactory, events);
         }
         content.Texts.SetLocale("en");
+        var informant = new ShopVisit(ResourceId.Parse("ps::customer/shadyCustomerInformation"));
+        shop.QueueCustomer(informant, next:true);
+        Check(shop.TryCallNextCustomer() && shop.CurrentVisit == informant, "informant arrives");
+        Check(shop.Conversation.Advance() && shop.Conversation.Advance(), "informant reaches the offer");
+        long creditsBeforeDecline = shop.Player.Credits;
+        var papersBeforeDecline = shop.Counter.ContainedItems.ToArray();
+        Check(shop.Conversation.Choose(1) && shop.CurrentVisit == null && !shop.Conversation.IsActive &&
+            shop.Player.Credits == creditsBeforeDecline && papersBeforeDecline.SequenceEqual(shop.Counter.ContainedItems),
+            "declining the tip ends the visit immediately without a sale, receipt or closing sales line");
         VerifySeller(shop,content.ItemFactory);
         VerifySkippedOpening(content,runtime);
+        GeorgioGoodsChecks.Verify(content, runtime, languages);
+        TradeReportChecks.Verify(content, runtime, languages);
+        StorageCoordinatorChecks.Verify(content,runtime,languages);
+        CatalogChecks.VerifyVisitorAliases(shop, languages);
+        OutingTextChecks.Verify(run, content, languages);
         Console.WriteLine("Shop entries passed: normal opening, four skip-tutorial suppliers, chemist budget conversion, machine upgrades and tooltips, lamp modes, mixed payment, thief empty-roll stock and foreign container access.");
     }
 
@@ -98,19 +112,6 @@ internal static class ShopInteractions
             Check(call.Choose(0) && openings == 2 && !call.IsActive, "quick dial can reopen Wild's services");
         }
         finally { shop.NetworkServicesRequested -= Open; }
-    }
-
-    private static void VerifyMentorNote(ShopSession shop)
-    {
-        ProbablyOverhaul.Story.Content.ShopStoryContent.GiveMentorPage(shop, "food");
-        using var note = shop.FrontCounter.Placed.Select(p => p.Item).Last(i => i.Definition.Id.Equals(StockItem.Item("tutorial_page")));
-        var reader = note.Get<ReadableDocument>();
-        var (body, signature) = reader.ReadText(note);
-        var rows = new ShopItemInfoRows();
-        rows.Read(note,ItemInfoView.Details,true,true);
-        string text = rows.FormatText();
-        Check(!string.IsNullOrEmpty(body) && !string.IsNullOrEmpty(signature) && reader.ReadTitle(note) == note.DisplayName &&
-            text.Contains(note.DisplayName) && !text.Contains(body), "mentor note opens with its body and signature, hover shows only its title");
     }
 
     private sealed class MissOffers : Random

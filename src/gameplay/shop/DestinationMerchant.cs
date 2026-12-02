@@ -47,24 +47,13 @@ public sealed partial class ShopSession
         OpenCustomerConversation();
     }
 
-    private void UnpackMerchantCounter()
-    {
-        foreach (var pocket in equippedPockets)
-        {
-            var slot = Hand(pocket);
-            var item = Player.Carry[slot];
-            if (item == null || !MayLeaveOnGround(item) || awayCounter.FindInput(item) < 0 || !Player.Carry.TryUnequip(slot,out _)) continue;
-            try { awayCounter.PlaceInFirstSpace(item); }
-            finally { if (!item.IsHeld() && item.Lifecycle == Items.ItemLifecycle.Alive && !Player.Carry.TryEquip(slot,item)) awayCounter.RestoreDetached(item); }
-        }
-    }
-
     private void LeaveMerchant()
     {
         if (CurrentVisit != null) Depart();
-        awayCounter.TransferContentsTo(ReturnToShop);
-        awayStock.TransferContentsTo(ReturnToShop);
-        Outing.Ground?.TransferContentsTo(ReturnToShop);
+        void ReturnGoods(IGameItem item) => ReturnToShop(item, ShopArea.Counter);
+        awayCounter.TransferContentsTo(ReturnGoods);
+        awayStock.TransferContentsTo(ReturnGoods);
+        Outing.Ground?.TransferContentsTo(ReturnGoods);
         ReleaseMerchantCounters();
     }
 

@@ -30,7 +30,6 @@ internal sealed class VanillaInventoryPresentation : IDisposable
     private CanvasScaler windowScaler, overlayScaler;
 
     private readonly Func<string, string> uiText;
-    private readonly VanillaItemTargets itemTargets;
 
     internal string TranslateVanillaOrMod(string table, string key)
     {
@@ -41,10 +40,8 @@ internal sealed class VanillaInventoryPresentation : IDisposable
 
     internal ShopViewResources Visuals { get; private set; }
     internal EventSystem Input { get; }
-    internal VanillaInventoryPresentation(Scene menu, EventSystem input, Resources.AssetCatalog assets, Func<string, string> uiText,
-        VanillaItemTargets itemTargets)
+    internal VanillaInventoryPresentation(Scene menu, EventSystem input, Resources.AssetCatalog assets, Func<string, string> uiText)
     {
-        this.itemTargets = itemTargets;
         this.menu = menu;
         this.assets = assets;
         this.uiText = uiText;
@@ -120,7 +117,6 @@ internal sealed class VanillaInventoryPresentation : IDisposable
                 renderer.greenSquare, renderer.fill, renderer.outside, renderer.inside, RenderHandler.unknownSprite,
                 CurrentFont, renderer.textColorRed, MachineryStyle.ButtonNormal, MachineryStyle.ButtonHover,
                 MachineryStyle.ButtonPressed, MachineryStyle.BUTTON_TEXT);
-            Visuals.AppendItemTooltip = new VanillaItemTooltip(itemTargets).Append;
             Visuals.GetEffectsVolume = () => AudioManager.Exists && AudioManager.Instance.audioSource2 != null ? AudioManager.Instance.audioSource2.volume : 1;
             Visuals.GetMusicVolume = () => EmporiumOption.Instance.musicVolume;
             Visuals.SetMusicVolume = value =>
@@ -130,10 +126,11 @@ internal sealed class VanillaInventoryPresentation : IDisposable
                 EmporiumOption.Instance.SaveMusicVolume();
             };
             KeyCode ignoreDragScroll = KeyCode.None;
+            Visuals.SecondaryPressed = () => KeyBindHelper.GetKeyDown("secondary_click");
             Visuals.ReadDragKeys = () =>
             {
                 bool swap = EmporiumOption.Instance.swapDragRotateFlip;
-                bool secondary = KeyBindHelper.GetKeyDown("secondary_click");
+                bool secondary = Visuals.SecondaryPressed();
                 var scroll = UnityEngine.Input.mouseScrollDelta;
                 int wheel = ignoreDragScroll != KeyCode.None && UnityEngine.Input.GetKey(ignoreDragScroll) ? 0 : (int)(scroll.x + scroll.y);
                 return (KeyBindHelper.GetKeyDown("rotate_cw") || swap && secondary || !swap && wheel < 0,
@@ -188,6 +185,7 @@ internal sealed class VanillaInventoryPresentation : IDisposable
             overlayScaler = Visuals.OverlayCanvas != null ? Visuals.OverlayCanvas.GetComponent<CanvasScaler>() : null;
             // The menu's CustomUIManager survives scene changes and owns the installed network window prefab.
             var menus = CustomUIManager.Instance;
+            if (menus) Visuals.PaperForm = VanillaPaperForm.Read(menus);
             if (menus && menus.networkUIPrefab && menus.networkUIPrefab.TryGetComponent<WildNetworkFrame>(out var network))
                 Visuals.Network = VanillaNetworkArtwork.Read(network);
             var roots = scene.GetRootGameObjects();
@@ -253,7 +251,11 @@ internal sealed class VanillaInventoryPresentation : IDisposable
                     if (script is HandnoteUIManager written) handnotes = written;
                     if (script is PaperUIManager papers) paperTemplates = papers;
                     if (script is WaterStripUIManager strip) waterStrip = strip;
-                    if (script is ReputationUIManager reputation) Visuals.Reputation = VanillaReputationLayout.Read(reputation);
+                    if (script is ReputationUIManager reputation)
+                    {
+                        Visuals.Reputation = VanillaReputationLayout.Read(reputation);
+                        VanillaReputationLayout.BindNotification(reputation, Visuals);
+                    }
                     if (script is PhoneUIManager dial) phonePanel = dial;
                     if (script is RecordUIManager record)
                         Visuals.SecurityRecord = VanillaPanelArtwork.ReadSheet((RectTransform)record.UIPanel.transform,null,
@@ -266,7 +268,7 @@ internal sealed class VanillaInventoryPresentation : IDisposable
                         foreach (var offer in exchange.promotionalSection.GetComponentsInChildren<ExchangeElement>(true))
                             if (VanillaPanelArtwork.ExchangeOfferId(offer.identifier) is string key)
                                 offers.Add((new Resources.ResourceId("ps","exchange_offer",key).FullId,offer));
-                        Visuals.ExchangeDirective = VanillaPanelArtwork.ReadSheet((RectTransform)exchange.panel.transform,null,offers.ToArray());
+                        Visuals.ExchangeDirective = VanillaPanelArtwork.ReadLayoutSheet((RectTransform)exchange.panel.transform,offers.ToArray());
                     }
                     if (script is DialoguePhoneUIManager handset) phoneDialog = handset;
                     if (script is MapUIManager map) mapPanel = map;
@@ -275,10 +277,14 @@ internal sealed class VanillaInventoryPresentation : IDisposable
                     if (script is StoreShutterButton shutterButton) shutter = shutterButton;
                     if (script is StoreTransferButton transferButton) transfer = transferButton;
                     if (script is StorePoster storePoster) poster = storePoster;
-                    if (script is StoreSecButton alarm) Visuals.BindAlarm = click => VanillaShopControl.Bind(alarm.gameObject,click,hold: () => EmporiumOption.Instance?.instantCallSecurity != true);
+                    if (script is StoreSecButton alarm)
+                    {
+                        Sound(ShopSounds.SecurityButton, alarm.audioSource);
+                        Visuals.AlarmControl = VanillaShopControl.Style(alarm.gameObject);
+                    }
                     if (script is Shotgun shotgun)
                     {
-                        Visuals.BindSidearm = (click,hold) => VanillaShopControl.Bind(shotgun.gameObject,click,hold:hold);
+                        Visuals.SidearmControl = VanillaShopControl.Style(shotgun.gameObject);
                         Visuals.ShowSidearm = visible => { if (shotgun.gameObject.activeSelf != visible) shotgun.gameObject.SetActive(visible); };
                     }
                     if (script is StoreBell storeBell) bell = storeBell;
@@ -418,6 +424,17 @@ internal sealed class VanillaInventoryPresentation : IDisposable
                 if (wallDay != null) { VanillaShopSurface.Reveal(wallDay.gameObject); wallDay.text = date; }
                 if (wallCash != null) { VanillaShopSurface.Reveal(wallCash.gameObject); wallCash.text = amount + GeneralHelper.CreditIcon(); }
             };
+            if (storeLayout && storeLayout.mainCamera && storeLayout.shootingCamera && storeLayout.arm && storeLayout.shootingUI)
+            {
+                Visuals.ShowEquippedView = equipped =>
+                {
+                    storeLayout.mainCamera.SetActive(!equipped);
+                    storeLayout.shootingCamera.SetActive(equipped);
+                    storeLayout.arm.SetActive(equipped);
+                    if (equipped) VanillaShopSurface.Reveal(storeLayout.shootingUI);
+                    else storeLayout.shootingUI.SetActive(false);
+                };
+            }
             if (actor != null) Visuals.Actor = CreateVisitor(actor, scene);
             if (storeLayout && storeLayout.secGameObject && storeLayout.secGameObject2)
             {
@@ -448,7 +465,7 @@ internal sealed class VanillaInventoryPresentation : IDisposable
                 Cue("ring", phonePanel.phoneCalling); Cue("no_answer", phonePanel.phoneNoNumber);
                 Cue("answer", phonePanel.phoneClientPickup); Cue("hang_up", phonePanel.phoneClientDrop);
             }
-            if (mapPanel?.transitPrefab != null) Visuals.Transit = VanillaTransitLayout.Read(mapPanel);
+            if (mapPanel?.transitPrefab != null) Visuals.Transit = VanillaTransitLayout.Read(mapPanel, storeLayout);
             if (paperTemplates && paperTemplates.secSlip && paperTemplates.secSlip.TryGetComponent<SecuritySlip>(out var receipt))
                 Visuals.SecurityReceipt = VanillaPanelArtwork.ReadSheet((RectTransform)receipt.transform,null,("title",receipt.title),("body",receipt.body));
             Visuals.WantedBulletin = VanillaWantedArtwork.Read(paperTemplates?.wantedPanel);
@@ -471,11 +488,16 @@ internal sealed class VanillaInventoryPresentation : IDisposable
             Sound(SupplyCrates.WrongCardSound, EmporiumAudioPlayer.Instance?.audioNegativeTwoBeep);
             Sound(new ProbablyOverhaul.Resources.ResourceId("ps","sound","tools/aug_alert"), EmporiumAudioPlayer.Instance?.alarm2);
             Sound(WaterScannerWindow.PrintSound, EmporiumAudioPlayer.Instance?.audioLabeler);
-            if (findTrack?.Invoke("scanner_activate") is AudioClip scanSound)
-                Visuals.Sounds[WaterScannerWindow.ScanSound] = new ProbablyOverhaul.Audio.AudioCue(scanSound);
             Sound(InspectionWindow.Exposed, EmporiumAudioPlayer.Instance?.audioBeatVictory);
             Sound(InspectionWindow.Rejected, EmporiumAudioPlayer.Instance?.audioFail);
-            Sound(ShopWindows.CalendarOpen, EmporiumAudioPlayer.Instance?.audioButton1);
+            var effects = EmporiumAudioPlayer.Instance;
+            Sound(ShopSounds.PanelButton, effects?.audioButton1);
+            Sound(ShopWindows.CalendarOpen, effects?.audioButton1);
+            Sound(ShopSounds.PanelBack, effects?.audioButton2);
+            Sound(ShopSounds.PanelOpen, effects?.audioButton3);
+            Sound(ShopSounds.PanelClose, effects?.audioButton4);
+            Sound(ShopSounds.Bedroll, effects?.audioBedroll);
+            Sound(ShopSounds.LampClick, effects?.audioLampClick);
             Sound(SecurityRecordWindow.ToggleSound, EmporiumAudioPlayer.Instance?.audioButton1);
             if (!hasCamera) throw new InvalidOperationException("The installed shop has no active camera.");
 
@@ -521,6 +543,7 @@ internal sealed class VanillaInventoryPresentation : IDisposable
             Visuals.HoverCell = renderer.whiteSquare;
             Visuals.SingleClickChoice = () => EmporiumOption.SingleClickChoice;
             Visuals.FixtureCell = RenderHandler.TryLoadFromAtlas("Window/machinery", "cell");
+            Visuals.InventoryWindowOffset = ItemMouseDoubleClickHandler.current.openWindowTranslation;
             Visuals.ControlSkin = new ProbablyOverhaul.Presentation.WindowControlSkin
             {
                 Button = MachineryStyle.ButtonNormal, ButtonHover = MachineryStyle.ButtonHover, ButtonPressed = MachineryStyle.ButtonPressed,
@@ -553,15 +576,27 @@ internal sealed class VanillaInventoryPresentation : IDisposable
             Visuals.WindowPanelColor = MachineryStyle.PANEL;
             Visuals.WindowRuleColor = MachineryStyle.RULE;
             Visuals.WindowTitleColor = MachineryStyle.TITLE_TEXT;
+            Color holdBackground = RenderHandler.GetColorFromPalette(RenderHandler.ColorPalette.Black);
+            holdBackground.a = .55f;
+            Visuals.HoldBackground = holdBackground;
+            Visuals.InstantBell = () => EmporiumOption.Instance.instantCallNextCustomer;
+            Visuals.InstantDismiss = () => EmporiumOption.Instance.instantDismissCustomer;
+            Visuals.InstantReport = () => EmporiumOption.Instance.instantCallSecurity;
+            Visuals.BellKey = () =>
+            {
+                if (KeyBindHelper.SuppressHotkeys || StoreUIManager.IsTextFieldFocused()) return default;
+                var key = KeyBindHelper.Get("call_next_customer");
+                return (key != KeyCode.None && UnityEngine.Input.GetKeyDown(key), key != KeyCode.None && UnityEngine.Input.GetKey(key), true);
+            };
             if (bell != null)
             {
                 Sound(ShopSounds.Bell, bell.audioSource);
-                Visuals.BindBell = action => VanillaShopControl.Bind(bell.gameObject, action, bell.buttonRenderer, bell.spriteNormal, bell.spriteHover, bell.spriteClick);
+                Visuals.BellControl = VanillaShopControl.Style(bell.gameObject, bell.buttonRenderer, bell.spriteNormal, bell.spriteHover, bell.spriteClick);
             }
             if (dismiss != null)
             {
                 Sound(ShopSounds.Dismiss, dismiss.audioSource);
-                Visuals.BindDismiss = action => VanillaShopControl.Bind(dismiss.gameObject, action);
+                Visuals.DismissControl = VanillaShopControl.Style(dismiss.gameObject);
             }
             if (phone != null) Visuals.BindPhone = action => VanillaShopControl.Bind(phone.gameObject, action);
             if (door != null) Visuals.BindDoor = action => VanillaShopControl.Bind(door.gameObject, action);
@@ -657,9 +692,6 @@ internal sealed class VanillaInventoryPresentation : IDisposable
         Vector3 offset = entrance-source.transform.position;
         Vector3[] Points(DOTweenPath path) => path.wps.ConvertAll(point => point + offset).ToArray();
         var arrival = Points(walk);
-        var reverse = new Vector3[arrival.Length];
-        for (int i=0; i<reverse.Length-1; i++) reverse[i] = arrival[arrival.Length-2-i];
-        reverse[reverse.Length-1] = entrance;
 
         Func<Transform,Tween> Bind(DOTweenPath path, Vector3[] points)
         {
@@ -672,8 +704,7 @@ internal sealed class VanillaInventoryPresentation : IDisposable
             };
         }
         var enter = Bind(walk,arrival);
-        var back = Bind(walk,reverse);
-        var leave = exit && exit.wps.Count != 0 ? Bind(exit,Points(exit)) : back;
+        var leave = exit && exit.wps.Count != 0 ? Bind(exit,Points(exit)) : null;
         var idle = source.GetComponent<IdleAnimator>();
         var view = node.AddComponent<CounterVisitorActor>();
         var axis = idle ? idle.axis.normalized : Vector3.up;
@@ -681,7 +712,7 @@ internal sealed class VanillaInventoryPresentation : IDisposable
         view.Configure(face,entrance,(target,leaving) => leaving ? leave(target) : enter(target),axis,
             idle && IdleAnimator.GloballyEnabled ? idle.amplitude : 0,idle ? idle.frequency : 1,idle && idle.useUnscaledTime,
             shadow,phase,fade);
-        view.ReverseDeparture = back;
+        view.ReverseNormalDeparture = leave == null;
         return view;
     }
 

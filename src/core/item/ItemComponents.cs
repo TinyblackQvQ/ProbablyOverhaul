@@ -21,6 +21,7 @@ public sealed partial class ItemComponents
     internal List<HeldItemEffect> ActiveHeldEffects;
     public IItemStorageAccess Storage { get; private set; }
     public IItemContents Contents { get; private set; }
+    internal IItemDestinationRule DestinationRule { get; private set; }
     public int Count => Instances.Length;
     private int informationVersion;
     public int InformationVersion => Volatile.Read(ref informationVersion);
@@ -49,6 +50,7 @@ public sealed partial class ItemComponents
             if (Storage != null) bindings.Add(typeof(IItemStorageAccess), Storage);
         }
         if (bindings.TryGetValue(typeof(IItemContents), out var contents)) Contents = (IItemContents)contents;
+        if (TryGet<IItemDestinationRule>(out var rule)) DestinationRule = rule;
         if (TryGet<IItemTemperature>(out var temperature)) HeatExchange = new ItemHeatExchange(temperature);
         Instances = instances;
         InfoProviders = defaultInfoProviders = infoProviders;
@@ -98,6 +100,7 @@ public sealed partial class ItemComponents
         ActiveHeldEffects = null;
         HeatExchange?.Release();
         HeatExchange = null;
+        DestinationRule = null;
         InventoryHolder = null;
         Storage = null;
         Contents = null;

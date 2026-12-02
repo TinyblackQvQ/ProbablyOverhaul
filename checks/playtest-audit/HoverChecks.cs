@@ -11,7 +11,20 @@ using ProbablyOverhaul.Unity;
 
 internal static class HoverChecks
 {
-    private static readonly Regex Unresolved = new(@"\{\d+(?:[,}:])|[\w.-]+::[\w/.-]+:|\b(?:tooltip_|mech_|ui_)[a-z_]+");
+    internal static readonly Regex Unresolved = new(@"\{\d+(?:[,}:])|[\w.-]+::[\w/.-]+:|\b(?:tooltip|mech|ui|item|intel)_[A-Za-z0-9_]+");
+
+    internal static ShopViewResources Visuals(ContentRegistration content, Func<string, string> native)
+    {
+        string Format(string key, params object[] args) => string.Format(content.Texts.Culture, native(key), args);
+        return new ShopViewResources(null, 1, null, null, null, null, null, null, null, default, null, null, null, default)
+        {
+            UiText = VanillaLocalizationSource.BindShopUi(content.Texts),
+            Translate = (t,k) => native(t + ":" + k),
+            EstimatedValue = (v,b) => Format("Mechanic:mech_tooltip_est_value",v,b),
+            BoughtAt = v => Format("Mechanic:mech_tooltip_bought_at",v),
+            OpenItemHint = () => native("Mechanic:mech_container_tooltip")
+        };
+    }
 
     internal static int Verify(ContentRegistration content, IEnumerable<ItemDefinition> definitions,
         IReadOnlyDictionary<string,JObject> languages, IReadOnlyDictionary<string,JObject> supplements, string output)
@@ -29,14 +42,7 @@ internal static class HoverChecks
                 return string.IsNullOrEmpty(translated) ? (string)languages["en"][key] : translated;
             }
             string Format(string key, params object[] args) => string.Format(content.Texts.Culture, Native(key), args);
-            var visuals = new ShopViewResources(null, 1, null, null, null, null, null, null, null, default, null, null, null, default)
-            {
-                UiText = VanillaLocalizationSource.BindShopUi(content.Texts),
-                Translate = (t,k) => Native(t + ":" + k),
-                EstimatedValue = (v,b) => Format("Mechanic:mech_tooltip_est_value",v,b),
-                BoughtAt = v => Format("Mechanic:mech_tooltip_bought_at",v),
-                OpenItemHint = () => Native("Mechanic:mech_container_tooltip")
-            };
+            var visuals = Visuals(content, Native);
             foreach (var definition in definitions)
             {
                 void Difference(string reason, string actual)
@@ -58,6 +64,14 @@ internal static class HoverChecks
                         string expected = (string)table[key] ?? (string)supplements[locale][category.Id.LocalId + ":name"] ?? Native(key);
                         if (expected == null || !rendered.Contains("[" + expected + "]", StringComparison.Ordinal))
                             Difference("missing REV13 category " + key, rendered);
+                    }
+                    if (item.TryGet<ProbablyOverhaul.Nutrition.IItemCalories>(out var food) && food.Calories is int kcal)
+                    {
+                        bool meat = item.TryGet<ProbablyOverhaul.Agriculture.IAnimalFood>(out var kind) && kind.Meat;
+                        string key = meat ? "Mechanic:mech_food_calories_meat" : "Mechanic:mech_food_calories";
+                        string expected = "<color=#42a2aa> " + Format(key, kcal) + "</color>";
+                        if (rendered.Split('\n').Count(line => line.TrimEnd('\r') == expected) != 1)
+                            Difference("REV13 food tooltip " + expected, rendered);
                     }
                     if (definition.Id.Id == "black_lamp")
                     {

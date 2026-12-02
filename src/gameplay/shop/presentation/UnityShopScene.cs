@@ -16,6 +16,8 @@ namespace ProbablyOverhaul.Unity;
 /// <summary>Shop controls on the installed window canvas. Placements are owned by the new session.</summary>
 public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
 {
+    /// <summary>Original shop paper styling for windows mounted through this scene's window host.</summary>
+    public PaperFormControls PaperForm => visuals.PaperForm;
     private MenuResources resources;
     private ShopSession shop;
     private ShopViewResources visuals;
@@ -72,7 +74,9 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
             powerShade = shade.gameObject;
             powerShade.SetActive(!shop.PowerOn);
         }
-        itemLayers = new ShopItemLayers(root.gameObject, visuals);
+        PreparePointerViews();
+        // Inventory icons share this queue while either the shop or an outside counter is visible.
+        itemLayers = new ShopItemLayers(pointerLayer.gameObject, visuals);
         spriteHighlight = new ShopSpriteHighlight(root, visuals.Silhouette);
         windowLayer = WindowUI.Stretch(root, "Shop windows");
         Windows = new WindowHost(this, windowLayer.SetAsLastSibling);
@@ -102,6 +106,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         counterConversation = new ShopCounterConversation(root, visuals, shop, spriteHighlight,
             () => PerformVisitAction(shop.Conversation.Advance), index => PerformVisitAction(() => shop.Conversation.Choose(index)),
             OpenTrade, () => PerformVisitAction(() => CounterSecuritySystem.TryAct(shop,shop.Player,shop.CurrentVisit,CounterAction.Shoot)), Audio);
+        shop.Player.Get<Story.StoryFlags>().Changed += OnStoryFlagChanged;
         BindServices();
         shop.DealAccepted += PlayTradeSound;
         UpdateShutter(false);
@@ -115,42 +120,46 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         MountShopPanels();
         soundListener = runtime.Events.Subscribe<Gameplay.ItemSound>(cue =>
             PlayItemEffect(cue.Clip));
-        var status = WindowUI.Text(actions, visuals.Font, "", 10, 18);
-        status.color = visuals.TextColor;
-        statusPanel = status.gameObject.AddComponent<ShopStatusPanel>();
-        PreparePointerViews();
+        statusPanel = pointerLayer.gameObject.AddComponent<ShopStatusPanel>();
         BindTravel(runtime);
+        BindStorageRoots();
         console = new ShopConsoleView(shop, pointerLayer, visuals.Font, () =>
         {
-            foreach (var view in views) if (view.DrawnPlacementVersion != view.Grid.PlacementVersion) RefreshItems(view);
+            RefreshChangedGrids();
             RefreshCalendar();
             RefreshSidearm();
         });
-        statusPanel.Mount(status, console.Log);
+        statusPanel.Mount(visuals.DrawNotification, visuals.NotificationDuration, console.Log);
         shop.Feedback += OnFeedback;
         shop.ConfirmationChanged += RefreshActionConfirmation;
         RefreshActionConfirmation();
         root.gameObject.AddComponent<ShopPointerAndCounterView>().Draw = () =>
         {
+            RefreshEquippedView();
+            bool keyboardConsumed = !shop.IsOutside && !console.Visible && shop.PendingConfirmation == null && !shop.IsAiming &&
+                !Windows.IsOpen(ShopWindows.Pause) && HandleWindowKeyboard();
+            if (bellKeyDown || Input.anyKeyDown)
+                UpdateBellKey(!keyboardConsumed && !shop.IsOutside && !shop.IsAiming && !console.Visible && shop.PendingConfirmation == null && !Windows.IsOpen(ShopWindows.Pause));
             if (shop.PendingConfirmation is { } request)
             {
                 if (Input.GetKeyDown(KeyCode.Escape)) shop.AnswerConfirmation(request, false);
                 return;
             }
-            if (Input.GetKeyDown(KeyCode.BackQuote) || console.Visible && Input.GetKeyDown(KeyCode.Escape))
+            if (!keyboardConsumed && (Input.GetKeyDown(KeyCode.BackQuote) || console.Visible && Input.GetKeyDown(KeyCode.Escape)))
             {
                 console.Toggle(HoveredItem());
                 HideItemHover();
                 return;
             }
             if (console.Visible) return;
-            if (Input.GetKeyDown(KeyCode.F5)) Save();
+            if (aimPresented || shop.IsAiming && visuals.ShowEquippedView != null) return;
+            if (!keyboardConsumed && Input.GetKeyDown(KeyCode.F5)) Save();
             if (selectedInventory != null && dragInventory == null && bandCompletedFrame != Time.frameCount && Input.GetMouseButtonUp(0)) ClearInventorySelection();
-            if (Input.GetKeyDown(KeyCode.Escape) && (WindowUI.TryDismissDropdown() || shop.CancelPicking() || ClearQuickTool())) return;
+            if (!keyboardConsumed && Input.GetKeyDown(KeyCode.Escape) && (WindowUI.TryDismissDropdown() || shop.CancelPicking() || ClearQuickTool())) return;
             windowInput.Update(Windows);
-            UpdateShopPanels();
+            UpdateShopPanels(keyboardConsumed);
             if (Windows.IsOpen(ShopWindows.Pause)) return;
-            if (Input.GetKeyDown(KeyCode.S) && !moving && dragInventory == null && quickTool == null && HoveredItem() == null &&
+            if (!keyboardConsumed && Input.GetKeyDown(KeyCode.S) && !moving && dragInventory == null && quickTool == null && HoveredItem() == null &&
                 EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>() == null)
             {
                 if (hoverInnerSlot != null) ShowItemMenu(hoverInnerSlot,Input.mousePosition);
@@ -160,7 +169,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
                     ShowOrganization(grid,grid.Grid,Input.mousePosition,() => shop.CanOrganize(area));
                 }
             }
-            if (Input.anyKeyDown && !shop.Conversation.IsActive && !Input.GetMouseButtonDown(0) &&
+            if (!keyboardConsumed && Input.anyKeyDown && !shop.Conversation.IsActive && !Input.GetMouseButtonDown(0) &&
                 EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>() == null)
                 for (int i=0; i<9; i++)
                     if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i)))
@@ -192,19 +201,30 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         EventSystem.current.SetSelectedGameObject(shop.IsOutside ? null : storage.Cells[0, 0].gameObject);
         foreach (var view in views) RefreshItems(view);
         RefreshSidearm();
+        shop.TimedEndingReached += ShowEnding;
         if (shop.Ending != null) ShowEnding();
         languageRoot = shop.Texts.MountRoot(this);
     }
 
+    private RectTransform endingOverlay;
+
     private void ShowEnding()
     {
-        var overlay = WindowUI.Stretch(root, "Shop ending");
+        if (endingOverlay != null) return;
+        var overlay = endingOverlay = WindowUI.Stretch(root, "Shop ending");
         overlay.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, .94f);
-        var column = WindowUI.Column(overlay, "Ending", 460, 200);
+        string description = null;
+        if (shop.Ending.Contains("::"))
+        {
+            var ending = Resources.ResourceId.Parse(shop.Ending);
+            shop.Texts.ForSource(ending.Source).TryGet(ending.LocalId + ":description", out description);
+        }
+        var column = WindowUI.Column(overlay, "Ending", 460, string.IsNullOrEmpty(description) ? 200 : 315);
         string key = "mech_end_" + shop.Ending + "_reason";
         string reason = shop.Ending.Contains("::") ? shop.Texts.Bind(ProbablyOverhaul.Resources.ResourceId.Parse(shop.Ending), "reason").Value :
             visuals.Translate?.Invoke("Mechanic", key) ?? shop.Ending;
         WindowUI.Text(column, visuals.Font, reason, 20, 80);
+        if (!string.IsNullOrEmpty(description)) WindowUI.Text(column, visuals.Font, description, 16, 115);
         if (shop.CanResumeAfterPurchase)
             AddAction(column, "Continue playing", () =>
             {
@@ -230,6 +250,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
 
         var view = new GridView(area, grid, origin);
         views[(int)area] = view;
+        grid.LayoutChanged += InvalidateGrids;
         var surface = WindowUI.Stretch(origin, "Grid surface");
         var background = surface.gameObject.AddComponent<Image>();
         background.sprite = gridSprite ?? visuals.Grid;
@@ -395,6 +416,22 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         ClearGroup();
     }
 
+    private bool gridsChanged;
+    private void InvalidateGrids() => gridsChanged = true;
+
+    // Slot callbacks may run between the two sides of a transfer. Paint the completed layout before rendering.
+    private void RefreshChangedGrids()
+    {
+        if (!gridsChanged) return;
+        gridsChanged = false;
+        foreach (var view in views)
+        {
+            if (view == null || view.DrawnPlacementVersion == view.Grid.PlacementVersion) continue;
+            RefreshItems(view);
+            if (moving && view.Area == groupArea) ShowOriginals(view, false);
+        }
+    }
+
     private void RefreshItems(GridView view)
     {
         ResizeGrid(view);
@@ -451,6 +488,11 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         rect.sizeDelta = new Vector2(width * visuals.CellSize, height * visuals.CellSize);
     }
 
+    private void OnStoryFlagChanged(string id)
+    {
+        if (id == null || id == Story.Content.ShopStoryContent.SidearmUnlocked) RefreshSidearm();
+    }
+
     private void RefreshSidearm() => visuals.ShowSidearm?.Invoke(shop.SidearmUnlocked && !shop.IsOutside);
 
     void ILanguageRoot.OnLanguageChanged(LanguageChange change)
@@ -458,7 +500,6 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         WindowLanguageChanged?.Invoke();
         if (actionConfirmation) RefreshActionConfirmation();
         shownDay = 0;
-        statusPanel?.Invalidate(visuals.Font);
         tooltip?.Invalidate(visuals.Font);
         hintText = null;
         ClearPlacementPreview();
@@ -471,21 +512,10 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         catch (Exception error) { Debug.LogException(error); statusPanel.ShowMessage(visuals.Ui("save_failed")); }
     }
 
-    private void OnFeedback(Dialogue.DialogueText text, Resources.ResourceId? clip)
+    private void OnFeedback(Dialogue.DialogueText text, Resources.ResourceId? clip, bool warning)
     {
         if (clip.HasValue) PlayItemEffect(clip.Value);
-        // The shop HUD is suspended outside. Mount messages on the currently visible canvas.
-        var label = statusPanel.transform as RectTransform;
-        if (shop.IsOutside)
-        {
-            label.SetParent(travelLayer, false);
-            label.anchorMin = label.anchorMax = label.pivot = new Vector2(.5f, 1);
-            label.anchoredPosition = new Vector2(0,-16);
-            label.sizeDelta = new Vector2(420,32);
-            label.SetAsLastSibling();
-        }
-        else if (label.parent != actions) label.SetParent(actions,false);
-        statusPanel.ShowMessage(text.Resolve(shop.Text));
+        statusPanel.ShowMessage(text.Resolve(shop.Text), warning);
     }
 
     private void PlayItemEffect(Resources.ResourceId key)
@@ -496,7 +526,11 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
 
     public void Unmount()
     {
+        UnbindStorageRoots();
+        shop.TimedEndingReached -= ShowEnding;
         if (root == null) return;
+        if (aimPresented) visuals.ShowEquippedView?.Invoke(false);
+        ReleaseControlHold();
         if (visuals.ControlSkin != null) visuals.ControlSkin.ClickSound = null;
         ReleaseLayoutPreview(); inventorySettings=null;
         shop.AnswerConfirmation(shop.PendingConfirmation, false);
@@ -504,9 +538,13 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         languageRoot?.Dispose();
         languageRoot = null;
         shop.Feedback -= OnFeedback;
+        shop.Player.Get<Story.StoryFlags>().Changed -= OnStoryFlagChanged;
         ClearQuickTool();
         Windows?.Dispose();
         ReleaseTravel();
+        foreach (var view in views)
+            if (view != null) view.Grid.LayoutChanged -= InvalidateGrids;
+        gridsChanged = false;
         foreach (var hint in visuals.Hints) if (hint != null) hint.Hover = null;
         fixtureHint = null;
         hoverSurface = null;
@@ -518,6 +556,8 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         console = null;
         if (shutter != null) { shutter.enabled = false; UnityEngine.Object.Destroy(shutter); shutter = null; }
         soundListener?.Dispose();
+        stopDeckFeedback?.Invoke(); stopDeckFeedback = null;
+        stopTapeStorageFeedback?.Invoke(); stopTapeStorageFeedback = null;
         deck?.Stop(); deck = null;
         shopSounds?.Dispose(); shopSounds = null;
         shop.DealAccepted -= PlayTradeSound;

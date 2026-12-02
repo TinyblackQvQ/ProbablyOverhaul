@@ -69,7 +69,11 @@ public interface IFinishedChemical : IBlendableIngredient
     bool MatchLabel();
 }
 
-public interface ISolventRecovery : IItemComponent { bool Recovers(Chemical chemical); }
+public interface ISolventRecovery : IItemComponent
+{
+    bool Recovers(Chemical chemical);
+    ModuleStats Contribution => default;
+}
 
 internal sealed class LaboratoryText
 {
@@ -91,6 +95,7 @@ internal static class LaboratoryEquipment
     {
         private readonly Chemical solvent;
         internal Recovery(Chemical solvent) => this.solvent = solvent;
+        public ModuleStats Contribution => new(0, -25, 50);
         public bool Recovers(Chemical chemical) => ReferenceEquals(chemical,solvent);
     }
     internal static void Configure(RegistrationPlan plan, Func<ResourceId, string, string, string, TextRef> bind = null)

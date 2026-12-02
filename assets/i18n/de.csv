@@ -16,3 +16,9 @@ interface/chem_finisher:empty,Behälter leer
 interface/chem_finisher:output_full,Ausgabefach voll
 item/current_converter:meter,Verbrauch im Abrechnungszeitraum: {0} kJ
 item/current_converter:suspended,Stromversorgung bis zur Begleichung der Rechnung gesperrt.
+interface/shop:quote_basis,Grundwert mit Inhalt
+interface/shop:quote_intrinsic,Wertanpassung
+interface/shop:quote_ask,Forderung des Kunden
+interface/shop:quote_offer,Kundenangebot
+interface/shop:quote_player_pct,Preisanpassung des Spielers
+interface/shop:quote_factor_pct,Verkaufspreisfaktor

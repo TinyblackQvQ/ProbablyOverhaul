@@ -19,6 +19,7 @@ internal static class HusbandryContent
     internal static ResourceId Item(string name) => new(ResourceId.VanillaSource, "item", name);
     internal static void Configure(RegistrationPlan plan)
     {
+        SkinningKnife.Register(plan);
         plan.OnRegister(BuiltInFlows.Categories, writer =>
         {
             foreach (var name in new[] { "container", "fish", "fish_group", "feed_dispenser", "auto_butcher", "allowed_in_cage", "toolbox_item" })

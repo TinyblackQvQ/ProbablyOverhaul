@@ -33,6 +33,7 @@ internal static class HeavyEquipment
     }
     internal static void Configure(RegistrationPlan plan)
     {
+        plan.OnPostRegister(BuiltInFlows.Items, w => MachineInstructions.Register(w, MirageProjector.InstructionsId));
         plan.OnRegister(BuiltInFlows.NightServices, w => w.OnShopCreated(shop => shop.Set(new HopperRoutes(shop))));
         plan.OnRegister(BuiltInFlows.Items, w =>
         {
@@ -52,28 +53,16 @@ internal static class HeavyEquipment
             Register(w, def, "Makeshift Reactor", 0, "reactor", "machine", "protected_property");
             Toolbox.Register(w);
             HopperContent.Register(w);
+            StorageCoordinator.Register(w);
+            MirageProjector.Register(w);
         });
     }
-    internal static void OfferSpecial(ShopSession shop, ItemDefinition reactor)
-    {
-        OfferReactor(shop, reactor);
-        if (shop.Day >= 21) { OfferPair(shop); OfferPair(shop); }
-    }
-    internal static void OfferNormal(ShopSession shop, ItemDefinition toolbox, ItemDefinition reactor)
-    {
-        OfferReactor(shop, reactor);
-        if ((shop.Day >= 14 || shop.SkipIntro) && shop.Player.HeldItems.Count(toolbox) == 0) shop.OfferCounterItem(toolbox.Id);
-        if (shop.Day >= 21) OfferPair(shop);
-        for (int i = 0; i < 3; i++)
-            if (shop.Day >= 20 * i && GameplayRandom.Current.Next(100) < 20)
-                shop.OfferCounterItem(StockItem.Item("module_bay_expansion_kit"));
-    }
-    private static void OfferReactor(ShopSession shop, ItemDefinition reactor)
+    internal static void OfferReactor(ShopSession shop, ItemDefinition reactor)
     {
         if (shop.UsesLocalPower && shop.Player.HeldItems.Count(reactor) == 0)
             shop.OfferCounterItem(reactor.Id, item => ((IItemValueOverride)item).CustomUnitValue = 150);
     }
-    private static void OfferPair(ShopSession shop)
+    internal static void OfferPair(ShopSession shop)
     {
         shop.OfferCounterItem(HopperContent.Intake);
         shop.OfferCounterItem(HopperContent.Outlet);

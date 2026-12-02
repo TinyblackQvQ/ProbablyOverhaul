@@ -25,6 +25,17 @@ public readonly struct ModuleStats
             if (bay.ContainsIndex(placed.OriginIndex) && placed.Item.TryGet<IMachineModule>(out var module)) stats += module.Contribution;
         return stats;
     }
+    internal static ModuleStats Permanent(IGameItem item)
+    {
+        if (item.TryGet<IMachineModule>(out var generic)) return generic.BaseStats;
+        if (item.TryGet<IHydroponicModule>(out var crop))
+            return new((crop as IHydroponicPerformanceModule)?.PerformancePercent ?? 0, crop.EfficiencyPercent, 0);
+        if (item.TryGet<Manufacturing.IPrinterModule>(out var printer)) return new(printer.SpeedPercent, printer.EfficiencyPercent, printer.QualityPercent);
+        if (item.TryGet<Manufacturing.IFurnaceModule>(out var furnace)) return new(0, furnace.EfficiencyPercent, 0);
+        if (item.TryGet<Agriculture.IPlantDnaModule>(out var dna)) return dna.Contribution;
+        if (item.TryGet<Chemistry.ISolventRecovery>(out var solvent)) return solvent.Contribution;
+        return item.TryGet<Shop.IAlarmTransmitter>(out var alarm) ? alarm.Contribution : default;
+    }
     internal JArray Save() => new(Performance,Efficiency,Quality);
     internal static ModuleStats Read(JToken row) => new(row[0].Value<int>(),row[1].Value<int>(),row[2].Value<int>());
 }
@@ -143,12 +154,16 @@ public sealed class ModuleAffixState
 public sealed class ModuleAffixText : IItemInfoPresentation
 {
     public static readonly ModuleAffixText Name = new(), Description = new();
+    internal static readonly ModuleAffixText Header = new(), Bonus = new(), Penalty = new(), Stuck = new();
     private ModuleAffixText() { }
 }
+
+public enum ModuleAffixTarget { Module, Node, Both }
 
 public sealed class ModuleAffixDefinition : IContentDefinition
 {
     public ResourceId Id { get; }
+    public ModuleAffixTarget Target { get; set; }
     public Func<ItemInfo> BuildInfo { get; set; }
     public Action<ModuleAffixState> Initialize { get; set; }
     public Func<ModuleStats,ModuleLayout,ModuleStats> LayoutBonus { get; set; }
@@ -179,7 +194,7 @@ public static class ModuleAffixes
                 var body = bind(def.Id,"description","mech_module_effect_"+id+"_desc","");
                 object[] args = id switch
                 {
-                    "premium" or "top_mount" or "side_mount" => new object[] { 20 },
+                    "premium" or "top_mount" or "side_mount" or "support_node" => new object[] { 20 },
                     "inferior" => new object[] { 19 },
                     "receiver" => new object[] { 10 },
                     "overvolted" => new object[] { 200,10 },
@@ -207,7 +222,8 @@ public static class ModuleAffixes
         Add("receiver",1,15).LayoutBonus = (stats,layout) =>
         {
             int nodes = 0;
-            foreach (var neighbour in layout.Neighbours) if (neighbour.TryGet<IModuleNode>(out _)) nodes++;
+            for (int i = 0; i < layout.Neighbours.Count; i++)
+                if (layout.Neighbours[i].TryGet<IModuleNode>(out _)) nodes++;
             return stats.Scale(nodes / 10f);
         };
         Add("top_mount",1,15).LayoutBonus = (stats,layout) => layout.Top ? stats.Scale(.2f) : default;
@@ -235,13 +251,24 @@ public static class ModuleAffixes
         Add("negative_feedback",1.25f,0,"learning_algorithm").LayoutBonus = (stats,layout) =>
         {
             ModuleStats sum = default;
-            foreach (var neighbour in layout.Neighbours)
-                if (neighbour.TryGet<IMachineModule>(out var module))
-                {
-                    var s = module.BaseStats;
-                    sum += new ModuleStats(Math.Min(s.Performance,0),Math.Min(s.Efficiency,0),Math.Min(s.Quality,0));
-                }
-            return sum.Scale(.25f);
+            for (int i = 0; i < layout.Neighbours.Count; i++)
+            {
+                var s = ModuleStats.Permanent(layout.Neighbours[i]);
+                sum += new ModuleStats(Math.Min(s.Performance,0),Math.Min(s.Efficiency,0),Math.Min(s.Quality,0));
+            }
+            return new ModuleStats(sum.Performance / 4, sum.Efficiency / 4, sum.Quality / 4);
+        };
+        var support = Add("support_node", 1, 0);
+        support.Target = ModuleAffixTarget.Node;
+        support.LayoutBonus = (basis, layout) =>
+        {
+            ModuleStats sum = default;
+            for (int i = 0; i < layout.Neighbours.Count; i++)
+            {
+                var neighbour = layout.Neighbours[i];
+                if (!neighbour.TryGet<IModuleNode>(out _)) sum += ModuleStats.Permanent(neighbour);
+            }
+            return new ModuleStats(sum.Performance / 5, sum.Efficiency / 5, sum.Quality / 5);
         };
     });
 

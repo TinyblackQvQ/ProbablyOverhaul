@@ -23,6 +23,7 @@ internal static class FactionVisitors
     {
         ShopInvestigation.Register(plan);
         CartelVisits.Register(plan);
+        LouVisits.Register(plan);
         void Visit(string id, string name, string lines, int count, Action<ShopVisit> portrait, CustomerTrade trade = null,
             Action<ShopSession> stock = null, Func<ShopSession, int> wholesale = null, int revisitDays = 1, int arrivalCooldown = 0, string wanted = null,
             Func<ShopSession,long?> budget = null, bool markup = false, int budgetConversion = 50)
@@ -102,7 +103,7 @@ internal static class FactionVisitors
         void First(string id) => day.Enqueue(new ShopVisit(OpeningSchedule.Customer(id)), next: true);
         if (shop.Player.Properties.GetOrDefault(ShopReputationProperties.MobLeaderSummons)) First("morningMobLeader");
         if (shop.Player.Properties.GetOrDefault(ShopReputationProperties.ArrestSummons)) First("morningSecLeader");
-        if (shop.Player.Properties.GetOrDefault(ShopReputationProperties.RevolutionHitOrdered)) shop.FinishRun("bombed");
+        if (shop.Player.Properties.GetOrDefault(ShopReputationProperties.RevolutionHitOrdered)) LouVisits.BeginEnding(shop, "bombed");
         if (shop.Player.Properties.Get(ShopPlayerProperties.CartelAccess) && shop.Player.Properties.GetOrDefault(ShopReputationProperties.CartelRetirementSummons)) First("cartelRetired");
         int weekday = day.Day % 7;
         if (weekday == 3 && shop.Player.Properties.GetOrDefault(ShopReputationProperties.SurplusMerchantVisits)) Add("secSurplusMerchant");

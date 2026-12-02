@@ -25,8 +25,7 @@ internal sealed class ScavengingWindow : IWindow, Runtime.IUpdatable
         parts = artwork.Build(scene.TravelLayer);
         var panel = parts[0];
         panel.gameObject.AddComponent<PaperWindowLayout>().Bind(panel,scene.TravelLayer,1920);
-        WindowInput.Bind(panel,this);
-        if (panel.TryGetComponent<Image>(out var plate)) plate.raycastTarget = true;
+        WindowInput.BindSurface(panel,this);
         panel.gameObject.AddComponent<ShopPaperDrag>();
         Button Bind(string slot,System.Action action) =>
             WindowUI.Button(artwork.Slot(parts,slot).GetComponent<Image>(),action);

@@ -32,7 +32,7 @@ internal static class StorageBayExpansion
     internal static void Register(RegistrationPlan plan) => plan.OnRegister(BuiltInFlows.Items,w =>
     {
         StockItem.Define(w,Kit.Id,"Storage bay expansion kit",1063,StockItem.Art("storage_bay_expansion_kit"),2,2,
-            b=>{ var tool = new ExpansionTool(); b.Add<IStorageBayExpansionKit>(tool); b.Add<IItemTargetTool>(tool); },"tool");
+            b=>{ ShabbyItemCondition.AttachTo(b); var tool = new ExpansionTool(); b.Add<IStorageBayExpansionKit>(tool); b.Add<IItemTargetTool>(tool); },"tool");
         var bags=w.Categories.Get(StockItem.Category("backpack")); var storage=w.Categories.Get(StockItem.Category("storage"));
         var nestable=w.Categories.Get(StockItem.Category("nestable_device")); var package=w.Categories.Get(StockItem.Category("storable_package"));
         Define(w,"hypertech_bay","Hypertech Storage Bay",10000,3,3,16,30,i=>
@@ -50,12 +50,12 @@ internal static class StorageBayExpansion
         StockItem.Define(w,id,label,price,StockItem.Art(id),width,height,b =>
         {
             var bay = new PagedStorage(b.Factory,columns,rows,accepts ?? (_=>true),addition,tab,count,initialPages);
-            bay.BindInventory(b,bay); b.Add<IExpandableStorageBay>(bay); b.Add<IItemWindow>(bay); b.Add<IItemInfoProvider>(bay);
+            bay.BindInventory(b,bay); b.Add<IExpandableStorageBay>(bay); b.Add<IItemContentTabs>(bay); b.Add<IItemWindow>(bay); b.Add<IItemInfoProvider>(bay);
             ShabbyItemCondition.AttachTo(b,()=>checked((long)price+bay.UpgradeValue));
         },"storage");
     }
 
-    private sealed class PagedStorage : ItemGridContainer,IExpandableStorageBay,IItemWindow,IItemInfoProvider,IItemInventoryPanel
+    private sealed class PagedStorage : ItemGridContainer,IExpandableStorageBay,IItemWindow,IItemInfoProvider,IItemInventoryPanel,IItemContentTabs
     {
         private readonly int step, size;
         private readonly TextRef tab,count;
@@ -100,6 +100,12 @@ internal static class StorageBayExpansion
         public string SectionTitleKey(int section)=>null;
         public int VisibleWidth(int section)=>Grid.Width;
         int IItemInventoryPanel.Revision=>unchecked(Revision+layoutRevision);
+        int IItemContentTabs.GroupCount => 1;
+        int IItemContentTabs.Selected(int group) => group == 0 ? page : throw new ArgumentOutOfRangeException(nameof(group));
+        void IItemContentTabs.Select(int group,int index)
+        {
+            if (group == 0 && (uint)index < (uint)PageCount && page != index) SelectPage(index-page);
+        }
         private void SelectPage(int delta)
         {
             page=Math.Clamp(page+delta,0,PageCount-1);
@@ -130,13 +136,16 @@ internal static class StorageBayExpansion
         }
         public override JObject SaveData(IItemFactory factory)
         {
-            var data=base.SaveData(factory); data["names"]=new JArray(names.Take(PageCount)); data["upgradeValue"]=UpgradeValue; return data;
+            var data=base.SaveData(factory); data["names"]=new JArray(names.Take(PageCount)); data["upgradeValue"]=UpgradeValue; data["selectedPage"]=page; return data;
         }
         public override void ReadData(JObject data,int version,IItemFactory factory)
         {
             if (data?["names"] is not JArray rows || rows.Count<1 || rows.Count>MaximumPages || data.Value<long>("upgradeValue")<0 ||
                 rows.Any(n=>n.Type!=JTokenType.Null && (n.Type!=JTokenType.String || ((string)n).Length>12))) throw new ArgumentException("Invalid storage bay tabs.");
+            int selected = data.Value<int>("selectedPage");
+            if ((uint)selected >= (uint)rows.Count) throw new ArgumentException("Invalid selected storage bay page.");
             if (rows.Count!=PageCount) AddPages(rows.Count);
+            page = selected;
             for (int i=0;i<rows.Count;i++) names[i]=(string)rows[i];
             UpgradeValue=data.Value<long>("upgradeValue"); base.ReadData(data,version,factory);
         }

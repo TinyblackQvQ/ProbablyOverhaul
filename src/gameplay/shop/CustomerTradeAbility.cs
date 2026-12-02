@@ -25,43 +25,48 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
         return true;
     }
     public override long? Bid(IComponentHost seller, IGameItem item, long? askingPrice) => Bid(seller,item,askingPrice,null);
-    public long? Bid(IComponentHost seller, IGameItem item, long? askingPrice, Action<string,decimal> explain)
+    public long? Bid(IComponentHost seller, IGameItem item, long? askingPrice, Action<TradePriceLine> explain)
     {
         var value = Appraise(seller, item, explain);
         if (!terms.AcceptsDonations || !value.HasValue) return value;
-        explain?.Invoke("quote_donation", -value.Value);
+        explain?.Invoke(new TradePriceLine(TradePriceReasons.Donation, -value.Value, false));
         return 0;
     }
 
     public long? CreditValue(IComponentHost donor, IGameItem item) => Appraise(donor, item, null);
 
-    private long? Appraise(IComponentHost seller, IGameItem item, Action<string,decimal> explain)
+    private long? Appraise(IComponentHost seller, IGameItem item, Action<TradePriceLine> explain)
     {
+        if (item.TryGet<INotForResale>(out _)) return null;
         if (visit.RequireVariety && visit.BoughtKinds?.Contains(item.Definition.Id) == true ||
             visit.RefusesContraband && item.LevelFor(seller as Players.Player) > 0) return null;
         if (terms.AgreedPayment?.Invoke(visit, item) is long payment)
         {
-            explain?.Invoke("quote_offer",payment);
+            explain?.Invoke(new TradePriceLine(TradePriceReasons.Bid, payment, false));
             return payment;
         }
         var bid = terms.Bid?.Invoke(visit, item);
         if (!bid.HasValue || bid <= 0) return bid;
-        decimal percent = (terms.AcceptsRetailMarkup ? (decimal)markup : 0) + visit.PerfumePricePercent;
-        if (seller is Players.Player player && visit.TryGet<ICustomerFaction>(out var faction))
-        {
-            if (faction.Faction.Equals(FactionRanks.Upper)) percent += player.Properties.GetOrDefault(ShopReputationProperties.UpperBidBonus);
-        }
-        decimal negotiated = visit.TryGet<IBargaining>(out var bargaining) ? bargaining.PriceFactor(TradeDirection.PlayerSells) : 1;
+        explain?.Invoke(new TradePriceLine(TradePriceReasons.Bid, bid.Value, false));
+        int retail = terms.AcceptsRetailMarkup ? markup : 0;
+        TradePriceReasons.Percent(explain, TradePriceReasons.Retail, retail);
+        int perfume = visit.PerfumePricePercent;
+        if (perfume != 0) TradePriceReasons.Percent(explain, TradePriceReasons.Perfume[visit.PerfumeInfluence], perfume);
+        int tips = 0;
+        if (seller is Players.Player player && visit.TryGet<ICustomerFaction>(out var faction) && faction.Faction.Equals(FactionRanks.Upper))
+            tips = player.Properties.GetOrDefault(ShopReputationProperties.UpperBidBonus);
+        TradePriceReasons.Percent(explain, TradePriceReasons.Upper, tips);
+        int variety = visit.RequireVariety ? 15 : 0;
+        TradePriceReasons.Percent(explain, TradePriceReasons.Variety, variety);
+        decimal percent = (decimal)retail + perfume + tips + variety;
+        decimal marketRate = (market?.PricePercent(item, explain) ?? 0) + TradeRestrictions.MarketPercent(item, seller as Players.Player, false, explain);
+        int adjustment = terms.BidAdjustmentPercent?.Invoke(visit, item) ?? 0;
+        TradePriceReasons.Percent(explain, terms.BidAdjustmentLabel ?? TradePriceReasons.Discount, adjustment);
+        marketRate += adjustment;
+        int penalty = ShopPlayerProperties.TradePenaltyFor(seller, explain, -1);
+        decimal negotiated = visit.TryGet<IBargaining>(out var bargaining) ? bargaining.PriceFactor(TradeDirection.PlayerSells, explain) : 1;
         decimal factor = ShopPlayerProperties.SaleMultiplierFor(seller);
-        int penalty = ShopPlayerProperties.TradePenaltyFor(seller);
-        decimal marketRate = (market?.PricePercent(item) ?? 0) + TradeRestrictions.MarketPercent(item, seller as Players.Player, false) +
-            (terms.BidAdjustmentPercent?.Invoke(visit,item) ?? 0);
-        explain?.Invoke("quote_offer",bid.Value);
-        if (percent != 0) explain?.Invoke("quote_retail_pct",percent);
-        if (penalty != 0) explain?.Invoke("quote_player_pct",-penalty);
-        if (marketRate != 0) explain?.Invoke("quote_market_pct",marketRate);
-        if (negotiated != 1) explain?.Invoke("quote_bargain_pct",(negotiated-1)*100);
-        if (factor != 1) explain?.Invoke("quote_factor_pct",(factor-1)*100);
+        TradePriceReasons.Percent(explain, TradePriceReasons.Multiplier, (factor - 1) * 100);
         decimal raw = bid.Value * Math.Max(0,100m + percent - penalty + marketRate)/100m * negotiated;
         if (raw <= 0 || factor == 0) return 0;
         if (factor >= 1 && raw >= long.MaxValue / factor) return long.MaxValue;

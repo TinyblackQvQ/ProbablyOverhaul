@@ -13,8 +13,11 @@ namespace ProbablyOverhaul.Unity;
 internal sealed class NetworkArtwork
 {
     internal ShopPanelArtwork Panel;
-    internal Sprite Tab, ActiveTab;
-    internal Sprite Card, Header, Slot, Border, Owned, Cost, Unavailable, Connector;
+    internal Sprite Tab, HoverTab, ActiveTab;
+    internal Sprite Card, Header, Slot, Inset, Border, HoverBorder, Owned, Cost, Unavailable, Connector, DefaultIcon;
+    internal Color IconBackground, HeadingInk, Recommended, RecommendedInk, TabInk, HoverTabInk;
+    internal Color UseInk, UnavailableUseInk, UseBorder, UnavailableUseBorder;
+    internal float EmptyAlpha;
     internal Color CostInk, UnavailableInk;
     internal readonly HashSet<ResourceId> Hidden = new();
     internal Func<ISet<ResourceId>,List<CardGroup>> Build;
@@ -22,7 +25,7 @@ internal sealed class NetworkArtwork
     {
         internal string Tab, Title;
         internal bool Wide;
-        internal int Rows;
+        internal int Rows, Columns;
         internal readonly List<Cell> Cells = new();
     }
     internal sealed class Cell
@@ -31,7 +34,7 @@ internal sealed class NetworkArtwork
         internal int X,Y;
         internal bool Link;
         internal Sprite Icon;
-        internal Func<string> Description;
+        internal Func<string> Description, Subtitle;
     }
 }
 
@@ -45,8 +48,19 @@ internal sealed class NetworkWindow : ShopInformationSheet
         internal Func<string> Description, Missing;
         internal Func<long> Price;
         internal Func<int> Cooldown;
-        internal Func<bool> Purchased, CanBuy, Buy;
+        internal Func<bool> Purchased, CanBuy, Buy, HasPrerequisites;
     }
+    private sealed class SlotView
+    {
+        internal readonly Entry Entry;
+        internal readonly Image Border, Icon, Tag;
+        internal readonly TMP_Text Price;
+        internal SlotView(Entry entry, Image border, Image icon, Image tag, TMP_Text price)
+        { Entry=entry; Border=border; Icon=icon; Tag=tag; Price=price; }
+    }
+    // A recommended upgrade can also appear in its regular card.
+    private readonly Dictionary<ResourceId,List<SlotView>> visible = new();
+    private ResourceId? hover;
     private readonly List<RectTransform> dynamic = new();
     private List<NetworkArtwork.CardGroup> groups;
     private string tab;
@@ -65,6 +79,7 @@ internal sealed class NetworkWindow : ShopInformationSheet
             entries[upgrade.Id] = new Entry { Name=upgrade.Title.Resolve(Shop.Text), Price=() => Shop.NetworkPrice(upgrade),
                 Purchased=() => Shop.HasNetworkUpgrade(upgrade.Id),CanBuy=() => Shop.CanPurchaseNetworkUpgrade(upgrade),
                 Buy=() => Shop.TryPurchaseNetworkUpgrade(upgrade.Id), Cooldown=() => Shop.NetworkCooldown(upgrade),
+                HasPrerequisites=() => upgrade.Prerequisites.All(Shop.HasNetworkUpgrade),
                 Missing=() => string.Join(", ",upgrade.Prerequisites
                     .Where(id => !Shop.HasNetworkUpgrade(id)).Select(id => entries[id].Name)) };
         groups = art.Build(new HashSet<ResourceId>(entries.Keys));
@@ -74,7 +89,7 @@ internal sealed class NetworkWindow : ShopInformationSheet
         {
             if (!others.TryGetValue(title,out var group))
             {
-                group = new NetworkArtwork.CardGroup { Tab=Text("basic"),Title=title };
+                group = new NetworkArtwork.CardGroup { Tab=Text("basic"),Title=title,Columns=3 };
                 others.Add(title,group); groups.Add(group);
             }
             int index = group.Cells.Count;
@@ -92,7 +107,7 @@ internal sealed class NetworkWindow : ShopInformationSheet
         }
         scroll = Skin.BindScroll(Parts,Slot("grid"));
         var face = Slot("use").GetComponent<Image>() ?? WindowUI.Image(Slot("use"),null,Color.clear);
-        use = WindowUI.Button(face,() => { if (selected != null && entries[selected.Id].Buy()) Draw(); });
+        use = WindowUI.Button(face,Purchase);
         tab = groups.FirstOrDefault()?.Tab;
         Draw();
     }
@@ -100,14 +115,24 @@ internal sealed class NetworkWindow : ShopInformationSheet
     {
         foreach (var node in dynamic) { node.gameObject.SetActive(false); UnityEngine.Object.Destroy(node.gameObject); }
         dynamic.Clear();
+        visible.Clear(); hover=null;
         var tabs = Slot("tabs");
         int i=0;
         foreach (var name in groups.Select(group => group.Tab).Distinct())
         {
             var button = Plate(tabs,"Tab",i++*268,0,256,42,name==tab ? art.ActiveTab : art.Tab);
             dynamic.Add(button.rectTransform);
-            Caption(button.rectTransform,name,24);
-            WindowUI.Button(button,() => { tab=name; selected=null; Draw(); scroll.verticalNormalizedPosition=1; });
+            var label=Caption(button.rectTransform,name,22);
+            label.color=art.TabInk; label.fontStyle=FontStyles.UpperCase;
+            label.enableAutoSizing=true; label.fontSizeMin=12;
+            var control=WindowUI.Button(button,() => { tab=name; Draw(); scroll.verticalNormalizedPosition=1; });
+            control.transition=Selectable.Transition.SpriteSwap;
+            control.spriteState=new SpriteState { highlightedSprite=art.HoverTab,pressedSprite=art.ActiveTab,
+                selectedSprite=art.Tab,disabledSprite=art.ActiveTab };
+            control.interactable=name!=tab;
+            var tracking=button.gameObject.AddComponent<ShopControlHover>();
+            tracking.Enter=() => { if (control.interactable) label.color=art.HoverTabInk; };
+            tracking.Exit=() => label.color=art.TabInk;
         }
         var grid = Slot("grid");
         var active = groups.Where(group => group.Tab==tab).ToList();
@@ -123,58 +148,135 @@ internal sealed class NetworkWindow : ShopInformationSheet
                 float h=74 + (group.Rows-1)*116 + 84 + 34;
                 var plate=Plate(grid,"Card",378*col,y,w,h,art.Card);
                 dynamic.Add(plate.rectTransform);
-                Caption(Plate(plate.rectTransform,"Heading",0,0,w,42,art.Header).rectTransform,group.Title,24);
-                foreach (var cell in group.Cells) DrawSlot(plate.rectTransform,cell);
+                var header=Plate(plate.rectTransform,"Heading",0,0,w,42,art.Header);
+                if (group.Wide) plate.color=header.color=art.Recommended;
+                var label=Caption(header.rectTransform,group.Title,24);
+                label.color=group.Wide ? art.RecommendedInk : art.HeadingInk;
+                label.fontStyle=FontStyles.UpperCase; label.enableAutoSizing=true; label.fontSizeMin=12;
+                var occupied=new bool[group.Rows,group.Columns];
+                foreach (var cell in group.Cells)
+                {
+                    occupied[cell.Y,cell.X]=true;
+                    DrawSlot(plate.rectTransform,cell);
+                }
+                for (int row=0;row<group.Rows;row++)
+                    for (int x=0;x<group.Columns;x++)
+                        if (!occupied[row,x])
+                        {
+                            var empty=Plate(plate.rectTransform,"Empty",31+x*108,74+row*116,84,84,art.Slot);
+                            Plate(empty.rectTransform,"Inset",4,4,76,76,art.Inset);
+                            empty.gameObject.AddComponent<CanvasGroup>().alpha=art.EmptyAlpha;
+                        }
                 height=Mathf.Max(height,h);
             }
             y+=height+16;
         }
         grid.sizeDelta=new Vector2(grid.sizeDelta.x,Mathf.Max(0,y-16));
-        Select(selected);
+        Refresh();
     }
     private void DrawSlot(RectTransform card,NetworkArtwork.Cell cell)
     {
         var entry=entries[cell.Id];
         float x=31+cell.X*108, y=74+cell.Y*116;
         if (cell.Link) Plate(card,"Connector",x+84,y+40,24,4,art.Connector);
-        var slot=Plate(card,"Slot",x,y,84,84,art.Slot);
-        if (cell.Icon)
-            Plate(slot.rectTransform,"Icon",6,6,72,72,cell.Icon).preserveAspect=true;
-        else Caption(slot.rectTransform,entry.Name,15);
-        Plate(slot.rectTransform,"Border",0,0,84,84,entry.Purchased() ? art.Owned : art.Border);
-        if (!entry.Purchased())
+        var slot=Plate(card,"Slot "+cell.Id.FullId,x,y,84,84,art.Slot);
+        Plate(slot.rectTransform,"Icon backing",6,6,72,72,null).color=art.IconBackground;
+        var icon=Plate(slot.rectTransform,"Icon",6,6,72,72,cell.Icon ?? art.DefaultIcon);
+        icon.preserveAspect=true;
+        Plate(slot.rectTransform,"Inset",4,4,76,76,art.Inset);
+        var border=Plate(slot.rectTransform,"Border",0,0,84,84,art.Border);
+        var tag=Plate(slot.rectTransform,"Price",14,72,56,22,art.Cost);
+        var price=Caption(tag.rectTransform,"",20);
+        price.enableWordWrapping=false;
+        var view=new SlotView(entry,border,icon,tag,price);
+        if (!visible.TryGetValue(cell.Id,out var copies)) visible.Add(cell.Id,copies=new List<SlotView>());
+        copies.Add(view);
+        WindowUI.Button(slot,() =>
         {
-            bool available = entry.CanBuy();
-            var tag = Plate(slot.rectTransform,"Price",14,72,56,22,available ? art.Cost : art.Unavailable).rectTransform;
-            var price = Caption(tag,entry.Price().ToString(),20);
-            price.color = available ? art.CostInk : art.UnavailableInk;
-            price.enableWordWrapping = false;
-            float width = Mathf.Max(56,price.preferredWidth + 12);
-            tag.sizeDelta = new Vector2(width,22);
-            tag.anchoredPosition = new Vector2((84 - width) * .5f,-72);
-        }
-        WindowUI.Button(slot,() => Select(cell));
+            Scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.LampClick);
+            var previous=selected;
+            selected=cell;
+            if (previous != null) RefreshBorders(previous.Id);
+            RefreshBorders(cell.Id);
+            ShowInfo();
+        }).transition=Selectable.Transition.None;
+        var tracking=slot.gameObject.AddComponent<ShopControlHover>();
+        tracking.Enter=() => { hover=cell.Id; RefreshBorders(cell.Id); };
+        tracking.Exit=() =>
+        {
+            if (hover.HasValue && cell.Id.Equals(hover.Value)) hover=null;
+            RefreshBorders(cell.Id);
+        };
     }
-    private void Select(NetworkArtwork.Cell cell)
+
+    private void RefreshBorders(ResourceId id)
     {
-        selected=cell;
+        if (!visible.TryGetValue(id,out var copies)) return;
+        bool active=(selected != null && selected.Id.Equals(id)) || (hover.HasValue && hover.Value.Equals(id));
+        foreach (var view in copies)
+            view.Border.sprite=active ? art.HoverBorder : view.Entry.Purchased() ? art.Owned : art.Border;
+    }
+
+    private void Refresh()
+    {
+        foreach (var pair in visible)
+        {
+            foreach (var view in pair.Value)
+            {
+                var entry=view.Entry;
+                bool purchased=entry.Purchased();
+                float alpha=purchased ? .7f : entry.HasPrerequisites?.Invoke()==false ? .5f : 1f;
+                view.Icon.color=new Color(1,1,1,alpha);
+                view.Tag.gameObject.SetActive(!purchased);
+                if (purchased) continue;
+                bool available=entry.CanBuy();
+                view.Tag.sprite=available ? art.Cost : art.Unavailable;
+                view.Price.color=available ? art.CostInk : art.UnavailableInk;
+                view.Price.text=entry.Price().ToString();
+                float width=Mathf.Max(56,view.Price.preferredWidth+12);
+                view.Tag.rectTransform.sizeDelta=new Vector2(width,22);
+                view.Tag.rectTransform.anchoredPosition=new Vector2((84-width)*.5f,-72);
+            }
+            RefreshBorders(pair.Key);
+        }
+        ShowInfo();
+    }
+
+    private void Purchase()
+    {
+        if (selected == null || !entries[selected.Id].Buy()) return;
+        Scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopWindows.CashRegister);
+        Refresh();
+    }
+
+    private void ShowInfo()
+    {
+        var cell=selected;
         var entry=cell == null ? null : entries[cell.Id];
         void Line(string key,string text) => Slot(key).GetComponent<TMP_Text>().text=text ?? "";
         Line("fundsLabel",Format("available_credit","").TrimEnd(' ',':','：','\u00a0'));
         Line("funds",Shop.Player.Credits.ToString());
         Line("favorLabel",Format("favor","").TrimEnd(' ',':','：','\u00a0'));
         Line("favor",Shop.NetworkFavor.ToString());
-        Line("title",entry?.Name); Line("subtitle",cell == null ? "" : groups.First(g => g.Cells.Contains(cell)).Title);
+        Line("title",entry?.Name); Line("subtitle",cell == null ? "" : cell.Subtitle?.Invoke() ?? groups.First(g => g.Cells.Contains(cell)).Title);
         Line("description",cell?.Description?.Invoke() ?? entry?.Description?.Invoke());
         var missing=entry?.Missing?.Invoke();
         Line("message",string.IsNullOrEmpty(missing) ? "" : Format("prerequisite",missing));
         int days = entry?.Cooldown?.Invoke() ?? 0;
         Line("cooldown",days == 0 ? "" : Format("cooldown",days));
-        use.gameObject.SetActive(entry!=null && !entry.Purchased());
+        use.gameObject.SetActive(entry!=null && !entry.Purchased() && string.IsNullOrEmpty(missing));
         if (entry==null) return;
         use.interactable=entry.CanBuy();
+        Slot("useBorder").GetComponent<Image>().color=use.interactable ? art.UseBorder : art.UnavailableUseBorder;
+        Slot("useLabel").GetComponent<TMP_Text>().color=use.interactable ? art.UseInk : new Color(art.UseInk.r,art.UseInk.g,art.UseInk.b,.3f);
+        Slot("price").GetComponent<TMP_Text>().color=use.interactable ? art.UseInk : art.UnavailableUseInk;
         Line("useLabel",Text("unlock"));
         Line("price",Format("cost",entry.Price()));
+    }
+    public override void Unmount()
+    {
+        if (Surface) Scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.PanelButton);
+        base.Unmount();
     }
     private Image Plate(RectTransform parent,string name,float x,float y,float width,float height,Sprite sprite) =>
         WindowUI.Image(WindowUI.Box(parent,name,x,y,width,height),sprite,Color.white);

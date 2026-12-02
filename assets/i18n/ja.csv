@@ -16,3 +16,9 @@ interface/chem_finisher:empty,容器が空です
 interface/chem_finisher:output_full,出力先の空き不足
 item/current_converter:meter,今期の使用量：{0} kJ
 item/current_converter:suspended,電気料金が未払いのため、送電が停止しています。
+interface/shop:quote_basis,中身を含む基本価値
+interface/shop:quote_intrinsic,アイテムの価値補正
+interface/shop:quote_ask,客の提示価格
+interface/shop:quote_offer,客の買取価格
+interface/shop:quote_player_pct,プレイヤーの価格補正
+interface/shop:quote_factor_pct,売値倍率

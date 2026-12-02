@@ -48,7 +48,12 @@ internal sealed class DnaManipulator : ProcessingWorkstation, IPlantDnaManipulat
     }
     private readonly IReadOnlyDictionary<ResourceId,IPlantGene> genes;
     public bool KeepDisk { get; private set; }
-    public void SetKeepDisk(bool keep) { KeepDisk = keep; MarkDataChanged(); }
+    public void SetKeepDisk(bool keep)
+    {
+        if (KeepDisk == keep) return;
+        KeepDisk = keep; MarkDataChanged();
+        Gameplay.ItemSound.Play(Owner, Gameplay.GameAudio.MechanicalClick);
+    }
     public void GetActions(IGameItem item, Player player, ICollection<ItemContextAction> actions)
     {
         bool Owned() => player.HeldItems.Contains(item);
@@ -174,6 +179,7 @@ internal sealed class DnaManipulator : ProcessingWorkstation, IPlantDnaManipulat
             {
                 Required = plan.Work; chance = plan.Chance;
                 selected = gene; applying = apply;
+                Gameplay.ItemSound.Play(Owner, Gameplay.GameAudio.ModuleInsert);
             }
             Progress = (int)Math.Min((long)Progress + plan.Speed, Required);
             ModuleAffixes.AfterRun(Storage,Modules);
@@ -202,6 +208,7 @@ internal sealed class DnaManipulator : ProcessingWorkstation, IPlantDnaManipulat
                 }
                 if (plan.Stable) AddHeat(genome,gene); else seed.Destroy();
             }
+            Gameplay.ItemSound.Play(Owner, success ? Gameplay.GameAudio.Scan : Gameplay.GameAudio.ModuleRemove);
             Progress = Required = 0; selected = null;
             if (!KeepDisk && At(slot) is { } eject)
             {
@@ -279,13 +286,21 @@ internal sealed class DnaManipulator : ProcessingWorkstation, IPlantDnaManipulat
         var geneNames = PlantDnaDisk.Register(w,genes);
         foreach (var (suffix,mode) in new[] { ("stabilizer",PlantModuleMode.Stabilizer),("positive_filter",PlantModuleMode.PositiveFilter),
             ("negative_filter",PlantModuleMode.NegativeFilter),("precision",PlantModuleMode.Precision) })
-            StockItem.Define(w,"dna_manipulator_module_"+suffix,"DNA "+suffix.Replace('_',' '),mode == PlantModuleMode.Precision ? 1000 : 500,
+        {
+            var moduleDefinition = StockItem.Define(w,"dna_manipulator_module_"+suffix,"DNA "+suffix.Replace('_',' '),mode == PlantModuleMode.Precision ? 1000 : 500,
                 "Items/items_module","long_module1",1,4,b =>
                 {
                     var module = new PlantModule(mode,genes,geneNames);
                     b.Add<IPlantDnaModule>(module);
                     if (mode == PlantModuleMode.Precision) b.Add<IItemTargetTool>(module);
                 },"module");
+            if (mode == PlantModuleMode.Precision)
+            {
+                var baseName = w.Texts.ForSource(w.Source).Bind(moduleDefinition.Id, "name", moduleDefinition.DefaultName);
+                moduleDefinition.NameSource = item => ((PlantModule)item.Get<IPlantDnaModule>()).SelectedName is string trait
+                    ? baseName.Value + " (" + trait + ")" : baseName.Value;
+            }
+        }
         var id = StockItem.Item("plant_dna_manipulator");
         var texts = w.Texts.ForSource(w.Source);
         var table = new ResourceId("ps","localization","Mechanic");

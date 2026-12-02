@@ -19,6 +19,15 @@ internal sealed class CounterArrestView : IDisposable
     private Tween motion;
     private float arriveAt;
     private bool departing, dispatched;
+    private ShopVisit escort;
+    internal bool Escorting => escort != null;
+    internal void Escort(ShopVisit visit)
+    {
+        escort = visit;
+        departing = true;
+        lead.Show(null,null);
+        partner.Show(null,null);
+    }
     private Sprite first, second;
     internal bool WaitingForOfficer => arrested != null && (!dispatched || first && !lead.AtCounter);
     internal bool Busy => arrested != null || departing;
@@ -43,8 +52,19 @@ internal sealed class CounterArrestView : IDisposable
         if (departing && lead.CanAdvance(null) && partner.CanAdvance(null))
         {
             departing = false; Slide(open);
+            if (escort != null)
+            {
+                var visit = escort;
+                escort = arrested = null;
+                Escaped = false;
+                long previous = shop.Player.Credits;
+                shop.FinishReportEscort(visit);
+                current = shop.CurrentVisit;
+                if (shop.Player.Credits != previous) audio.Channel<Audio.EffectsChannel>().Play(ShopWindows.CashRegister);
+            }
             audio.Channel<Audio.EffectsChannel>().Play(GlassDoor);
         }
+        if (departing) return;
         bool inspect = checkReport || !ReferenceEquals(observed,current);
         observed = current; checkReport = false;
         if (inspect && arrested == null && current?.Data["arrest.line"] != null &&

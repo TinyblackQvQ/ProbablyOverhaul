@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Trading;
 using ProbablyOverhaul.Shop;
 using UnityEngine;
 
@@ -10,9 +11,8 @@ internal sealed class ShopTabletQuote
 {
     internal readonly List<(IGameItem Item, long? Price)> Rows = new();
     internal readonly List<(IGameItem Item, long Price)> Sales = new();
-    internal readonly List<(string Key,decimal Amount)> Details = new();
+    internal readonly List<TradePriceLine> Details = new();
     internal readonly ShopVisit Customer;
-    internal readonly string Name;
     internal readonly bool Merchant;
     internal readonly long Funds;
     internal readonly long? Budget;
@@ -25,7 +25,7 @@ internal sealed class ShopTabletQuote
     internal ShopTabletQuote(ShopSession shop, bool merchant, IGameItem expanded = null)
     {
         this.shop = shop;
-        Customer = shop.CurrentVisit; Name = shop.CurrentCustomer.LocalizedName?.Resolve(shop.Text) ?? shop.CurrentCustomer.Name;
+        Customer = shop.CurrentVisit;
         Merchant = merchant; Funds = shop.Player.Credits; Budget = shop.CustomerBudget;
         Customer.TryGet<IDonationOffer>(out var donation);
         Donation = !merchant && donation != null;
@@ -36,13 +36,9 @@ internal sealed class ShopTabletQuote
             var item = placement.Item;
             if (shop.IsCustomerStock(item) != merchant) continue;
             bool selected = ReferenceEquals(expanded,item);
-            if (selected)
-            {
-                var intrinsic = Trading.TradeValue.Estimate(item);
-                Details.Add(("quote_basis",intrinsic.Basis));
-                if (intrinsic.Value != intrinsic.Basis) Details.Add(("quote_intrinsic",intrinsic.Value-intrinsic.Basis));
-            }
-            var price = shop.CounterListPrice(item,selected ? (key,amount) => Details.Add((key,amount)) : null);
+            if (selected) Details.Add(new TradePriceLine(TradePriceReasons.Basis, TradeValue.Estimate(item).Basis, false));
+            var price = shop.CounterListPrice(item, selected ? Details.Add : null);
+            if (selected) TradeValue.ExplainIntrinsic(item, Details.Add);
             Rows.Add((item,price));
             if (!price.HasValue) continue;
             if (Donation) DonationCredit += donation.CreditValue(shop.Player,item) ?? 0;

@@ -189,11 +189,16 @@ public sealed partial class WorldMarketCalendar
             GridPowerInterrupted |= entry.Definition.InterruptsGridPower;
         }
     }
-    public decimal PricePercent(IGameItem item)
+    public decimal PricePercent(IGameItem item, Action<Trading.TradePriceLine> explain = null)
     {
         decimal sum = 0;
         foreach (var definition in activeDefinitions)
-            if (definition.PricePercent != null) sum += definition.PricePercent(item);
+        {
+            if (definition.PricePercent == null) continue;
+            decimal adjustment = definition.PricePercent(item);
+            if (explain != null && adjustment != 0) explain(new Trading.TradePriceLine(definition.Title, adjustment, true));
+            sum += adjustment;
+        }
         return sum;
     }
     public int CategoryPricePercent(ResourceId category)

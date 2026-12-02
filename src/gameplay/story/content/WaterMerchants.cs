@@ -29,7 +29,7 @@ internal static partial class WaterMerchants
         ItemDefinition furnace = null, labeler = null, guide = null, scanner = null, printer = null, fridge = null, analyser = null, genetics = null, desequencer = null;
         ItemDefinition magnifier = null, blueLabeler = null, ingotBook = null, satchel = null;
         ItemDefinition smallPack = null, mediumPack = null, largePack = null, storageBay = null, smugglerBay = null;
-        ItemDefinition augScanner = null;
+        ItemDefinition augScanner = null, projector = null, coordinator = null;
         var crateSupplies = new (CrateLockType Type, ItemDefinition Card, ItemDefinition Chip)[Manufacturing.Desequencer.Programs.Length];
         ItemDefinition machineBay = null, extendedBay = null, largeStorage = null, recharger = null, blankCard = null;
         plan.OnRegister(BuiltInFlows.Customers, (_, results) =>
@@ -39,6 +39,8 @@ internal static partial class WaterMerchants
             toolbox = Item("toolbox"); reactor = Item("makeshift_reactor");
             firearmSign = items.Get(EquipmentSuppliers.Sign); heavySign = items.Get(EquipmentSuppliers.HeavySign);
             augScanner = items.Get(AugmentationContent.Scanner);
+            projector = items.Get(Machines.MirageProjector.Id);
+            coordinator = Item("storage_coordinator");
             furnace = Item("furnace"); ingotBook = Item("ingot_book");
             magnifier = Item("magnifier"); blueLabeler = Item("labeler_blue"); satchel = Item("satchel");
             smallPack = Item("backpack_small"); mediumPack = Item("backpack_medium"); largePack = Item("backpack_large");
@@ -94,78 +96,101 @@ internal static partial class WaterMerchants
                     (away ? (int)OutingEvents.Modifier(s, OutingEvents.Jackson, OutingEvents.Price) : 0) };
         void NormalStock(ShopSession shop, bool away)
         {
-            OfferEquipment(shop, catalog);
-            Machines.HeavyEquipment.OfferNormal(shop, toolbox, reactor);
             var owned = shop.Player.HeldItems;
             void Stock(ItemDefinition item) { if (item != null && owned.Count(item) == 0) shop.OfferCounterItem(item.Id); }
-            if (shop.HasNetworkUpgrade(FirearmLicensing.FirstPermit)) Stock(firearmSign);
-            if (shop.HasNetworkUpgrade(FirearmLicensing.HeavyPermit)) Stock(heavySign);
-            Stock(magnifier); Stock(labeler); Stock(blueLabeler); Stock(guide); Stock(ingotBook);
+            bool first = shop.HasNetworkUpgrade(Agriculture.FarmConnections.Jackson1);
+            bool second = shop.HasNetworkUpgrade(Agriculture.FarmConnections.Jackson2);
+            Machines.HeavyEquipment.OfferReactor(shop, reactor);
             if (away)
             {
                 Stock(satchel);
-                int bonus = (shop.HasNetworkUpgrade(Agriculture.FarmConnections.Jackson1) ? 10 : 0) +
-                    (shop.HasNetworkUpgrade(Agriculture.FarmConnections.Jackson2) ? 20 : 0);
+                int bonus = (first ? 10 : 0) + (second ? 20 : 0);
                 if (owned.Count(largePack) == 0 && Roll(shop.Day - 30 + bonus)) Stock(largePack);
                 else if (owned.Count(mediumPack) == 0 && Roll(shop.Day - 12 + bonus)) Stock(mediumPack);
                 else if (owned.Count(smallPack) == 0 && Roll(2 * shop.Day + 10 + bonus)) Stock(smallPack);
             }
+
+            if (shop.Day >= 10 && owned.Count(projector) == 0 && Roll(shop.Day))
+                shop.OfferCounterItem(projector.Id, item => Machines.MirageProjector.InstallInstructions(shop.ItemFactory, item));
+            var alarm = catalog.Get(StockItem.Item("security_alarm"));
+            if (owned.Count(alarm) == 0 && Roll(66))
+                shop.OfferCounterItem(alarm.Id, item => Agriculture.FarmConnections.InstallManual(shop.ItemFactory,item,"alarm",shop.Text));
             if (owned.Count(storageBay) == 0 || Roll(25)) shop.OfferCounterItem(storageBay.Id);
             if (owned.Count(machineBay) == 0 || Roll(25)) shop.OfferCounterItem(machineBay.Id);
             if (Roll(owned.Count(recharger) > 0 ? 25 : 66)) shop.OfferCounterItem(recharger.Id);
-            if (Roll(75)) shop.OfferCounterItem(StockItem.Item("powerblock"));
             if (Roll(owned.Count(smugglerBay) > 0 ? 25 : 66)) shop.OfferCounterItem(smugglerBay.Id);
-            var story = shop.Player.Get<StoryFlags>();
-            if (story.Get<bool>(ShopStoryContent.AugIntroduced) && !story.Get<bool>(AugmentationContent.Ended) &&
-                owned.Count(augScanner) == 0 && Roll(50)) shop.OfferCounterItem(augScanner.Id);
-            OfferConverters(shop);
-            if (GameplayRandom.Current.Next(100) < (shop.HasNetworkUpgrade(Agriculture.FarmConnections.Jackson2) ? 75 :
-                shop.HasNetworkUpgrade(Agriculture.FarmConnections.Jackson1) ? 45 : 15))
-                shop.OfferCounterItem(StorageBayExpansion.Kit);
-            shop.OfferCounterItem(StockItem.Item("energy_credit_ext"));
-            shop.OfferCounterItem(StockItem.Item("energy_credit"));
-            shop.OfferCounterItem(StockItem.Item("energy_credit"), i => i.Get<Machines.IItemPower>().TrySupply(100));
-            if (Roll(50)) shop.OfferCounterItem(StockItem.Item("energy_credit"));
-            if (Roll(8)) shop.OfferCounterItem(StockItem.Item("energy_credit_breeder"));
             if (owned.Count(furnace) == 0 || Roll(25)) OfferFurnace(shop);
-            if (Roll(20)) shop.OfferCounterItem(StockItem.Item("furnace_module_blast"));
-            if (Roll(20)) shop.OfferCounterItem(StockItem.Item("furnace_module_junk"));
-            if (HasNetwork(shop)) { Stock(scanner); Stock(printer); }
             if (fridge != null && (owned.Count(fridge) == 0 || Roll(25))) shop.OfferCounterItem(fridge.Id);
-            if (shop.HasNetworkUpgrade(Agriculture.FarmConnections.Farmer)) Stock(analyser);
-            bool dna = shop.HasNetworkUpgrade(Agriculture.FarmConnections.Dna);
-            if (dna || shop.HasNetworkUpgrade(Agriculture.FarmConnections.Rancher)) Stock(genetics);
-            if (dna)
-            {
-                if (Roll(50)) Agriculture.FarmConnections.OfferManipulator(shop);
-                int disks = 1 + (Roll(50) ? 1 : 0) + (Roll(50) ? 1 : 0) +
-                    (shop.HasNetworkUpgrade(Agriculture.FarmConnections.Jackson1) ? 1 : 0) +
-                    (shop.HasNetworkUpgrade(Agriculture.FarmConnections.Jackson2) ? 1 : 0);
-                for (int i = 0; i < disks; i++) shop.OfferCounterItem(StockItem.Item("plant_dna_disk"));
-                foreach (var suffix in new[] { "stabilizer", "positive_filter", "negative_filter", "precision" })
-                    if (Roll(25)) shop.OfferCounterItem(StockItem.Item("dna_manipulator_module_"+suffix));
-            }
             bool hasDevice = owned.Count(desequencer) != 0;
             if (hasDevice || Roll(66))
             {
                 if (!hasDevice || Roll(25)) shop.OfferCounterItem(desequencer.Id);
-                shop.OfferCounterItem(StockItem.Item("blank_keycard"));
-                if (hasDevice) shop.OfferCounterItem(StockItem.Item("blank_keycard"));
+                if (!hasDevice) shop.OfferCounterItem(blankCard.Id);
                 foreach (var (code, chance) in new[] { ("sec",hasDevice ? 10 : 5), ("cmd",hasDevice ? 5 : 2),
                     ("med",hasDevice ? 15 : 7), ("eng",hasDevice ? 15 : 7), ("ser",hasDevice ? 20 : 10) })
                     if (Roll(chance)) shop.OfferCounterItem(StockItem.Item("crypto_module_" + code));
+                if (hasDevice) { shop.OfferCounterItem(blankCard.Id); shop.OfferCounterItem(blankCard.Id); }
             }
+            if (Roll(75)) shop.OfferCounterItem(StockItem.Item("powerblock"));
+            OfferConverters(shop);
+            if (Roll(20)) shop.OfferCounterItem(StockItem.Item("alarm_module_transmitter"));
+            if (Roll(20)) shop.OfferCounterItem(StockItem.Item("furnace_module_blast"));
+            if (Roll(20)) shop.OfferCounterItem(StockItem.Item("furnace_module_junk"));
+            OfferJacksonModules(shop, commonModules, 33);
+            OfferJacksonModules(shop, advancedModules, 16);
+            if (Roll(33)) OfferJacksonModule(shop,"node_medium");
+            if (Roll(8)) shop.OfferCounterItem(StockItem.Item("energy_credit_breeder"));
+            shop.OfferCounterItem(StockItem.Item("energy_credit_ext"));
+            shop.OfferCounterItem(StockItem.Item("energy_credit"));
+            shop.OfferCounterItem(StockItem.Item("energy_credit"), i => i.Get<Machines.IItemPower>().TrySupply(100));
+            if (Roll(50)) shop.OfferCounterItem(StockItem.Item("energy_credit"));
+            if (Roll(50)) Stock(catalog.Get(StockItem.Item("metal_scanner")));
+            if (Roll(50)) Stock(catalog.Get(StockItem.Item("flashlight")));
+            for (int threshold = 0; threshold <= 40; threshold += 20)
+                if (shop.Day >= threshold && Roll(20)) shop.OfferCounterItem(StockItem.Item("module_bay_expansion_kit"));
+            if (Roll(second ? 75 : first ? 45 : 15)) shop.OfferCounterItem(StorageBayExpansion.Kit);
+            Stock(magnifier); Stock(labeler); Stock(blueLabeler); Stock(ingotBook);
+            if (shop.Day >= 14 || shop.SkipIntro) Stock(toolbox);
+            if (shop.Day > 14 && Roll(40)) Stock(coordinator);
+            if (shop.Day >= 21) Machines.HeavyEquipment.OfferPair(shop);
+            if (Roll(4)) shop.OfferCounterItem(StockItem.Item("module_extractor_advanced"));
+            Stock(guide);
+            OfferNetworkEquipment(shop,catalog,first,second,scanner,printer,analyser,genetics);
+
+            if (Roll(8)) OfferJacksonTape(shop);
+            var story = shop.Player.Get<StoryFlags>();
+            if (story.Get<bool>(ShopStoryContent.AugIntroduced) && !story.Get<bool>(AugmentationContent.Ended) && Roll(50)) Stock(augScanner);
+            if (Roll(5)) shop.OfferCounterItem(StockItem.Item("mouse_trap"));
+            foreach (var id in jacksonSigns) Stock(catalog.Get(StockItem.Item(id)));
+            if (shop.HasNetworkUpgrade(FirearmLicensing.FirstPermit)) Stock(firearmSign);
+            if (shop.HasNetworkUpgrade(FirearmLicensing.HeavyPermit)) Stock(heavySign);
+            Stock(catalog.Get(StockItem.Item("black_lamp")));
+            if (Roll(15 + (int)shop.Player.Reputation.ForFaction(FactionRanks.Market).Amount / 2)) shop.OfferCounterItem(StockItem.Item("black_lamp"));
+            Stock(catalog.Get(StockItem.Item("cigarette_guide"))); Stock(catalog.Get(StockItem.Item("cigarette_color")));
+            if (shop.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess))
+            { Stock(catalog.Get(StockItem.Item("stamp_guide"))); Stock(catalog.Get(StockItem.Item("logo_checker"))); }
+            if (story.Get<bool>(InspectionSupplies.InjectorsIntroduced)) Stock(catalog.Get(StockItem.Item("injector_guide")));
+            foreach (bool upgraded in new[] { false, true })
+            {
+                if (!(upgraded ? second : first)) continue;
+                OfferJacksonModule(shop,"node_medium");
+                OfferJacksonModules(shop,commonModules,100);
+                if (upgraded) OfferJacksonModules(shop,advancedModules,100);
+                if (Roll(20)) shop.OfferCounterItem(StockItem.Item("module_bay_expansion_kit"));
+            }
+
             int missingCards = 0;
             foreach (var supply in crateSupplies)
             {
                 int crates = owned.Count(supply.Type.SealedCrates);
                 if (crates == 0 || owned.Count(supply.Card) != 0) continue;
                 missingCards += crates;
-                Stock(supply.Chip);
             }
             if (missingCards != 0)
             {
                 Stock(desequencer);
+                foreach (var supply in crateSupplies)
+                    if (owned.Count(supply.Type.SealedCrates) != 0 && owned.Count(supply.Card) == 0) Stock(supply.Chip);
                 for (int i = owned.Count(blankCard); i < missingCards; i++) shop.OfferCounterItem(blankCard.Id);
             }
         }
@@ -178,7 +203,7 @@ internal static partial class WaterMerchants
             {
                 shop.Player.Get<StoryFlags>().Set(ShopStoryContent.JacksonIntroduced, true);
                 OfferFurnace(shop, nearCenter: true);
-            }, trade: new CustomerTrade { AllowsBargaining = false, SupplierMarkupPercent = shop => -(shop.Difficulty?.FirstPurchaseDiscountPercent ?? 75) },
+            }, trade: new CustomerTrade { AllowsBargaining = false, SupplierMarkupLabel = Trading.TradePriceReasons.FirstPurchase, SupplierMarkupPercent = shop => -(shop.Difficulty?.FirstPurchaseDiscountPercent ?? 75) },
             assemble: visit => visit.Set<ITradeConversation>(new FurnacePurchase(visit, furnace))).Register(plan, CustomerPortraits.Fixed("inventor"));
 
         plan.OnRegister(BuiltInFlows.Customers, w =>
@@ -187,7 +212,7 @@ internal static partial class WaterMerchants
             {
                 bool special = shop.Market != null && System.Linq.Enumerable.Any(shop.Market.ActiveOutings(shop, OutingEvents.Jackson),
                     e => e.Id.Equals(OutingEvents.Key("special_stock")));
-                if (special) { Machines.HeavyEquipment.OfferSpecial(shop, reactor); SpecialStock(shop); }
+                if (special) { Machines.HeavyEquipment.OfferReactor(shop, reactor); SpecialStock(shop); }
                 else NormalStock(shop, away: true);
             });
             seller.LocalizedName = StoryVisit.Name("name_dr._jackson");
@@ -308,13 +333,13 @@ internal static partial class WaterMerchants
         Offer("energy_credit_breeder", 2);
         Offer("energy_credit_dis", 2);
         OfferConverters(shop);
+        if (shop.Day >= 21) { Machines.HeavyEquipment.OfferPair(shop); Machines.HeavyEquipment.OfferPair(shop); }
         foreach (var code in new[] { "cmd", "eng", "med", "sec", "ser" }) Offer("crypto_module_" + code, 1);
         Offer("module_bay_expansion_kit", 2); Offer("module_extractor_advanced", 1);
         Offer("advanced_flux_agent", 1); Offer("turbo_booster_adv", 2);
         foreach (var id in new[] { "node_medium", "system_module_performance", "system_module_efficiancy", "system_module_quality",
             "system_module_overclock", "system_module_eco", "system_module_fineness" })
-            for (int i = 0; i < 5; i++)
-                shop.OfferCounterItem(StockItem.Item(id), item => item.Get<Machines.IModuleLootRoll>().Roll(GameplayRandom.Current, true));
+            for (int i = 0; i < 5; i++) OfferJacksonModule(shop,id);
     }
 
     private static void RandomStock(ShopSession shop,int minimum,int maximum)

@@ -10,7 +10,7 @@ using ProbablyOverhaul.Shop;
 namespace ProbablyOverhaul.Machines;
 
 public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
-    IMachineModule, IConfigurableModuleStats, IModuleAffixes, IItemInfoProvider, IModuleOnUse, IModuleFastening, IItemUnitValue, IItemSpriteVariant, IDynamicItemShape, IItemFlip
+    IMachineModule, IConfigurableModuleStats, IModuleAffixes, IModuleOnUse, IModuleFastening, IItemUnitValue, IItemSpriteVariant, IDynamicItemShape, IItemFlip
 {
     private static readonly ShapeGrid[] footprints = {
         ShapeGrid.Rectangle(2,2), new(3,2,new byte[] { 1,1,1,0,0,1 }),
@@ -54,10 +54,19 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
         modified = stats;
         MarkDataChanged();
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    private sealed class AffixReadout : IItemInfoProvider, ISharableComponent
     {
-        foreach (var affix in affixes)
-            if (affix.Def.BuildInfo != null) affix.Def.BuildInfo().Write(view,output);
+        internal static readonly AffixReadout Instance = new();
+        public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+        {
+            var affixes = item.Get<IModuleAffixes>();
+            for (int i = 0; i < affixes.Count; i++)
+                affixes.GetAffix(i).BuildInfo?.Invoke().Write(view, output);
+        }
+    }
+    private sealed class ModuleNode : IModuleNode, ISharableComponent
+    {
+        internal static readonly ModuleNode Instance = new();
     }
     public ModuleStats Contribution
     {
@@ -66,7 +75,7 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
             var basis = BaseStats;
             if (!layoutDependent) return basis;
             var storage = Owner.Slots();
-            if (storage == null)
+            if (storage?.Holder is not ItemMachine machine || !storage.TryGetPlacement(Owner, out var placed) || !machine.AcceptsLayoutEffect(placed.OriginIndex))
             {
                 previousStorage = null; layout = default;
                 return basis;
@@ -117,7 +126,7 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
     public bool TryAddAffix(ResourceId id) => catalog.TryGetValue(id,out var definition) && Add(definition);
     private bool Add(ModuleAffixDefinition def)
     {
-        if (ruined || affixes.Count >= 2) return false;
+        if (ruined || affixes.Count >= 2 || !AcceptsAffix(def)) return false;
         foreach (var existing in affixes)
         {
             if (existing.Def.Id.Equals(def.Id)) return false;
@@ -132,6 +141,8 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
         MarkDataChanged();
         return true;
     }
+    private bool AcceptsAffix(ModuleAffixDefinition definition) => definition.Target == ModuleAffixTarget.Both ||
+        (definition.Target == ModuleAffixTarget.Node) == Owner.TryGet<IModuleNode>(out _);
     private ModuleAffixState State(JObject data) => new(tier,data) { Stats = BaseStats, PriceAdjustment = priceAdjustment };
     public void AfterMachineRun(ModuleRunContext run)
     {
@@ -152,8 +163,8 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
         if (Owner?.Lifecycle != ItemLifecycle.Alive || Owner.Components.InventoryHolder != null)
             throw new InvalidOperationException("Roll a detached, live module.");
         RandomizeShape(random);
-        if (fixedShape != null && catalog.Count > 0) Add(new List<ModuleAffixDefinition>(catalog.Values)[random.Next(catalog.Count)]);
-        else if (withAffixes) DrawAffixes(random);
+        if (Owner.TryGet<IModuleNode>(out _)) DrawAffixes(random, 1);
+        else if (withAffixes) DrawAffixes(random, random.Next(3));
     }
 
     private void RandomizeShape(Random random)
@@ -164,11 +175,11 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
         MarkDataChanged();
     }
 
-    private void DrawAffixes(Random random)
+    private void DrawAffixes(Random random, int count)
     {
-        int count = random.Next(3);
         if (count == 0) return;
-        var choices = new List<ModuleAffixDefinition>(catalog.Values);
+        var choices = new List<ModuleAffixDefinition>();
+        foreach (var definition in catalog.Values) if (AcceptsAffix(definition)) choices.Add(definition);
         for (int i = 0; i < count && choices.Count > 0; i++)
         {
             int index = random.Next(choices.Count);
@@ -188,6 +199,7 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
         module.fixedShape = fixedShape;
         b.Add<IConfigurableModuleStats>(module); b.Add<IModuleLootRoll>(module); b.Add<IMachineModule>(module); b.Add<IModuleAffixes>(module);
         b.Add<IModuleOnUse>(module); b.Add<IModuleFastening>(module);
+        b.Add<IItemInfoProvider>(AffixReadout.Instance);
         b.Add<IDynamicItemShape>(module); b.Add<IItemUnitValue>(module); b.Add<IItemSpriteVariant>(module);
     }
 
@@ -213,7 +225,10 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
         var nodeShape = ShapeGrid.Rectangle(1, 2);
         var nodeArt = new[] { new ShopSpriteReference("Items/items_module", "node_m") };
         var node = new ItemDefinition(StockItem.Item("node_medium"), b =>
-            Attach(b, nodeArt, default, 1, StockItem.Item("system_module_ruined"), catalog, fixedShape: nodeShape))
+        {
+            Attach(b, nodeArt, default, 1, StockItem.Item("system_module_ruined"), catalog, fixedShape: nodeShape);
+            b.Add<IModuleNode>(ModuleNode.Instance);
+        })
             { DefaultName = "Medium Node", DefaultUnitValue = 50 };
         node.AddCategory(writer.Categories.Get(StockItem.Category("node")));
         writer.Register(node);

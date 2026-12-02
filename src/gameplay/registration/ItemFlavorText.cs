@@ -3,7 +3,12 @@ using ProbablyOverhaul.I18n;
 
 namespace ProbablyOverhaul.Gameplay;
 
-public sealed class ItemFlavorText : ISharableComponent
+public interface IItemFlavorText : IItemComponent
+{
+    string Text { get; }
+}
+
+public sealed class ItemFlavorText : ISharableComponent, IItemFlavorText
 {
     private readonly TextRef text;
     public string Text => text.Value;

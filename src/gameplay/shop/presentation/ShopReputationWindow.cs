@@ -36,6 +36,7 @@ internal sealed class ShopReputationWindow : IWindow, IWindowFocus
     private readonly RectTransform layer;
     private readonly ShopSession shop;
     private readonly WindowPanel panel;
+    private Audio.EffectsChannel effects;
     private readonly List<(ReputationStanding Standing, Action<ReputationStanding, double, double> Update)> bindings = new();
     private readonly List<GameObject> rows = new();
     internal ShopReputationWindow(ReputationLayout art, RectTransform layer, ShopSession shop)
@@ -50,6 +51,8 @@ internal sealed class ShopReputationWindow : IWindow, IWindowFocus
             close.onClick = new Button.ButtonClickedEvent(); close.onClick.AddListener(() => host.Close(this));
         }
         panel.Mount(layer, this);
+        effects = ((UnityShopScene)host.Scene).Audio.Channel<Audio.EffectsChannel>();
+        effects.Play(ShopSounds.PanelButton);
         foreach (var sample in art.SampleRows) sample.SetActive(false);
         art.perkTitle.text = art.perkdescription.text = art.perkFlavorText.text = "";
         art.perkStatus.text = art.perkProgress.text = "";
@@ -98,6 +101,8 @@ internal sealed class ShopReputationWindow : IWindow, IWindowFocus
     public void BringToFront() => panel.Focus();
     public void Unmount()
     {
+        effects?.Play(ShopSounds.PanelButton);
+        effects = null;
         foreach (var close in art.Close) close.onClick.RemoveAllListeners();
         foreach (var b in bindings) b.Standing.Changed -= b.Update;
         bindings.Clear();

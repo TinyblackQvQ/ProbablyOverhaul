@@ -16,6 +16,12 @@ public interface IItemWindow : IItemComponent
     ItemWindowContent Build(IGameItem item);
 }
 
+/// <summary>An item's content controls that can also be opened as part of a storage preset.</summary>
+public interface IItemContentWindow : IItemWindow
+{
+    bool IsAvailable(IGameItem item);
+}
+
 /// <summary>Register as the item's IItemWindow to open the tool's current result after a successful use.</summary>
 public interface ITargetToolWindow : IItemWindow
 {
@@ -25,6 +31,14 @@ public interface ITargetToolWindow : IItemWindow
 
 /// <summary>A contextual interaction hint for an item with a window.</summary>
 public interface IItemWindowHint : IItemComponent { ItemInfoEntry Hint { get; } }
+
+/// <summary>Content tab selections owned by an item, including while its window is closed.</summary>
+public interface IItemContentTabs : IItemComponent
+{
+    int GroupCount { get; }
+    int Selected(int group);
+    void Select(int group, int index);
+}
 
 public abstract class ItemWindowContent
 {
@@ -44,9 +58,23 @@ public sealed class ItemHostedWindow : ItemWindowContent
     }
 }
 
+/// <summary>Open one registered scene window shared by all copies of an item.</summary>
+public sealed class ItemServiceWindow : ItemWindowContent
+{
+    public ResourceId Id { get; }
+    public ItemServiceWindow(ResourceId id)
+    {
+        if (id.Kind != "window") throw new ArgumentException("Expected a window resource.", nameof(id));
+        Id = id;
+        OpenBesideItem = false;
+    }
+}
+
 /// <summary>The standard interactive slot view. The layout describes the owning item's storage.</summary>
 public sealed class ItemInventoryWindow : ItemWindowContent
 {
+    /// <summary>Called after a new inventory window mounts successfully.</summary>
+    public Action Opened { get; set; }
     public Func<bool> KeepOpen { get; set; }
     public IItemInventoryPanel Layout { get; }
     public IItemCommands Commands { get; }
@@ -61,6 +89,7 @@ public sealed class ItemInventoryWindow : ItemWindowContent
     public ItemInventoryWindow(IItemInventoryPanel layout, IItemCommands commands, Func<string, string> localize, MachineSectionBuilder body,
         bool? sectionFrames = null)
     {
+        OpenBesideItem = false;
         Layout = layout ?? throw new ArgumentNullException(nameof(layout));
         Commands = commands;
         Localize = localize;
@@ -143,12 +172,23 @@ public sealed class ItemPanelWindow : ItemWindowContent
 
 public static class ItemWindows
 {
-    internal sealed class Binding : IItemWindow, ISharableComponent
+    internal class Binding : IItemWindow, ISharableComponent
     {
         private readonly ItemWindowBuilder build;
         internal Binding(ItemWindowBuilder build) => this.build = build ?? throw new ArgumentNullException(nameof(build));
-        public ItemWindowContent Build(IGameItem item) => build(item);
+        public virtual ItemWindowContent Build(IGameItem item) => build(item);
     }
+
+    private sealed class ContentWindow : Binding, IItemContentWindow
+    {
+        private readonly Predicate<IGameItem> available;
+        internal ContentWindow(ItemWindowBuilder build, Predicate<IGameItem> available) : base(build) => this.available = available;
+        public bool IsAvailable(IGameItem item) => available?.Invoke(item) != false;
+        public override ItemWindowContent Build(IGameItem item) => IsAvailable(item) ? base.Build(item) : null;
+    }
+
+    public static void SetContentWindowBuilder(this ItemWriter writer, ResourceId target, ItemWindowBuilder build, Predicate<IGameItem> available = null) =>
+        writer.SetSharedComponent<IItemWindow>(target, new ContentWindow(build,available));
 
     private sealed class ResultWindow : ITargetToolWindow, ISharableComponent
     {
@@ -174,7 +214,12 @@ public static class ItemWindows
     public static bool CanOpen(IGameItem item)
     {
         if (item?.Lifecycle != ItemLifecycle.Alive || item.Storage is ILockableStorage { IsLocked: true }) return false;
-        if (item.TryGet<IItemWindow>(out var window)) return window is not ITargetToolWindow report || report.HasResult(item);
+        if (item.TryGet<IItemWindow>(out var window)) return window switch
+        {
+            IItemContentWindow content => content.IsAvailable(item),
+            ITargetToolWindow report => report.HasResult(item),
+            _ => true
+        };
         return item.TryGet<ReadableDocument>(out _) || item.Storage is IItemGridStorage || item.TryGet<IItemInventoryPanel>(out _);
     }
 

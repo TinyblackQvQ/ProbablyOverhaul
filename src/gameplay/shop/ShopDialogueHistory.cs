@@ -45,10 +45,10 @@ public sealed class ShopDialogueHistory
         }
         private void Record(DialogueLine line)
         {
-            string name = line.Speaker?.Resolve(shop.Text) ?? (line.Position == DialogueSpeakerPosition.Player ? "Player" :
+            string name = line.Speaker?.ResolveIn(shop.Texts,shop.Text) ?? (line.Position == DialogueSpeakerPosition.Player ? "Player" :
                 line.Position == DialogueSpeakerPosition.Security ? shop.Text("ClientName","name_security_officer") :
-                shop.CurrentCustomer?.LocalizedName?.Resolve(shop.Text) ?? shop.CurrentCustomer?.Name);
-            log.Add(formatting.Replace(name + ": " + line.Text.Resolve(shop.Text),""));
+                shop.CurrentCustomerName?.ResolveIn(shop.Texts,shop.Text));
+            log.Add(formatting.Replace(name + ": " + line.Text.ResolveIn(shop.Texts,shop.Text),""));
         }
         public void Dispose() { arrivals.Dispose(); shop.Conversation.LineEntered -= Record; }
     }

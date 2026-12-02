@@ -56,6 +56,25 @@ internal static class Program
         var runtime=new ItemRuntimeContext(bus);
         using var run=GameRun.Create(setup.CreateRequest(),content);
         var shop=run.Shop; run.Mount(runtime); shop.Mount(runtime);
+        for (int level=1; level<=4; level++)
+        {
+            using var certificate = shop.ItemFactory.Create(Id("item/cert"+level));
+            Require(ItemWindows.Build(certificate) is ItemServiceWindow service &&
+                service.Id.Equals(Id("window/appraisal_types")) && !service.OpenBesideItem,
+                "every owned certificate opens the same centred settings window");
+        }
+        var flags = shop.Player.Get<StoryFlags>();
+        var handType = shop.Catalog.AppraisalTypes[AppraisalContent.HandType];
+        Require(!AppraisalGuild.TrySetAllowed(shop,handType,false),"newly unlocked types are mandatory");
+        flags.Set("appraisal.rank",3);
+        var types = AppraisalGuild.Unlocked(shop);
+        foreach (var type in types.Skip(1))
+            Require(AppraisalGuild.TrySetAllowed(shop,type,false),"master may exclude "+type.Id);
+        Require(AppraisalGuild.Pool(shop).Single()==types[0] && !AppraisalGuild.TrySetAllowed(shop,types[0],false),
+            "the last allowed type cannot be excluded");
+        foreach (var type in types.Skip(1))
+            Require(AppraisalGuild.TrySetAllowed(shop,type,true),"master may re-enable "+type.Id);
+        flags.Set("appraisal.rank",0);
         var glass = shop.ItemFactory.Create(Id("item/magnifier"));
         var guide = shop.ItemFactory.Create(Id("item/hand_guide"));
         var inspection = glass.Get<IItemInspectionTool>();

@@ -11,7 +11,8 @@ internal static class CustomerReception
     private sealed class Profile
     {
         internal bool Officer, ImmuneToArrest, NonShootable, ForceShootable, ReportDuringDialogue;
-        internal bool Required, FixedPrices;
+        internal bool Required, FixedPrices, ProtectFactionOnReport;
+        internal int ReportFactionChange = -6;
         internal string Speaker, AcceptLine;
         internal bool Sells, Buys, BasicDialogue;
 
@@ -20,7 +21,8 @@ internal static class CustomerReception
             var subject = new CounterSecuritySubject
             {
                 IsSecurityOfficer = Officer, Arrestable = !ImmuneToArrest, NonShootable = NonShootable,
-                ForceShootable = ForceShootable, ReportDuringDialogue = ReportDuringDialogue
+                ForceShootable = ForceShootable, ReportDuringDialogue = ReportDuringDialogue, DegradeFactionOnGoodsReport = !ProtectFactionOnReport,
+                ReportFactionChange = ProtectFactionOnReport ? 0 : ReportFactionChange
             };
             visit.Set<ICounterSecuritySubject>(subject);
             visit.Set<ICustomerIdentity>(subject);
@@ -39,7 +41,6 @@ internal static class CustomerReception
         if (!profiles.TryGetValue(customer.Id, out var profile)) profile = ordinary;
         customer.RequiresVisitBeforeClosing = profile.Required;
         if (profile.FixedPrices && customer.Trade != null) customer.Trade.AllowsBargaining = false;
-        if (profile.Speaker != null) customer.LocalizedName = StoryVisit.Name(profile.Speaker);
         customer.Extend(profile.Assemble);
     }
 
@@ -70,6 +71,10 @@ internal static class CustomerReception
             "appraisalBoardIntro", "appraisalBoardIntro2", "appraisalBoardPromotion", "wild2", "loanClerk0",
             "loanClerk1", "loanClerk2");
         Set(p => p.ForceShootable = true, "mentor_display_case_reminder");
+        Set(p => p.ReportFactionChange = 6, "wanted2", "wanted2_return");
+        Set(p => p.ReportFactionChange = 0, "wanted9", "officerLunSurplus", "officerLunVisit");
+        Set(p => p.ProtectFactionOnReport = true, "louOperativeIntroShot", "louOperativeIntro", "louOperativeReward", "louOperativeTrapFailed", "louOperativeQuestioning");
+        Set(p => p.ProtectFactionOnReport = true, "wanted5", "wanted5morning", "louBombVisit", "louBoxDrop", "louBoxCollect", "louDemandCollect", "louDisguise", "eleanorUncle");
         Set(p => p.ReportDuringDialogue = true, "blackmailer", "blackmailer_intro", "eleanor4", "eleanor5");
         Set(p => p.Required = true, "morningMobLeader", "morningSecLeader", "cartelRetired", "securityOfficer",
             "cartelHandlerWeekly", "eleanor7", "eleanor8", "eleanor9", "eleanorBailOfficer", "eleanorFreed",
@@ -79,6 +84,8 @@ internal static class CustomerReception
             "wanted_intro", "wanted_intro2", "wild2");
 
         Replies("name_eleanor_uncle", true, false, "eleanorUncle");
+        Replies("name_supplier", true, false, "supplierIntro");
+        Replies("name_supply_runner", true, false, "supplier");
         Replies("name_security_requisition_officer", false, true, "secRequisitionOfficer");
         Replies("name_security_requisition_officer", true, false, "secSurplusMerchant");
         Replies("name_revolution_quartermaster", true, false, "revQuartermaster");

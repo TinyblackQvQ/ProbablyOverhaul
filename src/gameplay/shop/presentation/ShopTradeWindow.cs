@@ -13,15 +13,16 @@ public interface IShopTradeWindow : IWindow
     void Refresh();
 }
 
-internal sealed class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow, ProbablyOverhaul.Runtime.IUpdatable
+internal sealed class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow, I18n.ILanguageRoot, ProbablyOverhaul.Runtime.IUpdatable
 {
     public RectTransform Surface => frame?.Root;
     private readonly ShopSession shop;
-    private readonly Func<string,string> caption;
     private readonly Func<RectTransform, TradeTabletWidgets> create;
     private readonly RectTransform layer;
     private readonly Action<Func<bool>> perform;
     private WindowHost host;
+    private IDisposable language;
+    void I18n.ILanguageRoot.OnLanguageChanged(I18n.LanguageChange change) => InvalidateQuote();
     private TradeTabletWidgets frame;
     private Items.IGameItem expanded;
     private PaperWindowLayout paper;
@@ -41,30 +42,35 @@ internal sealed class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositio
         observed.Clear();
         quoteDirty = false;
     }
-    internal ShopTradeWindow(ShopSession shop, RectTransform layer, Func<RectTransform, TradeTabletWidgets> create, Action<Func<bool>> perform, Func<string,string> caption)
-    { this.caption = caption; this.shop = shop; this.layer = layer; this.create = create; this.perform = perform; }
+    internal ShopTradeWindow(ShopSession shop, RectTransform layer, Func<RectTransform, TradeTabletWidgets> create, Action<Func<bool>> perform)
+    { this.shop = shop; this.layer = layer; this.create = create; this.perform = perform; }
     public void Mount(WindowHost host)
     {
         this.host = host;
         frame = create(layer);
+        language = shop.Texts.MountRoot(this);
         frame.Root.anchorMin = frame.Root.anchorMax = frame.Root.pivot = new Vector2(.5f, .5f);
         paper = frame.Root.gameObject.AddComponent<PaperWindowLayout>();
         paper.Bind(frame.Root,layer,1920);
         WindowInput.Bind(frame.Root, this);
         frame.BindDrag(() => host.Focus(this));
         WindowControls.Bind(frame.closeButton, () => host.Close(this));
-        WindowControls.Bind(frame.resizeButton, () => { zoom = (zoom + 1) % 3; paper.SetZoom(zoom == 0 ? 1 : zoom == 1 ? .5f : .75f); });
+        WindowControls.Bind(frame.resizeButton, () => { zoom = (zoom + 1) % 3; paper.SetZoom(zoom == 0 ? 1 : zoom == 1 ? .5f : .75f); Play(ShopSounds.PanelButton); });
         foreach (var b in new[] { frame.closeButton, frame.resizeButton, frame.bargainButton }) b.navigation = new Navigation { mode = Navigation.Mode.None };
         WindowControls.Bind(frame.bargainButton, ShowBargaining);
         frame.BindStockPages(delta => Commit(() => shop.TryShowMerchantStockPage(shop.MerchantStockPage + delta)));
         frame.Root.gameObject.SetActive(true);
         Draw(false);
+        Play(ShopSounds.PanelOpen);
     }
+    private void Play(Resources.ResourceId cue) => ((UnityShopScene)host.Scene).Audio.Channel<Audio.EffectsChannel>().Play(cue);
     public void BringToFront() => frame.Root.SetAsLastSibling();
     public void Unmount()
     {
+        language?.Dispose(); language = null;
         ReleaseQuote();
         host?.Close(ShopWindows.Bargaining);
+        if (frame != null) Play(ShopSounds.PanelClose);
         host = null;
         if (frame != null) { frame.Root.gameObject.SetActive(false); UnityEngine.Object.Destroy(frame.Root.gameObject); frame = null; }
         expanded = null;
@@ -89,10 +95,10 @@ internal sealed class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositio
         drawnPage = shop.MerchantStockPage;
         drawnPageCount = shop.MerchantStockPageCount;
         frame.ShowStockPages(drawnPage, drawnPageCount, shop.CanDiscussTrade);
+        frame.clientName.text = shop.CurrentCustomerName?.ResolveIn(shop.Texts, shop.Text) ?? "";
         if (!shop.CanDiscussTrade)
         {
             DismissConfirmation();
-            frame.clientName.text = shop.CurrentCustomer?.LocalizedName?.Resolve(shop.Text) ?? shop.CurrentCustomer?.Name ?? "";
             frame.sectionHeader.text = "";
             frame.Layout(true);
             return;
@@ -108,7 +114,6 @@ internal sealed class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositio
                 item.Components.InformationChanged += InvalidateQuote;
                 frame.Header(item.DisplayName);
             }
-            frame.clientName.text = shop.CurrentCustomer.LocalizedName?.Resolve(shop.Text) ?? shop.CurrentCustomer.Name;
             frame.sectionHeader.text = commission.SubmitLabel;
             commission.Describe(item, frame.Detail, frame.Credits);
             frame.Footer(17.5f, commission.PaymentLabel, frame.Credits(payment ?? commission.BasePayment));
@@ -118,7 +123,6 @@ internal sealed class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositio
             return;
         }
         var quote = new ShopTabletQuote(shop, shop.ShowingCustomerOffer(),expanded);
-        frame.clientName.text = quote.Name;
         frame.sectionHeader.text = T(quote.Merchant ? "ui_nego_title_selling" : "ui_nego_title_buying");
         if (quote.Lot != null)
             frame.Header(quote.Lot.DiscountPercent < 0 ? shop.Texts.Bind(ShopWindows.Trade,"wholesale_markup").Format(-(long)quote.Lot.DiscountPercent) :
@@ -128,13 +132,13 @@ internal sealed class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositio
             observed.Add(line.Item.Components);
             line.Item.Components.InformationChanged += InvalidateQuote;
             var row = frame.AddRow(line.Item.DisplayName, line.Price.HasValue ? frame.Credits(line.Price.Value) : T("ui_nego_row_not_interested"),
-                !line.Price.HasValue, () => { expanded = expanded == line.Item ? null : line.Item; Refresh(); });
+                !line.Price.HasValue, () => { expanded = expanded == line.Item ? null : line.Item; Play(ShopSounds.PanelButton); Refresh(); });
             if (expanded == line.Item)
             {
                 row.Select(true);
-                foreach (var (key,amount) in quote.Details)
-                    frame.Detail(caption(key), key.EndsWith("_pct",StringComparison.Ordinal)
-                        ? amount.ToString("+0.##;-0.##;0") + "%" : amount.ToString("0.##") + frame.Currency);
+                foreach (var detail in quote.Details)
+                    frame.Detail(detail.Label.ResolveIn(shop.Texts, shop.Text), detail.Percentage
+                        ? detail.Amount.ToString("+0.##;-0.##;0") + "%" : detail.Amount.ToString("0.##") + frame.Currency);
             }
         }
         if (quote.Merchant || quote.Budget.HasValue)

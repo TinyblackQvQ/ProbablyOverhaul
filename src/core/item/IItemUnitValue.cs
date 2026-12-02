@@ -34,6 +34,7 @@ public sealed partial class ItemComponents
         if (contributions.Entries.Count == 0) valueModifiers = null;
         NotifyInformationChanged();
     }
+    internal IReadOnlyList<(object Source, int Percent)> ValueModifiers => valueModifiers?.Entries;
     internal bool HasPriceContributions => valueModifiers != null;
     internal long ApplyValueModifiers(long basis) => valueModifiers?.Apply(basis) ?? basis;
 

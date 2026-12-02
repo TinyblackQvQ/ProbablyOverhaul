@@ -15,26 +15,49 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
     private RectTransform travelLayer;
     internal RectTransform TravelLayer => travelLayer;
 
-    private IGameItem hoverTravel;
+    private OutingGridInput hoverTravel;
     private UnityEngine.EventSystems.PointerEventData travelPointer;
-    internal void HoverTravelItem(IGameItem item,UnityEngine.EventSystems.PointerEventData pointer)
-    { hoverTravel = item; travelPointer = pointer; }
-    internal bool TryTravelDropSurface(GameObject hit,UnityEngine.EventSystems.PointerEventData pointer,out InventorySurface surface,out Vector2Int cell)
+    internal void HoverTravelGrid(OutingGridInput grid, UnityEngine.EventSystems.PointerEventData pointer)
     {
-        if (hit.GetComponentInParent<ShopGridPointer>() is { } grid)
-        { surface = new InventorySurface(shop,grid.Area); cell = CellAt(GetView(grid.Area),pointer.position,pointer.pressEventCamera); return true; }
-        if (hit.GetComponentInParent<ShopInnerSlot>() is { } slot && openInventories.TryGetValue(slot.Target.Item,out var window) && window.Layout != null)
-        {
-            surface = new InventorySurface(shop,slot.Target,window.Layout,window.Storage,slot.Section);
-            int offset = slot.Index - surface.Region.Start;
-            cell = new Vector2Int(offset % surface.Region.Width,offset / surface.Region.Width);
-            return offset >= 0 && offset < surface.Region.Width * surface.Region.Height;
-        }
-        surface = default; cell = default; return false;
+        if (pointer == null && hoverTravel != grid) return;
+        hoverTravel = pointer == null ? null : grid;
+        travelPointer = pointer;
+        if (pointer == null) HideItemHover();
     }
-    internal void UseTravelItem(ShopWindowTarget target,RectTransform anchor)
+    internal Vector2Int TravelPlacementOffset(OutingGridInput target, Vector2Int cell, Vector2Int pivot,
+        UnityEngine.EventSystems.PointerEventData pointer) =>
+        target.IsGrid && formation.Centered
+            ? CenteredOffset(target.GridPoint(GhostCenterScreen(), pointer.enterEventCamera), singleSpan, pivot)
+            : cell - pivot;
+
+    internal bool TryTravelDropSurface(GameObject hit, UnityEngine.EventSystems.PointerEventData pointer,
+        Vector2 ghostCenter, Vector2Int pivot, Vector2Int? span, out InventorySurface surface, out Vector2Int offset)
     {
-        if (!PresentItemWindow(target,anchor)) shop.TryActivate(target);
+        Vector2 point;
+        if (hit.GetComponentInParent<ShopGridPointer>() is { } grid)
+        {
+            surface = new InventorySurface(shop, grid.Area);
+            point = GridPoint(GetView(grid.Area), span.HasValue ? ghostCenter : pointer.position, pointer.enterEventCamera);
+        }
+        else if (hit.GetComponentInParent<ShopInnerSlot>() is { } slot &&
+            openInventories.TryGetValue(slot.Target.Item, out var window) && window.Layout != null)
+        {
+            surface = new InventorySurface(shop, slot.Target, window.Layout, window.Storage, slot.Section);
+            int index = slot.Index - surface.Region.Start;
+            if ((uint)index >= surface.Region.Width * surface.Region.Height) { offset = default; return false; }
+            var rect = (RectTransform)slot.transform;
+            var p = LocalPoint(rect, span.HasValue && !surface.IsSocket ? ghostCenter : pointer.position, pointer.enterEventCamera);
+            point = new Vector2(index % surface.Region.Width + (p.x - rect.rect.xMin) / rect.rect.width,
+                index / surface.Region.Width + (rect.rect.yMax - p.y) / rect.rect.height);
+        }
+        else { surface = default; offset = default; return false; }
+
+        offset = span.HasValue && !surface.IsSocket ? CenteredOffset(point, span.Value, pivot) : Vector2Int.FloorToInt(point) - pivot;
+        return true;
+    }
+    internal void UseTravelItem(ShopWindowTarget target,RectTransform anchor, Vector2 screenPoint)
+    {
+        if (!PresentItemWindow(target,anchor,screenPoint: screenPoint)) shop.TryActivate(target);
     }
     private void BindTravel(ItemRuntimeContext runtime)
     {
@@ -164,6 +187,7 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
     public void OpenTravelMap(IGameItem backpack = null)
     {
         if (!shop.CanOpenTransit) return;
+        if (!Windows.IsOpen(ShopWindows.Transit)) PlayItemEffect(ShopSounds.Door);
         var window = Windows.Open(ShopWindows.Transit);
         if (window is ITravelDestinationWindow map) map.SelectBackpack(backpack);
         else if (backpack != null)
@@ -199,15 +223,24 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
         }
         windowLayer.SetParent(visible ? root : travelLayer,false);
         root.gameObject.SetActive(visible);
+        if (visible) RefreshSidearm();
         pointerLayer.gameObject.SetActive(true);
     }
 
     private Scenes.IWindow activityWindow;
     private GameObject stage, returnControl;
+    private MerchantStageLayout merchantArtwork;
+    private TMPro.TMP_Text merchantBalance, merchantReturn;
+    private long? shownMerchantBalance;
+    private int merchantLanguageRevision;
     private void ClearStage()
     {
         if (stage != null) { stage.SetActive(false); UnityEngine.Object.Destroy(stage); }
         if (returnControl != null) { returnControl.SetActive(false); UnityEngine.Object.Destroy(returnControl); }
+        if (merchantArtwork != null) merchantArtwork.Scenery.SetActive(false);
+        merchantArtwork = null;
+        merchantBalance = merchantReturn = null;
+        shownMerchantBalance = null;
         stage = returnControl = null;
     }
     private void ShowDestination()
@@ -225,17 +258,18 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
         }
         if (destination == null) Audio.Channel<Audio.BackgroundChannel>().Play(Gameplay.GameAudio.Shop);
         else if (destination.Ambience is { } cue) Audio.Channel<Audio.BackgroundChannel>().Play(cue);
-        if (destination == null && statusPanel != null && statusPanel.transform.parent == travelLayer)
-            statusPanel.transform.SetParent(actions,false);
         SetShopVisible(destination == null);
         ClearStage();
         if (destination == null)
         {
-            foreach (var view in views)
-                if (view.DrawnPlacementVersion != view.Grid.PlacementVersion) RefreshItems(view);
+            InvalidateGrids();
+            RefreshChangedGrids();
             return;
         }
-        if (!destination.SceneId.HasValue && destination.StageArtwork != null &&
+        if (!destination.SceneId.HasValue && destination.StageArtwork != null && shop.HasMerchantCounters &&
+            visuals.Transit.TradeAreas.TryGetValue(destination.StageArtwork, out merchantArtwork))
+            merchantArtwork.Scenery.SetActive(true);
+        else if (!destination.SceneId.HasValue && destination.StageArtwork != null &&
             visuals.Transit.Backdrops.TryGetValue(destination.StageArtwork, out var backdrop))
         {
             var surface = WindowUI.Stretch(travelLayer, destination.StageArtwork);
@@ -244,17 +278,10 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
             aspect.aspectMode = UnityEngine.UI.AspectRatioFitter.AspectMode.FitInParent;
             aspect.aspectRatio = backdrop.rect.width / backdrop.rect.height;
             WindowUI.Image(surface, backdrop, Color.white);
-            if (shop.HasMerchantCounters && visuals.Transit.TradeAreas.TryGetValue(destination.StageArtwork,out var hotspot))
-            {
-                var tablet = WindowUI.Stretch(surface,"Trade tablet");
-                tablet.anchorMin = hotspot.Tablet.min; tablet.anchorMax = hotspot.Tablet.max;
-                tablet.offsetMin = tablet.offsetMax = Vector2.zero;
-                WindowUI.Button(WindowUI.Image(tablet,null,Color.clear),OpenTrade);
-            }
             stage = surface.gameObject;
         }
         if (shop.HasMerchantCounters) ShowMerchantView();
-        if (destination.Activity != null || destination.UsesCarriedInventory && !shop.HasMerchantCounters)
+        if (destination.Activity != null || destination.UsesCarriedInventory)
             Windows.Open(ShopWindows.Outing);
         windowLayer.SetAsLastSibling(); pointerLayer.SetAsLastSibling();
         if (destination.ActivityWindow is { } windowId && Windows.IsRegistered(windowId))
@@ -262,6 +289,7 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
             activityWindow = Windows.Open(windowId);
             return;
         }
+        if (merchantArtwork != null) return;
         var button = visuals.Transit.ReturnButton(travelLayer);
         returnControl = button.gameObject;
         var rect = (RectTransform)button.transform;
@@ -278,25 +306,43 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
         homeCounterView = GetView(ShopArea.Counter);
         homeStockView = GetView(ShopArea.FrontCounter);
         merchantSurface = WindowUI.Stretch(travelLayer, "Merchant counters");
-        GridView Table(ShopArea area, Vector2 anchor, Vector2 pivot)
+        GridView Table(ShopArea area, Vector2 anchor)
         {
-            var view = AddGrid(area, area.ToString(), .85f, true, model: shop.GetGrid(area), parent: merchantSurface);
+            bool stock = area == ShopArea.FrontCounter;
+            var view = AddGrid(area, area.ToString(), stock ? .01f : .15f, stock, model: shop.GetGrid(area), parent: merchantSurface);
             view.Root.anchorMin = view.Root.anchorMax = anchor;
-            view.Root.pivot = pivot;
+            view.Root.pivot = Vector2.up;
             view.Root.anchoredPosition = Vector2.zero;
             RefreshItems(view);
             return view;
         }
-        var stock = Table(ShopArea.FrontCounter, new Vector2(.785f,.90f), Vector2.up);
-        var counter = Table(ShopArea.Counter, new Vector2(.32f,.45f), Vector2.up);
-        if (shop.CurrentDestination.StageArtwork != null && visuals.Transit.TradeAreas.TryGetValue(shop.CurrentDestination.StageArtwork,out var layout))
+        var stock = Table(ShopArea.FrontCounter, new Vector2(.785f,.90f));
+        var counter = Table(ShopArea.Counter, new Vector2(.32f,.45f));
+        if (merchantArtwork != null)
         {
+            var art = merchantArtwork;
+            var tablet = WindowUI.Stretch(merchantSurface,"Trade tablet");
+            tablet.SetAsFirstSibling();
+            WindowUI.Button(WindowUI.Image(tablet,null,Color.clear),OpenTrade);
+            var controls = WindowUI.Box(merchantSurface,"Merchant controls",0,0,0,0);
+            controls.anchorMin = controls.anchorMax = controls.pivot = new Vector2(.5f,.5f);
+            controls.anchoredPosition = Vector2.zero;
+            var leave = art.ReturnButton.Build(controls, "ReturnButton");
+            merchantReturn = art.ReturnCaption.Build((RectTransform)leave.transform, "Return caption");
+            var ink = leave.gameObject.AddComponent<MerchantReturnInk>();
+            ink.Bind(merchantReturn, art.ReturnInk);
+            WindowControls.Bind(leave, RequestReturn);
+            merchantBalance = art.Balance.Build(controls,"Merchant balance");
+            merchantBalance.rectTransform.anchoredPosition = art.BalancePosition;
+            merchantBalance.color = art.BalanceInk;
+            merchantLanguageRevision = -1;
+            DrawMerchantLabels();
             var placement = merchantSurface.gameObject.AddComponent<MerchantCounterLayout>();
-            placement.Bind(layout,(area,position) =>
+            placement.Bind(art, tablet, controls, (area,position) =>
             {
                 var table = area == ShopArea.FrontCounter ? stock.Root : counter.Root;
                 table.anchorMin = table.anchorMax = Vector2.up;
-                table.anchoredPosition = position;
+                table.anchoredPosition = position + new Vector2(2,-2);
             });
             return;
         }
@@ -309,13 +355,29 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
         windowLayer.SetParent(travelLayer, false);
         pointerLayer.gameObject.SetActive(true);
     }
+    private void DrawMerchantLabels()
+    {
+        if (merchantArtwork == null) return;
+        if (shownMerchantBalance != shop.Player.Credits)
+        {
+            shownMerchantBalance = shop.Player.Credits;
+            merchantBalance.text = shownMerchantBalance.Value + merchantArtwork.Currency;
+        }
+        if (merchantLanguageRevision == shop.Texts.Revision) return;
+        merchantLanguageRevision = shop.Texts.Revision;
+        merchantReturn.text = merchantArtwork.ReturnLabel();
+    }
     private void ClearMerchantView()
     {
         ClearGroup();
         ClearInventorySelection();
         hoverSurface = null; hoverInnerSlot = null; hoverPointer = null; HideItemHover();
         foreach (var area in new[] { ShopArea.FrontCounter, ShopArea.Counter })
-            foreach (var icon in GetView(area).Icons) itemLayers.Show(icon, null);
+        {
+            var view = GetView(area);
+            view.Grid.LayoutChanged -= InvalidateGrids;
+            foreach (var icon in view.Icons) itemLayers.Show(icon, null);
+        }
         views[(int)ShopArea.Counter] = homeCounterView;
         views[(int)ShopArea.FrontCounter] = homeStockView;
         homeCounterView = homeStockView = null;
@@ -324,7 +386,7 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
     }
     internal void RequestReturn()
     {
-        if (!shop.HasMerchantCounters && shop.OutingGround?.IsEmpty == false)
+        if (shop.OutingGround?.IsEmpty == false)
         {
             if (Windows.Open(ShopWindows.Outing) is IOutingWindow window) window.ConfirmLeave();
         }
@@ -333,7 +395,7 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
     internal void ReturnFromTrip(bool abandon)
     {
         var fade = travelLayer.GetComponent<ShopNightTransition>() ?? travelLayer.gameObject.AddComponent<ShopNightTransition>();
-        fade.Play(travelLayer, () => shop.TryReturnFromOutside(abandon));
+        fade.Play(travelLayer, () => { if (shop.TryReturnFromOutside(abandon)) PlayItemEffect(ShopSounds.Door); });
     }
     private void ReleaseTravel()
     {
@@ -349,20 +411,19 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
     {
         if (homeStockView != null)
         {
+            DrawMerchantLabels();
             var counter = GetView(ShopArea.Counter);
             var stock = GetView(ShopArea.FrontCounter);
-            bool refresh = counter.DrawnPlacementVersion != counter.Grid.PlacementVersion || stock.DrawnPlacementVersion != stock.Grid.PlacementVersion;
-            if (counter.DrawnPlacementVersion != counter.Grid.PlacementVersion) RefreshItems(counter);
-            if (stock.DrawnPlacementVersion != stock.Grid.PlacementVersion) RefreshItems(stock);
-            if (TabletVisible && (refresh || weighedVersion != counter.Grid.PlacementVersion || offerVersion != stock.Grid.PlacementVersion ||
+            if (TabletVisible && (weighedVersion != counter.Grid.PlacementVersion || offerVersion != stock.Grid.PlacementVersion ||
                 tabletCredits != shop.Player.Credits || tabletBudget != shop.CustomerBudget)) RefreshTablet();
             if (moving && dragPointer != null) UpdateDragOrientation();
             else if (dragInventory != null && !innerBand) UpdateInnerOrientation();
         }
         if (shop.IsOutside && Windows != null)
         {
+            bool keyboardConsumed = !Windows.IsOpen(ShopWindows.Pause) && HandleWindowKeyboard();
             Windows.TryGetOpen(ShopWindows.Outing,out var inventory);
-            if (Input.GetKeyDown(KeyCode.Escape) && shop.Ending == null)
+            if (!keyboardConsumed && Input.GetKeyDown(KeyCode.Escape) && shop.Ending == null)
             {
                 bool dismissed = inventory is OutingWindow ow && ow.CancelConfirmation();
                 if (!dismissed && visuals.Pause?.CloseSettings?.Invoke() != true && !WindowUI.TryDismissDropdown() && !shop.CancelPicking() && !ClearQuickTool())
@@ -374,6 +435,7 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
             windowInput.Update(Windows);
             UpdateInventories();
             DrawItemHover();
+            spriteHighlight.Sync();
         }
         Windows?.Update(elapsedSeconds);
         outsideHost?.UpdateMounted(elapsedSeconds);
@@ -383,22 +445,55 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
         shop?.OnFixedUpdate(elapsedSeconds);
         outsideHost?.OnFixedUpdate(elapsedSeconds);
     }
-    public void OnLateUpdate(double elapsedSeconds) => outsideHost?.OnLateUpdate(elapsedSeconds);
+    public void OnLateUpdate(double elapsedSeconds)
+    {
+        outsideHost?.OnLateUpdate(elapsedSeconds);
+        RefreshChangedGrids();
+    }
 }
 
 internal sealed class MerchantCounterLayout : MonoBehaviour
 {
     private MerchantStageLayout layout;
     private Action<ShopArea,Vector2> place;
+    private RectTransform tablet, controls;
 
-    internal void Bind(MerchantStageLayout layout,Action<ShopArea,Vector2> place)
+    internal void Bind(MerchantStageLayout layout,RectTransform tablet,RectTransform controls,Action<ShopArea,Vector2> place)
     {
         this.layout = layout;
         this.place = place;
+        this.tablet = tablet;
+        this.controls = controls;
         OnRectTransformDimensionsChange();
     }
 
-    private void OnRectTransformDimensionsChange() => layout?.PositionCounters(((RectTransform)transform).rect.size,place);
+    private void OnRectTransformDimensionsChange()
+    {
+        if (layout == null) return;
+        var viewport = ((RectTransform)transform).rect.size;
+        if (viewport.x <= 0 || viewport.y <= 0) return;
+        layout.PositionCounters(viewport,place);
+        var area = layout.TabletViewport();
+        tablet.anchorMin = area.min; tablet.anchorMax = area.max;
+        tablet.offsetMin = tablet.offsetMax = Vector2.zero;
+        float scale = viewport.x / layout.ReferenceWidth;
+        controls.sizeDelta = viewport / scale;
+        controls.localScale = Vector3.one * scale;
+    }
+}
+
+internal sealed class MerchantReturnInk : MonoBehaviour, UnityEngine.EventSystems.IPointerEnterHandler, UnityEngine.EventSystems.IPointerExitHandler,
+    UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IPointerUpHandler
+{
+    private TMPro.TMP_Text label;
+    private UnityEngine.UI.ColorBlock ink;
+    private bool hovered;
+    internal void Bind(TMPro.TMP_Text label, UnityEngine.UI.ColorBlock ink)
+    { this.label = label; this.ink = ink; label.color = ink.normalColor; }
+    public void OnPointerEnter(UnityEngine.EventSystems.PointerEventData _) { hovered = true; label.color = ink.highlightedColor; }
+    public void OnPointerExit(UnityEngine.EventSystems.PointerEventData _) { hovered = false; label.color = ink.normalColor; }
+    public void OnPointerDown(UnityEngine.EventSystems.PointerEventData _) => label.color = ink.pressedColor;
+    public void OnPointerUp(UnityEngine.EventSystems.PointerEventData _) => label.color = hovered ? ink.highlightedColor : ink.normalColor;
 }
 
 internal sealed class PackingHint : MonoBehaviour, ICanvasRaycastFilter, UnityEngine.EventSystems.IPointerEnterHandler, UnityEngine.EventSystems.IPointerExitHandler

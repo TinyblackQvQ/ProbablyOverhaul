@@ -19,6 +19,7 @@ internal sealed class ShopFloatingWindow : Scenes.IWindow, Scenes.IWindowFocus, 
     private readonly Action closeOwner;
     private bool hiding;
     internal RectTransform Root { get; }
+    internal Action<Vector2> Moved;
     public RectTransform Surface => Root;
     internal RectTransform ContentSurface { get; }
 
@@ -42,7 +43,7 @@ internal sealed class ShopFloatingWindow : Scenes.IWindow, Scenes.IWindowFocus, 
         ContentSurface.offsetMax = new Vector2(0, -HeaderHeight);
         var header = Graphic("Window header", 0, 0, width, HeaderHeight, resources.WindowFrame, Color.white, sliced: true);
         header.raycastTarget = true;
-        if (!fixedWindow) header.gameObject.AddComponent<ShopWindowDrag>().Initialize(Root, (RectTransform)layer.parent, () => host?.Focus(this));
+        if (!fixedWindow) header.gameObject.AddComponent<ShopWindowDrag>().Initialize(Root, (RectTransform)layer.parent, () => host?.Focus(this), position => Moved?.Invoke(position));
         Graphic("Window rule backing", 0, HeaderHeight, width, 1, null, resources.WindowPanelColor);
         Graphic("Window rule", 4, HeaderHeight, width - 8, 1, null, resources.WindowRuleColor);
         if (!panelRow)
@@ -211,9 +212,10 @@ internal sealed class ShopWindowDrag : MonoBehaviour, IPointerDownHandler, IBegi
 {
     private RectTransform window, viewport;
     private Vector2 offset;
-    internal void Initialize(RectTransform window, RectTransform viewport, Action focus)
-    { this.window = window; this.viewport = viewport; this.focus = focus; }
+    internal void Initialize(RectTransform window, RectTransform viewport, Action focus, Action<Vector2> moved)
+    { this.window = window; this.viewport = viewport; this.focus = focus; this.moved = moved; }
     private Action focus;
+    private Action<Vector2> moved;
 
     public void OnPointerDown(PointerEventData eventData)
     {
@@ -231,6 +233,9 @@ internal sealed class ShopWindowDrag : MonoBehaviour, IPointerDownHandler, IBegi
     {
         if (eventData.button != PointerEventData.InputButton.Left) return;
         if (RectTransformUtility.ScreenPointToLocalPointInRectangle(viewport, eventData.position, eventData.pressEventCamera, out var position))
+        {
             window.anchoredPosition = ShopFloatingWindow.ClampPosition(position + offset, window.sizeDelta, viewport.rect.size);
+            moved(window.anchoredPosition);
+        }
     }
 }

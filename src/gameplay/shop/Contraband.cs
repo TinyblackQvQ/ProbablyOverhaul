@@ -1,3 +1,5 @@
+using System;
+using ProbablyOverhaul.Trading;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
@@ -18,15 +20,23 @@ public static class TradeRestrictions
     }
     public static int HeldRestriction(this IGameItem item) => item.LevelFor(item.Components.Possession?.Owner as Players.Player);
 
-    internal static int MarketPercent(IGameItem item, Players.Player player, bool buying)
+    internal static int MarketPercent(IGameItem item, Players.Player player, bool buying, Action<TradePriceLine> explain = null)
     {
         var illegal = item.LevelFor(player);
         int markup = ContrabandMarkup(illegal);
+        if (illegal > 0)
+            TradePriceReasons.Percent(explain, TradePriceReasons.Illegal[Math.Min(illegal, 4)], buying ? -markup / 2 : markup);
         if (!buying)
-            return illegal != 0 || !item.TryGet<IContraband>(out var licensed) ? markup :
-                licensed.Level switch { 1 => 17, 2 => 35, 3 => 50, _ => 0 };
+        {
+            if (illegal != 0 || !item.TryGet<IContraband>(out var licensed)) return markup;
+            int permitted = licensed.Level switch { 1 => 17, 2 => 35, 3 => 50, _ => 0 };
+            if (permitted != 0) TradePriceReasons.Percent(explain, TradePriceReasons.Permit[licensed.Level], permitted);
+            return permitted;
+        }
         int heat = StolenBand(item);
-        return -markup / 2 - (heat == 0 ? 0 : 5 + 5 * heat);
+        int stolen = heat == 0 ? 0 : -(5 + 5 * heat);
+        if (heat != 0) TradePriceReasons.Percent(explain, TradePriceReasons.Stolen[heat], stolen);
+        return -markup / 2 + stolen;
     }
     internal static int ContrabandMarkup(int level) => level switch { 1 => 35, 2 => 70, 3 => 100, >= 4 => 150, _ => 0 };
 

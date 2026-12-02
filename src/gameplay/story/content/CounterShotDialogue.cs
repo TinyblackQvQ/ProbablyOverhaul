@@ -33,8 +33,8 @@ internal sealed class CounterShotDialogue : ICounterShotDialogue
             DialogueText text = binding;
             if (field == "recognition")
             {
-                var name = visit.TryGet<WantedNoticeReference>(out var posted) ? shop.Catalog.GetNotice(posted.NoticeId).Name : shop.CurrentCustomer.LocalizedName;
-                text = binding.Format(name?.Resolve(shop.Text) ?? shop.CurrentCustomer.Name);
+                var name = visit.TryGet<WantedNoticeReference>(out var posted) ? shop.Catalog.GetNotice(posted.NoticeId).Name : shop.CurrentCustomerName;
+                text = binding.Format(name?.ResolveIn(shop.Texts,shop.Text) ?? shop.CurrentCustomer.Name);
             }
             string next = index + 1 < fields.Length ? (index + 1).ToString(CultureInfo.InvariantCulture) : null;
             return new DialogueLine("SEC", text, next);

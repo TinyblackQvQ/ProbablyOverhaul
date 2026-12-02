@@ -48,3 +48,9 @@ chemical_grade/junk_grade:name,Qualità scadente
 chemical_grade/starch_grade:name,A base di amido
 item/current_converter:meter,Consumo del periodo: {0} kJ
 item/current_converter:suspended,Fornitura sospesa fino al pagamento della bolletta.
+interface/shop:quote_basis,Valore base con contenuto
+interface/shop:quote_intrinsic,Modifica del valore
+interface/shop:quote_ask,Prezzo richiesto dal cliente
+interface/shop:quote_offer,Offerta del cliente
+interface/shop:quote_player_pct,Modifica prezzo del giocatore
+interface/shop:quote_factor_pct,Moltiplicatore di vendita

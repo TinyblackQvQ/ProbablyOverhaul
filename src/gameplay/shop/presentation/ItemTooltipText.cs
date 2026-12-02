@@ -11,6 +11,7 @@ internal static class ItemTooltipText
 {
     internal static void Register(ItemWriter writer, Func<ResourceId, string, string, string, TextRef> bind)
     {
+        _ = new Machines.ModuleTooltip(writer);
         var id = new ResourceId(writer.Source, "tooltip", "item");
         TextRef Label(string field, string fallback) => bind(id, field, "tooltip_" + field, fallback);
         var quality = new ResourceId(writer.Source, "label", "water_purity");
@@ -30,8 +31,16 @@ internal static class ItemTooltipText
             return label.LastScan is int scan ? new ItemInfo(line,new ItemInfoEntry(
                 label.FormatLastScan(grades[WaterTestStrip.Band(scan)].Value),scanTitle.Value)) : new ItemInfo(line);
         });
-        writer.ReplaceInfoBuilder<Nutrition.IItemCalories>(food => food.Calories is int calories
-            ? new ItemInfo(new ItemInfoEntry(calories + " kcal")) : default);
+        var caloriesLabel = text.Bind(id, "calories", "{0} kcal");
+        var meatLabel = text.Bind(id, "meat_calories", "{0} kcal (meat)");
+        var calorieRow = new QuantityTooltip();
+        writer.ReplaceInfoBuilder<Nutrition.IItemCalories>((item, food) =>
+        {
+            if (food.Calories is not int calories) return default;
+            var template = item.TryGet<Agriculture.IAnimalFood>(out var nutrition) && nutrition.Meat ? meatLabel : caloriesLabel;
+            var row = calorieRow.Get(template, calories, "0");
+            return new ItemInfo(row.WithPresentation(Presentation.ItemHintStyle.Nutrition));
+        });
         var levels = Array.ConvertAll(new[] { "low", "mid", "high", "critical" }, grade =>
             bind(id, "contraband_" + grade, "mech_contraband_" + grade, grade));
         var stolen = text.Bind(id, "stolen", "Stolen (heat {0})");

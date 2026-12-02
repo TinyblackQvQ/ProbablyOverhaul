@@ -38,6 +38,7 @@ internal sealed class AugBuyerDialogue
     }
     internal void Attach(ShopVisit visit,int tier,int faction)
     {
+        visit.DisplayName = speakers[faction];
         var data=visit.Data;
         bool showBudget = (bool)(data["showBudget"] ??= GameplayRandom.Current.Next(2)==0);
         bool budgetTell = (bool)(data["budgetTell"] ??= showBudget && GameplayRandom.Current.Next(2)==0 && tier is 2 or 3);

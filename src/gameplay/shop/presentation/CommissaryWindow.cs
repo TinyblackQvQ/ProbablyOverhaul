@@ -53,6 +53,7 @@ internal sealed class CommissaryWindow : IWindow, Runtime.IUpdatable
         frame.anchorMin = frame.anchorMax = frame.pivot = Vector2.one;
         frame.anchoredPosition = Vector2.zero; frame.gameObject.SetActive(true);
         WindowInput.Bind(frame, this);
+        scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.PanelButton);
         Refresh();
     }
     private void Refresh()
@@ -72,5 +73,11 @@ internal sealed class CommissaryWindow : IWindow, Runtime.IUpdatable
         var shop = scene.Session;
         if (shownRevision != shop.ProvisionRevision || shownBalance != shop.Player.Properties.Get(CommissaryStock.Credit)) Refresh();
     }
-    public void Unmount() { rows.Clear(); if (frame) UnityEngine.Object.Destroy(frame.gameObject); }
+    public void Unmount()
+    {
+        rows.Clear();
+        if (!frame) return;
+        scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.PanelBack);
+        UnityEngine.Object.Destroy(frame.gameObject);
+    }
 }

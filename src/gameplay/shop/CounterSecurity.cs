@@ -30,8 +30,8 @@ public sealed class CounterInteraction
             throw new InvalidOperationException("The current interaction cannot be resolved with this outcome.");
         Outcome = outcome;
     }
-    internal CounterInteraction(ShopSession shop, ShopVisit visit, CounterAction action)
-    { Shop = shop; Customer = visit; Action = action; }
+    internal CounterInteraction(ShopSession shop, ShopVisit visit, CounterAction action, CounterReportEvidence? evidence = null)
+    { Shop = shop; Customer = visit; Action = action; this.evidence = evidence; }
 }
 
 public interface ICustomerIdentity : IComponent
@@ -46,6 +46,13 @@ public interface ICounterSecuritySubject : IComponent
     void Handle(CounterInteraction interaction);
     /// <summary>Apply the visitor's authored consequence when the report or completed shootout settles.</summary>
     void OnResolved(CounterInteraction interaction);
+}
+
+/// <summary>A visitor's line shown while the player aims. Holstering resumes the interrupted counter view.</summary>
+public sealed class CounterAimReaction : IComponent
+{
+    public Dialogue.DialogueLine Line { get; }
+    public CounterAimReaction(Dialogue.DialogueLine line) => Line = line ?? throw new ArgumentNullException(nameof(line));
 }
 
 /// <summary>Optional dialogue following a shot that resolves a counter encounter.</summary>
@@ -74,6 +81,8 @@ public sealed class CounterSecuritySubject : ICounterSecuritySubject, ICustomerI
     public bool ForceShootable { get; set; }
     public bool NonShootable { get; set; }
     public bool IsSecurityOfficer { get; set; }
+    public bool DegradeFactionOnGoodsReport { get; set; } = true;
+    public int ReportFactionChange { get; set; } = -6;
     public bool IsAug { get; set; }
     public bool ShotCountsAsCapture { get; set; }
     public bool SurvivesShot { get; set; }
@@ -112,7 +121,7 @@ public sealed class CounterSecuritySubject : ICounterSecuritySubject, ICustomerI
         {
             string next = key switch { "alarm" => "customer", "customer" => "officer", _ => null };
             string line = key switch { "alarm" => "dialog_arrest_alarm_reaction", "customer" => (string)visit.Data["arrest.client"], _ => (string)visit.Data["arrest.officer"] };
-            Dialogue.DialogueText name = key == "officer" ? "SEC" : shop.CurrentCustomer.LocalizedName ?? (Dialogue.DialogueText)shop.CurrentCustomer.Name;
+            Dialogue.DialogueText name = key == "officer" ? "SEC" : shop.CurrentCustomerName;
             return new Dialogue.DialogueLine(name,new Dialogue.DialogueText("Dialogue",line),next, next == null ? null : () => visit.Data["arrest.line"] = next);
         },false);
     }
@@ -133,7 +142,13 @@ public sealed class CounterSecuritySubject : ICounterSecuritySubject, ICustomerI
         }
         if (c.Outcome == SecurityOutcome.None) Respond?.Invoke(c);
     }
-    public void OnResolved(CounterInteraction interaction) => Respond?.Invoke(interaction);
+    public void OnResolved(CounterInteraction interaction)
+    {
+        if (ReportFactionChange != 0 && interaction.Outcome is SecurityOutcome.WantedCapture or SecurityOutcome.FalseAlarm &&
+            interaction.Customer.TryGet<ICustomerFaction>(out var origin))
+            origin.GetStanding(interaction.Player)?.Change(ReportFactionChange);
+        Respond?.Invoke(interaction);
+    }
 }
 
 public readonly struct CounterReportEvidence
@@ -190,6 +205,15 @@ internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
             return customerValue;
         }
     }
+    private static readonly ResourceId Convict = new("ps", "perk", "convict"), ModelCitizen = new("ps", "perk", "model_citizen");
+    private static long AdjustReward(Player player, long value)
+    {
+        decimal amount = value;
+        foreach (var perk in player.Perks)
+            if (perk.Id.Equals(Convict)) amount = decimal.Round(amount * .75m);
+            else if (perk.Id.Equals(ModelCitizen)) amount = decimal.Round(amount * 1.5m);
+        return (long)Math.Min(amount, long.MaxValue);
+    }
     public void Settle(CounterInteraction c)
     {
         var flags = c.Player.Get<StoryFlags>();
@@ -197,6 +221,8 @@ internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
         long oldBalance = c.Player.Credits;
         var changes = new System.Collections.Generic.List<string>();
         var factionNames = c.Shop.Catalog.Factions;
+        string degradedFaction = null;
+        int securityGain = 0;
         void TrackChange(ResourceId id,int delta)
         {
             var standing = c.Player.Reputation.ForFaction(id);
@@ -210,12 +236,28 @@ internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
         {
             case SecurityOutcome.WantedCapture:
                 var wanted = visit.Get<IWantedCustomer>();
-                c.Player.AddCredits(wanted.Bounty);
-                TrackChange(FactionRanks.Security,5);
+                c.Player.AddCredits(AdjustReward(c.Player,wanted.Bounty));
+                TrackChange(FactionRanks.Security,(int)AdjustReward(c.Player,5));
                 if (visit.TryGet<WantedNoticeReference>(out var posted)) flags.Set("arrested/" + posted.NoticeId.FullId,true);
                 break;
             case SecurityOutcome.IllegalGoods:
-                c.Player.AddCredits(c.Evidence.Reward); TrackChange(FactionRanks.Security,c.Evidence.Severity);
+                c.Player.AddCredits(AdjustReward(c.Player,c.Evidence.Reward));
+                securityGain = (int)AdjustReward(c.Player,c.Evidence.Severity);
+                TrackChange(FactionRanks.Security, securityGain);
+                if (visit.Get<ICounterSecuritySubject>() is CounterSecuritySubject { DegradeFactionOnGoodsReport: true } &&
+                    visit.TryGet<ICustomerFaction>(out var origin) && origin.GetStanding(c.Player) != null)
+                {
+                    foreach (var faction in factionNames)
+                    {
+                        if (!origin.Faction.Equals(faction.Id)) continue;
+                        string key = "reportedFactionPenalty/" + faction.Id.FullId;
+                        int penalty = flags.Get(key, -8);
+                        TrackChange(faction.Id, penalty);
+                        flags.Set(key, Math.Max(-20, penalty - 2));
+                        degradedFaction = faction.Name.ResolveIn(c.Shop.Texts, c.Shop.Text);
+                        break;
+                    }
+                }
                 break;
             case SecurityOutcome.FalseAlarm:
                 TrackChange(FactionRanks.Security,-8);
@@ -236,15 +278,21 @@ internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
         }
         string T(string key,params object[] args) => string.Format(c.Shop.Text("Mechanic",key),args);
         long payment = c.Player.Credits-oldBalance;
+        var identity = visit.TryGet<WantedNoticeReference>(out var warrant)
+            ? c.Shop.Catalog.GetNotice(warrant.NoticeId).Name : c.Shop.CurrentCustomerName;
+        int wrongful = flags.Get<int>("security.wrongfulReports");
         string body = c.Outcome switch {
             SecurityOutcome.WantedCapture => T(c.Action == CounterAction.Shoot ? "mech_report_shot_wanted_body" : "mech_report_wanted_body",
-                payment,c.Shop.CurrentCustomer?.LocalizedName?.Resolve(c.Shop.Text) ?? c.Shop.CurrentCustomer?.Name),
-            SecurityOutcome.IllegalGoods => T(c.Evidence.Severity > 0 ? "mech_report_contraband_body" : "mech_report_thief_body",payment),
-            SecurityOutcome.FalseAlarm => T("mech_report_wrongful")+(payment < 0 ? T("mech_report_fine",-payment) : ""),
+                payment,identity?.ResolveIn(c.Shop.Texts,c.Shop.Text)) + "\n\n" + T("mech_report_rep_improved"),
+            SecurityOutcome.IllegalGoods => T(securityGain > 0 ? "mech_report_contraband_body" : "mech_report_thief_body",payment) + "\n\n" + T("mech_report_rep_slightly_improved") +
+                (degradedFaction == null ? "" : T("mech_report_faction_degraded", degradedFaction)),
+            SecurityOutcome.FalseAlarm => T("mech_report_wrongful")+(payment < 0 ? T("mech_report_fine",-payment) : "") +
+                (wrongful == 4 ? T("mech_report_next_arrest") : wrongful == 3 ? T("mech_report_severe_consequences") : "") +
+                "\n\n" + T("mech_report_rep_decreased"),
             SecurityOutcome.Aug when c.Action == CounterAction.Shoot => T("mech_aug_kill_slip",payment),
             _ => null
         };
-        if (body != null) c.Shop.IssueDocument(IssuedDocuments.Slip,T("mech_report_title"),body+"\n\n"+string.Join("\n",changes));
+        if (body != null) c.Shop.IssueDocument(IssuedDocuments.Slip,T("mech_report_title"),body);
         if (changes.Count > 0) c.Shop.Announce(string.Join("  ",changes));
     }
 }
@@ -273,6 +321,28 @@ public sealed partial class ShopSession
     
     private ShopVisit aimingAt;
     private bool handlingSecurity;
+    internal event Action<ShopVisit> ReportEscortRequested;
+    internal static bool Escorting(ShopVisit visit) => (bool?)visit?.Data["arrest.departing"] == true;
+    private void RequestReportEscort(ShopVisit visit)
+    {
+        if (CurrentVisit != visit) return;
+        visit.Data["arrest.departing"] = true;
+        if (ReportEscortRequested is { } escort) escort(visit);
+        else FinishReportEscort(visit);
+    }
+    internal void FinishReportEscort(ShopVisit visit)
+    {
+        if (visit == null || CurrentVisit != visit || !Escorting(visit)) return;
+        visit.Data.Remove("arrest.departing");
+        visit.Data.Remove("arrest.line");
+        var row = visit.Data["arrest.evidence"] as Newtonsoft.Json.Linq.JArray;
+        var report = new CounterInteraction(this, visit, CounterAction.Report, row == null ? null :
+            new CounterReportEvidence((bool)row[0], (long)row[1], (int)row[2]));
+        report.Resolve((SecurityOutcome)visit.Data.Value<int>("arrest.outcome"));
+        SecurityRulesFor(visit).Settle(report);
+        try { shopEvents.Publish(report); }
+        finally { if (CurrentVisit == visit) Depart(); }
+    }
     public bool IsAiming => aimingAt != null && ReferenceEquals(aimingAt, CurrentVisit);
     public ICounterSecurityRules SecurityRulesFor(ShopVisit visit)
     {
@@ -283,6 +353,10 @@ public sealed partial class ShopSession
     internal bool CanDrawSidearm => SidearmUnlocked && CurrentVisit != null &&
         (bool?)CurrentVisit.Data["security.resolved"] != true && CurrentVisit.TryGet<ICounterSecuritySubject>(out var subject) &&
         subject.Accepts(new CounterInteraction(this,CurrentVisit,CounterAction.Draw));
+    internal bool CanReportVisitor => CurrentVisit != null && (bool?)CurrentVisit.Data["security.resolved"] != true &&
+        !Player.Properties.GetOrDefault(ShopReputationProperties.ReportsIgnored) &&
+        CurrentVisit.TryGet<ICounterSecuritySubject>(out var subject) &&
+        subject.Accepts(new CounterInteraction(this,CurrentVisit,CounterAction.Report));
     public bool SidearmUnlocked => Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.SidearmUnlocked);
     public IEventSource<CounterInteraction> CounterActions => shopEvents.GetSource<CounterInteraction>();
 
@@ -329,9 +403,12 @@ public sealed partial class ShopSession
             }
             else
             {
+                if (c.Outcome == SecurityOutcome.IllegalGoods)
+                {
+                    var captured = c.Evidence;
+                    visit.Data["arrest.evidence"] = new Newtonsoft.Json.Linq.JArray(captured.Illegal, captured.Reward, captured.Severity);
+                }
                 subject.OnResolved(c);
-                SecurityRulesFor(visit).Settle(c);
-                shopEvents.Publish(c);
             }
             if (CurrentVisit == visit)
             {
@@ -349,9 +426,9 @@ public sealed partial class ShopSession
         var outcome = (SecurityOutcome)visit.Data.Value<int>("arrest.outcome");
         if (!visit.Data.Value<bool>("arrest.shot"))
         {
-            var response = visit.ArrestConversation?.OpenArrest(this, visit, outcome, first);
-            if (response == null) return false;
-            Conversation.Open(response, () => { if (CurrentVisit == visit) Depart(); });
+            var response = Escorting(visit) ? null : visit.ArrestConversation?.OpenArrest(this, visit, outcome, first);
+            if (response == null) RequestReportEscort(visit);
+            else Conversation.Open(response, () => RequestReportEscort(visit));
             return true;
         }
         TryGet<ICounterShotDialogue>(out var common);

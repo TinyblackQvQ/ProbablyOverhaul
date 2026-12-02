@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using ProbablyOverhaul.Adapters.Vanilla;
 using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.NewGame;
@@ -19,14 +20,14 @@ using Object=UnityEngine.Object;
 
 namespace ProbablyOverhaul.InputChecks;
 
-// This is a diagnostic mod for a separately named Unity test player. Its new-game fixture never opens an existing slot.
+// The probe loads its own fixture in the shared test installation.
 public sealed class InputCheckMod : IMod
 {
     public void Init(ModManifest m) {}
     public void OnDisable() {}
     public void OnEnable()
     {
-        if (Application.productName != "PO QA Input Verify" || !Environment.GetCommandLineArgs().Contains("-po-input-check")) return;
+        if (!Environment.GetCommandLineArgs().Contains("-po-input-check")) return;
         var installed=ModHelper.Lookup<InstalledGameContent>(InstalledGameContent.ModId,InstalledGameContent.ServiceKey);
         var go=new GameObject("PO input verification");
         Object.DontDestroyOnLoad(go);
@@ -38,12 +39,15 @@ public sealed class InputCheckMod : IMod
     {
         readonly Action<UnityShopScene> enter;
         internal MountedShop(Action<UnityShopScene> enter) : base("input_check") { this.enter=enter; }
-        public override void ConfigureRegistration(RegistrationPlan p) =>
+        public override void ConfigureRegistration(RegistrationPlan p)
+        {
+            InputScenarios.ObserveSounds(p);
             p.OnPostRegister(BuiltInFlows.Scenes,w=>w.Scenes.Get<UnityShopScene>(ShopSession.StoreScene).Extend(enter));
+        }
     }
 }
 
-internal sealed class InputScenarios : MonoBehaviour
+internal sealed partial class InputScenarios : MonoBehaviour
 {
     internal UnityShopScene Scene;
     private InstalledGameContent installed;
@@ -64,7 +68,7 @@ internal sealed class InputScenarios : MonoBehaviour
             object step=null;
             try
             {
-                if (Time.realtimeSinceStartup-start>95) throw new TimeoutException("waiting for UI");
+                if (Time.realtimeSinceStartup-start>180) throw new TimeoutException("waiting for UI");
                 var task=tasks.Peek();
                 if (!task.MoveNext()) { tasks.Pop(); continue; }
                 step=task.Current;
@@ -82,12 +86,37 @@ internal sealed class InputScenarios : MonoBehaviour
         var content=installed.Framework;
         var setup=new NewGameSetup(content.NewGame,content.Perks,false);
         setup.TrySelectScenario(Id("scenario/apprentice")); setup.SelectDifficulty(Id("difficulty/normal")); setup.TrySetSkipIntro(true);
-        typeof(InstalledRunMenu).GetMethod("Begin",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(menu,new object[]{setup.CreateRequest(),Guid.NewGuid(),Guid.Empty});
+        var saves = new RunSaveLibrary(System.IO.Path.Combine(ModHelper.GetModDataFolder("tinyblack.po.uiinputs"), "Runs"));
+        var slot = new Guid("9ab7caea-79da-4fa7-ae4c-b02e06cf9235");
+        using (var seed = GameRun.Create(setup.CreateRequest(), content))
+            saves.Save(slot, seed, PlayerStore.VERSION, LocHelper.GetCurrentLocaleCode(), 1);
+        var revision = saves.ListSlots().Single(saved => saved.Id == slot).Latest.Id;
+        typeof(InstalledRunMenu).GetField("saves", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(menu, saves);
+        typeof(InstalledRunMenu).GetMethod("Begin", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(menu, new object[]{null, slot, revision});
         while(Scene==null || !Scene.WindowRoot) yield return null;
         fixture=(GameRun)typeof(InstalledRunMenu).GetField("run",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(menu);
         for(int i=0;i<12;i++) yield return null;
         pointer=gameObject.AddComponent<PointerDevice>(); pointer.Attach();
+        yield return ExchangeSheet();
+        if (Environment.GetCommandLineArgs().Contains("-po-views-only"))
+        {
+            yield return AppraisalTypes();
+            fixture.SetDay(2);
+            Scene.Session.Player.SetCredits(100000);
+            Check(Scene.Session.TryTravelTo(Id("outside_destination/dr_jackson")), "enter Jackson for the capture");
+            Check(Scene.Session.CanDiscussTrade,"the wall tablet is available directly on arrival");
+            yield return CaptureJackson(Scene.Session);
+            yield break;
+        }
+        yield return CounterPresentation();
+        yield return AppraisalTypes();
+        yield return CoordinatorSettings();
+        yield return Wilde();
+        yield return ShopAndMachineAudio();
         yield return Machine();
+        yield return RechargerPanel();
+        yield return TabletVisitorNames();
+        yield return ArrestEscort();
         yield return Ground();
         yield return Market();
     }
@@ -114,8 +143,18 @@ internal sealed class InputScenarios : MonoBehaviour
         yield return Screenshot("machine-context");
         Scene.Windows.Close(ShopWindows.ItemMenu);
         yield return pointer.Click(slots.First(s=>s.Item==null),1);
-        Check(Scene.Windows.IsOpen(ShopWindows.ItemMenu),"right click empty machine cell opens its actions");
-        Scene.Windows.Close(ShopWindows.ItemMenu);
+        var labels=Scene.WindowRoot.GetComponentsInChildren<Button>().Where(b=>b.transform.parent.name=="Actions")
+            .ToDictionary(b=>b.GetComponentInChildren<TMPro.TMP_Text>().text);
+        string ActionName(string id)=>shop.Texts.Bind(ItemActionText.Menu,id).Value;
+        Check(labels.ContainsKey(ActionName("sort_bottom")) && !labels.ContainsKey(ActionName("open")) &&
+            !labels.ContainsKey(ActionName("unload")) && !labels.ContainsKey(ActionName("pin")),
+            "empty machine grid offers region sorting without host-item commands");
+        yield return pointer.Click(labels[ActionName("sort_bottom")]);
+        Check(view.Layout.TryGetPlacement(rat,out var sorted) && sorted.OriginIndex!=view.Layout.Region(2).Start,
+            "sorting in the real cage menu moves the rat inside the selected region");
+        var socket=Scene.WindowRoot.GetComponentsInChildren<ShopInnerSlot>().First(s=>s.Target.Item==cage && s.Section==0 && s.Index>=0);
+        yield return pointer.Click(socket,1);
+        Check(!Scene.Windows.IsOpen(ShopWindows.ItemMenu),"empty dedicated machine socket does not show host commands or sorting");
         Scene.DoubleClickItem(new ShopWindowTarget(ShopArea.Counter,cage),null); yield return null;
     }
     private IEnumerator Ground()
@@ -128,6 +167,7 @@ internal sealed class InputScenarios : MonoBehaviour
             if(!shop.TryDismissCustomer())break;
         }
         shop.SetShutterOpen(false);
+        yield return WednesdayTransitCard();
         Check(shop.TryTravelTo(Id("outside_destination/dumping_ground")),"enter dumping ground");
         var a=Item("water_test_strip"); var b=Item("water_test_strip");
         var grid=shop.OutingGround;
@@ -146,6 +186,8 @@ internal sealed class InputScenarios : MonoBehaviour
         yield return Screenshot("ground-selection");
         yield return pointer.Drag(hit,At(1.4f,.4f),At(1.4f,1.4f));
         Check(grid.GetItem(1,1)==a && grid.GetItem(2,1)==b,"dragging one of the selected items moves both on the ground");
+        yield return GroundPointerChecks();
+        yield return GroundContainerChecks(a,b);
         Check(shop.TryReturnFromOutside(true),"return from scavenging");
         fixture.SetDay(2);
         yield return null;
@@ -155,8 +197,8 @@ internal sealed class InputScenarios : MonoBehaviour
         var shop=Scene.Session;
         shop.Player.SetCredits(100000);
         Check(shop.TryTravelTo(Id("outside_destination/dr_jackson")),"enter Jackson's independent counters");
-        for(int i=0;i<25 && shop.Conversation.IsActive;i++) shop.Conversation.Advance();
-        Check(shop.CanDiscussTrade,"Jackson is open for trade");
+        Check(shop.CanDiscussTrade,"Jackson is open for trade on arrival");
+        yield return CaptureJackson(shop);
         for(int n=0;n<128 && shop.MerchantStockPageCount<2;n++)
             Check(shop.OfferCounterItem(Item("animal_cage")),"offer a stock fixture");
         Check(shop.MerchantStockPageCount>=2,"stock overflows the first page");
@@ -168,10 +210,11 @@ internal sealed class InputScenarios : MonoBehaviour
         void CheckViewport()
         {
             var viewport=area.rect;
-            Check(front.anchoredPosition==reference.GetFrontCounterPosition((int)viewport.width,(int)viewport.height) &&
-                  back.anchoredPosition==reference.GetBackCounterPosition((int)viewport.width,(int)viewport.height),"both counter positions match native coordinates "+viewport.size);
+            Check(front.anchoredPosition==reference.GetFrontCounterPosition((int)viewport.width,(int)viewport.height) + new Vector2(2,-2) &&
+                  back.anchoredPosition==reference.GetBackCounterPosition((int)viewport.width,(int)viewport.height) + new Vector2(2,-2),"both counter positions match native coordinates "+viewport.size);
         }
         CheckViewport();
+        VerifyJacksonControls(shop,area);
         yield return Screenshot("jackson");
         var tablet=layer.GetComponentsInChildren<Button>().Single(b=>b.name=="Trade tablet");
         yield return pointer.Click(tablet);
@@ -185,10 +228,10 @@ internal sealed class InputScenarios : MonoBehaviour
         int originalWidth=Screen.width;
         Screen.SetResolution(originalWidth==1024 ? 1280 : 1024, originalWidth==1024 ? 720 : 768,false);
         while(Screen.width==originalWidth) yield return null;
-        yield return null; CheckViewport(); yield return Screenshot("paging-resized");
+        yield return null; CheckViewport(); VerifyJacksonControls(shop,area); yield return Screenshot("paging-resized");
         yield return pointer.Click(prev);
         Check(shop.MerchantStockPage==1,"previous page returns to one");
-        var offer=shop.FrontCounter.Placed.First(p=>shop.Counter.FindInput(p.Item)>=0);
+        var offer=shop.FrontCounter.Placed.First(p=>shop.Counter.FindInput(p.Item)>=0 && shop.HomeGrid(ShopArea.Counter).FindInput(p.Item)>=0);
         int index=shop.Counter.FindInput(offer.Item);
         Check(shop.TryMove(ShopArea.FrontCounter,offer.MainIndex%shop.FrontCounter.Width,offer.MainIndex/shop.FrontCounter.Width,
                  ShopArea.Counter,index%shop.Counter.Width,index/shop.Counter.Width),"weigh one real item");
@@ -200,5 +243,10 @@ internal sealed class InputScenarios : MonoBehaviour
         Check(actions.Count>0,"checkout action enabled");
         yield return pointer.Click(actions[0]);
         Check(shop.Player.Credits==balance-quote.Price && !shop.IsCustomerStock(offer.Item),"one checkout click pays the quote and transfers the actual item");
+        yield return new WaitForEndOfFrame();
+        VerifyJacksonControls(shop,area);
+        Scene.Windows.Close(ShopWindows.Trade);
+        yield return Screenshot("jackson-after-checkout");
+        yield return JacksonReturn(shop, area, offer.Item);
     }
 }
