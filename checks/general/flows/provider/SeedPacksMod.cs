@@ -54,7 +54,7 @@ public sealed class SeedPacksMod : ContentMod
     private sealed class Handler : IContentFlowHandler<PackWriter, IReadOnlyList<ItemDefinition>>
     {
         private readonly Dictionary<ResourceId, int> packs = new();
-        public PackWriter OpenWriter(ContentContext caller) => new(caller, packs);
+        PackWriter IContentFlowHandler<PackWriter, IReadOnlyList<ItemDefinition>>.OpenWriter(ContentContext caller) => new(caller, packs);
         public IReadOnlyList<ItemDefinition> Complete()
         {
             var definitions = new List<ItemDefinition>();

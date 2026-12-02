@@ -4,14 +4,9 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Content;
 
-public interface IContentFlowHandler<in TContext, out TWriter, out TResult>
-{
-    TWriter OpenWriter(TContext context);
-    TResult Complete();
-}
-
 internal interface IFlowExecution<TContext>
 {
+    void RequireLive();
     void EnterFlow(ContentFlow flow, ContentPhase phase);
     void Invoke(string source, Action<TContext> callback);
 }
@@ -40,26 +35,42 @@ internal sealed class FlowSchedule<TContext>
         internal abstract void Publish(FlowResults results);
         internal abstract void Release();
     }
-    private sealed class Step<TWriter, TResult> : Step
+    private abstract class WriterStep<TWriter> : Step
     {
-        private readonly Func<IContentFlowHandler<TContext, TWriter, TResult>> create;
-        internal IContentFlowHandler<TContext, TWriter, TResult> Handler;
-        internal Step(ContentFlow key, Func<IContentFlowHandler<TContext, TWriter, TResult>> create)
-            : base(key) { this.create = create ?? throw new ArgumentNullException(nameof(create)); }
-        internal override void Start() => Handler = create() ?? throw new InvalidOperationException("Missing handler: " + Key.Id);
-        internal override object Complete() => Handler.Complete();
+        protected WriterStep(ContentFlow key) : base(key) { }
+        internal abstract TWriter OpenWriter(TContext context);
+    }
+
+    private sealed class HandlerStep<THandler, TWriter, TResult> : WriterStep<TWriter> where THandler : class
+    {
+        private readonly Func<THandler> create;
+        private readonly Func<THandler, TContext, TWriter> openWriter;
+        private readonly Func<THandler, TResult> complete;
+        private THandler handler;
+
+        internal HandlerStep(ContentFlow key, Func<THandler> create, Func<THandler, TContext, TWriter> openWriter,
+            Func<THandler, TResult> complete) : base(key)
+        {
+            this.create = create ?? throw new ArgumentNullException(nameof(create));
+            this.openWriter = openWriter;
+            this.complete = complete;
+        }
+        internal override void Start() => handler = create() ?? throw new InvalidOperationException("Missing handler: " + Key.Id);
+        internal override TWriter OpenWriter(TContext context) => openWriter(handler, context);
+        internal override object Complete() => complete(handler);
         internal override void Publish(FlowResults results)
         {
-            if (Handler is IContentFlowPublisher publisher) publisher.Publish(results);
+            if (handler is IContentFlowPublisher publisher) publisher.Publish(results);
         }
         internal override void Release()
         {
-            if (Handler is IDisposable disposable) disposable.Dispose();
+            if (handler is IDisposable disposable) disposable.Dispose();
         }
     }
 
-    internal void Define<TWriter, TResult>(ContentFlow<TWriter, TResult> key,
-        Func<IContentFlowHandler<TContext, TWriter, TResult>> create) => Add(new Step<TWriter, TResult>(key, create));
+    internal void Define<TWriter, TResult, THandler>(ContentFlow<TWriter, TResult> key, Func<THandler> create,
+        Func<THandler, TContext, TWriter> openWriter, Func<THandler, TResult> complete) where THandler : class =>
+        Add(new HandlerStep<THandler, TWriter, TResult>(key, create, openWriter, complete));
 
     internal void Subscribe<TWriter, TResult>(ContentFlow<TWriter, TResult> key, string source, bool post,
         Action<TWriter, FlowResults> action)
@@ -67,9 +78,9 @@ internal sealed class FlowSchedule<TContext>
         if (key == null) throw new ArgumentNullException(nameof(key));
         if (action == null) throw new ArgumentNullException(nameof(action));
         bindings.Add(() => {
-            var step = (Step<TWriter, TResult>)Resolve(key);
+            var step = (WriterStep<TWriter>)Resolve(key);
             var callbacks = post ? step.Post : step.Register;
-            callbacks.Add((source, context => action(step.Handler.OpenWriter(context), results)));
+            callbacks.Add((source, context => action(step.OpenWriter(context), results)));
         });
     }
 
@@ -108,7 +119,11 @@ internal sealed class FlowSchedule<TContext>
             }
             registration.EnterFlow(null, ContentPhase.Setup);
             setup();
-            foreach (var step in ordered) step.Publish(results);
+            foreach (var step in ordered)
+            {
+                registration.RequireLive();
+                step.Publish(results);
+            }
         }
         catch (Exception error) { loadError = error; throw; }
         finally

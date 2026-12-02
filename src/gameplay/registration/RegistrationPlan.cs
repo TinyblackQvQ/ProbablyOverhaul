@@ -4,7 +4,18 @@ using ProbablyOverhaul.Resources;
 namespace ProbablyOverhaul.Content;
 
 /// <summary>One handler per load. Implement IDisposable for batch cleanup. Writers check context.RequireActive() before mutation.</summary>
-public interface IContentFlowHandler<TWriter, TResult> : IContentFlowHandler<ContentContext, TWriter, TResult> { }
+public interface IContentFlowHandler<TWriter, TResult>
+{
+    TWriter OpenWriter(ContentContext context);
+    TResult Complete();
+}
+
+internal static class ContentHandlerBinding
+{
+    internal static void Define<TWriter, TResult>(this FlowSchedule<ContentContext> schedule,
+        ContentFlow<TWriter, TResult> key, Func<IContentFlowHandler<TWriter, TResult>> create) =>
+        schedule.Define(key, create, static (handler, context) => handler.OpenWriter(context), static handler => handler.Complete());
+}
 
 /// <summary>Source-bound declaration window, closed as soon as ConfigureRegistration returns.</summary>
 public sealed class RegistrationPlan

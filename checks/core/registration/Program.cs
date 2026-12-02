@@ -11,7 +11,7 @@ runtime.Register(new Module("consumer", "library"));
 runtime.Register(new Module("library"));
 var writers = new List<string>();
 
-runtime.Begin(schedule => schedule.Define(value, () => new Handler(writers)), (schedule, module) =>
+runtime.Begin(schedule => schedule.Define(value, () => writers, static (writer, _) => writer, static writer => writer.Count), (schedule, module) =>
 {
     Check(runtime.Phase == ContentPhase.Configuring, "Configure phase");
     Reject(() => runtime.Register(new Module("late")), "registering during configure");
@@ -61,6 +61,18 @@ int unwound = 0;
 try { activating.TryActivate(activate: () => throw new FormatException(), deactivate: () => unwound++); }
 catch (FormatException) { }
 Check(!activating.IsActive && unwound == 1 && partial.Releases == 1, "partially started consumer cleanup");
+
+var closing = new Domain();
+using var interrupted = new RegistrationRuntime<Module, string>(closing);
+var last = new ContentFlow<List<string>, int>(ResourceId.Parse("library::flow/last"));
+bool lastPublished = false;
+Reject(() => interrupted.Begin(schedule =>
+{
+    schedule.Define(value, () => new Publisher(interrupted.Dispose), (_, _) => writers, _ => 1);
+    schedule.Define(last, () => new Publisher(() => lastPublished = true), (_, _) => writers, _ => 2);
+    schedule.Order(value, last);
+}, (_, _) => { }), "continuing a batch stopped by its publisher");
+Check(!lastPublished && closing.Releases == 1 && interrupted.Phase == ContentPhase.Stopped, "shutdown during flow publication");
 Console.WriteLine("Core registration lifecycle passed.");
 
 static void Check(bool ok, string name)
@@ -80,12 +92,11 @@ sealed class Module : RegistrationModule
     internal Module(string source, params string[] dependencies) : base(source, dependencies) { }
 }
 
-sealed class Handler : IContentFlowHandler<string, List<string>, int>
+sealed class Publisher : IContentFlowPublisher
 {
-    private readonly List<string> value;
-    internal Handler(List<string> value) => this.value = value;
-    public List<string> OpenWriter(string source) => value;
-    public int Complete() => value.Count;
+    private readonly Action publish;
+    internal Publisher(Action publish) => this.publish = publish;
+    public void Publish(FlowResults results) => publish();
 }
 
 sealed class Domain : IRegistrationDomain<Module, string>

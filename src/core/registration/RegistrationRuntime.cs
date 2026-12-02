@@ -187,7 +187,7 @@ internal sealed class RegistrationRuntime<TModule, TContext> : IFlowExecution<TC
         RequireLive();
     }
 
-    private void RequireLive()
+    public void RequireLive()
     {
         if (Phase == ContentPhase.Stopped) throw new ObjectDisposedException(nameof(RegistrationRuntime<TModule, TContext>));
     }
