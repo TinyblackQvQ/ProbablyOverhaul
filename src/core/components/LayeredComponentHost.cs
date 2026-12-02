@@ -1,17 +1,7 @@
 using System;
 using System.Collections.Generic;
-using Newtonsoft.Json.Linq;
-using ProbablyOverhaul.Items;
 
 namespace ProbablyOverhaul.Components;
-
-/// <summary>State of a permanent binding, stored by key in the host components object.</summary>
-public interface IHostStateComponent : IComponent
-{
-    string StateKey { get; }
-    JObject SaveState(IItemFactory factory);
-    void RestoreState(JObject state, IItemFactory factory);
-}
 
 /// <summary>Called once after this instance loses its last binding to this host, including on host disposal.</summary>
 public interface IHostComponentLifetime : IComponent
@@ -19,12 +9,12 @@ public interface IHostComponentLifetime : IComponent
     void OnRemoved();
 }
 
-/// <summary>Permanent components are persisted. Temporary layers belong to their installing effects.</summary>
-public class StatefulComponentHost : ComponentHost, IDisposable
+/// <summary>Owns permanent component bindings and temporary overrides for one host lifetime.</summary>
+public class LayeredComponentHost : ComponentHost, IDisposable
 {
     private sealed class Layer : IDisposable
     {
-        internal StatefulComponentHost Host;
+        internal LayeredComponentHost Host;
         internal Type Contract;
         internal IComponent Component;
         internal Layer Previous;
@@ -32,7 +22,6 @@ public class StatefulComponentHost : ComponentHost, IDisposable
         internal void Clear() { Host = null; Previous = null; Component = null; }
     }
     private Dictionary<Type, Layer> layers;
-    private JObject unknownState;
     private bool released;
 
     protected virtual void RequireComponentChange()
@@ -125,67 +114,10 @@ public class StatefulComponentHost : ComponentHost, IDisposable
         lifetime.OnRemoved();
     }
 
-    private Dictionary<string, IHostStateComponent> StateComponents()
-    {
-        Dictionary<string, IHostStateComponent> states = null;
-        foreach (var pair in base.Contracts)
-        {
-            if (pair.Value is not IHostStateComponent state) continue;
-            string key = state.StateKey;
-            if (string.IsNullOrWhiteSpace(key)) throw new InvalidOperationException("Missing component state key.");
-            states ??= new(StringComparer.Ordinal);
-            if (!states.TryAdd(key, state) && !ReferenceEquals(states[key], state))
-                throw new InvalidOperationException("Duplicate component state key: " + key);
-        }
-        return states;
-    }
-
-    protected void WriteComponentState(JObject snapshot, IItemFactory factory)
-    {
-        var states = StateComponents();
-        JObject extensions = null;
-        if (unknownState != null)
-            foreach (var section in unknownState.Properties())
-                if (states?.ContainsKey(section.Name) != true)
-                    (extensions ??= new JObject()).Add(section.Name, section.Value.DeepClone());
-        if (states != null)
-        {
-            foreach (var pair in states)
-            {
-                var data = pair.Value.SaveState(factory);
-                if (data == null) continue; // Optional sections may omit their default state.
-                (extensions ??= new JObject()).Add(pair.Key, data);
-            }
-        }
-        if (extensions != null) snapshot.Add("components", extensions);
-    }
-
-    protected void ReadComponentState(JToken sections, IItemFactory factory,
-        Dictionary<string, IHostStateComponent> alreadyRead = null)
-    {
-        if (sections != null && sections is not JObject) throw new ArgumentException("Expected a host components object.");
-        unknownState = null;
-        if (sections == null) return;
-        var states = StateComponents();
-        foreach (var section in ((JObject)sections).Properties())
-            if (states?.ContainsKey(section.Name) != true)
-                (unknownState ??= new JObject()).Add(section.Name, section.Value.DeepClone());
-        if (states == null) return;
-        foreach (var pair in states)
-        {
-            if (sections[pair.Key] is not JToken token) continue;
-            if (alreadyRead != null && alreadyRead.TryGetValue(pair.Key, out var previous) && ReferenceEquals(pair.Value, previous)) continue;
-            if (token is not JObject data) throw new ArgumentException("Invalid host component state: " + pair.Key);
-            pair.Value.RestoreState(data, factory);
-            if (alreadyRead != null) alreadyRead[pair.Key] = pair.Value;
-        }
-    }
-
     public virtual void Dispose()
     {
         if (released) return;
         released = true;
-        unknownState = null;
         List<IHostComponentLifetime> cleanup = null;
         void Collect(IComponent component)
         {

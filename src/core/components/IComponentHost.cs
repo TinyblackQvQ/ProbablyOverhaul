@@ -16,6 +16,8 @@ public class ComponentHost : IComponentHost
 {
     private Dictionary<Type, IComponent> bindings;
     internal virtual IEnumerable<KeyValuePair<Type, IComponent>> Contracts => bindings is null ? Array.Empty<KeyValuePair<Type, IComponent>>() : bindings;
+    /// <summary>One entry per permanent contract, including bindings hidden by a temporary override.</summary>
+    protected IEnumerable<IComponent> PermanentComponents => bindings is null ? Array.Empty<IComponent>() : bindings.Values;
     public virtual void Set<T>(T component) where T : class, IComponent
     {
         if (component == null) throw new ArgumentNullException(nameof(component));
