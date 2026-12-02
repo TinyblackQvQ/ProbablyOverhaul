@@ -102,11 +102,9 @@ static class Program
         var missingPower = inspection.CheckProcess(ItemProcessTrigger.Overnight);
         Check(!missingPower.CanRun && !string.IsNullOrWhiteSpace(missingPower.Message),
             "An unpowered machine supplies a displayable reason.");
-        var display = new ShopItemInfoRows();
-        Check(display.Read(root, ItemInfoView.Summary) && display.FormatText() == missingPower.Message, "The status uses the machine preview.");
         Check(machine.TryPutItem(chargeCell, PurifierDefinition.BatteryIndex), "Insert the battery.");
-        Check(display.Read(root, ItemInfoView.Summary) && display.FormatText() != missingPower.Message,
-            "Installing the battery immediately invalidates the holder's cached status.");
+        Check(inspection.CheckProcess(ItemProcessTrigger.Overnight).CanRun && ((ItemPower)chargeCell.Get<IItemPower>()).Charge == 8,
+            "After insertion the overnight preview sees the battery without drawing power.");
 
         using var events = new EventBus(error => throw error);
         root.Mount(new ItemRuntimeContext(events));

@@ -1,5 +1,7 @@
 using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Components;
+using ProbablyOverhaul.Dialogue;
+using System.Collections.Generic;
 
 namespace ProbablyOverhaul.Shop;
 
@@ -13,6 +15,7 @@ public static class ShopPlayerProperties
     public static readonly PlayerPropertyKey<int> UpperBudgetBonus = new("ps::player_property/upper_budget_bonus");
     public static readonly PlayerPropertyKey<int> TradeReputationBonus = new("ps::player_property/trade_reputation_bonus");
     public static readonly PlayerPropertyKey<int> EvidencePercent = new("ps::player_property/evidence_percent");
+    public static readonly PlayerPropertyKey<decimal> ReportRewardMultiplier = new("ps::player_property/report_reward_multiplier");
     public static readonly PlayerPropertyKey<bool> AllowsNegotiation = new("ps::player_property/allows_negotiation");
     public static readonly PlayerPropertyKey<bool> CartelAccess = new("ps::player_property/cartel_access");
     public static readonly PlayerPropertyKey<decimal> SaleMultiplier = new("ps::player_property/sale_multiplier");
@@ -29,22 +32,20 @@ public static class ShopPlayerProperties
     }
     private static void ExplainPenalty(PlayerProperties properties, int sign, System.Action<Trading.TradePriceLine> explain)
     {
-        int withdrawal = 0;
+        var totals = new Dictionary<DialogueText, long>();
         properties.VisitContributions(TradePenaltyPercent, (source, amount) => {
             if (amount == 0) return;
-            if (source == DaysSinceNarcoticUse || source == DaysSinceNicotineUse || source == DaysSinceAlcoholUse)
-            {
-                withdrawal += amount;
-                return;
-            }
-            var label = source is Perks.PerkDefinition perk && perk.Id.Equals(AwfulNegotiator) ? Trading.TradePriceReasons.PoorNegotiator :
-                source is Resources.IContentDefinition definition ? new Dialogue.DialogueText(definition.Id, "name", null) :
-                source as Dialogue.DialogueText ?? Trading.TradePriceReasons.Player;
-            Trading.TradePriceReasons.Percent(explain, label, sign * amount);
+            var label = source switch {
+                TradePenaltyReason reason => reason.Label,
+                DialogueText text => text,
+                Resources.IContentDefinition definition => new DialogueText(definition.Id, "name", null),
+                _ => Trading.TradePriceReasons.Player
+            };
+            totals.TryGetValue(label, out var previous);
+            totals[label] = previous + amount;
         });
-        Trading.TradePriceReasons.Percent(explain, Trading.TradePriceReasons.Addiction, sign * withdrawal);
+        foreach (var pair in totals) Trading.TradePriceReasons.Percent(explain, pair.Key, sign * pair.Value);
     }
-    private static readonly Resources.ResourceId AwfulNegotiator = new("ps", "perk", "awful_negotiator");
     internal static void SetAlcoholDays(Player player, int days) => SetWithdrawal(player, DaysSinceAlcoholUse, days);
 
     public static readonly PlayerPropertyKey<bool> NicotineDependence = new("ps::player_property/nicotine_dependence");
@@ -53,12 +54,21 @@ public static class ShopPlayerProperties
     public static readonly PlayerPropertyKey<bool> Sentinel = new("ps::player_property/sentinel");
     public static readonly PlayerPropertyKey<int> DaysSinceInjection = new("ps::player_property/days_since_injection");
     public static readonly PlayerPropertyKey<int> SentinelDamage = new("ps::player_property/sentinel_damage");
+    private static readonly TradePenaltyReason nicotinePenalty = new(Trading.TradePriceReasons.Addiction),
+        narcoticPenalty = new(Trading.TradePriceReasons.Addiction), alcoholPenalty = new(Trading.TradePriceReasons.Addiction);
+    private static TradePenaltyReason WithdrawalSource(PlayerPropertyKey<int> key) =>
+        key == DaysSinceNicotineUse ? nicotinePenalty :
+        key == DaysSinceAlcoholUse ? alcoholPenalty :
+        key == DaysSinceNarcoticUse || key == DaysSinceNarcoticRelief ? narcoticPenalty :
+        throw new System.ArgumentException("Unknown withdrawal clock.", nameof(key));
+    internal static void ClearWithdrawalPenalty(Player player, PlayerPropertyKey<int> key) =>
+        player.Properties.RemoveModifier(TradePenaltyPercent, WithdrawalSource(key));
     internal static void SetWithdrawal(Player player, PlayerPropertyKey<int> key, int days)
     {
         player.Properties.Set(key, days);
         bool narcotic = key == DaysSinceNarcoticUse || key == DaysSinceNarcoticRelief;
         int effective = narcotic ? System.Math.Min(player.Properties.Get(DaysSinceNarcoticUse), player.Properties.Get(DaysSinceNarcoticRelief)) : days;
-        var source = narcotic ? DaysSinceNarcoticUse : key;
+        var source = WithdrawalSource(key);
         if (effective >= 3) player.Properties.SetModifier(TradePenaltyPercent, source, 8);
         else player.Properties.RemoveModifier(TradePenaltyPercent, source);
     }
@@ -80,4 +90,12 @@ public static class ShopPlayerProperties
     public static readonly PlayerPropertyKey<int> DaysSinceNarcoticUse = new("ps::player_property/days_since_narcotic_use");
 
     public static readonly PlayerPropertyKey<bool> WaiveOutingPenalty = new("ps::player_property/waive_outing_penalty");
+}
+
+/// <summary>Pass a separate source to SetModifier for each independent trade penalty.
+/// Sources sharing the same label instance are grouped into one line on the quote.</summary>
+public sealed class TradePenaltyReason
+{
+    public DialogueText Label { get; }
+    public TradePenaltyReason(DialogueText label) => Label = label ?? throw new System.ArgumentNullException(nameof(label));
 }

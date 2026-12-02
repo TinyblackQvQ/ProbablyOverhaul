@@ -15,8 +15,6 @@ namespace ProbablyOverhaul.Gameplay;
 
 internal static class AugmentationContent
 {
-    private static readonly ResourceId[] editable = Array.ConvertAll(new[] { "awful_negotiator", "alert", "diplomatic", "intimidating", "nicotine_addiction", "narcotic_addiction", "alcohol_addiction", "blabbermouth", "minimalist", "ascetic", "agoraphobia", "proficient_scavenger", "careful_scavenger", "gambling_addiction", "short_sleeper", "illiterate" },id => new ResourceId("ps","perk",id));
-    internal static bool IsEditablePerk(ResourceId id) => Array.IndexOf(editable,id) >= 0;
     internal static readonly ResourceId Scanner = StockItem.Item("aug_scanner");
     internal static readonly string Ended = new ResourceId("ps","story_flag","aug_all_clear").FullId;
     private static readonly ResourceId smuggler = new("ps","customer","hypertech_smuggler");
@@ -57,7 +55,7 @@ internal static class AugmentationContent
                 CustomerPortraits.BlackMarket(visit);
                 visit.Set<IConversation>(new Conversation("greeting",key => key=="greeting"
                     ? new DialogueLine(name,greeting,"offer") : new DialogueLine(name,offer,leave:() => Stock(shop)),true));
-                if (visit.Get<ICounterSecuritySubject>() is CounterSecuritySubject security)
+                if (visit.TryGet<ICounterSecuritySubject>(out var behavior) && behavior.Profile is { } security)
                     security.InterceptReport = c => { if (shop.IsServiceUnlocked(service)) shop.SetServiceUnlocked(service,false); return false; };
             });
             w.Register(visitor);

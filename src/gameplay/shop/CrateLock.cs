@@ -65,10 +65,13 @@ public sealed class AccessCardStorage : ItemGridContainer, ILockableStorage
         return ItemDropResult.Accept;
     }
 
-    internal void Unlock(IGameItem spentCard = null)
+    public void Unlock() => Unlock(null);
+
+    private void Unlock(IGameItem spentCard)
     {
-        if (!sealedCrate) return;
         var box = Owner;
+        box?.Runtime?.RequireMainThread();
+        if (!sealedCrate || box?.Lifecycle != ItemLifecycle.Alive) return;
         sealedCrate = false;
         try { Type.SealedCrates.SetActive(box, false); }
         finally

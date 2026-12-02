@@ -93,11 +93,11 @@ internal static partial class PrintingContent
         Stock(w, "common_electronic", "Common Electronics", 33, "111/111", material, "electronic1", null, "material");
         var part = new Part();
         Stock(w, "gun_part", "Gun Part", 25, "111/111", material, "gun_part", b => b.Add<IAssemblyPart>(part), "material", "gunsmith_supply");
-        void AddModule(string id, string name, string sprite, int price, Module effect) =>
-            Stock(w, id, name, price, "1/1/1/1", module, sprite, b => b.Add<IPrinterModule>(effect), "printer_module");
+        void AddModule(string id, string name, string sprite, int price, Module effect, params object[] args) =>
+            Stock(w, id, name, price, "1/1/1/1", module, sprite, b => b.Add<IPrinterModule>(effect), "printer_module").WithModuleEffect(w, args);
         AddModule("printer_module_metal", "Metal Printing Module", "long_module1", 300, new Module(true, false, 0, 0, -50));
         AddModule("printer_module_cnc", "CNC Module", "long_module3", 400, new Module(false, true, 0, -25, -25));
-        AddModule("printer_module_melee_batch", "Melee Batch Module", "long_module2", 250, new Module(false, false, 1, -50, -50));
+        AddModule("printer_module_melee_batch", "Melee Batch Module", "long_module2", 250, new Module(false, false, 1, -50, -50), 1);
     }
 
     private static void RegisterEquipment(ItemWriter w, Unity.Visuals.ISpriteLayerSource sprites)

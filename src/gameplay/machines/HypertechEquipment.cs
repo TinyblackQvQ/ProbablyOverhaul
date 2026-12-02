@@ -159,6 +159,7 @@ internal sealed class AccumulatingBooster : Workstation,IMachinePowerDraw,ITurbo
         var d = new WorkstationDefinition(StockItem.Item(id),ShapeGrid.Rectangle(3,hypertech?3:2),(b,def) =>
         {
             var tool = new AccumulatingBooster(def,b,hypertech,text);
+            b.Add<IItemInfoProvider>(tool);
             b.Add<IMachinePowerDraw>(tool);
             b.Add<ITurboBooster>(tool); b.Add<IItemTargetTool>(tool); b.Add<IItemProcessor>(tool); b.Add<IItemMachine>(tool);
             b.Add<IWorkstationAccess>(tool); b.Add<IItemContents>(tool); b.Add<IRechargeableMachine>(tool); b.Add<ISocketStorage>(tool);
@@ -178,25 +179,39 @@ internal sealed class AccumulatingBooster : Workstation,IMachinePowerDraw,ITurbo
     public bool IsSocketSlot(int slot) => slot==0;
     protected override bool IsBatterySocket(int index) => index == 0;
     public void Recharge(int amount) => PowerCharging.ChargeBattery(GetSlot(0).Item,amount);
-    public bool CanImprove => hypertech && rate <= int.MaxValue-5;
+    public bool CanImprove => Owner?.Lifecycle == ItemLifecycle.Alive && hypertech && rate <= int.MaxValue-5;
     public bool TryImprove()
     {
+        RequireRuntimeMutation();
         if (!CanImprove) return false;
         rate+=5; MarkDataChanged(); return true;
     }
     private bool Owned(IGameItem item) => Owner.Components.Possession is { } held && ReferenceEquals(item.Components.Possession,held);
     private static bool Allows(IGameItem item) => !item.TryGet<ITurboPowerAdmission>(out var supply) || supply.AllowsBoost;
-    public bool CanUseOn(IGameItem target) => target != null && target != Owner && Owned(target) &&
-        (!hypertech && target.TryGet<IBoosterUpgrade>(out var upgrade) && upgrade.CanImprove ||
+    public bool CanUseOn(IGameItem target) => Owner?.Lifecycle == ItemLifecycle.Alive && target?.Lifecycle == ItemLifecycle.Alive && target != Owner && Owned(target) &&
+        (!hypertech && target.TryGet<IBoosterUpgrade>(out var upgrade) && upgrade.CanImprove &&
+            (GetSlot(0).Item == null || ChargingEquipment.ShopOf(Owner) != null) ||
          charge>=15 && TurboBoost.CheckTarget(Owner,target,Owned,Allows).CanRun);
     public bool TryUseOn(IGameItem target)
     {
+        RequireRuntimeMutation();
         if (Busy || !CanUseOn(target)) return false;
         Busy = true;
         try
         {
-            if (!hypertech && target.TryGet<IBoosterUpgrade>(out var upgrade) && upgrade.TryImprove())
-            { ItemSound.Play(Owner, BoostSound); Owner.Destroy(); return true; }
+            if (!hypertech && target.TryGet<IBoosterUpgrade>(out var upgrade) && upgrade.CanImprove)
+            {
+                var shop = ChargingEquipment.ShopOf(Owner);
+                if (GetSlot(0).Item != null && shop == null) return false;
+                if (!upgrade.TryImprove()) return false;
+                try
+                {
+                    if (Storage.TryExport(0, out var cell)) shop.RestoreItem(cell);
+                    ItemSound.Play(Owner, BoostSound);
+                }
+                finally { Owner.Destroy(); }
+                return true;
+            }
             if (charge<15 || !TurboBoost.TryProcessTarget(Owner,target,Owned,Allows)) return false;
             charge-=15; MarkDataChanged(); ItemSound.Play(Owner, BoostSound); return true;
         }
@@ -204,7 +219,8 @@ internal sealed class AccumulatingBooster : Workstation,IMachinePowerDraw,ITurbo
     }
     public bool ProcessOnce(ItemProcessTrigger trigger)
     {
-        if (Busy || !hypertech && charge>=15 || charge>long.MaxValue-rate ||
+        RequireRuntimeMutation();
+        if (Owner?.Lifecycle != ItemLifecycle.Alive || Busy || !hypertech && charge>=15 || charge>long.MaxValue-rate ||
             GetSlot(0).Item?.TryGet<IItemPower>(out var power)!=true || !power.TrySupply(rate)) return false;
         charge+=rate; MarkDataChanged(); return true;
     }

@@ -31,7 +31,7 @@ internal static class GeorgioVisits
                 if (bounty > 0)
                 {
                     visit.Set<IWantedCustomer>(new WantedCustomer(visit, bounty));
-                    if (visit.TryGet<ICounterSecuritySubject>(out var behavior) && behavior is CounterSecuritySubject person)
+                    if (visit.TryGet<ICounterSecuritySubject>(out var behavior) && behavior.Profile is { } person)
                         person.NonShootable = true;
                     visit.Set<IArrestConversation>(new StoryArrest(new[] { "arrest_client", "arrest_officer_1", "arrest_officer_2" }));
                     visit.Set<ITradeConversation>(new TradeReplies(visit, "name_georgio", true, false, false, customDoneLines: 2));

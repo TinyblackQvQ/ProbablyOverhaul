@@ -44,13 +44,13 @@ public interface IHarvestProtection : IItemComponent
 
 public enum AnimalInk { Red, Purple, Green, Blue, Orange }
 
-public interface IAnimalMark : IItemComponent
+public interface IAnimalMark : IItemComponent, Unity.Visuals.IRenderState
 {
     AnimalInk? Ink { get; }
     void SetInk(AnimalInk? ink);
 }
 
-public sealed class AnimalIdentity : ItemComponent, IAnimalMark, IHarvestProtection, IItemStateComponent, Unity.Visuals.IRenderState
+public sealed class AnimalIdentity : ItemComponent, IAnimalMark, IHarvestProtection, IItemStateComponent
 {
     private string nameBeforeAttachment;
     /// <summary>Alias for the host item's custom name, also usable during assembly.</summary>

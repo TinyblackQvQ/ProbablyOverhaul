@@ -42,6 +42,7 @@ public interface ICustomerIdentity : IComponent
 
 public interface ICounterSecuritySubject : IComponent
 {
+    CounterSecurityProfile Profile { get; }
     bool Accepts(CounterInteraction interaction);
     void Handle(CounterInteraction interaction);
     /// <summary>Apply the visitor's authored consequence when the report or completed shootout settles.</summary>
@@ -73,8 +74,8 @@ public interface IArrestConversation : IComponent
     Dialogue.IConversation OpenArrest(ShopSession shop, ShopVisit customer, SecurityOutcome outcome, string cursor);
 }
 
-/// <summary>Behavior for one visitor. Contributors may replace the entire capability during assembly.</summary>
-public sealed class CounterSecuritySubject : ICounterSecuritySubject, ICustomerIdentity, IArrestConversation
+/// <summary>Rules authored on each visitor during assembly. Replacement security behaviors can use the same settings.</summary>
+public class CounterSecurityProfile
 {
     public bool Arrestable { get; set; } = true;
     public bool ReportDuringDialogue { get; set; }
@@ -88,6 +89,12 @@ public sealed class CounterSecuritySubject : ICounterSecuritySubject, ICustomerI
     public bool SurvivesShot { get; set; }
     public Func<CounterInteraction,bool> InterceptReport { get; set; }
     public Action<CounterInteraction> Respond { get; set; }
+}
+
+/// <summary>Default behavior for one visitor.</summary>
+public sealed class CounterSecuritySubject : CounterSecurityProfile, ICounterSecuritySubject, ICustomerIdentity, IArrestConversation
+{
+    public CounterSecurityProfile Profile => this;
     public bool Accepts(CounterInteraction c)
     {
         var willing = c.Shop.Conversation.AllowsDismiss;
@@ -205,14 +212,11 @@ internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
             return customerValue;
         }
     }
-    private static readonly ResourceId Convict = new("ps", "perk", "convict"), ModelCitizen = new("ps", "perk", "model_citizen");
     private static long AdjustReward(Player player, long value)
     {
-        decimal amount = value;
-        foreach (var perk in player.Perks)
-            if (perk.Id.Equals(Convict)) amount = decimal.Round(amount * .75m);
-            else if (perk.Id.Equals(ModelCitizen)) amount = decimal.Round(amount * 1.5m);
-        return (long)Math.Min(amount, long.MaxValue);
+        decimal multiplier = player.Properties.TryGet(ShopPlayerProperties.ReportRewardMultiplier, out decimal effect) ? effect : 1m;
+        if (multiplier > 1m && value >= long.MaxValue / multiplier) return long.MaxValue;
+        return (long)decimal.Round(value * multiplier);
     }
     public void Settle(CounterInteraction c)
     {
@@ -236,15 +240,15 @@ internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
         {
             case SecurityOutcome.WantedCapture:
                 var wanted = visit.Get<IWantedCustomer>();
-                c.Player.AddCredits(AdjustReward(c.Player,wanted.Bounty));
-                TrackChange(FactionRanks.Security,(int)AdjustReward(c.Player,5));
+                c.Player.AddCredits(Math.Min(long.MaxValue - c.Player.Credits, AdjustReward(c.Player, wanted.Bounty)));
+                TrackChange(FactionRanks.Security,(int)Math.Min(int.MaxValue, AdjustReward(c.Player,5)));
                 if (visit.TryGet<WantedNoticeReference>(out var posted)) flags.Set("arrested/" + posted.NoticeId.FullId,true);
                 break;
             case SecurityOutcome.IllegalGoods:
-                c.Player.AddCredits(AdjustReward(c.Player,c.Evidence.Reward));
-                securityGain = (int)AdjustReward(c.Player,c.Evidence.Severity);
+                c.Player.AddCredits(Math.Min(long.MaxValue - c.Player.Credits, AdjustReward(c.Player, c.Evidence.Reward)));
+                securityGain = (int)Math.Min(int.MaxValue, AdjustReward(c.Player,c.Evidence.Severity));
                 TrackChange(FactionRanks.Security, securityGain);
-                if (visit.Get<ICounterSecuritySubject>() is CounterSecuritySubject { DegradeFactionOnGoodsReport: true } &&
+                if (visit.Get<ICounterSecuritySubject>().Profile.DegradeFactionOnGoodsReport &&
                     visit.TryGet<ICustomerFaction>(out var origin) && origin.GetStanding(c.Player) != null)
                 {
                     foreach (var faction in factionNames)
@@ -339,8 +343,11 @@ public sealed partial class ShopSession
         var report = new CounterInteraction(this, visit, CounterAction.Report, row == null ? null :
             new CounterReportEvidence((bool)row[0], (long)row[1], (int)row[2]));
         report.Resolve((SecurityOutcome)visit.Data.Value<int>("arrest.outcome"));
-        SecurityRulesFor(visit).Settle(report);
-        try { shopEvents.Publish(report); }
+        try
+        {
+            SecurityRulesFor(visit).Settle(report);
+            shopEvents.Publish(report);
+        }
         finally { if (CurrentVisit == visit) Depart(); }
     }
     public bool IsAiming => aimingAt != null && ReferenceEquals(aimingAt, CurrentVisit);

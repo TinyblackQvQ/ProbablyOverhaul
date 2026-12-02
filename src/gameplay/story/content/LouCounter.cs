@@ -11,6 +11,8 @@ namespace ProbablyOverhaul.Story.Content;
 
 internal static partial class LouVisits
 {
+    // Installed on visits participating in the transmitter and donation storyline.
+    private sealed class LouEncounter : IComponent { }
     private sealed class LouDonations : IDonationOffer
     {
         internal static readonly LouDonations Instance = new();
@@ -65,8 +67,7 @@ internal static partial class LouVisits
         private void Travel() { if (shop.IsOutside) CollectLocker(shop); }
         private void Deal(ShopVisit v, TradeDirection direction)
         {
-            if (direction != TradeDirection.PlayerSells || !v.TryGet<IDonationOffer>(out var offer) ||
-                !ReferenceEquals(offer, LouDonations.Instance) || !v.Data.Value<bool>("collecting")) return;
+            if (direction != TradeDirection.PlayerSells || !v.TryGet<LouEncounter>(out _) || !v.TryGet<IDonationOffer>(out _) || !v.Data.Value<bool>("collecting")) return;
             bool trap = v.Data.Value<bool>("revealed");
             bool enough = v.Data.Value<long>("given") >= (trap ? 500 : Demand(shop));
             bool liked = v.Data.Value<bool>("likedInDeal");
@@ -79,8 +80,7 @@ internal static partial class LouVisits
         {
             Stop();
             var v = shop.CurrentVisit;
-            if (v == null || Day(shop, "reveal") >= 0 || !v.TryGet<IShotConversation>(out var shot) ||
-                !ReferenceEquals(shot, SecurityLines.Instance)) return;
+            if (v == null || Day(shop, "reveal") >= 0 || !v.TryGet<LouEncounter>(out _)) return;
             watching = v;
             shop.FrontCounter.LayoutChanged += Check;
             shop.Counter.LayoutChanged += Check;

@@ -227,9 +227,10 @@ public sealed partial class UnityShopScene
             var positions = shop.Get<InventoryWindowPositions>();
             if (placement.HasValue) placement.Value.Apply(frame, Windows);
             else if (positions.TryGet(item, out var saved))
-                frame.anchoredPosition = ShopFloatingWindow.ClampPosition(saved, frame.sizeDelta, windowLayer.rect.size);
+                frame.anchoredPosition = ShopFloatingWindow.ClampPosition(new Vector2(saved.x, saved.y), frame.sizeDelta, windowLayer.rect.size);
             else WindowPlacement.AtScreenPoint(screenPoint ?? (Vector2)Input.mousePosition, visuals.InventoryWindowOffset).Apply(frame);
-            view.Frame.Moved = positions.Track(item, frame.anchoredPosition);
+            var moved = positions.Track(item, frame.anchoredPosition.x, frame.anchoredPosition.y);
+            view.Frame.Moved = point => moved(point.x, point.y);
             if (item.TryGet<Gameplay.IItemInteractionSounds>(out var sounds) && sounds.Open is { } open)
                 Audio.Channel<Audio.EffectsChannel>().Play(open);
             content.Opened?.Invoke();

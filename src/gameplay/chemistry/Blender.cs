@@ -46,6 +46,7 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
             slot == Bottle ? item.TryGet<ILiquidContainer>(out _) :
             Modules.ContainsIndex(slot) ? item.TryGet<IChemistryModule>(out _) :
             Input.ContainsIndex(slot) && item.Components.Contents == null, null, new[] { Input, Modules }, observeContents: true) { }
+        protected override bool IsModuleSocket(int slot) => Modules.ContainsIndex(slot);
         public bool IsSocketSlot(int slot) => slot == Bottle;
         public override bool TryPutItem(IGameItem item, int index, int? rotation = null, string side = null)
         {
@@ -129,7 +130,6 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
         if (bottle == null || !bottle.TryGet<ILiquidContainer>(out var container)) return 0;
         int capacity = bottle.TryGet<ILiquidCapacity>(out var limit) ? limit.Microlitres : int.MaxValue;
         if (container.Contents.Volume >= capacity) return 0;
-        ItemSound.Play(Owner, GameAudio.Blender);
         var ingredients = new List<IGameItem>();
         int modules = 0;
         foreach (var p in trays.Slots.Contents)
@@ -163,6 +163,7 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
             }
         }
         finally { trays.Busy = false; }
+        if (count > 0) ItemSound.Play(Owner, GameAudio.Blender);
         return count;
     }
 }

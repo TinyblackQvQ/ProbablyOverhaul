@@ -32,20 +32,11 @@ internal sealed class PlayerConsumable : ItemComponent, IPlayerItemUse
         ShopPlayerProperties.SetWithdrawal(player, ShopPlayerProperties.DaysSinceNicotineUse, -3);
         item.Destroy(); return true;
     }
-    private static bool Addiction(ResourceId id) => id.Source == ResourceId.VanillaSource &&
-        id.Id is "alcohol_addiction" or "nicotine_addiction" or "narcotic_addiction" or "gambling_addiction";
-    internal static bool HasAddiction(Player player,IGameItem _)
-    {
-        foreach (var perk in player.Perks) if (Addiction(perk.Id)) return true;
-        return false;
-    }
+    internal static bool HasAddiction(Player player,IGameItem _) =>
+        player.TryGet<TreatableAddictions>(out var addictions) && addictions.Count > 0;
     internal static bool Synaprest(Player player, IGameItem item)
     {
-        var candidates = new List<ResourceId>(4);
-        foreach (var perk in player.Perks)
-            if (Addiction(perk.Id))
-                candidates.Add(perk.Id);
-        if (candidates.Count == 0 || !player.TryRemovePerk(candidates[GameplayRandom.Current.Next(candidates.Count)])) return false;
+        if (!player.TryGet<TreatableAddictions>(out var addictions) || !addictions.TryTreat(GameplayRandom.Current)) return false;
         item.Destroy(); return true;
     }
 }

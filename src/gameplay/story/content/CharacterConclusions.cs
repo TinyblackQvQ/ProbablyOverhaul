@@ -185,7 +185,7 @@ internal static class CharacterConclusions
             {
                 visit.Set<IWholesaleOffer>(new WholesaleOffer(discount));
                 visit.Set<IWantedCustomer>(new WantedCustomer(visit, bounty));
-                if (id == "officerLunSurplus" && visit.TryGet<ICounterSecuritySubject>(out var behavior) && behavior is CounterSecuritySubject subject)
+                if (id == "officerLunSurplus" && visit.TryGet<ICounterSecuritySubject>(out var behavior) && behavior.Profile is { } subject)
                     subject.Respond = c => { if (c.Outcome == SecurityOutcome.WantedCapture) Flags(c.Shop).Set("lun.arrested", true); };
             }).Register(plan, portrait);
         }
@@ -224,7 +224,7 @@ internal static class CharacterConclusions
             if (choice != 3)
             {
                 visit.Set<IWantedCustomer>(new WantedCustomer(visit, 600));
-                if (visit.TryGet<ICounterSecuritySubject>(out var security) && security is CounterSecuritySubject finale)
+                if (visit.TryGet<ICounterSecuritySubject>(out var security) && security.Profile is { } finale)
                 {
                     finale.DegradeFactionOnGoodsReport = false;
                     finale.ReportFactionChange = 0;
@@ -235,7 +235,7 @@ internal static class CharacterConclusions
                 visit.Set<IArrestConversation>(script);
                 visit.Set<IShotConversation>(new StoryShot(5));
             }
-            if (visit.TryGet<ICounterSecuritySubject>(out var behavior) && behavior is CounterSecuritySubject subject)
+            if (visit.TryGet<ICounterSecuritySubject>(out var behavior) && behavior.Profile is { } subject)
             {
                 subject.Arrestable = choice != 3;
                 subject.NonShootable = choice == 3;

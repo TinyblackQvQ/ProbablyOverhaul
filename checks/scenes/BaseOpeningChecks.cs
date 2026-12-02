@@ -47,8 +47,9 @@ internal static class BaseOpeningChecks
         }
         using var lootCoverage = bus.Subscribe<MissingLootContent>(missing =>
             Console.WriteLine("Unbound in " + missing.Table + ": " + string.Join(", ", missing.Items)));
-        content.Load(new ContentMod[] { new BaseGameContent(openingText: BindText), new PlayerPropertyChecks() });
+        content.Load(new ContentMod[] { new BaseGameContent(openingText: BindText), new PlayerPropertyChecks(), new ModuleReadoutChecks() });
         PlayerPropertyChecks.Run(content);
+        ModuleReadoutChecks.Verify(content);
         var runtime = new ItemRuntimeContext(bus);
         GameRun Start(string scenario, bool skip = false, params string[] perks)
         {
@@ -214,8 +215,6 @@ internal static class BaseOpeningChecks
             Check(find.Get<IItemShape>().Grid.OccupiedCount > 0, "registered salvage "+id);
             find.Destroy();
         }
-        var generation = new List<ModuleAffixDefinition>(content.Results.Get(ModuleAffixes.Definitions).Values);
-        Check(generation.Count == 9,"registered module effects");
         var normalDrop = junkyard.Roll(new ItemLootContext(content.ItemFactory,new FixedRoll(115,.804,.1),20,false));
         Check(normalDrop.Get<IModuleAffixes>().Count == 0,"no early affixes");
         var externalDrop = WeightedItemLootTable.ContextItem(normalDrop.Definition,(instance,context) =>
@@ -634,7 +633,8 @@ internal static class BaseOpeningChecks
             shop.SetShutterOpen(false);
             shop.SetShutterOpen(true);
             var notebook = Find(shop.FrontCounter, "tutorial_book").Item;
-            var page = shop.FrontCounter.Placed.Single(p => p.Item.CustomName == content.Texts.Bind(ResourceId.Parse("ps::mentor_note/wholesale"),"title").Value);
+            var page = shop.FrontCounter.Placed.Single(p => p.Item.TryGet<HandwrittenNote>(out var note) &&
+                note.Heading == content.Texts.Bind(ResourceId.Parse("ps::mentor_note/wholesale"),"title").Value);
             var cover = notebook.Get<IItemSpriteVariant>();
             Check(cover.Art.Id.Id.EndsWith("/tutorial_book", StringComparison.Ordinal) && page.Item.Get<ReadableDocument>().PageSet.Equals(ProbablyOverhaul.Resources.ResourceId.Parse("ps::document/note")) &&
                 shop.TryDropOn(ShopArea.FrontCounter, page.MainIndex % shop.FrontCounter.Width, page.MainIndex / shop.FrontCounter.Width,

@@ -22,7 +22,7 @@ public sealed class PaperFormControls
     /// <summary>Mount a draggable, dismissible paper surface for a window. Size is in the 1920-wide reference layout.</summary>
     public (RectTransform Surface, RectTransform Body, TMP_Text Title) Create(WindowHost host, IWindow window, Vector2 size)
     {
-        var scene = (UnityShopScene)host.Scene;
+        var scene = (IUnityWindowScene)host.Scene;
         var parts = Frame.Build(scene.WindowRoot);
         var surface = parts[0];
         surface.sizeDelta = size;

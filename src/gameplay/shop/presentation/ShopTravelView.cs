@@ -26,7 +26,7 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
     }
     internal Vector2Int TravelPlacementOffset(OutingGridInput target, Vector2Int cell, Vector2Int pivot,
         UnityEngine.EventSystems.PointerEventData pointer) =>
-        target.IsGrid && formation.Centered
+        target.IsGrid && formation.Centered && ghostImages.Count > 0
             ? CenteredOffset(target.GridPoint(GhostCenterScreen(), pointer.enterEventCamera), singleSpan, pivot)
             : cell - pivot;
 

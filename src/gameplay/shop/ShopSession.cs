@@ -71,7 +71,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
     public ShopGrid FrontCounter => GetGrid(ShopArea.FrontCounter);
     public bool IsShutterOpen { get; private set; }
     public bool ClosedForDay { get; private set; }
-    public bool CanCloseShutter => !EndingPending && IsShutterOpen && (!HasDayCycle || Lease?.Due(Day) != true && Conversation.AllowsDismiss &&
+    public bool CanCloseShutter => !EndingPending && IsShutterOpen && !Escorting(CurrentVisit) && Conversation.AllowsDismiss && (!HasDayCycle || Lease?.Due(Day) != true &&
         CurrentCustomer?.RequiresVisitBeforeClosing != true && !waiting.Any(v => Catalog.TryGetCustomer(v.Customer, out var c) && c.RequiresVisitBeforeClosing));
     public bool IsPosterRaised { get; private set; }
 
@@ -172,7 +172,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
             }
             else if (CanCloseShutter)
             {
-                if (CurrentVisit != null) Depart();
+                if (CurrentVisit != null && !TryDismissCustomer()) return;
                 if (HasDayCycle) QuoteInsuranceAtClose();
                 IsShutterOpen = false;
                 ClosedForDay = HasDayCycle;

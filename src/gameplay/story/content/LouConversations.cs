@@ -91,7 +91,7 @@ internal static partial class LouVisits
                 {
                     if (v.Data.Value<bool>("revealed") || v.Data.Value<bool>("unmasked"))
                         v.DisplayName = s.Texts.Bind(LouName, "name");
-                    var subject = (CounterSecuritySubject)v.Get<ICounterSecuritySubject>();
+                    var subject = v.Get<ICounterSecuritySubject>().Profile;
                     subject.Arrestable = key == "wanted5";
                     subject.ReportDuringDialogue = key == "wanted5";
                     subject.NonShootable = agent;
@@ -99,6 +99,7 @@ internal static partial class LouVisits
                     subject.ReportFactionChange = 0;
                     v.Set<ICustomerFaction>(new FactionTradeReputation(agent ? FactionRanks.Security : FactionRanks.Market));
                     if (agent) return;
+                    v.Set(new LouEncounter());
                     v.Set<IShotConversation>(SecurityLines.Instance);
                     v.Set(new CounterAimReaction(new DialogueLine(s.Texts.Bind(LouName, "name"), Say(s, "lou_gun_drawn"))));
                     if (v.Data.Value<bool>("revealed") || key == "louDemandCollect") EnableDonations(v);

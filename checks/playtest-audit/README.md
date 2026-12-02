@@ -4,7 +4,7 @@
 
 每次修改注册或展示逻辑，先从报告中的玩家操作追到实际写入和读取的公共入口，再枚举同一入口的消费者。保留一个能在修改前失败的检查。语言问题需要比较玩家看到的最终文本、语言切换后的绑定和模板参数。原版数据、已登记的 PO 定义、实际显示值各自取证。Unity 输入和绘制才能观察的结果单列。
 
-每次推送与 PR 都运行 `python checks/playtest-audit/resource_contracts.py`。这个检查使用 Python 标准库，拒绝 PO 的原版 Tag 型资源名、重复映射目标、重复语言字段、跨语言参数不一致和成型机缺译。原生 API 接收的键保留在适配器中。
+每次推送与 PR 都运行 `python checks/playtest-audit/resource_contracts.py`。这个检查使用 Python 标准库，拒绝 PO 的原版 Tag 型资源名、重复映射目标、重复语言字段、跨语言参数不一致和成型机缺译。它也报告玩法消费者直接检查玩家 perk 列表、在注册文件外写入内置 perk RID，以及将 `Get<I契约>()` 的结果直接强转为具体类的常见写法。原生 API 接收的键保留在适配器中。
 
 目录审计从 REV13 已识别的物品注册点反查 PO 发布的目录。仅由 `UnusedDirectory` 注册的 ID 排除，其余缺少同名物品的 ID 均列入 `native-catalog-gaps.tsv`。报告同时记录注册目录、工厂方法，以及 Jackson 常规或特供方法中直接提到该 ID 的位置。直接引用也可能是持有条件，间接供货需查看对应方法。可独立运行 `python checks/playtest-audit/catalog_coverage.py dist/baselines/rev13-src dist/playtest-audit/ui-review/content.json`。Jackson 仍有未匹配的直接引用时退出码为 1。
 

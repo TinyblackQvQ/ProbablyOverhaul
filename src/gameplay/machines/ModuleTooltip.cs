@@ -19,7 +19,6 @@ internal sealed class ModuleTooltip
 {
     private readonly TextRef header, bullet, basis, stuck;
     private readonly TextRef[] names;
-    private readonly Dictionary<ResourceId, (TextRef Text, object[] Args)> effects = new();
     private readonly ConditionalWeakTable<IGameItem, Snapshot> snapshots = new();
     private static readonly Regex Prefix = new(@"^\s*[-–—•](?!\d)\s*");
 
@@ -28,6 +27,9 @@ internal sealed class ModuleTooltip
         internal long Revision = -1;
         internal ModuleStats Base, Current;
         internal bool Stuck;
+        internal IItemComponent Primary;
+        internal IMachineModule Universal;
+        internal int InformationVersion;
         internal ItemInfo Rows;
     }
     internal ModuleTooltip(ItemWriter writer)
@@ -37,57 +39,57 @@ internal sealed class ModuleTooltip
         TextRef Label(string field) => text.Bind(id, field);
         header = Label("header"); bullet = Label("bullet"); basis = Label("base"); stuck = Label("stuck");
         names = new[] { Label("performance"), Label("efficiency"), Label("quality") };
-        void Effect(string itemId, params object[] args)
-        {
-            var item = StockItem.Item(itemId);
-            effects.Add(item, (text.Bind(item, "module_effect"), args));
-        }
-        Effect("farm_module_smuggler");
-        Effect("evaporator_module_solvent_recovery");
-        Effect("dna_manipulator_module_stabilizer");
-        Effect("dna_manipulator_module_positive_filter");
-        Effect("dna_manipulator_module_negative_filter");
-        Effect("dna_manipulator_module_precision");
-        Effect("printer_module_melee_batch", 1);
-        Effect("printer_module_cnc");
-        Effect("printer_module_metal");
-        Effect("alarm_module_transmitter", 1);
-        Effect("furnace_module_blast");
-        Effect("furnace_module_junk", 6, 4);
-        Effect("farm_module_hydroreed_filter", 1);
-        Effect("farm_module_fillerweed_production", 4);
-        Effect("farm_module_nightmare_cap");
-        Effect("farm_module_dream_cap", 2);
-        Effect("farm_module_nutrifruit", 1);
-        Effect("farm_module_kotton_loom");
-        writer.ReplaceInfoBuilder<IMachineModule>((item, m) => Build(item, m.BaseStats, m.Contribution));
-        writer.ReplaceInfoBuilder<IPlantDnaModule>((item, m) => Fixed(item, m.Contribution));
-        writer.ReplaceInfoBuilder<IHydroponicModule>((item, m) =>
-            item.TryGet<IHydroponicModule>(out var installed) && ReferenceEquals(m, installed) ? Fixed(item, ModuleStats.Permanent(item)) : default);
-        writer.ReplaceInfoBuilder<IPrinterModule>((item, m) => Fixed(item, ModuleStats.Permanent(item)));
-        writer.ReplaceInfoBuilder<IFurnaceModule>((item, m) => Fixed(item, ModuleStats.Permanent(item)));
-        writer.ReplaceInfoBuilder<IChemistryModule>((item, _) => Fixed(item, default));
-        writer.ReplaceInfoBuilder<IAlarmTransmitter>((item, m) => Fixed(item, m.Contribution));
-        writer.ReplaceInfoBuilder<ISolventRecovery>((item, m) => Fixed(item, m.Contribution));
+        writer.ReplaceInfoBuilder<IMachineModule>(Read);
+        writer.ReplaceInfoBuilder<IPlantDnaModule>(Read);
+        writer.ReplaceInfoBuilder<IHydroponicModule>(Read);
+        writer.ReplaceInfoBuilder<IPrinterModule>(Read);
+        writer.ReplaceInfoBuilder<IPurifierModule>(Read);
+        writer.ReplaceInfoBuilder<IFurnaceModule>(Read);
+        writer.ReplaceInfoBuilder<IChemistryModule>(Read);
+        writer.ReplaceInfoBuilder<IAlarmTransmitter>(Read);
+        writer.ReplaceInfoBuilder<ISolventRecovery>(Read);
     }
 
-    private ItemInfo Fixed(IGameItem item, ModuleStats stats) => Build(item, stats, stats);
+    private ItemInfo Read(IGameItem item, IItemComponent source)
+    {
+        var snapshot = snapshots.GetOrCreateValue(item);
+        if (snapshot.Primary == null)
+        {
+            item.TryGet<IMachineModule>(out snapshot.Universal);
+            snapshot.Primary = snapshot.Universal ?? source;
+        }
+        if (!ReferenceEquals(snapshot.Primary, source)) return default;
+        if (snapshot.Universal is { } generic) return Build(item, snapshot, generic.BaseStats, generic.Contribution);
+        ModuleStats stats = source switch
+        {
+            IPlantDnaModule dna => dna.Contribution,
+            IHydroponicModule crop => new((crop as IHydroponicPerformanceModule)?.PerformancePercent ?? 0, crop.EfficiencyPercent, 0),
+            IPrinterModule printer => new(printer.SpeedPercent, printer.EfficiencyPercent, printer.QualityPercent),
+            IPurifierModule purifier => new(purifier.PerformanceBonus, 0, purifier.QualityBonus),
+            IFurnaceModule furnace => new(0, furnace.EfficiencyPercent, 0),
+            IAlarmTransmitter alarm => alarm.Contribution,
+            ISolventRecovery solvent => solvent.Contribution,
+            _ => default
+        };
+        return Build(item, snapshot, stats, stats);
+    }
+
     private static bool Same(ModuleStats a, ModuleStats b) => a.Performance == b.Performance && a.Efficiency == b.Efficiency && a.Quality == b.Quality;
     private string Signed(int value) => value.ToString("+0;-0;0", header.Culture) + "%";
 
-    private ItemInfo Build(IGameItem item, ModuleStats permanent, ModuleStats current)
+    private ItemInfo Build(IGameItem item, Snapshot cached, ModuleStats permanent, ModuleStats current)
     {
-        var cached = snapshots.GetOrCreateValue(item);
+        int informationVersion = item.Components.InformationVersion;
         bool jammed = item.TryGet<IModuleFastening>(out var clip) && clip.Stuck;
-        if (cached.Revision == header.Revision && cached.Stuck == jammed && Same(permanent, cached.Base) && Same(current, cached.Current))
+        if (cached.InformationVersion == informationVersion && cached.Revision == header.Revision && cached.Stuck == jammed && Same(permanent, cached.Base) && Same(current, cached.Current))
             return cached.Rows;
         var rows = new List<ItemInfoEntry>(6) { new(header.Value, null, ModuleAffixText.Header) };
         Stat(0, permanent.Performance, current.Performance);
         Stat(1, permanent.Efficiency, current.Efficiency);
         Stat(2, permanent.Quality, current.Quality);
-        if (effects.TryGetValue(item.Definition.Id, out var effect))
+        if (item.TryGet<IModuleEffectDescription>(out var effect))
         {
-            var value = effect.Args.Length == 0 ? effect.Text.Value : effect.Text.Format(effect.Args);
+            var value = effect.Description;
             foreach (string line in value.Replace("\r\n", "\n").Split('\n'))
             {
                 var body = Prefix.Replace(line, "").TrimEnd();
@@ -96,6 +98,7 @@ internal sealed class ModuleTooltip
         }
         if (jammed) rows.Add(new(stuck.Value, null, ModuleAffixText.Stuck));
         cached.Rows = new ItemInfo(rows.ToArray()); cached.Revision = header.Revision;
+        cached.InformationVersion = informationVersion;
         cached.Base = permanent; cached.Current = current; cached.Stuck = jammed;
         return cached.Rows;
 

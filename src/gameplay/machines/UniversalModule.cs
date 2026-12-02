@@ -75,7 +75,7 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
             var basis = BaseStats;
             if (!layoutDependent) return basis;
             var storage = Owner.Slots();
-            if (storage?.Holder is not ItemMachine machine || !storage.TryGetPlacement(Owner, out var placed) || !machine.AcceptsLayoutEffect(placed.OriginIndex))
+            if (storage?.Holder is not IModuleLayoutHost machine || !storage.TryGetPlacement(Owner, out var placed) || !machine.AcceptsLayoutEffect(placed.OriginIndex))
             {
                 previousStorage = null; layout = default;
                 return basis;

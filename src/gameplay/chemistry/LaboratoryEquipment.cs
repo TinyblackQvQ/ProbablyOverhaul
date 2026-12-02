@@ -104,7 +104,7 @@ internal static class LaboratoryEquipment
         {
             var recovery = new Recovery(w.Chemicals.Get(new ResourceId(w.Source,"chemical","alcohol")));
             StockItem.Define(w,"evaporator_module_solvent_recovery","Solvent Recovery Module",275,
-                StockItem.Art("evaporator_module_solvent_recovery"),1,4,b => b.Add<ISolventRecovery>(recovery),"module");
+                StockItem.Art("evaporator_module_solvent_recovery"),1,4,b => b.Add<ISolventRecovery>(recovery),"module").WithModuleEffect(w);
             HeatingPlate.Register(w);
             Evaporator.Register(w);
             ChemicalFinisher.Register(w,results.Get(FinishingRecipe.Definitions));
@@ -165,6 +165,7 @@ internal abstract class LaboratoryStation : Workstation, ISocketStorage, IItemWi
     }
     protected static bool ChemistrySlot(IGameItem item,int slot) => slot == 0 ? item.TryGet<ILiquidContainer>(out _) :
         Modules.ContainsIndex(slot) && item.TryGet<IChemistryModule>(out _);
+    protected override bool IsModuleSocket(int slot) => Modules.ContainsIndex(slot);
     public virtual bool IsSocketSlot(int slot) => slot == 0;
     public override bool TryPutItem(IGameItem item,int index,int? rotation=null,string side=null)
     {

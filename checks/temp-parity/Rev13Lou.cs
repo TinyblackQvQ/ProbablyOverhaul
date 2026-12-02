@@ -89,7 +89,10 @@ internal static partial class Rev13ReviewChecks
             Speak(s);
             Check(s.CurrentVisit.Data.Value<string>("box") == "peeked", "Opened, complete box");
         }
-        using (var trap = GameRun.Restore(snapshot, content))
+        var trapSnapshot = (JObject)snapshot.DeepClone();
+        trapSnapshot["shop"]["waiting"] = new JArray(); // All mandatory visits are finished before the shutter attempt.
+        trapSnapshot["shop"]["lease"]["dueDay"] = 21; // Day 16 also has no outstanding rent.
+        using (var trap = GameRun.Restore(trapSnapshot, content))
         {
             trap.Mount(runtime);
             var s = trap.Shop;
@@ -119,8 +122,10 @@ internal static partial class Rev13ReviewChecks
             Check(offer.Donation && offer.Total == 0 && offer.DonationCredit == contribution && offer.Exchange(false),
                 "Use the trade tablet to donate at intrinsic value");
             Speak(s);
-            Check(s.Conversation.AllowsDismiss && !s.TryDismissCustomer() && !s.CurrentVisit.Data.Value<bool>("collecting"),
-                "Dismissal settles the donation instead of walking away");
+            Check(s.CanCloseShutter, "Lou permits a shutter attempt after mandatory visitors are cleared");
+            s.SetShutterOpen(false);
+            Check(s.IsShutterOpen && s.CurrentVisit != null && !s.CurrentVisit.Data.Value<bool>("collecting"),
+                "The shutter settles Lou's donation through her dismissal handler");
             Speak(s);
             long before = s.Player.Credits;
             Check(s.Conversation.Choose(0), "Cover remaining trap expenses");
@@ -205,7 +210,7 @@ internal static partial class Rev13ReviewChecks
         prankRun.SetDay(2);
         prankRun.Player.Get<StoryFlags>().Set("probablystolen::story_flag/lou/morning", 1);
         var stash = content.ItemFactory.Create(Id("item/evidence_box"));
-        ((AccessCardStorage)stash.Storage).Unlock();
+        ((ILockableStorage)stash.Storage).Unlock();
         prankRun.Shop.RestoreItem(stash, ShopArea.Storage);
         using (var overnight = Closed(prankRun.SaveData()))
         {

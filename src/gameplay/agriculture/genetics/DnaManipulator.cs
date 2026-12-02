@@ -290,15 +290,16 @@ internal sealed class DnaManipulator : ProcessingWorkstation, IPlantDnaManipulat
             var moduleDefinition = StockItem.Define(w,"dna_manipulator_module_"+suffix,"DNA "+suffix.Replace('_',' '),mode == PlantModuleMode.Precision ? 1000 : 500,
                 "Items/items_module","long_module1",1,4,b =>
                 {
-                    var module = new PlantModule(mode,genes,geneNames);
+                    var module = new PlantModule(mode,genes);
                     b.Add<IPlantDnaModule>(module);
                     if (mode == PlantModuleMode.Precision) b.Add<IItemTargetTool>(module);
                 },"module");
+            moduleDefinition.WithModuleEffect(w);
             if (mode == PlantModuleMode.Precision)
             {
                 var baseName = w.Texts.ForSource(w.Source).Bind(moduleDefinition.Id, "name", moduleDefinition.DefaultName);
-                moduleDefinition.NameSource = item => ((PlantModule)item.Get<IPlantDnaModule>()).SelectedName is string trait
-                    ? baseName.Value + " (" + trait + ")" : baseName.Value;
+                moduleDefinition.NameSource = item => item.Get<IPlantDnaModule>().SelectedGene is { } gene && geneNames.TryGetValue(gene.Id, out var trait)
+                    ? baseName.Value + " (" + trait.Value + ")" : baseName.Value;
             }
         }
         var id = StockItem.Item("plant_dna_manipulator");

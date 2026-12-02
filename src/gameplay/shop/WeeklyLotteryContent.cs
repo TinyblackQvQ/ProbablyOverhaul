@@ -70,11 +70,11 @@ internal static class WeeklyLotteryContent
                 b => b.Add<IPlayerItemUse>(new ScratchTicketStack(b.Factory)), "document");
             var def=StockItem.Define(w,"lottery_ticket","Lottery ticket",25,StockItem.Art("lottery_ticket"),1,2,b =>
             {
-                var t=new LotteryTicket(edition,oldName,redeem,category);
+                var t=new LotteryTicket(edition,redeem,category);
                 b.Add<ILotteryTicket>(t); b.Add<IItemUnitValue>(t); b.Add<IPlayerItemUse>(t);
                 b.Add<IItemInfoProvider>(t); b.Add<IItemSpriteVariant>(t);
             },"lottery", StockSeizureRules.Eligible.Id);
-            def.NameSource=item => ((LotteryTicket)item.Get<ILotteryTicket>()).Name ?? name.Value;
+            def.NameSource=item => item.Get<ILotteryTicket>().Expired ? oldName.Value : name.Value;
             var guide=StockItem.Define(w,"lottery_info","Lottery guide",1,StockItem.Art("lottery_info"),2,2,
                 b=>b.Add<ReadableDocument>(new ReadableDocument(StockItem.Document("lottery_info"))),"document","protected_property");
             w.SetWindowBuilder(guide.Id,ItemDocumentWindow.FromItem);

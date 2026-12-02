@@ -27,7 +27,9 @@ public interface ISectionGridArrangement
 
 public sealed partial class SlotStorage
 {
-    public bool TryRearrange(IReadOnlyList<GridMove> moves)
+    public bool TryRearrange(IReadOnlyList<GridMove> moves) => TryRearrange(moves, null);
+
+    internal bool TryRearrange(IReadOnlyList<GridMove> moves, SlotGrid? section)
     {
         RequireMutationThread();
         if (moves == null || moves.Count == 0 || moves.Count > placements.Count) return false;
@@ -40,12 +42,17 @@ public sealed partial class SlotStorage
             if (!IsLive(move.Item) || !moving.Add(move.Item) || !placements.TryGetValue(move.Item, out var p) ||
                 !p.IsGrid || !p.Grid.ContainsIndex(move.Origin) || (uint)move.Rotation > 3 ||
                 Holder is IItemExportPolicy policy && !policy.CanExportItem(move.Item)) return false;
+            var bounds = section ?? p.Grid;
+            if (bounds.Start != p.Grid.Start || bounds.Width != p.Grid.Width || bounds.Height > p.Grid.Height ||
+                !bounds.ContainsIndex(p.Origin) || !bounds.ContainsIndex(move.Origin)) return false;
+            int sourceRow = (p.Origin - bounds.Start) / bounds.Width;
+            if (p.Footprint.GetHeight(p.Rotation) > bounds.Height - sourceRow) return false;
             var shape = move.Item.Shape;
             bool flipped = shape.Flip?.Flipped == true;
             if (move.Flipped && shape.Flip == null) return false;
             var grid = flipped == move.Flipped ? shape.Grid : shape.Grid.Mirrored();
             int pos = move.Origin - p.Grid.Start;
-            if (!p.Grid.Fits(pos % p.Grid.Width, pos / p.Grid.Width, grid.GetWidth(move.Rotation), grid.GetHeight(move.Rotation))) return false;
+            if (!bounds.Fits(pos % bounds.Width, pos / bounds.Width, grid.GetWidth(move.Rotation), grid.GetHeight(move.Rotation))) return false;
             staged[i] = (move, p, grid, GridIndices(grid, move.Rotation, p.Grid, move.Origin), flipped);
         }
         foreach (var entry in staged)

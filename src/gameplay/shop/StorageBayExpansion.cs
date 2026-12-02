@@ -57,7 +57,7 @@ internal static class StorageBayExpansion
 
     private sealed class PagedStorage : ItemGridContainer,IExpandableStorageBay,IItemWindow,IItemInfoProvider,IItemInventoryPanel,IItemContentTabs
     {
-        private readonly int step, size;
+        private readonly int step, size, initialPages;
         private readonly TextRef tab,count;
         private readonly string[] names = new string[5];
         private int page, layoutRevision;
@@ -65,7 +65,7 @@ internal static class StorageBayExpansion
         internal long UpgradeValue { get; private set; }
         internal PagedStorage(IItemFactory factory,int width,int height,Predicate<IGameItem> accepts,int step,TextRef tab,TextRef count,int initialPages)
             : base(factory,width,height,accepts)
-        { this.step=step; size=width*height; this.tab=tab; this.count=count; if(initialPages>1) AddPages(initialPages); }
+        { this.initialPages=initialPages; this.step=step; size=width*height; this.tab=tab; this.count=count; if(initialPages>1) AddPages(initialPages); }
         public int CurrentPage => page;
         public SlotGrid PageRegion(int index) => (uint)index < (uint)PageCount ? RegionAt(index * size) : throw new ArgumentOutOfRangeException(nameof(index));
         public int PageCount => slots.Count / size;
@@ -85,13 +85,15 @@ internal static class StorageBayExpansion
             int length=checked(pages*size);
             var cells=new ISlotBase[length]; var map=new int[slots.Count];
             for (int i=0;i<length;i++) cells[i]=new BasicSlot();
-            for (int i=0;i<map.Length;i++) map[i]=i;
+            for (int i=0;i<map.Length;i++) map[i]=i < length ? i : -1;
             if (!slots.Reconfigure(cells,map,i=>RegionAt(i))) throw new InvalidOperationException("Could not expand storage bay.");
         }
         public bool TryExpand(IGameItem kit)
         {
             if (step==0 || kit?.Lifecycle!=ItemLifecycle.Alive || !kit.TryGet<IStorageBayExpansionKit>(out _) || PageCount>=MaximumPages || kit==Owner) return false;
-            long value=checked(UpgradeValue+kit.UnitValue);
+            long price = kit.UnitValue;
+            if (price < 0 || price > long.MaxValue - Owner.Definition.DefaultUnitValue - UpgradeValue) return false;
+            long value = UpgradeValue + price;
             AddPages(Math.Min(MaximumPages,PageCount+step)); UpgradeValue=value;
             kit.Destroy(); Changed?.Invoke(); MarkDataChanged(); return true;
         }
@@ -140,14 +142,27 @@ internal static class StorageBayExpansion
         }
         public override void ReadData(JObject data,int version,IItemFactory factory)
         {
-            if (data?["names"] is not JArray rows || rows.Count<1 || rows.Count>MaximumPages || data.Value<long>("upgradeValue")<0 ||
-                rows.Any(n=>n.Type!=JTokenType.Null && (n.Type!=JTokenType.String || ((string)n).Length>12))) throw new ArgumentException("Invalid storage bay tabs.");
-            int selected = data.Value<int>("selectedPage");
-            if ((uint)selected >= (uint)rows.Count) throw new ArgumentException("Invalid selected storage bay page.");
-            if (rows.Count!=PageCount) AddPages(rows.Count);
+            if (version != 1 || slots.ItemCount != 0 || data?["items"] is not JArray ||
+                data["names"] is not JArray rows || rows.Count < initialPages || rows.Count > MaximumPages ||
+                data["upgradeValue"]?.Type != JTokenType.Integer || data["selectedPage"]?.Type != JTokenType.Integer ||
+                rows.Any(n => n.Type != JTokenType.Null && (n.Type != JTokenType.String || ((string)n).Length > 12)))
+                throw new ArgumentException("Invalid storage bay tabs.");
+            long value = (long)data["upgradeValue"];
+            int selected = (int)data["selectedPage"];
+            if ((uint)selected >= (uint)rows.Count || value < 0 || value > long.MaxValue - Owner.Definition.DefaultUnitValue)
+                throw new ArgumentException("Invalid storage bay state.");
+            int previousPages = PageCount;
+            if (rows.Count != previousPages) AddPages(rows.Count);
+            try { base.ReadData(data,version,factory); }
+            catch
+            {
+                if (PageCount != previousPages) AddPages(previousPages);
+                throw;
+            }
             page = selected;
-            for (int i=0;i<rows.Count;i++) names[i]=(string)rows[i];
-            UpgradeValue=data.Value<long>("upgradeValue"); base.ReadData(data,version,factory);
+            Array.Clear(names, 0, names.Length);
+            for (int i=0; i<rows.Count; i++) names[i] = (string)rows[i];
+            UpgradeValue = value;
         }
     }
 }

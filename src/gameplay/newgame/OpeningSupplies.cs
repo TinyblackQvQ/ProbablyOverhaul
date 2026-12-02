@@ -156,17 +156,17 @@ internal static class OpeningSupplies
                 var prefix = texts.Bind(def.Id, "prefix", "");
                 var track = texts.Bind(def.Id, "track", label);
                 var state = texts.Bind(def.Id, "condition", condition);
-                string previous = null, cached = null, cachedPrefix = null, cachedSuffix = null;
+                // Publish the three translated parts and their result as a single immutable snapshot.
+                Tuple<string,string,string,string> cached = null;
                 def.NameSource = _ =>
                 {
-                    string current = track.Value;
-                    string heading = prefix.Value, ending = state.Value;
-                    if (previous != current || cachedPrefix != heading || cachedSuffix != ending)
-                    {
-                        previous = current; cachedPrefix = heading; cachedSuffix = ending;
-                        cached = heading + current + ending;
-                    }
-                    return cached;
+                    string heading = prefix.Value, current = track.Value, ending = state.Value;
+                    var snapshot = System.Threading.Volatile.Read(ref cached);
+                    if (snapshot != null && snapshot.Item1 == heading && snapshot.Item2 == current && snapshot.Item3 == ending)
+                        return snapshot.Item4;
+                    string result = heading + current + ending;
+                    System.Threading.Volatile.Write(ref cached, Tuple.Create(heading, current, ending, result));
+                    return result;
                 };
             }
         });

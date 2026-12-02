@@ -12,6 +12,14 @@ using ProbablyOverhaul.Shop;
 
 internal static class BatchFourChecks
 {
+    private sealed class ExternalAddiction : ProbablyOverhaul.Nutrition.ITreatableAddiction
+    {
+        public bool TryTreat(ProbablyOverhaul.Players.Player player)
+        {
+            player.Get<ProbablyOverhaul.Nutrition.TreatableAddictions>().Unregister(this);
+            return true;
+        }
+    }
     private sealed class TooltipRows : System.Collections.Generic.List<string>, IItemInfoWriter
     {
         public void Add(ItemInfoEntry entry) => Add(entry.Text);
@@ -227,10 +235,19 @@ internal static class BatchFourChecks
             check(!smoke.Get<IPlayerItemUse>().CanUse(player) && Use(smoke) && player.Properties.Get(ShopPlayerProperties.DaysSinceNicotineUse)==-3,
                 "cigarettes only relieve the owner's nicotine dependence");
             check(Use(Item("pink_injector")) && player.Properties.Get(ShopPlayerProperties.DaysSinceNarcoticUse)==-1,"narcotics use their own suppression clock");
+            using (var restored = GameRun.Restore(run.SaveData(), content))
+                check(restored.Player.Get<ProbablyOverhaul.Nutrition.TreatableAddictions>().Count == 2,
+                    "restoring attaches each addiction once to the new player");
             var expired = Item("large_purple_injector"); expired.Get<IImmunivax>().SetCondition(InjectorCondition.Expired);
             check(Use(expired) && player.Properties.Get(ShopPlayerProperties.DaysSinceInjection)==3 &&
                 Use(Item("large_purple_injector")) && player.Properties.Get(ShopPlayerProperties.DaysSinceInjection)==0,"Sentinel uses actual injector condition");
             check(Use(Item("black_injector")) && Use(Item("black_injector")) && !Use(Item("black_injector")),"Synaprest removes one existing addiction per use");
+            var external = new ExternalAddiction();
+            var treatments = player.Get<ProbablyOverhaul.Nutrition.TreatableAddictions>();
+            treatments.Register(external);
+            treatments.Register(external);
+            check(treatments.Count == 1 && Use(Item("black_injector")) && treatments.Count == 0,
+                "medicine treats an independently registered player effect without a perk");
             player.AddCredits(5000);
             check(!shop.TryPurchaseNetworkUpgrade(FarmConnections.Dna) && shop.TryPurchaseNetworkUpgrade(FarmConnections.Farmer),"network upgrade enforces prerequisite");
             long balance = player.Credits;

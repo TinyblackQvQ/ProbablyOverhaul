@@ -42,7 +42,7 @@ internal static class BusinessPermit
                 var flags=shop.Player.Get<StoryFlags>();
                 var data=visit.Data;
                 int stage=(int)(data["stage"] ??= Math.Min(2,flags.Get<int>(visits)));
-                var security=(CounterSecuritySubject)visit.Get<ICounterSecuritySubject>();
+                var security=visit.Get<ICounterSecuritySubject>().Profile;
                 security.NonShootable=true;
                 int price=shop.Difficulty?.BusinessPermitFee ?? 1500;
                 var speaker=text["name"];

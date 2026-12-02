@@ -168,6 +168,7 @@ internal static class HydroreedContent
                 b.Add<IHydroponicModule>(module);
             }) { DefaultName = "Hydroreed Filter Module", DefaultUnitValue = 105 };
             filterModule.AddCategory(w.Categories.Get(Ps("category", "hydroponic_module")));
+            filterModule.WithModuleEffect(w, module.FilterYield);
             w.Register(filterModule);
         });
     }

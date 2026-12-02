@@ -44,9 +44,9 @@ internal static partial class LouVisits
                 {
                     if (t.Direction != TradeDirection.PlayerSells) return;
                     var v = t.Visit;
-                    if (v.TryGet<IDonationOffer>(out var offer) && ReferenceEquals(offer, LouDonations.Instance) && v.Data.Value<bool>("collecting"))
+                    if (v.TryGet<LouEncounter>(out _) && v.TryGet<IDonationOffer>(out var offer) && v.Data.Value<bool>("collecting"))
                     {
-                        long credit = Math.Clamp(t.Item.UnitValue, 0, int.MaxValue);
+                        long credit = Math.Clamp(offer.CreditValue(shop.Player, t.Item) ?? 0, 0, int.MaxValue);
                         v.Data["given"] = Math.Min(int.MaxValue, v.Data.Value<long>("given") + credit);
                         if (t.Item.Categories.Contains(Firearm) && !t.Item.Categories.Contains(Makeshift) && !t.Item.Categories.Contains(LowTech))
                             v.Data["likedInDeal"] = true;

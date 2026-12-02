@@ -57,6 +57,8 @@ public interface IItemStorageAccess : IItemSlotTransfer
 public interface ILockableStorage : IItemStorageAccess
 {
     bool IsLocked { get; }
+    /// <summary>Open this storage when explicitly authorized by its content (e.g. preparing a story delivery).</summary>
+    void Unlock();
 }
 
 /// <summary>A storage cell that accepts one equipped item independently of its footprint.</summary>

@@ -128,11 +128,11 @@ internal static class Offline
             layout.TryGetPlacement(rat,out var sorted) && sorted.OriginIndex!=slot && InventoryOrganization.Rearrange(cage.Storage,region,undo) &&
             layout.TryGetPlacement(rat,out var restored) && restored.OriginIndex==slot,"machine region sorts then undoes without exporting the animal");
         var map=shop.Get<InventoryWindowPositions>();
-        map.Track(cage,new Vector2(10,-9))(new Vector2(63,-45));
+        map.Track(cage,10,-9)(63,-45);
         using (var loaded=GameRun.Restore(run.SaveData(),content))
         {
             var restoredCage=loaded.Shop.Counter.ContainedItems.Single(item=>item.Definition.Id.Equals(cage.Definition.Id));
-            Check(loaded.Shop.Get<InventoryWindowPositions>().TryGet(restoredCage,out var position) && position.Equals(new Vector2(63,-45)),
+            Check(loaded.Shop.Get<InventoryWindowPositions>().TryGet(restoredCage,out var position) && position == (63,-45),
                 "saving an open machine window preserves its dragged position on the restored instance");
         }
         shop.SetShutterOpen(true);

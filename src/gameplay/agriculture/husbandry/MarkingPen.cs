@@ -96,14 +96,14 @@ internal sealed class MarkingPen : ItemComponent, IMarkingPen, IItemTargetTool, 
     {
         var art = new ItemVisualBuilder();
         art.AddLayer("animal_mark", new MarkLayer());
-        art.Layer("animal_mark").BindState(item => item.Get<AnimalIdentity>());
+        art.Layer("animal_mark").BindState(item => item.Get<IAnimalMark>());
         return art.Build();
     }
     private sealed class MarkLayer : IRenderable
     {
         public RenderLayerContent Resolve(IGameItem item, IRenderState state)
         {
-            if (((AnimalIdentity)state).Ink is not AnimalInk ink) return default;
+            if (((IAnimalMark)state).Ink is not AnimalInk ink) return default;
             var shape = item.Shape;
             float w = shape.Grid.Width * 16f, h = shape.Grid.Height * 16f;
             bool left = shape.Rotation is 0 or 1, top = shape.Rotation is 0 or 3;

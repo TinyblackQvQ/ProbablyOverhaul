@@ -16,6 +16,17 @@ SLOTS = re.compile(r'(?<!\{)\{(\d+)(?=[:,}])')
 FIELD = re.compile(r'[\w.-]+/[\w./-]+:[\w.-]+')
 NATIVE = re.compile(r'probablystolen::localization/[\w.-]+:[\w.-]+')
 
+# These entry points define, select, display or edit perks. Gameplay consumers
+# should query effects installed on the participant through its public contract.
+PERK_VIEWS = {'gameplay/perks/MindReprogrammer.cs', 'gameplay/shop/presentation/ShopCalendarWindow.cs'}
+PERK_ID = re.compile(r'::perk/|\bnew\s*(?:ResourceId\s*)?\([^()\n]*,\s*"perk"\s*,')
+GET_CONTRACT = r"\.Get<(?P<contract>I[A-Z]\w*)>\(\)"
+CONCRETE_GET = (
+    re.compile(r"\((?P<target>[A-Z]\w*)\)\s*\w+(?:\.\w+)*" + GET_CONTRACT),
+    re.compile(GET_CONTRACT + r"\s+(?:as|is(?:\s+not)?)\s+(?P<target>[A-Z]\w*)"),
+)
+OWNED_PERKS = re.compile(r'\b(?:player|owner|Player)\s*\??\.\s*Perks\b')
+
 
 def check(root):
     errors = []
@@ -26,6 +37,18 @@ def check(root):
     for path in (root / 'src').rglob('*.cs'):
         adapter = 'adapters' in path.relative_to(root / 'src').parts
         source = path.read_text(encoding='utf-8-sig')
+        relative = path.relative_to(root / 'src').as_posix()
+        if relative.startswith('gameplay/'):
+            for number, line in enumerate(source.splitlines(), 1):
+                code = line.partition('//')[0]
+                if PERK_ID.search(code) and 'OnRegister(BuiltInFlows.Perks,' not in source:
+                    error(path, number, 'built-in perk identity belongs in content registration')
+                for cast_pattern in CONCRETE_GET:
+                    for cast in cast_pattern.finditer(code):
+                        if not re.match(r"I[A-Z]", cast['target']):
+                            error(path, number, f"reading {cast['contract']} must not require concrete {cast['target']}")
+                if relative not in PERK_VIEWS and OWNED_PERKS.search(code):
+                    error(path, number, 'read the player effect instead of inspecting owned perks')
         for match in CONSTRUCTOR.finditer(source):
             kind, identifier = match.groups()
             if kind in ('tag', 'tags') or (adapter and TAG.search(identifier)):

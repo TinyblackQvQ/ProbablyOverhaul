@@ -11,6 +11,7 @@ using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Machines;
 using ProbablyOverhaul.Manufacturing;
+using ProbablyOverhaul.Nutrition;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Story;
@@ -42,11 +43,19 @@ internal static class ShopOpenings
         public override void Attach(Player owner) { owner.Properties.SetModifier(key,this,value); additional?.Invoke(owner,this,true); }
         public override void Detach(Player owner) { owner.Properties.RemoveModifier(key,this); additional?.Invoke(owner,this,false); }
     }
-    private sealed class DependencePerk : PropertyPerk<bool>
+    private class TreatablePerk : PropertyPerk<bool>, ITreatableAddiction
+    {
+        internal TreatablePerk(ResourceId id, PlayerPropertyKey<bool> key, Perks.StartingPerkOption option, Action<GameRun> start)
+            : base(id, key, true, option, start) { }
+        public override void Attach(Player owner) { base.Attach(owner); owner.Get<TreatableAddictions>().Register(this); }
+        public override void Detach(Player owner) { owner.Get<TreatableAddictions>().Unregister(this); base.Detach(owner); }
+        public bool TryTreat(Player player) => player.TryRemovePerk(Id);
+    }
+    private sealed class DependencePerk : TreatablePerk
     {
         private readonly PlayerPropertyKey<int> daysSinceUse;
         internal DependencePerk(ResourceId id, Perks.StartingPerkOption option, PlayerPropertyKey<bool> required,
-            PlayerPropertyKey<int> days, string startingItem) : base(id, required, true, option, run =>
+            PlayerPropertyKey<int> days, string startingItem) : base(id, required, option, run =>
             {
                 run.Shop.AddStartingItem(StockItem.Item(startingItem), prepare: item =>
                 {
@@ -63,7 +72,7 @@ internal static class ShopOpenings
         public override void Detach(Player owner)
         {
             owner.DayAdvanced -= Advance;
-            owner.Properties.RemoveModifier(ShopPlayerProperties.TradePenaltyPercent, daysSinceUse);
+            ShopPlayerProperties.ClearWithdrawalPenalty(owner, daysSinceUse);
             base.Detach(owner);
         }
         private void Advance(Player owner)
@@ -89,6 +98,9 @@ internal static class ShopOpenings
             bind?.Invoke(id, field, key, fallback) ?? writer.Texts.ForSource(id.Source).Bind(id, field, fallback);
         plan.OnRegister(BuiltInFlows.PlayerProperties, w =>
         {
+            w.OnPlayerCreated(player => player.Set(new TreatableAddictions(player)));
+            w.Define(ShopPlayerProperties.ReportRewardMultiplier, 1m, (a,b) => checked(a * b),
+                new Settings.SettingCodec<decimal>(Settings.SettingCodecs.Decimal.Write, Settings.SettingCodecs.Decimal.TryRead, value => value >= 0));
             w.Define(LocalPower.OffGrid, false, (a,b) => a || b);
             w.Define(UpgradeMaterial.RetentionPercent, 0, (a,b) => checked(a + b));
             w.Define(ShopPlayerProperties.Alert, false, (a,b) => a || b);
@@ -130,16 +142,18 @@ internal static class ShopOpenings
         {
             var side = ResourceId.Parse("ps::perk/side_street");
             var prime = ResourceId.Parse("ps::perk/prime_real_estate");
-            void Property<T>(ResourceId id, int cost, PlayerPropertyKey<T> key, T value, ResourceId[] excludes, Action<GameRun> initialize = null, params object[] descriptionArguments)
+            Perks.StartingPerkOption Property<T>(ResourceId id, int cost, PlayerPropertyKey<T> key, T value, ResourceId[] excludes, Action<GameRun> initialize = null, params object[] descriptionArguments)
             {
-                w.Register(new PropertyPerk<T>(id, key, value, Option(id, cost, excludes).WithDescriptionArguments(descriptionArguments), initialize));
+                var option = Option(id, cost, excludes).WithDescriptionArguments(descriptionArguments);
+                w.Register(new PropertyPerk<T>(id, key, value, option, initialize));
+                return option;
             }
             Property(side, -1, ShopPlayerProperties.VisitorAdjustment, -1, new[] { prime });
             Property(prime, 0, ShopPlayerProperties.VisitorAdjustment, 1, new[] { side }, run => run.Shop.Lease?.AdjustWeeklyRent(75), 75);
             ResourceId Perk(string name) => new("ps", "perk", name);
-            Perks.StartingPerkOption Option(ResourceId id, int cost, ResourceId[] excludes) =>
+            Perks.StartingPerkOption Option(ResourceId id, int cost, ResourceId[] excludes, bool mindEditable = false) =>
                 new(cost, title: w.Texts.Bind(id, "title"), description: w.Texts.Bind(id, "description"), incompatible: excludes)
-                    { MindEditable = AugmentationContent.IsEditablePerk(id) };
+                    { MindEditable = mindEditable };
             Property(Perk("banned_commissary"), -1, ShopPlayerProperties.CommissaryAccess, false, new[] { Perk("welfare_program") });
             void Start(string name, int cost, Action<GameRun> apply, string excluded = null, params object[] args)
             {
@@ -174,8 +188,10 @@ internal static class ShopOpenings
                 beforeStartingItems:run => run.Shop.PlaceHoarderPiles()));
             Start("saving",1,run => run.Player.AddCredits(150), null,150);
             Start("bad_lease",-1,run => run.Shop.Lease.AdjustWeeklyRent(40), null,40);
-            Start("convict",-1,run => run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(-30),"model_citizen",-30,25);
-            Start("model_citizen",1,run => run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(30),"convict",30,50);
+            Property(Perk("convict"), -1, ShopPlayerProperties.ReportRewardMultiplier, .75m, new[] { Perk("model_citizen") },
+                run => run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(-30), -30, 25);
+            Property(Perk("model_citizen"), 1, ShopPlayerProperties.ReportRewardMultiplier, 1.5m, new[] { Perk("convict") },
+                run => run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(30), 30, 50);
             Property(Perk("revolution_sympathizer"), 1, ShopReputationProperties.ExtraRevolutionRequests, true,
                 Array.Empty<ResourceId>(), run => run.Player.Reputation.ForFaction(FactionRanks.Revolution).ChangeRaw(25), 25);
             void ChangeAll(GameRun run, int delta)
@@ -198,16 +214,17 @@ internal static class ShopOpenings
             Wild("wild_favorite", 1, "wild_bad_side", 90, 50);
             Wild("wild_bad_side", -1, "wild_favorite", 110, 150);
             Property(Perk("unsubscribed"), -1, ShopPlayerProperties.NewspaperDelivery, false, Array.Empty<ResourceId>());
-            Property(Perk("alert"),2,ShopPlayerProperties.Alert,true,Array.Empty<ResourceId>());
-            Property(Perk("minimalist"), -2, ShopPlayerProperties.StartingStorageWidth, 20, new[] { Perk("ascetic") });
-            Property(Perk("ascetic"), -4, ShopPlayerProperties.StartingStorageWidth, 16, new[] { Perk("minimalist") }, null, 16);
-            Property(Perk("diplomatic"), 2, ShopPlayerProperties.TradeReputationBonus, 33, Array.Empty<ResourceId>(), null, 33);
-            Property(Perk("intimidating"), 2, ShopPlayerProperties.EvidencePercent, 67, Array.Empty<ResourceId>(), null, 33);
+            Property(Perk("alert"),2,ShopPlayerProperties.Alert,true,Array.Empty<ResourceId>()).MindEditable = true;
+            Property(Perk("minimalist"), -2, ShopPlayerProperties.StartingStorageWidth, 20, new[] { Perk("ascetic") }).MindEditable = true;
+            Property(Perk("ascetic"), -4, ShopPlayerProperties.StartingStorageWidth, 16, new[] { Perk("minimalist") }, null, 16).MindEditable = true;
+            Property(Perk("diplomatic"), 2, ShopPlayerProperties.TradeReputationBonus, 33, Array.Empty<ResourceId>(), null, 33).MindEditable = true;
+            Property(Perk("intimidating"), 2, ShopPlayerProperties.EvidencePercent, 67, Array.Empty<ResourceId>(), null, 33).MindEditable = true;
             var awful = Perk("awful_negotiator");
-            w.Register(new StandingPerk<bool>(awful, ShopPlayerProperties.AllowsNegotiation, false, Option(awful,-3,Array.Empty<ResourceId>()).WithDescriptionArguments(5),
+            w.Register(new StandingPerk<bool>(awful, ShopPlayerProperties.AllowsNegotiation, false, Option(awful,-3,Array.Empty<ResourceId>(), mindEditable: true).WithDescriptionArguments(5),
                 (player, source, add) => {
-                    if (add) player.Properties.SetModifier(ShopPlayerProperties.TradePenaltyPercent,source,5);
-                    else player.Properties.RemoveModifier(ShopPlayerProperties.TradePenaltyPercent,source);
+                    var reason = Trading.TradePriceReasons.PoorNegotiator;
+                    if (add) player.Properties.SetModifier(ShopPlayerProperties.TradePenaltyPercent,reason,5);
+                    else player.Properties.RemoveModifier(ShopPlayerProperties.TradePenaltyPercent,reason);
                 }));
             var sycophant = Perk("sycophant");
             w.Register(new StandingPerk<int>(sycophant, ShopPlayerProperties.UpperBudgetBonus, 10,
@@ -215,14 +232,14 @@ internal static class ShopOpenings
                 b => b.Own(b.Player.Reputation.ForFaction(FactionRanks.Upper).AddGainMultiplier(1.25)),
                 run => run.Player.Reputation.ForFaction(FactionRanks.Upper).ChangeRaw(15)));
             var talk = Perk("blabbermouth");
-            w.Register(new StandingPerk<int>(talk, ShopPlayerProperties.EvidencePercent,133,Option(talk,-2,Array.Empty<ResourceId>()).WithDescriptionArguments(33),null,b => {
+            w.Register(new StandingPerk<int>(talk, ShopPlayerProperties.EvidencePercent,133,Option(talk,-2,Array.Empty<ResourceId>(), mindEditable: true).WithDescriptionArguments(33),null,b => {
                 b.Own(b.Player.Reputation.ForFaction(FactionRanks.Market).AddGainMultiplier(.5));
                 b.Own(b.Player.Reputation.ForFaction(FactionRanks.Revolution).AddGainMultiplier(.5));
             }));
             var excludesMaimed = new[] { Perk("maimed") };
-            Property(Perk("proficient_scavenger"),1,ShopPlayerProperties.ExtraSearches,2,excludesMaimed,null,2);
-            Property(Perk("agoraphobia"),-1,ShopPlayerProperties.OutingRestNights,2,new[] { Perk("speedy") },null,2);
-            Property(Perk("careful_scavenger"),0,ShopPlayerProperties.CarefulSearch,true,excludesMaimed,null,2);
+            Property(Perk("proficient_scavenger"),1,ShopPlayerProperties.ExtraSearches,2,excludesMaimed,null,2).MindEditable = true;
+            Property(Perk("agoraphobia"),-1,ShopPlayerProperties.OutingRestNights,2,new[] { Perk("speedy") },null,2).MindEditable = true;
+            Property(Perk("careful_scavenger"),0,ShopPlayerProperties.CarefulSearch,true,excludesMaimed,null,2).MindEditable = true;
             Property(Perk("degenerative_osteoarthritis"),-1,ShopPlayerProperties.DecliningMobility,true,excludesMaimed,null,3,5,2);
             Property(Perk("tinkerer"), 1, UpgradeMaterial.RetentionPercent, 20, Array.Empty<ResourceId>(), null, 20);
             Property(Perk("lucky"),1,ShopPlayerProperties.Luck,15,new[] { Perk("unlucky") },null,15);
@@ -238,7 +255,7 @@ internal static class ShopOpenings
             void Dependence(string id, PlayerPropertyKey<bool> required, PlayerPropertyKey<int> days, string item)
             {
                 var perk = Perk(id);
-                w.Register(new DependencePerk(perk, Option(perk,-1,Array.Empty<ResourceId>()).WithDescriptionArguments(8),required,days,item));
+                w.Register(new DependencePerk(perk, Option(perk,-1,Array.Empty<ResourceId>(), mindEditable: true).WithDescriptionArguments(8),required,days,item));
             }
             Dependence("alcohol_addiction", ShopPlayerProperties.AlcoholDependence, ShopPlayerProperties.DaysSinceAlcoholUse, "nudka");
             Dependence("nicotine_addiction", ShopPlayerProperties.NicotineDependence, ShopPlayerProperties.DaysSinceNicotineUse, "packet_red_cigarette");
@@ -248,11 +265,12 @@ internal static class ShopOpenings
                 run.Shop.AddStartingItem(StockItem.Item("large_purple_injector"));
                 run.Shop.AddStartingItem(Story.Content.ShopStoryContent.Paper, prepare: page => Story.Content.MentorPages.Print(page, "scd"));
             });
-            Property(Perk("gambling_addiction"),-1,WeeklyLotteryContent.EarlyAccess,true,Array.Empty<ResourceId>(),run =>
+            var gambling = Perk("gambling_addiction");
+            w.Register(new TreatablePerk(gambling, WeeklyLotteryContent.EarlyAccess, Option(gambling, -1, Array.Empty<ResourceId>(), mindEditable: true), run =>
             {
                 run.Shop.AddStartingItem(WeeklyLotteryContent.Coin);
                 run.Player.Properties.Set(WeeklyLotteryContent.CoinGranted,true);
-            });
+            }));
             var tapehead = Perk("tapehead");
             var tapeGrant = new object();
             w.Register(new Perks.PerkDefinition(tapehead, null, null, Option(tapehead, 1, Array.Empty<ResourceId>()),
@@ -261,7 +279,7 @@ internal static class ShopOpenings
                     run.Player.Properties.SetModifier(StandardStartingTapes, tapeGrant, false);
                     for (int i = 1; i <= 7; i++) run.Shop.AddStartingItem(StockItem.Item("cassette" + i), ShopArea.CassetteStorage, Shabby);
                 }, afterStartingItems: run => run.Player.Properties.RemoveModifier(StandardStartingTapes, tapeGrant)));
-            Property(ResourceId.Parse("ps::perk/short_sleeper"), 1, ShopPlayerProperties.WaiveOutingPenalty, true, Array.Empty<ResourceId>());
+            Property(ResourceId.Parse("ps::perk/short_sleeper"), 1, ShopPlayerProperties.WaiveOutingPenalty, true, Array.Empty<ResourceId>()).MindEditable = true;
         });
         plan.OnRegister(BuiltInFlows.Difficulties, w =>
         {

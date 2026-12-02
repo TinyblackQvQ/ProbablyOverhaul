@@ -25,12 +25,18 @@ public interface IItemMachine : IItemSlotTransfer
     new bool TryExportItem(int index, out IGameItem item, string side = null);
 }
 
-public abstract class ItemMachine : ItemComponent, IItemMachine, IItemSlotAdmission, IItemExportPolicy, IItemShapePolicy, IItemContents, ISlotStorageOwner, IItemStateComponent, IFixedUpdatable, IItemRuntimeLifecycle, ISectionGridArrangement
+/// <summary>The holder identifies the cells in which positional module effects apply.</summary>
+public interface IModuleLayoutHost : ISlotStorageOwner
+{
+    bool AcceptsLayoutEffect(int index);
+}
+
+public abstract class ItemMachine : ItemComponent, IItemMachine, IItemSlotAdmission, IItemExportPolicy, IItemShapePolicy, IItemContents, IModuleLayoutHost, IItemStateComponent, IFixedUpdatable, IItemRuntimeLifecycle, ISectionGridArrangement
 {
     private static readonly ResourceId BatteryInsert = new("ps", "sound", "battery_insert");
     private static readonly ResourceId BatteryRemove = new("ps", "sound", "battery_removed");
     protected virtual bool IsBatterySocket(int index) => false;
-    internal bool AcceptsLayoutEffect(int index) => IsModuleSocket(index);
+    public bool AcceptsLayoutEffect(int index) => IsModuleSocket(index);
     protected virtual bool IsModuleSocket(int index) => ModuleBay?.Contains(index) == true;
     private void PlaySlotSound(int index, bool inserted)
     {
@@ -78,12 +84,7 @@ public abstract class ItemMachine : ItemComponent, IItemMachine, IItemSlotAdmiss
     bool ISectionGridArrangement.TryRearrange(SlotGrid region, IReadOnlyList<GridMove> moves)
     {
         RequireRuntimeMutation();
-        if (moves == null || moves.Count == 0) return false;
-        foreach (var move in moves)
-            if (move.Item == null || Storage.GridOf(move.Item) is not { } grid ||
-                grid.Start != region.Start || grid.Width != region.Width || grid.Height != region.Height ||
-                !grid.ContainsIndex(move.Origin) || !CanExport(move.Origin, null)) return false;
-        return Storage.TryRearrange(moves);
+        return Storage.TryRearrange(moves, region);
     }
     bool IItemShapePolicy.CanChangeItemShape(IGameItem item) => CanExportItem(item);
     protected virtual bool CanExport(int index, string side) => (uint)index < Storage.Count;

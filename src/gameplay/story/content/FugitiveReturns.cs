@@ -144,7 +144,8 @@ internal static partial class OccasionalVisitors
                 return RoutineInspection.InspectionLine(shop,cursor,tell ? shop.Texts.Bind(id,"tell_prompt") : null,impersonating: true);
             },true));
         }
-        if (!visit.TryGet<ICounterSecuritySubject>(out var security) || security is not CounterSecuritySubject subject) return;
+        if (!visit.TryGet<ICounterSecuritySubject>(out var security)) return;
+        var subject = security.Profile;
         if (key is "wanted2" or "wanted2_return")
         {
             subject.SurvivesShot = true;

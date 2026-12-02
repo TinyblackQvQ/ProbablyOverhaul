@@ -51,15 +51,16 @@ internal static partial class Program
             if (Owner != null && Owner.TryGet<IItemDropTarget>(out var target)) target.OnDropItem.Unsubscribe(Unlock);
             base.OnDestroyed();
         }
+        public void Unlock()
+        {
+            sealedLocker = false;
+            CrateLockType.Supply.SealedCrates.SetActive(Owner, false);
+        }
         private ItemDropResult Unlock(IGameItem item, ItemDropPhase phase)
         {
             if (!IsLocked) return ItemDropResult.Pass;
             if (!item.Definition.Id.Equals(TestCard)) return ItemDropResult.Reject;
-            if (phase == ItemDropPhase.Use)
-            {
-                sealedLocker = false;
-                CrateLockType.Supply.SealedCrates.SetActive(Owner, false);
-            }
+            if (phase == ItemDropPhase.Use) Unlock();
             return ItemDropResult.Accept;
         }
     }

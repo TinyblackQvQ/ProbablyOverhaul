@@ -60,12 +60,16 @@ internal static class TradeReportChecks
         Check(run.Player.Credits == wallet && !Reports().Any(),"no reward or receipt while the patrol arrives");
         for (int i=0;i<15 && shop.Conversation.IsActive;i++) shop.Conversation.Advance();
         Check(escort == visitor && !shop.TryDismissCustomer() && !shop.CanDiscussTrade && run.Player.Credits == wallet && !Reports().Any(),"wait for officers to leave after last line");
+        shop.SetShutterOpen(false);
+        Check(shop.IsShutterOpen && shop.CurrentVisit == escort, "shutter respects an active escort");
         shop.FinishReportEscort(escort);
         shop.FinishReportEscort(escort);
         var receipt = Reports().Single();
         string expected = string.Format(shop.Text("Mechanic","mech_report_wanted_body"),150,shop.Text("ClientName","name_lower_levels_citizen"))+
             "\n\n"+shop.Text("Mechanic","mech_report_rep_improved");
         Check(run.Player.Credits == wallet + 150 && receipt.Body == expected, "exact Chinese warrant receipt once on departure: "+receipt.Body);
+        var rewardSource = new object();
+        run.Player.Properties.SetModifier(ShopPlayerProperties.ReportRewardMultiplier, rewardSource, 1.25m);
         var posted = new ShopVisit(ResourceId.Parse("ps::customer/wanted4"));
         shop.QueueCustomer(posted, next:true);
         Check(shop.TryCallNextCustomer() && shop.CurrentVisit == posted,"posted warrant admitted");
@@ -76,8 +80,9 @@ internal static class TradeReportChecks
         Check(escort == posted,"posted warrant reaches escort");
         shop.FinishReportEscort(escort);
         var named = Reports().Single(r => r != receipt);
-        Check(named.Body == string.Format(shop.Text("Mechanic","mech_report_wanted_body"),300,shop.Text("ClientName","name_odin"))+
+        Check(named.Body == string.Format(shop.Text("Mechanic","mech_report_wanted_body"),375,shop.Text("ClientName","name_odin"))+
             "\n\n"+shop.Text("Mechanic","mech_report_rep_improved"),"posted warrant uses localized real name even with a different alias");
+        run.Player.Properties.RemoveModifier(ShopPlayerProperties.ReportRewardMultiplier, rewardSource);
         content.Texts.SetLocale("en");
         Check(receipt.Body == expected, "issued report retains its written language");
         shop.Localize = (table,key) => (string)locales["en"][table+":"+key] ?? key;

@@ -35,6 +35,13 @@ internal static class FridgeChecks
         using var soda = factory.Create("ps::item/soda_red");
         using var wine = factory.Create("ps::item/wine_bottle");
         check(!slots.CanPutItem(wine, 1) && slots.TryPutItem(soda, 1) && slots.TryPutItem(dessert, 46), "fridge accepts the actual drink and dessert");
+        var chill = layout.Region(1);
+        var arrange = (ISectionGridArrangement)slots;
+        int upright = soda.Shape.Rotation;
+        check(arrange.TryRearrange(chill, new[] { new GridMove(soda, 2, 1, false) }) &&
+            !arrange.TryRearrange(chill, new[] { new GridMove(soda, chill.Start + chill.Width * chill.Height, soda.Shape.Rotation, false) }) &&
+            arrange.TryRearrange(chill, new[] { new GridMove(soda, 1, upright, false) }),
+            "an unexpanded fridge can rearrange its visible tray and rejects a destination in its locked rows");
         var modifier = new object();
         dessert.SetValueModifier(modifier, 10);
         shop.ProcessNightItems();

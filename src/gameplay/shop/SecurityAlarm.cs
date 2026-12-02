@@ -16,6 +16,7 @@ namespace ProbablyOverhaul.Shop;
 public interface IAlarmTransmitter : IItemComponent
 {
     ResourceId Faction { get; }
+    string SignalDescription { get; }
     ModuleStats Contribution => new(0, -50, 0);
 }
 
@@ -26,7 +27,12 @@ internal sealed class AlarmTransmitter : ItemComponent, IAlarmTransmitter, IItem
     private long language;
     private string description;
     public ResourceId Faction => targets[Math.Max(0, selected)];
-    private string Describe(I18n.TextRef initial, I18n.TextRef security, I18n.TextRef[] choices, I18n.TextRef hint)
+    private readonly I18n.TextRef initial, security, hint;
+    private readonly I18n.TextRef[] choices;
+    private AlarmTransmitter(I18n.TextRef initial, I18n.TextRef security, I18n.TextRef[] choices, I18n.TextRef hint)
+    { this.initial = initial; this.security = security; this.choices = choices; this.hint = hint; }
+    public string SignalDescription => Describe();
+    private string Describe()
     {
         if (described != selected || language != initial.Revision)
         {
@@ -63,10 +69,11 @@ internal sealed class AlarmTransmitter : ItemComponent, IAlarmTransmitter, IItem
         var choices = Array.ConvertAll(new[] { "security", "black_market", "upper", "revolution" }, key => w.Texts.Bind(id, key));
         var definition = StockItem.Define(w, id.Id, "Alarm transmitter", 100, StockItem.Art(id.Id), 1, 4, b =>
         {
-            var transmitter = new AlarmTransmitter();
+            var transmitter = new AlarmTransmitter(initial, security, choices, hint);
             b.Add<IAlarmTransmitter>(transmitter); b.Add<IItemContextActions>(transmitter);
         }, "module");
-        definition.DescriptionSource = item => ((AlarmTransmitter)item.Get<IAlarmTransmitter>()).Describe(initial, security, choices, hint);
+        definition.WithModuleEffect(w, 1);
+        definition.DescriptionSource = item => item.Get<IAlarmTransmitter>().SignalDescription;
     }
 }
 

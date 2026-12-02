@@ -54,11 +54,12 @@ internal static class LouItems
                 b =>
                 {
                     var state = new LouPrank();
+                    b.Add<IArmedPrank>(state);
                     b.Add<IPlayerItemUse>(state);
                     b.Add<ILateNightProcessor>(state);
                 }, "protected_property");
-            prank.NameSource = i => (((LouPrank)i.Get<IPlayerItemUse>()).Armed ? liveName : fakeName).Value;
-            prank.DescriptionSource = i => (((LouPrank)i.Get<IPlayerItemUse>()).Armed ? liveDesc : fakeDesc).Value;
+            prank.NameSource = i => (i.Get<IArmedPrank>().Armed ? liveName : fakeName).Value;
+            prank.DescriptionSource = i => (i.Get<IArmedPrank>().Armed ? liveDesc : fakeDesc).Value;
         });
         plan.OnPostRegister(BuiltInFlows.Items, w =>
         {
@@ -139,9 +140,9 @@ internal static class LouItems
         return (long)Math.Min(int.MaxValue, value);
     }
 
-    internal sealed class LouPrank : ItemComponent, IPlayerItemUse, ILateNightProcessor, IItemStateComponent
+    internal sealed class LouPrank : ItemComponent, IArmedPrank, IPlayerItemUse, ILateNightProcessor, IItemStateComponent
     {
-        internal bool Armed { get; private set; } = true;
+        public bool Armed { get; private set; } = true;
         public DialogueText ActionName => PlayerConsumable.UseLabel;
         public bool CanUse(Player player) => Armed && player.HeldItems.Contains(Owner);
         public bool TryUse(Player player)
@@ -163,6 +164,8 @@ internal static class LouItems
     }
 }
 
+public interface IArmedPrank : IItemComponent { bool Armed { get; } }
+
 internal sealed class LouToyBox : ItemComponent, IItemFlavorText, ISeizureProtectedStorage, IItemDocumentStateComponent, IOptionalItemStateComponent
 {
     private readonly IItemFlavorText ordinary;
@@ -179,7 +182,7 @@ internal sealed class LouToyBox : ItemComponent, IItemFlavorText, ISeizureProtec
     internal void Peek() { if (IsStoryBox && !Opened) { Opened = true; MarkDataChanged(); } }
     internal void Fill(ShopSession shop, IEnumerable<ResourceId> contents)
     {
-        ((AccessCardStorage)Owner.Storage).Unlock();
+        if (Owner.Storage is ILockableStorage storage) storage.Unlock();
         Owner.Categories.Set(important, true);
         toys = new List<ItemReference>();
         foreach (var id in contents)

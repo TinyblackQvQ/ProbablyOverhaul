@@ -102,7 +102,7 @@ internal static partial class FieldCrops
         Seed("fillerweed_seed", "Fillerweed Seed", "fillerweed_seed", 9, weed, "fillerweed", 11, 4, 287, 100, 100, 75, 0, HarvestWeed);
 
         void AddModule(string id, string name, string sprite, int height, int price, string seed,
-            Action<CropHarvest> apply, int performance, int efficiency, IGrowingPlantCategoryTreatment treatment = null, int restricted = 0, IHarvestInfusionTreatment infusion = null)
+            Action<CropHarvest> apply, int performance, int efficiency, IGrowingPlantCategoryTreatment treatment = null, int restricted = 0, IHarvestInfusionTreatment infusion = null, params object[] effectArguments)
         {
             var module = new Module(Item(seed), apply, performance, efficiency);
             var shape = ShapeGrid.Rectangle(1, height);
@@ -114,6 +114,7 @@ internal static partial class FieldCrops
                 if (treatment != null) b.Add<IGrowingPlantCategoryTreatment>(treatment);
                 b.Add<IItemShape>(new ItemShape(shape)); b.Add<ShopSpriteReference>(art);
             }) { DefaultName = name, DefaultUnitValue = price };
+            def.WithModuleEffect(w, effectArguments);
             if (restricted > 0) Contraband.Mark(def, contraband, restricted);
             def.AddCategory(w.Categories.Get(Category("hydroponic_module"))); w.Register(def);
         }
@@ -128,14 +129,15 @@ internal static partial class FieldCrops
             b.Add<ShopSpriteReference>(smugglerArt);
             b.Add<IItemShape>(new ItemShape(smugglerShape));
         }) { DefaultName = "Smuggler Module", DefaultUnitValue = 100 };
+        smuggler.WithModuleEffect(w);
         smuggler.AddCategory(w.Categories.Get(Category("hydroponic_module"))); w.Register(smuggler);
-        AddModule("farm_module_nutrifruit", "Nutrifruit Yield Module", "farm_module_l2", 4, 150, "nutrifruit_seed", crop => crop.Count = checked(crop.Count + 1), -10, -10);
+        AddModule("farm_module_nutrifruit", "Nutrifruit Yield Module", "farm_module_l2", 4, 150, "nutrifruit_seed", crop => crop.Count = checked(crop.Count + 1), -10, -10, effectArguments: new object[] { 1 });
         AddModule("farm_module_kotton_loom", "Kotton Loom", "farm_module_l1", 4, 200, "kotton_seed", crop => crop.Product = fabric, -50, -100);
         var dream = chemicals.Get(new ResourceId(w.Source, "chemical", "dream_cap_mush"));
         var nightmare = chemicals.Get(new ResourceId(w.Source, "chemical", "nightmare_cap_mush"));
-        AddModule("farm_module_dream_cap", "Dream Cap Neutralizer", "farm_module_l4", 4, 150, "dream_cap_seed", crop => { crop.Count = checked(crop.Count + 2); if (crop is DreamCapHarvest caps) caps.Neutralized = true; }, 15, 15, neutralizer, infusion: new InfusionTreatment(dream, null));
+        AddModule("farm_module_dream_cap", "Dream Cap Neutralizer", "farm_module_l4", 4, 150, "dream_cap_seed", crop => { crop.Count = checked(crop.Count + 2); if (crop is DreamCapHarvest caps) caps.Neutralized = true; }, 15, 15, neutralizer, infusion: new InfusionTreatment(dream, null), effectArguments: new object[] { 2 });
         AddModule("farm_module_nightmare_cap", "Nightmare Cap Module", "farm_module5", 2, 150, "dream_cap_seed", crop => crop.Product = nightmareProduct, -33, -50, restricted: 3, infusion: new InfusionTreatment(dream, nightmare));
-        AddModule("farm_module_fillerweed_production", "Fillerweed Production Module", "farm_module_l5", 4, 115, "fillerweed_seed", crop => { crop.Count = Math.Max(crop.Count, checked(crop.BaseCount + 4)); crop.ReturnSeeds = false; }, 0, -25);
+        AddModule("farm_module_fillerweed_production", "Fillerweed Production Module", "farm_module_l5", 4, 115, "fillerweed_seed", crop => { crop.Count = Math.Max(crop.Count, checked(crop.BaseCount + 4)); crop.ReturnSeeds = false; }, 0, -25, effectArguments: new object[] { 4 });
     }
 
     private static CropHarvest Yield(HydroponicHarvestContext ctx, CropHarvest result = null)

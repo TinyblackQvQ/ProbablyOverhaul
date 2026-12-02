@@ -142,6 +142,7 @@ public sealed class WeeklyLottery
 
 public interface ILotteryTicket : IItemComponent
 {
+    bool Expired { get; }
     int Edition { get; }
     int IssueLuck { get; }
     long Numbers { get; }
@@ -152,18 +153,18 @@ public interface ILotteryTicket : IItemComponent
 
 internal sealed class LotteryTicket : ItemComponent, ILotteryTicket, IItemUnitValue, IPlayerItemUse, IItemStateComponent, IItemInfoProvider, IItemSpriteVariant
 {
-    private readonly TextRef editionText, oldName;
+    private readonly TextRef editionText;
     private readonly TextRef redeem;
     private readonly ItemCategoryDefinition category;
-    internal LotteryTicket(TextRef editionText,TextRef oldName,TextRef redeem,ItemCategoryDefinition category)
-    { this.editionText=editionText; this.oldName=oldName; this.redeem=redeem; this.category=category; }
+    internal LotteryTicket(TextRef editionText,TextRef redeem,ItemCategoryDefinition category)
+    { this.editionText=editionText; this.redeem=redeem; this.category=category; }
     public int Edition { get; private set; }
     public int IssueLuck { get; private set; }
     public long Numbers { get; private set; }
     public long Result { get; private set; }
     private string printed, winning;
     private static readonly ShopSpriteReference fresh = StockItem.Art("lottery_ticket"), old = StockItem.Art("lottery_ticket", "expired");
-    public ShopSpriteReference Art => Result != 0 && UnitValue == 1 ? old : fresh;
+    public ShopSpriteReference Art => Expired ? old : fresh;
     public long UnitValue => Result == 0 ? 25 : Math.Max(1,WeeklyLottery.Prize(Numbers,Result));
     public void Issue(int edition,long numbers,int luck)
     {
@@ -178,7 +179,7 @@ internal sealed class LotteryTicket : ItemComponent, ILotteryTicket, IItemUnitVa
         if (UnitValue == 1) Owner.Categories.Set(category,false);
         MarkDataChanged();
     }
-    public string Name => Result != 0 && UnitValue == 1 ? oldName.Value : null;
+    public bool Expired => Result != 0 && UnitValue == 1;
     public DialogueText ActionName => redeem;
     public bool CanUse(Player p) => Result != 0 && UnitValue > 1 && p.HeldItems.Contains(Owner) && p.Credits <= long.MaxValue - UnitValue;
     public bool TryUse(Player p)

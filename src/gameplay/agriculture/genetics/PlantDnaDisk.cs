@@ -179,22 +179,19 @@ internal sealed class PlantModule : ItemComponent, IPlantDnaModule, IItemTargetT
     public ModuleStats Contribution { get; }
     public IPlantGene SelectedGene { get; private set; }
     private readonly IReadOnlyDictionary<ResourceId,IPlantGene> genes;
-    private readonly IReadOnlyDictionary<ResourceId,I18n.TextRef> names;
-    private I18n.TextRef selectedName;
-    internal PlantModule(PlantModuleMode mode, IReadOnlyDictionary<ResourceId,IPlantGene> genes,IReadOnlyDictionary<ResourceId,I18n.TextRef> names)
+    internal PlantModule(PlantModuleMode mode, IReadOnlyDictionary<ResourceId,IPlantGene> genes)
     {
-        this.genes = genes; this.names = names; Mode = mode;
+        this.genes = genes; Mode = mode;
         Contribution = mode switch { PlantModuleMode.Precision => new(-75,-75,0), PlantModuleMode.Stabilizer => new(-50,-25,0), _ => new(0,-25,0) };
     }
     public bool CanUseOn(IGameItem target) => Mode == PlantModuleMode.Precision && Owner?.Components.Possession != null && target?.TryGet<IPlantDnaDisk>(out var disk) == true && disk.Gene != null;
     public bool TryUseOn(IGameItem target)
     {
         if (!CanUseOn(target)) return false;
-        SelectedGene = target.Get<IPlantDnaDisk>().Gene; selectedName = names[SelectedGene.Id]; MarkDataChanged();
+        SelectedGene = target.Get<IPlantDnaDisk>().Gene; MarkDataChanged();
         Gameplay.ItemSound.Play(Owner, Gameplay.GameAudio.Scan);
         return true;
     }
-    internal string SelectedName => selectedName?.Value;
     public string StateKey => "ps::component/plant_module";
     public int SchemaVersion => 1;
     public JObject SaveData() => new() { ["selected"] = SelectedGene?.Id.FullId };
@@ -204,6 +201,5 @@ internal sealed class PlantModule : ItemComponent, IPlantDnaModule, IItemTargetT
         if (version != 1 || id != null && (Mode != PlantModuleMode.Precision || !genes.ContainsKey(ResourceId.Parse(id))))
             throw new ArgumentException("Invalid plant module.");
         SelectedGene = id == null ? null : genes[ResourceId.Parse(id)];
-        selectedName = SelectedGene == null ? null : names[SelectedGene.Id];
     }
 }

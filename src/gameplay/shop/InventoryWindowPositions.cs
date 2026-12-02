@@ -4,7 +4,6 @@ using System.Runtime.CompilerServices;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Items;
-using UnityEngine;
 
 namespace ProbablyOverhaul.Shop;
 
@@ -14,8 +13,8 @@ internal sealed class InventoryWindowPositions : IHostStateComponent
     private sealed class Entry
     {
         internal ItemReference Item;
-        internal Vector2 Position;
-        internal void Move(Vector2 position) => Position = position;
+        internal (float x, float y) Position;
+        internal void Move(float x, float y) => Position = (x, y);
     }
 
     private readonly ConditionalWeakTable<IGameItem, Entry> positions = new();
@@ -31,7 +30,7 @@ internal sealed class InventoryWindowPositions : IHostStateComponent
         restored = null;
     }
 
-    internal bool TryGet(IGameItem item, out Vector2 position)
+    internal bool TryGet(IGameItem item, out (float x, float y) position)
     {
         BindRestored();
         bool found = positions.TryGetValue(item, out var entry);
@@ -39,11 +38,11 @@ internal sealed class InventoryWindowPositions : IHostStateComponent
         return found;
     }
 
-    internal Action<Vector2> Track(IGameItem item, Vector2 position)
+    internal Action<float, float> Track(IGameItem item, float x, float y)
     {
         BindRestored();
         var entry = positions.GetValue(item, static key => new Entry { Item = ItemReference.To(key) });
-        entry.Position = position;
+        entry.Position = (x, y);
         return entry.Move;
     }
 
@@ -64,6 +63,6 @@ internal sealed class InventoryWindowPositions : IHostStateComponent
         restored = null;
         foreach (JObject row in (JArray)data["windows"])
             if (factory.ReadReference(row["item"]) is { } reference)
-                (restored ??= new()).Add(new Entry { Item = reference, Position = new Vector2((float)row["x"], (float)row["y"]) });
+                (restored ??= new()).Add(new Entry { Item = reference, Position = ((float)row["x"], (float)row["y"]) });
     }
 }

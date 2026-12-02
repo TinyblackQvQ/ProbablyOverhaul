@@ -215,9 +215,9 @@ internal sealed class Furnace : ProcessingWorkstation
         Feed("scrap_metal", FurnaceFeedKind.Scrap); Feed("common_ore", FurnaceFeedKind.Ore); Feed("junk", FurnaceFeedKind.Junk);
         Feed("flux_agent", FurnaceFeedKind.Flux); Feed("advanced_flux_agent", FurnaceFeedKind.ReusableFlux);
         var blast = new Module(true); var recycle = new Module(false);
-        writer.Items.Get(StockItem.Item("furnace_module_blast")).Extend(b => b.Add<IFurnaceModule>(blast));
+        writer.Items.Get(StockItem.Item("furnace_module_blast")).WithModuleEffect(writer).Extend(b => b.Add<IFurnaceModule>(blast));
         StockItem.Define(writer, "furnace_module_junk", "Junk Recycling Module", 120, "Items/items_module", "long_module3",
-            1, 4, b => b.Add<IFurnaceModule>(recycle), "module");
+            1, 4, b => b.Add<IFurnaceModule>(recycle), "module").WithModuleEffect(writer, 6, 4);
         var guide = new ReadableDocument(StockItem.Document("ingot_book"));
         StockItem.Define(writer, "ingot_book", "Ingot Guide", 25, "Items/items_misc", "book4", 2, 3,
             b => b.Add<ReadableDocument>(guide), "document", "protected_property", "dossier_item");

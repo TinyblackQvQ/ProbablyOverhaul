@@ -43,11 +43,11 @@ internal static class WantedEncounters
         };
     }
 
-    private static CounterSecuritySubject Warrant(ShopVisit visit, int bounty, string notice)
+    private static CounterSecurityProfile Warrant(ShopVisit visit, int bounty, string notice)
     {
         visit.Set<IWantedCustomer>(new WantedCustomer(visit,bounty));
         visit.Set(new WantedNoticeReference(new ResourceId("ps","wanted_notice",notice)));
-        return visit.TryGet<ICounterSecuritySubject>(out var subject) ? subject as CounterSecuritySubject : null;
+        return visit.TryGet<ICounterSecuritySubject>(out var subject) ? subject.Profile : null;
     }
     private static void Restore(ShopVisit visit)
     {
