@@ -30,6 +30,7 @@ public sealed class GameItem : IGameItem, IItemValueOverride
     }
     public long BaseUnitValue => CustomUnitValue ?? unitValueSource?.UnitValue ?? Definition.DefaultUnitValue;
     public long UnitValue => Components.ApplyValueModifiers(BaseUnitValue);
+    public IModifiableProperty<long, int> UnitPrice => Components.GetUnitPrice(this);
     public string DisplayName => customName ?? Definition.NameSource?.Invoke(this) ?? Definition.DefaultName ?? Definition.Id.Id;
     public string Description => customDescription ?? Definition.DescriptionSource?.Invoke(this) ?? Definition.DefaultDescription;
     public string CustomName { get => customName; set => SetText(ref customName, value); }

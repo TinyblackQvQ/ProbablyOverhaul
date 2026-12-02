@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Items;

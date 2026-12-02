@@ -13,7 +13,7 @@ using ProbablyOverhaul.Shop;
 namespace ProbablyOverhaul.Content;
 
 /// <summary>Callback scope and shared services. Each flow supplies its own writer.</summary>
-public class ContentContext
+public class ContentContext : FunctionWriter
 {
     internal ContentRegistration Registration { get; }
     private readonly ContentContext scope;
@@ -50,11 +50,25 @@ public class ContentContext
     public FlowResults Results => Registration.Results;
 
     /// <summary>Use this in custom writers before each mutation; a retained writer expires when its callback returns.</summary>
-    public void RequireActive()
+    public sealed override void RequireActive()
     {
         if (!Registration.OnLoadThread || !ReferenceEquals(Registration.ActiveContext, scope))
             throw new InvalidOperationException("Write on the loading thread during the active registration callback.");
     }
     internal void Record(ResourceId owner, ResourceId target, string operation, bool replacesDefault = false, object receiver = null) =>
         Registration.Record(owner, target, operation, Source, replacesDefault, receiver);
+    internal override FunctionBatch Functions => Registration.Functions;
+    internal override ContentFlow CurrentFunctionFlow => Registration.CurrentFlow;
+    internal override void RequireFunction(HandlerSlot slot)
+    {
+        RequireActive();
+        if (slot == null) throw new ArgumentNullException(nameof(slot));
+        var flow = slot.Flow ?? (slot.Owner is SceneDefinition ? (ContentFlow)BuiltInFlows.Scenes : BuiltInFlows.Items);
+        if (!Registration.CanEdit(flow) || !Registration.IsCurrentFunction(slot))
+            throw new InvalidOperationException("Edit a function on its currently registered owner.");
+        if (slot.BindingOwner == null && slot.Owner is ItemDefinition item) item.RequireEditable();
+        if (slot.Owner is SceneDefinition scene) scene.RequireEditing();
+    }
+    internal override void RecordReplacement(HandlerSlot slot) =>
+        Record(slot.DiagnosticOwner, slot.DiagnosticOwner, "Slot:" + slot.Key, receiver: slot.ConflictReceiver);
 }

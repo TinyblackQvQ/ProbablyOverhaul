@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ProbablyOverhaul.Content;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Chemistry;
 using ProbablyOverhaul.Gameplay;

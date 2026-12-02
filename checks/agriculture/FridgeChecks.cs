@@ -81,7 +81,8 @@ internal static class FridgeChecks
             arrange.TryRearrange(chill, new[] { new GridMove(soda, 1, upright, false) }),
             "an unexpanded fridge can rearrange its visible tray and rejects a destination in its locked rows");
         var modifier = new object();
-        dessert.SetValueModifier(modifier, 10);
+        var price = dessert.UnitPrice;
+        price.SetModifier(modifier, 10);
         shop.ProcessNightItems();
         check(dessert.UnitValue == 44 && soda.UnitValue == 15, "unpowered night preserves only the independent contribution");
         using var battery = factory.Create("ps::item/energy_credit");
@@ -100,12 +101,12 @@ internal static class FridgeChecks
         Console.WriteLine($"Refrigeration prices (offline .NET): 100000 item/trade pairs, {priceTimer.Elapsed.TotalMilliseconds:F3} ms / {allocated} B.");
         var custom = (IItemValueOverride)dessert;
         custom.CustomUnitValue = 80;
-        check(dessert.UnitValue == 108 && TradeValue.Estimate(dessert) == (108L,80L), "active effects follow a changed base without re-registration");
+        check(price.Value == 108 && dessert.UnitValue == price.Value && TradeValue.Estimate(dessert) == (108L,80L), "active effects follow a changed base without re-registration");
         custom.CustomUnitValue = null;
         using (var restored = factory.Restore(factory.Save(dessert)))
             check(restored.UnitValue == 50 && restored.Get<IRefrigeratedProduct>().Condition == ColdCondition.Frozen,
                 "a product restores just its own durable cold effect");
-        dessert.SetValueModifier(modifier, 0);
+        price.RemoveModifier(modifier);
         check(dessert.UnitValue == 50 && slots.TryExportItem(46, out _) && shop.Counter.Place(dessert, 0, 0), "withdraw just the addon and take dessert to the counter");
         shop.ProcessNightItems();
         check(dessert.UnitValue == 40 && TradeValue.Of(dessert) == 40 && soda.UnitValue == 18, "next night expires only the ambient product's cold price");

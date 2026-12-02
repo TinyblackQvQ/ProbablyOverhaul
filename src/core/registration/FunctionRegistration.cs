@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using ProbablyOverhaul.Items;
 
 namespace ProbablyOverhaul.Content;
 
@@ -35,6 +34,34 @@ internal abstract class FunctionPlan
 {
     internal abstract HandlerSlot Slot { get; }
     internal abstract Action Prepare();
+}
+
+internal sealed class FunctionBatch
+{
+    internal readonly object Identity = new();
+    private readonly List<FunctionPlan> plans = new();
+
+    internal FunctionPlan<T, TArgs, TResult> Plan<T, TArgs, TResult>(HandlerSlot<T> slot,
+        Func<T, Func<TArgs, TResult>> unpack, Func<Func<TArgs, TResult>, T> pack) where T : Delegate
+    {
+        foreach (var plan in plans)
+            if (ReferenceEquals(plan.Slot, slot))
+                return plan as FunctionPlan<T, TArgs, TResult> ?? throw new InvalidOperationException("Use the same argument and result types for this function.");
+        var added = new FunctionPlan<T, TArgs, TResult>(slot, unpack, pack);
+        plans.Add(added);
+        return added;
+    }
+
+    internal void Publish(Func<HandlerSlot, bool> isCurrent)
+    {
+        if (plans.Count == 0) return;
+        var bindings = new List<Action>(plans.Count);
+        foreach (var plan in plans)
+            if (isCurrent(plan.Slot)) bindings.Add(plan.Prepare());
+        foreach (var bind in bindings) bind();
+        plans.Clear();
+    }
+    internal void Clear() => plans.Clear();
 }
 
 internal sealed class FunctionPlan<T, TArgs, TResult> : FunctionPlan where T : Delegate

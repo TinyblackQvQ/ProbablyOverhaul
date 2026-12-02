@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using ProbablyOverhaul.Components;
 
 namespace ProbablyOverhaul.Items;
 
@@ -15,49 +17,58 @@ public static class ItemValueModifiers
 {
     public static void SetValueModifier(this IGameItem item, object source, int percent)
     {
-        if (item == null || source == null) throw new ArgumentNullException(item == null ? nameof(item) : nameof(source));
-        item.Runtime?.RequireMainThread();
-        if (item.Lifecycle == ItemLifecycle.Destroyed) throw new ObjectDisposedException(nameof(item));
-        item.Components.SetValueModifier(source, percent);
+        if (item == null) throw new ArgumentNullException(nameof(item));
+        item.UnitPrice.SetModifier(source, percent);
     }
 }
 
 public sealed partial class ItemComponents
 {
-    private PriceContributions valueModifiers;
-
-    internal void SetValueModifier(object source, int percent)
+    private UnitPriceProperty valueModifiers;
+    internal IModifiableProperty<long, int> GetUnitPrice(GameItem item)
     {
-        if (valueModifiers == null && percent == 0) return;
-        var contributions = valueModifiers ??= new PriceContributions();
-        if (!contributions.Set(source, percent)) return;
-        if (contributions.Entries.Count == 0) valueModifiers = null;
-        NotifyInformationChanged();
+        var current = Volatile.Read(ref valueModifiers);
+        if (current != null) return current;
+        var created = new UnitPriceProperty(item);
+        return Interlocked.CompareExchange(ref valueModifiers, created, null) ?? created;
     }
     internal IReadOnlyList<(object Source, int Percent)> ValueModifiers => valueModifiers?.Entries;
-    internal bool HasPriceContributions => valueModifiers != null;
+    internal bool HasPriceContributions => valueModifiers?.Entries != null;
     internal long ApplyValueModifiers(long basis) => valueModifiers?.Apply(basis) ?? basis;
 
-    // Only items with active sources carry a list and the precomputed multiplier.
-    private sealed class PriceContributions
+    private sealed class UnitPriceProperty : IModifiableProperty<long, int>
     {
-        internal readonly List<(object Source, int Percent)> Entries = new();
+        private readonly GameItem item;
+        internal List<(object Source, int Percent)> Entries { get; private set; }
         private long totalPercent, firstSaturatedValue;
         private decimal factor;
-        internal bool Set(object source, int percent)
+        internal UnitPriceProperty(GameItem item) { this.item = item; }
+        public long Value => item.UnitValue;
+        public void RemoveModifier(object source) => SetModifier(source, 0);
+        public void SetModifier(object source, int percent)
         {
+            if (source == null) throw new ArgumentNullException(nameof(source));
+            item.Runtime?.RequireMainThread();
+            if (item.Lifecycle == ItemLifecycle.Destroyed) throw new ObjectDisposedException(nameof(GameItem));
+            if (Entries == null && percent == 0) return;
+            Entries ??= new();
             int index = 0;
             while (index < Entries.Count && !ReferenceEquals(Entries[index].Source, source)) index++;
             int previous = index < Entries.Count ? Entries[index].Percent : 0;
-            if (previous == percent) return false;
-            if (percent == 0) Entries.RemoveAt(index);
+            if (previous == percent) return;
+            if (percent == 0)
+            {
+                Entries.RemoveAt(index);
+                if (Entries.Count == 0) Entries = null;
+            }
             else if (index < Entries.Count) Entries[index] = (source, percent);
             else Entries.Add((source, percent));
             totalPercent += (long)percent - previous;
             factor = Math.Max(0, 100m + totalPercent) / 100m;
             if (factor > 1) firstSaturatedValue = (long)decimal.Ceiling(long.MaxValue / factor);
-            return true;
+            item.Components.NotifyInformationChanged();
         }
+        internal void Release() => Entries = null;
         internal long Apply(long basis)
         {
             if (totalPercent == 0) return basis;

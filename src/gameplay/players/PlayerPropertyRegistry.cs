@@ -78,7 +78,7 @@ public sealed class PlayerPropertyRegistry
 internal abstract class PropertyDefinition
 {
     public abstract ResourceId Id { get; }
-    public abstract PropertyValue Read(JToken token);
+    internal abstract IPlayerPropertyValue Read(Player owner, IPlayerPropertyValue existing, JToken token);
 }
 
 internal sealed class PropertyDefinition<T> : PropertyDefinition
@@ -97,10 +97,14 @@ internal sealed class PropertyDefinition<T> : PropertyDefinition
     {
         if (Codec.IsValid?.Invoke(value) == false) throw new ArgumentOutOfRangeException(nameof(value), Id.FullId);
     }
-    public override PropertyValue Read(JToken token)
+    internal override IPlayerPropertyValue Read(Player owner, IPlayerPropertyValue existing, JToken token)
     {
         if (!Codec.TryRead(token, out T value)) throw new FormatException("Invalid saved player property: " + Id);
-        Validate(value);
-        return new PropertyValue<T>(this, value);
+        if (existing is PropertyValue<T> cell)
+        {
+            cell.SetBase(value);
+            return cell;
+        }
+        return new PropertyValue<T>(owner, this, value);
     }
 }

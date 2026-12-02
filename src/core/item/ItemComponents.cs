@@ -96,6 +96,7 @@ public sealed partial class ItemComponents
 
     internal void Clear()
     {
+        valueModifiers?.Release();
         valueModifiers = null;
         ActiveHeldEffects = null;
         HeatExchange?.Release();

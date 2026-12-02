@@ -116,7 +116,11 @@ internal sealed class PlayerPropertyChecks : ContentMod
         }
         var snapshot = first.SaveData();
         snapshot["components"]["properties"]["missingmod::player_property/original"] = 34;
-        using var restored = Player.Restore(content.Perks, JObject.Parse(snapshot.ToString()));
+        IWritableBaseProperty<decimal> bound = null;
+        using var restored = Player.Restore(content.Perks, JObject.Parse(snapshot.ToString()), assemble: player =>
+            bound = player.Properties.GetProperty(ShopPlayerProperties.SaleMultiplier));
+        Check(ReferenceEquals(bound, restored.Properties.GetProperty(ShopPlayerProperties.SaleMultiplier)) &&
+            bound.BaseValue == 2m && bound.Value == 2.5m);
         Check(!restored.Properties.Get(license) && Quote(restored) == 300 && Quote(first) == 300);
         Check(restored.SaveData()["components"]["properties"].Value<int>("missingmod::player_property/original") == 34);
         Check(first.TryRemovePerk(MarkupId) && Quote(first) == 240 && Quote(restored) == 300);

@@ -49,23 +49,12 @@ public sealed class ContentRegistration : IFlowExecution<ContentContext>
 {
     private readonly ItemRegistry items;
     private ItemDefinitions draftItems;
-    internal object FunctionBatch { get; } = new();
-    private readonly List<FunctionPlan> functionPlans = new();
-    internal FunctionPlan<T, TArgs, TResult> PlanFunction<T, TArgs, TResult>(HandlerSlot<T> slot,
-        Func<T, Func<TArgs, TResult>> unpack, Func<Func<TArgs, TResult>, T> pack) where T : Delegate
-    {
-        foreach (var plan in functionPlans)
-            if (ReferenceEquals(plan.Slot, slot))
-                return plan as FunctionPlan<T, TArgs, TResult> ?? throw new InvalidOperationException("Use the same argument and result types for this function.");
-        var added = new FunctionPlan<T, TArgs, TResult>(slot, unpack, pack);
-        functionPlans.Add(added);
-        return added;
-    }
+    internal FunctionBatch Functions { get; } = new();
 
-    internal bool IsCurrentFunction(HandlerSlot slot) => slot.Batch != null ? ReferenceEquals(slot.Batch, FunctionBatch) : slot.Owner switch
+    internal bool IsCurrentFunction(HandlerSlot slot) => slot.Batch != null ? ReferenceEquals(slot.Batch, Functions.Identity) : slot.Owner switch
     {
         ItemDefinition item => draftItems != null && draftItems.TryGet(item.Id, out var current) && ReferenceEquals(current, item)
-            && (slot.Assembly == null || ReferenceEquals(slot.Assembly, draftItems.AssemblyFor(item)) && slot.IsBound()),
+            && (slot.BindingOwner == null || ReferenceEquals(slot.BindingOwner, draftItems.AssemblyFor(item)) && slot.IsBound()),
         SceneDefinition scene => Scenes.TryGet(scene.Id, out var current) && ReferenceEquals(current, scene),
         _ => false
     };
@@ -165,14 +154,7 @@ public sealed class ContentRegistration : IFlowExecution<ContentContext>
         try
         {
             if (!Assets.TryPublish()) return false;
-            if (functionPlans.Count != 0)
-            {
-                var bindings = new List<Action>(functionPlans.Count);
-                foreach (var plan in functionPlans)
-                    if (IsCurrentFunction(plan.Slot)) bindings.Add(plan.Prepare());
-                foreach (var bind in bindings) bind();
-                functionPlans.Clear();
-            }
+            Functions.Publish(IsCurrentFunction);
             items.Publish(draftItems);
             draftItems = null;
             Phase = ContentPhase.Published;
@@ -186,7 +168,7 @@ public sealed class ContentRegistration : IFlowExecution<ContentContext>
     private void AbortLoad()
     {
         CurrentFlow = null; Phase = ContentPhase.Failed; draftItems = null;
-        Results.Clear(); origins.Clear(); conflicts.Clear(); functionPlans.Clear();
+        Results.Clear(); origins.Clear(); conflicts.Clear(); Functions.Clear();
         Assets.Dispose();
     }
     private static List<ContentMod> Order(IEnumerable<ContentMod> input, Func<ContentMod, bool> sharedPackage)

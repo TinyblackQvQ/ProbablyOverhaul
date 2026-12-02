@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;

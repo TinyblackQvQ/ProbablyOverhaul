@@ -13,6 +13,8 @@ public interface IGameItem : IComponentHost, IDisposable, IFixedUpdatable
     long BaseUnitValue { get; }
     /// <summary>The current unit value including active price contributions.</summary>
     long UnitValue { get; }
+    /// <summary>Contribute percentage points to this item's dynamic unit price.</summary>
+    IModifiableProperty<long, int> UnitPrice { get; }
     string DisplayName { get; }
     string Description { get; }
     /// <summary>Instance text. Assign null to inherit the definition again.</summary>

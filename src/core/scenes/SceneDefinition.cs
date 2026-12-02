@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Runtime;
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Runtime;
 
 namespace ProbablyOverhaul.Players;
@@ -52,18 +53,18 @@ public class PlayerEffectBinding : RuntimeEffectBinding
     public void Modify<T>(PlayerPropertyKey<T> key, T value)
     {
         RequireOpen();
-        var modifier = new Modifier<T>(Player.Properties, key);
-        Player.Properties.SetModifier(key, modifier, value);
-        Own(modifier);
+        Own(new Modifier<T>(Player.Properties.GetProperty(key), value));
     }
 
     private sealed class Modifier<T> : IDisposable
     {
-        private readonly PlayerProperties properties;
-        private readonly PlayerPropertyKey<T> key;
-        internal Modifier(PlayerProperties properties, PlayerPropertyKey<T> key)
-        { this.properties = properties; this.key = key; }
-        public void Dispose() => properties.RemoveModifier(key, this);
+        private readonly IModifiableProperty<T> property;
+        internal Modifier(IModifiableProperty<T> property, T value)
+        {
+            this.property = property;
+            property.SetModifier(this, value);
+        }
+        public void Dispose() => property.RemoveModifier(this);
     }
 
     public Player Player { get; }

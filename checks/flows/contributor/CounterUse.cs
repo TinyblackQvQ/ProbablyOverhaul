@@ -1,7 +1,6 @@
 using System;
 using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Content;
-using ProbablyOverhaul.Items;
 
 namespace Orchard;
 
