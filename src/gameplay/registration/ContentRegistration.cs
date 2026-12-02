@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Threading;
 using System;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Chemistry;
@@ -17,17 +16,9 @@ using ProbablyOverhaul.Story;
 
 namespace ProbablyOverhaul.Content;
 
-public abstract class ContentMod
+public abstract class ContentMod : RegistrationModule
 {
-    public string Source { get; }
-    public IReadOnlyList<string> Dependencies { get; }
-    protected ContentMod(string source, params string[] dependencies)
-    {
-        Source = ResourceId.NormalizeSource(source);
-        var copy = new string[dependencies.Length];
-        for (int i = 0; i < copy.Length; i++) copy[i] = ResourceId.NormalizeSource(dependencies[i]);
-        Dependencies = Array.AsReadOnly(copy);
-    }
+    protected ContentMod(string source, params string[] dependencies) : base(source, dependencies) { }
     /// <summary>Declare this mod's flows and contributions before the batch is ordered.</summary>
     public virtual void ConfigureRegistration(RegistrationPlan plan) { }
     public virtual void PostSetupContent(ContentContext context) { }
@@ -45,7 +36,7 @@ public sealed class RegistrationConflict
 }
 
 /// <summary>Composes the host services and loads the declared content flows once.</summary>
-public sealed class ContentRegistration : IFlowExecution<ContentContext>
+public sealed class ContentRegistration : IRegistrationDomain<ContentMod, ContentContext>
 {
     private readonly ItemRegistry items;
     private ItemDefinitions draftItems;
@@ -59,8 +50,8 @@ public sealed class ContentRegistration : IFlowExecution<ContentContext>
         _ => false
     };
     internal IItemRegistry CurrentItems => (IItemRegistry)draftItems ?? items;
-    private int loadThread;
-    internal bool OnLoadThread => loadThread == Environment.CurrentManagedThreadId;
+    internal RegistrationRuntime<ContentMod, ContentContext> Runtime { get; }
+    internal bool OnLoadThread => Runtime.OnLoadThread;
     internal ItemRegistration ItemEdits { get; private set; }
     private readonly Dictionary<(ResourceId Owner, ResourceId Target, string Operation, object Receiver), Origin> origins = new();
     private readonly List<RegistrationConflict> conflicts = new List<RegistrationConflict>();
@@ -76,10 +67,10 @@ public sealed class ContentRegistration : IFlowExecution<ContentContext>
     public IItemRegistry Items => items;
     public IItemFactory ItemFactory { get; }
     public IEventBus Events { get; }
-    public FlowResults Results { get; } = new FlowResults();
-    public ContentFlow CurrentFlow { get; private set; }
-    internal ContentContext ActiveContext { get; private set; }
-    public ContentPhase Phase { get; private set; }
+    public FlowResults Results => Runtime.Results;
+    public ContentFlow CurrentFlow => Runtime.CurrentFlow;
+    internal ContentContext ActiveContext => Runtime.ActiveContext;
+    public ContentPhase Phase => Runtime.Phase;
     public IReadOnlyList<RegistrationConflict> Conflicts { get; }
     public event Action<RegistrationConflict> ConflictDetected;
     public SettingsRegistry Settings { get; } = new SettingsRegistry(true);
@@ -96,6 +87,7 @@ public sealed class ContentRegistration : IFlowExecution<ContentContext>
     public ContentRegistration(ItemRegistry items, IEventBus events) : this(items, events, Gameplay.GameDataFiles.LocalCatalog()) { }
     internal ContentRegistration(ItemRegistry items, IEventBus events, AssetCatalog assets)
     {
+        Runtime = new RegistrationRuntime<ContentMod, ContentContext>(this, ResourceId.VanillaSource);
         Assets = assets ?? throw new ArgumentNullException(nameof(assets));
         this.items = items ?? throw new ArgumentNullException(nameof(items));
         ItemFactory = new ItemFactory(items);
@@ -124,97 +116,56 @@ public sealed class ContentRegistration : IFlowExecution<ContentContext>
 
     internal void BeginLoad(IEnumerable<ContentMod> mods, JObject savedSettings = null, Func<ContentMod, bool> sharedPackage = null)
     {
-        if (Interlocked.CompareExchange(ref loadThread, Environment.CurrentManagedThreadId, 0) != 0)
-            throw new InvalidOperationException("This registration batch has already started.");
-        try
-        {
-            Phase = ContentPhase.Configuring;
-            var ordered = Order(mods, sharedPackage);
-            var schedule = new FlowSchedule();
-            BuiltInFlows.Define(schedule, this, savedSettings);
-            foreach (var mod in ordered)
-            {
-                var plan = new RegistrationPlan(schedule, mod.Source);
-                try { mod.ConfigureRegistration(plan); }
-                finally { plan.Close(); }
-            }
-            schedule.Run(this, () => {
-                foreach (var mod in ordered) Invoke(mod.Source, mod.PostSetupContent);
-            });
-            Assets.Prepare(Results.Get(BuiltInFlows.Audio));
-            Phase = ContentPhase.PreparingAssets;
-        }
-        catch { AbortLoad(); throw; }
-        finally { ItemEdits = null; }
+        if (mods == null) throw new ArgumentNullException(nameof(mods));
+        BeginRegistration(() => savedSettings, sharedPackage, null, mods);
     }
 
-    internal bool TryPublish()
+    internal void BeginRegistration(Func<JObject> readSettings, Func<ContentMod, bool> sharedPackage,
+        Action<IReadOnlyList<ContentMod>> initialize, IEnumerable<ContentMod> mods = null) =>
+        Runtime.Begin(schedule => BuiltInFlows.Define(schedule, this, readSettings()), ConfigureModule, mods, sharedPackage, initialize);
+
+    private static void ConfigureModule(FlowSchedule<ContentContext> schedule, ContentMod mod)
     {
-        if (!OnLoadThread || Phase != ContentPhase.PreparingAssets) throw new InvalidOperationException("Registration is not awaiting assets.");
-        try
-        {
-            if (!Assets.TryPublish()) return false;
-            Functions.Publish(IsCurrentFunction);
-            items.Publish(draftItems);
-            draftItems = null;
-            Phase = ContentPhase.Published;
-            origins.Clear();
-        }
-        catch { AbortLoad(); throw; }
+        var plan = new RegistrationPlan(schedule, mod.Source);
+        try { mod.ConfigureRegistration(plan); }
+        finally { plan.Close(); }
+    }
+
+    ContentContext IRegistrationDomain<ContentMod, ContentContext>.OpenContext(string source) => new(this, source);
+    void IRegistrationDomain<ContentMod, ContentContext>.Setup(ContentMod mod, ContentContext context) => mod.PostSetupContent(context);
+
+    void IRegistrationDomain<ContentMod, ContentContext>.Prepare()
+    {
+        ItemEdits = null;
+        Assets.Prepare(Results.Get(BuiltInFlows.Audio));
+    }
+
+    bool IRegistrationDomain<ContentMod, ContentContext>.FinishPreparation() => Assets.TryPublish();
+
+    void IRegistrationDomain<ContentMod, ContentContext>.Publish()
+    {
+        Functions.Publish(IsCurrentFunction);
+        items.Publish(draftItems);
+        draftItems = null;
+        origins.Clear();
+    }
+
+    internal bool TryPublish() => Runtime.TryActivate();
+
+    void IRegistrationDomain<ContentMod, ContentContext>.Published()
+    {
         foreach (var conflict in conflicts) ConflictDetected?.Invoke(conflict);
-        return true;
     }
 
-    private void AbortLoad()
+    void IRegistrationDomain<ContentMod, ContentContext>.Release()
     {
-        CurrentFlow = null; Phase = ContentPhase.Failed; draftItems = null;
-        Results.Clear(); origins.Clear(); conflicts.Clear(); Functions.Clear();
-        Assets.Dispose();
+        ItemEdits = null;
+        draftItems = null;
+        origins.Clear(); conflicts.Clear(); Functions.Clear();
+        try { Assets.Dispose(); }
+        finally { Texts.Dispose(); }
     }
-    private static List<ContentMod> Order(IEnumerable<ContentMod> input, Func<ContentMod, bool> sharedPackage)
-    {
-        if (input == null) throw new ArgumentNullException(nameof(input));
-        var mods = new List<ContentMod>(input);
-        var bySource = new Dictionary<string, List<ContentMod>>(StringComparer.Ordinal);
-        foreach (var mod in mods)
-        {
-            if (mod == null) throw new ArgumentException("Missing content mod.", nameof(input));
-            if (!bySource.TryGetValue(mod.Source, out var group)) bySource.Add(mod.Source, group = new());
-            else if (mod.Source == ResourceId.VanillaSource || sharedPackage?.Invoke(group[0]) != true || !sharedPackage(mod) || group.Contains(mod))
-                throw new ArgumentException($"Duplicate normalized mod source '{mod.Source}'.", nameof(input));
-            group.Add(mod);
-        }
-        if (!bySource.ContainsKey(ResourceId.VanillaSource)) throw new ArgumentException("The base-game content entry is required.", nameof(input));
-        var states = new Dictionary<string, byte>(StringComparer.Ordinal);
-        var ordered = new List<ContentMod>();
-        void Visit(string source)
-        {
-            if (states.TryGetValue(source, out byte state))
-            { if (state == 1) throw new InvalidOperationException("Cyclic Mod dependency: " + source); return; }
-            if (!bySource.TryGetValue(source, out var group)) throw new InvalidOperationException("Missing Mod dependency: " + source);
-            states[source] = 1;
-            if (source != ResourceId.VanillaSource) Visit(ResourceId.VanillaSource);
-            foreach (var entry in group)
-                foreach (string dependency in entry.Dependencies) Visit(dependency);
-            states[source] = 2;
-            ordered.AddRange(group);
-        }
-        foreach (var mod in mods) Visit(mod.Source);
-        return ordered;
-    }
-    void IFlowExecution<ContentContext>.EnterFlow(ContentFlow flow, ContentPhase phase)
-    {
-        CurrentFlow = flow;
-        Phase = phase;
-    }
-    void IFlowExecution<ContentContext>.Invoke(string source, Action<ContentContext> action) => Invoke(source, action);
-    private void Invoke(string source, Action<ContentContext> action)
-    {
-        var context = new ContentContext(this, source);
-        ActiveContext = context;
-        try { action(context); }
-        finally { ActiveContext = null; }
-    }
+
     internal bool CanEdit(ContentFlow flow) => ActiveContext != null && (CurrentFlow == flow || Results.Contains(flow));
     internal void RequireItemSetup()
     {

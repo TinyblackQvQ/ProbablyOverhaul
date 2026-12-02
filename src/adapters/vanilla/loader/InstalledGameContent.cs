@@ -17,16 +17,12 @@ public sealed class InstalledGameContent
 {
     public const string ModId = "tinyblack.probablyoverhaul";
     public const string ServiceKey = "content";
-    private readonly int gameThread = Environment.CurrentManagedThreadId;
     private readonly EventBus events;
-    private readonly List<ContentMod> contributions = new();
     private readonly HashSet<ContentMod> packaged = new();
     private readonly ContentRegistration catalog;
     private readonly VanillaAssets assets;
     public I18n.I18n Texts => catalog.Texts;
     private readonly VanillaLocalizationSource gameLanguages;
-    private bool registrationClosed, stopped;
-    private ContentRegistration framework;
     internal InstalledGameContent(Action<Exception> reportError)
     {
         events = new EventBus(reportError);
@@ -35,7 +31,7 @@ public sealed class InstalledGameContent
         assets = new VanillaAssets(reportError);
         catalog = new ContentRegistration(new ItemRegistry(), events, new AssetCatalog(assets));
         gameLanguages = new VanillaLocalizationSource(catalog.Texts, catalog.Items, catalog.Categories, catalog.Assets);
-        contributions.Add(new BaseGameContent(MainMenuContent.Configure, BindOpeningText, catalog.Assets));
+        Register(new BaseGameContent(MainMenuContent.Configure, BindOpeningText, catalog.Assets));
     }
 
     private TextRef BindOpeningText(ResourceId id, string field, string key, string fallback)
@@ -46,68 +42,55 @@ public sealed class InstalledGameContent
     }
 
     public Audio.AudioSystem AudioSystem { get; internal set; }
-    public bool IsReady => framework != null;
-    public ContentRegistration Framework => framework ?? throw new InvalidOperationException("Framework content has not been published.");
+    public bool IsReady => catalog.Runtime.IsActive;
+    public ContentRegistration Framework => IsReady ? catalog : throw new InvalidOperationException("Framework content has not been published.");
 
     /// <summary>Contribute from IMod.OnEnable with ProbablyOverhaul as a prerequisite.</summary>
-    public void Register(ContentMod content)
-    {
-        RequireGameThread();
-        if (registrationClosed) throw new InvalidOperationException("Framework content registration has closed.");
-        contributions.Add(content ?? throw new ArgumentNullException(nameof(content)));
-    }
+    public void Register(ContentMod content) => catalog.Runtime.Register(content);
 
     /// <summary>Associate a framework source with its installed package when the source differs from its native ID.</summary>
     public void Register(ContentMod content, ModManifest manifest)
     {
         if (manifest == null) throw new ArgumentNullException(nameof(manifest));
-        RequireGameThread();
-        if (registrationClosed) throw new InvalidOperationException("Framework content registration has closed.");
+        catalog.Runtime.RequireOpen();
         if (content == null) throw new ArgumentNullException(nameof(content));
         assets.BindContributor(content.Source, manifest.ID);
         packaged.Add(content);
-        contributions.Add(content);
+        catalog.Runtime.Register(content);
     }
 
     internal void BeginLoad()
     {
-        RequireGameThread();
-        if (registrationClosed) throw new InvalidOperationException("Framework content registration has closed.");
-        registrationClosed = true;
         try
         {
-            var content = catalog;
-            const string key = UnitySceneApplication.SettingsKey;
-            assets.Index(Texts, contributions);
-            content.BeginLoad(contributions, PlayerPrefs.HasKey(key) ? JObject.Parse(PlayerPrefs.GetString(key)) : null, packaged.Contains);
+            catalog.BeginRegistration(() =>
+            {
+                const string key = UnitySceneApplication.SettingsKey;
+                return PlayerPrefs.HasKey(key) ? JObject.Parse(PlayerPrefs.GetString(key)) : null;
+            }, packaged.Contains, mods => assets.Index(Texts, mods));
         }
-        finally { contributions.Clear(); packaged.Clear(); }
+        finally { packaged.Clear(); }
     }
 
-    internal bool TryPublish()
+    internal Func<bool> BindActivation(Action startHosting, Action stopHosting)
     {
-        RequireGameThread();
-        if (!catalog.TryPublish()) return false;
+        Action applySettings = ApplyPublishedContent;
+        return () => catalog.Runtime.TryActivate(applySettings, startHosting, stopHosting);
+    }
+
+    private void ApplyPublishedContent()
+    {
         catalog.Settings.EnsureStartupApplied();
         gameLanguages.FollowGameLocale();
-        framework = catalog;
-        return true;
-    }
-
-    private void RequireGameThread()
-    {
-        if (Environment.CurrentManagedThreadId != gameThread) throw new InvalidOperationException("Use the content service on the game thread.");
-        if (stopped) throw new ObjectDisposedException(nameof(InstalledGameContent));
     }
 
     internal void Stop()
     {
-        gameLanguages.Dispose();
-        catalog.Assets.Dispose();
-        Texts.Dispose();
-        stopped = true;
-        framework = null;
-        contributions.Clear(); packaged.Clear();
-        events.Dispose();
+        try { gameLanguages.Dispose(); }
+        finally
+        {
+            try { catalog.Runtime.Dispose(); }
+            finally { packaged.Clear(); events.Dispose(); }
+        }
     }
 }

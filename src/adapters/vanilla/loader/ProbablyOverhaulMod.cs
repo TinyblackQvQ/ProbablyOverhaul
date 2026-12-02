@@ -26,24 +26,35 @@ public sealed class ProbablyOverhaulMod : IMod
             startup = root.AddComponent<ContentStartup>();
             startup.Begin = content.BeginLoad;
             startup.Abort = OnDisable;
-            startup.Publish = () =>
-            {
-                try
-                {
-                    if (!content.TryPublish()) return false;
-                    startup = null;
-                    audio = root.AddComponent<ProbablyOverhaul.Audio.UnityAudioHost>();
-                    audio.Initialize(content.Framework.Results.Get(Content.BuiltInFlows.Audio));
-                    content.AudioSystem = audio.System;
-                    menu = root.AddComponent<InstalledRunMenu>();
-                    menu.StartHosting(content, audio.System);
-                    Debug.Log("[ProbablyOverhaul] Framework content published.");
-                    return true;
-                }
-                catch { OnDisable(); throw; }
-            };
+            startup.Publish = content.BindActivation(StartHosting, StopHosting);
         }
         catch { OnDisable(); throw; }
+    }
+
+    private void StartHosting()
+    {
+        audio = root.AddComponent<ProbablyOverhaul.Audio.UnityAudioHost>();
+        audio.Initialize(content.Framework.Results.Get(Content.BuiltInFlows.Audio));
+        content.AudioSystem = audio.System;
+        menu = root.AddComponent<InstalledRunMenu>();
+        menu.StartHosting(content, audio.System);
+        startup = null;
+        Debug.Log("[ProbablyOverhaul] Framework content published.");
+    }
+
+    private void StopHosting()
+    {
+        try { menu?.StopHosting(); }
+        finally
+        {
+            try { audio?.Shutdown(); }
+            finally
+            {
+                menu = null;
+                audio = null;
+                if (content != null) content.AudioSystem = null;
+            }
+        }
     }
 
     public void OnDisable()
@@ -52,18 +63,13 @@ public sealed class ProbablyOverhaulMod : IMod
         try
         {
             if (startup != null) { startup.Begin = null; startup.Publish = null; }
-            menu?.StopHosting();
-            ModHelper.Expose(modId, InstalledGameContent.ServiceKey, null);
+            try { content.Stop(); }
+            finally { ModHelper.Expose(modId, InstalledGameContent.ServiceKey, null); }
         }
         finally
         {
-            try { audio?.Shutdown(); }
-            finally
-            {
-                if (root != null) Object.Destroy(root);
-                root = null; menu = null; audio = null; startup = null;
-                content.AudioSystem = null; content.Stop(); content = null;
-            }
+            if (root != null) Object.Destroy(root);
+            root = null; startup = null; content = null;
         }
     }
 }
@@ -81,7 +87,8 @@ internal sealed class ContentStartup : MonoBehaviour
     }
     private void Update()
     {
-        if (Publish == null || !Publish()) return;
+        try { if (Publish == null || !Publish()) return; }
+        catch { Abort?.Invoke(); throw; }
         Publish = null; Abort = null;
         Destroy(this);
     }

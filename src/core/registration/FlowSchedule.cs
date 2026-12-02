@@ -4,23 +4,31 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Content;
 
+public interface IContentFlowHandler<in TContext, out TWriter, out TResult>
+{
+    TWriter OpenWriter(TContext context);
+    TResult Complete();
+}
+
 internal interface IFlowExecution<TContext>
 {
-    FlowResults Results { get; }
     void EnterFlow(ContentFlow flow, ContentPhase phase);
     void Invoke(string source, Action<TContext> callback);
 }
 
-internal class FlowSchedule<TContext>
+internal sealed class FlowSchedule<TContext>
 {
+    private readonly FlowResults results;
+    internal FlowSchedule(FlowResults results) { this.results = results; }
+
     private readonly Dictionary<ResourceId, Step> steps = new();
     private readonly int loadThread = Environment.CurrentManagedThreadId;
     internal bool OnLoadThread => loadThread == Environment.CurrentManagedThreadId;
     private readonly List<Step> declared = new();
     private readonly List<Step> ordered = new();
-    protected readonly List<Action> bindings = new();
+    private readonly List<Action> bindings = new();
 
-    protected abstract class Step
+    private abstract class Step
     {
         internal readonly ContentFlow Key;
         internal readonly List<Step> Prerequisites = new();
@@ -32,13 +40,46 @@ internal class FlowSchedule<TContext>
         internal abstract void Publish(FlowResults results);
         internal abstract void Release();
     }
-    protected void Add(Step step)
+    private sealed class Step<TWriter, TResult> : Step
+    {
+        private readonly Func<IContentFlowHandler<TContext, TWriter, TResult>> create;
+        internal IContentFlowHandler<TContext, TWriter, TResult> Handler;
+        internal Step(ContentFlow key, Func<IContentFlowHandler<TContext, TWriter, TResult>> create)
+            : base(key) { this.create = create ?? throw new ArgumentNullException(nameof(create)); }
+        internal override void Start() => Handler = create() ?? throw new InvalidOperationException("Missing handler: " + Key.Id);
+        internal override object Complete() => Handler.Complete();
+        internal override void Publish(FlowResults results)
+        {
+            if (Handler is IContentFlowPublisher publisher) publisher.Publish(results);
+        }
+        internal override void Release()
+        {
+            if (Handler is IDisposable disposable) disposable.Dispose();
+        }
+    }
+
+    internal void Define<TWriter, TResult>(ContentFlow<TWriter, TResult> key,
+        Func<IContentFlowHandler<TContext, TWriter, TResult>> create) => Add(new Step<TWriter, TResult>(key, create));
+
+    internal void Subscribe<TWriter, TResult>(ContentFlow<TWriter, TResult> key, string source, bool post,
+        Action<TWriter, FlowResults> action)
+    {
+        if (key == null) throw new ArgumentNullException(nameof(key));
+        if (action == null) throw new ArgumentNullException(nameof(action));
+        bindings.Add(() => {
+            var step = (Step<TWriter, TResult>)Resolve(key);
+            var callbacks = post ? step.Post : step.Register;
+            callbacks.Add((source, context => action(step.Handler.OpenWriter(context), results)));
+        });
+    }
+
+    private void Add(Step step)
     {
         if (!steps.TryAdd(step.Key.Id, step)) throw new ArgumentException("Duplicate flow: " + step.Key.Id);
         declared.Add(step);
     }
 
-    protected Step Resolve(ContentFlow key)
+    private Step Resolve(ContentFlow key)
     {
         if (!steps.TryGetValue(key.Id, out var step)) throw new ArgumentException("Undeclared flow: " + key.Id);
         if (step.Key.GetType() != key.GetType()) throw new ArgumentException("Different flow contract: " + key.Id);
@@ -63,11 +104,11 @@ internal class FlowSchedule<TContext>
                 foreach (var callback in step.Register) registration.Invoke(callback.Source, callback.Invoke);
                 registration.EnterFlow(step.Key, ContentPhase.PostRegister);
                 foreach (var callback in step.Post) registration.Invoke(callback.Source, callback.Invoke);
-                registration.Results.Add(step.Key, step.Complete());
+                results.Add(step.Key, step.Complete());
             }
             registration.EnterFlow(null, ContentPhase.Setup);
             setup();
-            foreach (var step in ordered) step.Publish(registration.Results);
+            foreach (var step in ordered) step.Publish(results);
         }
         catch (Exception error) { loadError = error; throw; }
         finally

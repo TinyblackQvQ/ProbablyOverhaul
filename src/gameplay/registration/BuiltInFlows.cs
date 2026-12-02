@@ -89,7 +89,7 @@ public static class BuiltInFlows
         public void Publish(FlowResults results) => publish?.Invoke();
     }
 
-    internal static void Define(FlowSchedule schedule, ContentRegistration content, JObject savedSettings)
+    internal static void Define(FlowSchedule<ContentContext> schedule, ContentRegistration content, JObject savedSettings)
     {
         ContentFlow previous = null;
         void Declare<TWriter, TResult>(ContentFlow<TWriter, TResult> key, Func<IContentFlowHandler<TWriter, TResult>> create)
