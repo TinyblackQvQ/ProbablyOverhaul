@@ -1,3 +1,5 @@
+> Readme with [🇺🇸 English](./docs/i18n/README.en-us.md), [🇨🇳 Mandarin](./README.md)
+
 <div style="display: flex; flex-direction: Column; align-items: Center;">
     <h2>ProbablyOverhaul</h2>
     <p>一款<i>ProbablyStolen</i>的模组加载器</p>
@@ -11,7 +13,7 @@
 
 > ⚠ 注意
 >
-> 该项目使用了 人工智能（*Artificial Intelligence*）辅助编写代码，可能在使用中会遇到一些质量问题。请在遇到问题后[提交Issue]()来帮助我们修复此问题
+> 该项目使用了 人工智能（*Artificial Intelligence*）辅助编写代码，可能在使用中会遇到一些质量问题。请在遇到问题后[提交Issue](https://github.com/TinyblackQvQ/ProbablyOverhaul/issues)来帮助我们修复此问题
 
 > ⚠ 注意
 > 

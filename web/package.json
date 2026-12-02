@@ -1,0 +1,16 @@
+{
+  "name": "probably-overhaul-docs",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ProbablyOverhaul Mod 开发手册与文档站",
+  "scripts": {
+    "docs:dev": "vitepress dev",
+    "docs:build": "vitepress build",
+    "docs:preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "mermaid": "^11.17.2",
+    "vitepress": "^1.5.0",
+    "vitepress-plugin-mermaid": "^2.0.17"
+  }
+}
