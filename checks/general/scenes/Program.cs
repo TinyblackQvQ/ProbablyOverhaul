@@ -94,7 +94,10 @@ static class Program
         Check(host.Active == null && string.Join(",", current.FrameLog) == "update:scene",
             "transition during Update stops dispatch to the closed scene's extensions");
         host.Open(definition);
+        runtime.NextFrame(() => host.Open(definition));
+        host.OnUpdate(.75);
         current = (Probe)host.Active;
+        Check(current.FrameLog.Count != 0 && current.FrameSeconds == 0, "a scene opened inside the frame queue receives no time from the previous scene");
         for (int i = 0; i < 10000; i++) host.OnFixedUpdate(0.02);
         var watch = new Stopwatch();
         long allocated = GC.GetAllocatedBytesForCurrentThread();
@@ -201,12 +204,12 @@ static class Program
         internal string FailExtensionExit;
         internal bool Mounted, FailEnter, FailExit;
         internal int Exits, Updates;
-        internal double Elapsed;
+        internal double Elapsed, FrameSeconds;
         internal ItemRuntimeContext SawRuntime;
         internal Probe(string name) { Name = name; }
         public void Mount(ItemRuntimeContext runtime) { SawRuntime = runtime; Mounted = true; if (FailEnter) throw new Exception("enter"); }
         public void Unmount() { Mounted = false; Exits++; if (FailExit) throw new Exception("exit"); }
-        public void OnUpdate(double elapsedSeconds) { FrameLog.Add("update:scene"); UpdateAction?.Invoke(); }
+        public void OnUpdate(double elapsedSeconds) { FrameSeconds = elapsedSeconds; FrameLog.Add("update:scene"); UpdateAction?.Invoke(); }
         public void OnFixedUpdate(double elapsedSeconds) { Updates++; Elapsed += elapsedSeconds; }
         public void OnLateUpdate(double elapsedSeconds) => FrameLog.Add("late:scene");
     }

@@ -59,7 +59,7 @@ public static class ScavengingInjuries
         plan.OnRegister(PlayerPropertyRegistry.Flow, writer =>
         {
             writer.Define(Condition, default(WoundCondition), static (_, replacement) => replacement,
-                new SettingCodec<WoundCondition>(static v => new JObject { ["severity"] = v.Severity, ["stable"] = v.Stable, ["fresh"] = v.Fresh }, ReadSnapshot));
+                new SettingCodec<WoundCondition>(WriteSnapshot, ReadSnapshot));
             writer.OnShopCreated(shop => shop.NightSettling.Subscribe(RecoverOvernight));
         });
         plan.OnPostRegister(BuiltInFlows.Items, writer =>
@@ -67,16 +67,27 @@ public static class ScavengingInjuries
             writer.ForShared<IDressingMaterial>(item => DressingUseRules.Attach(writer, item));
             var dressing = StockItem.Category("wound_dressing");
             if (writer.Categories.TryGet(dressing, out _))
-                writer.ForCategories(item => DressingUseRules.Attach(writer, item), dressing);
+                writer.ForCategories(item =>
+                {
+                    if (!writer.Items.TryGetShared<DressingUseRules>(item.Id, out _)) DressingUseRules.Attach(writer, item);
+                }, dressing);
         });
+    }
+
+    private static JObject WriteSnapshot(WoundCondition condition)
+    {
+        var data = new JObject { ["severity"] = condition.Severity, ["stable"] = condition.Stable };
+        if (condition.Fresh) data["fresh"] = true;
+        return data;
     }
 
     private static bool ReadSnapshot(JToken token, out WoundCondition condition)
     {
         condition = default;
+        bool fresh = false;
         if (token is not JObject record || !SettingCodecs.Integer.TryRead(record["severity"], out int severity) ||
             severity < 0 || !SettingCodecs.Boolean.TryRead(record["stable"], out bool stable) ||
-            !SettingCodecs.Boolean.TryRead(record["fresh"], out bool fresh)) return false;
+            (record["fresh"] is JToken flag && !SettingCodecs.Boolean.TryRead(flag, out fresh))) return false;
         condition = new WoundCondition(severity, stable, fresh);
         return true;
     }

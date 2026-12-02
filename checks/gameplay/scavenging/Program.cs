@@ -35,6 +35,9 @@ foreach (bool installInjuries in new[] { false, true })
     using var restored = Player.Restore(content.Perks, player.SaveData());
     Check(ScavengingInjuries.Read(restored).Severity == 7 && ScavengingInjuries.Read(restored).Fresh);
     Check(ScavengingInjuries.TryTreat(restored, 0) && !ScavengingInjuries.Read(restored).Fresh);
+    using var recovered = Player.Restore(content.Perks, restored.SaveData());
+    var savedWound = ScavengingInjuries.Read(recovered);
+    Check(savedWound.Severity == 7 && savedWound.Stable && !savedWound.Fresh);
     wound.RemoveModifier(observer);
     observer.Blocked = true;
     Check(!use.CanUse(player) && !use.TryUse(player));
@@ -84,10 +87,10 @@ sealed class Observer : ContentMod
             foreach (var name in new[] { "shared", "late", "instance", "custom" })
             {
                 var d = new ItemDefinition(ResourceId.Parse("observer::item/" + name), ShapeGrid.Rectangle(1,1));
-                if (name == "instance")
+                if (name == "instance" || name == "late")
                 {
                     d.AddCategory(w.Categories.Get(ResourceId.Parse("ps::category/wound_dressing")));
-                    d.Extend(b => b.Add<IDressingMaterial>(new DressingMaterial(1)));
+                    if (name == "instance") d.Extend(b => b.Add<IDressingMaterial>(new DressingMaterial(1)));
                 }
                 if (name == "custom") d.Extend(b => b.Add<IPlayerItemUse>(new CustomUse()));
                 w.Register(d);

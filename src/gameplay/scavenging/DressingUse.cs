@@ -24,9 +24,11 @@ public sealed class DressingUseRules : ISharableComponent
     public static DressingUseRules Attach(ItemWriter writer, ItemDefinition item)
     {
         writer.EnsureCurrent(item);
-        if (writer.Items.TryGetShared<DressingUseRules>(item.Id, out var rules)) return rules;
-        rules = new DressingUseRules(writer);
-        writer.SetSharedComponent(item, rules);
+        if (!writer.Items.TryGetShared<DressingUseRules>(item.Id, out var rules))
+        {
+            rules = new DressingUseRules(writer);
+            writer.SetSharedComponent(item, rules);
+        }
         item.Extend(static b =>
         {
             if (b.TryGet<IDressingMaterial>(out _) && !b.TryGet<IPlayerItemUse>(out _))

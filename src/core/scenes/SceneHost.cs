@@ -95,8 +95,9 @@ public sealed class SceneHost : IRuntimeUpdates, IDisposable
     public void OnUpdate(double elapsedSeconds)
     {
         RequireAvailable();
+        var previous = updates;
         Runtime.AdvanceFrame();
-        UpdateMounted(elapsedSeconds);
+        UpdateMounted(ReferenceEquals(previous, updates) ? elapsedSeconds : 0);
     }
     internal void UpdateMounted(double elapsedSeconds)
     {
