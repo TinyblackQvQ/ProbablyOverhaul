@@ -38,6 +38,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
     private bool quickToolSticky;
     private ShopSpriteHighlight spriteHighlight;
     private ShopItemLayers itemLayers;
+    internal ShopItemLayers ItemLayers => itemLayers;
 
     internal GameObject ViewRoot => root != null ? root.gameObject : null;
     public ShopSession Session => shop;
@@ -76,7 +77,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         }
         PreparePointerViews();
         // Inventory icons share this queue while either the shop or an outside counter is visible.
-        itemLayers = new ShopItemLayers(pointerLayer.gameObject, visuals);
+        itemLayers = new ShopItemLayers(runtime.Get<Visuals.ItemRenderQueue>(), visuals);
         spriteHighlight = new ShopSpriteHighlight(root, visuals.Silhouette);
         windowLayer = WindowUI.Stretch(root, "Shop windows");
         Windows = new WindowHost(this, windowLayer.SetAsLastSibling);
@@ -123,7 +124,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         statusPanel = pointerLayer.gameObject.AddComponent<ShopStatusPanel>();
         BindTravel(runtime);
         BindStorageRoots();
-        console = new ShopConsoleView(shop, pointerLayer, visuals.Font, () =>
+        console = new ShopConsoleView(shop, runtime.Loop, pointerLayer, visuals.Font, () =>
         {
             RefreshChangedGrids();
             RefreshCalendar();
@@ -133,69 +134,6 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         shop.Feedback += OnFeedback;
         shop.ConfirmationChanged += RefreshActionConfirmation;
         RefreshActionConfirmation();
-        root.gameObject.AddComponent<ShopPointerAndCounterView>().Draw = () =>
-        {
-            RefreshEquippedView();
-            bool keyboardConsumed = !shop.IsOutside && !console.Visible && shop.PendingConfirmation == null && !shop.IsAiming &&
-                !Windows.IsOpen(ShopWindows.Pause) && HandleWindowKeyboard();
-            if (bellKeyDown || Input.anyKeyDown)
-                UpdateBellKey(!keyboardConsumed && !shop.IsOutside && !shop.IsAiming && !console.Visible && shop.PendingConfirmation == null && !Windows.IsOpen(ShopWindows.Pause));
-            if (shop.PendingConfirmation is { } request)
-            {
-                if (Input.GetKeyDown(KeyCode.Escape)) shop.AnswerConfirmation(request, false);
-                return;
-            }
-            if (!keyboardConsumed && (Input.GetKeyDown(KeyCode.BackQuote) || console.Visible && Input.GetKeyDown(KeyCode.Escape)))
-            {
-                console.Toggle(HoveredItem());
-                HideItemHover();
-                return;
-            }
-            if (console.Visible) return;
-            if (aimPresented || shop.IsAiming && visuals.ShowEquippedView != null) return;
-            if (!keyboardConsumed && Input.GetKeyDown(KeyCode.F5)) Save();
-            if (selectedInventory != null && dragInventory == null && bandCompletedFrame != Time.frameCount && Input.GetMouseButtonUp(0)) ClearInventorySelection();
-            if (!keyboardConsumed && Input.GetKeyDown(KeyCode.Escape) && (WindowUI.TryDismissDropdown() || shop.CancelPicking() || ClearQuickTool())) return;
-            windowInput.Update(Windows);
-            UpdateShopPanels(keyboardConsumed);
-            if (Windows.IsOpen(ShopWindows.Pause)) return;
-            if (!keyboardConsumed && Input.GetKeyDown(KeyCode.S) && !moving && dragInventory == null && quickTool == null && HoveredItem() == null &&
-                EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>() == null)
-            {
-                if (hoverInnerSlot != null) ShowItemMenu(hoverInnerSlot,Input.mousePosition);
-                else if (hoverSurface != null)
-                {
-                    var area=hoverSurface.Area; var grid=shop.GetGrid(area);
-                    ShowOrganization(grid,grid.Grid,Input.mousePosition,() => shop.CanOrganize(area));
-                }
-            }
-            if (!keyboardConsumed && Input.anyKeyDown && !shop.Conversation.IsActive && !Input.GetMouseButtonDown(0) &&
-                EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>() == null)
-                for (int i=0; i<9; i++)
-                    if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i)))
-                    {
-                        var tool = shop.QuickTool(i);
-                        if (tool == null || ReferenceEquals(tool.Item, quickTool?.Item)) ClearQuickTool();
-                        else SetQuickTool(tool, sticky: true);
-                        break;
-                    }
-            if (TabletVisible && (tabletTrading != shop.CanDiscussTrade || tabletVisitor != shop.CurrentVisit || weighedVersion != shop.Counter.PlacementVersion || offerVersion != shop.FrontCounter.PlacementVersion ||
-                tabletCredits != shop.Player.Credits || tabletBudget != shop.CustomerBudget || tabletBargainBonus != shop.CurrentVisit?.BargainAnalysisBonus ||
-                tabletTradePenalty != ShopPlayerProperties.TradePenaltyFor(shop.Player) ||
-            tabletSaleMultiplier != ShopPlayerProperties.SaleMultiplierFor(shop.Player))) RefreshTablet();
-            if (moving && dragPointer != null) UpdateDragOrientation();
-            else if (dragInventory != null && !innerBand) UpdateInnerOrientation();
-            if (moving && dragPointer != null && preview.HasValue &&
-                (previewPrecise != (formation.Changed || group.Count == 1 || groupArea == preview.Value.Area || PreciseModifier()) ||
-                 TargetChanged || previewPolicyVersion != shop.PlacementPolicyVersion || previewSourceVersion != GetView(groupArea).Grid.PlacementVersion ||
-                 previewDestinationVersion != GetView(preview.Value.Area).Grid.PlacementVersion)) UpdatePointerDrag(dragPointer);
-            if ((watchingPut || nestedPreviewValid && (TargetChanged || previewPolicyVersion != shop.PlacementPolicyVersion)) && (innerPointer ?? dragPointer) is { } activeDrag) PreviewInventoryDrag(activeDrag);
-            RefreshFacilities();
-            DrawItemHover();
-            counterConversation.Draw(serviceWindow != null && serviceWindow.Root.gameObject.activeSelf);
-            spriteHighlight.Sync();
-        };
-
         Canvas.ForceUpdateCanvases();
         layout.Align();
         EventSystem.current.SetSelectedGameObject(shop.IsOutside ? null : storage.Cells[0, 0].gameObject);
@@ -204,6 +142,69 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         shop.TimedEndingReached += ShowEnding;
         if (shop.Ending != null) ShowEnding();
         languageRoot = shop.Texts.MountRoot(this);
+    }
+
+    private void UpdatePointerAndCounter()
+    {
+        RefreshEquippedView();
+        bool keyboardConsumed = !shop.IsOutside && !console.Visible && shop.PendingConfirmation == null && !shop.IsAiming &&
+            !Windows.IsOpen(ShopWindows.Pause) && HandleWindowKeyboard();
+        if (bellKeyDown || Input.anyKeyDown)
+            UpdateBellKey(!keyboardConsumed && !shop.IsOutside && !shop.IsAiming && !console.Visible && shop.PendingConfirmation == null && !Windows.IsOpen(ShopWindows.Pause));
+        if (shop.PendingConfirmation is { } request)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape)) shop.AnswerConfirmation(request, false);
+            return;
+        }
+        if (!keyboardConsumed && (Input.GetKeyDown(KeyCode.BackQuote) || console.Visible && Input.GetKeyDown(KeyCode.Escape)))
+        {
+            console.Toggle(HoveredItem());
+            HideItemHover();
+            return;
+        }
+        if (console.Visible) return;
+        if (aimPresented || shop.IsAiming && visuals.ShowEquippedView != null) return;
+        if (!keyboardConsumed && Input.GetKeyDown(KeyCode.F5)) Save();
+        if (selectedInventory != null && dragInventory == null && bandCompletedFrame != Time.frameCount && Input.GetMouseButtonUp(0)) ClearInventorySelection();
+        if (!keyboardConsumed && Input.GetKeyDown(KeyCode.Escape) && (WindowUI.TryDismissDropdown() || shop.CancelPicking() || ClearQuickTool())) return;
+        windowInput.Update(Windows);
+        UpdateShopPanels(keyboardConsumed);
+        if (Windows.IsOpen(ShopWindows.Pause)) return;
+        if (!keyboardConsumed && Input.GetKeyDown(KeyCode.S) && !moving && dragInventory == null && quickTool == null && HoveredItem() == null &&
+            EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>() == null)
+        {
+            if (hoverInnerSlot != null) ShowItemMenu(hoverInnerSlot,Input.mousePosition);
+            else if (hoverSurface != null)
+            {
+                var area=hoverSurface.Area; var grid=shop.GetGrid(area);
+                ShowOrganization(grid,grid.Grid,Input.mousePosition,() => shop.CanOrganize(area));
+            }
+        }
+        if (!keyboardConsumed && Input.anyKeyDown && !shop.Conversation.IsActive && !Input.GetMouseButtonDown(0) &&
+            EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>() == null)
+            for (int i=0; i<9; i++)
+                if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i)))
+                {
+                    var tool = shop.QuickTool(i);
+                    if (tool == null || ReferenceEquals(tool.Item, quickTool?.Item)) ClearQuickTool();
+                    else SetQuickTool(tool, sticky: true);
+                    break;
+                }
+        if (TabletVisible && (tabletTrading != shop.CanDiscussTrade || tabletVisitor != shop.CurrentVisit || weighedVersion != shop.Counter.PlacementVersion || offerVersion != shop.FrontCounter.PlacementVersion ||
+            tabletCredits != shop.Player.Credits || tabletBudget != shop.CustomerBudget || tabletBargainBonus != shop.CurrentVisit?.BargainAnalysisBonus ||
+            tabletTradePenalty != ShopPlayerProperties.TradePenaltyFor(shop.Player) ||
+        tabletSaleMultiplier != ShopPlayerProperties.SaleMultiplierFor(shop.Player))) RefreshTablet();
+        if (moving && dragPointer != null) UpdateDragOrientation();
+        else if (dragInventory != null && !innerBand) UpdateInnerOrientation();
+        if (moving && dragPointer != null && preview.HasValue &&
+            (previewPrecise != (formation.Changed || group.Count == 1 || groupArea == preview.Value.Area || PreciseModifier()) ||
+             TargetChanged || previewPolicyVersion != shop.PlacementPolicyVersion || previewSourceVersion != GetView(groupArea).Grid.PlacementVersion ||
+             previewDestinationVersion != GetView(preview.Value.Area).Grid.PlacementVersion)) UpdatePointerDrag(dragPointer);
+        if ((watchingPut || nestedPreviewValid && (TargetChanged || previewPolicyVersion != shop.PlacementPolicyVersion)) && (innerPointer ?? dragPointer) is { } activeDrag) PreviewInventoryDrag(activeDrag);
+        RefreshFacilities();
+        DrawItemHover();
+        counterConversation.Draw(serviceWindow != null && serviceWindow.Root.gameObject.activeSelf);
+        spriteHighlight.Sync();
     }
 
     private RectTransform endingOverlay;
@@ -553,7 +554,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         handledItem = null;
         hoverPointer = null;
         HideItemHover();
-        console = null;
+        console?.Unmount(); console = null;
         if (shutter != null) { shutter.enabled = false; UnityEngine.Object.Destroy(shutter); shutter = null; }
         soundListener?.Dispose();
         stopDeckFeedback?.Invoke(); stopDeckFeedback = null;
@@ -608,12 +609,6 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
             Area = area;
         }
     }
-}
-
-internal sealed class ShopPointerAndCounterView : MonoBehaviour
-{
-    internal Action Draw;
-    private void LateUpdate() => Draw?.Invoke();
 }
 
 internal sealed class ShopWindowLayout : MonoBehaviour

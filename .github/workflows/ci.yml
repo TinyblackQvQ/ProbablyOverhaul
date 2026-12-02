@@ -27,6 +27,8 @@ jobs:
         run: dotnet run --project checks/core/components/CoreComponents.csproj -c Release
       - name: Core registration lifecycle
         run: dotnet run --project checks/core/registration/CoreRegistration.csproj -c Release
+      - name: Core runtime tick dispatch
+        run: dotnet run --project checks/core/runtime/CoreRuntime.csproj -c Release
       - name: Build NVorbis
         run: dotnet build third_party/NVorbis/NVorbis.csproj -c Release
       - name: Build ContentGenerator

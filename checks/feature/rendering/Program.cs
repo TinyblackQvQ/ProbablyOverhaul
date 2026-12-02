@@ -84,7 +84,7 @@ internal static class Program
         firstView.Flush();
         Check(addon.Clip.Resolves == 4, "destroyed item no longer resolves layers");
         CheckWaterContainerLayers();
-        CheckRenderStateLifecycle(secondView, queue, secondPlayback);
+        CheckRenderStateLifecycle(secondView, queue, secondPlayback, events);
         CheckPrefixInvalidation(false);
         CheckPrefixInvalidation(true);
         var source = new RenderLayerContent(null, new Rect(-0.25f, 0, 1, 1), uv: new Rect(0.125f, 0.125f, 0.5f, 0.5f));
@@ -287,7 +287,7 @@ internal static class Program
         }
     }
 
-    private static void CheckRenderStateLifecycle(ItemRenderBinding binding, ItemRenderQueue queue, Playback playback)
+    private static void CheckRenderStateLifecycle(ItemRenderBinding binding, ItemRenderQueue queue, Playback playback, IEventBus events)
     {
         var phase = new PlaybackProbe();
         using var registration = binding.RegisterState(phase);
@@ -300,11 +300,13 @@ internal static class Program
         var deactivate = typeof(ItemRenderBinding).GetMethod("DeactivateView", BindingFlags.Instance | BindingFlags.NonPublic);
         activate.Invoke(binding, null);
         activate.Invoke(binding, null);
-        queue.OnUpdate(0.016);
-        queue.OnFixedUpdate(0.02);
+        var runtime = new ItemRuntimeContext(events, 50);
+        using var host = new ProbablyOverhaul.Scenes.SceneHost(new ProbablyOverhaul.Scenes.SceneRegistry(), runtime);
+        runtime.Loop.Bind(host, queue);
+        runtime.Loop.Update(.02, .016, true);
         Check(phase.Frames == 1 && phase.FixedSteps == 1, "two views drive the same state once per phase");
         Check(playback.Updates == 1, "one component drives both linked layers once per update");
-        queue.Flush();
+        runtime.Loop.LateUpdate(.02, .016);
         var standalone = binding.Layer("standalone");
         Check(standalone.Current.Uv.x == 1 && standalone.Current.Uv.y == 1,
             "a state outside the item component collection receives both update phases and drives its layer");

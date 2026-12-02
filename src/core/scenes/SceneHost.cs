@@ -6,7 +6,7 @@ using ProbablyOverhaul.Resources;
 namespace ProbablyOverhaul.Scenes;
 
 /// <summary>One active presentation, owned by its creating main thread. No Unity objects or implicit session ownership.</summary>
-public sealed class SceneHost : IUpdatable, IFixedUpdatable, ILateUpdatable, IDisposable
+public sealed class SceneHost : IRuntimeUpdates, IDisposable
 {
     private readonly SceneRegistry registry;
     private readonly Action<IScene> prepare;
@@ -70,6 +70,7 @@ public sealed class SceneHost : IUpdatable, IFixedUpdatable, ILateUpdatable, IDi
     }
     private void CloseCore()
     {
+        Runtime.Loop.ResetPending(this);
         updates = Array.Empty<IUpdatable>();
         fixedUpdates = Array.Empty<IFixedUpdatable>();
         lateUpdates = Array.Empty<ILateUpdatable>();

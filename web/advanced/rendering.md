@@ -140,18 +140,15 @@ public sealed class ItemVisualBuilder
 
 ---
 
-### 二、运行期合批与视图绑定：`UnityItemRenderer`、`ItemRenderQueue`、`ItemRenderBinding`
+### 二、运行期合批与视图绑定
 
 命名空间：`ProbablyOverhaul.Unity.Visuals`
 
 ```csharp
-[DefaultExecutionOrder(100)]
-public sealed class UnityItemRenderer : MonoBehaviour
-{
-    public ItemRenderQueue Queue { get; }
-}
+// 在场景挂载时获取运行时统一驱动的队列。
+var queue = runtime.Get<ItemRenderQueue>();
 
-public sealed class ItemRenderQueue : IUpdatable, IFixedUpdatable
+public sealed class ItemRenderQueue : IRuntimeUpdates, IComponent
 {
     public bool HasPendingChanges { get; }
     public void OnUpdate(double elapsedSeconds);
@@ -182,7 +179,7 @@ flowchart LR
     State["IRenderState.Changed"] -->|"入队重绘"| Layer["RenderLayerBinding"]
     Layer -->|"收集待更新层"| Binding["ItemRenderBinding"]
     Binding -->|"登记到当前帧"| Queue["ItemRenderQueue"]
-    Renderer["UnityItemRenderer.LateUpdate"] -->|"调用 Queue.Flush()"| Prefix{"存在 IWithPrevTexture?"}
+    Renderer["PO 运行时 LateUpdate"] -->|"调用 Queue.Flush()"| Prefix{"存在 IWithPrevTexture?"}
     Prefix -->|"否"| Direct["Resolve(item, state) 输出到 RawImage"]
     Prefix -->|"是"| Comp["UnityPrefixCompositor 合成前缀纹理"]
     Comp --> Direct
@@ -190,7 +187,7 @@ flowchart LR
 ```
 
 1. 状态组件触发 `IRenderState.Changed` 时，对应的 `RenderLayerBinding` 进入 `ItemRenderBinding` 的待刷新队列，再将 `ItemRenderBinding` 入队至 `ItemRenderQueue`。
-2. `UnityItemRenderer.LateUpdate` 统一执行 `Queue.Flush()`，在同一帧内多次修改状态只会重绘一次并只计算一次必要的 `IWithPrevTexture` 合成纹理。
+2. 运行时每个固定 Tick 先推进逻辑，再推进可见渲染状态。普通渲染帧接收未缩放时间，LateUpdate 在场景完成布局后刷新脏队列。同一物品的店铺和外出视图共享绑定。
 3. 每个通过 `Attach(parent)` 挂载的 `ItemRenderView` 监听所属层变化并将结果写入各自 `RawImage`；所有视图失活或销毁时自动停用绑定中的 `IUpdatable` / `IFixedUpdatable` 帧更新；`item.Destroyed` 触发时自动 `Dispose()` 全部渲染绑定。
 
 ---

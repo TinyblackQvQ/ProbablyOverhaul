@@ -449,6 +449,7 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
     {
         outsideHost?.OnLateUpdate(elapsedSeconds);
         RefreshChangedGrids();
+        if (root != null && root.gameObject.activeInHierarchy) UpdatePointerAndCounter();
     }
 }
 

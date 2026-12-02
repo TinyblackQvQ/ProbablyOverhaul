@@ -74,6 +74,7 @@ public sealed class ContentRegistration : IRegistrationDomain<ContentMod, Conten
     public IReadOnlyList<RegistrationConflict> Conflicts { get; }
     public event Action<RegistrationConflict> ConflictDetected;
     public SettingsRegistry Settings { get; } = new SettingsRegistry(true);
+    public double? DefaultTicksPerSecond { get; internal set; }
     public I18n.I18n Texts { get; } = new();
     public ChemicalCatalog Chemicals { get; } = new ChemicalCatalog(true);
     public ChemicalScheduler Chemistry { get; }

@@ -37,6 +37,7 @@ static class SettingsChecks
             SettingsAction = c => {
                 order.Add("base settings");
                 settingsWriter = c;
+                c.SetDefaultTickRate(30);
                 group = c.RegisterSettingGroup("root"); child = c.RegisterSettingGroup("child", group);
                 speed = c.RegisterSetting("speed", 1.0, value => { actualSpeed = value; applicationCount++; }, child,
                     validate: value => value >= 1 && value <= 10);
@@ -59,6 +60,8 @@ static class SettingsChecks
             },
             SetupAction = c => {
                 retained = c;
+                Verify.That(content.DefaultTicksPerSecond == 30, "registered startup tick rate belongs to this batch");
+                Verify.Throws<InvalidOperationException>(() => settingsWriter.SetDefaultTickRate(60));
                 Verify.Throws<InvalidOperationException>(() => settingsWriter.RegisterSetting("closed", false));
             }
         };

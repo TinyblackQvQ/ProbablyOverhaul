@@ -19,10 +19,10 @@ internal sealed class ShopItemLayers : IDisposable
     private readonly ItemRenderQueue queue;
     private readonly Dictionary<IGameItem, Shared> items = new(ItemReferenceComparer.Instance);
     private readonly Dictionary<Image, (IGameItem Item, ItemRenderView View, IRenderState SpriteState, Action Refresh)> views = new();
-    internal ShopItemLayers(GameObject scene, ShopViewResources resources)
+    internal ShopItemLayers(ItemRenderQueue queue, ShopViewResources resources)
     {
         this.resources = resources;
-        queue = scene.AddComponent<UnityItemRenderer>().Queue;
+        this.queue = queue;
     }
 
     internal void Show(Image icon, IGameItem item)

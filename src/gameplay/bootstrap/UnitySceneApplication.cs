@@ -109,14 +109,17 @@ public sealed class UnitySceneApplication : MonoBehaviour
             }
             resources.Audio = audio;
             menuSounds = audio.Bind(resources.Sounds);
-            var runtime = new ItemRuntimeContext(content.Events);
+            var runtime = new ItemRuntimeContext(content.Events, content.DefaultTicksPerSecond ?? 1f / Time.fixedDeltaTime);
             runtime.Set(audio);
+            var renderQueue = new Visuals.ItemRenderQueue();
+            runtime.Set(renderQueue);
             host = new SceneHost(Content.Scenes, runtime, scene =>
             {
                 if (scene is MainMenuScene mainMenu) mainMenu.Attach(this, resources);
                 prepareScene?.Invoke(scene);
                 if (scene is UnityShopScene shop) shop.BindInventorySettings(this);
             });
+            runtime.Loop.Bind(host, renderQueue);
             if (sceneInput == null)
             {
                 inputRoot = new GameObject("Input", typeof(EventSystem), typeof(StandaloneInputModule));
@@ -156,14 +159,13 @@ public sealed class UnitySceneApplication : MonoBehaviour
         SettingsSaved?.Invoke();
         Debug.Log("[AO.ScenePrototype] Settings applied and saved through the new settings registry.");
     }
-    void Update() => host?.OnUpdate(Time.deltaTime);
-    void FixedUpdate() => host?.OnFixedUpdate(Time.fixedDeltaTime);
-    void LateUpdate() => host?.OnLateUpdate(Time.deltaTime);
+    void Update() => host?.Runtime.Loop.Update(Time.deltaTime, Time.unscaledDeltaTime, host.Active != null);
+    void LateUpdate() => host?.Runtime.Loop.LateUpdate(Time.deltaTime, Time.unscaledDeltaTime);
     void OnDestroy() => ReleaseApplication();
     internal void CloseApplication() => ReleaseApplication();
     void ReleaseApplication()
     {
-        try { host?.Dispose(); }
+        try { host?.Runtime.Loop.Stop(); host?.Dispose(); }
         finally
         {
             startNewGame = null; isFirstRun = null;

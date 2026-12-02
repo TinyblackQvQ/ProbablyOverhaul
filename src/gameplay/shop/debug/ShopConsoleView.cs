@@ -2,6 +2,7 @@ using ProbablyOverhaul.Presentation;
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Runtime;
 using ProbablyOverhaul.Shop;
 using TMPro;
 using UnityEngine;
@@ -13,20 +14,23 @@ namespace ProbablyOverhaul.Unity;
 internal sealed class ShopConsoleView
 {
     private readonly ShopConsoleCommands commands;
+    private readonly RuntimeLoop loop;
     private readonly RectTransform parent;
     private readonly TMP_FontAsset font;
     private readonly Action afterCommand;
     private readonly Queue<string> history = new();
     private GameObject modal;
     private TMP_Text output;
+    private TMP_Text tickRate;
     private TMP_InputField input;
     private ScrollRect scroll;
     private IGameItem pointer;
     internal bool Visible => modal != null && modal.activeSelf;
 
-    internal ShopConsoleView(ShopSession shop, RectTransform parent, TMP_FontAsset font, Action afterCommand)
+    internal ShopConsoleView(ShopSession shop, RuntimeLoop loop, RectTransform parent, TMP_FontAsset font, Action afterCommand)
     {
-        commands = new ShopConsoleCommands(shop);
+        commands = new ShopConsoleCommands(shop, loop);
+        this.loop = loop;
         this.parent = parent;
         this.font = font;
         this.afterCommand = afterCommand;
@@ -44,6 +48,7 @@ internal sealed class ShopConsoleView
     {
         if (Visible)
         {
+            loop.TickRateChanged -= DrawTickRate;
             modal.SetActive(false);
             EventSystem.current?.SetSelectedGameObject(null);
             pointer = null;
@@ -53,10 +58,15 @@ internal sealed class ShopConsoleView
         if (modal == null) Build();
         modal.SetActive(true);
         modal.transform.SetAsLastSibling();
+        loop.TickRateChanged += DrawTickRate;
+        DrawTickRate();
         RenderLog();
         input.Select();
         input.ActivateInputField();
     }
+
+    private void DrawTickRate() => tickRate.text = commands.TickStatus();
+    internal void Unmount() => loop.TickRateChanged -= DrawTickRate;
 
     private TMP_Text Text(RectTransform parent, string name)
     {
@@ -77,7 +87,7 @@ internal sealed class ShopConsoleView
         panel.gameObject.AddComponent<Image>().color = new Color(.07f, .08f, .1f, .98f);
         var viewport = WindowUI.Stretch(panel, "Log viewport");
         viewport.offsetMin = new Vector2(7, 24);
-        viewport.offsetMax = new Vector2(-7, -5);
+        viewport.offsetMax = new Vector2(-7, -23);
         viewport.gameObject.AddComponent<RectMask2D>();
         viewport.gameObject.AddComponent<Image>().color = Color.clear;
         scroll = viewport.gameObject.AddComponent<ScrollRect>();
@@ -91,6 +101,13 @@ internal sealed class ShopConsoleView
         content.pivot = Vector2.up;
         content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
         scroll.content = content;
+
+        var status = WindowUI.Stretch(panel, "Tick rate");
+        status.anchorMin = Vector2.up;
+        status.offsetMin = new Vector2(7, -21);
+        status.offsetMax = new Vector2(-7, -3);
+        tickRate = Text(status, "TPS");
+        tickRate.alignment = TextAlignmentOptions.TopRight;
 
         var field = WindowUI.Stretch(panel, "Command");
         field.anchorMax = Vector2.right;

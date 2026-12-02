@@ -9,6 +9,17 @@ public sealed class SettingsWriter : ContentContext
 {
     internal SettingsWriter(ContentContext context) : base(context) { }
 
+    private static readonly ResourceId TickRate = new("ps", "runtime", "tick_rate");
+
+    /// <summary>Override the initial PO tick rate for runtimes started with this content batch.</summary>
+    public void SetDefaultTickRate(double ticksPerSecond)
+    {
+        RequireActive();
+        Runtime.RuntimeLoop.ValidateRate(ticksPerSecond);
+        Registration.DefaultTicksPerSecond = ticksPerSecond;
+        Record(TickRate, TickRate, "DefaultTickRate", replacesDefault: true);
+    }
+
     public SettingGroup RegisterSettingGroup(string id, SettingGroup parent = null, TextRef label = null) =>
         RegisterSettingGroup(new ResourceId(Source, "setting_group", id), parent, label);
     public SettingGroup RegisterSettingGroup(ResourceId id, SettingGroup parent = null, TextRef label = null)

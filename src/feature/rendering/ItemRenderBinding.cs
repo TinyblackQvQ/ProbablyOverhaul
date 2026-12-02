@@ -7,23 +7,8 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity.Visuals;
 
-/// <summary>Place one renderer in the scene that owns the item views.</summary>
-[DefaultExecutionOrder(100)]
-public sealed class UnityItemRenderer : MonoBehaviour
-{
-    public ItemRenderQueue Queue { get; private set; }
-
-    private void Awake() => Queue = new ItemRenderQueue();
-    private void Update() => Queue.OnUpdate(Time.unscaledDeltaTime);
-    private void FixedUpdate() => Queue.OnFixedUpdate(Time.fixedDeltaTime);
-
-    private void LateUpdate()
-    {
-        if (Queue.HasPendingChanges) Queue.Flush();
-    }
-}
-
-public sealed class ItemRenderQueue : IUpdatable, IFixedUpdatable
+/// <summary>Get the application's queue from the mounted runtime. All its views share the PO clock.</summary>
+public sealed class ItemRenderQueue : IRuntimeUpdates, Components.IComponent
 {
     private readonly int threadId = Environment.CurrentManagedThreadId;
     private readonly Queue<ItemRenderBinding> pending = new Queue<ItemRenderBinding>();
@@ -48,6 +33,11 @@ public sealed class ItemRenderQueue : IUpdatable, IFixedUpdatable
     {
         RequireThread();
         fixedStates.Tick(elapsedSeconds, static (state, elapsed) => state.Fixed.OnFixedUpdate(elapsed));
+    }
+
+    void ILateUpdatable.OnLateUpdate(double elapsedSeconds)
+    {
+        if (pending.Count != 0) Flush();
     }
 
     internal void SetActive(RenderStateRegistration state, bool active)

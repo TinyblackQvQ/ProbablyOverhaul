@@ -183,8 +183,27 @@ public abstract class ItemComponent : IItemOwnedComponent, IItemComponentLifecyc
 | 数据就绪 | `IItemComponentLifecycle.OnCreated()` | 后台批量创建（`PrepareCreateManyAsync`）时可能在工作线程运行，不要在此访问 Unity 对象或全局事件总线 |
 | 新物品初始化 | `IItemNewInstanceInitializer.InitializeNew()` | 仅在首次创建时运行；从存档反序列化恢复时跳过 |
 | 挂载运行时 | `IGameItem.Mount(context)` -> `IItemRuntimeLifecycle.OnMount(context)` | 严格要求在主线程调用，挂载异常时会自动逆序卸载已挂载组件 |
-| 固定步长更新 | `IGameItem.OnFixedUpdate(elapsedSeconds)` | 由逻辑持有者（容器、店铺等）每帧驱动一次，不建议 UI 视图层重复调用 |
+| 固定步长更新 | `IGameItem.OnFixedUpdate(elapsedSeconds)` | 店铺、容器按持有关系逐层分发，每个 PO Tick 推进一次 |
 | 卸载与销毁 | `Unmount()` -> `Destroy()` -> `OnDestroyed()` | `Unmount()` 按挂载逆序调用 `OnUnmount()`；`Destroy()` 触发 `Destroyed` 事件并清空 `Owner` |
+
+#### PO 固定时钟
+
+在店铺按反引号打开开发控制台。`/tick set 20` 将本次运行的目标设为每游戏秒 20 Tick，每 Tick 的 `elapsedSeconds` 为 0.05。`/tick` 和 `/tick query` 输出实际及目标 TPS，控制台打开时也会更新读数。实际 TPS 取上一个采样窗口内完整执行的 Tick 数除以经过的真实秒数。采样满一秒才有首个读数。暂停一整段采样时间会显示 0。
+
+模组可以在注册期提供启动默认值，也可以在运行中读取或修改当前时钟。
+
+```csharp
+plan.OnRegister(BuiltInFlows.Settings, writer => writer.SetDefaultTickRate(30));
+
+// runtime 是挂载时收到的 ItemRuntimeContext。
+runtime.Loop.SetTickRate(20);
+double target = runtime.Loop.TargetTicksPerSecond;
+double? actual = runtime.Loop.ActualTicksPerSecond;
+```
+
+Unity 接入在启动时取其固定步长作为缺省值。随后每帧将游戏时间和未缩放时间交给 Core。Core 在主线程依次派发固定步逻辑与渲染状态，再派发一次普通帧更新。调频保留尚未推进的游戏秒数，运行时修改随本次应用结束。过夜模拟继续由相应玩法按跳过的游戏时长执行。
+
+长帧每帧最多补 8 Tick，另留最多 8 Tick 供后续帧追赶，超出这两个预算的旧时间会舍弃。根场景关闭时清除余量。每 Tick 的主要成本取决于活跃场景的固定更新接收者、已挂载物品及可见渲染状态。时钟通过预绑定引用派发，统计每帧只累计时间和完成数。控制台只在打开时订阅读数。Unity 实机帧耗时尚未测量。
 
 #### `ItemBuilder` 与 `IItemFactory` / `ItemFactory`
 

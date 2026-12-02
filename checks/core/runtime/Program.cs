@@ -1,0 +1,87 @@
+using System;
+using System.Diagnostics;
+using ProbablyOverhaul.Events;
+using ProbablyOverhaul.Runtime;
+
+using var bus = new EventBus(error => throw error);
+var runtime = new ItemRuntimeContext(bus, 20);
+var loop = runtime.Loop;
+var logic = new Probe();
+var display = new Probe();
+loop.Bind(logic, display);
+Check(!loop.ActualTicksPerSecond.HasValue, "no completed sample at startup");
+loop.Update(.03, .06, true);
+Check(logic.Ticks == 0 && logic.FrameSeconds == .03 && display.FrameSeconds == .06, "independent frame times");
+loop.SetTickRate(25);
+loop.Update(.01, .02, true);
+Check(logic.Ticks == 1 && display.Ticks == 1 && logic.Step == .04, "rate change preserves elapsed seconds");
+loop.LateUpdate(.01, .02);
+Check(logic.LateFrames == 1 && display.LateFrames == 1, "late flush once per frame");
+loop.Update(.12, .92, true);
+Check(logic.Ticks == 4 && loop.ActualTicksPerSecond == 4, "real seconds measure completed ticks, including multi-tick frames");
+loop.Update(0, 1, true);
+Check(loop.ActualTicksPerSecond == 0 && display.Frames == 4, "paused simulation still updates frames and reports zero");
+
+loop.SetTickRate(100);
+int before = logic.Ticks;
+loop.Update(30, 30, true);
+Check(logic.Ticks == before + RuntimeLoop.MaxTicksPerFrame, "stall has bounded work");
+loop.Update(0, 1, true);
+Check(logic.Ticks == before + RuntimeLoop.MaxTicksPerFrame, "pending work stays paused");
+loop.Update(.001, .001, true);
+loop.Update(.001, .001, true);
+Check(logic.Ticks == before + 2 * RuntimeLoop.MaxTicksPerFrame, "bounded debt resumes on the next running frame");
+loop.Update(0, .2, false);
+before = logic.Ticks;
+logic.DuringTick = () => loop.ResetPending(logic);
+int rendered = display.Ticks;
+loop.Update(.08, .08, true);
+Check(logic.Ticks == before + 1 && display.Ticks == rendered, "root transition clears debt and skips stale display");
+logic.DuringTick = null;
+loop.Update(.009, .009, true);
+Check(logic.Ticks == before + 1, "no old-scene time enters the next scene");
+
+foreach (double rate in new[] { -1d, 0, double.NaN, double.PositiveInfinity, double.Epsilon })
+{
+    try { loop.SetTickRate(rate); throw new Exception("accepted invalid target"); }
+    catch (ArgumentOutOfRangeException) { }
+}
+Check(loop.TargetTicksPerSecond == 100, "invalid writes leave target intact");
+loop.Update(0, 1, false);
+logic.DuringTick = () => throw new FormatException("fixture");
+try { loop.Update(.01, 1, true); throw new Exception("expected dispatch failure"); }
+catch (FormatException) { }
+Check(loop.ActualTicksPerSecond == 0, "partial tick excluded from measured rate");
+logic.DuringTick = null;
+
+loop.SetTickRate(50);
+for (int i = 0; i < 10000; i++) loop.Update(.02, .02, true);
+var watch = new Stopwatch();
+long allocated = GC.GetAllocatedBytesForCurrentThread();
+before = logic.Ticks;
+watch.Start();
+for (int i = 0; i < 100000; i++) loop.Update(.02, .02, true);
+watch.Stop();
+long bytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
+Check(bytes == 0 && logic.Ticks == before + 100000 && Math.Abs(loop.ActualTicksPerSecond.Value - 50) < .00001,
+    "steady dispatch count, measured rate and allocation");
+Console.WriteLine($"Offline runtime loop: 100000 frames/ticks, two recipients, {watch.Elapsed.TotalMilliseconds:F2} ms, {bytes} B.");
+loop.Stop();
+before = logic.Ticks;
+loop.Update(1, 1, true);
+Check(logic.Ticks == before && !loop.ActualTicksPerSecond.HasValue, "stop releases the loop");
+
+static void Check(bool passed, string message)
+{
+    if (!passed) throw new Exception(message);
+}
+
+sealed class Probe : IRuntimeUpdates
+{
+    internal int Ticks, Frames, LateFrames;
+    internal double Step, FrameSeconds;
+    internal Action DuringTick;
+    public void OnFixedUpdate(double elapsed) { Ticks++; Step = elapsed; DuringTick?.Invoke(); }
+    public void OnUpdate(double elapsed) { Frames++; FrameSeconds = elapsed; }
+    public void OnLateUpdate(double elapsed) { LateFrames++; }
+}

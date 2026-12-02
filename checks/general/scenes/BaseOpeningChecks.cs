@@ -480,7 +480,12 @@ internal static class BaseOpeningChecks
         {
             var shop = debug.Shop;
             debug.Mount(runtime); shop.Mount(runtime);
-            var console = new ShopConsoleCommands(shop);
+            var console = new ShopConsoleCommands(shop, runtime.Loop);
+            var initialRate = runtime.Loop.TargetTicksPerSecond;
+            console.Execute("/tick set 25", null);
+            Check(runtime.Loop.TargetTicksPerSecond == 25 && console.Execute("/tick", null) == console.Execute("/tick query", null) &&
+                console.Execute("/tick", null).Contains(" / 25 "), "console sets and reads this runtime's tick rate");
+            runtime.Loop.SetTickRate(initialRate);
             console.Execute("/give water_jug {\"this\":{\"UnitValue\":100},\"ILiquidContainer\":{\"IGameLiquid\":{\"components\":{\"ps::liquid/water\":\"100mL\"}}}}", null);
             var granted = shop.Storage.Placed.Select(p => p.Item).Single(i => i.Definition.Id.Equals(Id("item/water_jug")) && i.UnitValue == 100);
             Check(granted.Get<ILiquidContainer>().Contents.Volume == 100000 && console.Execute("/data", granted).Contains("100000"), "give and inspect nested liquid state");

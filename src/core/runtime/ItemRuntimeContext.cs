@@ -10,10 +10,13 @@ public sealed class ItemRuntimeContext : Components.ComponentHost
 {
     public int MainThreadId { get; }
     public IEventBus Events { get; }
-    public ItemRuntimeContext(IEventBus events)
+    public RuntimeLoop Loop { get; }
+    public ItemRuntimeContext(IEventBus events) : this(events, 50) { }
+    public ItemRuntimeContext(IEventBus events, double initialTicksPerSecond)
     {
         Events = events ?? throw new ArgumentNullException(nameof(events));
         MainThreadId = Thread.CurrentThread.ManagedThreadId;
+        Loop = new RuntimeLoop(this, initialTicksPerSecond);
     }
     private LinkedList<Action> pending = new();
     private LinkedList<Action> ready = new();

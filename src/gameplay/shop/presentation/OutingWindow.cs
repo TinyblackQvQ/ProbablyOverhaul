@@ -22,7 +22,7 @@ internal sealed class OutingWindow : IOutingWindow, Runtime.IUpdatable
     private ShopViewResources Art => scene.ViewResources;
     private int Cell => Art.CellSize;
     private RectTransform root, inventory, confirmation, dragLayer;
-    private ShopItemLayers layers;
+    private ShopItemLayers layers => scene.ItemLayers;
     private readonly Dictionary<IGameItem,Image> icons = new(ItemReferenceComparer.Instance);
     private readonly HashSet<IGameItem> selection = new(ItemReferenceComparer.Instance);
     private readonly Dictionary<IGameItem,Image> ghosts = new(ItemReferenceComparer.Instance);
@@ -57,7 +57,6 @@ internal sealed class OutingWindow : IOutingWindow, Runtime.IUpdatable
     {
         if (!Shop.IsOutside) throw new InvalidOperationException("Open the outing inventory at a destination.");
         root = WindowUI.Stretch(scene.TravelLayer,"Outing inventory");
-        layers = new ShopItemLayers(root.gameObject, Art);
         dragLayer = WindowUI.Stretch(scene.TravelLayer,"Dragged outing items");
         var ghostGroup = dragLayer.gameObject.AddComponent<CanvasGroup>();
         ghostGroup.blocksRaycasts = false;
@@ -101,7 +100,7 @@ internal sealed class OutingWindow : IOutingWindow, Runtime.IUpdatable
     public void Unmount()
     {
         CancelDrag();
-        layers?.Dispose(); layers = null;
+        foreach (var face in icons.Values) layers.Show(face, null);
         Remove(confirmation); confirmation = null;
         Remove(dragLayer); dragLayer = null;
         Remove(root); root = null;

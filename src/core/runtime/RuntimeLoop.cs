@@ -1,0 +1,128 @@
+using System;
+
+namespace ProbablyOverhaul.Runtime;
+
+/// <summary>A prebound frame, fixed-step and late-frame recipient.</summary>
+public interface IRuntimeUpdates : IUpdatable, IFixedUpdatable, ILateUpdatable { }
+
+/// <summary>One main-thread simulation clock per running application. Times are in seconds.</summary>
+public sealed class RuntimeLoop
+{
+    public const int MaxTicksPerFrame = 8;
+    private readonly ItemRuntimeContext runtime;
+    private IRuntimeUpdates simulation, presentation;
+    private double pendingSeconds, step, sampleSeconds;
+    private long sampleTicks;
+    private bool updating;
+    private uint rootRevision;
+
+    internal RuntimeLoop(ItemRuntimeContext runtime, double initialRate)
+    {
+        this.runtime = runtime;
+        SetTickRate(initialRate);
+    }
+
+    public double TargetTicksPerSecond { get; private set; }
+    /// <summary>Completed ticks per unscaled second in the last sample, available after one second.</summary>
+    public double? ActualTicksPerSecond { get; private set; }
+    public event Action TickRateChanged;
+
+    internal static void ValidateRate(double rate)
+    {
+        if (!(rate > 0) || double.IsInfinity(rate) || double.IsInfinity(1 / rate))
+            throw new ArgumentOutOfRangeException(nameof(rate), "TPS must have a finite positive rate and period.");
+    }
+
+    /// <summary>Set the runtime rate. Elapsed fractions remain in game seconds; an in-flight tick keeps its step.</summary>
+    public void SetTickRate(double ticksPerSecond)
+    {
+        runtime.RequireMainThread();
+        ValidateRate(ticksPerSecond);
+        if (TargetTicksPerSecond == ticksPerSecond) return;
+        TargetTicksPerSecond = ticksPerSecond;
+        step = 1 / ticksPerSecond;
+        TickRateChanged?.Invoke();
+    }
+
+    internal void Bind(IRuntimeUpdates root, IRuntimeUpdates display)
+    {
+        runtime.RequireMainThread();
+        if (simulation != null) throw new InvalidOperationException("The runtime loop already has a root.");
+        simulation = root ?? throw new ArgumentNullException(nameof(root));
+        presentation = display;
+    }
+
+    internal void ResetPending(IRuntimeUpdates root)
+    {
+        if (ReferenceEquals(root, simulation))
+        {
+            rootRevision++;
+            pendingSeconds = 0;
+        }
+    }
+
+    internal void Stop()
+    {
+        runtime.RequireMainThread();
+        simulation = presentation = null;
+        pendingSeconds = sampleSeconds = 0;
+        sampleTicks = 0;
+        ActualTicksPerSecond = null;
+        TickRateChanged = null;
+    }
+
+    internal void Update(double gameSeconds, double realSeconds, bool active)
+    {
+        runtime.RequireMainThread();
+        if (simulation == null) return;
+        if (updating) throw new InvalidOperationException("Cannot reenter the runtime loop.");
+        if (!(gameSeconds >= 0) || double.IsInfinity(gameSeconds)) throw new ArgumentOutOfRangeException(nameof(gameSeconds));
+        if (!(realSeconds >= 0) || double.IsInfinity(realSeconds)) throw new ArgumentOutOfRangeException(nameof(realSeconds));
+        updating = true;
+        try
+        {
+            sampleSeconds += realSeconds;
+            if (!active) pendingSeconds = 0;
+            else if (gameSeconds > 0)
+            {
+                // Retain at most one further frame's catch-up budget after this frame.
+                pendingSeconds = Math.Min(pendingSeconds + gameSeconds, Math.Min(double.MaxValue, step * (2 * MaxTicksPerFrame)));
+                for (int i = 0; i < MaxTicksPerFrame && simulation != null; i++)
+                {
+                    double elapsed = step;
+                    // Repeated subtraction can put an exact tick boundary a few ulps below its period.
+                    if (elapsed - pendingSeconds > elapsed * 1e-12) break;
+                    pendingSeconds = Math.Max(0, pendingSeconds - elapsed);
+                    uint revision = rootRevision;
+                    simulation.OnFixedUpdate(elapsed);
+                    if (revision == rootRevision) presentation?.OnFixedUpdate(elapsed);
+                    if (simulation != null) sampleTicks++;
+                }
+            }
+            simulation?.OnUpdate(gameSeconds);
+            presentation?.OnUpdate(realSeconds);
+        }
+        finally
+        {
+            updating = false;
+            if (sampleSeconds >= 1)
+            {
+                double rate = sampleTicks / sampleSeconds;
+                sampleSeconds = 0;
+                sampleTicks = 0;
+                if (ActualTicksPerSecond != rate)
+                {
+                    ActualTicksPerSecond = rate;
+                    TickRateChanged?.Invoke();
+                }
+            }
+        }
+    }
+
+    internal void LateUpdate(double gameSeconds, double realSeconds)
+    {
+        runtime.RequireMainThread();
+        simulation?.OnLateUpdate(gameSeconds);
+        presentation?.OnLateUpdate(realSeconds);
+    }
+}

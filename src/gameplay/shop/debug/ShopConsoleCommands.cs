@@ -7,6 +7,7 @@ using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Chemistry;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Runtime;
 
 namespace ProbablyOverhaul.Shop;
 
@@ -20,7 +21,18 @@ public interface IItemCommandData : IItemComponent
 internal sealed class ShopConsoleCommands
 {
     private readonly ShopSession shop;
-    internal ShopConsoleCommands(ShopSession shop) => this.shop = shop;
+    private readonly RuntimeLoop loop;
+    internal ShopConsoleCommands(ShopSession shop, RuntimeLoop loop)
+    {
+        this.shop = shop;
+        this.loop = loop;
+    }
+
+    internal string TickStatus()
+    {
+        var actual = loop.ActualTicksPerSecond?.ToString("0.##", CultureInfo.InvariantCulture) ?? "—";
+        return FormattableString.Invariant($"TPS {actual} / {loop.TargetTicksPerSecond:G} (actual / target)");
+    }
     internal string Execute(string line, IGameItem pointer)
     {
         string rest = line.Trim();
@@ -33,11 +45,20 @@ internal sealed class ShopConsoleCommands
             return word;
         }
         string command = Word().TrimStart('/').ToLowerInvariant();
+        if (command == "tick")
+        {
+            if (rest.Length == 0 || rest.Equals("query", StringComparison.OrdinalIgnoreCase)) return TickStatus();
+            if (!Word().Equals("set", StringComparison.OrdinalIgnoreCase) ||
+                !double.TryParse(rest, NumberStyles.Float, CultureInfo.InvariantCulture, out double rate))
+                throw new FormatException("Usage: /tick set <TPS>");
+            loop.SetTickRate(rate);
+            return TickStatus();
+        }
         string target = rest.StartsWith("@", StringComparison.Ordinal) ? Word() : command == "data" ? "@p" : "@s";
         if (target != "@s" && (target != "@p" || command != "data")) throw new FormatException("Unknown target " + target);
         switch (command)
         {
-            case "help": return "/give [@s] item [count] [JSON]\n/setMoney [@s] amount\n/setDay [@s] day\n/createCalendarEvent day title\n/data [@p | @s]";
+            case "help": return "/give [@s] item [count] [JSON]\n/setMoney [@s] amount\n/setDay [@s] day\n/createCalendarEvent day title\n/data [@p | @s]\n/tick [query | set <TPS>]";
             case "setmoney":
                 long money = long.Parse(rest, NumberStyles.Integer, CultureInfo.InvariantCulture);
                 if (money < 0) throw new FormatException("Money must be nonnegative.");
