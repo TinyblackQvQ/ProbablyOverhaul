@@ -24,6 +24,7 @@ static class MachineChecks
         CheckDefinitionReplacement();
         CheckMixedRegistrationWrites();
         CheckNonMachineUpgrades();
+        CheckFunctionOrder();
         Console.WriteLine("Shape/Slots/RAS/registration core contracts passed; no native API or UI integration.");
     }
     private static void CheckShapesAndSlots()
@@ -453,6 +454,73 @@ static class MachineChecks
         private void RegisterCategories(CategoryWriter context) => CategoriesAction?.Invoke(context);
         private void RegisterItems(ItemWriter context) => ItemsAction?.Invoke(context);
         public override void PostSetupContent(ContentContext context) => SetupAction?.Invoke(context);
+    }
+
+    private sealed class CounterRule : ItemDefinition
+    {
+        internal readonly HandlerSlot<Func<int, int>> Count;
+        internal CounterRule(string name, Func<int, int> main = null) : base(new ResourceId("ps", "item", name), ShapeGrid.SingleCell)
+        { Count = CreateHandler<Func<int, int>>("count", main ?? (value => value + 1)); }
+    }
+
+    private interface IStamp : IItemComponent { }
+    private sealed class Stamp : IStamp, ISharableComponent { }
+
+    private static void CheckFunctionOrder()
+    {
+        using var events = new EventBus(error => throw error);
+        var catalog = new ContentRegistration(new ItemRegistry(), events);
+        var rule = new CounterRule("ordered");
+        int mainCalls = 0;
+        Func<int,int> replacement = value => { mainCalls++; return value * 10; };
+        var plain = new CounterRule("plain", replacement);
+        var direct = plain.Count.Value;
+        var stamp = new Stamp();
+        FunctionRegistration<int, int> retained = null;
+        var stock = new TestMod("ps") { ItemsAction = w => { w.Register(rule); w.Register(plain); } };
+        var first = new TestMod("observer") { ItemsAction = w =>
+        {
+            retained = w.Edit(rule.Count);
+            retained.RegAfter((ref FunctionCall<int, int> c) => c.Result *= 2);
+            retained.RegBefore((ref FunctionCall<int, int> c) => c.Arguments += 3);
+            w.SetSharedComponent<IStamp>(rule, stamp);
+            rule.Extend(b => {
+                Check(b.TryGet<IStamp>(out var current) && ReferenceEquals(current, stamp), "later assembly edit sees earlier shared binding");
+                b.Remove<IStamp>();
+            });
+            w.SetSharedComponent<IStamp>(plain, stamp);
+        } };
+        var second = new TestMod("later", "observer") { ItemsAction = w =>
+        {
+            var edit = w.Edit(rule.Count);
+            edit.Reg((ref FunctionCall<int, int> c) => { if (c.Arguments < 0) c.Return(-1); }, int.MinValue);
+            edit.Reg((ref FunctionCall<int, int> c) => c.Result += 1, int.MaxValue);
+            edit.Replace(replacement);
+            Check(w.RemoveSharedComponent<IStamp>(plain) && !w.Items.TryGetShared<IStamp>(plain.Id, out _) &&
+                !w.RemoveSharedComponent<IStamp>(plain), "shared removal is visible to later registration reads");
+        } };
+        catalog.Load(new ContentMod[] { second, first, stock });
+        Check(rule.Count.Value(1) == 81 && mainCalls == 1 && rule.Count.Value(-1) == -1 && mainCalls == 1,
+            "signed order, observing and changing results, replacement and early return use one frozen function");
+        Expect<InvalidOperationException>(() => retained.RegAfter((ref FunctionCall<int, int> c) => c.Result++));
+        Check(ReferenceEquals(plain.Count.Value, direct), "an untouched slot keeps the original delegate");
+        using var item = catalog.ItemFactory.Create(rule);
+        using var restored = catalog.ItemFactory.Restore(catalog.ItemFactory.Save(item));
+        Check(!item.TryGet<IStamp>(out _) && !restored.TryGet<IStamp>(out _), "a later removal wins on both create and restore");
+
+        foreach (var entry in new[] { plain.Count, rule.Count })
+        {
+            var timer = new Stopwatch();
+            var invoke = entry.Value;
+            int value = invoke(1);
+            timer.Start();
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 200_000; i++) value += invoke(1);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+            timer.Stop();
+            Check(allocated == 0 && value == 200_001 * invoke(1), "published function dispatch allocates no managed memory");
+            Console.WriteLine($"Ordered functions (offline .NET): {entry.Key} hooks={(ReferenceEquals(entry, plain.Count) ? 0 : 4)}, 200000 calls, {timer.Elapsed.TotalMilliseconds:F3} ms / {allocated} B.");
+        }
     }
     private static void RegisterCategories(CategoryWriter context)
     {

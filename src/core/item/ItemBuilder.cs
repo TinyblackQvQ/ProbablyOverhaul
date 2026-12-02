@@ -17,14 +17,18 @@ public sealed class ItemBuilder
     internal void AddDefaultInfo(IItemComponent target, IItemInfoProvider source) =>
         (infoDefaults ??= new List<(IItemComponent, IItemInfoProvider)>()).Add((target, source));
 
-    public void Add<T>(IItemComponent component) where T : class, IComponent
+    public void Add<T>(IItemComponent component) where T : class, IComponent => Bind<T>(component, false);
+
+    /// <summary>Install or replace one contract during assembly. Other bindings keep their implementations.</summary>
+    public void Set<T>(IItemComponent component) where T : class, IComponent => Bind<T>(component, true);
+
+    private void Bind<T>(IItemComponent component, bool replace) where T : class, IComponent
     {
         EnsureOpen();
         if (component == null) throw new ArgumentNullException(nameof(component));
         if (!(component is T)) throw new ArgumentException("Component does not implement the registered contract.", nameof(component));
         // Static and dynamic declarations both fill the same required shape slot.
         var contract = typeof(T) == typeof(IDynamicItemShape) ? typeof(IItemShape) : typeof(T);
-        if (bindings.ContainsKey(contract)) throw new InvalidOperationException("Component contract already registered: " + contract);
         if (component is ItemComponent owned && owned.WasAttached)
             throw new InvalidOperationException("Owned components cannot be reused.");
         if (component is IStatelessComponent && component is IItemStateComponent)
@@ -33,6 +37,13 @@ public sealed class ItemBuilder
             (component is IItemOwnedComponent || component is IItemComponentLifecycle || component is IItemRuntimeLifecycle ||
              component is IUpdatable || component is IFixedUpdatable || component is ILateUpdatable))
             throw new ArgumentException("Shared components cannot have an owner or per-item lifecycle/update callbacks.", nameof(component));
+        if (bindings.TryGetValue(contract, out var previous))
+        {
+            if (!replace) throw new InvalidOperationException("Component contract already registered: " + contract);
+            if (ReferenceEquals(previous, component)) return;
+            if (contract == typeof(IItemShape)) Remove<IItemShape>();
+            else Remove<T>();
+        }
         bindings.Add(contract, component);
         if (contract == typeof(IItemShape) && component is IDynamicItemShape)
             bindings.Add(typeof(IDynamicItemShape), component);

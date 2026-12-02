@@ -53,10 +53,23 @@ public sealed class ItemWriter : ContentContext
         Registration.ItemEdits.ReplaceInfoBuilder(new ItemInfoRule<T>(build));
     }
 
-    internal void SetSharedComponent<T>(ResourceId target, T component) where T : class, IItemComponent
+    public void SetSharedComponent<T>(ResourceId target, T component) where T : class, IItemComponent
     {
         RequireActive();
+        SetSharedComponent(Items.Get(target), component);
+    }
+    /// <summary>Install a shared binding on the selected definition, in registration order.</summary>
+    public void SetSharedComponent<T>(ItemDefinition target, T component) where T : class, IItemComponent
+    {
+        this.EnsureCurrent(target);
         Registration.ItemEdits.SetSharedComponent(target, component);
+    }
+
+    /// <summary>Withdraw a declared shared binding from subsequent registration reads and assemblies.</summary>
+    public bool RemoveSharedComponent<T>(ItemDefinition target) where T : class, IItemComponent
+    {
+        this.EnsureCurrent(target);
+        return Registration.ItemEdits.RemoveSharedComponent<T>(target);
     }
 
     public void Register(ItemDefinition definition)

@@ -9,6 +9,16 @@ namespace ProbablyOverhaul.Content;
 
 public static class ContentEdits
 {
+    internal static void RequireFunction(this ContentContext context, HandlerSlot slot)
+    {
+        context.RequireActive();
+        if (slot == null) throw new ArgumentNullException(nameof(slot));
+        var flow = slot.Flow ?? (slot.Owner is SceneDefinition ? (ContentFlow)BuiltInFlows.Scenes : BuiltInFlows.Items);
+        if (!context.Registration.CanEdit(flow) || !context.Registration.IsCurrentFunction(slot))
+            throw new InvalidOperationException("Edit a function on its currently registered owner.");
+        if (slot.Assembly == null && slot.Owner is ItemDefinition item) item.RequireEditable();
+        if (slot.Owner is SceneDefinition scene) scene.RequireEditing();
+    }
     public static void ReplaceHandler<T>(this ContentContext context, ItemDefinition definition, HandlerSlot<T> slot, T handler) where T : Delegate
     {
         context.EnsureCurrent(definition);
@@ -27,7 +37,8 @@ public static class ContentEdits
     {
         if (slot == null || !ReferenceEquals(slot.Owner, definition)) throw new ArgumentException("The handler belongs to another definition.", nameof(slot));
         if (handler == null) throw new ArgumentNullException(nameof(handler));
-        context.Record(definition.Id, definition.Id, "Slot:" + slot.Key);
+        context.RequireFunction(slot);
+        context.Record(definition.Id, definition.Id, "Slot:" + slot.Key, receiver: slot.ConflictReceiver);
         slot.Value = handler;
     }
     internal static void EnsureCurrent(this ContentContext context, ItemDefinition definition)

@@ -38,17 +38,18 @@ internal sealed class ItemRegistration : IDisposable
         infoBuilders.Add(replacement);
     }
 
-    internal void SetSharedComponent<T>(ResourceId id, T component) where T : class, IItemComponent
+    internal void SetSharedComponent<T>(ItemDefinition definition, T component) where T : class, IItemComponent
     {
-        var definition = items.Get(id);
         var shared = items.AssemblyFor(definition);
         if (shared == null)
         {
-            shared = new SharedItemComponents(id, categories);
+            shared = new SharedItemComponents(definition, categories);
             items.SetShared(definition, shared);
         }
         shared.SetOverride(component);
     }
+    internal bool RemoveSharedComponent<T>(ItemDefinition definition) where T : class, IItemComponent =>
+        items.AssemblyFor(definition)?.RemoveOverride<T>() == true;
 
     internal void Open()
     {

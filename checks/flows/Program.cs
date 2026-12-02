@@ -24,7 +24,17 @@ using var bus = new EventBus(error => throw error);
         definition.Extend(scene => scene.Windows.Register(WindowExtension.Phone, () => throw new Exception("Overridden factory ran.")));
         writer.Register(definition);
     }));
-    registration.Load(new ContentMod[] { new WindowExtension(), baseContent });
+    var counterRules = new CounterUse.Rules();
+    void Once(ref FunctionCall<CounterUse, bool> call)
+    {
+        if (call.Arguments.Uses > 0) call.Return(false);
+    }
+    var counterLimit = new Mod("counter_limit", plan => plan.OnPostRegister(BuiltInFlows.NightServices, w =>
+    {
+        w.Edit(counterRules.CanUse).RegBefore(Once);
+        w.Edit(counterRules.TryUse).RegBefore(Once);
+    }));
+    registration.Load(new ContentMod[] { new WindowExtension(), counterRules, counterLimit, baseContent });
     using var host = new SceneHost(registration.Scenes, new ItemRuntimeContext(bus));
     var scene = registration.Scenes.Get(WindowExtension.SceneId);
     host.Open(scene);
@@ -44,8 +54,11 @@ using var bus = new EventBus(error => throw error);
         ReferenceEquals(((WindowExtension.WindowScene)host.Active).Windows.Open(WindowExtension.Phone), phone))
         throw new Exception("Scene re-entry retained a window or dispatched to a closed one");
     using (var player = ProbablyOverhaul.Players.Player.CreateNew(registration))
-    using (var shop = new ShopSession(player, registration.ItemFactory))
+    using (var shop = new ShopSession(player, registration.ItemFactory, registration.Shop))
     {
+        var counter = shop.Get<CounterUse>();
+        if (!counter.CanUse() || !counter.TryUse() || counter.CanUse() || counter.TryUse() || counter.Uses != 1)
+            throw new Exception("External shop functions failed to share the registered veto for preview and execution");
         var availability = new List<bool>();
         using var recipe = OrchardMod.WatchIngredient(player, item.Definition, availability.Add);
         shop.RestoreItem(item);

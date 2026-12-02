@@ -8,6 +8,7 @@ namespace ProbablyOverhaul.Items;
 public class ItemDefinition : IContentDefinition
 {
     private readonly List<Action<ItemBuilder>> assemblySteps = new List<Action<ItemBuilder>>();
+    internal int AssemblyStepCount => assemblySteps.Count;
     private readonly List<Action<IGameItem>> newItemInitializers = new List<Action<IGameItem>>();
     private readonly List<HandlerSlot> handlers = new List<HandlerSlot>();
     internal IEnumerable<HandlerSlot> Handlers => handlers;
@@ -47,7 +48,7 @@ public class ItemDefinition : IContentDefinition
         Categories = categories.AsReadOnly();
     }
 
-    /// <summary>Declare an exclusive callback during definition construction, with no Mod bookkeeping.</summary>
+    /// <summary>Declare a typed function. Registration can replace its main delegate or append ordered callbacks.</summary>
     protected HandlerSlot<T> CreateHandler<T>(string key, T value) where T : Delegate
     {
         RequireEditable();
@@ -137,9 +138,9 @@ public class ItemDefinition : IContentDefinition
         {
             shared?.Assemble(builder);
             AssembleComponents(builder);
-            int stepCount = assemblySteps.Count;
-            for (int i = 0; i < stepCount; i++) assemblySteps[i](builder);
-            shared?.ApplyOverrides(builder);
+            if (shared?.HasAssemblyEdits == true) shared.AssembleSteps(builder, assemblySteps);
+            else
+                for (int i = 0, count = assemblySteps.Count; i < count; i++) assemblySteps[i](builder);
             return builder.Build(this, instanceId, infoBuilders, registry);
         }
         catch (Exception assemblyError)

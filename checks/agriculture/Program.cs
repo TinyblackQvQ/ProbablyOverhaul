@@ -409,7 +409,8 @@ using(var fullRas=Item("ras"))
         AnimalEnclosure.Of(fish).Grid.Width==4,"growth retries after expansion, UV removes microbes");
 }
 var extensions=new ContentRegistration(new ItemRegistry(),bus);
-extensions.Load(new ContentMod[] {new HusbandryExtension(),new BaseGameContent(_=>{})});
+extensions.Load(new ContentMod[] {new HusbandryExtension(), new FridgeChecks.PoweredUpgradeMod(), new BaseGameContent(_=>{})});
+FridgeChecks.CheckUpgradeHooks(extensions, Check);
 using(var cage=extensions.ItemFactory.Create("ps::item/animal_cage"))
 {
     var rat=extensions.ItemFactory.Create("ps::item/rat");

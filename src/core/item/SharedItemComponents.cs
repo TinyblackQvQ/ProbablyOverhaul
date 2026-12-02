@@ -12,47 +12,65 @@ public interface IDeclaresSharedComponents
 
 public sealed class SharedItemComponents
 {
-    public ResourceId TargetId { get; }
+    private readonly ItemDefinition definition;
+    public ResourceId TargetId => definition.Id;
     public CategoryRegistry Categories { get; }
     private readonly ItemBuilder bindings = new();
     private Action<ItemBuilder> assemble;
     private bool closed;
-    private List<(Type Contract, IItemComponent Value, Action<ItemBuilder> Apply)> overrides;
+    private List<(int Step, Action<ItemBuilder> Apply)> overrides;
     internal static SharedItemComponents Declare(ItemDefinition definition, CategoryRegistry categories) =>
-        definition is IDeclaresSharedComponents owner ? new SharedItemComponents(definition.Id, owner, categories) : null;
+        definition is IDeclaresSharedComponents owner ? new SharedItemComponents(definition, owner, categories) : null;
 
-    private SharedItemComponents(ResourceId targetId, IDeclaresSharedComponents declarations, CategoryRegistry categories)
+    private SharedItemComponents(ItemDefinition definition, IDeclaresSharedComponents declarations, CategoryRegistry categories)
     {
-        TargetId = targetId;
+        this.definition = definition;
         Categories = categories;
         try { declarations.DeclareComponents(this); }
         finally { closed = true; }
     }
-    internal SharedItemComponents(ResourceId id, CategoryRegistry categories)
+    internal SharedItemComponents(ItemDefinition definition, CategoryRegistry categories)
     {
-        TargetId = id;
+        this.definition = definition;
         Categories = categories;
         closed = true;
+    }
+
+    /// <summary>Expose a typed function on a shared capability of this registration batch.</summary>
+    public HandlerSlot<T> CreateHandler<TContract, T>(TContract capability, string name, T main)
+        where TContract : class, IItemComponent where T : Delegate
+    {
+        if (closed) throw new InvalidOperationException("Declare functions while assembling the shared capability.");
+        if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A function name is required.", nameof(name));
+        if (capability == null) throw new ArgumentNullException(nameof(capability));
+        return new HandlerSlot<T>(definition, name, main ?? throw new ArgumentNullException(nameof(main)), this,
+            () => TryGet<TContract>(out var current) && ReferenceEquals(current, capability));
     }
 
     internal void SetOverride<T>(T component) where T : class, IItemComponent
     {
         if (component is not ISharableComponent) throw new ArgumentException("Expected a shareable component.", nameof(component));
-        void Apply(ItemBuilder builder)
-        {
-            builder.Remove<T>();
-            builder.Add<T>(component);
-        }
+        bindings.Set<T>(component);
         overrides ??= new();
-        for (int i = 0; i < overrides.Count; i++)
-            if (overrides[i].Contract == typeof(T)) { overrides[i] = (typeof(T), component, Apply); return; }
-        overrides.Add((typeof(T), component, Apply));
+        overrides.Add((definition.AssemblyStepCount, b => b.Set<T>(component)));
+    }
+    internal bool RemoveOverride<T>() where T : class, IItemComponent
+    {
+        if (!bindings.Remove<T>()) return false;
+        overrides ??= new();
+        overrides.Add((definition.AssemblyStepCount, static b => b.Remove<T>()));
+        return true;
     }
 
-    internal void ApplyOverrides(ItemBuilder builder)
+    internal bool HasAssemblyEdits => overrides != null;
+    internal void AssembleSteps(ItemBuilder builder, List<Action<ItemBuilder>> steps)
     {
-        if (overrides != null)
-            foreach (var entry in overrides) entry.Apply(builder);
+        int cursor = 0, count = steps.Count;
+        for (int step = 0; step <= count; step++)
+        {
+            while (cursor < overrides.Count && overrides[cursor].Step == step) overrides[cursor++].Apply(builder);
+            if (step < count) steps[step](builder);
+        }
     }
 
     public void Add<T>(T component) where T : class, IItemComponent
@@ -62,12 +80,6 @@ public sealed class SharedItemComponents
         bindings.Add<T>(component);
         assemble += builder => builder.Add<T>(component);
     }
-    internal bool TryGet<T>(out T component) where T : class, IItemComponent
-    {
-        if (overrides != null)
-            foreach (var entry in overrides)
-                if (entry.Contract == typeof(T)) { component = (T)entry.Value; return true; }
-        return bindings.TryGet(out component);
-    }
+    internal bool TryGet<T>(out T component) where T : class, IItemComponent => bindings.TryGet(out component);
     internal void Assemble(ItemBuilder builder) => assemble?.Invoke(builder);
 }

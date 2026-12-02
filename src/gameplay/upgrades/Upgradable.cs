@@ -6,10 +6,22 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Upgrades;
 
+/// <summary>The selected rule, target and input to an upgrade preview or execution.</summary>
+public readonly struct UpgradeInput<T>
+{
+    public IGameItem Target { get; }
+    public ResourceId Rule { get; }
+    public T Input { get; }
+    public UpgradeInput(IGameItem target, ResourceId rule, T input)
+    { Target = target; Rule = rule; Input = input; }
+}
+
 /// <summary>A target's upgrade rules. Edit in dependency order during registration, then dispatch against the actual item.</summary>
 public interface IUpgradable : IItemComponent
 {
     int Count { get; }
+    HandlerSlot<Func<UpgradeInput<IGameItem>, bool>> CanUpgrade { get; }
+    HandlerSlot<Func<UpgradeInput<IGameItem[]>, bool>> TryUpgrade { get; }
     Upgrade GetUpgrade(ResourceId id);
     void Register(ContentContext context, UpgradeDefinition definition);
     bool Remove(ContentContext context, ResourceId id);
@@ -17,8 +29,17 @@ public interface IUpgradable : IItemComponent
     void SetMaterials(ContentContext context, ResourceId id, IEnumerable<ResourceId> items, IEnumerable<ResourceId> categories);
     void SetDisabled(ContentContext context, ResourceId id, bool disabled);
     void CollectUpgrades(IGameItem material, List<Upgrade> destination);
-    bool CanUpgrade(IGameItem target, ResourceId id, IGameItem material);
-    bool TryUpgrade(IGameItem target, ResourceId id, IGameItem[] materials);
+}
+
+public static class UpgradeActions
+{
+    public static bool TryUpgrade(this IUpgradable upgrades, IGameItem target, ResourceId id, IGameItem[] materials)
+    {
+        target?.Runtime?.RequireMainThread();
+        return upgrades.TryUpgrade.Value(new(target, id, materials));
+    }
+    public static bool CanUpgrade(this IUpgradable upgrades, IGameItem target, ResourceId id, IGameItem material) =>
+        upgrades.CanUpgrade.Value(new(target, id, material));
 }
 
 /// <summary>Shared rules for one declared capability. Effects and saved state belong to the actual target.</summary>
@@ -28,11 +49,17 @@ public sealed class Upgradable : IUpgradable, ISharableComponent
     private readonly List<Upgrade> rules = new();
     private readonly Dictionary<ResourceId, int> indices = new();
     public int Count => rules.Count;
+    public HandlerSlot<Func<UpgradeInput<IGameItem>, bool>> CanUpgrade { get; }
+    public HandlerSlot<Func<UpgradeInput<IGameItem[]>, bool>> TryUpgrade { get; }
 
     public Upgradable(SharedItemComponents owner, params UpgradeDefinition[] defaults)
     {
         if (owner == null) throw new ArgumentNullException(nameof(owner));
         targetId = owner.TargetId;
+        CanUpgrade = owner.CreateHandler((IUpgradable)this, nameof(CanUpgrade),
+            (UpgradeInput<IGameItem> args) => CheckUpgrade(args.Target, args.Rule, args.Input));
+        TryUpgrade = owner.CreateHandler((IUpgradable)this, nameof(TryUpgrade),
+            (UpgradeInput<IGameItem[]> args) => ApplyUpgrade(args.Target, args.Rule, args.Input));
         foreach (var definition in defaults) Set(new Upgrade(definition, owner.Categories));
     }
     public Upgrade GetUpgrade(ResourceId id) => rules[indices[id]];
@@ -101,7 +128,7 @@ public sealed class Upgradable : IUpgradable, ISharableComponent
         destination.Clear();
         foreach (var rule in rules) if (rule.Matches(material)) destination.Add(rule);
     }
-    public bool TryUpgrade(IGameItem target, ResourceId id, IGameItem[] materials)
+    private bool ApplyUpgrade(IGameItem target, ResourceId id, IGameItem[] materials)
     {
         if (target?.Lifecycle != ItemLifecycle.Alive || !target.TryGet<IUpgradable>(out var installed) ||
             !ReferenceEquals(installed, this)) return false;
@@ -112,7 +139,7 @@ public sealed class Upgradable : IUpgradable, ISharableComponent
         var rule = rules[index];
         return !rule.IsDisabled && rule.Available?.Invoke(target) != false && rule.OnUpgrade(rule, target, materials);
     }
-    public bool CanUpgrade(IGameItem target, ResourceId id, IGameItem material)
+    private bool CheckUpgrade(IGameItem target, ResourceId id, IGameItem material)
     {
         if (target?.Lifecycle != ItemLifecycle.Alive || ReferenceEquals(target,material) ||
             !target.TryGet<IUpgradable>(out var installed) || !ReferenceEquals(installed,this) ||

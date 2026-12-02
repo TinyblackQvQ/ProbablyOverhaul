@@ -16,6 +16,44 @@ using ProbablyOverhaul.Upgrades;
 
 internal static class FridgeChecks
 {
+    internal sealed class PoweredUpgradeMod : ContentMod
+    {
+        internal PoweredUpgradeMod() : base("powered_upgrade", "ps") { }
+        public override void ConfigureRegistration(RegistrationPlan plan) =>
+            plan.OnPostRegister(BuiltInFlows.Items, w =>
+            {
+                var upgrades = w.Items.GetShared<IUpgradable>(ResourceId.Parse("ps::item/fridge"));
+                w.Edit(upgrades.CanUpgrade).RegBefore(BlockPowered);
+                w.Edit(upgrades.TryUpgrade).RegBefore(BlockPowered);
+            });
+
+        private static void BlockPowered<T>(ref FunctionCall<UpgradeInput<T>, bool> call)
+        {
+            var battery = call.Arguments.Target.Get<IWorkstationAccess>().GetSlot(0).Item;
+            if (battery?.TryGet<IItemPower>(out var power) == true && power.CanSupply(1)) call.Return(false);
+        }
+    }
+
+    internal static void CheckUpgradeHooks(ContentRegistration registration, Action<bool, string> check)
+    {
+        using var fridge = registration.ItemFactory.Create("ps::item/fridge");
+        using var battery = registration.ItemFactory.Create("ps::item/energy_credit");
+        using var scrap = registration.ItemFactory.Create("ps::item/scrap_metal");
+        var upgrades = fridge.Get<IUpgradable>();
+        var storage = fridge.Get<IWorkstationAccess>();
+        var drop = fridge.Get<IItemDropTarget>().OnDropItem;
+        var expansion = ResourceId.Parse("ps::upgrade/fridge/storage");
+        check(storage.TryPutItem(battery, 0) && drop.Invoke(scrap, ItemDropPhase.Preview) != ItemDropResult.Accept &&
+            drop.Invoke(scrap, ItemDropPhase.Use) != ItemDropResult.Accept &&
+            !upgrades.TryUpgrade(fridge, expansion, new[] { scrap }) && scrap.Lifecycle == ItemLifecycle.Alive &&
+            fridge.Get<IRefrigerator>().Zone(RefrigeratorZone.Chill).Height == 2,
+            "addon vetoes both the powered fridge preview and direct execution without consuming the material");
+        check(storage.TryExportItem(0, out _) && drop.Invoke(scrap, ItemDropPhase.Preview) == ItemDropResult.Accept &&
+            drop.Invoke(scrap, ItemDropPhase.Use) == ItemDropResult.Accept && scrap.Lifecycle == ItemLifecycle.Destroyed &&
+            fridge.Get<IRefrigerator>().Zone(RefrigeratorZone.Chill).Height == 3,
+            "the same registered fridge dispatch runs the original expansion after power is removed");
+    }
+
     internal static void Run(ContentRegistration content, ItemRuntimeContext runtime, Action<bool,string> check)
     {
         var factory = content.ItemFactory;

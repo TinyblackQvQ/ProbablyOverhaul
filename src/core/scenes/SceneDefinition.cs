@@ -35,7 +35,7 @@ public abstract class SceneDefinition : IContentDefinition
     internal abstract IScene Create();
     internal abstract void MountExtensions(IScene instance, List<ISceneExtension> mounted);
     internal void Publish() => published = true;
-    protected void RequireEditing()
+    protected internal void RequireEditing()
     { if (published) throw new InvalidOperationException("Scene setup has ended."); }
 }
 
