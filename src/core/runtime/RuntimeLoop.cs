@@ -14,7 +14,7 @@ public sealed class RuntimeLoop
     private double pendingSeconds, step, sampleSeconds;
     private long sampleTicks, sampleFrames;
     private int requestedSteps;
-    private double manualFrameSeconds;
+    private double simulationFrameSeconds;
     private bool updating;
     private uint rootRevision;
 
@@ -82,7 +82,7 @@ public sealed class RuntimeLoop
             rootRevision++;
             pendingSeconds = 0;
             requestedSteps = 0;
-            manualFrameSeconds = 0;
+            simulationFrameSeconds = 0;
         }
     }
 
@@ -94,7 +94,7 @@ public sealed class RuntimeLoop
         sampleTicks = sampleFrames = 0;
         requestedSteps = 0;
         IsPaused = false;
-        manualFrameSeconds = 0;
+        simulationFrameSeconds = 0;
         ActualTicksPerSecond = null;
         ActualFramesPerSecond = null;
         TickRateChanged = null;
@@ -113,21 +113,24 @@ public sealed class RuntimeLoop
         {
             sampleSeconds += realSeconds;
             sampleFrames++;
-            manualFrameSeconds = 0;
+            bool pausedAtStart = IsPaused;
+            uint frameRevision = rootRevision;
+            double steppedSeconds = 0;
+            simulationFrameSeconds = 0;
             if (!active)
             {
                 pendingSeconds = 0;
                 requestedSteps = 0;
             }
-            else if (IsPaused || gameSeconds > 0)
+            else if (pausedAtStart || gameSeconds > 0)
             {
                 // Retain at most one further frame's catch-up budget after this frame.
-                if (!IsPaused) pendingSeconds = Math.Min(pendingSeconds + gameSeconds, step * (2 * MaxTicksPerFrame));
+                if (!pausedAtStart) pendingSeconds = Math.Min(pendingSeconds + gameSeconds, step * (2 * MaxTicksPerFrame));
                 for (int i = 0; i < MaxTicksPerFrame && simulation != null; i++)
                 {
                     double elapsed = step;
-                    bool manual = IsPaused;
-                    if (manual)
+                    if (pausedAtStart != IsPaused) break;
+                    if (pausedAtStart)
                     {
                         if (requestedSteps == 0) break;
                         requestedSteps--;
@@ -142,11 +145,14 @@ public sealed class RuntimeLoop
                     simulation.OnFixedUpdate(elapsed);
                     if (revision != rootRevision || simulation == null) break;
                     presentation?.OnFixedUpdate(elapsed);
-                    if (manual) manualFrameSeconds += elapsed;
-                    if (simulation != null) sampleTicks++;
+                    if (revision != rootRevision || simulation == null) break;
+                    steppedSeconds += elapsed;
+                    sampleTicks++;
                 }
             }
-            simulation?.OnUpdate(IsPaused ? manualFrameSeconds : gameSeconds);
+            if (frameRevision == rootRevision && active)
+                simulationFrameSeconds = pausedAtStart || IsPaused ? steppedSeconds : gameSeconds;
+            simulation?.OnUpdate(simulationFrameSeconds);
             presentation?.OnUpdate(realSeconds);
         }
         finally
@@ -168,10 +174,10 @@ public sealed class RuntimeLoop
         }
     }
 
-    internal void LateUpdate(double gameSeconds, double realSeconds)
+    internal void LateUpdate(double realSeconds)
     {
         runtime.RequireMainThread();
-        simulation?.OnLateUpdate(IsPaused ? manualFrameSeconds : gameSeconds);
+        simulation?.OnLateUpdate(simulationFrameSeconds);
         presentation?.OnLateUpdate(realSeconds);
     }
 }

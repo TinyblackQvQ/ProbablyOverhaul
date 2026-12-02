@@ -480,8 +480,6 @@ internal static class BaseOpeningChecks
         {
             var shop = debug.Shop;
             debug.Mount(runtime); shop.Mount(runtime);
-            var stats = new ProbablyOverhaul.Diagnostics.RuntimeStatsDisplay();
-            runtime.Set(stats);
             var console = new ShopConsoleCommands(shop, runtime);
             var initialRate = runtime.Loop.TargetTicksPerSecond;
             console.Execute("/tick set 25", null);
@@ -489,6 +487,10 @@ internal static class BaseOpeningChecks
             console.Execute("/tick step 2", null);
             Check(runtime.Loop.TargetTicksPerSecond == 25 && runtime.Loop.IsPaused, "console controls the runtime clock");
             console.Execute("/tick resume", null);
+            try { console.Execute("/debug show stats", null); throw new Exception("Expected the absent display to be reported."); }
+            catch (InvalidOperationException error) { Check(error.Message.Contains("statistics display"), "an independent shop runs without a debug display"); }
+            var stats = new ProbablyOverhaul.Diagnostics.RuntimeStatsDisplay(runtime);
+            runtime.Set(stats);
             console.Execute("/debug show stats FPS,TPS", null);
             console.Execute("/debug hide stats fps", null);
             Check(stats.Visible == ProbablyOverhaul.Diagnostics.RuntimeStat.TPS && !runtime.Loop.IsPaused, "select individual graph series");
@@ -571,7 +573,25 @@ internal static class BaseOpeningChecks
                 visitorsAfterOuting = atDump.Shop.WaitingCustomers;
                 Call(atDump.Shop, "wanted4");
             }
+            ProbablyOverhaul.Scavenging.ScavengingInjuries.Injure(debug.Player, 11);
+            using var graft = content.ItemFactory.Create(Id("item/tilapia_skin_graft"));
+            Check(graft.Get<ProbablyOverhaul.Gameplay.IPlayerItemUse>().CanUse(debug.Player), "a fish skin graft can dress an open wound");
+            using var roe = content.ItemFactory.Create(Id("item/graft_tilapia_roe"));
+            var treatment = roe.Get<ProbablyOverhaul.Gameplay.IPlayerItemUse>();
+            var eggs = roe.Get<ProbablyOverhaul.Agriculture.FishStock>().State;
+            eggs.Fertilized = true;
+            Check(!treatment.CanUse(debug.Player) && !treatment.TryUse(debug.Player), "fertilized graft roe remains intact");
+            eggs.Fertilized = false;
+            Check(treatment.TryUse(debug.Player) && ProbablyOverhaul.Scavenging.ScavengingInjuries.Read(debug.Player).Severity == 8,
+                "unfertilized graft roe treats this player");
+            var wound = debug.Player.Properties.GetProperty(ProbablyOverhaul.Scavenging.ScavengingInjuries.Condition);
+            wound.SetModifier(roe, default);
             shop.EndDay();
+            Check(wound.Value.Severity == 0 && wound.BaseValue.Severity == 4, "a temporary override leaves underlying overnight recovery active");
+            wound.RemoveModifier(roe);
+            Check(ProbablyOverhaul.Scavenging.ScavengingInjuries.Read(debug.Player).Severity == 4 &&
+                shop.NightReportLines().Contains(shop.Texts.Bind(Id("night_report/wounds"), "mobility_regained").Value),
+                "the registered injury provider heals once and issues the matching night report");
             debug.Market.Restore(null,debug.Day,shop.Catalog);
             Check(shop.Day == 2 && !shop.IsShutterOpen && shop.WaitingCustomers == 0, "second morning before opening");
             shop.SetShutterOpen(true);

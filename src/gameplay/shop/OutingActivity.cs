@@ -276,7 +276,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
     private static readonly ResourceId NuclearWaste = StockItem.Item("nuclear_waste");
     public override DialogueText ActionName { get; }
     private static int Used(ShopSession shop) => (int?)shop.Player.Get<PlayerOuting>().VisitData["searches"] ?? 0;
-    private static bool Hurt(ShopSession shop) => (bool?)shop.Player.Get<PlayerOuting>().VisitData["hurt"] == true;
+    private static bool Hurt(ShopSession shop) => Scavenging.ScavengingInjuries.Read(shop.Player).Fresh;
     private static int Limit(ShopSession shop)
     {
         var properties = shop.Player.Properties;
@@ -289,7 +289,8 @@ internal sealed class DumpingGroundActivity : OutingActivity
         }
         return Math.Max(0,count);
     }
-    private static float RiskFactor(ShopSession shop) => shop.Player.Properties.Get(ShopPlayerProperties.CarefulSearch) ? 0 :
+    private static float RiskFactor(ShopSession shop) => !shop.Player.Properties.TryGet(Scavenging.ScavengingInjuries.Condition, out _) ||
+        shop.Player.Properties.Get(ShopPlayerProperties.CarefulSearch) ? 0 :
         OutingEvents.Modifier(shop, OutingEvents.Dump, OutingEvents.Immune) > 0 ? 0 :
         (Carried(shop,"flashlight") ? .5f : 1) * (float)Math.Max(0, 1 + OutingEvents.Modifier(shop, OutingEvents.Dump, OutingEvents.Injury) / 100);
     public override bool Available(ShopSession shop) => shop.Player.Properties.Get(ShopPlayerProperties.CanScavenge) && !Hurt(shop) && Used(shop) < Limit(shop);
@@ -326,7 +327,6 @@ internal sealed class DumpingGroundActivity : OutingActivity
             if (luck <= 0 || random.Next(100) >= luck)
             {
                 Scavenging.ScavengingInjuries.Injure(shop.Player, injury);
-                state["hurt"] = true;
                 shop.Announce(injury == 2 ? minorWound : majorWound,
                     new Resources.ResourceId("ps", "sound", injury == 2 ? "debris_impact2" : "debris_impact"), warning: true);
             }

@@ -16,12 +16,14 @@ public readonly struct WoundCondition
     public int Severity { get; }
     private readonly bool stabilized;
     public bool Stable => Severity == 0 || stabilized;
+    public bool Fresh { get; }
 
-    public WoundCondition(int severity, bool stable)
+    public WoundCondition(int severity, bool stable, bool fresh = false)
     {
         if (severity < 0) throw new ArgumentOutOfRangeException(nameof(severity));
         Severity = severity;
         stabilized = severity != 0 && stable;
+        Fresh = severity != 0 && !stable && fresh;
     }
 }
 
@@ -36,7 +38,20 @@ public static class ScavengingInjuries
         if (severity < 0) throw new ArgumentOutOfRangeException(nameof(severity));
         if (severity == 0) return;
         var cell = player.Properties.GetProperty(Condition);
-        cell.SetBase(new WoundCondition((int)Math.Min(int.MaxValue, (long)cell.BaseValue.Severity + severity), false));
+        cell.SetBase(new WoundCondition((int)Math.Min(int.MaxValue, (long)cell.BaseValue.Severity + severity), false, true));
+    }
+
+    // Wound modifiers override the whole condition. A dressing cannot change a forced condition.
+    public static bool CanTreat(Player player) => player.Properties.TryGetProperty(Condition, out var wound) &&
+        wound.ModifierCount == 0 && !wound.BaseValue.Stable;
+
+    public static bool TryTreat(Player player, int healing)
+    {
+        if (healing < 0) throw new ArgumentOutOfRangeException(nameof(healing));
+        if (!player.Properties.TryGetProperty(Condition, out var wound) || wound.ModifierCount != 0 || wound.BaseValue.Stable)
+            return false;
+        wound.SetBase(new WoundCondition(Math.Max(0, wound.BaseValue.Severity - healing), true));
+        return true;
     }
 
     internal static void Configure(RegistrationPlan plan)
@@ -44,20 +59,15 @@ public static class ScavengingInjuries
         plan.OnRegister(PlayerPropertyRegistry.Flow, writer =>
         {
             writer.Define(Condition, default(WoundCondition), static (_, replacement) => replacement,
-                new SettingCodec<WoundCondition>(static v => new JObject { ["severity"] = v.Severity, ["stable"] = v.Stable }, ReadSnapshot));
+                new SettingCodec<WoundCondition>(static v => new JObject { ["severity"] = v.Severity, ["stable"] = v.Stable, ["fresh"] = v.Fresh }, ReadSnapshot));
             writer.OnShopCreated(shop => shop.NightSettling.Subscribe(RecoverOvernight));
         });
         plan.OnPostRegister(BuiltInFlows.Items, writer =>
         {
-            var medical = StockItem.Category("medical");
-            if (!writer.Categories.TryGet(medical, out _)) return;
-            writer.ForCategories(item =>
-            {
-                if (!writer.Items.TryGetShared<IDressingMaterial>(item.Id, out _)) return;
-                var rules = new DressingUseRules(writer);
-                writer.SetSharedComponent(item, rules);
-                item.Extend(b => b.Set<IPlayerItemUse>(new DressingUse()));
-            }, medical);
+            writer.ForShared<IDressingMaterial>(item => DressingUseRules.Attach(writer, item));
+            var dressing = StockItem.Category("wound_dressing");
+            if (writer.Categories.TryGet(dressing, out _))
+                writer.ForCategories(item => DressingUseRules.Attach(writer, item), dressing);
         });
     }
 
@@ -65,15 +75,15 @@ public static class ScavengingInjuries
     {
         condition = default;
         if (token is not JObject record || !SettingCodecs.Integer.TryRead(record["severity"], out int severity) ||
-            severity < 0 || !SettingCodecs.Boolean.TryRead(record["stable"], out bool stable)) return false;
-        condition = new WoundCondition(severity, stable);
+            severity < 0 || !SettingCodecs.Boolean.TryRead(record["stable"], out bool stable) ||
+            !SettingCodecs.Boolean.TryRead(record["fresh"], out bool fresh)) return false;
+        condition = new WoundCondition(severity, stable, fresh);
         return true;
     }
 
     private static void RecoverOvernight(ShopNightSettling night)
     {
         var shop = night.Shop;
-        if (Read(shop.Player).Severity == 0) return;
         var cell = shop.Player.Properties.GetProperty(Condition);
         var current = cell.BaseValue;
         if (current.Severity == 0) return;
@@ -89,6 +99,8 @@ public static class ScavengingInjuries
             Record(before + 1, false, before == 5 ? "mobility_lost" : before > 5 ? "major_worsening" : "minor_worsening");
         else if (GameplayRandom.Current.Next(100) < 50)
             Record(before, true, "stabilized");
+        else if (current.Fresh)
+            cell.SetBase(new WoundCondition(before, false));
 
         void Record(int severity, bool stable, string message)
         {

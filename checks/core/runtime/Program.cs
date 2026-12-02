@@ -15,7 +15,7 @@ Check(logic.Ticks == 0 && logic.FrameSeconds == .03 && display.FrameSeconds == .
 loop.SetTickRate(25);
 loop.Update(.01, .02, true);
 Check(logic.Ticks == 1 && display.Ticks == 1 && logic.Step == .04, "rate change preserves elapsed seconds");
-loop.LateUpdate(.01, .02);
+loop.LateUpdate(.02);
 Check(logic.LateFrames == 1 && display.LateFrames == 1, "late flush once per frame");
 loop.Update(.12, .92, true);
 Check(logic.Ticks == 4 && loop.ActualTicksPerSecond == 4, "real seconds measure completed ticks, including multi-tick frames");
@@ -65,7 +65,7 @@ loop.Step(11);
 loop.Update(0, .5, true);
 Check(logic.Ticks == before + 8 && Math.Abs(logic.FrameSeconds - .08) < 1e-10, "manual steps use per-frame budget");
 loop.Update(.5, .5, true);
-loop.LateUpdate(.5, .5);
+loop.LateUpdate(.5);
 Check(logic.Ticks == before + 11 && logic.LateSeconds == .03 && loop.ActualTicksPerSecond == 11 &&
     loop.ActualFramesPerSecond == 2 && loop.IsPaused, "step advances the same scaled frame and late clock");
 loop.Step(2);
@@ -77,6 +77,22 @@ loop.SetPaused(false);
 loop.Update(.01, .01, true);
 Check(logic.Ticks == before + 12, "resume discards pending commands and paused wall time");
 try { loop.Step(); throw new Exception("stepped unpaused"); } catch (InvalidOperationException) { }
+
+loop.SetPaused(true);
+loop.Step(3);
+logic.DuringTick = () => loop.SetPaused(false);
+before = logic.Ticks;
+loop.Update(.25, .25, true);
+loop.LateUpdate(.25);
+Check(logic.Ticks == before + 1 && logic.FrameSeconds == .01 && logic.LateSeconds == .01,
+    "resuming inside a manual tick preserves its frame time and cancels the remaining steps");
+logic.DuringTick = () => loop.SetPaused(true);
+loop.Update(.25, .25, true);
+loop.SetPaused(false);
+loop.LateUpdate(.25);
+Check(logic.Ticks == before + 2 && logic.FrameSeconds == .01 && logic.LateSeconds == .01,
+    "a pause inside a running tick keeps the completed time consistent through LateUpdate");
+logic.DuringTick = null;
 
 loop.SetTickRate(50);
 for (int i = 0; i < 10000; i++) loop.Update(.02, .02, true);

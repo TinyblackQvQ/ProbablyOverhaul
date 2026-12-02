@@ -306,7 +306,7 @@ internal static class Program
         runtime.Loop.Update(.02, .016, true);
         Check(phase.Frames == 1 && phase.FixedSteps == 1, "two views drive the same state once per phase");
         Check(playback.Updates == 1, "one component drives both linked layers once per update");
-        runtime.Loop.LateUpdate(.02, .016);
+        runtime.Loop.LateUpdate(.016);
         var standalone = binding.Layer("standalone");
         Check(standalone.Current.Uv.x == 1 && standalone.Current.Uv.y == 1,
             "a state outside the item component collection receives both update phases and drives its layer");

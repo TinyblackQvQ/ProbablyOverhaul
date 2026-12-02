@@ -192,6 +192,10 @@ public abstract class ItemComponent : IItemOwnedComponent, IItemComponentLifecyc
 
 物品定义由所属玩法登记。另一玩法可以在 Items 的后处理阶段读取该定义，再挂载使用能力。医疗提供绷带和 `IDressingMaterial`，拾荒提供玩家属性 `ScavengingInjuries.Condition`，以及医疗用品的 `IPlayerItemUse`。物品扩展在同一注册批次中通过 `writer.Items.TryGetShared<DressingUseRules>(id, out var rules)` 取得 `CanUse`、`TryUse` 两个函数槽，通过 `writer.Edit(...)` 安装前后回调或替换。玩家伤势用 `player.Properties.GetProperty(ScavengingInjuries.Condition)` 取得可修饰属性，基础值随玩家保存，临时修饰由其提供者管理。
 
+在 Items 注册阶段声明共享敷料能力即可自动接入。按实例装配敷料时，可在定义上声明 `ps::category/wound_dressing`。在拾荒后处理完成后才新增敷料时，用 `DressingUseRules.Attach(writer, definition)` 显式接入。已有的物品使用行为优先。能力发现只在注册阶段遍历目录一次。
+
+伤势由严重程度、是否稳定及是否刚受伤组成。拾荒读取生效的刚受伤标志。外部治疗可调用 `ScavengingInjuries.TryTreat(player, healing)`。临时伤势修饰会覆盖整个状态，覆盖期间敷料不可使用。每晚结算基础伤势，撤销修饰后即可看到恢复结果。
+
 #### PO 固定时钟
 
 在店铺按反引号打开控制台。`/tick set 20` 设为每游戏秒 20 Tick，每步推进 0.05 秒。`/tick pause` 暂停固定模拟，`/tick step` 推进一步，`/tick step 12` 跨帧完成十二步后保持暂停。`/tick resume` 恢复自动推进。暂停时输入、窗口和绘制仍可用，恢复时从当前状态继续。根场景切换或恢复自动推进时会取消剩余手动步数。

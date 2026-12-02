@@ -14,24 +14,36 @@ public sealed class DressingUseRules : ISharableComponent
     public HandlerSlot<Func<IGameItem, Player, bool>> CanUse { get; }
     public HandlerSlot<Func<IGameItem, Player, bool>> TryUse { get; }
 
-    internal DressingUseRules(ItemWriter writer)
+    private DressingUseRules(ItemWriter writer)
     {
         CanUse = writer.DeclareFunction<Func<IGameItem, Player, bool>>(Available, nameof(CanUse));
         TryUse = writer.DeclareFunction<Func<IGameItem, Player, bool>>(Treat, nameof(TryUse));
     }
 
+    /// <summary>Opt a definition into scavenging treatment, including per-instance materials and late registrations.</summary>
+    public static DressingUseRules Attach(ItemWriter writer, ItemDefinition item)
+    {
+        writer.EnsureCurrent(item);
+        if (writer.Items.TryGetShared<DressingUseRules>(item.Id, out var rules)) return rules;
+        rules = new DressingUseRules(writer);
+        writer.SetSharedComponent(item, rules);
+        item.Extend(static b =>
+        {
+            if (b.TryGet<IDressingMaterial>(out _) && !b.TryGet<IPlayerItemUse>(out _))
+                b.Add<IPlayerItemUse>(new DressingUse());
+        });
+        return rules;
+    }
+
     private static bool Available(IGameItem item, Player player)
     {
-        var wound = ScavengingInjuries.Read(player);
-        return !wound.Stable && item.TryGet<IDressingMaterial>(out var material) && material.IsUsable(item);
+        return ScavengingInjuries.CanTreat(player) && item.TryGet<IDressingMaterial>(out var material) && material.IsUsable(item);
     }
 
     private bool Treat(IGameItem item, Player player)
     {
-        if (!CanUse.Value(item, player) || !item.TryGet<IDressingMaterial>(out var material)) return false;
-        var cell = player.Properties.GetProperty(ScavengingInjuries.Condition);
-        cell.SetBase(new WoundCondition(Math.Max(0, cell.BaseValue.Severity - Math.Max(0, material.Healing)), true));
-        if (player.TryGet<PlayerOuting>(out var outing)) outing.VisitData.Remove("hurt");
+        if (!CanUse.Value(item, player) || !item.TryGet<IDressingMaterial>(out var material) ||
+            !ScavengingInjuries.TryTreat(player, material.Healing)) return false;
         item.Destroy();
         return true;
     }
@@ -39,7 +51,9 @@ public sealed class DressingUseRules : ISharableComponent
 
 internal sealed class DressingUse : ItemComponent, IPlayerItemUse
 {
-    public DialogueText ActionName => PlayerConsumable.UseLabel;
-    public bool CanUse(Player player) => Owner.Get<DressingUseRules>().CanUse.Value(Owner, player);
-    public bool TryUse(Player player) => Owner.Get<DressingUseRules>().TryUse.Value(Owner, player);
+    public DialogueText ActionName => ItemActionText.Use;
+    public bool CanUse(Player player) => Owner?.Lifecycle == ItemLifecycle.Alive &&
+        Owner.TryGet<DressingUseRules>(out var rules) && rules.CanUse.Value(Owner, player);
+    public bool TryUse(Player player) => Owner?.Lifecycle == ItemLifecycle.Alive &&
+        Owner.TryGet<DressingUseRules>(out var rules) && rules.TryUse.Value(Owner, player);
 }

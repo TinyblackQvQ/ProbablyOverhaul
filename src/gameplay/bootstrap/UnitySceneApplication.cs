@@ -113,7 +113,7 @@ public sealed class UnitySceneApplication : MonoBehaviour
             menuSounds = audio.Bind(resources.Sounds);
             var runtime = new ItemRuntimeContext(content.Events, content.DefaultTicksPerSecond ?? 1f / Time.fixedDeltaTime);
             runtime.Set(audio);
-            var stats = new RuntimeStatsDisplay();
+            var stats = new RuntimeStatsDisplay(runtime);
             runtime.Set(stats);
             statsOverlay = new RuntimeStatsOverlay(transform, resources.Font, runtime.Loop, stats);
             var renderQueue = new Visuals.ItemRenderQueue();
@@ -169,7 +169,7 @@ public sealed class UnitySceneApplication : MonoBehaviour
         statsOverlay?.ReadShortcuts();
         host?.Runtime.Loop.Update(Time.deltaTime, Time.unscaledDeltaTime, host.Active != null);
     }
-    void LateUpdate() => host?.Runtime.Loop.LateUpdate(Time.deltaTime, Time.unscaledDeltaTime);
+    void LateUpdate() => host?.Runtime.Loop.LateUpdate(Time.unscaledDeltaTime);
     void OnDestroy() => ReleaseApplication();
     internal void CloseApplication() => ReleaseApplication();
     void ReleaseApplication()

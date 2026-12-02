@@ -23,12 +23,12 @@ internal sealed class ShopConsoleCommands
 {
     private readonly ShopSession shop;
     private readonly RuntimeLoop loop;
-    private readonly RuntimeStatsDisplay stats;
+    private readonly ItemRuntimeContext runtime;
     internal ShopConsoleCommands(ShopSession shop, ItemRuntimeContext runtime)
     {
         this.shop = shop;
         loop = runtime.Loop;
-        stats = runtime.Get<RuntimeStatsDisplay>();
+        this.runtime = runtime;
     }
 
     internal string Execute(string line, IGameItem pointer)
@@ -78,6 +78,8 @@ internal sealed class ShopConsoleCommands
                 else throw new FormatException("Unknown statistic: " + metric);
             }
             if (metrics == RuntimeStat.None) throw new FormatException("Expected FPS or TPS.");
+            if (!runtime.TryGet<RuntimeStatsDisplay>(out var stats))
+                throw new InvalidOperationException("This runtime has no statistics display.");
             stats.SetVisible(metrics, operation == "show");
             return "Stats: " + stats.Visible;
         }

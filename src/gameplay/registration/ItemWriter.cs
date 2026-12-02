@@ -79,6 +79,13 @@ public sealed class ItemWriter : ContentContext
         Record(definition.Id, definition.Id, "Definition");
         foreach (var slot in definition.Handlers) Record(definition.Id, definition.Id, "Slot:" + slot.Key);
     }
+    /// <summary>Visit definitions currently declaring this shared capability, regardless of category.</summary>
+    public void ForShared<T>(Action<ItemDefinition> edit) where T : class, IItemComponent
+    {
+        RequireActive();
+        Registration.RequireItemSetup();
+        Registration.ItemEdits.SelectShared<T>(edit);
+    }
     public bool RemoveItem(ResourceId id)
     {
         RequireActive();

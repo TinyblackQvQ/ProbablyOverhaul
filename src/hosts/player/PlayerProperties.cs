@@ -44,6 +44,13 @@ public sealed class PlayerProperties : IHostStateComponent
     public T Get<T>(PlayerPropertyKey<T> key) => TryGet(key, out T value) ? value : throw new KeyNotFoundException(key.Id.FullId);
     /// <summary>A stable, per-player property handle. Repeated reads of its Value use the cached result.</summary>
     public IWritableBaseProperty<T> GetProperty<T>(PlayerPropertyKey<T> key) => Cell(key);
+    public bool TryGetProperty<T>(PlayerPropertyKey<T> key, out IWritableBaseProperty<T> property)
+    {
+        owner.RequireAccess();
+        if (!registry.Find(key, out int slot)) { property = null; return false; }
+        property = Cell<T>(slot);
+        return true;
+    }
     public void Set<T>(PlayerPropertyKey<T> key, T baseValue) => Cell(key).SetBase(baseValue);
     /// <summary>One contribution per source instance and property on this player. Updating it retains its position.</summary>
     public void SetModifier<T>(PlayerPropertyKey<T> key, object source, T value) => Cell(key).SetModifier(source, value);
@@ -63,6 +70,10 @@ public sealed class PlayerProperties : IHostStateComponent
     {
         owner.RequireAccess();
         if (!registry.Find(key, out int slot)) throw new KeyNotFoundException(key.Id.FullId);
+        return Cell<T>(slot);
+    }
+    private PropertyValue<T> Cell<T>(int slot)
+    {
         var definition = (PropertyDefinition<T>)registry[slot];
         return (PropertyValue<T>)(values[slot] ??= new PropertyValue<T>(owner, definition, definition.Default));
     }

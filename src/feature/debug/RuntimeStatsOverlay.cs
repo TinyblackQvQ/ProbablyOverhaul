@@ -15,6 +15,7 @@ internal sealed class RuntimeStatsOverlay : IDisposable
     private readonly TMP_FontAsset font;
     private GameObject canvas;
     private Series fps, tps;
+    private double displayedTarget;
 
     internal RuntimeStatsOverlay(Transform parent, TMP_FontAsset font, RuntimeLoop loop, RuntimeStatsDisplay display)
     {
@@ -50,10 +51,17 @@ internal sealed class RuntimeStatsOverlay : IDisposable
             fps = new Series(canvas.transform, font, "FPS", new Color(.44f, .91f, .70f));
             tps = new Series(canvas.transform, font, "TPS", new Color(.98f, .77f, .42f));
             loop.SampleCompleted += Sample;
+            loop.TickRateChanged += TargetChanged;
         }
         bool showFps = (display.Visible & RuntimeStat.FPS) != 0;
         fps.Show(showFps, 8, loop.ActualFramesPerSecond);
-        tps.Show((display.Visible & RuntimeStat.TPS) != 0, showFps ? 66 : 8, loop.ActualTicksPerSecond, loop.TargetTicksPerSecond);
+        displayedTarget = loop.TargetTicksPerSecond;
+        tps.Show((display.Visible & RuntimeStat.TPS) != 0, showFps ? 66 : 8, loop.ActualTicksPerSecond, displayedTarget);
+    }
+
+    private void TargetChanged()
+    {
+        if (displayedTarget != loop.TargetTicksPerSecond) Refresh();
     }
 
     private void Sample()
@@ -65,6 +73,7 @@ internal sealed class RuntimeStatsOverlay : IDisposable
     private void Close()
     {
         loop.SampleCompleted -= Sample;
+        loop.TickRateChanged -= TargetChanged;
         if (canvas != null) { canvas.SetActive(false); UnityEngine.Object.Destroy(canvas); }
         canvas = null;
         fps = tps = null;

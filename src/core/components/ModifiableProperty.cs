@@ -18,6 +18,7 @@ public interface IModifiableProperty<T> : IModifiableProperty<T, T> { }
 public interface IWritableBaseProperty<T> : IModifiableProperty<T>
 {
     T BaseValue { get; }
+    int ModifierCount { get; }
     void SetBase(T value);
 }
 
@@ -30,6 +31,7 @@ public class ModifiableProperty<T> : IWritableBaseProperty<T>
     private readonly Action<T> validate;
     private List<(object Source, T Value)> modifiers;
     public T BaseValue { get; private set; }
+    public int ModifierCount => modifiers?.Count ?? 0;
     public T Value { get; private set; }
     /// <summary>Previous and current effective values, after a successful change.</summary>
     public event Action<T, T> Changed;
