@@ -17,6 +17,7 @@ public sealed class FinishingRecipe : IContentDefinition
 {
     public static readonly ContentFlow<DefinitionWriter<FinishingRecipe>, IReadOnlyDictionary<ResourceId,FinishingRecipe>> Definitions =
         new(new ResourceId("ps","flow","chemical_finishing"));
+    internal static FlowOrdering DefineFlow(RegistrationPlan plan) => plan.DefineDefinitions(Definitions);
     public ResourceId Id { get; }
     public ResourceId Product { get; }
     public TextRef Name { get; }

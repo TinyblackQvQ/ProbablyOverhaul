@@ -171,6 +171,7 @@ if (ran) throw new Exception("An invalid plan opened a writer.");
 CheckItemEdits(bus);
 CheckFailedPublication(bus);
 CheckItemWindows(bus);
+CheckDefinitionCatalogue(bus);
 PrinterLayoutChecks.Run(bus);
 {
     var batch = new ContentRegistration(new ItemRegistry(), bus);
@@ -207,6 +208,35 @@ PrinterLayoutChecks.Run(bus);
     Console.WriteLine("Text effect registration, replacement and glyph timing passed.");
 }
 Console.WriteLine("Flow checks passed: external plant/animal genes and seed packs, generated entries, final item bindings, scope, ordering and independent batches.");
+
+static void CheckDefinitionCatalogue(EventBus events)
+{
+    var flow = new ContentFlow<DefinitionWriter<TextEffectDefinition>, IReadOnlyList<TextEffectDefinition>>(
+        ResourceId.Parse("effects::flow/optional"));
+    var id = ResourceId.Parse("effects::text_effect/reveal");
+    var first = new TextEffectDefinition(id, () => new PrivateReveal());
+    var replacement = new TextEffectDefinition(id, () => new PrivateReveal());
+    DefinitionWriter<TextEffectDefinition> expired = null;
+    var provider = new Mod("effects", plan => plan.DefineDefinitions(flow).Before(BuiltInFlows.Items));
+    var contributor = new Mod("client", plan =>
+    {
+        plan.OnRegister(flow, writer => { expired = writer; writer.Register(first); });
+        plan.OnPostRegister(flow, writer => writer.Register(replacement));
+        plan.OnRegister(BuiltInFlows.Items, (_, results) =>
+        {
+            var published = results.Get(flow);
+            if (published.Count != 1 || published[0] != replacement)
+                throw new Exception("Item registration did not receive the final catalogue entry.");
+            Expect<InvalidOperationException>(() => expired.Register(first));
+        });
+    }, null, "effects");
+    var populated = new ContentRegistration(new ItemRegistry(), events);
+    populated.Load(new[] { new Mod("ps"), contributor, provider });
+    var empty = new ContentRegistration(new ItemRegistry(), events);
+    empty.Load(new[] { new Mod("ps"), provider });
+    if (empty.Results.Get(flow).Count != 0 || populated.Results.Get(flow).Count != 1)
+        throw new Exception("Definition catalogues shared entries between loads.");
+}
 
 static void CheckItemWindows(EventBus events)
 {

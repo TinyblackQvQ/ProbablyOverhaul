@@ -1,4 +1,3 @@
-using System.Linq;
 using System.Collections.Generic;
 using System;
 using Newtonsoft.Json.Linq;
@@ -91,37 +90,37 @@ public static class BuiltInFlows
 
     internal static void Define(FlowSchedule<ContentContext> schedule, ContentRegistration content, JObject savedSettings)
     {
+        var plan = new RegistrationPlan(schedule, ResourceId.VanillaSource);
+        try { Define(plan, content, savedSettings); }
+        finally { plan.Close(); }
+    }
+
+    private static void Define(RegistrationPlan plan, ContentRegistration content, JObject savedSettings)
+    {
         ContentFlow previous = null;
-        void Declare<TWriter, TResult>(ContentFlow<TWriter, TResult> key, Func<IContentFlowHandler<TWriter, TResult>> create)
+        void InSequence(FlowOrdering flow)
         {
-            schedule.Define(key, create);
-            if (previous != null) schedule.Order(previous, key);
-            previous = key;
+            if (previous != null) flow.After(previous);
+            previous = flow.Key;
         }
         void Add<TWriter, TResult>(ContentFlow<TWriter, TResult> key, Func<ContentContext, TWriter> open,
             Func<TResult> complete, Action publish = null) =>
-            Declare(key, () => new Handler<TWriter, TResult>(open, complete, publish));
+            InSequence(plan.Define(key, () => new Handler<TWriter, TResult>(open, complete, publish)));
         void Definitions<T, TResult>(ContentFlow<DefinitionWriter<T>, TResult> key, Action<T> register,
             Func<TResult> complete, Action publish = null, Action<ContentContext, T> onRegistered = null)
             where T : class, IContentDefinition =>
             Add(key, c => new DefinitionWriter<T>(c, register, onRegistered), complete, publish);
 
         Add(Settings, c => new SettingsWriter(c), () => { content.Settings.Publish(savedSettings); return content.Settings; });
-        var effects = new System.Collections.Generic.Dictionary<ResourceId, TextEffectDefinition>();
-        Definitions(TextEffects, definition => effects[definition.Id] = definition,
-            () => new System.Collections.ObjectModel.ReadOnlyDictionary<ResourceId, TextEffectDefinition>(effects));
+        InSequence(TextEffectDefinition.DefineFlow(plan));
         Add(Assets, c => new AssetWriter(c), () => content.Assets);
         var audio = new Audio.AudioCatalog();
         Add(BuiltInFlows.Audio, c => new Audio.AudioWriter(c, audio), () => audio);
         Add(Categories, c => new CategoryWriter(c), () => { content.Categories.Close(); return content.Categories; });
         Add(Chemicals, c => new ChemicalWriter(c), () => { content.Chemicals.PublishDefinitions(); return content.Chemicals; });
-        var affixes = new System.Collections.Generic.Dictionary<ResourceId, Machines.ModuleAffixDefinition>();
-        Definitions(Machines.ModuleAffixes.Definitions, value => affixes[value.Id] = value,
-            () => new System.Collections.ObjectModel.ReadOnlyDictionary<ResourceId, Machines.ModuleAffixDefinition>(affixes));
-        var finishing = new Dictionary<ResourceId, FinishingRecipe>();
-        Definitions(FinishingRecipe.Definitions, recipe => finishing[recipe.Id] = recipe,
-            () => new System.Collections.ObjectModel.ReadOnlyDictionary<ResourceId, FinishingRecipe>(finishing));
-        Declare(Items, content.OpenItems);
+        InSequence(ModuleAffixes.DefineFlow(plan));
+        InSequence(FinishingRecipe.DefineFlow(plan));
+        InSequence(plan.Define(Items, content.OpenItems));
         Add(ChemicalRecipes, c => new ChemicalRecipeWriter(c), () => content.Chemistry, content.Chemistry.PublishRecipes);
         Add(WineRecipes, c => new WineRecipeWriter(c), () => content.WineRecipes, content.WineRecipes.Publish);
         Add(PlayerProperties, c => new Players.PlayerPropertyWriter(c), () => content.PlayerProperties);
@@ -148,9 +147,7 @@ public static class BuiltInFlows
         Definitions(VendingGoods, content.Shop.Register, content.Shop.CloseVendingRules);
         Definitions(FountainSales, content.Shop.Register, content.Shop.CloseFountainSales);
         Definitions(MarketEvents, content.Shop.Register, content.Shop.CloseMarketEvents);
-        var exchanges = new Dictionary<ResourceId,UndergroundExchangeOffer>();
-        Definitions(UndergroundExchangeOffer.Definitions, offer => exchanges[offer.Id] = offer,
-            () => Array.AsReadOnly(exchanges.Values.ToArray()));
+        InSequence(UndergroundExchangeOffer.DefineFlow(plan));
         Definitions(NightServices, content.Shop.Register, content.Shop.CloseNightServices);
         Definitions(NetworkUpgrades, content.Shop.Register, content.Shop.CloseNetworkUpgrades);
         Definitions(PhoneServices, content.Shop.Register, content.Shop.ClosePhoneServices);
@@ -159,8 +156,7 @@ public static class BuiltInFlows
         Definitions(Scenes, content.Scenes.Register, () => content.Scenes, content.Scenes.Publish,
             (c, scene) => c.Record(scene.Id, scene.Id, "Slot:" + scene.FactorySlot.Key));
 
-        var plan = new RegistrationPlan(schedule, ResourceId.VanillaSource);
-        try { AgricultureFlows.Define(plan); Shop.ShopLoot.Define(plan,content.Shop); }
-        finally { plan.Close(); }
+        AgricultureFlows.Define(plan);
+        Shop.ShopLoot.Define(plan,content.Shop);
     }
 }

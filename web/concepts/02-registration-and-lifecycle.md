@@ -102,6 +102,13 @@ public sealed class FlowOrdering
 }
 ```
 
+对于按 RID 覆盖定义的目录，提供者可以直接调用 `plan.DefineDefinitions(flow)`。流的 writer 为 `DefinitionWriter<T>`，结果类型可选 `IReadOnlyDictionary<ResourceId, T>` 或 `IReadOnlyList<T>`。每次加载创建独立目录；订阅者用 `writer.Register(definition)` 添加或覆盖条目，在依赖流中用 `results.Get(flow)` 取得最终结果。
+
+```csharp
+// Recipes 是本模组声明的流键，配方在物品装配前就绪。
+plan.DefineDefinitions(Recipes).Before(BuiltInFlows.Items);
+```
+
 ### `ContentContext`、`ItemWriter` & `ContentEdits`
 
 ```csharp

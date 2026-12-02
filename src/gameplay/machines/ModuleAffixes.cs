@@ -180,6 +180,7 @@ public static class ModuleAffixes
 {
     public static readonly ContentFlow<DefinitionWriter<ModuleAffixDefinition>, IReadOnlyDictionary<ResourceId,ModuleAffixDefinition>>
         Definitions = new(new ResourceId("ps","flow","module_affixes"));
+    internal static FlowOrdering DefineFlow(RegistrationPlan plan) => plan.DefineDefinitions(Definitions);
 
     internal static void Register(RegistrationPlan plan, Func<ResourceId,string,string,string,I18n.TextRef> bind) => plan.OnRegister(Definitions,w =>
     {

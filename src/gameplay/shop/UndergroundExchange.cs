@@ -17,6 +17,7 @@ public sealed class UndergroundExchangeOffer : IContentDefinition
 {
     public static readonly ContentFlow<DefinitionWriter<UndergroundExchangeOffer>, IReadOnlyList<UndergroundExchangeOffer>>
         Definitions = new(new ResourceId("ps","flow","underground_exchange"));
+    internal static FlowOrdering DefineFlow(RegistrationPlan plan) => plan.DefineDefinitions(Definitions);
     public ResourceId Id { get; }
     public int Priority { get; }
     public bool Promotional { get; }

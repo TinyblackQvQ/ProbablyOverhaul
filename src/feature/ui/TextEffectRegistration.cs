@@ -7,6 +7,7 @@ namespace ProbablyOverhaul.Content;
 
 public sealed class TextEffectDefinition : IContentDefinition
 {
+    internal static FlowOrdering DefineFlow(RegistrationPlan plan) => plan.DefineDefinitions(BuiltInFlows.TextEffects);
     public ResourceId Id { get; }
     private readonly Lazy<ITextEffect> effect;
     public ITextEffect Effect => effect.Value;

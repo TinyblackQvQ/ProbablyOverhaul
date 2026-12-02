@@ -62,8 +62,8 @@ public sealed class RegistrationPlan
 public sealed class FlowOrdering
 {
     private readonly RegistrationPlan plan;
-    private readonly ContentFlow key;
-    internal FlowOrdering(RegistrationPlan plan, ContentFlow key) { this.plan = plan; this.key = key; }
-    public FlowOrdering Before(ContentFlow later) { plan.Schedule.Order(key, later); return this; }
-    public FlowOrdering After(ContentFlow earlier) { plan.Schedule.Order(earlier, key); return this; }
+    internal ContentFlow Key { get; }
+    internal FlowOrdering(RegistrationPlan plan, ContentFlow key) { this.plan = plan; Key = key; }
+    public FlowOrdering Before(ContentFlow later) { plan.Schedule.Order(Key, later); return this; }
+    public FlowOrdering After(ContentFlow earlier) { plan.Schedule.Order(earlier, Key); return this; }
 }
