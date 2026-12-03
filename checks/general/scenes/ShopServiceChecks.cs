@@ -29,12 +29,12 @@ static class ShopServiceChecks
         try { shop.TryUsePhoneService(fixture.Failed); throw new InvalidOperationException("Expected the registered failure."); }
         catch (ApplicationException) { }
         Check(player.Credits == 490 && !shop.HasPhoneUpgrade(fixture.Failed), "refund and clear entitlement after a failed upgrade");
-        try { shop.TryPurchaseNetworkUpgrade(fixture.FailedReward); throw new InvalidOperationException("Expected reward preparation to fail."); }
+        try { shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(fixture.FailedReward); throw new InvalidOperationException("Expected reward preparation to fail."); }
         catch (ApplicationException) { }
-        Check(fixture.Prepared.Lifecycle == ItemLifecycle.Destroyed && player.Credits == 490 && !shop.HasNetworkUpgrade(fixture.FailedReward),
+        Check(fixture.Prepared.Lifecycle == ItemLifecycle.Destroyed && player.Credits == 490 && !shop.Get<NetworkAccount>().HasNetworkUpgrade(fixture.FailedReward),
             "an external reward initializer can fail without charging, granting access or orphaning an item");
-        Check(!shop.TryPurchaseNetworkUpgrade(fixture.Package) && shop.TryPurchaseNetworkUpgrade(fixture.Contact) &&
-            shop.TryPurchaseNetworkUpgrade(fixture.Package) && player.Credits == 457 && !shop.TryPurchaseNetworkUpgrade(fixture.Package) &&
+        Check(!shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(fixture.Package) && shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(fixture.Contact) &&
+            shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(fixture.Package) && player.Credits == 457 && !shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(fixture.Package) &&
             player.HeldItems.Count(content.Items.Get(fixture.Supply)) == 2,"external network definitions grant their own items once through the shop");
         shop.SetShutterOpen(false);
         Check(shop.TryTravelTo(fixture.Destination) && shop.IsOutside && fixture.Visits == 1 && !shop.TryUsePhoneService(fixture.Service),
@@ -55,7 +55,7 @@ static class ShopServiceChecks
         using var restoredPlayer = Player.Restore(content.Perks, player.SaveData(), content.ItemFactory);
         using var restored = new ShopSession(restoredPlayer, content.ItemFactory, content.Shop);
         restored.ReadData(shop.SaveData());
-        Check(restoredPlayer.Credits == 457 && restored.HasNetworkUpgrade(fixture.Package) && restored.HasPhoneUpgrade(fixture.Upgrade) && restored.CurrentDestination?.Id.Equals(fixture.Destination) == true &&
+        Check(restoredPlayer.Credits == 457 && restored.Get<NetworkAccount>().HasNetworkUpgrade(fixture.Package) && restored.HasPhoneUpgrade(fixture.Upgrade) && restored.CurrentDestination?.Id.Equals(fixture.Destination) == true &&
             fixture.Visits == 2, "restore the purchase and route without replaying callbacks");
         Check(restored.TryReturnFromOutside() && !restored.IsOutside && fixture.Returns == 1, "return through the registered route");
         Console.WriteLine("SHOP SERVICES PASS external registrations, prerequisites, charge, refund, visitors, outside and restore.");

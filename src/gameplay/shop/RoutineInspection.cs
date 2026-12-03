@@ -87,7 +87,7 @@ internal static class RoutineInspection
             index + 1 < steps.Length ? "result/" + (index + 1) : null, index + 1 < steps.Length ? null : () =>
             {
                 if (impersonating) shop.TryDismissCustomer();
-                else if (result == "grace" || result == "fine_grace") shop.TryConsumeNetworkUpgrade(Grace);
+                else if (result == "grace" || result == "fine_grace") shop.Get<NetworkAccount>().TryConsumeNetworkUpgrade(Grace);
                 else if (result == "arrest" || result == "fine_arrest") shop.FinishRun("arrest");
                 else if (result == "fine")
                 {
@@ -144,7 +144,7 @@ internal static class RoutineInspection
         }
         state["fine"] = (long)Math.Clamp(value, 0, long.MaxValue);
         if (impersonating) highest = Math.Min(highest,2);
-        bool grace = shop.HasNetworkUpgrade(Grace);
+        bool grace = shop.Get<NetworkAccount>().HasNetworkUpgrade(Grace);
         string result = highest switch { >= 4 => grace ? "grace" : "arrest", 3 when shop.Player.Credits < value => grace ? "fine_grace" : "fine_arrest",
             3 => "fine", 2 => "seizure", _ when theft => "seizure_stolen", 1 => "warning", _ => "cleared" };
         state["result"] = result;

@@ -35,25 +35,37 @@ public interface ICommissaryStamp : IPlayerItemUse
     void Issue(int amount, bool genuine);
 }
 
-public sealed partial class ShopSession
+public sealed class CommissaryInventory : ProbablyOverhaul.Components.IComponent
 {
+    private readonly ShopSession ownerShop;
+    internal CommissaryInventory(ShopSession shop) => ownerShop = shop;
+    internal static FlowOrdering DefineFlow(RegistrationPlan plan)
+    {
+        plan.OnRegister(BuiltInFlows.CommissaryProducts, writer => writer.RegisterShopState(
+            static shop => new CommissaryInventory(shop), static (state, data) => state.WriteProvisions(data), static (state, data) => state.ReadProvisions(data)));
+        plan.OnRegister(BuiltInFlows.CommissaryProducts, writer => writer.OnShopCreated(shop =>
+            shop.Events.Subscribe<OpeningMarketDay>(day => shop.Get<CommissaryInventory>().RestockProvisions(day.FirstDay))));
+        return plan.DefineDefinitions(BuiltInFlows.CommissaryProducts);
+    }
+
+
     internal int ProvisionRevision { get; private set; }
     private readonly Dictionary<ResourceId,int> provisions = new();
     public int CommissaryQuantity(CommissaryProduct p) => provisions.TryGetValue(p.Id, out int n) ? n : 0;
-    public bool CanBuyProvision(CommissaryProduct p) => CurrentDestination?.Id.Equals(OutingEvents.Commissary) == true &&
-        p != null && Catalog.Results.Get(BuiltInFlows.CommissaryProducts).TryGetValue(p.Id, out var registered) && registered == p &&
-        CommissaryQuantity(p) > 0 && Player.Properties.Get(CommissaryStock.Credit) >= p.Price;
+    public bool CanBuyProvision(CommissaryProduct p) => ownerShop.CurrentDestination?.Id.Equals(OutingEvents.Commissary) == true &&
+        p != null && ownerShop.Catalog.Results.Get(BuiltInFlows.CommissaryProducts).TryGetValue(p.Id, out var registered) && registered == p &&
+        CommissaryQuantity(p) > 0 && ownerShop.Player.Properties.Get(CommissaryStock.Credit) >= p.Price;
     public bool TryBuyProvision(CommissaryProduct p)
     {
-        RequireServiceAccess();
+        ownerShop.RequireServiceAccess();
         if (!CanBuyProvision(p)) return false;
-        var item = factory.Create(p.Item);
+        var item = ownerShop.ItemFactory.Create(p.Item);
         try
         {
-            if (!DropOnOutingGround(item)) return false;
+            if (!ownerShop.DropOnOutingGround(item)) return false;
             provisions[p.Id]--;
             ProvisionRevision++;
-            Player.Properties.Set(CommissaryStock.Credit, Player.Properties.Get(CommissaryStock.Credit) - p.Price);
+            ownerShop.Player.Properties.Set(CommissaryStock.Credit, ownerShop.Player.Properties.Get(CommissaryStock.Credit) - p.Price);
             return true;
         }
         finally { if (item.Components.InventoryHolder == null) item.Destroy(); }
@@ -61,10 +73,10 @@ public sealed partial class ShopSession
     internal void RestockProvisions(bool opening)
     {
         ProvisionRevision++;
-        double bonus = opening ? 0 : OutingEvents.Modifier(this, OutingEvents.Commissary, OutingEvents.Restock);
-        foreach (var p in Catalog.Results.Get(BuiltInFlows.CommissaryProducts).Values)
+        double bonus = opening ? 0 : OutingEvents.Modifier(ownerShop, OutingEvents.Commissary, OutingEvents.Restock);
+        foreach (var p in ownerShop.Catalog.Results.Get(BuiltInFlows.CommissaryProducts).Values)
         {
-            int change = opening ? 0 : Market?.CategoryPricePercent(p.Category) ?? 0;
+            int change = opening ? 0 : ownerShop.Market?.CategoryPricePercent(p.Category) ?? 0;
             int factor = change switch { 0 => 1, > 0 and < 33 => -2, >= 33 and < 66 => -3, >= 66 => -5,
                 > -33 => 2, > -66 => 3, _ => 4 };
             long normal = Math.Clamp(CommissaryQuantity(p) + (opening ? 2L : 1L) * p.DailyRestock * factor, 0, p.Capacity);
@@ -74,7 +86,7 @@ public sealed partial class ShopSession
     internal void RecordCommissaryBurglary()
     {
         bool lost = false;
-        foreach (var item in CustomerStock)
+        foreach (var item in ownerShop.CustomerStock)
         {
             var id = item.Definition.Id;
             if (provisions.TryGetValue(id, out var n) && n > 0) { provisions[id] = n - 1; lost = true; }
@@ -82,21 +94,27 @@ public sealed partial class ShopSession
         if (lost)
         {
             ProvisionRevision++;
-            Market?.StartOutingEvent(Catalog.Results.Get(BuiltInFlows.OutingEvents)[OutingEvents.Key("commissary_burglary")]);
+            ownerShop.Market?.StartOutingEvent(ownerShop.Catalog.Results.Get(BuiltInFlows.OutingEvents)[OutingEvents.Key("commissary_burglary")]);
         }
     }
     internal List<IGameItem> RedemptionItems()
     {
-        var result = OwnedItems(accessibleOnly:true);
-        result.AddRange(OutingItems());
+        var result = ownerShop.OwnedItems(accessibleOnly:true);
+        result.AddRange(ownerShop.OutingItems());
         return result;
     }
     public void RedeemCommissaryStamps()
     {
-        RequireServiceAccess();
-        if (CurrentDestination?.Id.Equals(OutingEvents.Commissary) != true) return;
+        ownerShop.RequireServiceAccess();
+        if (ownerShop.CurrentDestination?.Id.Equals(OutingEvents.Commissary) != true) return;
         foreach (var item in RedemptionItems())
-            if (item.TryGet<ICommissaryStamp>(out var stamp)) stamp.TryUse(Player);
+            if (item.TryGet<ICommissaryStamp>(out var stamp)) stamp.TryUse(ownerShop.Player);
+    }
+    private void WriteProvisions(JObject data)
+    {
+        var values = new JObject();
+        foreach (var entry in provisions) values.Add(entry.Key.FullId, entry.Value);
+        data["provisions"] = values;
     }
     private void ReadProvisions(JObject data)
     {
@@ -105,7 +123,7 @@ public sealed partial class ShopSession
         foreach (var row in rows.Properties())
         {
             var id = ResourceId.Parse(row.Name);
-            if (Catalog.Results.Get(BuiltInFlows.CommissaryProducts).TryGetValue(id, out var p))
+            if (ownerShop.Catalog.Results.Get(BuiltInFlows.CommissaryProducts).TryGetValue(id, out var p))
             {
                 if (row.Value.Type != JTokenType.Integer || (long)row.Value < 0) throw new ArgumentException("Invalid commissary stock.");
                 provisions[id] = (int)Math.Min((long)row.Value, p.Capacity);

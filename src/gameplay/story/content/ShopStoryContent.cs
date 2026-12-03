@@ -108,7 +108,7 @@ internal static class ShopStoryContent
         new StoryVisit("wild/network", "wild2", "Joe Wild", null,
             StoryVisit.Lines("name_joe_wild","dialog_network_intro_",8),
             onEnd: (shop, _) => {
-                shop.AddNetworkFavor(shop.Difficulty?.NetworkIntroFavor ?? 200);
+                shop.Get<NetworkAccount>().AddNetworkFavor(shop.Difficulty?.NetworkIntroFavor ?? 200);
                 shop.OpenNetworkServices();
             }).Register(plan,CustomerPortraits.Fixed("joe"));
         new StoryVisit("mentor/opening", "mentor", "Mentor", null, MentorOpening).Register(plan, CustomerPortraits.Fixed("mentor"));

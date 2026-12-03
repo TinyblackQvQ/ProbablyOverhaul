@@ -129,15 +129,15 @@ public static class BuiltInFlows
         DefaultCounterSecurityRules.Register(plan);
         Trading.VisitTradeRegistration.Configure(plan);
         Definitions(Customers, content.Shop.Register, content.Shop.CloseCustomers);
-        InSequence(plan.DefineDefinitions(ShopOrders));
+        InSequence(ShopOrderBoard.DefineFlow(plan));
         InSequence(plan.DefineDefinitions(OutingEvents));
-        InSequence(plan.DefineDefinitions(CommissaryProducts));
+        InSequence(CommissaryInventory.DefineFlow(plan));
         InSequence(plan.DefineOrdered(VendingGoods, rule => rule.Priority));
         InSequence(plan.DefineDefinitions(FountainSales));
         InSequence(plan.DefineDefinitions(MarketEvents));
         InSequence(UndergroundExchangeOffer.DefineFlow(plan));
         InSequence(plan.DefineDefinitions(NightServices));
-        InSequence(plan.DefineDefinitions(NetworkUpgrades, NetworkUpgradeRegistration.Validate, NetworkUpgradeRegistration.ValidatePrerequisites));
+        InSequence(NetworkAccount.DefineFlow(plan));
         Definitions(PhoneServices, content.Shop.Register, content.Shop.ClosePhoneServices);
         Definitions(OutsideDestinations, content.Shop.Register, content.Shop.CloseDestinations, content.Shop.Publish);
         InSequence(content.Stories.DefineFlow(plan));

@@ -64,19 +64,19 @@ internal static partial class WaterMerchants
             for (int i = 0; i < 1 + (first ? 1 : 0) + (second ? 1 : 0); i++) if (Roll(50)) Offer("water_tank");
             Machine("moisture_farm", "moisture_farm");
         }
-        if (shop.HasNetworkUpgrade(FarmConnections.Farmer))
+        if (shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Farmer))
         {
             Missing("hydroponic_guide");
             Machine("hydroponic", "hydroponic", 66);
             foreach (var type in farmModules) if (Roll(25)) Offer("farm_module_" + type);
             Stock(analyser);
         }
-        if (shop.HasNetworkUpgrade(FarmConnections.Chemist))
+        if (shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Chemist))
         {
             for (int i = 0; i < 1 + (first ? 1 : 0) + (second ? 1 : 0); i++) if (Roll(50)) Offer("chem_module");
             if (Roll(25)) Offer("chem_module");
         }
-        bool dna = shop.HasNetworkUpgrade(FarmConnections.Dna);
+        bool dna = shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Dna);
         if (dna)
         {
             if (Roll(50)) FarmConnections.OfferManipulator(shop);
@@ -85,19 +85,19 @@ internal static partial class WaterMerchants
             foreach (var suffix in new[] { "stabilizer", "positive_filter", "negative_filter", "precision" })
                 if (Roll(25)) Offer("dna_manipulator_module_"+suffix);
         }
-        if (dna || shop.HasNetworkUpgrade(FarmConnections.Rancher)) Stock(genetics);
-        if (shop.HasNetworkUpgrade(FarmConnections.Winemaker))
+        if (dna || shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Rancher)) Stock(genetics);
+        if (shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Winemaker))
         {
             if (Roll(33)) Offer("wine_rack", it => FarmConnections.InstallManual(shop.ItemFactory, it, "age_well", shop.Text));
             if (Roll(20)) Offer("wine_yeast_infinite");
         }
-        bool aqua = shop.HasNetworkUpgrade(FarmConnections.Aqua);
+        bool aqua = shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Aqua);
         if (aqua)
         {
             if (Roll(Owns("ras") ? 50 : 66))
                 Offer("ras", it => StockItem.Fill(shop.ItemFactory, it.Get<IWorkstationAccess>(), "ras_water_tank", 1));
             if (Roll(Owns("livestock_feed_dispenser") ? 50 : 66)) Offer("livestock_feed_dispenser");
         }
-        if (aqua || shop.HasNetworkUpgrade(FarmConnections.Rancher)) Offer("auto_butcher");
+        if (aqua || shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Rancher)) Offer("auto_butcher");
     }
 }

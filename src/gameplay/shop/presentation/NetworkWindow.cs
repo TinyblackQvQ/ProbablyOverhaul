@@ -77,12 +77,12 @@ internal sealed class NetworkWindow : ShopInformationSheet
         if (Skin.Slots.ContainsKey("windowTitle"))
             Slot("windowTitle").GetComponent<TMP_Text>().text = Text("title");
         foreach (var upgrade in Shop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades))
-            entries[upgrade.Id] = new Entry { Name=upgrade.Title.Resolve(Shop.Text), Price=() => Shop.NetworkPrice(upgrade),
-                Purchased=() => Shop.HasNetworkUpgrade(upgrade.Id),CanBuy=() => Shop.CanPurchaseNetworkUpgrade(upgrade),
-                Buy=() => Shop.TryPurchaseNetworkUpgrade(upgrade.Id), Cooldown=() => Shop.NetworkCooldown(upgrade),
-                HasPrerequisites=() => upgrade.Prerequisites.All(Shop.HasNetworkUpgrade),
+            entries[upgrade.Id] = new Entry { Name=upgrade.Title.Resolve(Shop.Text), Price=() => Shop.Get<NetworkAccount>().NetworkPrice(upgrade),
+                Purchased=() => Shop.Get<NetworkAccount>().HasNetworkUpgrade(upgrade.Id),CanBuy=() => Shop.Get<NetworkAccount>().CanPurchaseNetworkUpgrade(upgrade),
+                Buy=() => Shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(upgrade.Id), Cooldown=() => Shop.Get<NetworkAccount>().NetworkCooldown(upgrade),
+                HasPrerequisites=() => upgrade.Prerequisites.All(Shop.Get<NetworkAccount>().HasNetworkUpgrade),
                 Missing=() => string.Join(", ",upgrade.Prerequisites
-                    .Where(id => !Shop.HasNetworkUpgrade(id)).Select(id => entries[id].Name)) };
+                    .Where(id => !Shop.Get<NetworkAccount>().HasNetworkUpgrade(id)).Select(id => entries[id].Name)) };
         groups = art.Build(new HashSet<ResourceId>(entries.Keys));
         var placed = new HashSet<ResourceId>(groups.SelectMany(group => group.Cells).Select(cell => cell.Id));
         var others = new Dictionary<string,NetworkArtwork.CardGroup>();
@@ -258,7 +258,7 @@ internal sealed class NetworkWindow : ShopInformationSheet
         Line("fundsLabel",Format("available_credit","").TrimEnd(' ',':','：','\u00a0'));
         Line("funds",Shop.Player.Credits.ToString());
         Line("favorLabel",Format("favor","").TrimEnd(' ',':','：','\u00a0'));
-        Line("favor",Shop.NetworkFavor.ToString());
+        Line("favor",Shop.Get<NetworkAccount>().NetworkFavor.ToString());
         Line("title",entry?.Name); Line("subtitle",cell == null ? "" : cell.Subtitle?.Invoke() ?? groups.First(g => g.Cells.Contains(cell)).Title);
         Line("description",cell?.Description?.Invoke() ?? entry?.Description?.Invoke());
         var missing=entry?.Missing?.Invoke();

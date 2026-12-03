@@ -73,11 +73,12 @@ public sealed partial class ShopSession
     {
         get
         {
-            if (tariffRevision != networkRevision)
+            var account = Get<NetworkAccount>();
+            if (tariffRevision != account.Revision)
             {
-                gridTier = HasNetworkUpgrade(Machines.ChargingEquipment.Hijack3) ? 3 : HasNetworkUpgrade(Machines.ChargingEquipment.Hijack2) ? 2 :
-                    HasNetworkUpgrade(Machines.ChargingEquipment.Hijack) ? 1 : 0;
-                tariffRevision = networkRevision;
+                gridTier = account.HasNetworkUpgrade(Machines.ChargingEquipment.Hijack3) ? 3 : account.HasNetworkUpgrade(Machines.ChargingEquipment.Hijack2) ? 2 :
+                    account.HasNetworkUpgrade(Machines.ChargingEquipment.Hijack) ? 1 : 0;
+                tariffRevision = account.Revision;
             }
             return gridTier;
         }
@@ -182,7 +183,7 @@ public sealed partial class ShopSession
         foreach (var line in lines)
         {
             if (line.Paid && line.Service.EarnsNetworkFavor && Difficulty?.ServiceFavorRefund is > 0m)
-                AddNetworkFavor((long)decimal.Truncate(line.Cost * Difficulty.ServiceFavorRefund));
+                Get<NetworkAccount>().AddNetworkFavor((long)decimal.Truncate(line.Cost * Difficulty.ServiceFavorRefund));
             try { line.Service.SettleAccount?.Invoke(this, line.Paid); }
             catch (Exception ex) { (failures ??= new()).Add(new InvalidOperationException(line.Service.Id.FullId, ex)); }
         }

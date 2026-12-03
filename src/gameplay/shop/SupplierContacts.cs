@@ -40,7 +40,7 @@ internal static class SupplierContacts
             plan.OnRegister(BuiltInFlows.PhoneContacts, w => w.Register(new PhoneContactDefinition(contactId, phone, (shop, quickDial) =>
             {
                 var flags = shop.Player.Get<StoryFlags>();
-                if (!shop.HasNetworkUpgrade(access) || shop.Player.Properties.GetOrDefault(ShopReputationProperties.SupplierBoycott) || flags.Get<bool>(prefix + "blocked")) return null;
+                if (!shop.Get<NetworkAccount>().HasNetworkUpgrade(access) || shop.Player.Properties.GetOrDefault(ShopReputationProperties.SupplierBoycott) || flags.Get<bool>(prefix + "blocked")) return null;
                 int wait = flags.Get<int>(prefix + "ready") - shop.Day;
                 if (wait > 0) return new Conversation("wait", _ => new DialogueLine(name, Phone(id switch
                     { "brewer" => "red_imp_out2", "miner" => "caulson_cooldown3", _ => speaker + "_cooldown2" }, wait)));
@@ -66,7 +66,7 @@ internal static class SupplierContacts
             }) { DirectoryName = name, DirectoryCooldown = shop =>
             {
                 var flags = shop.Player.Get<StoryFlags>();
-                return shop.HasNetworkUpgrade(access) && flags.Get<bool>(prefix + "introduced") && !flags.Get<bool>(prefix + "blocked")
+                return shop.Get<NetworkAccount>().HasNetworkUpgrade(access) && flags.Get<bool>(prefix + "introduced") && !flags.Get<bool>(prefix + "blocked")
                     ? Math.Max(0, flags.Get<int>(prefix + "ready") - shop.Day) : null;
             } }));
             for (int i = 0; i < 2; i++)
@@ -95,7 +95,7 @@ internal static class SupplierContacts
                         else shop.OfferCounterItem(productId, prepare);
                 }, recurring: true, dismissable: true, trade: free ? null : market)
                     .Register(plan, id switch { "chemist" => CustomerPortraits.Fixed("maleBM3"), "pharma" => CustomerPortraits.BlackMarket, _ => CustomerPortraits.Fixed("courrier") },
-                        configure: (shop, visit) => { if (!free) visit.Set<IWholesaleOffer>(new WholesaleOffer(shop.HasNetworkUpgrade(shares) ? 35 : 20)); });
+                        configure: (shop, visit) => { if (!free) visit.Set<IWholesaleOffer>(new WholesaleOffer(shop.Get<NetworkAccount>().HasNetworkUpgrade(shares) ? 35 : 20)); });
             }
             plan.OnRegister(BuiltInFlows.StoryEvents, w => w.Register(StoryEventDefinition.Listen(new ResourceId("ps","story","supplier/" + id + "/orders"),
                 ShopSession.StoreScene, scope =>
@@ -106,7 +106,7 @@ internal static class SupplierContacts
                     var supplierTitle = shop.Texts.Bind(access, "title");
                     scope.On(shop.ShutterOpened, morning =>
                     {
-                        if (morning.Day % 7 != dividendDay || !shop.HasNetworkUpgrade(shares)) return;
+                        if (morning.Day % 7 != dividendDay || !shop.Get<NetworkAccount>().HasNetworkUpgrade(shares)) return;
                         for (int i = 0; i < units; i++)
                         {
                             var item = shop.ItemFactory.Create(productId);

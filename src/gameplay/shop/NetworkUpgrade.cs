@@ -86,35 +86,45 @@ public readonly struct NetworkUpgradePurchase
     internal NetworkUpgradePurchase(ResourceId upgrade) => Upgrade=upgrade;
 }
 
-public sealed partial class ShopSession
+public sealed class NetworkAccount : ProbablyOverhaul.Components.IComponent
 {
+    private readonly ShopSession ownerShop;
+    internal NetworkAccount(ShopSession shop) => ownerShop = shop;
+    internal static FlowOrdering DefineFlow(RegistrationPlan plan)
+    {
+        plan.OnRegister(BuiltInFlows.NetworkUpgrades, writer => writer.RegisterShopState(
+            static shop => new NetworkAccount(shop), static (state, data) => state.WriteNetworkUpgrades(data), static (state, data) => state.ReadNetworkUpgrades(data)));
+        return plan.DefineDefinitions(BuiltInFlows.NetworkUpgrades, NetworkUpgradeRegistration.Validate, NetworkUpgradeRegistration.ValidatePrerequisites);
+    }
+
+
     private readonly struct NetworkPurchase
     {
         public readonly int Day, Count;
         public readonly bool Held;
         public NetworkPurchase(int day, int count, bool held) { Day = day; Count = count; Held = held; }
     }
-    private long networkRevision;
+    internal long Revision { get; private set; }
     private Dictionary<ResourceId,NetworkPurchase> networkPurchases = new();
-    public Events.IEventSource<NetworkUpgradePurchase> NetworkUpgradePurchased => shopEvents.GetSource<NetworkUpgradePurchase>();
+    public Events.IEventSource<NetworkUpgradePurchase> NetworkUpgradePurchased => ownerShop.Events.GetEvent<NetworkUpgradePurchase>();
     public int? PurchasedOn(ResourceId id) => networkPurchases.TryGetValue(id,out var purchase) && purchase.Held ? purchase.Day : null;
     public bool HasNetworkUpgrade(ResourceId id) => networkPurchases.TryGetValue(id,out var purchase) && purchase.Held;
-    public int NetworkFavor => Player.Properties.GetOrDefault(ShopPlayerProperties.NetworkFavor);
+    public int NetworkFavor => ownerShop.Player.Properties.GetOrDefault(ShopPlayerProperties.NetworkFavor);
     internal void AddNetworkFavor(long value)
     {
-        if (value > 0) Player.Properties.Set(ShopPlayerProperties.NetworkFavor,(int)Math.Min(int.MaxValue,NetworkFavor + (decimal)value));
+        if (value > 0) ownerShop.Player.Properties.Set(ShopPlayerProperties.NetworkFavor,(int)Math.Min(int.MaxValue,NetworkFavor + (decimal)value));
     }
     internal int NetworkCooldown(NetworkUpgradeDefinition upgrade) =>
         upgrade.RenewalDays is int days && networkPurchases.TryGetValue(upgrade.Id,out var previous) && previous.Day >= 0
-            ? (int)Math.Clamp((long)previous.Day + days - Day,0,int.MaxValue) : 0;
+            ? (int)Math.Clamp((long)previous.Day + days - ownerShop.Day,0,int.MaxValue) : 0;
     internal bool PurchasedYesterday(ResourceId id) => networkPurchases.TryGetValue(id,out var purchase) &&
-        purchase.Held && purchase.Day >= 0 && purchase.Day == Day-1;
+        purchase.Held && purchase.Day >= 0 && purchase.Day == ownerShop.Day-1;
 
     public long NetworkPrice(NetworkUpgradeDefinition upgrade)
     {
-        decimal factor = Difficulty?.UpgradePriceMultiplier ?? 1;
-        factor *= Math.Max(0m, 100m - Player.Properties.GetOrDefault(ShopReputationProperties.NetworkDiscountPercent)) / 100m;
-        if (Player.Properties.TryGet(ShopPlayerProperties.NetworkPricePercent, out int percent)) factor *= percent / 100m;
+        decimal factor = ownerShop.Difficulty?.UpgradePriceMultiplier ?? 1;
+        factor *= Math.Max(0m, 100m - ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.NetworkDiscountPercent)) / 100m;
+        if (ownerShop.Player.Properties.TryGet(ShopPlayerProperties.NetworkPricePercent, out int percent)) factor *= percent / 100m;
         networkPurchases.TryGetValue(upgrade.Id, out var purchase);
         decimal basis = Math.Min(long.MaxValue, upgrade.Cost + (decimal)upgrade.RenewalCostIncrease * purchase.Count);
         decimal amount = decimal.Round(basis * factor);
@@ -130,38 +140,38 @@ public sealed partial class ShopSession
 
     public bool TryConsumeNetworkUpgrade(ResourceId id)
     {
-        RequireServiceAccess();
-        if (!Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(id,out var upgrade) || !upgrade.RenewalDays.HasValue ||
+        ownerShop.RequireServiceAccess();
+        if (!ownerShop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(id,out var upgrade) || !upgrade.RenewalDays.HasValue ||
             !networkPurchases.TryGetValue(id,out var purchase) || !purchase.Held) return false;
         networkPurchases[id] = new NetworkPurchase(purchase.Day, purchase.Count, false);
-        networkRevision++;
+        Revision++;
         return true;
     }
 
     /// <summary>Enable a starting scenario's existing connections without charging or delivering purchase rewards.</summary>
     public void GrantNetworkAccess(ResourceId id)
     {
-        RequireServiceAccess();
-        if (!Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(id,out _)) throw new ArgumentException("Unknown network upgrade.",nameof(id));
-        if (networkPurchases.TryAdd(id,new NetworkPurchase(-1,0,true))) networkRevision++;
+        ownerShop.RequireServiceAccess();
+        if (!ownerShop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(id,out _)) throw new ArgumentException("Unknown network upgrade.",nameof(id));
+        if (networkPurchases.TryAdd(id,new NetworkPurchase(-1,0,true))) Revision++;
     }
     public bool CanPurchaseNetworkUpgrade(NetworkUpgradeDefinition upgrade)
     {
-        if (upgrade == null || Ending != null || IsOutside || (decimal)Player.Credits + NetworkFavor < NetworkPrice(upgrade) || HasNetworkUpgrade(upgrade.Id) ||
-            !Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(upgrade.Id,out var entry) || !ReferenceEquals(entry,upgrade)) return false;
+        if (upgrade == null || ownerShop.Ending != null || ownerShop.IsOutside || (decimal)ownerShop.Player.Credits + NetworkFavor < NetworkPrice(upgrade) || HasNetworkUpgrade(upgrade.Id) ||
+            !ownerShop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(upgrade.Id,out var entry) || !ReferenceEquals(entry,upgrade)) return false;
         if (networkPurchases.TryGetValue(upgrade.Id,out var previous) && previous.Day >= 0 &&
-            (!upgrade.RenewalDays.HasValue || (long)Day - previous.Day < upgrade.RenewalDays.Value)) return false;
+            (!upgrade.RenewalDays.HasValue || (long)ownerShop.Day - previous.Day < upgrade.RenewalDays.Value)) return false;
         foreach (var id in upgrade.Prerequisites) if (!HasNetworkUpgrade(id)) return false;
         return true;
     }
     public bool TryPurchaseNetworkUpgrade(ResourceId id)
     {
-        RequireServiceAccess();
-        if (!Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(id,out var entry) || !CanPurchaseNetworkUpgrade(entry)) return false;
-        InvokeService(_ =>
+        ownerShop.RequireServiceAccess();
+        if (!ownerShop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(id,out var entry) || !CanPurchaseNetworkUpgrade(entry)) return false;
+        ownerShop.InvokeService(_ =>
         {
             var items = new List<IGameItem>();
-            var batch = new NetworkUpgradeRewards(factory,items,Text);
+            var batch = new NetworkUpgradeRewards(ownerShop.ItemFactory,items,ownerShop.Text);
             try
             {
                 entry.Rewards?.Invoke(batch);
@@ -173,25 +183,25 @@ public sealed partial class ShopSession
             finally { batch.Close(); }
             long cost = NetworkPrice(entry);
             networkPurchases.TryGetValue(id,out var previous);
-            try { entry.ApplyToShop?.Invoke(this); }
+            try { entry.ApplyToShop?.Invoke(ownerShop); }
             catch { foreach (var item in items) item.Destroy(); throw; }
-            networkPurchases[id] = new NetworkPurchase(Day,checked(previous.Count+1),true);
-            networkRevision++;
+            networkPurchases[id] = new NetworkPurchase(ownerShop.Day,checked(previous.Count+1),true);
+            Revision++;
             int favor = (int)Math.Min(cost,NetworkFavor);
-            if (favor > 0) Player.Properties.Set(ShopPlayerProperties.NetworkFavor,NetworkFavor-favor);
-            if (cost > favor) Player.AddCredits(favor-cost);
-            RestoreItems(items);
-            shopEvents.Publish(new NetworkUpgradePurchase(id));
+            if (favor > 0) ownerShop.Player.Properties.Set(ShopPlayerProperties.NetworkFavor,NetworkFavor-favor);
+            if (cost > favor) ownerShop.Player.AddCredits(favor-cost);
+            ownerShop.RestoreItems(items);
+            ownerShop.Events.Publish(new NetworkUpgradePurchase(id));
         });
         return true;
     }
-    private void WriteNetworkUpgrades(JObject data)
+    internal void WriteNetworkUpgrades(JObject data)
     {
         var result = new JObject();
         foreach (var pair in networkPurchases) result.Add(pair.Key.FullId,new JObject { ["day"] = pair.Value.Day, ["count"] = pair.Value.Count, ["held"] = pair.Value.Held });
         data["networkUpgrades"] = result;
     }
-    private void ReadNetworkUpgrades(JObject data)
+    internal void ReadNetworkUpgrades(JObject data)
     {
         var purchases = new Dictionary<ResourceId,NetworkPurchase>();
         if (data["networkUpgrades"] is JObject state)
@@ -207,6 +217,6 @@ public sealed partial class ShopSession
             }
         else if (data["networkUpgrades"] != null) throw new ArgumentException("Invalid network purchase list.");
         networkPurchases = purchases;
-        networkRevision++;
+        Revision++;
     }
 }

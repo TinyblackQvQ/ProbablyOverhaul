@@ -63,7 +63,7 @@ internal sealed class PowerBlock : ItemComponent, IEarlyItemProcessor, IItemStat
         var shop = ChargingEquipment.ShopOf(Owner);
         SetPowered(shop?.PowerOn == true);
         if (Powered)
-            PowerCharging.ChargeAdjacent(Owner, shop.HasNetworkUpgrade(ChargingEquipment.Commercial) ? 4 : 2);
+            PowerCharging.ChargeAdjacent(Owner, shop.Get<NetworkAccount>().HasNetworkUpgrade(ChargingEquipment.Commercial) ? 4 : 2);
     }
     private void SetPowered(bool value)
     {
@@ -156,7 +156,7 @@ internal sealed class Recharger : Workstation, IItemProcessor, IRechargerDisplay
         bool charged = false;
         if (shop?.PowerOn == true)
         {
-            int amount = shop.HasNetworkUpgrade(ChargingEquipment.Commercial) ? 6 : 3;
+            int amount = shop.Get<NetworkAccount>().HasNetworkUpgrade(ChargingEquipment.Commercial) ? 6 : 3;
             // A third-party recharge callback can move another battery out of the tray.
             foreach (var cell in new List<IGameItem>(Storage.Items))
                 if (Storage.ContainsItem(cell) && cell.TryGet<IRechargeablePower>(out var battery))

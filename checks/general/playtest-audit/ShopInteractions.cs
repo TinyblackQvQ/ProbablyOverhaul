@@ -12,6 +12,7 @@ using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Runtime;
 using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Unity;
+using ProbablyOverhaul.Upgrades;
 using ProbablyOverhaul.Unity.Visuals;
 
 internal static class ShopInteractions
@@ -59,11 +60,11 @@ internal static class ShopInteractions
         VerifyOccupiedCage(shop,content.ItemFactory);
 
         VerifyNetworkPhone(shop);
-        var upgrade = shop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).First(u => u.Prerequisites.Count == 0 && shop.NetworkPrice(u) > 1 && !shop.HasNetworkUpgrade(u.Id));
-        long price = shop.NetworkPrice(upgrade);
+        var upgrade = shop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).First(u => u.Prerequisites.Count == 0 && shop.Get<NetworkAccount>().NetworkPrice(u) > 1 && !shop.Get<NetworkAccount>().HasNetworkUpgrade(u.Id));
+        long price = shop.Get<NetworkAccount>().NetworkPrice(upgrade);
         run.Player.SetCredits(1);
-        shop.AddNetworkFavor(price-1);
-        Check(shop.TryPurchaseNetworkUpgrade(upgrade.Id) && shop.HasNetworkUpgrade(upgrade.Id) && shop.NetworkFavor == 0 && run.Player.Credits == 0,
+        shop.Get<NetworkAccount>().AddNetworkFavor(price-1);
+        Check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(upgrade.Id) && shop.Get<NetworkAccount>().HasNetworkUpgrade(upgrade.Id) && shop.Get<NetworkAccount>().NetworkFavor == 0 && run.Player.Credits == 0,
             "network purchase combines favor and credit");
         foreach (var (locale, native) in languages)
         {

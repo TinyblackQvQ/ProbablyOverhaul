@@ -123,9 +123,9 @@ internal static partial class Program
             held.Count(CrateLockType.Medical.SealedCrates) == 0 && !Drop(2), "visitor retains title before purchase");
         Check(shop.TryTradeAt(crate, TradeDirection.PlayerBuys, 0) && held.Count(CrateLockType.Medical.SealedCrates) == 1, "buying a sealed crate updates the player's lock count");
         goods = shop.OwnedItems().Single(i => i.Definition.Id.Equals(Id("item/bandage_item")) && !shop.OwnedItems(true).Contains(i));
-        Check(shop.TryIssueOrder(PackedBandageOrder), "issue an order for the packed bandage");
-        var order = shop.Orders.Single(o => o.Definition.Id.Equals(PackedBandageOrder));
-        Check(!shop.CanDeliverOrder(order) && !shop.TryDeliverOrder(order), "the order cannot consume sealed stock");
+        Check(shop.Get<ShopOrderBoard>().TryIssueOrder(PackedBandageOrder), "issue an order for the packed bandage");
+        var order = shop.Get<ShopOrderBoard>().Orders.Single(o => o.Definition.Id.Equals(PackedBandageOrder));
+        Check(!shop.Get<ShopOrderBoard>().CanDeliverOrder(order) && !shop.Get<ShopOrderBoard>().TryDeliverOrder(order), "the order cannot consume sealed stock");
         Check(shop.DropOn(ShopArea.Storage, 0, 0, ShopArea.Counter, 0, 0) == ItemDropResult.Reject && shop.Storage.Contains(wrong) && slots.IsLocked && TradeValue.Of(crate) == 200 &&
             slots.GetSlot(0) == null && slots.NextExport() == -1 && !slots.TryExportItem(0, out _) &&
             slots.FindInput(wrong) == -1 && !slots.TryPutItem(wrong, 3) && !shop.OwnedItems(accessibleOnly: true).Contains(goods),
@@ -161,7 +161,7 @@ internal static partial class Program
         using var spare = factory.Create(Id("item/med_keycard"));
         Check(shop.Storage.Place(spare, 0, 0) && crate.Get<IItemDropTarget>().OnDropItem.Invoke(spare, ItemDropPhase.Use) == ItemDropResult.Pass && spare.Lifecycle == ItemLifecycle.Alive &&
             shop.TryEject(ShopArea.Counter,0,0), "open seal does not spend another card and contents can be removed");
-        Check(shop.TryDeliverOrder(order) && order.Delivered && goods.Lifecycle == ItemLifecycle.Destroyed,
+        Check(shop.Get<ShopOrderBoard>().TryDeliverOrder(order) && order.Delivered && goods.Lifecycle == ItemLifecycle.Destroyed,
             "deliver the original goods after opening the crate");
         var locker = factory.Create(TestCase);
         var reusableKey = factory.Create(TestCard);

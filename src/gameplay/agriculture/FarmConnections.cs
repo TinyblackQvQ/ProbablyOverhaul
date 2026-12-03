@@ -109,7 +109,7 @@ internal static class FarmConnections
         });
         Supplier(Aqua,"retired_aquafarmer","Retired Aquafarmer",2,shop =>
         {
-            bool StockEquipment() => !shop.HasNetworkUpgrade(AquaII) || GameplayRandom.Current.Next(100) < 25;
+            bool StockEquipment() => !shop.Get<NetworkAccount>().HasNetworkUpgrade(AquaII) || GameplayRandom.Current.Next(100) < 25;
             if (StockEquipment()) shop.OfferCounterItem(Item("ras"),it => Install(shop.ItemFactory,it,"ras_water_tank"));
             foreach (var id in new[] { "livestock_feed_dispenser","auto_butcher","marking_pen" })
                 if (StockEquipment()) Stock(shop,id);
@@ -118,8 +118,8 @@ internal static class FarmConnections
         });
         void Supplier(ResourceId upgrade,string id,string title,int weekday,Action<ShopSession> stock,bool nextDay = true)
         {
-            new StoryVisit("supplier/"+id,id,title,(shop,_) => shop.HasNetworkUpgrade(upgrade) &&
-                (nextDay && shop.PurchasedYesterday(upgrade) || shop.Day > 0 && shop.Day%7 == weekday),
+            new StoryVisit("supplier/"+id,id,title,(shop,_) => shop.Get<NetworkAccount>().HasNetworkUpgrade(upgrade) &&
+                (nextDay && shop.Get<NetworkAccount>().PurchasedYesterday(upgrade) || shop.Day > 0 && shop.Day%7 == weekday),
                 (shop,_,_) => new DialogueLine(StoryVisit.Name("name_"+id),StoryVisit.Text("dialog_retired_generic_1"),null,() => stock(shop)),
                 trade:new CustomerTrade { SupplierMarkupPercent = s => s.Difficulty?.RetiredSupplierMarkup ?? 15 },dismissable:true,recurring:true,
                 assemble:visit => visit.Set<IWholesaleOffer>(new WholesaleOffer(15)))
@@ -203,7 +203,7 @@ internal static class FarmConnections
         });
         for (int i = 0; i < 2; i++) { Give("water_ration_small"); Give("nutrifruit_seed"); Give("fillerweed_seed"); }
         Give("nutrient_tablet_container", box => Fill(factory, box.Storage, "nutrient_tablet", 9));
-        run.Shop.GrantNetworkAccess(Farmer);
+        run.Shop.Get<NetworkAccount>().GrantNetworkAccess(Farmer);
     }
 
     internal static readonly ResourceId Chemist = Upgrade("retired_chemist");
@@ -221,7 +221,7 @@ internal static class FarmConnections
     {
         RanchStock(factory,(id,prepare) => run.Shop.AddStartingItem(Item(id),prepare:prepare),true);
         run.Shop.AddStartingItem(Item("serum_green"),prepare:it => it.Get<ILivestockSerum>().SetDoses(2));
-        run.Shop.GrantNetworkAccess(Rancher);
+        run.Shop.Get<NetworkAccount>().GrantNetworkAccess(Rancher);
     }
     private static void RanchStock(IItemFactory factory,Action<string,Action<IGameItem>> give,bool starting)
     {
@@ -257,7 +257,7 @@ internal static class FarmConnections
         Give("tilapia_roe",Fertilize); Give("industrial_fish_feed"); Give("industrial_fish_feed");
         Give("scrap_metal"); Give("common_electronic"); Give("kitchen_knife"); Give("marking_pen");
         for (int i=0;i<2;i++) Give("water_jug",it => WaterStock.Fill(it,3));
-        run.Shop.GrantNetworkAccess(Aqua);
+        run.Shop.Get<NetworkAccount>().GrantNetworkAccess(Aqua);
     }
     private static void Install(IItemFactory factory,IGameItem machine,string id,Action<IGameItem> prepare = null) =>
         Fill(factory,machine.Get<IWorkstationAccess>(),id,1,prepare);

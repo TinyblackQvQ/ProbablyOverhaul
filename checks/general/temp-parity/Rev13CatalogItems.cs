@@ -43,7 +43,7 @@ internal static partial class Rev13ReviewChecks
             run.SetDay(day);
             if (day == 126)
                 foreach (var access in new[] { "water_trader", "winemaker", "retired_farmer", "retired_chemist" })
-                    run.Shop.GrantNetworkAccess(Id("network_upgrade/" + access));
+                    run.Shop.Get<NetworkAccount>().GrantNetworkAccess(Id("network_upgrade/" + access));
             run.Shop.SetShutterOpen(true);
             var snapshot = run.SaveData();
             var queue = (JArray)snapshot["shop"]["waiting"];

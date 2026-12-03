@@ -11,7 +11,7 @@ namespace ProbablyOverhaul.Story.Content;
 internal static partial class WaterMerchants
 {
     internal static readonly Resources.ResourceId OutingMerchant = OpeningSchedule.Customer("jackson_outside");
-    internal static bool HasNetwork(ShopSession shop) => shop.HasNetworkUpgrade(Agriculture.FarmConnections.Water);
+    internal static bool HasNetwork(ShopSession shop) => shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Water);
     internal static IGameItem Sign(ShopSession shop)
     {
         foreach (var place in shop.GetGrid(ShopArea.DisplayCase).Placed)
@@ -90,16 +90,16 @@ internal static partial class WaterMerchants
 
         CustomerTrade JacksonTrade(bool away) => new CustomerTrade((_,item)=> item.Categories.Contains(StockItem.Category("material")) || item.Definition.Id.Equals(StockItem.Item("system_module_corrupt")) ||
             item.Definition.Id.Equals(StockItem.Item("system_module_ruined")) ? Trading.TradeValue.Of(item) : (long?)null,
-            shop => 50 + 2L*shop.Day + (shop.HasNetworkUpgrade(Agriculture.FarmConnections.Jackson1) ? 100 : 0) +
-                (shop.HasNetworkUpgrade(Agriculture.FarmConnections.Jackson2) ? 200 : 0), budgetConversionPercent:100) { AllowsBargaining = false, SupplierMarkupPercent = s => (s.Difficulty?.InventorMarkup ?? 15) -
+            shop => 50 + 2L*shop.Day + (shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Jackson1) ? 100 : 0) +
+                (shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Jackson2) ? 200 : 0), budgetConversionPercent:100) { AllowsBargaining = false, SupplierMarkupPercent = s => (s.Difficulty?.InventorMarkup ?? 15) -
                     s.Player.Properties.GetOrDefault(ShopReputationProperties.InventorMarkupDiscount) +
                     (away ? (int)OutingEvents.Modifier(s, OutingEvents.Jackson, OutingEvents.Price) : 0) };
         void NormalStock(ShopSession shop, bool away)
         {
             var owned = shop.Player.HeldItems;
             void Stock(ItemDefinition item) { if (item != null && owned.Count(item) == 0) shop.OfferCounterItem(item.Id); }
-            bool first = shop.HasNetworkUpgrade(Agriculture.FarmConnections.Jackson1);
-            bool second = shop.HasNetworkUpgrade(Agriculture.FarmConnections.Jackson2);
+            bool first = shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Jackson1);
+            bool second = shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Jackson2);
             Machines.HeavyEquipment.OfferReactor(shop, reactor);
             if (away)
             {
@@ -162,8 +162,8 @@ internal static partial class WaterMerchants
             if (story.Get<bool>(ShopStoryContent.AugIntroduced) && !story.Get<bool>(AugmentationContent.Ended) && Roll(50)) Stock(augScanner);
             if (Roll(5)) shop.OfferCounterItem(StockItem.Item("mouse_trap"));
             foreach (var id in jacksonSigns) Stock(catalog.Get(StockItem.Item(id)));
-            if (shop.HasNetworkUpgrade(FirearmLicensing.FirstPermit)) Stock(firearmSign);
-            if (shop.HasNetworkUpgrade(FirearmLicensing.HeavyPermit)) Stock(heavySign);
+            if (shop.Get<NetworkAccount>().HasNetworkUpgrade(FirearmLicensing.FirstPermit)) Stock(firearmSign);
+            if (shop.Get<NetworkAccount>().HasNetworkUpgrade(FirearmLicensing.HeavyPermit)) Stock(heavySign);
             Stock(catalog.Get(StockItem.Item("black_lamp")));
             if (Roll(15 + (int)shop.Player.Reputation.ForFaction(FactionRanks.Market).Amount / 2)) shop.OfferCounterItem(StockItem.Item("black_lamp"));
             Stock(catalog.Get(StockItem.Item("cigarette_guide"))); Stock(catalog.Get(StockItem.Item("cigarette_color")));
@@ -317,8 +317,8 @@ internal static partial class WaterMerchants
     }
     private static void OfferConverters(ShopSession shop)
     {
-        int count = 1 + (shop.HasNetworkUpgrade(Agriculture.FarmConnections.Jackson1) ? 1 : 0)
-            + (shop.HasNetworkUpgrade(Agriculture.FarmConnections.Jackson2) ? 1 : 0);
+        int count = 1 + (shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Jackson1) ? 1 : 0)
+            + (shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Jackson2) ? 1 : 0);
         for (int i = 0; i < count; i++) shop.OfferCounterItem(StockItem.Item("current_converter"));
     }
 

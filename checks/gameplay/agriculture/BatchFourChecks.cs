@@ -210,7 +210,7 @@ internal static class BatchFourChecks
             var green = ranch.Player.Inventory.Placed.Single(p => p.Item.Definition.Id.Id == "serum_green").Item;
             var immunity = rat.Get<IAnimalGeneHost>(); immunity.TryGetTrait(Rat.Immunity,out var trait);
             float natural = trait.Value;
-            check(shop.HasNetworkUpgrade(FarmConnections.Rancher) && green.Get<ILivestockSerum>().Doses == 2 &&
+            check(shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Rancher) && green.Get<ILivestockSerum>().Doses == 2 &&
                 green.Get<IItemTargetTool>().TryUseOn(rat) && trait.Value > natural,"starting two-dose serum applies the live immunity effect");
             var red = Item("serum_red"); shop.RestoreItem(red);
             check(red.Get<IItemTargetTool>().TryUseOn(rat) && Math.Abs(trait.Value/natural-1.35f)<.001,"independent drug effects combine");
@@ -225,7 +225,7 @@ internal static class BatchFourChecks
                 "owned identical vials transfer only the available doses");
         }
         using (var aqua = Start("aquafarmer"))
-            check(aqua.Shop.HasNetworkUpgrade(FarmConnections.Aqua) && aqua.Player.Inventory.Placed.Count(p => p.Item.Definition.Id.Id == "ras") == 2 &&
+            check(aqua.Shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Aqua) && aqua.Player.Inventory.Placed.Count(p => p.Item.Definition.Id.Id == "ras") == 2 &&
                 aqua.Player.Inventory.Placed.Any(p => p.Item.Definition.Id.Id == "marking_pen"),"aquaculture opening assembles equipment and pen");
         using (var run = Start("apprentice","nicotine_addiction","narcotic_addiction","sentinel"))
         {
@@ -249,14 +249,14 @@ internal static class BatchFourChecks
             check(treatments.Count == 1 && Use(Item("black_injector")) && treatments.Count == 0,
                 "medicine treats an independently registered player effect without a perk");
             player.AddCredits(5000);
-            check(!shop.TryPurchaseNetworkUpgrade(FarmConnections.Dna) && shop.TryPurchaseNetworkUpgrade(FarmConnections.Farmer),"network upgrade enforces prerequisite");
+            check(!shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(FarmConnections.Dna) && shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(FarmConnections.Farmer),"network upgrade enforces prerequisite");
             long balance = player.Credits;
-            check(shop.TryPurchaseNetworkUpgrade(FarmConnections.Dna) && player.Credits == balance - 1250 && !shop.TryPurchaseNetworkUpgrade(FarmConnections.Dna),
+            check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(FarmConnections.Dna) && player.Credits == balance - 1250 && !shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(FarmConnections.Dna),
                 "network bundle charges once");
             check(player.HeldItems.Count(content.Items.Get(StockItem.Item("plant_dna_disk"))) == 4 &&
                 shop.Counter.Placed.Single(p => p.Item.Definition.Id.Id == "plant_dna_manipulator").Item.Get<IWorkstationAccess>().GetSlot(39).Item?.CustomName != null,"network rewards include the prebuilt machine's instructions and four disks");
             using var copy = GameRun.Restore(run.SaveData(),content);
-            check(copy.Shop.HasNetworkUpgrade(FarmConnections.Dna) && !copy.Shop.TryPurchaseNetworkUpgrade(FarmConnections.Dna),"restored purchase cannot be claimed twice");
+            check(copy.Shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Dna) && !copy.Shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(FarmConnections.Dna),"restored purchase cannot be claimed twice");
             bool FarmerWaiting(int day)
             {
                 shop.SetConsoleDay(day);

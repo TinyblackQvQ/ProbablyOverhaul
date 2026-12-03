@@ -20,7 +20,7 @@ internal static class RegularGuestStock
     {
         Give(s, "scrap_metal", Roll(50) ? 4 : 3); Give(s, "common_electronic", Roll(15) ? 2 : 1);
         Give(s, "nuts_metal", 2); Give(s, "wire", Roll(50) ? 3 : 2); Give(s, "printer_plastic", Roll(50) ? 3 : 2);
-        if (s.HasNetworkUpgrade(Agriculture.FarmConnections.Winemaker))
+        if (s.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Winemaker))
             for (int i = 0; i < 3; i++) if (Roll(50)) Give(s, "wine_bottle");
     }
     internal static void FoodCrate(ShopSession s)

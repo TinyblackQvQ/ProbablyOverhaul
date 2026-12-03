@@ -162,7 +162,7 @@ internal static class MachineInteractionChecks
         var processor = restored.Get<IItemProcessor>();
         Require(processor.ProcessOnce(ItemProcessTrigger.Overnight) && restoredCell.Charge == 23, "restored charger delivers three units");
         run.Player.SetCredits(10000);
-        Require(run.Shop.TryPurchaseNetworkUpgrade(ChargingEquipment.Commercial) && processor.ProcessOnce(ItemProcessTrigger.Overnight) &&
+        Require(run.Shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(ChargingEquipment.Commercial) && processor.ProcessOnce(ItemProcessTrigger.Overnight) &&
                 restoredCell.Charge == 29, "commercial power delivers six units");
         run.Player.Properties.Set(LocalPower.OffGrid, true);
         int before = repaints;

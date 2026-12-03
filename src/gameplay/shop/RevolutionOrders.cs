@@ -22,7 +22,7 @@ internal static class RevolutionOrders
     private static (ResourceId, ResourceId, int, int, int, bool) Request(string id, string item, int quantity, int credits, int reputation, bool alias) =>
         (new ResourceId("ps", "shop_order", id), StockItem.Item(item), quantity, credits, reputation, alias);
 
-    private static bool HasAccess(ShopSession shop) => shop.HasNetworkUpgrade(MarketOrders.Access) &&
+    private static bool HasAccess(ShopSession shop) => shop.Get<NetworkAccount>().HasNetworkUpgrade(MarketOrders.Access) &&
         shop.Player.Properties.GetOrDefault(ShopReputationProperties.RevolutionRequests);
 
     internal static void Register(RegistrationPlan plan)
@@ -66,10 +66,10 @@ internal static class RevolutionOrders
                         1 => shop.Player.Properties.GetOrDefault(ShopReputationProperties.ExtraRevolutionRequests),
                         _ => false
                     };
-                    if (issue) shop.TryIssueOrder(requests[rng.Next(requests.Length)].Id, senders[rng.Next(senders.Length)]);
+                    if (issue) shop.Get<ShopOrderBoard>().TryIssueOrder(requests[rng.Next(requests.Length)].Id, senders[rng.Next(senders.Length)]);
                 }
                 StartDay(shop.Day);
-                scope.On(shop.OrderDayStarted, morning => StartDay(morning.Day));
+                scope.On(shop.Get<ShopOrderBoard>().OrderDayStarted, morning => StartDay(morning.Day));
                 scope.On(shop.ShutterOpened, _ =>
                 {
                     if ((bool?)scope.State["codewordDelivered"] == true || !HasAccess(shop)) return;

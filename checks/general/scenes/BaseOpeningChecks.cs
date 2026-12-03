@@ -265,18 +265,18 @@ internal static class BaseOpeningChecks
             using var first = GameRun.Restore((JObject)sample.DeepClone(),content);
             using var second = GameRun.Restore((JObject)sample.DeepClone(),content,null,first.Calendar);
             var a = first.Shop; var b = second.Shop;
-            Check(ReferenceEquals(first.Shop.Market,second.Shop.Market) && a.Orders.Count == 2 && b.Orders.Count == 2 && !ReferenceEquals(a.Orders[0],b.Orders[0]),"same event, distinct order instances");
-            var order = a.Orders.First(x=>x.Definition.Id.Id=="ll_construction");
+            Check(ReferenceEquals(first.Shop.Market,second.Shop.Market) && a.Get<ShopOrderBoard>().Orders.Count == 2 && b.Get<ShopOrderBoard>().Orders.Count == 2 && !ReferenceEquals(a.Get<ShopOrderBoard>().Orders[0],b.Get<ShopOrderBoard>().Orders[0]),"same event, distinct order instances");
+            var order = a.Get<ShopOrderBoard>().Orders.First(x=>x.Definition.Id.Id=="ll_construction");
             for (int i=0;i<5;i++) a.AddStartingItem(Id("item/scrap_metal"));
             first.Mount(runtime); first.Shop.Mount(runtime);
             second.Mount(runtime); second.Shop.Mount(runtime);
             long before = first.Player.Credits;
-            Check(a.TryDeliverOrder(order) && first.Player.Credits == before+75 && !a.TryDeliverOrder(order) &&
-                !b.Orders.Any(x=>x.Delivered) && a.DeliveryCount(order.Definition.Id) == 1,"independent fulfilment and single payout");
+            Check(a.Get<ShopOrderBoard>().TryDeliverOrder(order) && first.Player.Credits == before+75 && !a.Get<ShopOrderBoard>().TryDeliverOrder(order) &&
+                !b.Get<ShopOrderBoard>().Orders.Any(x=>x.Delivered) && a.Get<ShopOrderBoard>().DeliveryCount(order.Definition.Id) == 1,"independent fulfilment and single payout");
             using var reloaded = GameRun.Restore(first.SaveData(),content);
-            Check(reloaded.Shop.Orders.Any(x=>x.Delivered) && reloaded.Shop.DeliveryCount(order.Definition.Id)==1,"order completion survives reload");
+            Check(reloaded.Shop.Get<ShopOrderBoard>().Orders.Any(x=>x.Delivered) && reloaded.Shop.Get<ShopOrderBoard>().DeliveryCount(order.Definition.Id)==1,"order completion survives reload");
             reloaded.Shop.SetConsoleDay(12);
-            Check(!reloaded.Shop.Orders.Any(x=>x.Issued==9) && reloaded.Shop.DeliveryCount(order.Definition.Id)==1,"expired listing preserves delivery history");
+            Check(!reloaded.Shop.Get<ShopOrderBoard>().Orders.Any(x=>x.Issued==9) && reloaded.Shop.Get<ShopOrderBoard>().DeliveryCount(order.Definition.Id)==1,"expired listing preserves delivery history");
         }
         Console.WriteLine("SALVAGE/MARKET PASS 11 item definitions, 96 generation seeds, module state reload, two stores and one event.");
 
@@ -830,7 +830,7 @@ internal static class BaseOpeningChecks
         {
             var shop = run.Shop;
             var grid = run.Player.Inventory;
-            Check(run.Player.Credits == 400 && grid.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/labeler"))) && run.Shop.HasNetworkUpgrade(Id("network_upgrade/water_trader")),
+            Check(run.Player.Credits == 400 && grid.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/labeler"))) && run.Shop.Get<NetworkAccount>().HasNetworkUpgrade(Id("network_upgrade/water_trader")),
                 "water merchant inventory, funds and unlock");
             var jug = Find(grid, "water_jug");
             Check(jug.Item.DisplayName == "Localized water jug", "opening jug resolves the game's item name for its tooltip");

@@ -697,22 +697,22 @@ internal static partial class Program
         {
             var wine = Id("network_upgrade/winemaker");
             run.Player.SetCredits(1000);
-            Check(shop.TryPurchaseNetworkUpgrade(wine) && !shop.TryPurchaseNetworkUpgrade(wine) &&
+            Check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(wine) && !shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(wine) &&
                 run.Player.Credits == 800 && shop.OwnedItems().Count(i => i.Definition.Id.Equals(Id("item/wine_bottle"))) == 3 &&
                 shop.OwnedItems().Any(i => i.Definition.Id.Equals(Id("item/wine_book"))), "winemaker purchase delivers its bottles and guide once");
             var grace = Id("network_upgrade/landlord_grace");
-            shop.GrantNetworkAccess(grace);
-            Check(shop.TryConsumeNetworkUpgrade(grace) && shop.TryPurchaseNetworkUpgrade(grace) && run.Player.Credits == 700,
+            shop.Get<NetworkAccount>().GrantNetworkAccess(grace);
+            Check(shop.Get<NetworkAccount>().TryConsumeNetworkUpgrade(grace) && shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(grace) && run.Player.Credits == 700,
                 "a used starting rent favor can be bought for 100");
-            Check(shop.TryConsumeNetworkUpgrade(grace) && !shop.TryPurchaseNetworkUpgrade(grace) &&
-                shop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(grace,out var renewal) && shop.NetworkPrice(renewal) == 200,
+            Check(shop.Get<NetworkAccount>().TryConsumeNetworkUpgrade(grace) && !shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(grace) &&
+                shop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(grace,out var renewal) && shop.Get<NetworkAccount>().NetworkPrice(renewal) == 200,
                 "a paid favor doubles its next price and observes its cooldown");
             Save(run,shop);
         });
         saved["day"] = 19;
         Play(saved,counter,(run,shop) =>
         {
-            Check(shop.TryPurchaseNetworkUpgrade(Id("network_upgrade/landlord_grace")) && run.Player.Credits == 500,
+            Check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/landlord_grace")) && run.Player.Credits == 500,
                 "the renewed favor can be bought again after 15 days");
         });
         var skipped = Fresh(1); skipped["skipIntro"] = true;

@@ -193,7 +193,7 @@ internal static class FactionVisitors
         Stock("nutrifruit", 10, 10, 10, 10, 20);
         Stock("processed_juice", 10, 5, 5, 5);
         Stock("nutrifruit", 100);
-        shop.RecordCommissaryBurglary();
+        shop.Get<CommissaryInventory>().RecordCommissaryBurglary();
     }
     private static void PettyTheftStock(ShopSession shop)
     {
@@ -212,7 +212,7 @@ internal static class FactionVisitors
             }
         }
         From(ShopLoot.PackedFood, 4); From(DumpingGroundLoot.Household, 4); From(DumpingGroundLoot.Medical, 2);
-        if (shop.HasNetworkUpgrade(Agriculture.FarmConnections.Winemaker))
+        if (shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Winemaker))
             for (int i = 0; i < 3; i++) if (Roll(chance)) Offer(shop, "wine_yeast_red", stolen: true);
         From(ShopLoot.PackedFood, 1, true);
     }

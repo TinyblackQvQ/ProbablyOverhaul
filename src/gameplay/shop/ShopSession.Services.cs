@@ -189,13 +189,13 @@ public sealed partial class ShopSession
         return true;
     }
 
-    private void RequireServiceAccess()
+    internal void RequireServiceAccess()
     {
         RequireAccess();
         if (usingService) throw new InvalidOperationException("Shop service calls cannot be reentered.");
     }
 
-    private void InvokeService(Action<ShopSession> action)
+    internal void InvokeService(Action<ShopSession> action)
     {
         usingService = true;
         try { action?.Invoke(this); }
@@ -204,10 +204,8 @@ public sealed partial class ShopSession
 
     private void WriteServices(JObject data)
     {
-        WriteNetworkUpgrades(data);
         WriteIntroductions(data);
         WriteNightServices(data);
-        WriteOrders(data);
         var upgrades = new JArray();
         foreach (var id in purchasedUpgrades) upgrades.Add(id.FullId);
         data["phoneUpgrades"] = upgrades;
@@ -215,10 +213,8 @@ public sealed partial class ShopSession
 
     private void ReadServices(JObject data)
     {
-        ReadNetworkUpgrades(data);
         ReadIntroductions(data);
         ReadNightServices(data);
-        ReadOrders(data);
         var upgrades = new List<ResourceId>();
         if (data["phoneUpgrades"] is JArray saved)
         {

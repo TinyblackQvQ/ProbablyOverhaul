@@ -39,7 +39,7 @@ internal static class LandlordVisit
         long price = shop.PropertyPrice;
         if (key == "1")
         {
-            bool grace = shop.HasNetworkUpgrade(Grace);
+            bool grace = shop.Get<NetworkAccount>().HasNetworkUpgrade(Grace);
             var choices = new List<DialogueChoice>
             {
                 new(StoryVisit.Text("dialog_landlord_player_pay", lease.AmountDue), "paid", () =>
@@ -50,7 +50,7 @@ internal static class LandlordVisit
                 new(StoryVisit.Text("dialog_landlord_player_nopay"), grace ? "defer" : "lose", () =>
                 {
                     if (!lease.Defer(shop.Day)) throw new InvalidOperationException("The rent has been settled.");
-                    if (grace) shop.TryConsumeNetworkUpgrade(Grace);
+                    if (grace) shop.Get<NetworkAccount>().TryConsumeNetworkUpgrade(Grace);
                 })
             };
             if (shop.Player.Credits >= price)

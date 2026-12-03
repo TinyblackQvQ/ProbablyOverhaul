@@ -1,4 +1,6 @@
 using System;
+using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Content;
 
 namespace ProbablyOverhaul.Shop;
@@ -25,6 +27,20 @@ public static class ShopRegistration
             catalog.EnterDestination = writer.DeclareFunction<Func<ShopSession, OutsideDestinationDefinition, bool>>(
                 static (_, _) => true, nameof(catalog.EnterDestination));
         });
+    }
+
+    /// <summary>Assemble a per-shop component and serialize its named shop snapshot fields.
+    /// Assembly runs before restoration. Both callbacks resolve the component currently installed on that shop.</summary>
+    public static void RegisterShopState<T>(this ContentContext writer, Func<ShopSession, T> create,
+        Action<T, JObject> write, Action<T, JObject> read) where T : class, IComponent
+    {
+        writer.RequireActive();
+        if (create == null || write == null || read == null) throw new ArgumentNullException(
+            create == null ? nameof(create) : write == null ? nameof(write) : nameof(read));
+        var catalog = writer.Shop;
+        catalog.OnShopCreated(shop => shop.Set<T>(create(shop)));
+        catalog.OnSnapshot((shop, data) => { if (shop.TryGet<T>(out var state)) write(state, data); },
+            (shop, data) => { if (shop.TryGet<T>(out var state)) read(state, data); });
     }
 
     /// <summary>Install shared abilities before each customer's own assembly, on creation and restoration.</summary>

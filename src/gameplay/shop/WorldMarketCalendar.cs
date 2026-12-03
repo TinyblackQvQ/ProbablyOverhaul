@@ -101,10 +101,13 @@ public sealed partial class WorldMarketCalendar : NewGame.IRunWorldCalendar
         plan.OnRegister(Content.BuiltInFlows.StartingScenarios, w =>
         {
             var catalog = w.Shop;
+            w.RegisterShopState(static shop => new ShopMarketDay(shop),
+                static (state, data) => data["lastOrderDay"] = state.Day,
+                static (state, data) => state.Restore(data.Value<int?>("lastOrderDay")));
             NewGame.WorldCalendarRegistration.SetWorldCalendar(w, () => new WorldMarketCalendar(catalog));
             NewGame.RunComponentRegistration.OnRunCreated(w, run => run.DayReady += ready =>
             {
-                if (ready.Calendar is WorldMarketCalendar market) ready.Shop.ReceiveMarketOrders(market);
+                if (ready.Calendar is WorldMarketCalendar market) ready.Shop.Get<ShopMarketDay>().Begin(market);
             });
         });
 

@@ -563,7 +563,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         shopSounds?.Dispose(); shopSounds = null;
         shop.DealAccepted -= PlayTradeSound;
         UnbindFacilities();
-        shop.OrdersChanged -= RefreshOrderMail;
+        shop.Get<ShopOrderBoard>().OrdersChanged -= RefreshOrderMail;
         shop.NetworkServicesRequested -= OpenNetwork;
         root.gameObject.SetActive(false);
         counterConversation?.Unmount();

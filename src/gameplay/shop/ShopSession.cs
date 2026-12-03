@@ -989,7 +989,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         data["baseAttractiveness"] = BaseAttractiveness;
         data["projectorAttractiveness"] = ProjectorAttractiveness;
         data["garbageLevel"] = GarbageLevel;
-        data["provisions"] = JObject.FromObject(provisions.ToDictionary(p => p.Key.FullId, p => p.Value));
+        Catalog.WriteState(this, data);
         WriteCalendar(data);
         data["investigation"] = Investigation.Save();
         WriteInvitations(data);
@@ -1029,7 +1029,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
             ProjectorAttractiveness = data.Value<int>("projectorAttractiveness");
             GarbageLevel = Math.Clamp(data.Value<int>("garbageLevel"), 0, 10);
             DialogueHistory.Restore(data["dialogueHistory"] as JArray);
-            ReadProvisions(data);
+            Catalog.ReadState(this, data);
             ReadCalendar(data);
             Investigation.Read(data["investigation"] as JObject);
             CassettePlayer.Restore((JObject)data["tapePlayback"]);
@@ -1098,7 +1098,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         runtime?.RequireMainThread();
     }
 
-    private void RequireAccess()
+    internal void RequireAccess()
     {
         RequireSessionThread();
         if (changing) throw new InvalidOperationException("Shop mutations cannot be reentered.");

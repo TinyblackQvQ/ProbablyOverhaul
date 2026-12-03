@@ -22,6 +22,8 @@ internal static class MarketContent
                 var (shop, destination) = call.Arguments;
                 if (shop.Market?.ActiveOutings(shop, destination.Id).Any(e => e.ClosesDestination) == true) call.Return(false);
             }));
+        plan.OnRegister(BuiltInFlows.MarketEvents, writer => writer.OnShopCreated(shop =>
+            shop.Events.Subscribe<OpeningMarketDay>(day => shop.LearnMarketDates(day.Calendar))));
         WorldMarketCalendar.RegisterWorld(plan);
         MarketVisitors.Register(plan);
         MarketTradeGuests.Register(plan);

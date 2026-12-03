@@ -9,9 +9,8 @@ public interface IEventSource<T>
     IDisposable Subscribe(Action<T> handler);
 }
 
-public interface IEventChannel<T>
+public interface IEventChannel<T> : IEventSource<T>
 {
-    IDisposable Subscribe(Action<T> handler);
     void Unsubscribe(Action<T> handler);
     void Publish(T message);
 }
@@ -39,7 +38,7 @@ public sealed class EventBus : IEventBus
         { channel = new EventChannel<T>(reportError); channels.Add(typeof(T), channel); }
         return (IEventChannel<T>)channel;
     }
-    public IEventSource<T> GetSource<T>() => (IEventSource<T>)GetEvent<T>();
+    public IEventSource<T> GetSource<T>() => GetEvent<T>();
     public IDisposable Subscribe<T>(Action<T> handler) => GetEvent<T>().Subscribe(handler);
     public void Unsubscribe<T>(Action<T> handler)
     {
@@ -61,7 +60,7 @@ public sealed class EventBus : IEventBus
     }
     private void EnsureOpen() { if (disposed) throw new ObjectDisposedException(nameof(EventBus)); }
 
-    internal sealed class EventChannel<T> : IEventChannel<T>, IEventSource<T>, IDisposable
+    internal sealed class EventChannel<T> : IEventChannel<T>, IDisposable
     {
         private sealed class Listener
         {

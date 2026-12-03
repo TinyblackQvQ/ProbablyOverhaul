@@ -145,6 +145,7 @@ public sealed partial class ShopSession
     public int MissedDisplayVisits(ResourceId customer) =>
         missedDisplayVisits.TryGetValue(customer, out int days) ? days : 0;
     private readonly EventBus shopEvents;
+    public IEventBus Events => shopEvents;
     public IEventSource<ShopNightSettling> NightSettling => shopEvents.GetSource<ShopNightSettling>();
     public IEventSource<ShopNightCompleted> NightCompleted => shopEvents.GetSource<ShopNightCompleted>();
     public IEventSource<ShopShutterOpened> ShutterOpened => shopEvents.GetSource<ShopShutterOpened>();

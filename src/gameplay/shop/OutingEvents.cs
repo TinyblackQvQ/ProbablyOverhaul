@@ -111,8 +111,8 @@ internal static class OutingEvents
             Event("georgio_assistance", Dump, null, (Immune, 1), (Attempts, 5));
             var closed = Event("jackson_closed", Jackson, DayOfWeek.Monday);
             closed.ClosesDestination = true;
-            closed.Applies = s => !s.HasNetworkUpgrade(SpecialAccess);
-            Event("special_stock", Jackson, DayOfWeek.Monday, (Price, 150)).Applies = s => s.HasNetworkUpgrade(SpecialAccess);
+            closed.Applies = s => !s.Get<NetworkAccount>().HasNetworkUpgrade(SpecialAccess);
+            Event("special_stock", Jackson, DayOfWeek.Monday, (Price, 150)).Applies = s => s.Get<NetworkAccount>().HasNetworkUpgrade(SpecialAccess);
             Event("jackson_discount", Jackson, DayOfWeek.Sunday, (Price, -10));
             Event("commissary_burglary", Commissary);
             Event("fresh_restock", Commissary, DayOfWeek.Friday, (Restock, 35));

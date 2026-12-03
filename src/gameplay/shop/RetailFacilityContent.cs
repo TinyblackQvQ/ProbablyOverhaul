@@ -144,15 +144,15 @@ internal static class RetailFacilityContent
         });
         new StoryVisit("shop/landlord_facilities",landlord.Id,"Landlord",(shop,_)=>
             shop.Day>=43 && shop.Day<=85 && (shop.Day-43)%14==0 && shop.Lease is { Purchased:false } &&
-            (!shop.HasNetworkUpgrade(VendorAccess)||!shop.HasNetworkUpgrade(FountainAccess)),
+            (!shop.Get<NetworkAccount>().HasNetworkUpgrade(VendorAccess)||!shop.Get<NetworkAccount>().HasNetworkUpgrade(FountainAccess)),
             (s,_,key)=>
             {
                 if (int.TryParse(key,out int n) && n<=3) return new DialogueLine(speaker,lines[n-1],n==3?"offer":(n+1).ToString());
                 if (key=="offer")
                 {
                     var choices=new List<DialogueChoice>();
-                    if (!s.HasNetworkUpgrade(FountainAccess)) choices.Add(new DialogueChoice(lines[4],"water"));
-                    if (!s.HasNetworkUpgrade(VendorAccess)) choices.Add(new DialogueChoice(lines[5],"machine"));
+                    if (!s.Get<NetworkAccount>().HasNetworkUpgrade(FountainAccess)) choices.Add(new DialogueChoice(lines[4],"water"));
+                    if (!s.Get<NetworkAccount>().HasNetworkUpgrade(VendorAccess)) choices.Add(new DialogueChoice(lines[5],"machine"));
                     choices.Add(new DialogueChoice(lines[6],"decline")); return new DialogueLine(speaker,lines[3],choices:choices.ToArray());
                 }
                 bool fountain=key.StartsWith("water",StringComparison.Ordinal);
@@ -164,8 +164,8 @@ internal static class RetailFacilityContent
                 return new DialogueLine(speaker,lines[8],leave:()=>
                 {
                     var access=fountain?FountainAccess:VendorAccess;
-                    if (s.HasNetworkUpgrade(access)) return;
-                    Install(s,fountain); s.GrantNetworkAccess(access); s.Lease.AdjustWeeklyRent(150);
+                    if (s.Get<NetworkAccount>().HasNetworkUpgrade(access)) return;
+                    Install(s,fountain); s.Get<NetworkAccount>().GrantNetworkAccess(access); s.Lease.AdjustWeeklyRent(150);
                 });
             },recurring:true).Register(plan,CustomerPortraits.Fixed("landlord"));
     }

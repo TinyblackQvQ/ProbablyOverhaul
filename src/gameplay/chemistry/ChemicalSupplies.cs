@@ -67,7 +67,7 @@ internal static class ChemicalSupplies
                 if (errors != null) throw new AggregateException("Chemical supply placement reported errors.", errors);
                 return true;
             }
-            return shop.HasNetworkUpgrade(Agriculture.FarmConnections.Chemist) ? Unpack() : shop.RequestConfirmation(warning, Unpack);
+            return shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Chemist) ? Unpack() : shop.RequestConfirmation(warning, Unpack);
         }
     }
 

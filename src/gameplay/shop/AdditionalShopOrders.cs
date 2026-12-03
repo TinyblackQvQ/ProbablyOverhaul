@@ -36,7 +36,7 @@ internal static class AdditionalShopOrders
                     series is "upper_rare" or "upper_charity" ? name : w.Texts.Bind(type,"title"),
                     w.Texts.Bind(type,"description"),count,duration,credits,reputation,i=>i.Definition.Id.Equals(target))
                 {
-                    Available=s=>s.HasNetworkUpgrade(MarketOrders.Access),
+                    Available=s=>s.Get<NetworkAccount>().HasNetworkUpgrade(MarketOrders.Access),
                     Requester=w.Texts.Bind(type,"requester"),RequestedGoods=name
                 };
                 if (series!=null)
@@ -77,8 +77,8 @@ internal static class AdditionalShopOrders
                 var workersOrders=Array.ConvertAll(workers,i=>Order("lower_worker/"+i));
                 void Offer(ResourceId[] pool)
                 {
-                    if (shop.Orders.Any(o=>!o.Delivered && o.LastDay>=shop.Day && Array.IndexOf(pool,o.Definition.Id)>=0)) return;
-                    shop.TryIssueOrder(pool[GameplayRandom.Current.Next(pool.Length)]);
+                    if (shop.Get<ShopOrderBoard>().Orders.Any(o=>!o.Delivered && o.LastDay>=shop.Day && Array.IndexOf(pool,o.Definition.Id)>=0)) return;
+                    shop.Get<ShopOrderBoard>().TryIssueOrder(pool[GameplayRandom.Current.Next(pool.Length)]);
                 }
                 void Routine(bool forceWorker)
                 {
@@ -88,19 +88,19 @@ internal static class AdditionalShopOrders
                     r=shop.Player.Reputation.ForFaction(FactionRanks.Lower).Amount;
                     if (forceWorker || random.Next(100)<(r>=25?6:r < -25?2:4)) Offer(workersOrders);
                 }
-                scope.On(shop.NetworkUpgradePurchased,p=>
+                scope.On(shop.Get<NetworkAccount>().NetworkUpgradePurchased,p=>
                 {
                     if (!p.Upgrade.Equals(MarketOrders.Access)) return;
-                    shop.TryIssueOrder(Order("unique_georgio_tp")); Routine(true);
+                    shop.Get<ShopOrderBoard>().TryIssueOrder(Order("unique_georgio_tp")); Routine(true);
                 });
-                scope.On(shop.OrderDayStarted,morning=>
+                scope.On(shop.Get<ShopOrderBoard>().OrderDayStarted,morning=>
                 {
-                    var purchased=shop.PurchasedOn(MarketOrders.Access);
+                    var purchased=shop.Get<NetworkAccount>().PurchasedOn(MarketOrders.Access);
                     if (!purchased.HasValue || !shop.SkipIntro && morning.Day<=8) return;
                     Routine(false);
                     if (!shop.Endless)
                         foreach (var entry in milestones)
-                            if ((long)morning.Day+purchased.Value==entry.Day) shop.TryIssueOrder(entry.Order);
+                            if ((long)morning.Day+purchased.Value==entry.Day) shop.Get<ShopOrderBoard>().TryIssueOrder(entry.Order);
                 });
             },initiallyActive:true)));
     }

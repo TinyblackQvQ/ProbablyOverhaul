@@ -13,7 +13,7 @@ internal static class ShopImprovements
     private static int Tier(ShopSession shop, ResourceId[] upgrades)
     {
         for (int i = upgrades.Length - 1; i >= 0; i--)
-            if (shop.HasNetworkUpgrade(upgrades[i])) return i + 1;
+            if (shop.Get<NetworkAccount>().HasNetworkUpgrade(upgrades[i])) return i + 1;
         return 0;
     }
     internal static int EndorsementTier(ShopSession shop) => Tier(shop, Endorsements);

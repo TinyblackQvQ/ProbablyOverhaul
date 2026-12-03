@@ -16,7 +16,7 @@ public sealed partial class UnityShopScene
     private RectTransform serviceBody, serviceRows;
     private int servicePage;
 
-    private void RefreshOrderMail() => visuals.DrawOrderMail?.Invoke(shop.Orders.Any(order => !order.Delivered),shop.UnreadOrders);
+    private void RefreshOrderMail() => visuals.DrawOrderMail?.Invoke(shop.Get<ShopOrderBoard>().Orders.Any(order => !order.Delivered),shop.Get<ShopOrderBoard>().UnreadOrders);
 
     private void BindServices()
     {
@@ -25,9 +25,9 @@ public sealed partial class UnityShopScene
         {
             if (shop.IsOutside || !Windows.IsRegistered(ShopWindows.Orders)) return;
             ToggleWindow(ShopWindows.Orders);
-            shop.ReadOrderBoard();
+            shop.Get<ShopOrderBoard>().ReadOrderBoard();
         });
-        shop.OrdersChanged += RefreshOrderMail;
+        shop.Get<ShopOrderBoard>().OrdersChanged += RefreshOrderMail;
         RefreshOrderMail();
         if (visuals.BellControl) bellInput = RegisterControl(visuals.BellControl, new SceneControl(
             () => { Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.Bell); RingBell(); },

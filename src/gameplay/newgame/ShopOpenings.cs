@@ -181,7 +181,7 @@ internal static class ShopOpenings
             Start("vending",2,run =>
             {
                 RetailFacilityContent.Install(run.Shop,false,50);
-                run.Shop.GrantNetworkAccess(RetailFacilityContent.VendorAccess);
+                run.Shop.Get<NetworkAccount>().GrantNetworkAccess(RetailFacilityContent.VendorAccess);
             });
             var hoarder = Perk("hoarder");
             w.Register(new Perks.PerkDefinition(hoarder,null,null,Option(hoarder,0,Array.Empty<ResourceId>()),
@@ -291,7 +291,7 @@ internal static class ShopOpenings
                     Label(w,id,"title","difficulty_"+key+"_title",name), Label(w,id,"description","difficulty_"+key+"_subtitle",subtitle),
                     run => {
                         run.Shop.StartLease(new ShopLease(200,7,rent));
-                        if (grace) run.Shop.GrantNetworkAccess(Story.Content.LandlordVisit.Grace);
+                        if (grace) run.Shop.Get<NetworkAccount>().GrantNetworkAccess(Story.Content.LandlordVisit.Grace);
                     },markup) { ImpostorTell=key is "cozy" or "normal", MortgageDownShare=downShare, MortgageWeeks=weeks, MortgageInterest=interest, PropertyBasePrice=price, PropertyDailyStep=step, PropertyIncreaseCap=cap, UpgradePriceMultiplier=upgrade,
                     PowerMultiplier=power, InitialPowerBonus=startPower, InitialJanitorialBonus=startCleaning, InitialInsuranceBonus=startInsurance, InsuranceMultiplier=insurance, AppraisalFeeMultiplier=appraisalFee, MerchantPurchaseDiscount=merchantDiscount, NetworkIntroFavor=introFavor, TradeFavorRate=tradeFavorRate, ServiceFavorRefund=serviceRefund,
                     AppraisalProgressGain=appraisalGain, AppraisalProgressLoss=appraisalLoss, InventorMarkup=inventor, RetiredSupplierMarkup=retired,
@@ -345,11 +345,11 @@ internal static class ShopOpenings
                 run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(-15);
                 run.Player.AddCredits(-300);
                 FarmConnections.ChemistryStock((id, prepare) => run.Shop.AddStartingItem(StockItem.Item(id), prepare: prepare), true);
-                run.Shop.GrantNetworkAccess(FarmConnections.Chemist);
+                run.Shop.Get<NetworkAccount>().GrantNetworkAccess(FarmConnections.Chemist);
             }, true);
             Scenario("gunsmith", "gunsmith", "Gunsmith", "Start with an equipped printer and workshop stock.", run =>
             {
-                run.Shop.GrantNetworkAccess(FirearmLicensing.Gunsmith);
+                run.Shop.Get<NetworkAccount>().GrantNetworkAccess(FirearmLicensing.Gunsmith);
                 FirearmLicensing.GrantStartingPermit(run.Shop);
                 run.Player.AddCredits(-450);
                 run.Shop.Lease.AdjustWeeklyRent(50);
@@ -456,7 +456,7 @@ internal static class ShopOpenings
             });
         });
         run.Player.AddCredits(-200);
-        run.Shop.GrantNetworkAccess(FarmConnections.Water);
+        run.Shop.Get<NetworkAccount>().GrantNetworkAccess(FarmConnections.Water);
     }
 
     private static void Shabby(IGameItem item) => item.Get<IItemCondition>().SetShabby(true);

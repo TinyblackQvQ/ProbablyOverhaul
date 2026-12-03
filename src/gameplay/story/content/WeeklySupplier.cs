@@ -38,7 +38,7 @@ internal static class WeeklySupplier
         Offer("bandage_item", 2);
         Offer("energy_credit");
         Offer("module_extractor");
-        if (shop.HasNetworkUpgrade(FarmConnections.Water))
+        if (shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Water))
         {
             Box("water_test_container", 2, "water_test_strip", 10);
             Box("water_tablet_container", 2, "water_tablet", 9);
@@ -46,19 +46,19 @@ internal static class WeeklySupplier
             Offer("water_pitcher");
             Offer("water_filter", 2);
         }
-        if (shop.HasNetworkUpgrade(FarmConnections.Winemaker))
+        if (shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Winemaker))
         {
             Offer("wine_bottle", 3);
             Offer("wine_yeast", 2);
         }
-        if (shop.HasNetworkUpgrade(FarmConnections.Farmer))
+        if (shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Farmer))
         {
             Offer("fillerweed_seed", 2);
             Offer("kotton_seed", 2);
             Box("nutrifruit_seed_packet", 1, "nutrifruit_seed", 9);
         }
         Offer("flux_agent", 4);
-        if (shop.HasNetworkUpgrade(FarmConnections.Chemist))
+        if (shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Chemist))
         {
             Offer("50ml_cylinder");
             Offer("mini_bottle");

@@ -138,6 +138,12 @@ public sealed partial class ShopCatalog : ProbablyOverhaul.Components.IComponent
     internal Action<VisitAssembly> PreparingVisit { get; set; }
     internal Action<VisitAssembly> PreparedVisit { get; set; }
 
+    private Action<ShopSession, Newtonsoft.Json.Linq.JObject> writeState, readState;
+    internal void OnSnapshot(Action<ShopSession, Newtonsoft.Json.Linq.JObject> write, Action<ShopSession, Newtonsoft.Json.Linq.JObject> read)
+    { writeState += write; readState += read; }
+    internal void WriteState(ShopSession shop, Newtonsoft.Json.Linq.JObject data) => writeState?.Invoke(shop, data);
+    internal void ReadState(ShopSession shop, Newtonsoft.Json.Linq.JObject data) => readState?.Invoke(shop, data);
+
     private Action<ShopSession> assembleShop;
     internal void OnShopCreated(Action<ShopSession> assemble) => assembleShop += assemble;
     internal void Assemble(ShopSession shop) => assembleShop?.Invoke(shop);

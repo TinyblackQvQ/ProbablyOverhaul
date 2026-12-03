@@ -123,14 +123,14 @@ internal static class FirearmLicensing
                         if (ShouldRevoke(shop, i)) { queue.TryEnqueue(new ShopVisit(officer)); break; }
                     if (queue.Day == 2 && shop.SkipIntro && shop.StartingScenarioId?.Equals(EquipmentSuppliers.Opening) == true)
                         queue.TryEnqueue(new ShopVisit(EquipmentSuppliers.Lower));
-                    if (shop.PurchasedYesterday(Gunsmith) || queue.Day % 7 == 4 && shop.HasNetworkUpgrade(Gunsmith)) queue.TryEnqueue(new ShopVisit(seller));
+                    if (shop.Get<NetworkAccount>().PurchasedYesterday(Gunsmith) || queue.Day % 7 == 4 && shop.Get<NetworkAccount>().HasNetworkUpgrade(Gunsmith)) queue.TryEnqueue(new ShopVisit(seller));
                 });
             }, initiallyActive: true)));
     }
 
     internal static void GrantStartingPermit(ShopSession shop)
     {
-        shop.GrantNetworkAccess(FirstPermit);
+        shop.Get<NetworkAccount>().GrantNetworkAccess(FirstPermit);
         shop.AddStartingItem(documents[0], ShopArea.DisplayCase);
         var permits = shop.Player.Get<ITradePermits>();
         permits.Set(guns, 1, true);
@@ -151,7 +151,7 @@ internal static class FirearmLicensing
         for (int i = 0; i < applications.Length; i++)
         {
             int level = i + 1;
-            if (standing < issueAt[i] || !shop.HasNetworkUpgrade(applications[i]) || permits.Has(guns, level)) continue;
+            if (standing < issueAt[i] || !shop.Get<NetworkAccount>().HasNetworkUpgrade(applications[i]) || permits.Has(guns, level)) continue;
             shop.RestoreItem(shop.ItemFactory.Create(documents[i]), ShopArea.FrontCounter);
             permits.Set(guns, level, true);
             permits.Set(ammo, level, true);

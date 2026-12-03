@@ -65,10 +65,21 @@ public readonly struct ShopOrderDayStarted
     internal ShopOrderDayStarted(int day) => Day = day;
 }
 
-public sealed partial class ShopSession
+public sealed class ShopOrderBoard : ProbablyOverhaul.Components.IComponent
 {
+    private readonly ShopSession ownerShop;
+    internal ShopOrderBoard(ShopSession shop) => ownerShop = shop;
+    internal static FlowOrdering DefineFlow(RegistrationPlan plan)
+    {
+        plan.OnRegister(BuiltInFlows.ShopOrders, writer => writer.RegisterShopState(
+            static shop => new ShopOrderBoard(shop), static (state, data) => state.WriteOrders(data), static (state, data) => state.ReadOrders(data)));
+        plan.OnRegister(BuiltInFlows.ShopOrders, writer => writer.OnShopCreated(shop =>
+            shop.Events.Subscribe<OpenedMarketDay>(day => shop.Get<ShopOrderBoard>().ReceiveMarketOrders(day.Calendar))));
+        return plan.DefineDefinitions(BuiltInFlows.ShopOrders);
+    }
+
+
     private readonly List<ShopOrder> orders = new();
-    private int lastOrderDay;
     internal bool UnreadOrders { get; private set; }
     internal event Action OrdersChanged;
     internal void ReadOrderBoard()
@@ -82,15 +93,15 @@ public sealed partial class ShopSession
     private IReadOnlyList<ShopOrder> orderView;
     public IReadOnlyList<ShopOrder> Orders => orderView ??= orders.AsReadOnly();
 
-    public IEventSource<ShopOrderDayStarted> OrderDayStarted => shopEvents.GetSource<ShopOrderDayStarted>();
+    public IEventSource<ShopOrderDayStarted> OrderDayStarted => ownerShop.Events.GetEvent<ShopOrderDayStarted>();
 
     public bool TryIssueOrder(ResourceId id, ResourceId? senderId = null)
     {
-        RequireAccess();
-        if (!Catalog.Results.Get(BuiltInFlows.ShopOrders).TryGet(id,out var definition) || definition.Available?.Invoke(this) == false ||
+        ownerShop.RequireAccess();
+        if (!ownerShop.Catalog.Results.Get(BuiltInFlows.ShopOrders).TryGet(id,out var definition) || definition.Available?.Invoke(ownerShop) == false ||
             senderId != null && definition.Requesters?.ContainsKey(senderId.Value) != true ||
-            orders.Exists(order => order.Definition.Id.Equals(id) && (order.Issued == Day || !order.Delivered && order.LastDay >= Day))) return false;
-        orders.Add(new ShopOrder(definition,Day,senderId,definition.QuoteCredits?.Invoke(this) ?? definition.Credits));
+            orders.Exists(order => order.Definition.Id.Equals(id) && (order.Issued == ownerShop.Day || !order.Delivered && order.LastDay >= ownerShop.Day))) return false;
+        orders.Add(new ShopOrder(definition,ownerShop.Day,senderId,definition.QuoteCredits?.Invoke(ownerShop) ?? definition.Credits));
         UnreadOrders = true;
         OrdersChanged?.Invoke();
         return true;
@@ -98,27 +109,23 @@ public sealed partial class ShopSession
 
     public void ReceiveMarketOrders(WorldMarketCalendar market)
     {
-        RequireAccess();
+        ownerShop.RequireAccess();
         if (market == null) throw new ArgumentNullException(nameof(market));
-        if (Day <= lastOrderDay) return;
-        if (orders.RemoveAll(order => order.LastDay < Day) > 0)
+        if (orders.RemoveAll(order => order.LastDay < ownerShop.Day) > 0)
         {
             UnreadOrders &= orders.Exists(order => !order.Delivered);
             OrdersChanged?.Invoke();
         }
-        RestockProvisions(lastOrderDay == 0);
-        LearnMarketDates(market);
         foreach (var entry in market.Entries)
-            if (entry.Start == Day)
+            if (entry.Start == ownerShop.Day)
                 foreach (var id in entry.Definition.OfferedOrders) TryIssueOrder(id);
-        lastOrderDay = Day;
-        shopEvents.Publish(new ShopOrderDayStarted(Day));
+        ownerShop.Events.Publish(new ShopOrderDayStarted(ownerShop.Day));
     }
 
     private List<IGameItem> Delivery(ShopOrder order)
     {
-        if (order == null || !orders.Contains(order) || order.Delivered || Day < order.Issued || Day > order.LastDay) return null;
-        var goods = OwnedItems(accessibleOnly: true);
+        if (order == null || !orders.Contains(order) || order.Delivered || ownerShop.Day < order.Issued || ownerShop.Day > order.LastDay) return null;
+        var goods = ownerShop.OwnedItems(accessibleOnly: true);
         var selected = new List<IGameItem>();
         for (int i = goods.Count - 1; i >= 0; i--)
         {
@@ -133,20 +140,20 @@ public sealed partial class ShopSession
     public bool CanDeliverOrder(ShopOrder order) => Delivery(order) != null;
     public bool TryDeliverOrder(ShopOrder order)
     {
-        RequireServiceAccess();
-        if (!Player.IsMounted) return false;
+        ownerShop.RequireServiceAccess();
+        if (!ownerShop.Player.IsMounted) return false;
         var goods = Delivery(order);
-        if (goods == null || Player.Credits > long.MaxValue - order.Credits) return false;
-        var standing = Player.Reputation.ForFaction(order.Definition.Faction);
+        if (goods == null || ownerShop.Player.Credits > long.MaxValue - order.Credits) return false;
+        var standing = ownerShop.Player.Reputation.ForFaction(order.Definition.Faction);
         int completed = checked(DeliveryCount(order.Definition.Id)+1);
-        InvokeService(_ =>
+        ownerShop.InvokeService(_ =>
         {
             order.Delivered = true;
             deliveries[order.Definition.Id] = completed;
             List<Exception> errors = null;
             foreach (var item in goods)
                 try { item.Destroy(); } catch (Exception e) { (errors ??= new()).Add(e); }
-            Player.AddCredits(order.Credits);
+            ownerShop.Player.AddCredits(order.Credits);
             standing.Change(order.Definition.Reputation);
             if (!orders.Exists(candidate => !candidate.Delivered)) UnreadOrders = false;
             OrdersChanged?.Invoke();
@@ -155,7 +162,7 @@ public sealed partial class ShopSession
         return true;
     }
 
-    private void WriteOrders(JObject data)
+    internal void WriteOrders(JObject data)
     {
         var rows = new JArray();
         foreach (var order in orders)
@@ -168,17 +175,16 @@ public sealed partial class ShopSession
         foreach (var pair in deliveries) counts[pair.Key.FullId] = pair.Value;
         data["orderDeliveries"] = counts;
         data["unreadOrders"] = UnreadOrders;
-        data["orders"] = rows; data["lastOrderDay"] = lastOrderDay;
+        data["orders"] = rows;
     }
-    private void ReadOrders(JObject data)
+    internal void ReadOrders(JObject data)
     {
         orders.Clear(); deliveries.Clear(); UnreadOrders = data.Value<bool>("unreadOrders");
         if (data["orderDeliveries"] is JObject counts)
             foreach (var prop in counts.Properties()) deliveries[ResourceId.Parse(prop.Name)] = prop.Value.Value<int>();
-        lastOrderDay = data.Value<int?>("lastOrderDay") ?? Day;
         if (data["orders"] is not JArray rows) return;
         foreach (var row in rows)
-            if (Catalog.Results.Get(BuiltInFlows.ShopOrders).TryGet(ResourceId.Parse(row.Value<string>("id")),out var definition))
+            if (ownerShop.Catalog.Results.Get(BuiltInFlows.ShopOrders).TryGet(ResourceId.Parse(row.Value<string>("id")),out var definition))
             {
                 ResourceId? sender = row.Value<string>("sender") is string key ? ResourceId.Parse(key) : null;
                 if (sender != null && definition.Requesters?.ContainsKey(sender.Value) != true)
@@ -206,7 +212,7 @@ internal static class MarketOrders
                     new ResourceId("ps","faction",faction),
                     writer.Texts.Bind(resource, "title"), writer.Texts.Bind(resource, "description"),
                     units,duration,credits,reputation, candidate => candidate.Definition.Id.Equals(wanted))
-                    { Available = shop => shop.HasNetworkUpgrade(Access),
+                    { Available = shop => shop.Get<NetworkAccount>().HasNetworkUpgrade(Access),
                       RequestedGoods = writer.Texts.Bind(wanted, "name"),
                       Requester = writer.Texts.Bind(resource, "requester") });
             }

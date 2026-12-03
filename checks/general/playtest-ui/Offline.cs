@@ -232,7 +232,7 @@ internal static class Offline
         Check(homeCounter.Contains(purchased) && !homeCounter.WaitingForSpace.Contains(purchased),
             "the same paid instance appears on the home counter when space opens");
         foreach (var id in new[] { "jackson1","jackson2","jackson_special_stock" })
-            Check(shop.TryPurchaseNetworkUpgrade(Id("network_upgrade/"+id)),"unlock Jackson stock tier "+id);
+            Check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/"+id)),"unlock Jackson stock tier "+id);
         run.SetDay(22); // Monday with both investments and the special-stock permission.
         Check(shop.TryTravelTo(Id("outside_destination/dr_jackson")), "visit the unlocked Monday market");
         var specials = JacksonInventory(shop);

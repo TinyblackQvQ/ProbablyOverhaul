@@ -31,7 +31,7 @@ internal sealed class SupplierSign : IDisplayVisitor, ISharableComponent
         bool large = thief && kind != "Food";
         int chance = (large ? 50 : 25) + Math.Max(large ? -25 : -15, standing/2);
         int chance2 = 10 + Math.Max(-5, standing/5);
-        bool winemaking = shop.HasNetworkUpgrade(FarmConnections.Winemaker);
+        bool winemaking = shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Winemaker);
         bool injectors = shop.Player.Get<StoryFlags>().Get<bool>(InspectionSupplies.InjectorsIntroduced);
         void Offer(string id, int odds, int count = 1, bool? stolen = null)
         {

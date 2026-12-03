@@ -66,7 +66,7 @@ public sealed partial class ShopSession
             s => Unlocked(s, "criminal_network") && s.Day >= s.criminalNextNight);
         var fixer2 = new ResourceId("ps", "network_upgrade", "wild_fixer2");
         var fixer3 = new ResourceId("ps", "network_upgrade", "wild_fixer3");
-        int Tier(ShopSession s) => s.HasNetworkUpgrade(fixer3) ? 3 : s.HasNetworkUpgrade(fixer2) ? 2 : 1;
+        int Tier(ShopSession s) => s.Get<NetworkAccount>().HasNetworkUpgrade(fixer3) ? 3 : s.Get<NetworkAccount>().HasNetworkUpgrade(fixer2) ? 2 : 1;
         Add("wild_fixer", s => Tier(s) switch { 3 => 70, 2 => 45, _ => 25 }, s =>
         {
             int tier = Tier(s);

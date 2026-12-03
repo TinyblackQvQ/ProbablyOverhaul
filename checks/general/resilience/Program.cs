@@ -479,9 +479,9 @@ internal static class Program
         // Test scan freeze on a second crate.
         var frozenCrate = shop.Catalog.Results.Get(ShopLoot.Tables)[Id("loot_table/loot_crate_service")].Roll(CrateLoot.Context(shop));
         Check(shop.Counter.Place(frozenCrate, 12, 0), "place frozen service crate on counter");
-        Check(shop.TryIssueOrder(ResilienceMod.CrateOrder), "issue order accepting the crate itself");
-        var crateOrder = shop.Orders.Single(order => order.Definition.Id.Equals(ResilienceMod.CrateOrder));
-        Check(!shop.CanDeliverOrder(crateOrder) && !shop.TryDeliverOrder(crateOrder), "sealed crate cannot itself be delivered");
+        Check(shop.Get<ShopOrderBoard>().TryIssueOrder(ResilienceMod.CrateOrder), "issue order accepting the crate itself");
+        var crateOrder = shop.Get<ShopOrderBoard>().Orders.Single(order => order.Definition.Id.Equals(ResilienceMod.CrateOrder));
+        Check(!shop.Get<ShopOrderBoard>().CanDeliverOrder(crateOrder) && !shop.Get<ShopOrderBoard>().TryDeliverOrder(crateOrder), "sealed crate cannot itself be delivered");
         var beforeIds = frozenCrate.Components.Contents.PhysicalChildren.Select(i => i.InstanceId).ToArray();
         frozenCrate.Get<ICrateManifest>().MarkScanned();
         run.Player.Properties.SetModifier(ShopPlayerProperties.Luck, new object(), 500);
@@ -492,7 +492,7 @@ internal static class Program
             "Command keycard unlocks and is consumed");
         var afterIds = frozenCrate.Components.Contents.PhysicalChildren.Select(i => i.InstanceId).ToArray();
         Check(beforeIds.SequenceEqual(afterIds), "Scanned crate freezes contents even when player Luck rises before unlock");
-        Check(shop.CanDeliverOrder(crateOrder) && shop.TryDeliverOrder(crateOrder) &&
+        Check(shop.Get<ShopOrderBoard>().CanDeliverOrder(crateOrder) && shop.Get<ShopOrderBoard>().TryDeliverOrder(crateOrder) &&
               frozenCrate.Lifecycle == ItemLifecycle.Destroyed && serviceCrate.Lifecycle == ItemLifecycle.Alive,
             "delivery uses the opened crate and preserves the sealed one");
 
@@ -516,17 +516,17 @@ internal static class Program
         var sign = content.ItemFactory.Create(Id("item/sign_water"));
         Check(shop.Counter.Place(sign, 0, 0) && shop.TryMove(ShopArea.Counter, 0, 0, ShopArea.DisplayCase, 1, 1),
             "place sign in display case before upgrade");
-        Check(shop.TryPurchaseNetworkUpgrade(Id("network_upgrade/showcase_i")) &&
-              shop.TryPurchaseNetworkUpgrade(Id("network_upgrade/showcase_ii")) &&
+        Check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/showcase_i")) &&
+              shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/showcase_ii")) &&
               ReferenceEquals(display.GetItem(1, 1), sign),
             "Showcase upgrades expand grid while preserving placed item coordinates");
-        Check(shop.TryPurchaseNetworkUpgrade(Id("network_upgrade/renovation1")) &&
-              shop.TryPurchaseNetworkUpgrade(Id("network_upgrade/renovation2")) &&
-              shop.TryPurchaseNetworkUpgrade(Id("network_upgrade/renovation3")) &&
-              shop.TryPurchaseNetworkUpgrade(Id("network_upgrade/endorsement3")) == false &&
-              shop.TryPurchaseNetworkUpgrade(Id("network_upgrade/endorsement1")) &&
-              shop.TryPurchaseNetworkUpgrade(Id("network_upgrade/endorsement2")) &&
-              shop.TryPurchaseNetworkUpgrade(Id("network_upgrade/endorsement3")),
+        Check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/renovation1")) &&
+              shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/renovation2")) &&
+              shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/renovation3")) &&
+              shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/endorsement3")) == false &&
+              shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/endorsement1")) &&
+              shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/endorsement2")) &&
+              shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/endorsement3")),
             "Upgrade prerequisites enforced and renovations stack");
 
         // FactionRanks: UL_PETITION hysteresis across -60 threshold + budget saturation at long.MaxValue / 2.
@@ -1066,8 +1066,8 @@ internal static class Program
                     "Selling original converter and restoring save preserves arrears suspension on replacement");
 
                 // Pay arrears at Day 2 close (keep default selected=true) -> cleared before Night 2!
-                Check(rShop.TryPurchaseNetworkUpgrade(Id("network_upgrade/commercial_power")) &&
-                      rShop.TryPurchaseNetworkUpgrade(Id("network_upgrade/power_hijack")),
+                Check(rShop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/commercial_power")) &&
+                      rShop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/power_hijack")),
                     "purchase commercial_power and power_hijack upgrades");
                 CloseShopForDay(rShop);
                 rShop.SelectNightService(meterSvc, true);
@@ -1169,7 +1169,7 @@ internal static class Program
             var shop = run.Shop;
             shop.Mount(runtime);
             run.Player.AddCredits(5_000);
-            Check(shop.TryPurchaseNetworkUpgrade(Id("network_upgrade/marketplace_requests")),
+            Check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/marketplace_requests")),
                 "purchase marketplace_requests upgrade");
             run.Player.Reputation.ForFaction(FactionRanks.Revolution).ChangeRaw(25);
             shop.SetShutterOpen(true);
@@ -1177,9 +1177,9 @@ internal static class Program
                 "Opening shutter delivers Revolution codeword slip once unlocked");
 
             var orderId = Id("shop_order/rev_seccard");
-            Check(shop.TryIssueOrder(orderId, new ResourceId("ps", "order_requester", "alexandra")) && !shop.TryIssueOrder(orderId, new ResourceId("ps", "order_requester", "jordan")),
+            Check(shop.Get<ShopOrderBoard>().TryIssueOrder(orderId, new ResourceId("ps", "order_requester", "alexandra")) && !shop.Get<ShopOrderBoard>().TryIssueOrder(orderId, new ResourceId("ps", "order_requester", "jordan")),
                 "Revolution order accepts valid sender and deduplicates active order");
-            Check(!shop.CanDeliverOrder(shop.Orders[0]),
+            Check(!shop.Get<ShopOrderBoard>().CanDeliverOrder(shop.Get<ShopOrderBoard>().Orders[0]),
                 "Order cannot deliver without required item in accessible inventory");
 
             var snap = run.SaveData();
@@ -1188,15 +1188,15 @@ internal static class Program
                 restored.Mount(runtime);
                 var rShop = restored.Shop;
                 rShop.Mount(runtime);
-                var rOrder = rShop.Orders.Single(o => o.Definition.Id.Equals(orderId));
+                var rOrder = rShop.Get<ShopOrderBoard>().Orders.Single(o => o.Definition.Id.Equals(orderId));
                 Check(rOrder.Requester.FullKey == "probablystolen::order_requester/alexandra:name",
                     "Restored Revolution order preserves original sender");
                 var validCard = content.ItemFactory.Create(Id("item/sec_keycard"));
                 Check(rShop.Storage.PlaceInFirstSpace(validCard), "place deliverable sec_keycard");
                 long creditsBefore = restored.Player.Credits;
                 double revBefore = restored.Player.Reputation.ForFaction(FactionRanks.Revolution).Amount;
-                Check(rShop.CanDeliverOrder(rOrder) && rShop.TryDeliverOrder(rOrder) &&
-                      rOrder.Delivered && rShop.DeliveryCount(orderId) == 1 &&
+                Check(rShop.Get<ShopOrderBoard>().CanDeliverOrder(rOrder) && rShop.Get<ShopOrderBoard>().TryDeliverOrder(rOrder) &&
+                      rOrder.Delivered && rShop.Get<ShopOrderBoard>().DeliveryCount(orderId) == 1 &&
                       restored.Player.Credits == creditsBefore + rOrder.Definition.Credits &&
                       restored.Player.Reputation.ForFaction(FactionRanks.Revolution).Amount > revBefore,
                     "Delivering Revolution order awards credits, reputation and increments DeliveryCount");
@@ -1235,7 +1235,7 @@ internal static class Program
             vShop.Mount(runtime);
             vShop.SetShutterOpen(true);
             IGameItem vending = null;
-            Check(vShop.TryPurchaseNetworkUpgrade(Id("network_upgrade/vending_machine")) &&
+            Check(vShop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/vending_machine")) &&
                   vShop.TryGet<ShopFacilities>(out var facilities) &&
                   facilities.TryGet(Id("item/vending_machine"), out vending),
                 "purchase and install vending_machine facility");
@@ -1491,7 +1491,7 @@ internal static class Program
                   unpackedItems.Any(it => it.Definition.Id.Equals(Id("item/med_bottle_blue"))),
                 "common_chemical produces mini alcohol, lipobond, acid and base bottles");
 
-            cIntroShop.GrantNetworkAccess(Id("network_upgrade/retired_chemist"));
+            cIntroShop.Get<NetworkAccount>().GrantNetworkAccess(Id("network_upgrade/retired_chemist"));
             Check(cIntroShop.Storage.PlaceInFirstSpace(restrictedSupply) &&
                   restrictedSupply.TryGet<IPlayerItemUse>(out var restrictedUse) && restrictedUse.TryUse(cIntroRun.Player) &&
                   restrictedSupply.Lifecycle == ItemLifecycle.Destroyed,

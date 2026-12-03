@@ -44,11 +44,11 @@ internal sealed class CommissaryWindow : IWindow, Runtime.IUpdatable
             Label(WindowUI.Box(body, name, 0, y, 140, 22), name);
             var stock = Label(WindowUI.Box(body, "Stock", 140, y, 82, 22), "");
             var buy = Button(name, 224, y, 95, new Dialogue.DialogueText("Mechanic", "mech_commissary_token", p.Price).Resolve(shop.Text),
-                () => { if (shop.TryBuyProvision(p)) Refresh(); });
+                () => { if (shop.Get<CommissaryInventory>().TryBuyProvision(p)) Refresh(); });
             rows.Add((p, stock, buy));
             y += 24;
         }
-        Button("Redeem", 0, y, 155, shop.Texts.Bind(ShopWindows.Commissary,"redeem_stamps").Value, () => { shop.RedeemCommissaryStamps(); Refresh(); });
+        Button("Redeem", 0, y, 155, shop.Texts.Bind(ShopWindows.Commissary,"redeem_stamps").Value, () => { shop.Get<CommissaryInventory>().RedeemCommissaryStamps(); Refresh(); });
         Button("Return", 165, y, 155, shop.Text("UI", "afterhour_return_action"), scene.RequestReturn);
         frame = new ShopFloatingWindow(scene.TravelLayer, body, art, shop.CurrentDestination.Title.Resolve(shop.Text), null, fixedWindow:true).Root;
         frame.anchorMin = frame.anchorMax = frame.pivot = Vector2.one;
@@ -61,18 +61,18 @@ internal sealed class CommissaryWindow : IWindow, Runtime.IUpdatable
     {
         var shop = scene.Session;
         shownBalance = shop.Player.Properties.Get(CommissaryStock.Credit);
-        shownRevision = shop.ProvisionRevision;
+        shownRevision = shop.Get<CommissaryInventory>().ProvisionRevision;
         balance.text = new Dialogue.DialogueText("Mechanic", "mech_commissary_token", shownBalance).Resolve(shop.Text);
         foreach (var row in rows)
         {
-            row.Stock.text = new Dialogue.DialogueText("Mechanic", "mech_commissary_in_stock", shop.CommissaryQuantity(row.Product)).Resolve(shop.Text);
-            row.Buy.interactable = shop.CanBuyProvision(row.Product);
+            row.Stock.text = new Dialogue.DialogueText("Mechanic", "mech_commissary_in_stock", shop.Get<CommissaryInventory>().CommissaryQuantity(row.Product)).Resolve(shop.Text);
+            row.Buy.interactable = shop.Get<CommissaryInventory>().CanBuyProvision(row.Product);
         }
     }
     public void OnUpdate(double seconds)
     {
         var shop = scene.Session;
-        if (shownRevision != shop.ProvisionRevision || shownBalance != shop.Player.Properties.Get(CommissaryStock.Credit)) Refresh();
+        if (shownRevision != shop.Get<CommissaryInventory>().ProvisionRevision || shownBalance != shop.Player.Properties.Get(CommissaryStock.Credit)) Refresh();
     }
     public void Unmount()
     {

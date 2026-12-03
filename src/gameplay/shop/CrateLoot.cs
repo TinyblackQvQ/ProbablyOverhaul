@@ -165,7 +165,7 @@ internal sealed class CrateLoot : ICrateLootTable
             int capacity = name == "energy_credit" ? 100 : 250;
             cell.Get<IItemPower>().TrySupply(capacity - ctx.Random.Next(min, max + 1));
         });
-        ContextSpawn Wine(ContextSpawn spawn) => ctx => ctx.Shop?.HasNetworkUpgrade(Agriculture.FarmConnections.Winemaker) == true ? spawn(ctx) : null;
+        ContextSpawn Wine(ContextSpawn spawn) => ctx => ctx.Shop?.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Winemaker) == true ? spawn(ctx) : null;
         void RollModule(IGameItem module, ItemLootContext ctx) => module.Get<IModuleLootRoll>().Roll(ctx.Random, ctx.SkipIntro || ctx.Day >= 21);
         void Poor(IGameItem item, ItemLootContext ctx) { item.Get<Manufacturing.IEquipmentGrade>().Grade = Manufacturing.EquipmentGrade.Poor; }
         var tapes = new ItemDefinition[14];

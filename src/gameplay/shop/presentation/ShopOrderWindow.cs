@@ -49,7 +49,7 @@ internal sealed class ShopOrderWindow : ShopInformationSheet
         cards.Clear();
         var shop = Scene.Session;
         var template = Scene.ViewResources.OrderCard;
-        foreach (var order in shop.Orders)
+        foreach (var order in shop.Get<ShopOrderBoard>().Orders)
         {
             if (order.Delivered) continue;
             var entry = template.Build(grid);
@@ -75,8 +75,8 @@ internal sealed class ShopOrderWindow : ShopInformationSheet
             Set("reward",(order.Credits == 0 ? "" : credits.Format(order.Credits)) +
                 (definition.Reputation == 0 ? "" : reputation.Format(definition.Reputation,factionName)));
             var face = template.Slot(entry,"deliver").GetComponent<Image>();
-            WindowUI.Button(face,() => { if (!shop.TryDeliverOrder(order)) Scene.ShowOrderShortage(); Draw(); })
-                .interactable = shop.CanDeliverOrder(order);
+            WindowUI.Button(face,() => { if (!shop.Get<ShopOrderBoard>().TryDeliverOrder(order)) Scene.ShowOrderShortage(); Draw(); })
+                .interactable = shop.Get<ShopOrderBoard>().CanDeliverOrder(order);
         }
     }
 }
