@@ -43,8 +43,8 @@ internal static class StationInformant
         plan.OnRegister(BuiltInFlows.Customers,w =>
         {
             var texts = w.Texts.ForSource(w.Source);
-            var visitor = CustomerDefinition.Invited(Visitor,"Informant",_ => {},available:shop => shop.Market != null &&
-                leads.Any(l => shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(l.Event,out _) && !shop.Market.OnCooldown(l.Event)));
+            var visitor = CustomerDefinition.Invited(Visitor,"Informant",_ => {},available:shop => shop.GetMarket() != null &&
+                leads.Any(l => shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(l.Event,out _) && !shop.GetMarket().OnCooldown(l.Event)));
             CustomerReception.Configure(visitor); visitor.Extend(CustomerPortraits.BlackMarket);
             visitor.LocalizedName = texts.Bind(Visitor,"name");
             visitor.Extend((shop,visit) =>
@@ -53,7 +53,7 @@ internal static class StationInformant
                 var random = GameplayRandom.Current;
                 if (saved["lead"] == null)
                 {
-                    var eligible = leads.Where(l => shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(l.Event,out _) && shop.Market?.OnCooldown(l.Event) == false).ToArray();
+                    var eligible = leads.Where(l => shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(l.Event,out _) && shop.GetMarket()?.OnCooldown(l.Event) == false).ToArray();
                     if (eligible.Length == 0) return;
                     int draw = random.Next(eligible.Sum(l => l.Weight));
                     var lead = eligible.First(l => (draw -= l.Weight) < 0);
@@ -76,7 +76,7 @@ internal static class StationInformant
                 var name = visitor.LocalizedName;
                 var buy = new DialogueText(texts.Bind(Visitor,"buy"), " (€" + TipPrice + ")");
                 var decline = texts.Bind(Visitor,"decline");
-                bool Available() => (bool?)saved["bought"] != true && shop.Player.Credits >= TipPrice && shop.Market != null && !shop.Market.OnCooldown(id);
+                bool Available() => (bool?)saved["bought"] != true && shop.Player.Credits >= TipPrice && shop.GetMarket() != null && !shop.GetMarket().OnCooldown(id);
                 visit.Set<IConversation>(new Conversation("1",cursor =>
                 {
                     if (cursor[0] == 's')
@@ -94,7 +94,7 @@ internal static class StationInformant
                 },true));
                 void Purchase()
                 {
-                    if (!Available() || !shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(id,out var marketEvent) || !shop.Market.ScheduleFor(marketEvent,shop.Day+delay,duration)) return;
+                    if (!Available() || !shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(id,out var marketEvent) || !shop.GetMarket().ScheduleFor(marketEvent,shop.Day+delay,duration)) return;
                     saved["bought"]=true;
                     shop.Player.AddCredits(-TipPrice);
                     var slip = shop.Get<ShopDocuments>().IssueDocument(IssuedDocuments.GeneralSlip,texts.Bind(Visitor,"slip_name").Value,"");
@@ -109,7 +109,7 @@ internal static class StationInformant
             scope.On(shop.GeneratingCustomers,queue=>
             {
                 if (queue.Contains(Visitor)) { scope.State["last"]=queue.Day; return; }
-                if (shop.Market == null || !shop.SkipIntro && queue.Day <= 13 || !leads.Any(l=>!shop.Market.OnCooldown(l.Event))) return;
+                if (shop.GetMarket() == null || !shop.SkipIntro && queue.Day <= 13 || !leads.Any(l=>!shop.GetMarket().OnCooldown(l.Event))) return;
                 int since=queue.Day-((int?)scope.State["last"] ?? 0);
                 if ((since>=7 || since>=4 && GameplayRandom.Current.Next(100)<25) && queue.TryEnqueue(new ShopVisit(Visitor))) scope.State["last"]=queue.Day;
             });

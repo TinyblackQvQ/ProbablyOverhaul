@@ -13,13 +13,8 @@ using ProbablyOverhaul.Trading;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed partial class ShopSession
-{
-    public ShopInvestigation Investigation { get; } = new();
-}
-
 /// <summary>Evidence from shop transactions. Each incident contributes to one crime's outstanding value.</summary>
-public sealed class ShopInvestigation
+public sealed class ShopInvestigation : Components.IComponent
 {
     private static ResourceId Crime(string id) => new("ps", "crime", id);
     private static readonly ResourceId Fencing = Crime("fencing"), Drugs = Crime("drug"), Arms = Crime("weapon"),
@@ -186,6 +181,21 @@ public sealed class ShopInvestigation
     }
     internal static void Register(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.Customers, w =>
+        {
+            w.RegisterShopState(static _ => new ShopInvestigation(),
+                static (state, data) => data["investigation"] = state.Save(),
+                static (state, data) => state.Read(data["investigation"] as JObject));
+            w.OnShopCreated(shop =>
+            {
+                shop.NightEnding += s => s.Get<ShopInvestigation>().Advance(s);
+                shop.SaleSettled += (visit, receipt) =>
+                {
+                    if (shop.CurrentCustomer?.Trade?.RecordsSaleEvidence != false)
+                        shop.Get<ShopInvestigation>().RecordSale(shop, visit, receipt);
+                };
+            });
+        });
         RoutineInspection.Register(plan);
         void Ending(string id, string speaker, string lines, int length, string result, Action<ShopVisit> portrait) =>
             new StoryVisit("security/" + id, id, speaker, null, StoryVisit.Lines(speaker, lines, length),
@@ -195,7 +205,7 @@ public sealed class ShopInvestigation
         Ending("cartelRetired", "name_cartel_hitman", "dialog_morning_cartel_retired_", 1, "cartel_retired", CustomerPortraits.BlackMarket);
         new StoryVisit("security/sentence", "securityOfficer", "Security Officer", null, (shop, _, key) =>
         {
-            var ledger = shop.Investigation;
+            var ledger = shop.Get<ShopInvestigation>();
             long amount = ledger.Outstanding;
             bool fine = amount < 300, arrest = amount < 1500;
             string prefix = "dialog_sec_" + (fine ? "fine" : arrest ? "arrest" : "exec") + "_";

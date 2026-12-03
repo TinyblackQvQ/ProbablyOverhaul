@@ -10,6 +10,12 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Shop;
 
+public static class MarketCalendars
+{
+    public static WorldMarketCalendar GetMarket(this ShopSession shop) => shop.WorldCalendar as WorldMarketCalendar;
+}
+
+
 public sealed class MarketEventDefinition : IContentDefinition
 {
     public ResourceId Id { get; }

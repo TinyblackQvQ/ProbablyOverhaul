@@ -43,9 +43,9 @@ public sealed partial class UnityShopScene
         {
             Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.SecurityButton);
             CounterAct(CounterAction.Report);
-        }, () => !visuals.InstantReport() && shop.CanReportVisitor, .4f));
+        }, () => !visuals.InstantReport() && shop.Get<CounterSecuritySession>().CanReportVisitor, .4f));
         if (visuals.SidearmControl) RegisterControl(visuals.SidearmControl, new SceneControl(
-            () => CounterAct(shop.IsAiming ? CounterAction.Holster : CounterAction.Draw), () => !shop.IsAiming && shop.CanDrawSidearm, .4f));
+            () => CounterAct(shop.Get<CounterSecuritySession>().IsAiming ? CounterAction.Holster : CounterAction.Draw), () => !shop.Get<CounterSecuritySession>().IsAiming && shop.Get<CounterSecuritySession>().CanDrawSidearm, .4f));
         visuals.BindPhone?.Invoke(() => ToggleWindow(ShopWindows.Phone));
         visuals.BindDoor?.Invoke(ShowTransit);
     }

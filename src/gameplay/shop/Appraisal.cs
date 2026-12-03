@@ -110,28 +110,16 @@ public interface IAppraisalClient : IComponent
     bool Submit(ShopSession shop,IGameItem item,int estimate);
 }
 
-public sealed partial class ShopSession
+public static class ShopAppraisalActions
 {
-    internal void GiveOwnedAppraisalItem(ResourceId id,ShopArea where)
+    internal static void GiveOwnedAppraisalItem(this ShopSession shop, ResourceId id,ShopArea where)
     {
-        RestoreItem(ItemFactory.Create(id), where);
+        shop.RestoreItem(shop.ItemFactory.Create(id), where);
     }
 
-    public bool PlaceCustomerProperty(IGameItem item)
-    {
-        using var possessionTransfer = ItemPossession.BeginTransfer();
-        RequireAccess();
-        if (CurrentVisit == null || item?.Lifecycle != ItemLifecycle.Alive || item.IsMounted ||
-            item.Components.InventoryHolder != null || item.Components.Possession != null || IsCustomerStock(item)) return false;
-        SetStock(item, null);
-        try { RestoreItem(item, ShopArea.FrontCounter); }
-        finally { if (!FrontCounter.Owns(item)) RemoveStockTitle(item); }
-        ActiveTrade?.UpdateItem(CurrentVisit,item);
-        return true;
-    }
-    public bool TrySubmitEstimate(IGameItem item,int estimate) =>
-        CurrentVisit?.TryGet<IAppraisalClient>(out var ability) == true && IsCustomerStock(item) &&
-        ability.Submit(this,item,estimate);
+    public static bool TrySubmitEstimate(this ShopSession shop, IGameItem item,int estimate) =>
+        shop.CurrentVisit?.TryGet<IAppraisalClient>(out var ability) == true && shop.IsCustomerStock(item) &&
+        ability.Submit(shop,item,estimate);
 }
 
 public sealed class AppraisalClient : IAppraisalClient

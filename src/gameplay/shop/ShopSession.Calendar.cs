@@ -6,36 +6,44 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed partial class ShopSession
+public sealed class ShopCalendar : ProbablyOverhaul.Components.IComponent
 {
+    private readonly ShopSession ownerShop;
+    internal ShopCalendar(ShopSession shop) => ownerShop = shop;
+    internal static Content.FlowOrdering DefineFlow(Content.RegistrationPlan plan)
+    {
+        plan.OnRegister(Content.BuiltInFlows.MarketEvents, writer => writer.RegisterShopState(
+            static shop => new ShopCalendar(shop), static (state, data) => state.WriteCalendar(data), static (state, data) => state.ReadCalendar(data)));
+        return Content.DefinitionFlows.DefineDefinitions(plan, Content.BuiltInFlows.MarketEvents);
+    }
+
     private readonly SortedDictionary<int, List<string>> calendarNotes = new();
     private readonly Dictionary<ResourceId, int> disclosedOperations = new();
-    internal bool ShowsMarketEvent(WorldMarketCalendar.Entry entry) => entry.Announced || entry.Start <= Day ||
+    internal bool ShowsMarketEvent(WorldMarketCalendar.Entry entry) => entry.Announced || entry.Start <= ownerShop.Day ||
         disclosedOperations.TryGetValue(entry.Definition.Id, out int start) && start == entry.Start;
     internal void LearnMarketDates(WorldMarketCalendar market)
     {
         foreach (var entry in market.Entries)
-            if (!entry.Announced && entry.Start > Day && entry.Definition.Operation?.CanDisclose(Player) == true)
+            if (!entry.Announced && entry.Start > ownerShop.Day && entry.Definition.Operation?.CanDisclose(ownerShop.Player) == true)
                 disclosedOperations[entry.Definition.Id] = entry.Start;
-        int rumorChance = Player.Properties.GetOrDefault(ShopReputationProperties.MarketRumorChance);
-        if ((Day > 5 || SkipIntro) && rumorChance > 0 && Gameplay.GameplayRandom.Current.Next(100) < rumorChance)
-            market.ScheduleRumor(Catalog);
+        int rumorChance = ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.MarketRumorChance);
+        if ((ownerShop.Day > 5 || ownerShop.SkipIntro) && rumorChance > 0 && Gameplay.GameplayRandom.Current.Next(100) < rumorChance)
+            market.ScheduleRumor(ownerShop.Catalog);
     }
-    public WorldMarketCalendar Market => run?.Calendar as WorldMarketCalendar;
     internal IReadOnlyList<string> LocalNotes(int day) =>
         calendarNotes.TryGetValue(day, out var notes) ? notes : Array.Empty<string>();
     public IReadOnlyList<string> CalendarNotes(int day)
     {
         var notes = calendarNotes.TryGetValue(day, out var local) ? new List<string>(local) : new List<string>();
-        if (Market != null)
-            foreach (var entry in Market.Entries)
+        if (ownerShop.GetMarket() != null)
+            foreach (var entry in ownerShop.GetMarket().Entries)
                 if (ShowsMarketEvent(entry) && !entry.Definition.Cosmetic && entry.Start <= day && day <= entry.End)
                     notes.Add(entry.Definition.Title.Value);
         return notes;
     }
     public void AddCalendarNote(int day, string title)
     {
-        RequireAccess();
+        ownerShop.RequireAccess();
         AppendCalendarNote(day, title);
     }
     private void AppendCalendarNote(int day, string title)
@@ -44,14 +52,14 @@ public sealed partial class ShopSession
         if (!calendarNotes.TryGetValue(day, out var notes)) calendarNotes.Add(day, notes = new());
         notes.Add(title);
     }
-    private void WriteCalendar(JObject data)
+    internal void WriteCalendar(JObject data)
     {
         var dates = new JObject();
-        foreach (var pair in disclosedOperations) if (pair.Value > Day) dates[pair.Key.FullId] = pair.Value;
+        foreach (var pair in disclosedOperations) if (pair.Value > ownerShop.Day) dates[pair.Key.FullId] = pair.Value;
         data["disclosedOperations"] = dates;
         if (calendarNotes.Count != 0) data["calendarNotes"] = JObject.FromObject(calendarNotes);
     }
-    private void ReadCalendar(JObject data)
+    internal void ReadCalendar(JObject data)
     {
         disclosedOperations.Clear();
         if (data["disclosedOperations"] is JObject dates)
@@ -60,45 +68,5 @@ public sealed partial class ShopSession
         if (data["calendarNotes"] is not JObject entries) return;
         foreach (var entry in entries.Properties())
             foreach (var title in (JArray)entry.Value) AppendCalendarNote(int.Parse(entry.Name), (string)title);
-    }
-
-    
-    internal void SetConsoleDay(int day)
-    {
-        RequireAccess();
-        if (run == null || CurrentVisit != null || endingDay || processingNight) throw new InvalidOperationException("Close the current visit before setting the day.");
-        if (day == Day) return;
-        run.SetDay(day);
-        ResetMorning();
-    }
-    internal void GiveConsoleItems(ResourceId id, int count, Action<IGameItem> prepare)
-    {
-        RequireAccess();
-        var created = new List<IGameItem>(count);
-        try
-        {
-            for (int i = 0; i < count; i++)
-            {
-                var item = factory.Create(id);
-                created.Add(item);
-                prepare(item);
-            }
-            foreach (var item in created)
-            {
-                bool placed = false;
-                for (int y = 0; !placed && y < Storage.Height; y++)
-                    for (int x = 0; !placed && x < Storage.Width; x++) placed = Storage.Place(item, x, y);
-                if (!placed) throw new InvalidOperationException("Player inventory is full.");
-            }
-        }
-        catch
-        {
-            foreach (var item in created)
-            {
-                if (Storage.Contains(item)) Storage.Export(item);
-                item.Destroy();
-            }
-            throw;
-        }
     }
 }

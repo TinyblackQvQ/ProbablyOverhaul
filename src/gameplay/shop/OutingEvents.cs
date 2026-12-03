@@ -120,5 +120,5 @@ internal static class OutingEvents
         plan.OnRegister(BuiltInFlows.NetworkUpgrades, w => w.Register(new NetworkUpgradeDefinition(SpecialAccess,
             w.Texts.Bind(SpecialAccess, "title"), 1250, null, Agriculture.FarmConnections.Jackson2)));
     }
-    internal static double Modifier(ShopSession shop, ResourceId route, ResourceId key) => shop.Market?.OutingModifier(shop, route, key) ?? 0;
+    internal static double Modifier(ShopSession shop, ResourceId route, ResourceId key) => shop.GetMarket()?.OutingModifier(shop, route, key) ?? 0;
 }

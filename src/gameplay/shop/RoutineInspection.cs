@@ -65,7 +65,7 @@ internal static class RoutineInspection
                 if (shop.Player.Credits >= price) choices.Add(new DialogueChoice(StoryVisit.Text("sec_inspection_bribe_label", price), "bribed", () =>
                 {
                     shop.Player.AddCredits(-price);
-                    shop.Investigation.RecordBribe(price);
+                    shop.Get<ShopInvestigation>().RecordBribe(price);
                 }, () => shop.Player.Credits >= price));
             }
             return new DialogueLine(speaker, openingPrompt ?? StoryVisit.Text("dialog_sec_inspect_last_open"), choices: choices.ToArray());

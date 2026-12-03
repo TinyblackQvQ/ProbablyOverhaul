@@ -158,8 +158,8 @@ internal static class IssuedDocuments
                 var shop = scope.Scene<ShopSession>();
                 scope.On(shop.ShutterOpened,morning =>
                 {
-                    if ((!shop.SkipIntro && morning.Day < 8) || shop.Market == null || !shop.Player.Properties.Get(ShopPlayerProperties.NewspaperDelivery)) return;
-                    var articles = shop.Market.Entries.Where(e => e.Start <= morning.Day && e.End >= morning.Day && e.Definition.PublishInNewspaper)
+                    if ((!shop.SkipIntro && morning.Day < 8) || shop.GetMarket() == null || !shop.Player.Properties.Get(ShopPlayerProperties.NewspaperDelivery)) return;
+                    var articles = shop.GetMarket().Entries.Where(e => e.Start <= morning.Day && e.End >= morning.Day && e.Definition.PublishInNewspaper)
                         .Select(e => ((e.Definition.NewsTitle ?? e.Definition.Title).Value,
                             e.Description(newspaper:true) ?? "")).ToArray();
                     shop.Get<ShopDocuments>().IssueDocument(Newspaper,null,null,

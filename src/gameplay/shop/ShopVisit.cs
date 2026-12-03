@@ -223,7 +223,7 @@ public sealed partial class ShopSession
     }
     private void OpenCustomerConversation()
     {
-        if (ResumeArrest(restoring: true)) return;
+        if (Catalog.ResumeVisit.Value(this)) return;
         if (!Conversation.IsActive && CurrentVisit?.TryGet<IConversation>(out var model) == true && !model.Finished)
             Conversation.Open(model);
         ResumeTradeDialogue();

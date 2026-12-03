@@ -71,7 +71,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
     public ShopGrid FrontCounter => GetGrid(ShopArea.FrontCounter);
     public bool IsShutterOpen { get; private set; }
     public bool ClosedForDay { get; private set; }
-    public bool CanCloseShutter => !EndingPending && IsShutterOpen && !Escorting(CurrentVisit) && Conversation.AllowsDismiss && (!HasDayCycle || Lease?.Due(Day) != true &&
+    public bool CanCloseShutter => !EndingPending && IsShutterOpen && Catalog.VisitInteractive.Value(this) && Conversation.AllowsDismiss && (!HasDayCycle || Lease?.Due(Day) != true &&
         CurrentCustomer?.RequiresVisitBeforeClosing != true && !waiting.Any(v => Catalog.TryGetCustomer(v.Customer, out var c) && c.RequiresVisitBeforeClosing));
     public bool IsPosterRaised { get; private set; }
 
@@ -85,7 +85,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
 
     private ShopSession(Player player, IItemFactory factory, ShopCatalog catalog, int storageWidth, int storageHeight,
         int counterWidth, int counterHeight, ItemCategoryDefinition dossierItems, Action<Exception> reportListenerError,
-        GameRun run = null, ContentRegistration content = null, ResourceId scene = default)
+        GameRun run = null, IRunContent content = null, ResourceId scene = default)
     {
         this.run = run;
         this.scene = scene;
@@ -994,8 +994,6 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         data["projectorAttractiveness"] = ProjectorAttractiveness;
         data["garbageLevel"] = GarbageLevel;
         Catalog.WriteState(this, data);
-        WriteCalendar(data);
-        data["investigation"] = Investigation.Save();
         WriteInvitations(data);
         WritePendingEnding(data);
         WriteVisits(data, snapshot);
@@ -1034,8 +1032,6 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
             GarbageLevel = Math.Clamp(data.Value<int>("garbageLevel"), 0, 10);
             DialogueHistory.Restore(data["dialogueHistory"] as JArray);
             Catalog.ReadState(this, data);
-            ReadCalendar(data);
-            Investigation.Read(data["investigation"] as JObject);
             CassettePlayer.Restore((JObject)data["tapePlayback"]);
             ReadInvitations(data);
             ReadServices(data);

@@ -29,10 +29,10 @@ internal sealed class ShopCounterConversation
     {
         this.shop = shop; this.visuals = visuals; this.shoot = shoot; this.audio = audio;
         shop.Conversation.LineEntered += OfficerLine;
-        if (visuals.Arrest != null) shop.ReportEscortRequested += visuals.Arrest.Escort;
+        if (visuals.Arrest != null) shop.Get<CounterSecuritySession>().ReportEscortRequested += visuals.Arrest.Escort;
         normalRoot = canvas;
         var dialogueRoot = WindowUI.Stretch(canvas, "Counter dialogue");
-        context = new CounterDialogueContext(dialogueRoot, () => { if (!shop.IsAiming && visuals.Arrest?.WaitingForOfficer != true) advance(); }, choose, trade, visuals.Translate);
+        context = new CounterDialogueContext(dialogueRoot, () => { if (!shop.Get<CounterSecuritySession>().IsAiming && visuals.Arrest?.WaitingForOfficer != true) advance(); }, choose, trade, visuals.Translate);
         portrait = WindowUI.Image(canvas, "Customer at counter");
         portrait.rectTransform.SetAsFirstSibling();
         portrait.rectTransform.anchorMin = portrait.rectTransform.anchorMax = new Vector2(.5f, .5f);
@@ -60,7 +60,7 @@ internal sealed class ShopCounterConversation
     }
     private void Interact()
     {
-        if (shop.IsAiming) shoot();
+        if (shop.Get<CounterSecuritySession>().IsAiming) shoot();
         else if (shop.CanDiscussTrade) context.Trade();
         else view.AdvanceFromBubble();
     }
@@ -84,7 +84,7 @@ internal sealed class ShopCounterConversation
     internal void Unmount()
     {
         shop.Conversation.LineEntered -= OfficerLine;
-        if (visuals.Arrest != null) shop.ReportEscortRequested -= visuals.Arrest.Escort;
+        if (visuals.Arrest != null) shop.Get<CounterSecuritySession>().ReportEscortRequested -= visuals.Arrest.Escort;
         visuals.Arrest?.Dispose();
         view.Dispose();
     }
@@ -113,7 +113,7 @@ internal sealed class ShopCounterConversation
         if (escaped && visuals.Arrest == null && (string)visit.Data["arrest.line"] == "alarm") shop.Conversation.Advance();
         var line = visible ? shop.Conversation.Current : null;
         bool canTrade = visible && shop.CanDiscussTrade;
-        bool interactive = line != null || canTrade || visible && shop.IsAiming;
+        bool interactive = line != null || canTrade || visible && shop.Get<CounterSecuritySession>().IsAiming;
         if (portrait.raycastTarget != interactive) portrait.raycastTarget = interactive;
         var name = shop.CurrentCustomerName;
         if (shownName != name || nameRevision != shop.Texts.Revision)
@@ -122,6 +122,6 @@ internal sealed class ShopCounterConversation
             nameRevision = shop.Texts.Revision;
             caption = name?.ResolveIn(shop.Texts, shop.Text);
         }
-        view.Show(shop.IsAiming ? null : line, caption, visible && !shop.IsAiming, canTrade, portrait.sprite == null);
+        view.Show(shop.Get<CounterSecuritySession>().IsAiming ? null : line, caption, visible && !shop.Get<CounterSecuritySession>().IsAiming, canTrade, portrait.sprite == null);
     }
 }

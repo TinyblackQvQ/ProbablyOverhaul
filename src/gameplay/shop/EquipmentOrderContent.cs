@@ -37,7 +37,7 @@ internal static partial class EquipmentOrderContent
         {
             int basis = tier == 0 ? 50 : tier == 1 ? 40 : 35;
             int missed = Math.Min(6, shop.MissedDisplayVisits(Customer));
-            var calendar = shop.Market;
+            var calendar = shop.GetMarket();
             long market = calendar == null ? 0 : (long)calendar.CategoryPricePercent(weapon) + calendar.CategoryPricePercent(firearm);
             return (int)Math.Clamp(decimal.Round(Math.Min(100, basis * (2 + missed) / 2) * Math.Max(0, 100m + market) / 100), 0, 100);
         }

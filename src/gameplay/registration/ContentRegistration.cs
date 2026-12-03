@@ -36,7 +36,7 @@ public sealed class RegistrationConflict
 }
 
 /// <summary>Composes the host services and loads the declared content flows once.</summary>
-public sealed class ContentRegistration : IRegistrationDomain<ContentMod, ContentContext>
+public sealed class ContentRegistration : IRunContent, IRegistrationDomain<ContentMod, ContentContext>
 {
     private readonly ItemRegistry items;
     private ItemDefinitions draftItems;

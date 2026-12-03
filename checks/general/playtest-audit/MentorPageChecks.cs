@@ -51,7 +51,7 @@ internal static class MentorPageChecks
         var eventPage = shop.FrontCounter.Placed.Single(p => p.Item.Definition.Id.Equals(ShopStoryContent.Paper)).Item;
         var printedEvent = eventPage.Get<HandwrittenNote>();
         Require(JToken.DeepEquals(printedEvent.SaveData(), result["events"]["components"][printedEvent.StateKey]) &&
-            shop.Market.Entries.Any(entry => entry.Definition.Id.Id == "miningExpeditionReturn" &&
+            shop.GetMarket().Entries.Any(entry => entry.Definition.Id.Id == "miningExpeditionReturn" &&
                 entry.Start == shop.Day + 1 && entry.Announced), "event note issued and next day's mining return announced");
         eventPage.Destroy();
         ShopStoryContent.GiveMentorPage(shop, "shotgun");

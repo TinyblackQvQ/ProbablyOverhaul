@@ -120,7 +120,7 @@ internal static class SupplierContacts
                         if (trade.Visit.Customer.Id == visitor && trade.Direction == TradeDirection.PlayerBuys)
                             flags.Set(spent, checked(flags.Get<long>(spent) + trade.Price));
                     });
-                    if (id == "chemist") scope.On(shop.CounterActions, action =>
+                    if (id == "chemist") scope.On(shop.Get<CounterSecuritySession>().CounterActions, action =>
                     {
                         if (action.Customer.Customer.Id == visitor && action.Action == CounterAction.Report) flags.Set(prefix + "blocked", true);
                     });

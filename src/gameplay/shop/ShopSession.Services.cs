@@ -47,14 +47,15 @@ public sealed partial class ShopSession
     public bool TryDismissCustomer()
     {
         RequireServiceAccess();
-        if (HasMerchantCounters || Escorting(CurrentVisit) || !Conversation.AllowsDismiss || CurrentVisit?.TryGet<ICounterDismissal>(out var dismissal) == true && dismissal.Intercept(this,CurrentVisit)) return false;
+        if (HasMerchantCounters || !Catalog.VisitInteractive.Value(this) || !Conversation.AllowsDismiss || CurrentVisit?.TryGet<ICounterDismissal>(out var dismissal) == true && dismissal.Intercept(this,CurrentVisit)) return false;
         return Depart();
     }
 
-    private bool Depart()
+    public event Action<ShopSession> VisitLeaving;
+    internal bool Depart()
     {
         if (CurrentVisit == null) return false;
-        aimingAt = null;
+        VisitLeaving?.Invoke(this);
         InvokeService(CurrentCustomer?.Depart);
         CloseTrade();
         ReleaseVisitorGoods();

@@ -1357,7 +1357,7 @@ internal static class Program
             var sightSocket = gun.Get<IItemSockets>().Sockets.First(s => s.CanInstall(sight));
             Check(sightSocket.TryInstall(sight) && !sightSocket.TryRemove(out _),
                 "The customer's own optic remains on their service firearm");
-            var security = gShop.SecurityRulesFor(gShop.CurrentVisit);
+            var security = gShop.Get<CounterSecuritySession>().SecurityRulesFor(gShop.CurrentVisit);
             var bareEvidence = security.EvaluateEvidence(gShop, gShop.CurrentVisit);
             Check(bareEvidence.Illegal && bareEvidence.Severity == 2 && bareEvidence.Reward == 75,
                 "A customer's level-two service firearm is reportable for 75 credits");
@@ -1419,7 +1419,7 @@ internal static class Program
                 var restoredVisit = restoredShop.CurrentVisit;
                 var restoredCargo = restoredShop.CustomerStock.Single(item => item.Definition.Id.Equals(cargo.Definition.Id));
                 var restoredBattery = restoredCargo.Components.Contents.ContainedItems.Single(item => item.Definition.Id.Equals(battery.Definition.Id));
-                var restoredEvidence = restoredShop.SecurityRulesFor(restoredVisit).EvaluateEvidence(restoredShop, restoredVisit);
+                var restoredEvidence = restoredShop.Get<CounterSecuritySession>().SecurityRulesFor(restoredVisit).EvaluateEvidence(restoredShop, restoredVisit);
                 var credits = restored.Player.Credits;
                 var unusedSpareCount = restored.Player.HeldItems.Count(spare.Definition);
                 Check(restoredEvidence.Reward == expectedReward && restoredEvidence.Severity == Math.Max(2, cardLevel) &&

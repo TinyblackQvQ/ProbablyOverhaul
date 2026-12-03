@@ -147,10 +147,10 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
     private void UpdatePointerAndCounter()
     {
         RefreshEquippedView();
-        bool keyboardConsumed = !shop.IsOutside && !console.Visible && shop.PendingConfirmation == null && !shop.IsAiming &&
+        bool keyboardConsumed = !shop.IsOutside && !console.Visible && shop.PendingConfirmation == null && !shop.Get<CounterSecuritySession>().IsAiming &&
             !Windows.IsOpen(ShopWindows.Pause) && HandleWindowKeyboard();
         if (bellKeyDown || Input.anyKeyDown)
-            UpdateBellKey(!keyboardConsumed && !shop.IsOutside && !shop.IsAiming && !console.Visible && shop.PendingConfirmation == null && !Windows.IsOpen(ShopWindows.Pause));
+            UpdateBellKey(!keyboardConsumed && !shop.IsOutside && !shop.Get<CounterSecuritySession>().IsAiming && !console.Visible && shop.PendingConfirmation == null && !Windows.IsOpen(ShopWindows.Pause));
         if (shop.PendingConfirmation is { } request)
         {
             if (Input.GetKeyDown(KeyCode.Escape)) shop.AnswerConfirmation(request, false);
@@ -163,7 +163,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
             return;
         }
         if (console.Visible) return;
-        if (aimPresented || shop.IsAiming && visuals.ShowEquippedView != null) return;
+        if (aimPresented || shop.Get<CounterSecuritySession>().IsAiming && visuals.ShowEquippedView != null) return;
         if (!keyboardConsumed && Input.GetKeyDown(KeyCode.F5)) Save();
         if (selectedInventory != null && dragInventory == null && bandCompletedFrame != Time.frameCount && Input.GetMouseButtonUp(0)) ClearInventorySelection();
         if (!keyboardConsumed && Input.GetKeyDown(KeyCode.Escape) && (WindowUI.TryDismissDropdown() || shop.CancelPicking() || ClearQuickTool())) return;
@@ -494,7 +494,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
         if (id == null || id == Story.Content.ShopStoryContent.SidearmUnlocked) RefreshSidearm();
     }
 
-    private void RefreshSidearm() => visuals.ShowSidearm?.Invoke(shop.SidearmUnlocked && !shop.IsOutside);
+    private void RefreshSidearm() => visuals.ShowSidearm?.Invoke(shop.Get<CounterSecuritySession>().SidearmUnlocked && !shop.IsOutside);
 
     void ILanguageRoot.OnLanguageChanged(LanguageChange change)
     {

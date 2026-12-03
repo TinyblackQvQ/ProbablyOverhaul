@@ -33,7 +33,7 @@ internal static class TradeReportChecks
         var quote = new ShopTabletQuote(shop,true,goods);
         Check(quote.Rows.Single(r => r.Item == goods).Price == 244,"325 credits minus the fourth heat tier rounds to 244");
         var shortage = shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).Single(e => e.Id.Id == "scheduled_treatment_maintenance");
-        Check(shop.Market.Schedule(shortage,shop.Day),"schedule water maintenance");
+        Check(shop.GetMarket().Schedule(shortage,shop.Day),"schedule water maintenance");
         quote = new ShopTabletQuote(shop,true,goods);
         Check(quote.Rows.Single(r => r.Item == goods).Price == 325,"opposing modifiers cancel in settlement");
         Check(quote.Details.Count == 4 && quote.Details[0].Amount == 325 && quote.Details[1].Amount == 325,"basis and ask precede individual adjustments");
@@ -55,15 +55,15 @@ internal static class TradeReportChecks
         shop.Localize = (table,key) => (string)(chinese[table+":"+key] ?? locales["en"][table+":"+key]) ?? key;
         wallet = run.Player.Credits;
         ShopVisit escort = null;
-        shop.ReportEscortRequested += v => escort = v;
+        shop.Get<CounterSecuritySession>().ReportEscortRequested += v => escort = v;
         Check(CounterSecuritySystem.TryAct(shop,run.Player,visitor,CounterAction.Report), "accept secret warrant");
         Check(run.Player.Credits == wallet && !Reports().Any(),"no reward or receipt while the patrol arrives");
         for (int i=0;i<15 && shop.Conversation.IsActive;i++) shop.Conversation.Advance();
         Check(escort == visitor && !shop.TryDismissCustomer() && !shop.CanDiscussTrade && run.Player.Credits == wallet && !Reports().Any(),"wait for officers to leave after last line");
         shop.SetShutterOpen(false);
         Check(shop.IsShutterOpen && shop.CurrentVisit == escort, "shutter respects an active escort");
-        shop.FinishReportEscort(escort);
-        shop.FinishReportEscort(escort);
+        shop.Get<CounterSecuritySession>().FinishReportEscort(escort);
+        shop.Get<CounterSecuritySession>().FinishReportEscort(escort);
         var receipt = Reports().Single();
         string expected = string.Format(shop.Text("Mechanic","mech_report_wanted_body"),150,shop.Text("ClientName","name_lower_levels_citizen"))+
             "\n\n"+shop.Text("Mechanic","mech_report_rep_improved");
@@ -78,7 +78,7 @@ internal static class TradeReportChecks
         Check(CounterSecuritySystem.TryAct(shop,run.Player,posted,CounterAction.Report),"report posted wanted visitor");
         for (int i=0;i<15 && shop.Conversation.IsActive;i++) shop.Conversation.Advance();
         Check(escort == posted,"posted warrant reaches escort");
-        shop.FinishReportEscort(escort);
+        shop.Get<CounterSecuritySession>().FinishReportEscort(escort);
         var named = Reports().Single(r => r != receipt);
         Check(named.Body == string.Format(shop.Text("Mechanic","mech_report_wanted_body"),375,shop.Text("ClientName","name_odin"))+
             "\n\n"+shop.Text("Mechanic","mech_report_rep_improved"),"posted warrant uses localized real name even with a different alias");
@@ -104,7 +104,7 @@ internal static class TradeReportChecks
         medical.Get<IStolenGoods>().SetHeat(0);
         for (int i=0;i<15 && shop.Conversation.IsActive;i++) shop.Conversation.Advance();
         Check(escort == doctor && run.Player.Credits == wallet, "evidence decision precedes escort");
-        shop.FinishReportEscort(escort);
+        shop.Get<CounterSecuritySession>().FinishReportEscort(escort);
         var stolenSlip = Reports().Single(r => r != receipt && r != named);
         var faction = shop.Catalog.Factions.Single(f => f.Id.Equals(FactionRanks.Lower));
         string theft = string.Format(shop.Text("Mechanic","mech_report_thief_body"),earned)+"\n\n"+

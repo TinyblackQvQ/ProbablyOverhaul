@@ -78,18 +78,18 @@ internal sealed class NightDebris : ItemComponent, IShopFixture, IItemStateCompo
     }
 }
 
-public sealed partial class ShopSession
+internal static class HoarderOpening
 {
-    internal void PlaceHoarderPiles()
+    internal static void PlaceHoarderPiles(this ShopSession shop)
     {
-        var piles = new[] { "debris_pile1", "debris_pile2", "debris_pile3" }.Select(id => factory.Create(StockItem.Item(id))).ToArray();
-        int last = Storage.Width - piles[2].Shape.Grid.Width;
+        var piles = new[] { "debris_pile1", "debris_pile2", "debris_pile3" }.Select(id => shop.ItemFactory.Create(StockItem.Item(id))).ToArray();
+        int last = shop.Storage.Width - piles[2].Shape.Grid.Width;
         int firstWidth = piles[0].Shape.Grid.Width;
         var positions = new[] { 0, firstWidth + Math.Max(0, (last - firstWidth - piles[1].Shape.Grid.Width) / 2), last };
         for (int i = 0; i < piles.Length; i++)
         {
             var item = piles[i];
-            if (!Storage.Place(item, positions[i], Storage.Height - item.Shape.Grid.Height)) RestoreItem(item, ShopArea.Storage);
+            if (!shop.Storage.Place(item, positions[i], shop.Storage.Height - item.Shape.Grid.Height)) shop.RestoreItem(item, ShopArea.Storage);
         }
     }
 }

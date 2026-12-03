@@ -58,7 +58,7 @@ internal sealed class CounterArrestView : IDisposable
                 escort = arrested = null;
                 Escaped = false;
                 long previous = shop.Player.Credits;
-                shop.FinishReportEscort(visit);
+                shop.Get<CounterSecuritySession>().FinishReportEscort(visit);
                 current = shop.CurrentVisit;
                 if (shop.Player.Credits != previous) audio.Channel<Audio.EffectsChannel>().Play(ShopWindows.CashRegister);
             }

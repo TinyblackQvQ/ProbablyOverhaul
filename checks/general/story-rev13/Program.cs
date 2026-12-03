@@ -276,9 +276,9 @@ internal static partial class Program
             Check(run.Player.Credits==cash-50,"revoked warrant follows false report rules");
             Welcome(); guest = shop.CurrentVisit;
             flags.Set(ProbablyOverhaul.Story.Content.ShopStoryContent.SidearmUnlocked,true);
-            Check(CounterSecuritySystem.TryAct(shop,run.Player,guest,CounterAction.Draw) && shop.IsAiming,"draw for this visit");
+            Check(CounterSecuritySystem.TryAct(shop,run.Player,guest,CounterAction.Draw) && shop.Get<CounterSecuritySession>().IsAiming,"draw for this visit");
             Check(shop.TryQuoteTrade(kit,out _,out var afterDraw) && afterDraw==price,"drawing preserves prices");
-            Check(CounterSecuritySystem.TryAct(shop,run.Player,guest,CounterAction.Holster) && !shop.IsAiming,"holster without shooting");
+            Check(CounterSecuritySystem.TryAct(shop,run.Player,guest,CounterAction.Holster) && !shop.Get<CounterSecuritySession>().IsAiming,"holster without shooting");
             Check(TradeSystem.TryBargain(shop.ActiveTrade,guest,BargainOffer.Discount,25),"offer customer a discount");
             Check(shop.Conversation.IsActive && shop.CanDiscussTrade && shop.TryQuoteTrade(kit,out direction,out price) && price == 3,
                 "discount is in the active quote while the customer is still speaking");
@@ -286,13 +286,13 @@ internal static partial class Program
             Check(shop.TryQuoteTrade(kit,out direction,out price) && price==3,"bargain changes the actual quotation");
             double before = run.Player.Reputation.ForFaction(Id("faction/lower_level")).Amount;
             Check(shop.TryTradeAt(kit,direction,price) && run.Player.Reputation.ForFaction(Id("faction/lower_level")).Amount>before,"receipt applies the buyer's faction standing");
-            long priorEvidence = shop.Investigation.Outstanding;
+            long priorEvidence = shop.Get<ShopInvestigation>().Outstanding;
             Check(CounterSecuritySystem.TryAct(shop,run.Player,guest,CounterAction.Draw) &&
                 CounterSecuritySystem.TryAct(shop,run.Player,guest,CounterAction.Shoot) &&
-                shop.Conversation.IsActive && !shop.IsAiming && shop.Investigation.Outstanding == priorEvidence,
+                shop.Conversation.IsActive && !shop.Get<CounterSecuritySession>().IsAiming && shop.Get<ShopInvestigation>().Outstanding == priorEvidence,
                 "civilian shooting starts the inspection before settlement");
             while (shop.Conversation.IsActive) Check(shop.Conversation.Advance(), "complete the shooting investigation");
-            Check(shop.Investigation.Outstanding == priorEvidence + 250 && shop.CurrentVisit != guest, "officers settle the manslaughter charge");
+            Check(shop.Get<ShopInvestigation>().Outstanding == priorEvidence + 250 && shop.CurrentVisit != guest, "officers settle the manslaughter charge");
             Welcome(ownBudget:true);
             var visitor = shop.CurrentVisit;
             Check(shop.CustomerBudget == 200 && TradeSystem.TryBargain(shop.ActiveTrade, visitor, BargainOffer.Discount,25) &&
@@ -366,7 +366,7 @@ internal static partial class Program
                 if (service.Available(shop)) shop.Get<ShopNightServices>().SelectNightService(service, false);
             shop.EndDay();
             // This fixture asserts the fixed story queue. Market visits are exercised in the calendar fixture.
-            shop.Market.Restore(null,shop.Day,shop.Catalog);
+            shop.GetMarket().Restore(null,shop.Day,shop.Catalog);
             shop.SetShutterOpen(true);
         }
 
@@ -551,9 +551,9 @@ internal static partial class Program
         Play(Fresh(12), null, (run, shop) => {
             Call(shop,"mentor_shotgun");
             Step(shop,5);
-            Check(!shop.SidearmUnlocked,"sidearm locked before the mentor's sixth line");
+            Check(!shop.Get<CounterSecuritySession>().SidearmUnlocked,"sidearm locked before the mentor's sixth line");
             Step(shop,1);
-            Check(shop.SidearmUnlocked,"mentor unlocks the counter sidearm");
+            Check(shop.Get<CounterSecuritySession>().SidearmUnlocked,"mentor unlocks the counter sidearm");
             Finish(shop);
             for (int i = 0; i < 4; i++)
                 Check(shop.Storage.Place(shop.ItemFactory.Create(TestCase), i, 0), "own a mod crate using supply access");

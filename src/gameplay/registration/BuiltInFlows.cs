@@ -127,6 +127,7 @@ public static class BuiltInFlows
         ShopRegistration.Configure(plan, content.Shop);
         InventoryWindowPositions.Register(plan);
         DefaultCounterSecurityRules.Register(plan);
+        CounterSecuritySession.Register(plan);
         Trading.VisitTradeRegistration.Configure(plan);
         Definitions(Customers, content.Shop.Register, content.Shop.CloseCustomers);
         InSequence(ShopOrderBoard.DefineFlow(plan));
@@ -134,7 +135,7 @@ public static class BuiltInFlows
         InSequence(CommissaryInventory.DefineFlow(plan));
         InSequence(plan.DefineOrdered(VendingGoods, rule => rule.Priority));
         InSequence(plan.DefineDefinitions(FountainSales));
-        InSequence(plan.DefineDefinitions(MarketEvents));
+        InSequence(Shop.ShopCalendar.DefineFlow(plan));
         InSequence(UndergroundExchangeOffer.DefineFlow(plan));
         InSequence(ShopNightServices.DefineFlow(plan));
         InSequence(NetworkAccount.DefineFlow(plan));

@@ -144,7 +144,7 @@ internal sealed class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus
             }
             bool enabled = shop.CanTravelTo(route);
             if (!enabled) Label(card.transform, 12, 240, 296, 25, 18, frame.fontNotoRegular).text = shop.Text("UI", "ui_transit_unavailable");
-            if (shop.Market != null)
+            if (shop.GetMarket() != null)
             {
                 DrawEventDetails(card.rectTransform,route, enabled ? 234 : 270);
             }
@@ -161,7 +161,7 @@ internal sealed class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus
     {
         RectTransform body = null;
         float offset = 0;
-        foreach (var e in shop.Market.ActiveOutings(shop,route.Id))
+        foreach (var e in shop.GetMarket().ActiveOutings(shop,route.Id))
         {
             if (body == null)
             {
@@ -170,7 +170,7 @@ internal sealed class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus
                 body = scroll.content; body.anchorMin = body.anchorMax = body.pivot = new Vector2(0,1);
             }
             Line(e.Title.ResolveIn(shop.Texts, shop.Text),22,e.Tone);
-            int days = shop.Market.RemainingOutingDays(e.Id);
+            int days = shop.GetMarket().RemainingOutingDays(e.Id);
             Line(shop.Texts.Bind(OutingEvents.TransitText,days == 1 ? "today" : "days_left").Format(days),16,0);
             if (e.Description != null) Line(e.Description.ResolveIn(shop.Texts, shop.Text),17,0);
             foreach (var effect in e.Details) Line(effect.Text.ResolveIn(shop.Texts, shop.Text),17,effect.Polarity);

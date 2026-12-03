@@ -16,7 +16,7 @@ internal static class OutingTextChecks
         foreach (var day in new[] { 2, 3, 4, 10 })
         {
             run.SetDay(day);
-            var fresh = run.Shop.Market.ActiveOutings(shop, dump).Any(e => e.Id.Id == "fresh_dump");
+            var fresh = run.Shop.GetMarket().ActiveOutings(shop, dump).Any(e => e.Id.Id == "fresh_dump");
             if (fresh != (day % 7 == (int)DayOfWeek.Wednesday))
                 throw new InvalidOperationException("Unexpected fresh dump availability on day " + day);
         }

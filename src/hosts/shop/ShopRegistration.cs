@@ -20,6 +20,11 @@ public static class ShopRegistration
 {
     internal static void Configure(RegistrationPlan plan, ShopCatalog catalog)
     {
+        plan.OnRegister(BuiltInFlows.Customers, writer =>
+        {
+            catalog.VisitInteractive = writer.DeclareFunction<Func<ShopSession, bool>>(static _ => true, nameof(catalog.VisitInteractive));
+            catalog.ResumeVisit = writer.DeclareFunction<Func<ShopSession, bool>>(static _ => false, nameof(catalog.ResumeVisit));
+        });
         plan.OnRegister(BuiltInFlows.NightServices, writer => catalog.Night = new ShopNightSchedule(writer));
         plan.OnRegister(BuiltInFlows.PlayerProperties, writer => writer.OnPlayerCreated(player => player.Set(catalog)));
         plan.OnRegister(BuiltInFlows.OutsideDestinations, writer =>

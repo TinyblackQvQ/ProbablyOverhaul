@@ -64,7 +64,7 @@ internal sealed class WantedBulletinWindow : IWindow, IWindowFocus, IPositionedW
         WindowUI.Button(button, () => host.Close(this));
         notices = source.Read(scene.Session);
         Draw();
-        updates = scene.Session.CounterActions.Subscribe(c => { if (c.Outcome is SecurityOutcome.WantedCapture or SecurityOutcome.Innocent) Draw(); });
+        updates = scene.Session.Get<CounterSecuritySession>().CounterActions.Subscribe(c => { if (c.Outcome is SecurityOutcome.WantedCapture or SecurityOutcome.Innocent) Draw(); });
     }
     private void Draw()
     {

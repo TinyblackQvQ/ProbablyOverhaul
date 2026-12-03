@@ -66,10 +66,10 @@ public sealed class GameRun : Components.StatefulComponentHost
         Player = player;
     }
 
-    public static GameRun Create(NewGameRequest request, ContentRegistration content, Func<GameRun, ShopSession> createShop = null)
+    public static GameRun Create(NewGameRequest request, IRunContent content, Func<GameRun, ShopSession> createShop = null)
         => Create(request, content, createShop, null);
 
-    public static GameRun Create(NewGameRequest request, ContentRegistration content, Func<GameRun, ShopSession> createShop, IRunWorldCalendar sharedCalendar)
+    public static GameRun Create(NewGameRequest request, IRunContent content, Func<GameRun, ShopSession> createShop, IRunWorldCalendar sharedCalendar)
     {
         if (request == null) throw new ArgumentNullException(nameof(request));
         if (content == null) throw new ArgumentNullException(nameof(content));
@@ -102,7 +102,7 @@ public sealed class GameRun : Components.StatefulComponentHost
         catch { run.Dispose(); throw; }
     }
 
-    private void CreateShop(ContentRegistration content, Func<GameRun, ShopSession> create)
+    private void CreateShop(IRunContent content, Func<GameRun, ShopSession> create)
     {
         var shop = create == null ? ShopSession.ForRun(this, content, ShopSession.StoreScene,
             storageWidth: Player.ShopStorage?.Width ?? 0, storageHeight: Player.ShopStorage?.Height ?? 10) : create(this);
@@ -110,16 +110,16 @@ public sealed class GameRun : Components.StatefulComponentHost
         Shop = shop;
     }
 
-    public static GameRun Restore(JObject data, ContentRegistration content, Func<GameRun, ShopSession> createShop = null)
+    public static GameRun Restore(JObject data, IRunContent content, Func<GameRun, ShopSession> createShop = null)
         => Restore(data, content, createShop, null);
 
-    public static GameRun Restore(JObject data, ContentRegistration content, Func<GameRun, ShopSession> createShop, IRunWorldCalendar sharedCalendar)
+    public static GameRun Restore(JObject data, IRunContent content, Func<GameRun, ShopSession> createShop, IRunWorldCalendar sharedCalendar)
     {
         if (content == null) throw new ArgumentNullException(nameof(content));
         return content.ItemFactory.WithSharedReferences(snapshot => Restore(data, content, createShop, sharedCalendar, snapshot));
     }
 
-    private static GameRun Restore(JObject data, ContentRegistration content, Func<GameRun, ShopSession> createShop,
+    private static GameRun Restore(JObject data, IRunContent content, Func<GameRun, ShopSession> createShop,
         IRunWorldCalendar sharedCalendar, IItemFactory snapshot)
     {
         var catalog = content.NewGame;

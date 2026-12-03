@@ -91,7 +91,7 @@ internal static class CharacterConclusions
                 Flags(shop).Set("eleanor.driveChoice", choice);
                 Flags(shop).Set("eleanor.choiceDay", shop.Day);
                 if (choice == 1) shop.Player.AddCredits(300);
-                else shop.AddCalendarNote(shop.Day + 1, shop.Text("Mechanic", "event_eleanor_leak_news"));
+                else shop.Get<ShopCalendar>().AddCalendarNote(shop.Day + 1, shop.Text("Mechanic", "event_eleanor_leak_news"));
             }
             if (int.TryParse(key, out int n)) return new DialogueLine(Eleanor, StoryVisit.Text("dialog_eleanor8_" + (n - 1)), (n + 1).ToString());
             return new DialogueLine(Eleanor, StoryVisit.Text("dialog_eleanor8_" + key), key switch {

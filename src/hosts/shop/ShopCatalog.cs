@@ -134,6 +134,8 @@ public sealed class ShopCatalog : ProbablyOverhaul.Components.IComponent
         SimulationRate = simulationRate;
     }
 
+    public HandlerSlot<Func<ShopSession, bool>> VisitInteractive { get; internal set; }
+    public HandlerSlot<Func<ShopSession, bool>> ResumeVisit { get; internal set; }
     public HandlerSlot<Func<ShopSession, bool>> OpenTransit { get; internal set; }
     public HandlerSlot<Func<ShopSession, OutsideDestinationDefinition, bool>> EnterDestination { get; internal set; }
     internal Action<VisitAssembly> PreparingVisit { get; set; }

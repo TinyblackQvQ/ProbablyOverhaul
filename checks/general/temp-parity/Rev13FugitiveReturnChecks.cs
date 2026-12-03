@@ -66,9 +66,9 @@ internal static partial class Rev13ReviewChecks
                 Check(shop.Counter.PlaceInFirstSpace(content.ItemFactory.Create(Id("item/" + id))), "Place donation " + id);
             var quote = new ShopTabletQuote(shop, false);
             long credits = shop.Player.Credits;
-            int evidence = shop.Investigation.Evidence;
+            int evidence = shop.Get<ShopInvestigation>().Evidence;
             Check(quote.Donation && quote.DonationCredit > 0 && quote.Total == 0 && quote.Sales.Count == supplies.Length, "Only eligible boxes contribute to the donation");
-            Check(quote.Exchange(false) && shop.Player.Credits == credits && shop.Investigation.Evidence == evidence, "Complete donation without payment or sale evidence");
+            Check(quote.Exchange(false) && shop.Player.Credits == credits && shop.Get<ShopInvestigation>().Evidence == evidence, "Complete donation without payment or sale evidence");
         }
         void CheckGifts(ShopSession shop)
         {

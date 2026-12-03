@@ -210,7 +210,7 @@ internal static partial class WaterMerchants
         {
             var seller = CustomerDefinition.Invited(OutingMerchant, "Dr. Jackson", shop =>
             {
-                bool special = shop.Market != null && System.Linq.Enumerable.Any(shop.Market.ActiveOutings(shop, OutingEvents.Jackson),
+                bool special = shop.GetMarket() != null && System.Linq.Enumerable.Any(shop.GetMarket().ActiveOutings(shop, OutingEvents.Jackson),
                     e => e.Id.Equals(OutingEvents.Key("special_stock")));
                 if (special) { Machines.HeavyEquipment.OfferReactor(shop, reactor); SpecialStock(shop); }
                 else NormalStock(shop, away: true);

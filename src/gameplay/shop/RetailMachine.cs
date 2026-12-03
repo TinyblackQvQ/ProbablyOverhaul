@@ -198,7 +198,7 @@ internal sealed class RetailMachine : Workstation, IMachinePowerDraw, IRetailFac
                 if(e.Item.TryGet<IItemAppraisal>(out var appraisal) && appraisal.ActualState!=appraisal.ClaimedState)
                     shop.Get<RetailSalesLedger>().RecordMislabel(value,e.Item.TryGet<IImmunivax>(out _));
                 if(e.Item.TryGet<IStolenGoods>(out var stolen) && stolen.IsStolen)
-                    shop.Investigation.Record(shop.Player,RetailSalesLedger.Fencing,value);
+                    shop.Get<ShopInvestigation>().Record(shop.Player,RetailSalesLedger.Fencing,value);
                 Cash+=value; e.Item.Destroy();
             }
             MarkDataChanged(); return true;

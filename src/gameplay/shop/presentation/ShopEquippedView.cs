@@ -15,14 +15,14 @@ public sealed partial class UnityShopScene
 
     private void RefreshEquippedView()
     {
-        if (aimPresented == shop.IsAiming || visuals.ShowEquippedView == null) return;
+        if (aimPresented == shop.Get<CounterSecuritySession>().IsAiming || visuals.ShowEquippedView == null) return;
         if (!aimTransition) aimTransition = pointerLayer.gameObject.AddComponent<ShopNightTransition>();
         if (!aimTransition.IsPlaying) aimTransition.Play(pointerLayer, ApplyEquippedView, .1f);
     }
 
     private void ApplyEquippedView()
     {
-        bool equipped = shop.IsAiming;
+        bool equipped = shop.Get<CounterSecuritySession>().IsAiming;
         if (aimPresented == equipped) return;
         aimPresented = equipped;
         if (equipped)
@@ -56,7 +56,7 @@ public sealed partial class UnityShopScene
 
     internal void EquippedInput(bool holster)
     {
-        if (!shop.IsAiming || !aimPresented) return;
+        if (!shop.Get<CounterSecuritySession>().IsAiming || !aimPresented) return;
         if (CounterAct(holster ? CounterAction.Holster : CounterAction.Shoot) && !holster)
             PlayItemEffect(ShopSounds.CounterShot);
     }

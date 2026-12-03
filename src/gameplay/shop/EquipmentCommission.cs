@@ -214,10 +214,10 @@ internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, 
             row(text.Premium.Format(50), price.HasValue ? "+" + credits((long)decimal.Round(price.Value / 2m)) : "");
         }
         if (service) row(text.Parts.Value, "+" + credits(Parts(candidate)));
-        if (shop.Market != null)
+        if (shop.GetMarket() != null)
         {
             bool heading = false;
-            foreach (var marketEvent in shop.Market.ActivePriceEvents)
+            foreach (var marketEvent in shop.GetMarket().ActivePriceEvents)
             {
                 if (marketEvent.CategoryPricePercent is not { } percent) continue;
                 AddAdjustment(percent(weapon));
@@ -232,11 +232,11 @@ internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, 
         }
     }
     private static readonly ResourceId weapon = StockItem.Category("weapon"), firearm = StockItem.Category("firearm");
-    private int OrderMarketPercent => (shop.Market?.CategoryPricePercent(weapon) ?? 0) + (shop.Market?.CategoryPricePercent(firearm) ?? 0);
+    private int OrderMarketPercent => (shop.GetMarket()?.CategoryPricePercent(weapon) ?? 0) + (shop.GetMarket()?.CategoryPricePercent(firearm) ?? 0);
     private long Reward(int basis) => (long)Math.Clamp(decimal.Round(basis * Math.Max(0, 100m + OrderMarketPercent + shop.RetailMarkupPercent) / 100m), 0, long.MaxValue);
     private long MarketPrice(IGameItem item, bool includeContents = true)
     {
-        decimal rate = Math.Max(0,100m + (shop.Market?.PricePercent(item) ?? 0) + shop.RetailMarkupPercent);
+        decimal rate = Math.Max(0,100m + (shop.GetMarket()?.PricePercent(item) ?? 0) + shop.RetailMarkupPercent);
         decimal value = decimal.Round(item.UnitValue * rate / 100m);
         if (includeContents && item.TryGet<ITradeContents>(out var contents))
             foreach (var child in contents.ContainedItems) value += MarketPrice(child);
@@ -305,7 +305,7 @@ internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, 
         {
             State["ammo"] = item.Get<ICartridgeFamily>().Family.FullId;
             long value = TradeValue.Of(item);
-            budget += decimal.Round((shop.Market?.Value(item,value) ?? value) * .33m);
+            budget += decimal.Round((shop.GetMarket()?.Value(item,value) ?? value) * .33m);
         }
         State["wantsMelee"] = wantsMelee; State["wantsMunition"] = wantsMunition;
         visit.Budget = FactionRanks.Budget(shop,visit,(long)Math.Min(long.MaxValue, budget));

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Shop;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -62,7 +63,7 @@ internal sealed class SecurityRecordWindow : ShopInformationSheet
     internal SecurityRecordWindow() : base(art => art.SecurityRecord) { }
     protected override void Populate()
     {
-        var ledger = Scene.Session.Investigation;
+        var ledger = Scene.Session.Get<ShopInvestigation>();
         foreach (var row in ledger.RecordFields(Scene.Session))
             Slot(row.Key).GetComponent<TMP_Text>().text = row.Value;
         Scene.Audio.Channel<Audio.EffectsChannel>().Play(ToggleSound);

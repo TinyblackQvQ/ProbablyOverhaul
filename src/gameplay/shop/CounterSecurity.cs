@@ -24,7 +24,7 @@ public sealed class CounterInteraction
     public SecurityOutcome Outcome { get; private set; }
     private CounterReportEvidence? evidence;
     /// <summary>Evidence evaluated once for this action, before settlement changes ownership.</summary>
-    public CounterReportEvidence Evidence => evidence ??= Shop.SecurityRulesFor(Customer).EvaluateEvidence(Shop, Customer);
+    public CounterReportEvidence Evidence => evidence ??= Shop.Get<CounterSecuritySession>().SecurityRulesFor(Customer).EvaluateEvidence(Shop, Customer);
     public void Resolve(SecurityOutcome outcome)
     {
         if (Outcome != SecurityOutcome.None || outcome == SecurityOutcome.None || Action is not (CounterAction.Report or CounterAction.Shoot))
@@ -281,7 +281,7 @@ internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
                 if (visit.TryGet<IWantedCustomer>(out var victim) && victim.IsWanted &&
                     visit.TryGet<WantedNoticeReference>(out var notice)) flags.Set("arrested/" + notice.NoticeId.FullId,true);
                 int fine = c.Shop.Day >= 50 ? 750 : c.Shop.Day >= 25 ? 500 : 250;
-                c.Shop.Investigation.Record(c.Player, manslaughter, fine);
+                c.Shop.Get<ShopInvestigation>().Record(c.Player, manslaughter, fine);
                 TrackChange(FactionRanks.Security,-15); TrackChange(FactionRanks.Lower,-15); TrackChange(FactionRanks.Market,-10); TrackChange(FactionRanks.Revolution,-10);
                 break;
         }
@@ -313,7 +313,7 @@ public static class CounterSecuritySystem
     {
         if (shop == null || customer == null || !ReferenceEquals(shop.Player,player) || !ReferenceEquals(shop.CurrentVisit,customer) ||
             !shop.IsShutterOpen || shop.IsOutside || shop.Ending != null || !customer.TryGet<ICounterSecuritySubject>(out var subject)) return false;
-        return shop.DispatchSecurity(subject, new CounterInteraction(shop,customer,action));
+        return shop.Get<CounterSecuritySession>().DispatchSecurity(subject, new CounterInteraction(shop,customer,action));
     }
 }
 
@@ -325,8 +325,27 @@ public interface IStolenGoods : IItemComponent
     void SetHeat(int heat);
 }
 
-public sealed partial class ShopSession
+public sealed class CounterSecuritySession : ProbablyOverhaul.Components.IComponent
 {
+    private readonly ShopSession ownerShop;
+    internal CounterSecuritySession(ShopSession shop) => ownerShop = shop;
+    internal static void Register(Content.RegistrationPlan plan) => plan.OnRegister(Content.BuiltInFlows.Customers, writer =>
+    {
+        writer.OnShopCreated(shop =>
+        {
+            shop.Set(new CounterSecuritySession(shop));
+            shop.VisitLeaving += s => s.Get<CounterSecuritySession>().aimingAt = null;
+        });
+        writer.Edit(writer.Shop.VisitInteractive).RegBefore(static (ref Content.FunctionCall<ShopSession, bool> call) =>
+        {
+            if (Escorting(call.Arguments.CurrentVisit)) call.Return(false);
+        });
+        writer.Edit(writer.Shop.ResumeVisit).RegBefore(static (ref Content.FunctionCall<ShopSession, bool> call) =>
+        {
+            if (call.Arguments.Get<CounterSecuritySession>().ResumeArrest(restoring: true)) call.Return(true);
+        });
+    });
+
     
     private ShopVisit aimingAt;
     private bool handlingSecurity;
@@ -334,61 +353,61 @@ public sealed partial class ShopSession
     internal static bool Escorting(ShopVisit visit) => (bool?)visit?.Data["arrest.departing"] == true;
     private void RequestReportEscort(ShopVisit visit)
     {
-        if (CurrentVisit != visit) return;
+        if (ownerShop.CurrentVisit != visit) return;
         visit.Data["arrest.departing"] = true;
         if (ReportEscortRequested is { } escort) escort(visit);
         else FinishReportEscort(visit);
     }
     internal void FinishReportEscort(ShopVisit visit)
     {
-        if (visit == null || CurrentVisit != visit || !Escorting(visit)) return;
+        if (visit == null || ownerShop.CurrentVisit != visit || !Escorting(visit)) return;
         visit.Data.Remove("arrest.departing");
         visit.Data.Remove("arrest.line");
         var row = visit.Data["arrest.evidence"] as Newtonsoft.Json.Linq.JArray;
-        var report = new CounterInteraction(this, visit, CounterAction.Report, row == null ? null :
+        var report = new CounterInteraction(ownerShop, visit, CounterAction.Report, row == null ? null :
             new CounterReportEvidence((bool)row[0], (long)row[1], (int)row[2]));
         report.Resolve((SecurityOutcome)visit.Data.Value<int>("arrest.outcome"));
         try
         {
             SecurityRulesFor(visit).Settle(report);
-            shopEvents.Publish(report);
+            ownerShop.Events.Publish(report);
         }
-        finally { if (CurrentVisit == visit) Depart(); }
+        finally { if (ownerShop.CurrentVisit == visit) ownerShop.Depart(); }
     }
-    public bool IsAiming => aimingAt != null && ReferenceEquals(aimingAt, CurrentVisit);
+    public bool IsAiming => aimingAt != null && ReferenceEquals(aimingAt, ownerShop.CurrentVisit);
     public ICounterSecurityRules SecurityRulesFor(ShopVisit visit)
     {
         if (visit == null) throw new ArgumentNullException(nameof(visit));
-        return visit.TryGet<ICounterSecurityRules>(out var rules) ? rules : Get<ICounterSecurityRules>();
+        return visit.TryGet<ICounterSecurityRules>(out var rules) ? rules : ownerShop.Get<ICounterSecurityRules>();
     }
 
-    internal bool CanDrawSidearm => SidearmUnlocked && CurrentVisit != null &&
-        (bool?)CurrentVisit.Data["security.resolved"] != true && CurrentVisit.TryGet<ICounterSecuritySubject>(out var subject) &&
-        subject.Accepts(new CounterInteraction(this,CurrentVisit,CounterAction.Draw));
-    internal bool CanReportVisitor => CurrentVisit != null && (bool?)CurrentVisit.Data["security.resolved"] != true &&
-        !Player.Properties.GetOrDefault(ShopReputationProperties.ReportsIgnored) &&
-        CurrentVisit.TryGet<ICounterSecuritySubject>(out var subject) &&
-        subject.Accepts(new CounterInteraction(this,CurrentVisit,CounterAction.Report));
-    public bool SidearmUnlocked => Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.SidearmUnlocked);
-    public IEventSource<CounterInteraction> CounterActions => shopEvents.GetSource<CounterInteraction>();
+    internal bool CanDrawSidearm => SidearmUnlocked && ownerShop.CurrentVisit != null &&
+        (bool?)ownerShop.CurrentVisit.Data["security.resolved"] != true && ownerShop.CurrentVisit.TryGet<ICounterSecuritySubject>(out var subject) &&
+        subject.Accepts(new CounterInteraction(ownerShop,ownerShop.CurrentVisit,CounterAction.Draw));
+    internal bool CanReportVisitor => ownerShop.CurrentVisit != null && (bool?)ownerShop.CurrentVisit.Data["security.resolved"] != true &&
+        !ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.ReportsIgnored) &&
+        ownerShop.CurrentVisit.TryGet<ICounterSecuritySubject>(out var subject) &&
+        subject.Accepts(new CounterInteraction(ownerShop,ownerShop.CurrentVisit,CounterAction.Report));
+    public bool SidearmUnlocked => ownerShop.Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.SidearmUnlocked);
+    public IEventSource<CounterInteraction> CounterActions => ownerShop.Events.GetEvent<CounterInteraction>();
 
     /// <summary>Resolve a scripted arrest after the visitor takes custody of the evidence.</summary>
     public bool TryArrestForStolenGoods(ShopVisit visitor, IGameItem evidence)
     {
-        RequireServiceAccess();
-        if (visitor == null || CurrentVisit != visitor || evidence == null || !IsCustomerStock(evidence) ||
-            !IsShutterOpen || IsOutside || Ending != null ||
+        ownerShop.RequireServiceAccess();
+        if (visitor == null || ownerShop.CurrentVisit != visitor || evidence == null || !ownerShop.IsCustomerStock(evidence) ||
+            !ownerShop.IsShutterOpen || ownerShop.IsOutside || ownerShop.Ending != null ||
             !visitor.TryGet<ICounterSecuritySubject>(out var subject)) return false;
-        var interaction = new CounterInteraction(this, visitor, CounterAction.Report);
+        var interaction = new CounterInteraction(ownerShop, visitor, CounterAction.Report);
         interaction.Resolve(SecurityOutcome.IllegalGoods);
         return DispatchSecurity(subject, interaction);
     }
 
     internal bool DispatchSecurity(ICounterSecuritySubject subject, CounterInteraction c)
     {
-        RequireServiceAccess();
+        ownerShop.RequireServiceAccess();
         if (handlingSecurity || (bool?)c.Customer.Data["security.resolved"] == true) return false;
-        if (c.Outcome == SecurityOutcome.None && (c.Action == CounterAction.Report && Player.Properties.GetOrDefault(ShopReputationProperties.ReportsIgnored) ||
+        if (c.Outcome == SecurityOutcome.None && (c.Action == CounterAction.Report && ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.ReportsIgnored) ||
             c.Action == CounterAction.Draw && (!SidearmUnlocked || IsAiming) ||
             c.Action is CounterAction.Holster or CounterAction.Shoot && !IsAiming || !subject.Accepts(c))) return false;
         handlingSecurity = true;
@@ -399,7 +418,7 @@ public sealed partial class ShopSession
             if (c.Outcome == SecurityOutcome.None) subject.Handle(c);
             if (c.Outcome == SecurityOutcome.None)
             {
-                shopEvents.Publish(c);
+                ownerShop.Events.Publish(c);
                 return true;
             }
             var visit = c.Customer;
@@ -422,34 +441,34 @@ public sealed partial class ShopSession
                 }
                 subject.OnResolved(c);
             }
-            if (CurrentVisit == visit)
+            if (ownerShop.CurrentVisit == visit)
             {
-                Conversation.Close();
-                if (!ResumeArrest()) Depart();
+                ownerShop.Conversation.Close();
+                if (!ResumeArrest()) ownerShop.Depart();
             }
             return true;
         }
         finally { handlingSecurity = false; }
     }
-    private bool ResumeArrest(bool restoring = false)
+    internal bool ResumeArrest(bool restoring = false)
     {
-        var visit = CurrentVisit;
+        var visit = ownerShop.CurrentVisit;
         if (visit?.Data.Value<string>("arrest.line") is not string first) return false;
         var outcome = (SecurityOutcome)visit.Data.Value<int>("arrest.outcome");
         if (!visit.Data.Value<bool>("arrest.shot"))
         {
-            var response = Escorting(visit) ? null : visit.ArrestConversation?.OpenArrest(this, visit, outcome, first);
+            var response = Escorting(visit) ? null : visit.ArrestConversation?.OpenArrest(ownerShop, visit, outcome, first);
             if (response == null) RequestReportEscort(visit);
-            else Conversation.Open(response, () => RequestReportEscort(visit));
+            else ownerShop.Conversation.Open(response, () => RequestReportEscort(visit));
             return true;
         }
-        TryGet<ICounterShotDialogue>(out var common);
+        ownerShop.TryGet<ICounterShotDialogue>(out var common);
         if (visit.Data.Value<bool>("arrest.arrival"))
-            OpenStage(common?.OpenArrival(this, visit, outcome, first), OpenVerdict);
+            OpenStage(common?.OpenArrival(ownerShop, visit, outcome, first), OpenVerdict);
         else
         {
             var verdict = visit.TryGet<IShotConversation>(out var shot) ? shot : common;
-            OpenStage(verdict?.OpenShot(this, visit, outcome, first), FinishShot);
+            OpenStage(verdict?.OpenShot(ownerShop, visit, outcome, first), FinishShot);
         }
         return true;
 
@@ -457,12 +476,12 @@ public sealed partial class ShopSession
         {
             if (model == null) { completed(); return; }
             if (restoring) model.Cursor = first;
-            Conversation.Open(model, completed);
+            ownerShop.Conversation.Open(model, completed);
         }
 
         void OpenVerdict()
         {
-            if (CurrentVisit != visit) return;
+            if (ownerShop.CurrentVisit != visit) return;
             visit.Data.Remove("arrest.arrival");
             visit.Data["arrest.line"] = "0";
             ResumeArrest();
@@ -470,17 +489,16 @@ public sealed partial class ShopSession
 
         void FinishShot()
         {
-            if (CurrentVisit != visit || !visit.Data.Remove("arrest.line")) return;
-            var resolved = new CounterInteraction(this, visit, CounterAction.Shoot);
+            if (ownerShop.CurrentVisit != visit || !visit.Data.Remove("arrest.line")) return;
+            var resolved = new CounterInteraction(ownerShop, visit, CounterAction.Shoot);
             resolved.Resolve(outcome);
             visit.Get<ICounterSecuritySubject>().OnResolved(resolved);
             SecurityRulesFor(visit).Settle(resolved);
-            try { shopEvents.Publish(resolved); }
-            finally { if (CurrentVisit == visit) Depart(); }
+            try { ownerShop.Events.Publish(resolved); }
+            finally { if (ownerShop.CurrentVisit == visit) ownerShop.Depart(); }
         }
     }
     /// <summary>Roots held under the current customer's title, including queued offers and the commission workpiece.</summary>
-    public System.Collections.Generic.IEnumerable<IGameItem> CustomerStock => consigned.Keys;
 }
 
 internal sealed class ItemProvenance : ItemComponent, IStolenGoods, IItemStateComponent

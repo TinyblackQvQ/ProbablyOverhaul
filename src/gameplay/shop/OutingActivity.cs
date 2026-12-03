@@ -214,13 +214,13 @@ internal sealed class DumpingGroundActivity : OutingActivity
                         shop.Get<ShopNightServices>().AddNightReportLine(shop.Texts.Bind(OutingEvents.Dump,"food_extra_night"),(long)state.Get<int>("character_calendar.serpico") + 10 + state.Get<int>("serpico.extraNights") - night.Day);
                     state.Remove("serpico.reportFoodDay"); state.Remove("serpico.reportFood");
                 }
-                if (shop.Endless || shop.Market == null || state.Get<bool>("serpico.reported") || !state.Get<bool>("serpico.letterDelivered")) return;
+                if (shop.Endless || shop.GetMarket() == null || state.Get<bool>("serpico.reported") || !state.Get<bool>("serpico.letterDelivered")) return;
                 int tomorrow = night.Day + 1;
                 long outcome = (long)state.Get<int>("character_calendar.serpico") + 11 + state.Get<int>("serpico.extraNights");
                 bool fed = state.Get<int>("serpico.foodKcal") >= 2000;
                 string news = tomorrow == outcome && !fed ? "death" : tomorrow == outcome + 4 && fed ?
                     state.Get<int>("serpico.documentChoice") switch { 1 => "revolution", 3 => "security", _ => null } : null;
-                if (news != null && shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(Id(news),out var issue)) shop.Market.Schedule(issue,tomorrow);
+                if (news != null && shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(Id(news),out var issue)) shop.GetMarket().Schedule(issue,tomorrow);
             });
         },initiallyActive:true)));
     }

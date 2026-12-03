@@ -95,7 +95,7 @@ public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
         ownerShop.RequireSessionThread();
         NightServiceQuoteRevision++;
     }
-    internal bool GridBlackedOut => ownerShop.Market?.GridPowerInterrupted == true && GridTier == 0;
+    internal bool GridBlackedOut => ownerShop.GetMarket()?.GridPowerInterrupted == true && GridTier == 0;
     private bool paidPower = true;
     internal bool UsesLocalPower => ownerShop.Player.Properties.GetOrDefault(Machines.LocalPower.OffGrid);
     public bool PowerOn => UsesLocalPower ? ownerShop.Player.HeldItems.Count(Machines.LocalPower.Supplying) > 0 :
@@ -282,7 +282,7 @@ public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
             var power = new ResourceId("ps", "store_service", "power");
             var powered = w.Texts.Bind(power, "on");
             var unpowered = w.Texts.Bind(power, "off");
-            Add("power", s => s.Market?.GridPowerInterrupted == true || s.Get<ShopNightServices>().GridTier > 0 ? 0 : s.Get<ShopNightServices>().UsesOpeningPrices ? 5 + (s.Difficulty?.InitialPowerBonus ?? 0) : (5 + s.Day / 10) * (s.Difficulty?.PowerMultiplier ?? 1),
+            Add("power", s => s.GetMarket()?.GridPowerInterrupted == true || s.Get<ShopNightServices>().GridTier > 0 ? 0 : s.Get<ShopNightServices>().UsesOpeningPrices ? 5 + (s.Difficulty?.InitialPowerBonus ?? 0) : (5 + s.Day / 10) * (s.Difficulty?.PowerMultiplier ?? 1),
                 (s, on) => { s.Get<ShopNightServices>().paidPower = on; s.Get<ShopNightServices>().AddNightReportLine(s.Get<ShopNightServices>().PowerOn ? powered : unpowered); }, true, eligible: s => !s.Get<ShopNightServices>().UsesLocalPower);
             var seizureRules = new StockSeizureRules(w.Categories);
             w.OnShopCreated(shop => shop.Set<IShopSeizureRules>(seizureRules));
@@ -406,7 +406,7 @@ public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
         var priced = SeizableItems().Select(item =>
         {
             long value = Trading.TradeValue.Of(item);
-            return (Item:item, Value:ownerShop.Market?.Value(item,value) ?? value);
+            return (Item:item, Value:ownerShop.GetMarket()?.Value(item,value) ?? value);
         }).Where(p => p.Value > 0).OrderByDescending(p => p.Value).ToList();
         if (priced.Sum(p => (decimal)p.Value) < target) return null;
         var result = new List<IGameItem>();

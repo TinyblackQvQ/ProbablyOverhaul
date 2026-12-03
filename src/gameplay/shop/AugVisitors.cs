@@ -102,7 +102,7 @@ internal static class AugVisitors
             RestoreLook();
             scope.On(shop.CustomerArrived,_=>RestoreLook());
             scope.On(shop.GeneratingCustomers,queue => Generate(shop,flags,queue));
-            scope.On(shop.CounterActions,action =>
+            scope.On(shop.Get<CounterSecuritySession>().CounterActions,action =>
             {
                 if (action.Action != CounterAction.Shoot || action.Outcome != SecurityOutcome.Aug) return;
                 action.Customer.Data[killed] = true;

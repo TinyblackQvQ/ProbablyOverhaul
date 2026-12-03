@@ -98,7 +98,7 @@ internal sealed class ShopConsoleCommands
                 return shop.Day.ToString(CultureInfo.InvariantCulture);
             case "createcalendarevent":
                 int day = int.Parse(Word(), CultureInfo.InvariantCulture);
-                shop.AddCalendarNote(day, rest);
+                shop.Get<ShopCalendar>().AddCalendarNote(day, rest);
                 return day + " · " + rest;
             case "data":
                 if (rest.Length != 0) throw new FormatException("Usage: /data [@p | @s]");

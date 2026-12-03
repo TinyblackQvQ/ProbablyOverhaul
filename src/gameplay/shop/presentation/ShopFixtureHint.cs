@@ -37,7 +37,7 @@ internal sealed class ShopFixtureHint : MonoBehaviour, IPointerEnterHandler, IPo
         if (Prompt == FixturePrompt.Trash) return ("Item", "item_trashcan_name", 0);
         if (Prompt == FixturePrompt.Dossier) return ("Item", "item_dossier_name", 0);
         if (Prompt == FixturePrompt.Tapes) return ("Item", "item_cassette_player_name", 0);
-        if (Prompt == FixturePrompt.Shotgun) return ("Mechanic",shop.CanDrawSidearm ? "shotgun_equip" : "shotgun_cant_equip",0);
+        if (Prompt == FixturePrompt.Shotgun) return ("Mechanic",shop.Get<CounterSecuritySession>().CanDrawSidearm ? "shotgun_equip" : "shotgun_cant_equip",0);
         if (Prompt == FixturePrompt.Magnifier) return ("Interactable", "magnifying_screen", 0);
         if (Prompt == FixturePrompt.Door)
         {
@@ -45,7 +45,7 @@ internal sealed class ShopFixtureHint : MonoBehaviour, IPointerEnterHandler, IPo
             if (shop.ClosedForDay && shop.Player.Get<Players.PlayerOuting>().LastOutingDay == shop.Day) return ("Interactable","door_too_late",0);
             int nights = shop.OutingRestNightsLeft;
             if (nights > 0) return ("Interactable",nights == 1 ? "door_agoraphobia_rest_last" : "door_agoraphobia_rest",nights);
-            if (shop.Market?.TransitClosed == true) return ("Interactable","door_crackdown",0);
+            if (shop.GetMarket()?.TransitClosed == true) return ("Interactable","door_crackdown",0);
             return ("Interactable",shop.ClosedForDay ? "door_leave_store" : "door_day_not_over",0);
         }
         if (Prompt == FixturePrompt.Waiting)

@@ -130,6 +130,7 @@ public sealed class GenerateShopCustomers
 public sealed partial class ShopSession
 {
     private GameRun run;
+    public IRunWorldCalendar WorldCalendar => run?.Calendar;
     private StoryCatalog stories;
     private ResourceId scene;
     private int generatedDay;
@@ -144,12 +145,14 @@ public sealed partial class ShopSession
     private readonly Dictionary<ResourceId, int> missedDisplayVisits = new();
     public int MissedDisplayVisits(ResourceId customer) =>
         missedDisplayVisits.TryGetValue(customer, out int days) ? days : 0;
-    private readonly EventBus shopEvents;
+    internal readonly EventBus shopEvents;
+    public event Action<ShopSession, GenerateShopCustomers> GeneratingMarketVisitors;
     public IEventBus Events => shopEvents;
     /// <summary>Commit observers run synchronously on the session thread, in registration order.</summary>
     public event Action<ShopSession> ShutterClosing;
     public event Action<ShopSession> NightStarting;
     public event Action<ShopSession> NightItemsCompleted;
+    public event Action<ShopSession> NightEnding;
     public IEventSource<ShopNightSettling> NightSettling => shopEvents.GetSource<ShopNightSettling>();
     public IEventSource<ShopNightCompleted> NightCompleted => shopEvents.GetSource<ShopNightCompleted>();
     public IEventSource<ShopShutterOpened> ShutterOpened => shopEvents.GetSource<ShopShutterOpened>();
@@ -195,7 +198,7 @@ public sealed partial class ShopSession
 
     internal bool BelongsTo(GameRun owner) => ReferenceEquals(run, owner);
 
-    public static ShopSession ForRun(GameRun run, ContentRegistration content, ResourceId scene,
+    public static ShopSession ForRun(GameRun run, IRunContent content, ResourceId scene,
         int storageWidth = 0, int storageHeight = 10, int counterWidth = 18, int counterHeight = 4,
         ItemCategoryDefinition dossierItems = null, Action<Exception> reportListenerError = null)
     {
@@ -243,7 +246,7 @@ public sealed partial class ShopSession
             shopEvents.Publish(new ShopNightSettling(this));
             if (Ending != null) return;
             shopEvents.Publish(new ShopNightCompleted(Day));
-            Investigation.Advance(this);
+            NightEnding?.Invoke(this);
             run.AdvanceDay();
             ResetMorning();
         }
@@ -274,7 +277,7 @@ public sealed partial class ShopSession
         {
             ReviewPreviousSales();
             shopEvents.Publish(new OpeningShopCustomers(request));
-            Market?.GenerateVisitors(this, request);
+            GeneratingMarketVisitors?.Invoke(this, request);
             shopEvents.Publish(request);
             nextRegularDay = stagedRegularDays;
         }

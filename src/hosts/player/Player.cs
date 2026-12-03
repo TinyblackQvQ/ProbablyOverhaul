@@ -92,7 +92,7 @@ public sealed class Player : StatefulComponentHost
         catch { player.Dispose(); throw; }
     }
 
-    public static Player CreateNew(ContentRegistration content, int inventoryWidth = 24, int inventoryHeight = 10)
+    public static Player CreateNew(IRunContent content, int inventoryWidth = 24, int inventoryHeight = 10)
     {
         if (content == null) throw new ArgumentNullException(nameof(content));
         var player = CreateNew(content.Perks);
@@ -100,7 +100,7 @@ public sealed class Player : StatefulComponentHost
         return player;
     }
 
-    public static Player Restore(ContentRegistration content, JObject data)
+    public static Player Restore(IRunContent content, JObject data)
     {
         var player = Restore(content.Perks, data, content.ItemFactory);
         return player;

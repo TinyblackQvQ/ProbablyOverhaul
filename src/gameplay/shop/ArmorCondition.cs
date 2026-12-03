@@ -72,7 +72,7 @@ internal static class ArmorStock
     private static readonly ResourceId weapons = StockItem.Category("weapon"), armor = StockItem.Category("armor");
     private static readonly ResourceId lining = StockItem.Item("armor_lining"), kitchenKnife = StockItem.Item("kitchen_knife");
     private static readonly ResourceId[] tools = Array.ConvertAll(new[] { "combat_knife", "box_cutter", "hatchet" }, StockItem.Item);
-    private static int Rate(ShopSession shop) => Math.Min(shop.Market.CategoryPricePercent(weapons), shop.Market.CategoryPricePercent(armor));
+    private static int Rate(ShopSession shop) => Math.Min(shop.GetMarket().CategoryPricePercent(weapons), shop.GetMarket().CategoryPricePercent(armor));
 
     internal static void Register(RegistrationPlan plan)
     {
@@ -130,7 +130,7 @@ internal static class ArmorStock
                 var shop = scope.Scene<ShopSession>();
                 scope.On(shop.GeneratingCustomers, morning =>
                 {
-                    if ((long?)scope.State["next"] > morning.Day || shop.Market == null || Rate(shop) > -30) return;
+                    if ((long?)scope.State["next"] > morning.Day || shop.GetMarket() == null || Rate(shop) > -30) return;
                     if (morning.TryEnqueue(new ShopVisit(surplus))) scope.State["next"] = (long)morning.Day + 3;
                 });
             }, initiallyActive: true)));

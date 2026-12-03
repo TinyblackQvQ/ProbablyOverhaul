@@ -67,7 +67,7 @@ public sealed class StorefrontSecurity : ProbablyOverhaul.Components.IComponent
         bool Unlocked(ShopSession s, string key) => s.IsServiceUnlocked(ShopNightServices.Service(key));
         Add("security_informant", s => 10, s =>
         {
-            var warning = s.Investigation.InspectionDaysRemaining switch { 3 => "two_days", 2 => "tomorrow", 1 => "imminent", _ => null };
+            var warning = s.Get<ShopInvestigation>().InspectionDaysRemaining switch { 3 => "two_days", 2 => "tomorrow", 1 => "imminent", _ => null };
             if (warning != null) s.Get<ShopNightServices>().AddNightReportLine(w.Texts.Bind(ShopNightServices.Service("security_informant"), warning));
         }, s => Unlocked(s, "security_informant"));
         Add("buyer_referral", s => 10, s => s.Get<StorefrontSecurity>().shopperDay = s.Day + 1, s => Unlocked(s, "buyer_referral"));
@@ -80,7 +80,7 @@ public sealed class StorefrontSecurity : ProbablyOverhaul.Components.IComponent
         Add("wild_fixer", s => Tier(s) switch { 3 => 70, 2 => 45, _ => 25 }, s =>
         {
             int tier = Tier(s);
-            s.Investigation.ReduceCrime(tier == 3 ? 25 : tier == 2 ? 20 : 15, tier == 3 ? 400 : tier == 2 ? 150 : 50);
+            s.Get<ShopInvestigation>().ReduceCrime(tier == 3 ? 25 : tier == 2 ? 20 : 15, tier == 3 ? 400 : tier == 2 ? 150 : 50);
             s.Get<ShopNightServices>().AddNightReportLine(w.Texts.Bind(ShopNightServices.Service("wild_fixer"), "used"));
         }, s => Unlocked(s, "wild_fixer"));
         var protection = w.Texts.Bind(ShopNightServices.Service("cartel_protection"), "protected");

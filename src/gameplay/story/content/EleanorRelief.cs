@@ -51,7 +51,7 @@ internal static class EleanorRelief
             if (!item.Definition.Id.Equals(crate) || shop.IsCustomerStock(item) ||
                 visit.Data["arrest.line"] != null || !shop.TryTakeCustody(item)) return;
             visit.Data["eleanor.crateEvidence"] = true;
-            if (!shop.TryArrestForStolenGoods(visit, item))
+            if (!shop.Get<CounterSecuritySession>().TryArrestForStolenGoods(visit, item))
             {
                 visit.Data.Remove("eleanor.crateEvidence");
                 shop.TryReleaseCustody(item);

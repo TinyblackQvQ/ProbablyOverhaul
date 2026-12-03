@@ -52,7 +52,7 @@ internal static class WeeklyLotteryContent
         TextRef[] intro=null, returning=null;
         plan.OnRegister(BuiltInFlows.NightServices,w=>w.OnShopCreated(s=>
         {
-            if (s.Market!=null) s.Set<WorldStore>(new WorldStore(s));
+            if (s.GetMarket()!=null) s.Set<WorldStore>(new WorldStore(s));
         }));
         plan.OnRegister(BuiltInFlows.PlayerProperties,w =>
         {
@@ -102,8 +102,8 @@ internal static class WeeklyLotteryContent
                 SetLuckDays(player,remaining);
                 scope.On(shop.NightCompleted,night =>
                 {
-                    if (shop.Market.Lottery.Draw(shop) && shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(winningNews.Id,out var release))
-                        shop.Market.Schedule(release,night.Day+1,true,WeeklyLottery.Display(shop.Market.Lottery.WinningNumbers));
+                    if (shop.GetMarket().Lottery.Draw(shop) && shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(winningNews.Id,out var release))
+                        shop.GetMarket().Schedule(release,night.Day+1,true,WeeklyLottery.Display(shop.GetMarket().Lottery.WinningNumbers));
                     int left=player.Properties.Get(LuckDays);
                     if (left>0)
                     {
@@ -152,15 +152,15 @@ internal static class WeeklyLotteryContent
             dismissable:true,recurring:true).Register(plan,CustomerPortraits.Scavenger);
     }
     private static void Offer(ShopSession shop) => shop.OfferCounterItem(Ticket,25,
-        item=>shop.Market.Lottery.Issue(item.Get<ILotteryTicket>(),shop.Player.Properties.Get(ShopPlayerProperties.Luck),GameplayRandom.Current));
+        item=>shop.GetMarket().Lottery.Issue(item.Get<ILotteryTicket>(),shop.Player.Properties.Get(ShopPlayerProperties.Luck),GameplayRandom.Current));
 
     private sealed class WorldStore : IHostComponentLifetime
     {
         private readonly ShopSession shop;
-        internal WorldStore(ShopSession shop) { this.shop=shop; shop.Market.Lottery.Attach(shop); }
+        internal WorldStore(ShopSession shop) { this.shop=shop; shop.GetMarket().Lottery.Attach(shop); }
         public void OnRemoved()
         {
-            shop.Market.Lottery.Detach(shop);
+            shop.GetMarket().Lottery.Detach(shop);
         }
     }
     internal sealed class ScratchTicketStack : ItemComponent, IPlayerItemUse, IItemStateComponent

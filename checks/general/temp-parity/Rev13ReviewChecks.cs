@@ -63,7 +63,7 @@ internal static partial class Rev13ReviewChecks
             var shop = run.Shop;
             shop.Mount(runtime);
             // Isolate the difficulty tariff from day one's possible power outage on a skipped intro.
-            run.Shop.Market.Restore(null, run.Day, shop.Catalog);
+            run.Shop.GetMarket().Restore(null, run.Day, shop.Catalog);
             var power = shop.Catalog.Results.Get(BuiltInFlows.NightServices).Single(s => s.Id.Equals(Id("store_service/power")));
             var janitor = shop.Catalog.Results.Get(BuiltInFlows.NightServices).Single(s => s.Id.Equals(Id("store_service/janitorial")));
             Check(power.Cost(shop) == 8 && janitor.Cost(shop) == 6, "REV13 initial hard-mode fees");
@@ -153,7 +153,7 @@ internal static partial class Rev13ReviewChecks
         Check(CounterSecuritySystem.TryAct(shop, run.Player, visitor, CounterAction.Draw) &&
             CounterSecuritySystem.TryAct(shop, run.Player, visitor, CounterAction.Shoot) &&
             shop.Conversation.Current.Position == ProbablyOverhaul.Dialogue.DialogueSpeakerPosition.Security &&
-            shop.Conversation.Current.Text.Key.EndsWith(":arrival", StringComparison.Ordinal) && !shop.IsAiming, "Officers arrived at the shot");
+            shop.Conversation.Current.Text.Key.EndsWith(":arrival", StringComparison.Ordinal) && !shop.Get<CounterSecuritySession>().IsAiming, "Officers arrived at the shot");
         for (int i = 0; i < 3; i++) Check(shop.Conversation.Advance(), "Reached the end of the officers' examination");
         Check(run.Player.Credits == before && !shop.TryDismissCustomer(), "The pending capture cannot pay early or be dismissed");
         using var restored = GameRun.Restore(run.SaveData(), content);
@@ -230,7 +230,7 @@ internal static partial class Rev13ReviewChecks
         var shop = run.Shop;
         shop.Mount(runtime);
         var shortage = shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).Single(d => d.Id.Equals(Id("market_event/medicalSuppliesShortage")));
-        Check(run.Shop.Market.Schedule(shortage, run.Day), "Scheduled medical shortage for the opening");
+        Check(run.Shop.GetMarket().Schedule(shortage, run.Day), "Scheduled medical shortage for the opening");
         bool sawBothOrigins = false;
         using var observe = shop.GeneratingCustomers.Subscribe(queue =>
         {
@@ -311,7 +311,7 @@ internal static partial class Rev13ReviewChecks
         shop.SetShutterOpen(true);
         CloseForDay(shop);
         run.SetDay(9);
-        run.Shop.Market.Restore(null, run.Day, shop.Catalog);
+        run.Shop.GetMarket().Restore(null, run.Day, shop.Catalog);
         var flags = run.Player.Get<ProbablyOverhaul.Story.StoryFlags>();
         flags.Set("character_calendar.serpico", 1);
         flags.Set("serpico.letterDelivered", true);

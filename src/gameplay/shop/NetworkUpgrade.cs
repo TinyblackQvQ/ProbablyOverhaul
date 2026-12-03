@@ -94,6 +94,11 @@ public sealed class NetworkAccount : ProbablyOverhaul.Components.IComponent
     {
         plan.OnRegister(BuiltInFlows.NetworkUpgrades, writer => writer.RegisterShopState(
             static shop => new NetworkAccount(shop), static (state, data) => state.WriteNetworkUpgrades(data), static (state, data) => state.ReadNetworkUpgrades(data)));
+        plan.OnRegister(BuiltInFlows.NetworkUpgrades, writer => writer.OnShopCreated(shop => shop.ExchangeSettled += receipt =>
+        {
+            if (shop.Difficulty?.TradeFavorRate is > 0m)
+                shop.Get<NetworkAccount>().AddNetworkFavor((long)decimal.Round(receipt.QuotedPrice * shop.Difficulty.TradeFavorRate));
+        }));
         return plan.DefineDefinitions(BuiltInFlows.NetworkUpgrades, NetworkUpgradeRegistration.Validate, NetworkUpgradeRegistration.ValidatePrerequisites);
     }
 

@@ -98,8 +98,8 @@ internal static class FactionVisitors
             var key = OpeningSchedule.Customer(id);
             if (!day.Contains(key)) day.Enqueue(new ShopVisit(key));
         }
-        shop.Investigation.ScheduleInspection(shop, day);
-        if (shop.Investigation.Evidence >= 100) Add("securityOfficer");
+        shop.Get<ShopInvestigation>().ScheduleInspection(shop, day);
+        if (shop.Get<ShopInvestigation>().Evidence >= 100) Add("securityOfficer");
         void First(string id) => day.Enqueue(new ShopVisit(OpeningSchedule.Customer(id)), next: true);
         if (shop.Player.Properties.GetOrDefault(ShopReputationProperties.MobLeaderSummons)) First("morningMobLeader");
         if (shop.Player.Properties.GetOrDefault(ShopReputationProperties.ArrestSummons)) First("morningSecLeader");
@@ -131,7 +131,7 @@ internal static class FactionVisitors
         if (weekday == 5 && shop.Player.Properties.GetOrDefault(ShopReputationProperties.RaiderVisits)) Add("revRaider");
     }
 
-    private static bool Shortage(ShopSession shop, string category) => shop.Market?.CategoryPricePercent(StockItem.Category(category)) >= 66;
+    private static bool Shortage(ShopSession shop, string category) => shop.GetMarket()?.CategoryPricePercent(StockItem.Category(category)) >= 66;
     private static int RevolutionDiscount(ShopSession shop) => Math.Clamp(20 + ((int)shop.Player.Reputation.ForFaction(FactionRanks.Revolution).Amount - 40) / 4, 0, 100);
     private static void Donate(ShopSession shop, string category)
     {

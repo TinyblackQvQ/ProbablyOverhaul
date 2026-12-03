@@ -26,7 +26,7 @@ internal static class WantedEncounters
         subject.Respond = c =>
         {
             if (c.Outcome != SecurityOutcome.WantedCapture) return;
-            c.Shop.AddCalendarNote(c.Shop.Day+1,c.Shop.Text("Mechanic","event_wanted3_news"));
+            c.Shop.Get<ShopCalendar>().AddCalendarNote(c.Shop.Day+1,c.Shop.Text("Mechanic","event_wanted3_news"));
         };
     }
 

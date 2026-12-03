@@ -94,6 +94,7 @@ public sealed partial class ShopSession
         internal readonly ResourceId? Reason;
         internal StockPrice(long? basis, bool market, int adjustment, ResourceId? reason) { Basis = basis; Market = market; Adjustment = adjustment; Reason = reason; }
     }
+    public IEnumerable<IGameItem> CustomerStock => consigned.Keys;
     private readonly Dictionary<IGameItem, StockPrice> consigned = new(ItemReferenceComparer.Instance);
     private int pricedGoods;
     /// <summary>The customer-owned workpiece on the current commission, including while it awaits space on the counter.</summary>
@@ -145,6 +146,20 @@ public sealed partial class ShopSession
     public event Action<TradeSession> TradeOpened;
     private bool committingTrade => ActiveTrade?.Busy == true;
 
+    public bool PlaceCustomerProperty(IGameItem item)
+    {
+        using var possessionTransfer = ItemPossession.BeginTransfer();
+        RequireAccess();
+        if (CurrentVisit == null || item?.Lifecycle != ItemLifecycle.Alive || item.IsMounted ||
+            item.Components.InventoryHolder != null || item.Components.Possession != null || IsCustomerStock(item)) return false;
+        SetStock(item, null);
+        try { RestoreItem(item, ShopArea.FrontCounter); }
+        finally { if (!FrontCounter.Owns(item)) RemoveStockTitle(item); }
+        ActiveTrade?.UpdateItem(CurrentVisit,item);
+        return true;
+    }
+    public event Action<ShopVisit, TradeReceipt> SaleSettled;
+    public event Action<TradeReceipt> ExchangeSettled;
     private IGameItem focusedGoods;
 
     internal bool ShowingCustomerOffer()
@@ -177,14 +192,13 @@ public sealed partial class ShopSession
             inspection == null ? null : (buyer,item) => !ReferenceEquals(buyer,visit) || !Inspect(item));
         session.Completed += receipt =>
         {
-            if (Difficulty?.TradeFavorRate is > 0m)
-                Get<NetworkAccount>().AddNetworkFavor((long)decimal.Round(receipt.QuotedPrice * Difficulty.TradeFavorRate));
+            ExchangeSettled?.Invoke(receipt);
             if (ReferenceEquals(Player, receipt.Buyer) && receipt.Item.TryGet<IItemAcquisition>(out var acquired)) acquired.RecordPurchase(receipt.Price);
             bool playerSold = ReferenceEquals(Player, receipt.Seller);
             try
             {
                 if (visit.TryGet<ITradeReputation>(out var reputation)) reputation.OnCompleted(Player, receipt);
-                if (playerSold && CurrentCustomer?.Trade?.RecordsSaleEvidence != false) Investigation.RecordSale(this, visit, receipt);
+                if (playerSold) SaleSettled?.Invoke(visit, receipt);
             }
             finally
             {
@@ -224,7 +238,7 @@ public sealed partial class ShopSession
 
     public IEventSource<ShopTradeCompleted> TradeCompleted => shopEvents.GetSource<ShopTradeCompleted>();
     public long? CustomerBudget => CurrentVisit?.TryGet<ITradeAbility>(out var ability) == true ? ability.Funds : null;
-    public bool CanDiscussTrade => Ending == null && ActiveTrade is { IsClosed: false } && !Escorting(CurrentVisit) &&
+    public bool CanDiscussTrade => Ending == null && ActiveTrade is { IsClosed: false } && Catalog.VisitInteractive.Value(this) &&
         (!Conversation.IsActive || Conversation.Current.AllowsTrade);
     internal bool TryGetCustomerAsk(IGameItem item, out long? ask, Action<TradePriceLine> explain = null)
     {
@@ -237,7 +251,7 @@ public sealed partial class ShopSession
             decimal market = 0;
             if (listed.Market)
             {
-                market = (Market?.PricePercent(item, explain) ?? 0) + TradeRestrictions.MarketPercent(item, Player, true, explain);
+                market = (this.GetMarket()?.PricePercent(item, explain) ?? 0) + TradeRestrictions.MarketPercent(item, Player, true, explain);
                 var terms = CurrentCustomer?.Trade;
                 int supplier = terms?.SupplierMarkupPercent?.Invoke(this) ?? 0;
                 TradePriceReasons.Percent(explain, terms?.SupplierMarkupLabel ?? (supplier > 0 ? TradePriceReasons.Supplier : TradePriceReasons.Discount), supplier);

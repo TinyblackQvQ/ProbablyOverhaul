@@ -103,7 +103,7 @@ internal static class FirearmLicensing
             shopkeeper.Extend(v => v.Set<IWholesaleOffer>(new WholesaleOffer(20)));
             CounterMerchants.Visitor(w, seller, "Retired gunsmith", CustomerPortraits.Citizen, 1, Stock, new CustomerTrade { SupplierMarkupPercent = shop => shop.Difficulty?.RetiredSupplierMarkup ?? 15 });
             var visit = CounterMerchants.Visitor(w, officer, "Security officer", CustomerPortraits.Security, 4, Revoke, dismissable: false,
-                nextLine: (shop, line) => line == 2 && !(shop.SidearmUnlocked && ShouldRevoke(shop, 1)) ? 4 : line + 1);
+                nextLine: (shop, line) => line == 2 && !(shop.Get<CounterSecuritySession>().SidearmUnlocked && ShouldRevoke(shop, 1)) ? 4 : line + 1);
             visit.RequiresVisitBeforeClosing = true;
         });
         plan.OnRegister(BuiltInFlows.StoryEvents, w => w.Register(StoryEventDefinition.Listen(

@@ -73,7 +73,7 @@ internal static class BusinessPermit
                     if (key=="progress") return new DialogueLine(speaker,text[key].Format(flags.Get<int>(bribe)),"choose");
                     string next=key switch {"paid_1"=>"paid_2","fine_1"=>"fine_2","fine_2"=>"fine_3","fine_3"=>"fine_4","satisfied_1"=>"satisfied_2",_=>null};
                     var line=new DialogueLine(speaker,text[key],next);
-                    if (key=="fine_3") line.Enter=()=>shop.Investigation.Record(shop.Player,crime,shop.Day/7*20+50);
+                    if (key=="fine_3") line.Enter=()=>shop.Get<ShopInvestigation>().Record(shop.Player,crime,shop.Day/7*20+50);
                     return line;
                 }
                 visit.Set<IConversation>(new Conversation("1",Line,false));

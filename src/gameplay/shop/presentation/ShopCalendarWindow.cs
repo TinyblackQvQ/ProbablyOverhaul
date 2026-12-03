@@ -278,10 +278,10 @@ internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWi
         }
         var ordinary = MarketColor(0);
         var innate = new Color32(68,70,76,255);
-        if (shop.Market != null)
-            foreach (var active in shop.Market.Entries)
+        if (shop.GetMarket() != null)
+            foreach (var active in shop.GetMarket().Entries)
             {
-                if (!shop.ShowsMarketEvent(active) || active.Definition.Cosmetic || active.End < start || active.Start >= start+14) continue;
+                if (!shop.Get<ShopCalendar>().ShowsMarketEvent(active) || active.Definition.Cosmetic || active.End < start || active.Start >= start+14) continue;
                 var def = active.Definition;
                 Place(new CalendarEntry { Start=active.Start, End=active.End, Title=def.Title.Value,
                     Market=def, Color=MarketColor(def.PriceDirection) });
@@ -293,7 +293,7 @@ internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWi
                 Place(new CalendarEntry { Start=day, End=day, Title=(lease.IsMortgaged ? shop.Texts.Bind(CalendarId,"mortgage").Value : Text("event_rent_due")), Color=innate });
             if (day % 7 == 1 && shop.Player.Properties.GetOrDefault(ShopPlayerProperties.CartelAccess))
                 Place(new CalendarEntry { Start=day, End=day, Title=shop.Texts.Bind(CalendarId,"cartel").Value, Color=innate });
-            foreach (var note in shop.LocalNotes((int)day))
+            foreach (var note in shop.Get<ShopCalendar>().LocalNotes((int)day))
                 Place(new CalendarEntry { Start=day, End=day, Title=note, Color=ordinary });
             SetDay(index,day,entries);
         }

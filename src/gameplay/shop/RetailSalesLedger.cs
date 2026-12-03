@@ -38,7 +38,7 @@ internal sealed class RetailSalesLedger : IHostStateComponent,IHostComponentLife
     private void Settle()
     {
         if (count==0) return;
-        shop.Investigation.Record(shop.Player,Fraud,fraud); shop.Investigation.Record(shop.Player,Endangerment,harm);
+        shop.Get<ShopInvestigation>().Record(shop.Player,Fraud,fraud); shop.Get<ShopInvestigation>().Record(shop.Player,Endangerment,harm);
         var ll=shop.Player.Reputation.ForFaction(FactionRanks.Lower); var ul=shop.Player.Reputation.ForFaction(FactionRanks.Upper);
         double l=Math.Max(0,ll.Amount),u=Math.Max(0,ul.Amount);
         decimal ratio=l+u>0?(decimal)(u/(l+u)):.5m;
