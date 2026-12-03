@@ -60,7 +60,7 @@ registry.ApplyChanges();
 
 ## 二、核心 API 与数据结构
 
-### `SettingsWriter`（`src/feature/settings/SettingsWriter.cs`）
+### `SettingsWriter`（`src/gameplay/registration/SettingsWriter.cs`）
 
 ```csharp
 public sealed class SettingsWriter : ContentContext

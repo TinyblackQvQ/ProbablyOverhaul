@@ -75,6 +75,7 @@ using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Players;
+using ProbablyOverhaul.Scavenging;
 
 namespace MyFirstMod;
 
@@ -85,14 +86,14 @@ public sealed class InstantBandage : ItemComponent, IPlayerItemUse
     public bool CanUse(Player player)
     {
         // 仅当物品位于玩家持有物中且玩家存在伤势时可执行
-        return player.HeldItems.Contains(Owner) && player.WoundState > 0;
+        return player.HeldItems.Contains(Owner) && ScavengingInjuries.CanTreat(player);
     }
 
     public bool TryUse(Player player)
     {
         if (!CanUse(player)) return false;
 
-        player.SetWoundState(System.Math.Max(0, player.WoundState - 1), stable: true);
+        if (!ScavengingInjuries.TryTreat(player, 1)) return false;
         Owner.Destroy();
         return true;
     }

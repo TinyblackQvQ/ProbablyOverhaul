@@ -24,7 +24,7 @@ public sealed class ScrapYardActivity : OutingActivity
         yield return "消耗体力搜索周围废金属。";
     }
 
-    public override bool Available(ShopSession shop) => shop.Player.WoundState <= 3;
+    public override bool Available(ShopSession shop) => ProbablyOverhaul.Scavenging.ScavengingInjuries.Read(shop.Player).Severity <= 3;
 
     public override void Perform(ShopSession shop)
     {

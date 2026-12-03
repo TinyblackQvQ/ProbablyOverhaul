@@ -18,6 +18,7 @@ setup.SelectDifficulty(Fixture.Difficulty);
 JObject data;
 using (var run = GameRun.Create(setup.CreateRequest(), content))
 {
+    if (run.Calendar != null) throw new Exception("An external scenario did not register a world calendar.");
     var target = content.ItemFactory.Create(Fixture.Item);
     if (!run.Shop.Counter.Place(target, 0, 0)) throw new Exception("place");
     run.Get<RunLink>().Target = target;

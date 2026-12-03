@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <Layer Condition="'$(Layer)' == ''">Hosts</Layer>
+    <AssemblyName>ProbablyOverhaul.Check.$(Layer)</AssemblyName>
+  </PropertyGroup>
+  <Import Project="../../../RuntimeSources.props" />
+  <ItemGroup>
+    <Compile Remove="$(MSBuildThisFileDirectory)../../../src/adapters/**/*.cs;$(MSBuildThisFileDirectory)../../../src/gameplay/**/*.cs" />
+    <Compile Remove="$(MSBuildThisFileDirectory)../../../src/hosts/**/*.cs" Condition="'$(Layer)' == 'Feature'" />
+    <Content Remove="@(Content)" />
+  </ItemGroup>
+  <Target Name="ValidateLayer" BeforeTargets="CoreCompile">
+    <Error Condition="'$(Layer)' != 'Feature' And '$(Layer)' != 'Hosts'" Text="Layer must be Feature or Hosts." />
+  </Target>
+</Project>

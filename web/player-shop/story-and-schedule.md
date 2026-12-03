@@ -99,7 +99,7 @@ plan.OnRegister(BuiltInFlows.StoryEvents, stories =>
 ### 1. 顾客模板与来访宿主（`ProbablyOverhaul.Shop`，`ShopServices.cs`、`ShopVisit.cs`）
 
 ```csharp
-public sealed class CustomerDefinition : IContentDefinition
+public sealed class CustomerDefinition : FunctionDefinition
 {
     public ResourceId Id { get; }
     public string Name { get; }
@@ -107,6 +107,10 @@ public sealed class CustomerDefinition : IContentDefinition
     public bool RequiresInvitation { get; }
     public bool RequiresVisitBeforeClosing { get; set; }
     public int RevisitDays { get; set; }
+    public IWritableBaseProperty<int> RevisitInterval { get; }
+    public HandlerSlot<Func<ShopSession, bool>> Available { get; }
+    public HandlerSlot<Action<ShopSession>> Arrive { get; }
+    public HandlerSlot<Action<ShopSession>> Depart { get; }
     public bool IsMinorVisitor { get; set; }
     public ResourceId? RandomWarrant { get; set; }
     public CustomerTrade Trade { get; set; }
@@ -125,18 +129,16 @@ public sealed class ShopVisit : StatefulComponentHost
     public ResourceId Customer { get; }
     public ResourceId? Attraction { get; set; }
     public JObject Data { get; }
-    public IArrestConversation ArrestConversation { get; }
     public long? Budget { get; }
-    public int PerfumeInfluence { get; }
     public bool RequireVariety { get; set; }
     public bool RefusesContraband { get; set; }
-    public int? BargainAnalysisBonus { get; }
     public CustomerPurchases Purchases { get; }
 
     public ShopVisit(ResourceId customer, JObject data = null);
-    public bool TryApplyBargainAnalysis(int bonus, Func<bool> consume = null);
 }
 ```
+
+香水作用于来访者的 `PerfumeInfluence` 组件。议价分析用 `visit.GetBargainBonus()` 读取，`visit.TryApplyBargainAnalysis(bonus, consume)` 在扣费成功后登记一次。举报剧情用 `visit.GetArrestConversation()` 获取应答脚本。
 
 - 通过 `CustomerDefinition.Invited(...)` 创建的角色标记 `RequiresInvitation = true`，不会出现在日常普通随机访客池，必须由剧情或排程主动放入队伍。
 

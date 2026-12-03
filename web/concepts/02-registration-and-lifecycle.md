@@ -176,3 +176,21 @@ public interface IContentEntryAdapter<T>
 ```
 
 内置适配器包括物品的 `ItemEntries`、植物基因的 `PlantGeneEntries` 与动物基因的 `AnimalGeneEntries`。自定义流程也可以公开自己的 `IContentEntryAdapter<T>`。
+
+
+### 在指定定义上扩展回调
+
+顾客、电话服务和外出目的地提供类型化的函数槽。下面的回调只会在指定目的地完成入场时执行。
+
+```csharp
+plan.OnPostRegister(BuiltInFlows.OutsideDestinations, writer =>
+{
+    if (!writer.Shop.TryGetOutsideDestination(harborId, out var harbor)) return;
+    writer.Edit(harbor.Enter).RegAfter(
+        (ref FunctionCall<ShopSession, ValueTuple> call) => RecordVisit(call.Arguments));
+});
+```
+
+在每次内容加载中创建定义实例。相同 RID 的新定义会取代旧实例，注册器拒绝对旧实例、另一批次的实例和已经封闭的 writer 进行编辑。函数槽在发布时按顺序冻结，运行时调用已绑定的委托。电话的有效收费从 `Price.Value` 读取，访客的回访间隔从 `RevisitInterval.Value` 读取。两者均支持修改基础值和按来源挂载修饰器。
+
+回调参数是值类型时，要修改其中一个成员，可以复制 `call.Arguments`、修改副本，再整体写回 `call.Arguments`。

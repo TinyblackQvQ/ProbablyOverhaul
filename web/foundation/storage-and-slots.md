@@ -217,5 +217,5 @@ flowchart TD
 ### `ShopGrid`、`ItemGridContainer` 与摆放策略（`ProbablyOverhaul.Shop`）
 
 - **`ItemGridContainer`**（`src/gameplay/shop/ItemStorage.cs`）：实现 `IRearrangeableGrid`、`IItemPutReceiver`、`IItemSlotAdmission`、`IStorageInputFilter`、`ITradeContents`、`IItemExportPolicy`、`IItemShapePolicy`、`IItemDocumentStateComponent`、`IItemRuntimeLifecycle`、`IFixedUpdatable`。
-- **`ShopGrid`**（`src/gameplay/shop/ShopGrid.cs`）：店铺台面与仓库等主储藏网格，实现了 `IRearrangeableGrid` 与动物围栏接口，支持 `Expand(width, height)`、`GetItem(x, y)`、`TryGetPlacement`、`TryRearrange`。
-- **`IInventoryPlacementPolicy`**（`src/gameplay/shop/InventoryPlacement.cs`）：`IReadOnlyList<GridMove> Suggest(IRearrangeableGrid destination, SlotGrid page, IReadOnlyList<IGameItem> arriving)`；供外部模组替换 `ShopSession.InventoryPlacement`。
+- **`ShopGrid`**（`src/hosts/shop/ShopGrid.cs`）：店铺台面与仓库等主储藏网格，实现了 `IRearrangeableGrid` 并发布库存尺寸变化，养殖玩法据此更新活动范围，支持 `Expand(width, height)`、`GetItem(x, y)`、`TryGetPlacement`、`TryRearrange`。
+- **`IInventoryPlacementPolicy`**（`src/hosts/shop/InventoryPlacement.cs`）：`IReadOnlyList<GridMove> Suggest(IRearrangeableGrid destination, SlotGrid page, IReadOnlyList<IGameItem> arriving)`；供外部模组替换 `ShopSession.InventoryPlacement`。

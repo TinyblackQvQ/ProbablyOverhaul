@@ -66,7 +66,10 @@ plan.OnRegister(BuiltInFlows.Perks, perks =>
 
 ## 二、玩家与属性 API 参考（`ProbablyOverhaul.Players`）
 
-### `Player`（`src/gameplay/players/Player.cs`）
+### `Player`（`src/hosts/player/Player.cs`）
+
+拾荒模块注册 `ScavengingInjuries.Condition`，用 `ScavengingInjuries.Read(player)` 读取伤势。养殖模块注册 `HarvestLedger.Total` 及 `IAnimalHarvestLedger`，计数由对应玩家持有。
+
 
 ```csharp
 public sealed class Player : StatefulComponentHost
@@ -75,10 +78,7 @@ public sealed class Player : StatefulComponentHost
     public ShopGrid Inventory { get; }
     public ShopGrid ShopStorage { get; }
     public PlayerCarryInventory Carry { get; }
-    public long AnimalsButchered { get; }
     public long Credits { get; }
-    public int WoundState { get; }
-    public bool WoundStable { get; }
     public IReadOnlyList<PerkDefinition> Perks { get; }
     public PlayerProperties Properties { get; }
     public PlayerReputation Reputation { get; }
@@ -87,8 +87,6 @@ public sealed class Player : StatefulComponentHost
     public event Action<Player> DayAdvanced;
 
     public void AddCredits(long amount);
-    public void SetWoundState(int value);
-    public void SetWoundState(int value, bool stable);
     public bool TryAddPerk(ResourceId id);
     public bool TryRemovePerk(ResourceId id);
     public JObject SaveData();

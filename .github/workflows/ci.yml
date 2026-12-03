@@ -63,6 +63,10 @@ jobs:
           if ($env:GAME_DIR) { $buildArgs += "-p:GameDir=$env:GAME_DIR" }
           dotnet build ProbablyOverhaul.csproj @buildArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($layer in @('Feature', 'Hosts')) {
+            dotnet build checks/general/layers/Layers.csproj "-p:Layer=$layer" @buildArgs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           dotnet build mod/ProbablyOverhaul.Mod.csproj @buildArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run permanent module and integration suites
@@ -82,11 +86,13 @@ jobs:
             'gameplay/wine',
             'gameplay/agriculture',
             'gameplay/scavenging',
+            'gameplay/trade',
             'gameplay/hydroponic',
             'gameplay/manufacturing',
             'general/scenes',
             'hosts/story',
             'hosts/run',
+            'hosts/shop',
             'general/systems',
             'general/flows',
             'feature/i18n',

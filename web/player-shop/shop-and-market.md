@@ -1,6 +1,6 @@
 # 玩家与店铺：店铺、市场与随身物品
 
-店铺会话（`ShopSession`）管理店面区域、开闭店日程、摆放规则、商品转移、确认弹窗、网络升级与市场日历；界面表现层（`UnityShopScene`）提供右键菜单、框选批量操作与工具栏挂载入口。
+店铺会话（`ShopSession`）持有店面区域、在场顾客、库存和柜台交易。网络账户、租约和调查由玩法装配到各店，市场日历由本局提供。窗口可以通过 `IShopWindowScene.Session` 获取当前店铺。
 
 ---
 
@@ -96,17 +96,21 @@ public readonly struct ShopPlacementRequest
 }
 ```
 
-### `ShopSession` 常用成员清单（`src/gameplay/shop/ShopSession*.cs`）
+### `ShopSession` 常用成员清单（`src/hosts/shop/ShopSession*.cs`）
 
 | 分类 | 成员签名 |
 | --- | --- |
-| 基本属性 | `Player`、`Catalog`、`Day`、`Attractiveness`、`GarbageLevel`、`IsShutterOpen`、`ClosedForDay`、`CanCloseShutter`、`PropertyPrice`、`Lease`、`Market`、`Investigation` |
+| 基本属性 | `Player`、`Catalog`、`Day`、`Attractiveness`、`GarbageLevel`、`IsShutterOpen`、`ClosedForDay`、`CanCloseShutter`、`WorldCalendar` |
 | 网格与摆放 | `GetGrid(ShopArea)`、`AddPlacementRule(Func<ShopPlacementRequest, bool>)`、`RemovePlacementRule(...)`、`TryMove(...)`、`TryDropOn(...)`、`TryStow(...)`、`TryEject(...)` |
 | 存放与归还 | `AddStartingItem(id, dest, prepare)`、`RestoreItem(item, target)`、`RestoreItems(items, target)`、`GiveCounterItem(id, counter, prepare, nearCenter)` |
 | 开关与日结 | `SetShutterOpen(bool)`、`SetPosterRaised(bool)`、`EndDay()`、`FinishRun(ResourceId)`、`NightCompleted`、`ShutterOpened` |
 | 来访与交易 | `CurrentCustomer`、`CurrentVisit`、`QueueCustomer(ShopVisit, next)`、`TryWelcomeCustomer(id)`、`TryCallNextCustomer()`、`TryDismissCustomer()` |
 | 放置策略 | `IInventoryPlacementPolicy InventoryPlacement { get; set; }`、`bool FollowStorageLayout { get; set; }`、`InvalidatePlacementPolicy()` |
-| 交互与确认 | `RequestConfirmation(DialogueText, Func<bool>)`、`PickItems(source, select, ended)`、`IssueDocument(def, title, body, prepare, preferred)` |
+| 交互与确认 | `RequestConfirmation(DialogueText, Func<bool>)`、`PickItems(source, select, ended)` |
+
+**按所有者查询玩法。** 房价由 `shop.Get<ShopTenancy>().PropertyPrice` 计算，租约可用 `shop.GetLease()` 查询。调查、订单、网络升级和发放文书分别通过 `ShopInvestigation`、`ShopOrderBoard`、`NetworkAccount` 和 `ShopDocuments` 组件访问。可选提供者用 `TryGet<T>` 查询。市场玩法提供 `shop.GetMarket()`，同一世界中的店铺共享这一实例。
+
+**注册和存读。** 在内容流中调用 `writer.RegisterShopState(create, write, read)`。每个店铺独立执行一次 `create`，随后才读取该店快照。来访者自己的状态可以在顾客流的 `OnVisitSnapshot` 回调中写入和恢复。等候队列和当前来访者走同一入口。
 
 店铺一天的营业与来访流程：
 

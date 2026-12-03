@@ -7,8 +7,8 @@
 | `core/` | `registration` 验证注册和激活生命周期。`runtime` 验证 PO 固定时钟、实测 TPS、跨帧余量和分发。这两项与 `components` 都只需要 .NET SDK。 |
 | `base/` | `item` 只编译 Core 与 Base 源码，使用 Newtonsoft.Json，直接创建、放置和恢复物品。`host-state` 验证快照中的跨物品引用。 |
 | `feature/` | 音频、本地化、渲染等配套服务。 |
-| `hosts/` | `run` 检查新局与读档挂载、跨店铺库存引用及组件释放；`story` 检查订阅寿命与完成事件。 |
-| `gameplay/` | `scavenging` 分别装载医疗物品和拾荒规则，核对伤势存读及外部使用钩子。每个玩法一个入口。模块迁移后，用该模块和它声明的依赖装配测试。 |
+| `hosts/` | `run` 检查新局与读档挂载、跨店铺库存引用及组件释放；`shop` 用外部商人和目的地验证店铺隔离、读档与冻结后的回调；`story` 检查订阅寿命与完成事件。 |
+| `gameplay/` | `scavenging` 分别装载医疗物品和拾荒规则，核对伤势存读及外部使用钩子。`trade` 单独装配交易工具并检查香水、议价分析与来访快照。每个玩法一个入口。模块迁移后，用该模块和它声明的依赖装配测试。 |
 | `adapters/` | 游戏接入，例如从已安装游戏读取物品文本。 |
 | `general/` | 跨模块集成、原版对照和实机检查。现有 `item`、`flows` 和 `scenes` 都会装配多个玩法，随各模块迁移逐项拆分。 |
 
@@ -19,6 +19,9 @@ dotnet run --project checks/core/components/CoreComponents.csproj -c Release
 dotnet run --project checks/core/registration/CoreRegistration.csproj -c Release
 dotnet run --project checks/core/runtime/CoreRuntime.csproj -c Release
 dotnet run --project checks/base/item/BaseItems.csproj -c Release
+dotnet build checks/general/layers/Layers.csproj -c Release -p:Layer=Feature
+dotnet build checks/general/layers/Layers.csproj -c Release -p:Layer=Hosts
+dotnet build checks/Validation.csproj -c Release -m:1 -t:RunChecks -p:CheckSuite=hosts/shop
 dotnet build checks/Validation.csproj -c Release -m:1 -t:RunChecks -p:CheckSuite=base/host-state
 dotnet build checks/Validation.csproj -c Release -m:1 -t:RunChecks -p:CheckSuite=gameplay/hydroponic
 ```
