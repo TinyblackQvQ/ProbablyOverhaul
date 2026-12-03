@@ -384,7 +384,7 @@ internal static partial class Rev13ReviewChecks
         shop.SetServiceUnlocked(insurance, false);
         shop.EndDay();
         var protection = content.Texts.Bind(Id("store_service/cartel_protection"), "protected").Value;
-        Check(first.Charge + second.Charge == 194 && shop.NightReportLines().Count(line => line == protection) == 1,
+        Check(first.Charge + second.Charge == 194 && shop.Get<ShopNightServices>().NightReportLines().Count(line => line == protection) == 1,
             "Cartel protection is reported once and both alarm batteries keep their charge");
         PrepareNight();
         run.Player.Properties.Set(ShopPlayerProperties.CartelAccess, false);

@@ -175,7 +175,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
             else if (CanCloseShutter)
             {
                 if (CurrentVisit != null && !TryDismissCustomer()) return;
-                if (HasDayCycle) QuoteInsuranceAtClose();
+                if (HasDayCycle) ShutterClosing?.Invoke(this);
                 IsShutterOpen = false;
                 ClosedForDay = HasDayCycle;
                 ClearWaiting();

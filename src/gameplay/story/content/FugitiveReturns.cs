@@ -36,10 +36,10 @@ internal static partial class OccasionalVisitors
             flags.Set("butcher.cleaverDay",day);
             shop.RestoreItem(shop.ItemFactory.Create(StockItem.Item("kitchen_cleaver")),ShopArea.FrontCounter);
             string body = string.Join("\n", Enumerable.Range(1,3).Select(n=>shop.Texts.Bind(Butcher,"note_"+n).Value));
-            shop.IssueDocument(IssuedDocuments.GeneralSlip,null,body);
+            shop.Get<ShopDocuments>().IssueDocument(IssuedDocuments.GeneralSlip,null,body);
         }
         int cleaver = flags.Get("butcher.cleaverDay",-1);
-        if (cleaver >= 0 && day > cleaver && !flags.Get<bool>("butcher.sawyerOffered") && !shop.ButcherHuntCompleted)
+        if (cleaver >= 0 && day > cleaver && !flags.Get<bool>("butcher.sawyerOffered") && !shop.Get<StorefrontSecurity>().ButcherHuntCompleted)
             queue.TryEnqueue(new ShopVisit(OpeningSchedule.Customer("sawyerButcherOffer")));
         int reported = flags.Get("johnSmith.reportedDay",-1);
         if (Anniversary("johnSmith.metDay",7) && reported < 0 && !Arrested(JohnSmith)) Invite("wanted8_weekly");
@@ -107,7 +107,7 @@ internal static partial class OccasionalVisitors
                             if (key=="sawyerButcherOffer")
                             {
                                 shop.Player.Get<StoryFlags>().Set("butcher.sawyerOffered",true);
-                                shop.OfferButcherHunt();
+                                shop.Get<StorefrontSecurity>().OfferButcherHunt();
                             }
                             if (key is "sawyerButcherOffer" or "wanted8_vandal")
                             {
@@ -179,14 +179,14 @@ internal static partial class OccasionalVisitors
             {
                 case "wanted2": case "wanted2_return":
                     flags.Set("butcher.arrestDay",shop.Day);
-                    shop.ScheduleVandalism(Butcher,shop.Day+6);
+                    shop.Get<StorefrontSecurity>().ScheduleVandalism(Butcher,shop.Day+6);
                     break;
                 case "wanted8": case "wanted8_weekly":
                     flags.Set("johnSmith.reportedDay",shop.Day);
                     break;
                 case "wanted8_return":
                     flags.Set("johnSmith.returnReportedDay",shop.Day);
-                    shop.ScheduleVandalism(JohnSmith,shop.Day+1);
+                    shop.Get<StorefrontSecurity>().ScheduleVandalism(JohnSmith,shop.Day+1);
                     break;
             }
         };

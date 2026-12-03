@@ -121,7 +121,7 @@ public static class ScavengingInjuries
         void Record(int severity, bool stable, string message)
         {
             cell.SetBase(new WoundCondition(severity, stable));
-            shop.AddNightReportLine(shop.Texts.Bind(Report, message));
+            shop.Get<ShopNightServices>().AddNightReportLine(shop.Texts.Bind(Report, message));
         }
     }
 }

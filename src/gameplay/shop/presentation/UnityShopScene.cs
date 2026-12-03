@@ -73,7 +73,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
             var shade = WindowUI.Image(WindowUI.Stretch(root, "Power outage"), visuals.PowerShadeArt, tint);
             shade.raycastTarget = false;
             powerShade = shade.gameObject;
-            powerShade.SetActive(!shop.PowerOn);
+            powerShade.SetActive(!shop.Get<ShopNightServices>().PowerOn);
         }
         PreparePointerViews();
         // Inventory icons share this queue while either the shop or an outside counter is visible.

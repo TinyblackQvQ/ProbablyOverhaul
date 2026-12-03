@@ -139,13 +139,17 @@ public sealed partial class ShopSession
     internal bool RegularVisitDue(ResourceId id) => !(stagedRegularDays ?? nextRegularDay).TryGetValue(id, out long due) || Day >= due;
     private void RecordVisitInterval(CustomerDefinition customer) =>
         (stagedRegularDays ?? nextRegularDay)[customer.Id] = (long)Day + customer.RevisitDays;
-    private bool endingDay;
+    internal bool endingDay;
     private HashSet<ResourceId> invitations = new();
     private readonly Dictionary<ResourceId, int> missedDisplayVisits = new();
     public int MissedDisplayVisits(ResourceId customer) =>
         missedDisplayVisits.TryGetValue(customer, out int days) ? days : 0;
     private readonly EventBus shopEvents;
     public IEventBus Events => shopEvents;
+    /// <summary>Commit observers run synchronously on the session thread, in registration order.</summary>
+    public event Action<ShopSession> ShutterClosing;
+    public event Action<ShopSession> NightStarting;
+    public event Action<ShopSession> NightItemsCompleted;
     public IEventSource<ShopNightSettling> NightSettling => shopEvents.GetSource<ShopNightSettling>();
     public IEventSource<ShopNightCompleted> NightCompleted => shopEvents.GetSource<ShopNightCompleted>();
     public IEventSource<ShopShutterOpened> ShutterOpened => shopEvents.GetSource<ShopShutterOpened>();
@@ -158,7 +162,7 @@ public sealed partial class ShopSession
     public StoryEventHost StoryEvents { get; private set; }
     public int BaseAttractiveness { get; set; } = 250;
     public int ProjectorAttractiveness { get; set; }
-    public int GarbageLevel { get; private set; }
+    public int GarbageLevel { get; internal set; }
     public int TrashPenalty => GarbageLevel <= 2 ? 0 : (int)(BaseAttractiveness * (GarbageLevel * .05));
     public int Attractiveness => (int)Math.Clamp((long)BaseAttractiveness - TrashPenalty + ProjectorAttractiveness, int.MinValue, int.MaxValue);
     internal int RetailMarkupPercent => run?.Difficulty?.RetailMarkupPercent ?? 0;
@@ -233,9 +237,9 @@ public sealed partial class ShopSession
         try
         {
             if (Day == int.MaxValue) throw new InvalidOperationException("Run day limit reached.");
-            SettleServices();
+            NightStarting?.Invoke(this);
             ProcessNightItems();
-            ResolveStorefrontNight();
+            NightItemsCompleted?.Invoke(this);
             shopEvents.Publish(new ShopNightSettling(this));
             if (Ending != null) return;
             shopEvents.Publish(new ShopNightCompleted(Day));

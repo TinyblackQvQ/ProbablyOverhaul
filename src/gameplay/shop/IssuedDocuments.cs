@@ -96,15 +96,18 @@ public sealed class NewspaperEdition : ItemComponent, IItemStateComponent, ILate
     public void ReadData(JObject data,int version) => SetArticles(((JArray)data["articles"]).Select(a => ((string)a["title"],(string)a["body"])));
 }
 
-public sealed partial class ShopSession
+public sealed class ShopDocuments : ProbablyOverhaul.Components.IComponent
 {
+    private readonly ShopSession ownerShop;
+    internal ShopDocuments(ShopSession shop) => ownerShop = shop;
+
     public bool NewspaperToTrash { get; set; }
 
     /// <summary>Issues a physical document. Its title, body and optional structured data belong to this instance.</summary>
     public IGameItem IssueDocument(ResourceId definition,string title,string body,Action<IGameItem> prepare = null, ShopArea preferred = ShopArea.FrontCounter)
     {
-        RequireAccess();
-        var item = factory.Create(definition);
+        ownerShop.RequireAccess();
+        var item = ownerShop.ItemFactory.Create(definition);
         try
         {
             if (item.TryGet<HandwrittenNote>(out var note)) note.Write(title, body, "");
@@ -117,8 +120,8 @@ public sealed partial class ShopSession
             prepare?.Invoke(item);
         }
         catch { item.Destroy(); throw; }
-        if (preferred == ShopArea.FrontCounter || !PlaceDetached(GetGrid(preferred), item))
-            RestoreItem(item, ShopArea.FrontCounter);
+        if (preferred == ShopArea.FrontCounter || !ShopSession.PlaceDetached(ownerShop.GetGrid(preferred), item))
+            ownerShop.RestoreItem(item, ShopArea.FrontCounter);
         return item;
     }
 }
@@ -129,6 +132,7 @@ internal static class IssuedDocuments
     internal static readonly ResourceId GeneralSlip = StockItem.Item("slip");
     internal static void Register(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.Items, w => w.OnShopCreated(shop => shop.Set(new ShopDocuments(shop))));
         plan.OnRegister(BuiltInFlows.Items,w =>
         {
             var general = new ReadableDocument(StockItem.Document("slip"), item => (item.Get<ISlipText>().Body, ""));
@@ -158,8 +162,8 @@ internal static class IssuedDocuments
                     var articles = shop.Market.Entries.Where(e => e.Start <= morning.Day && e.End >= morning.Day && e.Definition.PublishInNewspaper)
                         .Select(e => ((e.Definition.NewsTitle ?? e.Definition.Title).Value,
                             e.Description(newspaper:true) ?? "")).ToArray();
-                    shop.IssueDocument(Newspaper,null,null,
-                        it => it.Get<NewspaperEdition>().SetArticles(articles),shop.NewspaperToTrash ? ShopArea.Trash : ShopArea.FrontCounter);
+                    shop.Get<ShopDocuments>().IssueDocument(Newspaper,null,null,
+                        it => it.Get<NewspaperEdition>().SetArticles(articles),shop.Get<ShopDocuments>().NewspaperToTrash ? ShopArea.Trash : ShopArea.FrontCounter);
                 });
             },initiallyActive:true)));
     }

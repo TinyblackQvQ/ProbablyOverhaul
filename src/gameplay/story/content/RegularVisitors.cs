@@ -64,7 +64,7 @@ internal static class RegularVisitors
 
     internal static int Count(ShopSession shop)
     {
-        int appeal = shop.Vandalized ? 0 : shop.Attractiveness;
+        int appeal = shop.Get<ShopNightServices>().Vandalized ? 0 : shop.Attractiveness;
         int count = (appeal >= 200 ? 1 : 0) + (appeal >= 250 ? 1 : 0) + (appeal >= 500 ? 1 : 0);
         return shop.RegularVisitorCount(count);
     }

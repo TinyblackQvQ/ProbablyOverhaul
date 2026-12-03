@@ -26,7 +26,7 @@ public sealed partial class ShopSession
     public void RunNightNormal() => RunPhase(NightPhase.Normal);
     public void RunNightLate() => RunPhase(NightPhase.Late);
 
-    private bool processingNight;
+    internal bool processingNight;
     private void RunPhase(NightPhase phase)
     {
         RequireAccess();

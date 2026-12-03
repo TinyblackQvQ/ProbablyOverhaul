@@ -90,7 +90,7 @@ internal sealed class ShowcaseVisitors
                 }
         if (observed) RoutineInspection.Schedule(morning,fromShowcase:true);
         if (shop.Attractiveness < 100 || morning.Day == 1 && !shop.SkipIntro) return;
-        foreach (var (leading, stockValue) in RankedCategories(shop, shop.Vandalized ? 1 : 1 + ShopImprovements.ShowcaseTier(shop) + (shop.HasShopperReferral(morning.Day)?1:0)))
+        foreach (var (leading, stockValue) in RankedCategories(shop, shop.Get<ShopNightServices>().Vandalized ? 1 : 1 + ShopImprovements.ShowcaseTier(shop) + (shop.Get<StorefrontSecurity>().HasShopperReferral(morning.Day)?1:0)))
             AddVisitor(shop, morning, leading, stockValue);
     }
 

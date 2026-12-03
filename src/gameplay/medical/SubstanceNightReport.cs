@@ -27,9 +27,9 @@ internal static class SubstanceNightReport
     {
         if (!shop.Player.Properties.TryGet(dependent,out bool active) || !active) return;
         int days = shop.Player.Properties.Get(daysKey) + 1;
-        if (days >= 20) shop.AddNightReportLine(shop.Texts.Bind(report, "recovery"));
+        if (days >= 20) shop.Get<ShopNightServices>().AddNightReportLine(shop.Texts.Bind(report, "recovery"));
         else if (days >= 3 && (daysKey != ShopPlayerProperties.DaysSinceNarcoticUse ||
             shop.Player.Properties.Get(ShopPlayerProperties.DaysSinceNarcoticRelief) >= 2))
-            shop.AddNightReportLine(shop.Texts.Bind(report, "withdrawal"));
+            shop.Get<ShopNightServices>().AddNightReportLine(shop.Texts.Bind(report, "withdrawal"));
     }
 }

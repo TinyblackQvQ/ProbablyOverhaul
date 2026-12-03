@@ -27,6 +27,7 @@ internal sealed class BlackLamp : ItemComponent, IDisplayVisitor, IPlayerItemUse
     private BlackLamp(TextRef signal, TextRef hint, TextRef[] names) { this.signal = signal; this.hint = hint; this.names = names; }
     internal static void Attach(ItemWriter writer)
     {
+        writer.OnShopCreated(shop => shop.Set(new DisplayCounts()));
         var texts = writer.Texts.ForSource(writer.Source);
         var names = Array.ConvertAll(customers, id => texts.Bind(id, "name"));
         var lampId = StockItem.Item("black_lamp");
@@ -53,12 +54,12 @@ internal sealed class BlackLamp : ItemComponent, IDisplayVisitor, IPlayerItemUse
     private void Select(int index)
     {
         target = index;
-        if (Display?.Session is { } shop) shop.DisplayLampCounts.Invalidate();
+        if (Display?.Session is { } shop) shop.Get<DisplayCounts>().Invalidate();
         MarkDataChanged();
     }
     public int Chance(ShopSession shop)
     {
-        int count = shop.DisplayLampCounts.Count(shop.GetGrid(ShopArea.DisplayCase), target);
+        int count = shop.Get<DisplayCounts>().Count(shop.GetGrid(ShopArea.DisplayCase), target);
         return count == 0 ? 0 : Math.Clamp(count * chances[target] + (int)shop.Player.Reputation.ForFaction(FactionRanks.Market).Amount / 2, 0, 95);
     }
     public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
@@ -82,7 +83,7 @@ internal sealed class BlackLamp : ItemComponent, IDisplayVisitor, IPlayerItemUse
             throw new ArgumentException("Invalid black lamp signal.");
         Select((int)data["signal"]);
     }
-    internal sealed class DisplayCounts
+    internal sealed class DisplayCounts : ProbablyOverhaul.Components.IComponent
     {
         private readonly int[] counts = new int[customers.Length];
         private int version;
@@ -100,9 +101,4 @@ internal sealed class BlackLamp : ItemComponent, IDisplayVisitor, IPlayerItemUse
             return counts[index];
         }
     }
-}
-
-public sealed partial class ShopSession
-{
-    internal BlackLamp.DisplayCounts DisplayLampCounts { get; } = new();
 }

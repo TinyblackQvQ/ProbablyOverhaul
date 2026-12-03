@@ -79,7 +79,7 @@ public sealed partial class ShopSession
         }
         finally { if (!grid.Contains(item)) item.Destroy(); }
     }
-    private static bool PlaceDetached(ShopGrid grid, IGameItem item, bool nearCenter = false)
+    internal static bool PlaceDetached(ShopGrid grid, IGameItem item, bool nearCenter = false)
     {
         if (nearCenter)
         {

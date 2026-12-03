@@ -108,7 +108,7 @@ internal static class WeeklyLotteryContent
                     if (left>0)
                     {
                         SetLuckDays(player,left-1);
-                        if (left==1) shop.AddNightReportLine(wornOff);
+                        if (left==1) shop.Get<ShopNightServices>().AddNightReportLine(wornOff);
                     }
                 });
                 scope.On(shop.ShutterOpened,_=>

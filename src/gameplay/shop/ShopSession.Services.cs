@@ -100,7 +100,7 @@ public sealed partial class ShopSession
         return (int)Math.Clamp((long)request.Count - request.OutingPenalty, 0, 6);
     }
 
-    private int lastOutingDay { get => Outing.LastOutingDay; set => Outing.LastOutingDay = value; }
+    internal int lastOutingDay { get => Outing.LastOutingDay; set => Outing.LastOutingDay = value; }
     internal bool WentOutLastNight => lastOutingDay > 0 && Day - 1 == lastOutingDay;
     public int OutingRestNightsLeft
     {
@@ -205,7 +205,6 @@ public sealed partial class ShopSession
     private void WriteServices(JObject data)
     {
         WriteIntroductions(data);
-        WriteNightServices(data);
         var upgrades = new JArray();
         foreach (var id in purchasedUpgrades) upgrades.Add(id.FullId);
         data["phoneUpgrades"] = upgrades;
@@ -214,7 +213,6 @@ public sealed partial class ShopSession
     private void ReadServices(JObject data)
     {
         ReadIntroductions(data);
-        ReadNightServices(data);
         var upgrades = new List<ResourceId>();
         if (data["phoneUpgrades"] is JArray saved)
         {

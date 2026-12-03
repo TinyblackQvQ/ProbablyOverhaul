@@ -113,7 +113,7 @@ internal static class SupplierContacts
                             try { pack?.Invoke(shop, item); shop.RestoreItem(item, ShopArea.FrontCounter); }
                             finally { if (!shop.FrontCounter.Owns(item)) item.Destroy(); }
                         }
-                        shop.AddNightReportLine(dividend, supplierTitle);
+                        shop.Get<ShopNightServices>().AddNightReportLine(dividend, supplierTitle);
                     });
                     scope.On(shop.TradeCompleted, trade =>
                     {

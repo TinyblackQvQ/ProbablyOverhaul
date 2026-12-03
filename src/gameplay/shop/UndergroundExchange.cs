@@ -57,7 +57,7 @@ internal sealed class UndergroundExchange : IHostStateComponent, IHostComponentL
         {
             if (night.Day % 7 != 0) return;
             Rotate();
-            if (Unlocked && featured.Count != 0) shop.AddNightReportLine(rotationReport);
+            if (Unlocked && featured.Count != 0) shop.Get<ShopNightServices>().AddNightReportLine(rotationReport);
         });
     }
     public void OnRemoved() => nights.Dispose();

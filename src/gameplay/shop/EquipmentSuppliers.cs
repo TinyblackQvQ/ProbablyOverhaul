@@ -30,7 +30,7 @@ internal static class EquipmentSuppliers
         public int Chance(ShopSession shop) => highTier ? 25 : 40;
         internal SignInvitation(bool highTier) => this.highTier = highTier;
         public ResourceId SelectCustomer(ShopSession shop) => highTier ? upper :
-            shop.PickDailyDisplayCustomer(Sign, () => GameplayRandom.Current.Next(190) < 100 ? Lower : middle);
+            shop.Get<SupplierDisplay>().PickDailyDisplayCustomer(Sign, () => GameplayRandom.Current.Next(190) < 100 ? Lower : middle);
     }
 
     private readonly struct StockRule
@@ -106,6 +106,7 @@ internal static class EquipmentSuppliers
 
     internal static void Register(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.Customers, w => w.OnShopCreated(shop => shop.Set(new SupplierDisplay(shop))));
         plan.OnRegister(BuiltInFlows.Items, w =>
         {
             var firearm = new ShopSign(w.Categories.Get(StockItem.Category("firearm")));
@@ -193,15 +194,18 @@ internal static class EquipmentSuppliers
     }
 }
 
-public sealed partial class ShopSession
+public sealed class SupplierDisplay : ProbablyOverhaul.Components.IComponent
 {
+    private readonly ShopSession ownerShop;
+    internal SupplierDisplay(ShopSession shop) => ownerShop = shop;
+
     private int displayPickDay;
     private readonly Dictionary<ResourceId, ResourceId> displayPicks = new();
     /// <summary>Hold a supplier's displayed prediction through the current shop day, including repeat inspections.</summary>
     public ResourceId PickDailyDisplayCustomer(ResourceId source, Func<ResourceId> select)
     {
         if (select == null) throw new ArgumentNullException(nameof(select));
-        if (displayPickDay != Day) { displayPicks.Clear(); displayPickDay = Day; }
+        if (displayPickDay != ownerShop.Day) { displayPicks.Clear(); displayPickDay = ownerShop.Day; }
         if (displayPicks.TryGetValue(source, out var current)) return current;
         var chosen = select();
         if (chosen.Kind != "customer") throw new ArgumentException("Expected a customer resource.");

@@ -301,7 +301,7 @@ internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
             SecurityOutcome.Aug when c.Action == CounterAction.Shoot => T("mech_aug_kill_slip",payment),
             _ => null
         };
-        if (body != null) c.Shop.IssueDocument(IssuedDocuments.Slip,T("mech_report_title"),body);
+        if (body != null) c.Shop.Get<ShopDocuments>().IssueDocument(IssuedDocuments.Slip,T("mech_report_title"),body);
         if (changes.Count > 0) c.Shop.Announce(string.Join("  ",changes));
     }
 }

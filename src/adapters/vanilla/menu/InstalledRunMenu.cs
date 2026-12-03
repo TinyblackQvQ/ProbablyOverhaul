@@ -79,7 +79,7 @@ internal sealed class InstalledRunMenu : MonoBehaviour
                 {
                     if (view is UnityShopScene shop)
                     {
-                        run.Shop.NewspaperToTrash = EmporiumOption.NewspaperToTrash;
+                        run.Shop.Get<ShopDocuments>().NewspaperToTrash = EmporiumOption.NewspaperToTrash;
                         shop.Attach(menu.Resources, run.Shop, Save, Leave, inventory.Visuals);
                     }
                 }, UnitySceneApplication.SettingsKey, audio);

@@ -136,7 +136,7 @@ public static class BuiltInFlows
         InSequence(plan.DefineDefinitions(FountainSales));
         InSequence(plan.DefineDefinitions(MarketEvents));
         InSequence(UndergroundExchangeOffer.DefineFlow(plan));
-        InSequence(plan.DefineDefinitions(NightServices));
+        InSequence(ShopNightServices.DefineFlow(plan));
         InSequence(NetworkAccount.DefineFlow(plan));
         Definitions(PhoneServices, content.Shop.Register, content.Shop.ClosePhoneServices);
         Definitions(OutsideDestinations, content.Shop.Register, content.Shop.CloseDestinations, content.Shop.Publish);

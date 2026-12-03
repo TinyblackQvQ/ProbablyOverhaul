@@ -71,7 +71,7 @@ internal static class MortgageVisits
         if (key == "1") return new DialogueLine(T(s, "name"), T(s, "collect_1"), "2");
         if (key == "2")
         {
-            bool repo = s.Collateral(lease.MortgagePayment) != null;
+            bool repo = s.Get<ShopNightServices>().Collateral(lease.MortgagePayment) != null;
             return new DialogueLine(T(s, "name"), T(s, "collect_2"), choices: new[]{
                 new DialogueChoice(T(s,"pay",lease.MortgagePayment),lease.WeeksRemaining==1?"last1":"regular1",
                     allowed:()=>s.Player.Credits>=lease.MortgagePayment),
@@ -81,7 +81,7 @@ internal static class MortgageVisits
         int count = prefix switch { "regular" => 3, "repo" => 4, _ => 5 };
         var line = new DialogueLine(T(s, "name"), T(s, key), n < count ? prefix + (n + 1) : null, leave: key switch
         {
-            "repo2" => () => s.RepossessCollateral(),
+            "repo2" => () => s.Get<ShopNightServices>().RepossessCollateral(),
             "last5" => () => s.FinishRun(ShopLease.MortgagePaid),
             "loss5" => () => s.FinishRun(ShopLease.Repossessed),
             _ => null

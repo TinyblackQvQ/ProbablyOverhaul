@@ -37,7 +37,7 @@ internal sealed class BaseGameContent : ContentMod
         GameAudio.Configure(plan);
         plan.OnPostRegister(BuiltInFlows.Items,GameItemSoundBindings.Register);
         ShopPublicServices.Configure(plan);
-        ShopSession.RegisterNightServices(plan);
+        ShopNightServices.RegisterNightServices(plan);
         IssuedDocuments.Register(plan);
         AppraisalContent.Register(plan);
         MarketContent.Register(plan);

@@ -46,7 +46,7 @@ internal sealed class RetailSalesLedger : IHostStateComponent,IHostComponentLife
         decimal loss=Math.Max(1,decimal.Round(llLoss+ulLoss));
         decimal top=decimal.Round(loss*(llLoss+ulLoss>0?ulLoss/(llLoss+ulLoss):ratio));
         ll.Change(-(double)Math.Min(20,loss-top)); ul.Change(-(double)Math.Min(20,top));
-        shop.AddNightReportLine(report,count);
+        shop.Get<ShopNightServices>().AddNightReportLine(report,count);
         count=0; fraud=harm=0; goods=upper=lower=0;
     }
     public string StateKey=>"ps::component/retail_sales";

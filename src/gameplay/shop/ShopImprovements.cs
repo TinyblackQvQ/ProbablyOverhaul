@@ -26,7 +26,7 @@ internal static class ShopImprovements
                 cost, null, required) { ApplyToShop = apply });
 
         void ServiceUpgrade(string upgrade,string service,int cost) =>
-            Add(Upgrade(upgrade),cost,s=>s.IntroduceService(ShopSession.Service(service)));
+            Add(Upgrade(upgrade),cost,s=>s.IntroduceService(ShopNightServices.Service(service)));
         ServiceUpgrade("inspection_informant","security_informant",300);
         ServiceUpgrade("buyer_referral","buyer_referral",200);
         ServiceUpgrade("seller_referral","seller_referral",200);

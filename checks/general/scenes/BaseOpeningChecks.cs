@@ -590,7 +590,7 @@ internal static class BaseOpeningChecks
             Check(wound.Value.Severity == 0 && wound.BaseValue.Severity == 4, "a temporary override leaves underlying overnight recovery active");
             wound.RemoveModifier(roe);
             Check(ProbablyOverhaul.Scavenging.ScavengingInjuries.Read(debug.Player).Severity == 4 &&
-                shop.NightReportLines().Contains(shop.Texts.Bind(Id("night_report/wounds"), "mobility_regained").Value),
+                shop.Get<ShopNightServices>().NightReportLines().Contains(shop.Texts.Bind(Id("night_report/wounds"), "mobility_regained").Value),
                 "the registered injury provider heals once and issues the matching night report");
             debug.Shop.Market.Restore(null,debug.Day,shop.Catalog);
             Check(shop.Day == 2 && !shop.IsShutterOpen && shop.WaitingCustomers == 0, "second morning before opening");

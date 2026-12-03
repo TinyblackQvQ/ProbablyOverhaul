@@ -72,7 +72,7 @@ internal static class HeavyEquipment
     }
     internal static void OfferReactor(ShopSession shop, ItemDefinition reactor)
     {
-        if (shop.UsesLocalPower && shop.Player.HeldItems.Count(reactor) == 0)
+        if (shop.Get<ShopNightServices>().UsesLocalPower && shop.Player.HeldItems.Count(reactor) == 0)
             shop.OfferCounterItem(reactor.Id, item => ((IItemValueOverride)item).CustomUnitValue = 150);
     }
     internal static void OfferPair(ShopSession shop)
@@ -149,8 +149,8 @@ internal sealed class LocalReactor : ItemComponent, IReactorIntegrity, INightPow
         if (health == 0) shop.FinishRun(ending);
         else
         {
-            if (health <= 25) shop.AddNightReportLine(text[4]);
-            if (health <= Decay) shop.AddNightReportLine(text[5]);
+            if (health <= 25) shop.Get<ShopNightServices>().AddNightReportLine(text[4]);
+            if (health <= Decay) shop.Get<ShopNightServices>().AddNightReportLine(text[5]);
         }
     }
     public void ProcessEarly(ItemProcessTrigger trigger)

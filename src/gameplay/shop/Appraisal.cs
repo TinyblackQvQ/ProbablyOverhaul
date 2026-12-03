@@ -180,7 +180,7 @@ public sealed class AppraisalClient : IAppraisalClient
             string body = T("Mechanic","appraisal_slip_title",T("Mechanic","appraisal_quality_"+quality[grade]))+" ("+accuracy+"%)\n"+
                 T("UI","ui_appraisal_estimate",estimate)+"\n"+T("UI","ui_appraisal_true_value",trueValue)+"\n\n"+
                 T("Mechanic","appraisal_slip_body",variableFee,rate,baseFees[rank]);
-            shop.IssueDocument(IssuedDocuments.GeneralSlip,T("Mechanic","appraisal_slip_name"),body);
+            shop.Get<ShopDocuments>().IssueDocument(IssuedDocuments.GeneralSlip,T("Mechanic","appraisal_slip_name"),body);
             item.Destroy();
             shop.Player.AddCredits(variableFee+baseFees[rank]);
             leaving = !shop.CustomerStock.Any();

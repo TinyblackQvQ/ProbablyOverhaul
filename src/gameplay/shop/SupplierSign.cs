@@ -19,7 +19,7 @@ internal sealed class SupplierSign : IDisplayVisitor, ISharableComponent
         thief = OpeningSchedule.Customer("thiefGeneric" + name + "Seller");
     }
     public int Chance(ShopSession shop) => 75;
-    public ResourceId SelectCustomer(ShopSession shop) => shop.PickDailyDisplayCustomer(sign, () =>
+    public ResourceId SelectCustomer(ShopSession shop) => shop.Get<SupplierDisplay>().PickDailyDisplayCustomer(sign, () =>
     {
         int lower = Math.Max(0,(int)shop.Player.Reputation.ForFaction(FactionRanks.Lower).Amount + 25);
         int market = Math.Max(0,(int)shop.Player.Reputation.ForFaction(FactionRanks.Market).Amount);

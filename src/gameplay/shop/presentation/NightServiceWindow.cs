@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Shop;
 using System;
 using ProbablyOverhaul.Presentation;
 using ProbablyOverhaul.Scenes;
@@ -38,14 +39,14 @@ internal sealed class NightServiceWindow : IWindow, IWindowFocus, Runtime.IUpdat
         frame.sectionHeader.text = T("ui_endofday_info");
         foreach (var group in new[] { frame.content, frame.footer, frame.buttonHost }) TradeTabletWidgets.Clear(group);
         shownBalance = shop.Player.Credits;
-        shownQuoteRevision = shop.NightServiceQuoteRevision;
-        var quotes = shop.QuoteNightServices(true, out decimal total);
+        shownQuoteRevision = shop.Get<ShopNightServices>().NightServiceQuoteRevision;
+        var quotes = shop.Get<ShopNightServices>().QuoteNightServices(true, out decimal total);
         foreach (var quote in quotes)
         {
             var service = quote.Service;
             frame.ServiceRow(service.Name.Resolve(shop.Text), frame.Credits(quote.Cost), quote.Selected, service.Mandatory ? null : () =>
             {
-                if (shop.SelectNightService(service, !quote.Selected))
+                if (shop.Get<ShopNightServices>().SelectNightService(service, !quote.Selected))
                 {
                     scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.PanelButton);
                     Draw();
@@ -60,7 +61,7 @@ internal sealed class NightServiceWindow : IWindow, IWindowFocus, Runtime.IUpdat
     }
     public void OnUpdate(double seconds)
     {
-        if (shownBalance != scene.Session.Player.Credits || shownQuoteRevision != scene.Session.NightServiceQuoteRevision) Draw();
+        if (shownBalance != scene.Session.Player.Credits || shownQuoteRevision != scene.Session.Get<ShopNightServices>().NightServiceQuoteRevision) Draw();
     }
     public void BringToFront() => frame.Root.SetAsLastSibling();
     public void Unmount() { frame.Root.gameObject.SetActive(false); UnityEngine.Object.Destroy(frame.Root.gameObject); }

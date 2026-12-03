@@ -36,34 +36,37 @@ public sealed class NightServiceDefinition : IContentDefinition
     }
 }
 
-public sealed partial class ShopSession
+public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
 {
+    private readonly ShopSession ownerShop;
+    internal ShopNightServices(ShopSession shop) => ownerShop = shop;
+
     private readonly Dictionary<ResourceId,bool> nightSelection = new();
     private int serviceSettlementDay;
     private static readonly ShopArea[] InsuredAreas = { ShopArea.Storage, ShopArea.Counter, ShopArea.FrontCounter, ShopArea.DisplayCase, ShopArea.Dossier, ShopArea.Trash };
     private long? insuranceQuote;
     // REV13 applies opening prices until closing the shutter recalculates the first statement.
-    private bool UsesOpeningPrices => !ClosedForDay && serviceSettlementDay == 0;
-    private void QuoteInsuranceAtClose()
+    private bool UsesOpeningPrices => !ownerShop.ClosedForDay && serviceSettlementDay == 0;
+    internal void QuoteInsuranceAtClose()
     {
-        decimal assets = Player.Credits;
+        decimal assets = ownerShop.Player.Credits;
         foreach (var item in InsuredStock()) assets += Trading.TradeValue.Of(item);
-        decimal premium = (decimal.Floor(assets / 400) + 3) * (Difficulty?.InsuranceMultiplier ?? 1);
-        if (Player.Properties.TryGet(ShopPlayerProperties.InsurancePricePercent, out int rate)) premium *= rate / 100m;
+        decimal premium = (decimal.Floor(assets / 400) + 3) * (ownerShop.Difficulty?.InsuranceMultiplier ?? 1);
+        if (ownerShop.Player.Properties.TryGet(ShopPlayerProperties.InsurancePricePercent, out int rate)) premium *= rate / 100m;
         insuranceQuote = (long)Math.Clamp(decimal.Round(premium), 0, long.MaxValue);
     }
     private IEnumerable<IGameItem> InsuredStock()
     {
         foreach (var area in InsuredAreas)
-            foreach (var placed in HomeGrid(area).Placed)
-                if (!IsCustomerStock(placed.Item)) yield return placed.Item;
-        foreach (var placed in HomeGrid(ShopArea.Facilities).Placed)
+            foreach (var placed in ownerShop.HomeGrid(area).Placed)
+                if (!ownerShop.IsCustomerStock(placed.Item)) yield return placed.Item;
+        foreach (var placed in ownerShop.HomeGrid(ShopArea.Facilities).Placed)
         {
             var fixture = placed.Item;
-            if (IsCustomerStock(fixture) || fixture.Storage is ILockableStorage { IsLocked: true } ||
+            if (ownerShop.IsCustomerStock(fixture) || fixture.Storage is ILockableStorage { IsLocked: true } ||
                 fixture.Components.Contents is not { } contents) continue;
             foreach (var child in contents.ContainedItems)
-                if (!IsCustomerStock(child) && (child.ImmediateHolder() is not IItemExportPolicy policy || policy.CanExportItem(child)))
+                if (!ownerShop.IsCustomerStock(child) && (child.ImmediateHolder() is not IItemExportPolicy policy || policy.CanExportItem(child)))
                     yield return child;
         }
     }
@@ -73,7 +76,7 @@ public sealed partial class ShopSession
     {
         get
         {
-            var account = Get<NetworkAccount>();
+            var account = ownerShop.Get<NetworkAccount>();
             if (tariffRevision != account.Revision)
             {
                 gridTier = account.HasNetworkUpgrade(Machines.ChargingEquipment.Hijack3) ? 3 : account.HasNetworkUpgrade(Machines.ChargingEquipment.Hijack2) ? 2 :
@@ -83,26 +86,26 @@ public sealed partial class ShopSession
             return gridTier;
         }
     }
-    public long NightServiceBillingDay => (long)Day + (serviceSettlementDay == Day ? 1 : 0);
-    public bool IsOvernightProcessing => processingNight || endingDay && serviceSettlementDay == Day;
+    public long NightServiceBillingDay => (long)ownerShop.Day + (serviceSettlementDay == ownerShop.Day ? 1 : 0);
+    public bool IsOvernightProcessing => ownerShop.processingNight || ownerShop.endingDay && serviceSettlementDay == ownerShop.Day;
     internal long NightServiceQuoteRevision { get; private set; }
     /// <summary>Signal that an open closing statement needs new prices or line items.</summary>
     public void InvalidateNightServiceQuotes()
     {
-        RequireSessionThread();
+        ownerShop.RequireSessionThread();
         NightServiceQuoteRevision++;
     }
-    internal bool GridBlackedOut => Market?.GridPowerInterrupted == true && GridTier == 0;
+    internal bool GridBlackedOut => ownerShop.Market?.GridPowerInterrupted == true && GridTier == 0;
     private bool paidPower = true;
-    internal bool UsesLocalPower => Player.Properties.GetOrDefault(Machines.LocalPower.OffGrid);
-    public bool PowerOn => UsesLocalPower ? Player.HeldItems.Count(Machines.LocalPower.Supplying) > 0 :
+    internal bool UsesLocalPower => ownerShop.Player.Properties.GetOrDefault(Machines.LocalPower.OffGrid);
+    public bool PowerOn => UsesLocalPower ? ownerShop.Player.HeldItems.Count(Machines.LocalPower.Supplying) > 0 :
         !GridBlackedOut && (paidPower || GridTier > 0);
     public int UninsuredNights { get; private set; }
     public bool NightServiceSelected(NightServiceDefinition service) => nightSelection.TryGetValue(service.Id,out bool value) ? value : service.SelectedByDefault;
     public bool SelectNightService(NightServiceDefinition service, bool value)
     {
-        RequireAccess();
-        if (service == null || service.Mandatory || !ClosedForDay || endingDay || serviceSettlementDay == Day || !Catalog.Results.Get(BuiltInFlows.NightServices).Contains(service) || !service.Available(this)) return false;
+        ownerShop.RequireAccess();
+        if (service == null || service.Mandatory || !ownerShop.ClosedForDay || ownerShop.endingDay || serviceSettlementDay == ownerShop.Day || !ownerShop.Catalog.Results.Get(BuiltInFlows.NightServices).Contains(service) || !service.Available(ownerShop)) return false;
         nightSelection[service.Id] = value;
         return true;
     }
@@ -148,11 +151,11 @@ public sealed partial class ShopSession
     {
         var lines = new List<ServiceQuote>();
         total = 0;
-        foreach (var service in Catalog.Results.Get(BuiltInFlows.NightServices))
+        foreach (var service in ownerShop.Catalog.Results.Get(BuiltInFlows.NightServices))
         {
-            if (!service.Available(this)) continue;
+            if (!service.Available(ownerShop)) continue;
             bool selected = NightServiceSelected(service);
-            long cost = selected || showUnselectedPrices ? service.Cost(this) : 0;
+            long cost = selected || showUnselectedPrices ? service.Cost(ownerShop) : 0;
             if (cost < 0) throw new InvalidOperationException("Negative service cost: " + service.Id);
             if (selected && !service.AllowArrears) total += cost;
             lines.Add(new ServiceQuote(service, selected, cost));
@@ -160,43 +163,42 @@ public sealed partial class ShopSession
         foreach (var line in lines)
         {
             if (!line.Selected || !line.Service.AllowArrears) continue;
-            line.Paid = total + line.Cost <= Player.Credits;
+            line.Paid = total + line.Cost <= ownerShop.Player.Credits;
             if (line.Paid) total += line.Cost;
         }
         return lines;
     }
     internal static ResourceId Service(string id) => new("ps","store_service",id);
-    private bool insuredTonight, hiredCrew;
-    private int lastVandalism, criminalNextNight;
-    public bool Vandalized { get; private set; }
-    private void SettleServices()
+    internal bool insuredTonight, hiredCrew;
+    internal int lastVandalism, criminalNextNight;
+    public bool Vandalized { get; internal set; }
+    internal void SettleServices()
     {
-        if (serviceSettlementDay == Day) return;
+        if (serviceSettlementDay == ownerShop.Day) return;
         var lines = QuoteNightServices(false, out decimal total);
         insuredTonight = hiredCrew = false;
-        if (total > Player.Credits) throw new InvalidOperationException("Insufficient funds for the selected nightly services.");
+        if (total > ownerShop.Player.Credits) throw new InvalidOperationException("Insufficient funds for the selected nightly services.");
         overnightLog.Clear();
-        Player.AddCredits(-(long)total);
-        serviceSettlementDay = Day;
+        ownerShop.Player.AddCredits(-(long)total);
+        serviceSettlementDay = ownerShop.Day;
 
         List<Exception> failures = null;
         foreach (var line in lines)
         {
-            if (line.Paid && line.Service.EarnsNetworkFavor && Difficulty?.ServiceFavorRefund is > 0m)
-                Get<NetworkAccount>().AddNetworkFavor((long)decimal.Truncate(line.Cost * Difficulty.ServiceFavorRefund));
-            try { line.Service.SettleAccount?.Invoke(this, line.Paid); }
+            if (line.Paid && line.Service.EarnsNetworkFavor && ownerShop.Difficulty?.ServiceFavorRefund is > 0m)
+                ownerShop.Get<NetworkAccount>().AddNetworkFavor((long)decimal.Truncate(line.Cost * ownerShop.Difficulty.ServiceFavorRefund));
+            try { line.Service.SettleAccount?.Invoke(ownerShop, line.Paid); }
             catch (Exception ex) { (failures ??= new()).Add(new InvalidOperationException(line.Service.Id.FullId, ex)); }
         }
         foreach (var line in lines)
         {
-            try { line.Service.Resolve(this, line.Paid); }
+            try { line.Service.Resolve(ownerShop, line.Paid); }
             catch (Exception ex) { (failures ??= new()).Add(new InvalidOperationException(line.Service.Id.FullId,ex)); }
         }
         if (failures != null) throw new AggregateException(failures);
     }
-    private void WriteNightServices(JObject data)
+    internal void WriteNightServices(JObject data)
     {
-        WriteStorefront(data);
         var choices = new JObject();
         foreach (var selection in nightSelection) choices[selection.Key.FullId] = selection.Value;
         var log = new JArray();
@@ -216,9 +218,8 @@ public sealed partial class ShopSession
         data["powerOn"] = paidPower;
         data["uninsuredNights"] = UninsuredNights;
     }
-    private void ReadNightServices(JObject data)
+    internal void ReadNightServices(JObject data)
     {
-        ReadStorefront(data);
         overnightLog.Clear();
         if (data["overnightLog"] is JArray log)
         {
@@ -227,8 +228,8 @@ public sealed partial class ShopSession
                 var saved = (JArray)entry["args"];
                 var values = new object[saved.Count];
                 for (int i = 0; i < values.Length; i++)
-                    values[i] = saved[i]["resource"] is JValue key ? Texts.Bind((string)key) : saved[i]["value"].ToObject<object>();
-                overnightLog.Add((Texts.Bind((string)entry["resource"]), values));
+                    values[i] = saved[i]["resource"] is JValue key ? ownerShop.Texts.Bind((string)key) : saved[i]["value"].ToObject<object>();
+                overnightLog.Add((ownerShop.Texts.Bind((string)entry["resource"]), values));
             }
         }
         nightSelection.Clear();
@@ -240,13 +241,28 @@ public sealed partial class ShopSession
         paidPower = data.Value<bool>("powerOn");
         UninsuredNights = Math.Max(0, data.Value<int>("uninsuredNights"));
     }
-    private static readonly ResourceId HazardousWaste = new("ps", "category", "hazardous_waste");
+    internal static readonly ResourceId HazardousWaste = new("ps", "category", "hazardous_waste");
     private static readonly ResourceId RetainedWaste = new("ps", "category", "retained_in_trash");
+    internal static FlowOrdering DefineFlow(RegistrationPlan plan)
+    {
+        plan.OnRegister(BuiltInFlows.NightServices, w =>
+        {
+            w.RegisterShopState(static shop => new ShopNightServices(shop),
+                static (account, data) => account.WriteNightServices(data), static (account, data) => account.ReadNightServices(data));
+            w.OnShopCreated(shop =>
+            {
+                shop.ShutterClosing += s => s.Get<ShopNightServices>().QuoteInsuranceAtClose();
+                shop.NightStarting += s => s.Get<ShopNightServices>().SettleServices();
+            });
+        });
+        return plan.DefineDefinitions(BuiltInFlows.NightServices);
+    }
+
     internal static void RegisterNightServices(RegistrationPlan plan)
     {
-        plan.OnRegister(BuiltInFlows.NightServices, w => w.OnShopCreated(shop =>
-            shop.Events.Subscribe<StartingShopNight>(_ => shop.armedAlarm = null)));
-        RegisterReferrals(plan);
+        StorefrontSecurity.Configure(plan);
+        AlarmWatch.Configure(plan);
+        StorefrontSecurity.RegisterReferrals(plan);
         UndergroundExchange.Configure(plan);
         plan.OnRegister(BuiltInFlows.Categories, w =>
         {
@@ -266,8 +282,8 @@ public sealed partial class ShopSession
             var power = new ResourceId("ps", "store_service", "power");
             var powered = w.Texts.Bind(power, "on");
             var unpowered = w.Texts.Bind(power, "off");
-            Add("power", s => s.Market?.GridPowerInterrupted == true || s.GridTier > 0 ? 0 : s.UsesOpeningPrices ? 5 + (s.Difficulty?.InitialPowerBonus ?? 0) : (5 + s.Day / 10) * (s.Difficulty?.PowerMultiplier ?? 1),
-                (s, on) => { s.paidPower = on; s.AddNightReportLine(s.PowerOn ? powered : unpowered); }, true, eligible: s => !s.UsesLocalPower);
+            Add("power", s => s.Market?.GridPowerInterrupted == true || s.Get<ShopNightServices>().GridTier > 0 ? 0 : s.Get<ShopNightServices>().UsesOpeningPrices ? 5 + (s.Difficulty?.InitialPowerBonus ?? 0) : (5 + s.Day / 10) * (s.Difficulty?.PowerMultiplier ?? 1),
+                (s, on) => { s.Get<ShopNightServices>().paidPower = on; s.Get<ShopNightServices>().AddNightReportLine(s.Get<ShopNightServices>().PowerOn ? powered : unpowered); }, true, eligible: s => !s.Get<ShopNightServices>().UsesLocalPower);
             var seizureRules = new StockSeizureRules(w.Categories);
             w.OnShopCreated(shop => shop.Set<IShopSeizureRules>(seizureRules));
             w.OnShopCreated(shop => shop.Set<IShopElectricityAccount>(new ConverterBill(shop)));
@@ -283,8 +299,8 @@ public sealed partial class ShopSession
                 s => s.Get<IShopElectricityAccount>().AmountDue, (s, _) =>
                 {
                     var account = s.Get<IShopElectricityAccount>();
-                    if (account.Suspended) s.AddNightReportLine(arrears, account.OverdueCredits);
-                    else s.AddNightReportLine(settled);
+                    if (account.Suspended) s.Get<ShopNightServices>().AddNightReportLine(arrears, account.OverdueCredits);
+                    else s.Get<ShopNightServices>().AddNightReportLine(settled);
                 },
                 s => s.TryGet<IShopElectricityAccount>(out var account) && (account.DayUnits > 0 || account.NightUnits > 0 || account.AmountDue > 0),
                 selectedByDefault: true)
@@ -311,18 +327,18 @@ public sealed partial class ShopSession
             long JanitorialCost(ShopSession s)
             {
                 bool member = Membership(s);
-                long fee = s.Vandalized ? member ? 30 + s.Day/5 : 75 + s.Day/10 :
-                    member ? 0 : 3 + s.Day/10 + (s.UsesOpeningPrices ? s.Difficulty?.InitialJanitorialBonus ?? 0 : 0);
+                long fee = s.Get<ShopNightServices>().Vandalized ? member ? 30 + s.Day/5 : 75 + s.Day/10 :
+                    member ? 0 : 3 + s.Day/10 + (s.Get<ShopNightServices>().UsesOpeningPrices ? s.Difficulty?.InitialJanitorialBonus ?? 0 : 0);
                 return fee * Math.Max(0L,100L+s.Player.Properties.GetOrDefault(ShopReputationProperties.JanitorialSurcharge))/100;
             }
             Add("janitorial", JanitorialCost, (s,on) =>
             {
                 if (on)
                 {
-                    if (s.Vandalized)
+                    if (s.Get<ShopNightServices>().Vandalized)
                     {
-                        s.Vandalized=false; s.lastVandalism=s.Day;
-                        s.AddNightReportLine(s.Texts.Bind(janitorial,"graffiti_cleaned"));
+                        s.Get<ShopNightServices>().Vandalized=false; s.Get<ShopNightServices>().lastVandalism=s.Day;
+                        s.Get<ShopNightServices>().AddNightReportLine(s.Texts.Bind(janitorial,"graffiti_cleaned"));
                     }
                     var trash = s.GetGrid(ShopArea.Trash);
                     var deliveries = s.Get<UndergroundExchange>().Settle(s, trash);
@@ -335,34 +351,34 @@ public sealed partial class ShopSession
                     if (deliveries != null) s.RestoreItems(deliveries, ShopArea.Trash);
                 }
                 s.GarbageLevel = on ? 0 : Math.Min(10,s.GarbageLevel + 2);
-                if (on) s.AddNightReportLine(cleaned);
-                else s.AddNightReportLine(neglected, s.GarbageLevel switch { <= 2 => tidy, <= 5 => someWaste, <= 8 => muchWaste, _ => extremeWaste });
+                if (on) s.Get<ShopNightServices>().AddNightReportLine(cleaned);
+                else s.Get<ShopNightServices>().AddNightReportLine(neglected, s.GarbageLevel switch { <= 2 => tidy, <= 5 => someWaste, <= 8 => muchWaste, _ => extremeWaste });
             }, entitled: Membership);
-            Add("insurance", s => s.insuranceQuote ?? 4 + (s.Difficulty?.InitialInsuranceBonus ?? 0), (s,on) => s.insuredTonight=on,
-                eligible: s => s.CanOfferInsurance);
-            RegisterOptionalServices(w);
+            Add("insurance", s => s.Get<ShopNightServices>().insuranceQuote ?? 4 + (s.Difficulty?.InitialInsuranceBonus ?? 0), (s,on) => s.Get<ShopNightServices>().insuredTonight=on,
+                eligible: s => s.Get<ShopNightServices>().CanOfferInsurance);
+            StorefrontSecurity.RegisterOptionalServices(w);
         });
     }
     private static readonly ResourceId Insurance = new("ps", "store_service", "insurance");
-    private bool UnderCartelProtection => Player.Properties.GetOrDefault(ShopPlayerProperties.CartelAccess);
-    private bool CanOfferInsurance => !UnderCartelProtection && !Player.Properties.GetOrDefault(ShopReputationProperties.InsuranceRefused);
-    private bool BurglaryServiceAvailable => IsServiceUnlocked(Insurance) && CanOfferInsurance;
-    private bool BurglaryGrace => SkipIntro && Day < 4;
-    internal bool CanArmAlarm => armedAlarm == null && BurglaryServiceAvailable && !BurglaryGrace;
-    internal bool NeedsBurglaryWatch => !insuredTonight && !Player.Properties.GetOrDefault(ShopPlayerProperties.Alert) &&
-        !Player.Properties.GetOrDefault(ShopReputationProperties.BurglaryExemption);
+    internal bool UnderCartelProtection => ownerShop.Player.Properties.GetOrDefault(ShopPlayerProperties.CartelAccess);
+    private bool CanOfferInsurance => !UnderCartelProtection && !ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.InsuranceRefused);
+    private bool BurglaryServiceAvailable => ownerShop.IsServiceUnlocked(Insurance) && CanOfferInsurance;
+    private bool BurglaryGrace => ownerShop.SkipIntro && ownerShop.Day < 4;
+    internal bool CanArmAlarm => ownerShop.Get<AlarmWatch>().armedAlarm == null && BurglaryServiceAvailable && !BurglaryGrace;
+    internal bool NeedsBurglaryWatch => !insuredTonight && !ownerShop.Player.Properties.GetOrDefault(ShopPlayerProperties.Alert) &&
+        !ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.BurglaryExemption);
 
-    private void ResolveInsurance(bool paid)
+    internal void ResolveInsurance(bool paid)
     {
-        var alarm = armedAlarm;
-        armedAlarm = null;
+        var alarm = ownerShop.Get<AlarmWatch>().armedAlarm;
+        ownerShop.Get<AlarmWatch>().armedAlarm = null;
         if (!BurglaryServiceAvailable) return;
-        var coverage=Texts.Bind(Insurance,"paid");
-        var uninsured=Texts.Bind(Insurance,"unpaid");
-        var burglary=Texts.Bind(Insurance,"burglary");
-        if (BurglaryGrace) { AddNightReportLine(Texts.Bind(Insurance,"grace"),4-Day); return; }
-        if (alarm?.Owner?.Lifecycle==ItemLifecycle.Alive) alarm.Transmit(this);
-        if (Player.Properties.TryGet(ShopPlayerProperties.Alert, out bool alert) && alert) return;
+        var coverage=ownerShop.Texts.Bind(Insurance,"paid");
+        var uninsured=ownerShop.Texts.Bind(Insurance,"unpaid");
+        var burglary=ownerShop.Texts.Bind(Insurance,"burglary");
+        if (BurglaryGrace) { AddNightReportLine(ownerShop.Texts.Bind(Insurance,"grace"),4-ownerShop.Day); return; }
+        if (alarm?.Owner?.Lifecycle==ItemLifecycle.Alive) alarm.Transmit(ownerShop);
+        if (ownerShop.Player.Properties.TryGet(ShopPlayerProperties.Alert, out bool alert) && alert) return;
         UninsuredNights = paid ? 0 : (int)Math.Min(int.MaxValue, (long)UninsuredNights + 1);
         if (paid)
         {
@@ -372,16 +388,16 @@ public sealed partial class ShopSession
         else
         {
             AddNightReportLine(uninsured, UninsuredNights);
-            long chance = 33L + 5L * UninsuredNights + Player.Properties.GetOrDefault(ShopReputationProperties.BurglaryChanceAdjustment);
-            if (Player.Properties.GetOrDefault(ShopReputationProperties.BurglaryExemption) || GameplayRandom.Current.Next(100) >= chance) return;
+            long chance = 33L + 5L * UninsuredNights + ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.BurglaryChanceAdjustment);
+            if (ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.BurglaryExemption) || GameplayRandom.Current.Next(100) >= chance) return;
         }
-        if (!paid && alarm != null && GameplayRandom.Current.Next(100) <= preventionRate)
-        { AddNightReportLine(Texts.Bind(Insurance,"stopped")); return; }
-        if (alarm != null) burglary=Texts.Bind(Insurance,"alarm_failed");
+        if (!paid && alarm != null && GameplayRandom.Current.Next(100) <= ownerShop.Get<AlarmWatch>().preventionRate)
+        { AddNightReportLine(ownerShop.Texts.Bind(Insurance,"stopped")); return; }
+        if (alarm != null) burglary=ownerShop.Texts.Bind(Insurance,"alarm_failed");
         var eligible = SeizableItems();
         if (eligible.Count == 0) return;
         var target = eligible[GameplayRandom.Current.Next(eligible.Count)];
-        AddNightReportLine(paid ? Texts.Bind(Insurance,"insured_loss") : burglary, target.DisplayName);
+        AddNightReportLine(paid ? ownerShop.Texts.Bind(Insurance,"insured_loss") : burglary, target.DisplayName);
         if (!paid) target.Destroy();
     }
 
@@ -390,7 +406,7 @@ public sealed partial class ShopSession
         var priced = SeizableItems().Select(item =>
         {
             long value = Trading.TradeValue.Of(item);
-            return (Item:item, Value:Market?.Value(item,value) ?? value);
+            return (Item:item, Value:ownerShop.Market?.Value(item,value) ?? value);
         }).Where(p => p.Value > 0).OrderByDescending(p => p.Value).ToList();
         if (priced.Sum(p => (decimal)p.Value) < target) return null;
         var result = new List<IGameItem>();
@@ -411,22 +427,22 @@ public sealed partial class ShopSession
 
     internal void RepossessCollateral()
     {
-        var items = Collateral(Lease.MortgagePayment);
-        if (items == null) { FinishRun(ShopLease.Repossessed); return; }
+        var items = Collateral(ownerShop.Lease.MortgagePayment);
+        if (items == null) { ownerShop.FinishRun(ShopLease.Repossessed); return; }
         string names = string.Join("\n",items.Select(i => i.DisplayName));
         var id = new ResourceId("ps","customer","loan_shark");
-        IssueDocument(IssuedDocuments.GeneralSlip,Texts.ForSource(id.Source).Bind(id,"receipt","Repo Slip").Value,names);
+        ownerShop.Get<ShopDocuments>().IssueDocument(IssuedDocuments.GeneralSlip,ownerShop.Texts.ForSource(id.Source).Bind(id,"receipt","Repo Slip").Value,names);
         foreach (var item in items) item.Destroy();
-        Lease.DeferMortgage(Day);
+        ownerShop.Lease.DeferMortgage(ownerShop.Day);
     }
 
     private List<IGameItem> SeizableItems()
     {
         var candidates = new List<IGameItem>();
-        if (!TryGet<IShopSeizureRules>(out var rules)) return candidates;
+        if (!ownerShop.TryGet<IShopSeizureRules>(out var rules)) return candidates;
         foreach (var item in InsuredStock()) Gather(item);
-        foreach (var slot in ReturnSlots)
-            if (Player.Carry[slot] is { } held && !IsCustomerStock(held)) Gather(held);
+        foreach (var slot in ShopSession.ReturnSlots)
+            if (ownerShop.Player.Carry[slot] is { } held && !ownerShop.IsCustomerStock(held)) Gather(held);
         return candidates;
 
         void Gather(IGameItem item)

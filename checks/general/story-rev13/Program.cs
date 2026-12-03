@@ -320,7 +320,7 @@ internal static partial class Program
             CloseBusiness(shop);
             var extra = shop.Catalog.Results.Get(BuiltInFlows.NightServices).Single(s => s.Id.Source=="test");
             foreach (var service in shop.Catalog.Results.Get(BuiltInFlows.NightServices))
-                if (service.Available(shop)) shop.SelectNightService(service,ReferenceEquals(service,extra));
+                if (service.Available(shop)) shop.Get<ShopNightServices>().SelectNightService(service,ReferenceEquals(service,extra));
             long cash = run.Player.Credits;
             shop.EndDay();
             Check(flags.Get<int>("test.settlements")==1 && flags.Get<bool>("test.selected") && cash-run.Player.Credits==7,"selected external service charged and resolved once");
@@ -363,7 +363,7 @@ internal static partial class Program
             CloseBusiness(shop);
             // These story assertions isolate dialogue payments from optional service charges.
             foreach (var service in shop.Catalog.Results.Get(BuiltInFlows.NightServices))
-                if (service.Available(shop)) shop.SelectNightService(service, false);
+                if (service.Available(shop)) shop.Get<ShopNightServices>().SelectNightService(service, false);
             shop.EndDay();
             // This fixture asserts the fixed story queue. Market visits are exercised in the calendar fixture.
             shop.Market.Restore(null,shop.Day,shop.Catalog);

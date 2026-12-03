@@ -52,7 +52,7 @@ public sealed partial class ShopSession
         InvokeService(activity.Perform);
         return true;
     }
-    internal bool MayLeaveOnGround(IGameItem item) => item != null && (CurrentDestination?.AllowsHazardousWaste == true || !item.Categories.Contains(HazardousWaste));
+    internal bool MayLeaveOnGround(IGameItem item) => item != null && (CurrentDestination?.AllowsHazardousWaste == true || !item.Categories.Contains(ShopNightServices.HazardousWaste));
     public bool DropOnOutingGround(IGameItem unheldItem)
     {
         var ground = OutingGround;
@@ -209,9 +209,9 @@ internal sealed class DumpingGroundActivity : OutingActivity
                 var state = shop.Player.Get<StoryFlags>();
                 if (state.Get<int>("serpico.reportFoodDay") == night.Day)
                 {
-                    shop.AddNightReportLine(shop.Texts.Bind(OutingEvents.Dump,"food_delivered"),state.Get<int>("serpico.reportFood"),Math.Min(2000,state.Get<int>("serpico.foodKcal")),2000);
+                    shop.Get<ShopNightServices>().AddNightReportLine(shop.Texts.Bind(OutingEvents.Dump,"food_delivered"),state.Get<int>("serpico.reportFood"),Math.Min(2000,state.Get<int>("serpico.foodKcal")),2000);
                     if (state.Get<int>("serpico.lastFoodDay") == night.Day)
-                        shop.AddNightReportLine(shop.Texts.Bind(OutingEvents.Dump,"food_extra_night"),(long)state.Get<int>("character_calendar.serpico") + 10 + state.Get<int>("serpico.extraNights") - night.Day);
+                        shop.Get<ShopNightServices>().AddNightReportLine(shop.Texts.Bind(OutingEvents.Dump,"food_extra_night"),(long)state.Get<int>("character_calendar.serpico") + 10 + state.Get<int>("serpico.extraNights") - night.Day);
                     state.Remove("serpico.reportFoodDay"); state.Remove("serpico.reportFood");
                 }
                 if (shop.Endless || shop.Market == null || state.Get<bool>("serpico.reported") || !state.Get<bool>("serpico.letterDelivered")) return;

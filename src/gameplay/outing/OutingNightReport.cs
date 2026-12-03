@@ -18,8 +18,8 @@ internal static class OutingNightReport
         var shop = night.Shop;
         int lastOuting = shop.Player.Get<PlayerOuting>().LastOutingDay;
         if (shop.OutingRestNightsLeft == 1 && lastOuting < shop.Day)
-            shop.AddNightReportLine(shop.Texts.Bind(Report, "ready"));
+            shop.Get<ShopNightServices>().AddNightReportLine(shop.Texts.Bind(Report, "ready"));
         if (lastOuting == shop.Day && !shop.Player.Properties.Get(ShopPlayerProperties.WaiveOutingPenalty))
-            shop.AddNightReportLine(shop.Texts.Bind(Report, "attendance_penalty"));
+            shop.Get<ShopNightServices>().AddNightReportLine(shop.Texts.Bind(Report, "attendance_penalty"));
     }
 }

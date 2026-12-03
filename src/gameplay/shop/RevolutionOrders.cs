@@ -73,7 +73,7 @@ internal static class RevolutionOrders
                 scope.On(shop.ShutterOpened, _ =>
                 {
                     if ((bool?)scope.State["codewordDelivered"] == true || !HasAccess(shop)) return;
-                    shop.IssueDocument(IssuedDocuments.GeneralSlip, title.Value, body.Value,
+                    shop.Get<ShopDocuments>().IssueDocument(IssuedDocuments.GeneralSlip, title.Value, body.Value,
                         item => item.CustomDescription = description.Value);
                     scope.State["codewordDelivered"] = true;
                 });

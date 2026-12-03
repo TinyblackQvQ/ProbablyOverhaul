@@ -19,7 +19,7 @@ internal sealed class NightDebris : ItemComponent, IShopFixture, IItemStateCompo
 
     internal static void Register(ItemWriter w)
     {
-        var service = ShopSession.Service("debris_removal");
+        var service = ShopNightServices.Service("debris_removal");
         void Define(string id, bool crew, int width, string mask)
         {
             var key = StockItem.Item(id);
@@ -54,12 +54,12 @@ internal sealed class NightDebris : ItemComponent, IShopFixture, IItemStateCompo
         if (!RequiresCrew) shop.RestoreItem(shop.ItemFactory.Create(StockItem.Item("scrap_metal")));
         Roll(false, RequiresCrew ? 5 : 1);
         nights++;
-        var service = ShopSession.Service("debris_removal");
-        shop.AddNightReportLine(shop.Texts.Bind(service, RequiresCrew ? "crew" : "rest"), nights, 10);
+        var service = ShopNightServices.Service("debris_removal");
+        shop.Get<ShopNightServices>().AddNightReportLine(shop.Texts.Bind(service, RequiresCrew ? "crew" : "rest"), nights, 10);
         if (nights == 10)
         {
             Owner.Destroy(); Roll(false, 5); Roll(true, 5);
-            shop.AddNightReportLine(shop.Texts.Bind(service, "cleared"));
+            shop.Get<ShopNightServices>().AddNightReportLine(shop.Texts.Bind(service, "cleared"));
         }
         else MarkDataChanged();
     }

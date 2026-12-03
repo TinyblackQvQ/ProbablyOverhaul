@@ -61,7 +61,7 @@ internal sealed class PowerBlock : ItemComponent, IEarlyItemProcessor, IItemStat
     {
         if (trigger != ItemProcessTrigger.Overnight) return;
         var shop = ChargingEquipment.ShopOf(Owner);
-        SetPowered(shop?.PowerOn == true);
+        SetPowered(shop?.Get<ShopNightServices>().PowerOn == true);
         if (Powered)
             PowerCharging.ChargeAdjacent(Owner, shop.Get<NetworkAccount>().HasNetworkUpgrade(ChargingEquipment.Commercial) ? 4 : 2);
     }
@@ -91,7 +91,7 @@ internal sealed class RechargerFace : IRenderState, Runtime.IFixedUpdatable
     private bool lastPower;
     internal RechargerFace(Recharger machine) => this.machine = machine;
     internal IGameItem Battery(int index) => machine.DisplayedBattery(index);
-    internal bool Powered => ChargingEquipment.ShopOf(machine.Owner)?.PowerOn == true;
+    internal bool Powered => ChargingEquipment.ShopOf(machine.Owner)?.Get<ShopNightServices>().PowerOn == true;
     public event Action Changed;
     public void OnFixedUpdate(double elapsedSeconds)
     {
@@ -154,7 +154,7 @@ internal sealed class Recharger : Workstation, IItemProcessor, IRechargerDisplay
         if (trigger != ItemProcessTrigger.Overnight) return false;
         var shop = ChargingEquipment.ShopOf(Owner);
         bool charged = false;
-        if (shop?.PowerOn == true)
+        if (shop?.Get<ShopNightServices>().PowerOn == true)
         {
             int amount = shop.Get<NetworkAccount>().HasNetworkUpgrade(ChargingEquipment.Commercial) ? 6 : 3;
             // A third-party recharge callback can move another battery out of the tray.

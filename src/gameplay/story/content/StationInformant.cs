@@ -97,7 +97,7 @@ internal static class StationInformant
                     if (!Available() || !shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(id,out var marketEvent) || !shop.Market.ScheduleFor(marketEvent,shop.Day+delay,duration)) return;
                     saved["bought"]=true;
                     shop.Player.AddCredits(-TipPrice);
-                    var slip = shop.IssueDocument(IssuedDocuments.GeneralSlip,texts.Bind(Visitor,"slip_name").Value,"");
+                    var slip = shop.Get<ShopDocuments>().IssueDocument(IssuedDocuments.GeneralSlip,texts.Bind(Visitor,"slip_name").Value,"");
                     slip.Get<IMarketTipSlip>().Issue(marketEvent.Title,delay,duration);
                 }
             });

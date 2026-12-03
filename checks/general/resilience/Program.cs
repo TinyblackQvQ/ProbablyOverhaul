@@ -608,14 +608,14 @@ internal static class Program
         module.Get<IModuleFastening>().Stuck = true;
         ((IItemValueOverride)module).CustomUnitValue = 10_000_000;
         shop.RestoreItems(new[] { crate, bay, module });
-        Check(shop.Collateral(1_000_000) == null, "Hidden, locked and jammed goods cannot cover the installment");
+        Check(shop.Get<ShopNightServices>().Collateral(1_000_000) == null, "Hidden, locked and jammed goods cannot cover the installment");
 
         var loose = Valuable();
         shop.RestoreItem(loose);
         using (shop.Override<IShopSeizureRules>(new OnlyTake(sealedGoods)))
-            Check(shop.Collateral(1_000_000) == null, "A custom seizure policy still respects the crate lock");
+            Check(shop.Get<ShopNightServices>().Collateral(1_000_000) == null, "A custom seizure policy still respects the crate lock");
         using (shop.Override<IShopSeizureRules>(new OnlyTake(loose)))
-            Check(shop.Collateral(1_000_000)?.Single() == loose, "The shop uses the replacement seizure policy");
+            Check(shop.Get<ShopNightServices>().Collateral(1_000_000)?.Single() == loose, "The shop uses the replacement seizure policy");
 
         var carry = run.Player.Carry;
         var held = Valuable();
@@ -1025,7 +1025,7 @@ internal static class Program
             // Close shop, explicitly defer current_converter service -> suspended that night & next day!
             CloseShopForDay(shop);
             var meterSvc = content.Shop.Results.Get(BuiltInFlows.NightServices).First(s => s.Id.Equals(Id("store_service/current_converter")));
-            Check(shop.SelectNightService(meterSvc, false),
+            Check(shop.Get<ShopNightServices>().SelectNightService(meterSvc, false),
                 "defer converter electricity payment at close");
             shop.EndDay(); // processes Night 1 (with OverdueCredits = 20, Recharger +3, PowerBlock +2), advances to Day 2
 
@@ -1070,7 +1070,7 @@ internal static class Program
                       rShop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/power_hijack")),
                     "purchase commercial_power and power_hijack upgrades");
                 CloseShopForDay(rShop);
-                rShop.SelectNightService(meterSvc, true);
+                rShop.Get<ShopNightServices>().SelectNightService(meterSvc, true);
                 rShop.EndDay(); // clears OverdueCredits=0, recharger +6, powerblock +4!
                 Check(!rAccount.Suspended && rAccount.OverdueCredits == 0 && rConverter.CanSupply(1) &&
                       Math.Abs(rConverter.UnitRate - 1.5m * 0.85m) < 0.0001m,

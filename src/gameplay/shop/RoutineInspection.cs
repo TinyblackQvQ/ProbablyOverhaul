@@ -162,7 +162,7 @@ internal static class RoutineInspection
             if (seized.Length > 3) list = T("and_more",list,seized.Length-3);
             string body = seized.Length == 1 ? T("confiscated_one",list) : T("confiscated_many",seized.Length,list);
             if (result == "fine") body += " " + T("fine",state.Value<long>("fine")).Trim();
-            shop.IssueDocument(IssuedDocuments.Slip,T("title"),body+"\n\n"+T("reputation"));
+            shop.Get<ShopDocuments>().IssueDocument(IssuedDocuments.Slip,T("title"),body+"\n\n"+T("reputation"));
         }
         foreach (var entry in found)
             if (entry.Level != 1 && entry.Item.Lifecycle == ItemLifecycle.Alive) entry.Item.Destroy();

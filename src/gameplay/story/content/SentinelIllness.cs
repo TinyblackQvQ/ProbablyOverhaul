@@ -22,13 +22,13 @@ internal static class SentinelIllness
         int damage = shop.Player.Properties.Get(ShopPlayerProperties.SentinelDamage) + DamageAt(days);
         shop.Player.Properties.Set(ShopPlayerProperties.DaysSinceInjection,days);
         shop.Player.Properties.Set(ShopPlayerProperties.SentinelDamage,damage);
-        if (days >= 6) shop.AddNightReportLine(shop.Texts.Bind(SentinelReport,
+        if (days >= 6) shop.Get<ShopNightServices>().AddNightReportLine(shop.Texts.Bind(SentinelReport,
             days >= 14 ? "critical" : days >= 10 ? "severe" : days >= 7 ? "moderate" : "mild"));
         if (damage >= 20) { shop.FinishRun("sentinel"); return; }
         if (damage > 0 && damage + DamageAt(Math.Max(days+1,7)) >= 20)
-            shop.AddNightReportLine(shop.Texts.Bind(SentinelReport, "collapse_lethal"));
+            shop.Get<ShopNightServices>().AddNightReportLine(shop.Texts.Bind(SentinelReport, "collapse_lethal"));
         else if (damage > 0 && days >= 6)
-            shop.AddNightReportLine(shop.Texts.Bind(SentinelReport, damage >= 15 ? "collapse_final" :
+            shop.Get<ShopNightServices>().AddNightReportLine(shop.Texts.Bind(SentinelReport, damage >= 15 ? "collapse_final" :
                 damage >= 10 ? "collapse_advanced" : "collapse_light"));
     }
 }

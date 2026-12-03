@@ -58,7 +58,7 @@ internal sealed partial class InputScenarios
         Check(shop.FrontCounter.PlaceInFirstSpace(evidence), "place evidence on the front counter");
         yield return new WaitForEndOfFrame();
         Verify(front, shop.FrontCounter);
-        var slip = shop.IssueDocument(IssuedDocuments.GeneralSlip, "Appraisal result", "Result");
+        var slip = shop.Get<ShopDocuments>().IssueDocument(IssuedDocuments.GeneralSlip, "Appraisal result", "Result");
         evidence.Destroy();
         var reward = Item("water_test_strip");
         shop.RestoreItem(reward);

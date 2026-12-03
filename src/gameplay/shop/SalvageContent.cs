@@ -55,7 +55,7 @@ internal static class SalvageContent
             SecurityAlarm.Register(w);
             NightDebris.Register(w);
             var toolNames = Array.ConvertAll(new[]{Crowbar,Cutter,Welder},id=>w.Texts.Bind(id,"name"));
-            var fixedHint = w.Texts.Bind(ShopSession.Service("debris_removal"),"fixed");
+            var fixedHint = w.Texts.Bind(ShopNightServices.Service("debris_removal"),"fixed");
             var debris = new ItemDefinition(StockItem.Item("debris_pile2"),b =>
             {
                 b.Add<IItemShape>(new ItemShape(new ShapeGrid(5,5,new byte[] {

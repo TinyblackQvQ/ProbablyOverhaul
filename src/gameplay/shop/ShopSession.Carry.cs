@@ -90,7 +90,7 @@ public sealed partial class ShopSession
     }
 
     private static readonly ShopArea[] ReturnAreas = { ShopArea.Counter, ShopArea.Storage, ShopArea.DisplayCase };
-    private static readonly CarrySlot[] ReturnSlots = { CarrySlot.Backpack, CarrySlot.RightHand, CarrySlot.LeftHand };
+    internal static readonly CarrySlot[] ReturnSlots = { CarrySlot.Backpack, CarrySlot.RightHand, CarrySlot.LeftHand };
     private bool watchingCarrySpace, carrySpaceChanged;
 
     private void WatchCarrySpace(bool watch)

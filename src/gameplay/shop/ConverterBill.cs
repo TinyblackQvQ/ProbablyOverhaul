@@ -27,8 +27,8 @@ internal sealed class ConverterBill : IShopElectricityAccount, IHostStateCompone
     private ShopSession shop;
     internal ConverterBill(ShopSession shop) => this.shop = shop;
     private ShopSession Host => shop ?? throw new ObjectDisposedException(nameof(ConverterBill));
-    public long BillingDay => Host.NightServiceBillingDay;
-    public decimal RateMultiplier => Host.GridTier switch { 3 => .5m, 2 => .75m, 1 => .85m, _ => 1m };
+    public long BillingDay => Host.Get<ShopNightServices>().NightServiceBillingDay;
+    public decimal RateMultiplier => Host.Get<ShopNightServices>().GridTier switch { 3 => .5m, 2 => .75m, 1 => .85m, _ => 1m };
     public string StateKey => "ps::component/shop_electricity_account";
     public void OnRemoved() => shop = null;
     public long NightUnits { get; private set; }
@@ -39,7 +39,7 @@ internal sealed class ConverterBill : IShopElectricityAccount, IHostStateCompone
     public long AmountDue => OverdueCredits + (long)decimal.Ceiling(accrued);
 
     public bool CanRecord(int units, decimal rate) =>
-        shop != null && !shop.GridBlackedOut && !Suspended && units >= 0 && rate >= 0 && (shop.IsOvernightProcessing ? NightUnits : DayUnits) <= long.MaxValue - units &&
+        shop != null && !shop.Get<ShopNightServices>().GridBlackedOut && !Suspended && units >= 0 && rate >= 0 && (shop.Get<ShopNightServices>().IsOvernightProcessing ? NightUnits : DayUnits) <= long.MaxValue - units &&
         (units == 0 || rate <= long.MaxValue && rate * units <= long.MaxValue - accrued);
 
     public bool TryRecord(int units, decimal rate)
@@ -48,9 +48,9 @@ internal sealed class ConverterBill : IShopElectricityAccount, IHostStateCompone
         if (!CanRecord(units, rate)) return false;
         if (units == 0) return true;
         accrued += units * rate;
-        if (shop.IsOvernightProcessing) NightUnits += units;
+        if (shop.Get<ShopNightServices>().IsOvernightProcessing) NightUnits += units;
         else DayUnits += units;
-        shop.InvalidateNightServiceQuotes();
+        shop.Get<ShopNightServices>().InvalidateNightServiceQuotes();
         return true;
     }
 
@@ -60,7 +60,7 @@ internal sealed class ConverterBill : IShopElectricityAccount, IHostStateCompone
         OverdueCredits = paid ? 0 : AmountDue;
         NightUnits = DayUnits = 0;
         accrued = 0;
-        shop.InvalidateNightServiceQuotes();
+        shop.Get<ShopNightServices>().InvalidateNightServiceQuotes();
     }
     public JObject SaveState(IItemFactory factory) => new()
     {
@@ -78,6 +78,6 @@ internal sealed class ConverterBill : IShopElectricityAccount, IHostStateCompone
         if (night < 0 || day < 0 || overdue < 0 || cost < 0 || cost > long.MaxValue - overdue ||
             overdue > 0 && (day != 0 || night != 0 || cost != 0)) throw new ArgumentException("Invalid converter bill totals.");
         NightUnits = night; DayUnits = day; accrued = cost; OverdueCredits = overdue;
-        shop.InvalidateNightServiceQuotes();
+        shop.Get<ShopNightServices>().InvalidateNightServiceQuotes();
     }
 }

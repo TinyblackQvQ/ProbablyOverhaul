@@ -115,12 +115,12 @@ internal sealed class SecurityAlarm : Workstation, IMachinePowerDraw, IEarlyItem
     public void ProcessEarly(ItemProcessTrigger trigger)
     {
         var shop = ChargingEquipment.ShopOf(Owner);
-        if (trigger != ItemProcessTrigger.Overnight || shop?.CanArmAlarm != true) return;
+        if (trigger != ItemProcessTrigger.Overnight || shop?.Get<ShopNightServices>().CanArmAlarm != true) return;
         var settings = ReadSettings();
-        if (!settings.Transmits && !shop.NeedsBurglaryWatch) return;
+        if (!settings.Transmits && !shop.Get<ShopNightServices>().NeedsBurglaryWatch) return;
         if (GetSlot(0).Item?.TryGet<IItemPower>(out var source) == true && source.TrySupply(settings.Cost))
-            shop.ArmAlarm(this, settings.Chance);
-        else shop.AddNightReportLine(shop.Texts.Bind(Owner.Definition.Id, "no_power"), settings.Cost);
+            shop.Get<AlarmWatch>().ArmAlarm(this, settings.Chance);
+        else shop.Get<ShopNightServices>().AddNightReportLine(shop.Texts.Bind(Owner.Definition.Id, "no_power"), settings.Cost);
         ModuleAffixes.AfterRun(Slots, modules);
     }
     internal void Transmit(ShopSession shop)
@@ -154,10 +154,17 @@ internal sealed class SecurityAlarm : Workstation, IMachinePowerDraw, IEarlyItem
     }
 }
 
-public sealed partial class ShopSession
+public sealed class AlarmWatch : ProbablyOverhaul.Components.IComponent
 {
-    private SecurityAlarm armedAlarm;
-    private int preventionRate;
+    internal static void Configure(RegistrationPlan plan) => plan.OnRegister(BuiltInFlows.NightServices, writer =>
+        writer.OnShopCreated(shop =>
+        {
+            shop.Set(new AlarmWatch());
+            shop.Events.Subscribe<StartingShopNight>(_ => shop.Get<AlarmWatch>().armedAlarm = null);
+        }));
+
+    internal SecurityAlarm armedAlarm;
+    internal int preventionRate;
     internal void ArmAlarm(SecurityAlarm machine, int chance)
     {
         if (armedAlarm != null) return;

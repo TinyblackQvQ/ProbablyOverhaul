@@ -87,7 +87,7 @@ internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWi
     {
         if (art.ReportRows == null || art.ReportText == null) return;
         var labels = new List<TMP_Text>();
-        foreach (var message in shop.NightReportLines())
+        foreach (var message in shop.Get<ShopNightServices>().NightReportLines())
         {
             var label = art.ReportText.Value.Build(art.ReportRows, "Night report entry");
             rows.Add(label.gameObject);
@@ -325,7 +325,7 @@ public sealed partial class UnityShopScene
     private void DrawWall(long credits)
     {
         if (shop.IsOutside) return;
-        if (powerShade != null) powerShade.SetActive(!shop.PowerOn);
+        if (powerShade != null) powerShade.SetActive(!shop.Get<ShopNightServices>().PowerOn);
         string Text(string key, params object[] args) => string.Format(shop.Text("Mechanic", key), args);
         int until = Math.Max(0, (shop.Lease?.DueDay ?? 0) - shop.Day);
         string name = Text(shop.Lease?.IsMortgaged == true ? "event_mortgage_payment" : "mech_calendar_keyword_rent");
