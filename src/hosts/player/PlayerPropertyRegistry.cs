@@ -30,6 +30,13 @@ public sealed class PlayerPropertyWriter : ContentContext
         Registration.PlayerProperties.OnPlayerCreated(assemble ?? throw new ArgumentNullException(nameof(assemble)));
     }
 
+    /// <summary>Bind a registered capability on each mount. Supply cleanup to the binding before mounting it.</summary>
+    public void OnPlayerMounted(Action<PlayerEffectBinding> bind)
+    {
+        RequireActive();
+        Registration.PlayerProperties.OnPlayerMounted(bind ?? throw new ArgumentNullException(nameof(bind)));
+    }
+
     /// <summary>Combine folds the base and active contributions in attachment order. Supply a codec for custom immutable types.</summary>
     public void Define<T>(PlayerPropertyKey<T> key, T defaultValue, Func<T,T,T> combine = null, SettingCodec<T> codec = null)
     {
@@ -49,6 +56,9 @@ public sealed class PlayerPropertyRegistry
         plan.Define(Flow, context => new PlayerPropertyWriter(context), () => this);
 
     private Action<Player> assemblePlayer;
+    private Action<PlayerEffectBinding> mountPlayer;
+    internal void OnPlayerMounted(Action<PlayerEffectBinding> mount) => mountPlayer += mount;
+    internal void Mount(PlayerEffectBinding binding) => mountPlayer?.Invoke(binding);
     internal void OnPlayerCreated(Action<Player> assemble) => assemblePlayer += assemble;
     internal void Assemble(Player player) => assemblePlayer?.Invoke(player);
     private readonly Dictionary<ResourceId,int> ids = new();

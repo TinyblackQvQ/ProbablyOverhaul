@@ -5,12 +5,25 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Players;
 
-public sealed class PlayerReputation
+public sealed class PlayerReputation : Components.IComponent
 {
     private readonly List<ReputationStanding> standings = new List<ReputationStanding>();
     private DifficultyMultipliers difficulty;
-    internal IReadOnlyList<FactionDefinition> Definitions { private get; set; } = Array.Empty<FactionDefinition>();
+    private IReadOnlyList<FactionDefinition> Definitions { get; }
     private readonly List<PlayerEffectBinding> effects = new();
+    internal static void Register(Content.RegistrationPlan plan) =>
+        plan.OnRegister(PlayerPropertyRegistry.Flow, w =>
+        {
+            var catalog = w.Shop;
+            w.OnPlayerCreated(p => p.Set(new PlayerReputation(p, catalog.Factions)));
+            w.OnPlayerMounted(binding =>
+            {
+                if (!binding.Player.TryGet<PlayerReputation>(out var reputation)) return;
+                binding.OnRelease(reputation.Unmount);
+                reputation.Mount();
+            });
+        });
+
     internal void Mount()
     {
         foreach (var faction in Definitions)
@@ -37,8 +50,9 @@ public sealed class PlayerReputation
 
     public IReadOnlyList<ReputationStanding> Standings { get; }
 
-    internal PlayerReputation(Player player)
+    internal PlayerReputation(Player player, IReadOnlyList<FactionDefinition> definitions)
     {
+        Definitions = definitions;
         Owner = player;
         Standings = standings.AsReadOnly();
     }

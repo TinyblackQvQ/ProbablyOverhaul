@@ -21,7 +21,7 @@ public sealed partial class ShopSession
         if ((Day > 5 || SkipIntro) && rumorChance > 0 && Gameplay.GameplayRandom.Current.Next(100) < rumorChance)
             market.ScheduleRumor(Catalog);
     }
-    public WorldMarketCalendar Market => run?.Market;
+    public WorldMarketCalendar Market => run?.Calendar as WorldMarketCalendar;
     internal IReadOnlyList<string> LocalNotes(int day) =>
         calendarNotes.TryGetValue(day, out var notes) ? notes : Array.Empty<string>();
     public IReadOnlyList<string> CalendarNotes(int day)

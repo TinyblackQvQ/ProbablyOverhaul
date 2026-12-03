@@ -112,7 +112,12 @@ public static class BuiltInFlows
         Add(ChemicalRecipes, c => new ChemicalRecipeWriter(c), () => content.Chemistry, content.Chemistry.PublishRecipes);
         Add(WineRecipes, c => new WineRecipeWriter(c), () => content.WineRecipes, content.WineRecipes.Publish);
         InSequence(content.PlayerProperties.DefineFlow(plan));
+        PlayerCarryInventory.Register(plan);
+        PlayerOuting.Register(plan);
+        PlayerReputation.Register(plan);
+        PlayerTrade.Register(plan);
         Definitions(Perks, content.Perks.Register, () => content.Perks, content.Perks.Publish);
+        WorldMarketCalendar.RegisterWorld(plan);
         Definitions(StartingScenarios, content.NewGame.Register, () => content.NewGame);
         Definitions(Difficulties, content.NewGame.Register, () => content.NewGame, content.NewGame.Publish);
         Definitions(Factions, content.Shop.Register, content.Shop.CloseFactions);

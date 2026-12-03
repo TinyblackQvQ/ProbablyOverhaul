@@ -30,6 +30,6 @@ public sealed class StockBlade : ItemComponent, IItemTargetTool
         if (!area.Contains(target)) return false;
         var holder = StockProcessing.OuterHolder(target);
         return StockProcessing.Cut(target, stock, factory, area, null, false,
-            (holder as IAnimalRoamingArea)?.OverflowAreas, holder as IAnimalHarvestLedger);
+            (holder as IAnimalRoamingArea)?.OverflowAreas, HarvestLedger.For(holder));
     }
 }

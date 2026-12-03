@@ -164,7 +164,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         {
             if (open)
             {
-                if (ClosedForDay || HasDayCycle && StoryEvents == null) return;
+                if (ClosedForDay || HasDayCycle && runtime == null) return;
                 if (HasDayCycle) GenerateCustomersForToday();
                 else ReviewPreviousSales();
                 IsShutterOpen = true;

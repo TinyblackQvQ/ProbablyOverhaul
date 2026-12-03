@@ -59,7 +59,7 @@ public sealed class MarketEventDefinition : IContentDefinition
     }
 }
 
-public sealed partial class WorldMarketCalendar
+public sealed partial class WorldMarketCalendar : NewGame.IRunWorldCalendar
 {
     public readonly struct Entry
     {
@@ -89,7 +89,23 @@ public sealed partial class WorldMarketCalendar
     public int Day => day;
     internal FactionActivity Activity { get; } = new();
     private int day;
-    internal WorldMarketCalendar() { Entries = entries.AsReadOnly(); }
+    private readonly ShopCatalog catalog;
+    private WorldMarketCalendar(ShopCatalog catalog) { this.catalog = catalog; Entries = entries.AsReadOnly(); }
+    string NewGame.IRunWorldCalendar.SnapshotKey => "market";
+    JObject NewGame.IRunWorldCalendar.Save() => Save();
+    void NewGame.IRunWorldCalendar.Restore(JObject data, int day) => Restore(data, day, catalog);
+    void NewGame.IRunWorldCalendar.BeginDay(NewGame.GameRun run) => BeginDay(run.Day, run.SkipIntro, run.Shop);
+
+    internal static void RegisterWorld(Content.RegistrationPlan plan) =>
+        plan.OnRegister(Content.BuiltInFlows.StartingScenarios, w =>
+        {
+            var catalog = w.Shop;
+            NewGame.WorldCalendarRegistration.SetWorldCalendar(w, () => new WorldMarketCalendar(catalog));
+            NewGame.RunComponentRegistration.OnRunCreated(w, run => run.DayReady += ready =>
+            {
+                if (ready.Calendar is WorldMarketCalendar market) ready.Shop.ReceiveMarketOrders(market);
+            });
+        });
 
     internal void BeginDay(int today, bool skipIntro, ShopSession shop)
     {

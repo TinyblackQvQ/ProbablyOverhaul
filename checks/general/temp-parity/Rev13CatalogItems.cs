@@ -78,7 +78,7 @@ internal static partial class Rev13ReviewChecks
         using var farm = NewRun(content, "apprentice", "normal", true);
         farm.Mount(runtime);
         farm.Shop.Mount(runtime);
-        var ledger = (IAnimalHarvestLedger)farm.Shop.Counter;
+        var ledger = HarvestLedger.For(farm.Shop.Counter);
         for (int count = 0; count < 99; count++) ledger.RecordAnimalButchered();
         farm.Shop.SetShutterOpen(true);
         ledger.RecordAnimalButchered();
@@ -98,7 +98,7 @@ internal static partial class Rev13ReviewChecks
         using var rewardMorning = NextOpening(farm);
         Check(Knives(rewardMorning.Shop) == 1, "Missing hundredth-animal reward");
         using var laterMorning = NextOpening(rewardMorning);
-        Check(laterMorning.Player.AnimalsButchered == 100 && Knives(laterMorning.Shop) == 1, "Butcher reward repeated after restore");
+        Check(laterMorning.Player.Properties.Get(HarvestLedger.Total) == 100 && Knives(laterMorning.Shop) == 1, "Butcher reward repeated after restore");
         System.Console.WriteLine("REV13 catalog: 42 tape variants, weekly supplier dialogue and unlocked stock, three edible harvest sizes and one-time knife delivery passed.");
     }
 }

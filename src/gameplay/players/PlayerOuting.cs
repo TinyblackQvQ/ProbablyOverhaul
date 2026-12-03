@@ -16,6 +16,18 @@ public sealed class PlayerOuting : IHostStateComponent, IHostComponentLifetime
     void IHostStateComponent.RestoreState(JObject state, IItemFactory factory) => Read(state, factory);
     void IHostComponentLifetime.OnRemoved() => EndVisit();
 
+    internal static void Register(Content.RegistrationPlan plan) =>
+        plan.OnRegister(PlayerPropertyRegistry.Flow, w =>
+        {
+            w.OnPlayerCreated(p => p.Set(new PlayerOuting()));
+            w.OnPlayerMounted(binding =>
+            {
+                if (!binding.Player.TryGet<PlayerOuting>(out var outing)) return;
+                binding.OnRelease(() => outing.Ground?.Unmount());
+                outing.Ground?.Mount(binding.Runtime);
+            });
+        });
+
     public ResourceId? Destination { get; internal set; }
     public int LastOutingDay { get; internal set; }
 

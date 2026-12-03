@@ -16,12 +16,11 @@ public interface IShopFixture : IItemComponent
 }
 
 /// <summary>A single holder of item instances and any saved placements awaiting space.</summary>
-public sealed partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShapePolicy, IEquipmentWorkPolicy, IAnimalRoamingArea, IAnimalHarvestLedger, IItemOverflowDestination, IItemPossessionSource, IInventoryTemperatureRoot
+public sealed partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShapePolicy, IEquipmentWorkPolicy, IAnimalRoamingArea, IItemOverflowDestination, IItemPossessionSource, IInventoryTemperatureRoot
 {
     internal Gameplay.InventoryRegion InventoryRegion => new(slots, grid);
     internal AnimalEnclosure AnimalArea => new(slots, grid);
     bool IItemOverflowDestination.TryPlaceOverflow(IGameItem item) => Session?.TryPlaceProductionOverflow(this, item) == true;
-    void IAnimalHarvestLedger.RecordAnimalButchered() => Session?.Player.RecordAnimalButchered();
     internal ShopSession Session { get; set; }
     internal ShopArea Area { get; set; }
     internal Func<IGameItem,bool> GroundAdmission { get; set; }

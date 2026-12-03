@@ -5,6 +5,9 @@ namespace ProbablyOverhaul.Players;
 
 internal sealed class PlayerTrade : TradeAbility
 {
+    internal static void Register(Content.RegistrationPlan plan) =>
+        plan.OnRegister(PlayerPropertyRegistry.Flow, w => w.OnPlayerCreated(p => p.Set<ITradeAbility>(new PlayerTrade(p))));
+
     private readonly Player player;
     internal PlayerTrade(Player player) { this.player = player; }
     public override long? Funds => player.Credits;

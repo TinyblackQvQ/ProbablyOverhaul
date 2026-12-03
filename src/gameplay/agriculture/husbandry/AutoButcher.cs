@@ -77,7 +77,7 @@ internal sealed class AutoButcher : ItemComponent, IAutoButcher, IItemDropTarget
         busy = true;
         try
         {
-            var ledger = StockProcessing.OuterHolder(Owner) as IAnimalHarvestLedger;
+            var ledger = HarvestLedger.For(StockProcessing.OuterHolder(Owner));
             int count = 0, roe = 0;
             if (link.Holder is IItemOwnedComponent host && host.Owner?.TryGet<IButcherSocket>(out var socket) == true &&
                 ReferenceEquals(link.GetSlot(socket.ButcherIndex).Item, Owner))
@@ -215,7 +215,7 @@ internal sealed class AutoButcher : ItemComponent, IAutoButcher, IItemDropTarget
         try
         {
             var cry = !stock.Dead && animal.TryGet<ILandHarvestTraits>(out var land) ? land.ButcherSound : null;
-            if (!Process(animal, stock, AnimalEnclosure.Of(animal), null, owner as IAnimalHarvestLedger)) return false;
+            if (!Process(animal, stock, AnimalEnclosure.Of(animal), null, HarvestLedger.For(owner))) return false;
             if (cry.HasValue) ItemSound.Play(Owner, cry.Value);
             ItemSound.Play(Owner, GameAudio.Blender);
             return true;
@@ -230,8 +230,9 @@ internal sealed class AutoButcher : ItemComponent, IAutoButcher, IItemDropTarget
         try
         {
             int count = 0;
-            var ledger = StockProcessing.OuterHolder(Owner) as IAnimalHarvestLedger;
-            var overflow = (ledger as IAnimalRoamingArea)?.OverflowAreas;
+            var holder = StockProcessing.OuterHolder(Owner);
+            var ledger = HarvestLedger.For(holder);
+            var overflow = (holder as IAnimalRoamingArea)?.OverflowAreas;
             foreach (var item in Tray.Residents())
                 if (!Protected(item) && item.TryGet<IHarvestableStock>(out var stock) && stock.Dead &&
                     StockProcessing.Cut(item, stock, factory, Tray, null, false, overflow, ledger)) count++;

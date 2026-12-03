@@ -117,7 +117,7 @@ public interface IFeedReceiver : IItemComponent
     bool TryStoreCuts(IReadOnlyList<IGameItem> portions);
 }
 
-public interface IAnimalHarvestLedger : ISlotStorageOwner
+public interface IAnimalHarvestLedger : ProbablyOverhaul.Components.IComponent
 {
     void RecordAnimalButchered();
 }

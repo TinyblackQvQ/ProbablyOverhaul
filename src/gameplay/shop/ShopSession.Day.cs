@@ -168,8 +168,9 @@ public sealed partial class ShopSession
     public ShopLease Lease { get; private set; }
     public string Ending => run?.Ending;
     public ResourceId? StartingScenarioId => run?.Scenario.Id;
-    public bool CanResumeAfterPurchase => run?.CanResumeAfterPurchase == true;
-    public bool ResumeAfterPurchase() => run?.ResumeAfterPurchase() == true;
+    public bool CanResumeAfterPurchase => Lease?.Purchased == true &&
+        (Ending == "buyout" || Ending == ShopLease.MortgagePaid.FullId);
+    public bool ResumeAfterPurchase() => CanResumeAfterPurchase && run.TryResume(Ending);
     public void StartLease(ShopLease lease)
     {
         RequireAccess();
@@ -213,7 +214,7 @@ public sealed partial class ShopSession
         endingDay = true;
         try
         {
-            StoryEvents = run.Stories.Mount(stories, scene, this, runtime);
+            if (run.TryGet<StoryProgress>(out var progress)) StoryEvents = progress.Mount(stories, scene, this, runtime);
             OpenCustomerConversation();
             if (IsShutterOpen) GenerateCustomersForToday();
         }
@@ -226,7 +227,7 @@ public sealed partial class ShopSession
         RequireServiceAccess();
         if (!CanEndDay)
             throw new InvalidOperationException("End the day from an idle, mounted run.");
-        StoryEvents.RequireIdle();
+        StoryEvents?.RequireIdle();
         endingDay = true;
         try
         {

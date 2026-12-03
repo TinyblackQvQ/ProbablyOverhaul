@@ -26,34 +26,39 @@ public sealed class GameRun : Components.StatefulComponentHost
     public int Day { get; private set; } = 1;
     public string Ending { get; private set; }
     internal void Finish(string ending) => Ending ??= ending ?? throw new ArgumentNullException(nameof(ending));
-    internal bool CanResumeAfterPurchase => Shop.Lease?.Purchased == true &&
-        (Ending == "buyout" || Ending == ShopLease.MortgagePaid.FullId);
-    internal bool ResumeAfterPurchase()
+    /// <summary>Clear only the ending the caller has finished handling.</summary>
+    public bool TryResume(string expectedEnding)
     {
-        if (!CanResumeAfterPurchase) return false;
+        Player.RequireAccess();
+        if (expectedEnding == null || Ending != expectedEnding) return false;
         Ending = null;
         return true;
     }
-    public WorldMarketCalendar Market { get; }
+    public IRunWorldCalendar Calendar { get; }
+    /// <summary>Fires for this store after its calendar is ready, including after a restore into a shared world.</summary>
+    public event Action<GameRun> DayReady;
+    private void BeginDay()
+    {
+        Calendar?.BeginDay(this);
+        DayReady?.Invoke(this);
+    }
     public StoryProgress Stories => Get<StoryProgress>();
     internal void SetDay(int day)
     {
         if (day < 1 || day > int.MaxValue - 14) throw new ArgumentOutOfRangeException(nameof(day));
         Day = day;
-        Market.BeginDay(day, SkipIntro, Shop);
-        Shop.ReceiveMarketOrders(Market);
+        BeginDay();
     }
     internal void AdvanceDay()
     {
         Day = checked(Day + 1);
         Player.AdvanceDay();
-        Market.BeginDay(Day, SkipIntro, Shop);
-        Shop.ReceiveMarketOrders(Market);
+        BeginDay();
     }
 
-    private GameRun(StartingScenarioDefinition scenario, DifficultyDefinition difficulty, bool skipIntro, bool endless, Player player, WorldMarketCalendar market)
+    private GameRun(StartingScenarioDefinition scenario, DifficultyDefinition difficulty, bool skipIntro, bool endless, Player player, IRunWorldCalendar calendar)
     {
-        Market = market ?? new WorldMarketCalendar();
+        Calendar = calendar;
         Scenario = scenario;
         Difficulty = difficulty;
         SkipIntro = skipIntro;
@@ -64,7 +69,7 @@ public sealed class GameRun : Components.StatefulComponentHost
     public static GameRun Create(NewGameRequest request, ContentRegistration content, Func<GameRun, ShopSession> createShop = null)
         => Create(request, content, createShop, null);
 
-    public static GameRun Create(NewGameRequest request, ContentRegistration content, Func<GameRun, ShopSession> createShop, WorldMarketCalendar sharedMarket)
+    public static GameRun Create(NewGameRequest request, ContentRegistration content, Func<GameRun, ShopSession> createShop, IRunWorldCalendar sharedCalendar)
     {
         if (request == null) throw new ArgumentNullException(nameof(request));
         if (content == null) throw new ArgumentNullException(nameof(content));
@@ -72,10 +77,10 @@ public sealed class GameRun : Components.StatefulComponentHost
         var difficulty = content.NewGame.GetDifficulty(request.Difficulty.Id);
         if (!ReferenceEquals(scenario, request.Scenario) || !ReferenceEquals(difficulty, request.Difficulty))
             throw new ArgumentException("Opening choices must come from this content registry.", nameof(request));
-        if (sharedMarket != null && sharedMarket.Day != 1) throw new ArgumentException("A new store starts on day one.", nameof(sharedMarket));
+        if (sharedCalendar != null && sharedCalendar.Day != 1) throw new ArgumentException("A new store starts on day one.", nameof(sharedCalendar));
+        var calendar = sharedCalendar ?? content.NewGame.CreateCalendar?.Invoke();
         var player = Player.Assemble(content.Perks, request.Perks, scenario.AssemblePlayer);
-        player.Reputation.Definitions = content.Shop.Factions;
-        var run = new GameRun(scenario, difficulty, request.SkipIntro, request.Endless, player, sharedMarket);
+        var run = new GameRun(scenario, difficulty, request.SkipIntro, request.Endless, player, calendar);
         try
         {
             content.NewGame.Assemble(run);
@@ -91,8 +96,7 @@ public sealed class GameRun : Components.StatefulComponentHost
                 perk.InitializeNew(player);
                 perk.AfterStartingItems?.Invoke(run);
             }
-            run.Market.BeginDay(run.Day, run.SkipIntro, run.Shop);
-            run.Shop.ReceiveMarketOrders(run.Market);
+            run.BeginDay();
             return run;
         }
         catch { run.Dispose(); throw; }
@@ -109,14 +113,14 @@ public sealed class GameRun : Components.StatefulComponentHost
     public static GameRun Restore(JObject data, ContentRegistration content, Func<GameRun, ShopSession> createShop = null)
         => Restore(data, content, createShop, null);
 
-    public static GameRun Restore(JObject data, ContentRegistration content, Func<GameRun, ShopSession> createShop, WorldMarketCalendar sharedMarket)
+    public static GameRun Restore(JObject data, ContentRegistration content, Func<GameRun, ShopSession> createShop, IRunWorldCalendar sharedCalendar)
     {
         if (content == null) throw new ArgumentNullException(nameof(content));
-        return content.ItemFactory.WithSharedReferences(snapshot => Restore(data, content, createShop, sharedMarket, snapshot));
+        return content.ItemFactory.WithSharedReferences(snapshot => Restore(data, content, createShop, sharedCalendar, snapshot));
     }
 
     private static GameRun Restore(JObject data, ContentRegistration content, Func<GameRun, ShopSession> createShop,
-        WorldMarketCalendar sharedMarket, IItemFactory snapshot)
+        IRunWorldCalendar sharedCalendar, IItemFactory snapshot)
     {
         var catalog = content.NewGame;
         if (data == null) throw new ArgumentNullException(nameof(data));
@@ -135,21 +139,22 @@ public sealed class GameRun : Components.StatefulComponentHost
         if (data["day"] != null && (data["day"].Type != JTokenType.Integer || data.Value<int>("day") < 1) ||
             data["story"] != null && !(data["story"] is JObject))
             throw new ArgumentException("Invalid run day or story progress.", nameof(data));
-        if (sharedMarket != null && sharedMarket.Day != (data.Value<int?>("day") ?? 1))
-            throw new ArgumentException("Store and world must be on the same day.", nameof(sharedMarket));
+        if (sharedCalendar != null && sharedCalendar.Day != (data.Value<int?>("day") ?? 1))
+            throw new ArgumentException("Store and world must be on the same day.", nameof(sharedCalendar));
+        var world = sharedCalendar ?? catalog.CreateCalendar?.Invoke();
         var restoredPlayer = Player.Restore(content.Perks, player, content.ItemFactory, scenario.AssemblePlayer, snapshot);
-        restoredPlayer.Reputation.Definitions = content.Shop.Factions;
-        var run = new GameRun(scenario, difficulty, data.Value<bool>("skipIntro"), data.Value<bool>("endless"), restoredPlayer, sharedMarket)
+        var run = new GameRun(scenario, difficulty, data.Value<bool>("skipIntro"), data.Value<bool>("endless"), restoredPlayer, world)
         { Day = data.Value<int?>("day") ?? 1, Ending = data.Value<string>("ending") };
         try
         {
-            if (sharedMarket == null) run.Market.Restore(data["market"] as JObject, run.Day, content.Shop);
+            if (sharedCalendar == null && run.Calendar is { } calendar) calendar.Restore((JObject)data[calendar.SnapshotKey], run.Day);
             catalog.Assemble(run);
-            run.Stories.ReadSnapshot((JObject)data["story"]);
+            if (run.TryGet<StoryProgress>(out var progress)) progress.ReadSnapshot((JObject)data["story"]);
+            else if (data["story"] is JObject { HasValues: true }) throw new InvalidOperationException("This run requires its registered story progress.");
             run.ReadComponentState(data["components"], snapshot);
             run.CreateShop(content, createShop);
             run.Shop.ReadData(shop, snapshot);
-            run.Shop.ReceiveMarketOrders(run.Market);
+            run.DayReady?.Invoke(run);
             return run;
         }
         catch { run.Dispose(); throw; }
@@ -203,10 +208,10 @@ public sealed class GameRun : Components.StatefulComponentHost
             ["skipIntro"] = SkipIntro,
             ["endless"] = Endless,
             ["day"] = Day,
-            ["market"] = Market.Save(),
-            ["ending"] = Ending,
-            ["story"] = Stories.SaveData()
+            ["ending"] = Ending
         };
+        if (TryGet<StoryProgress>(out var progress)) data["story"] = progress.SaveData();
+        if (Calendar != null) data.Add(Calendar.SnapshotKey, Calendar.Save());
         WriteComponentState(data, snapshot);
         data["player"] = Player.SaveData(snapshot);
         data["shop"] = Shop.SaveData(snapshot);

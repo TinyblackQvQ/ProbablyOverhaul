@@ -18,18 +18,13 @@ public sealed class Player : StatefulComponentHost
     private readonly List<PerkDefinition> perks = new List<PerkDefinition>();
     private readonly List<PerkBinding> bindings = new List<PerkBinding>();
     private IItemFactory inventoryFactory;
+    private PlayerEffectBinding runtimeEffects;
     /// <summary>Actual title across personal and shop inventories, including nested items and equipment.</summary>
     public ItemPossession HeldItems { get; }
     /// <summary>Personal storage. Viewing another shop leaves this holder attached to its player.</summary>
     public ShopGrid Inventory { get; private set; }
     public ShopGrid ShopStorage => Inventory;
     public PlayerCarryInventory Carry => Get<PlayerCarryInventory>();
-    public long AnimalsButchered { get; private set; }
-    internal void RecordAnimalButchered()
-    {
-        RequireAccess();
-        if (AnimalsButchered < long.MaxValue) AnimalsButchered++;
-    }
     public long Credits { get; private set; } = 600;
     public event Action<Player> DayAdvanced;
     internal void AdvanceDay() => DayAdvanced?.Invoke(this);
@@ -38,7 +33,7 @@ public sealed class Player : StatefulComponentHost
     private bool changing, faulted, disposed;
     public IReadOnlyList<PerkDefinition> Perks { get; }
     public PlayerProperties Properties => Get<PlayerProperties>();
-    public PlayerReputation Reputation { get; }
+    public PlayerReputation Reputation => Get<PlayerReputation>();
     public ItemRuntimeContext Runtime { get; private set; }
     public bool IsMounted => Runtime != null && !changing && !faulted;
 
@@ -48,11 +43,7 @@ public sealed class Player : StatefulComponentHost
         this.catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         if (!catalog.IsReady) throw new InvalidOperationException("Publish perk definitions before creating a player.");
         Set(new PlayerProperties(this, catalog.OwnerProperties));
-        Set(new PlayerCarryInventory(this));
-        Set(new PlayerOuting());
-        Set<ITradeAbility>(new PlayerTrade(this));
         Perks = perks.AsReadOnly();
-        Reputation = new PlayerReputation(this);
     }
 
     internal static Player Assemble(PerkRegistry catalog, IEnumerable<ResourceId> startingPerks, Action<Player> assemble)
@@ -105,7 +96,6 @@ public sealed class Player : StatefulComponentHost
     {
         if (content == null) throw new ArgumentNullException(nameof(content));
         var player = CreateNew(content.Perks);
-        player.Reputation.Definitions = content.Shop.Factions;
         player.GetShopStorage(inventoryWidth, inventoryHeight, content.ItemFactory);
         return player;
     }
@@ -113,7 +103,6 @@ public sealed class Player : StatefulComponentHost
     public static Player Restore(ContentRegistration content, JObject data)
     {
         var player = Restore(content.Perks, data, content.ItemFactory);
-        player.Reputation.Definitions = content.Shop.Factions;
         return player;
     }
 
@@ -142,7 +131,6 @@ public sealed class Player : StatefulComponentHost
             if (player.perks.Count != 0) alreadyRead = new(StringComparer.Ordinal);
             player.ReadComponentState(data["components"], snapshot, alreadyRead);
             player.Reputation.ReadData(reputation);
-            player.AnimalsButchered = Math.Max(0, data.Value<long?>("animalsButchered") ?? 0);
             player.SetCredits(data.Value<long?>("credits") ?? 600);
             if (data["inventory"] != null)
             {
@@ -165,8 +153,7 @@ public sealed class Player : StatefulComponentHost
         RequireChange();
         var ids = new JArray();
         foreach (var perk in perks) ids.Add(perk.Id.FullId);
-        var data = new JObject { ["perks"] = ids, ["reputation"] = Reputation.SaveData(), ["credits"] = Credits,
-            ["animalsButchered"] = AnimalsButchered };
+        var data = new JObject { ["perks"] = ids, ["reputation"] = Reputation.SaveData(), ["credits"] = Credits };
         WriteComponentState(data, snapshot);
         if (ShopStorage != null)
         {
@@ -255,9 +242,9 @@ public sealed class Player : StatefulComponentHost
         try
         {
             foreach (var perk in perks) Bind(perk);
-            Carry.Mount(context);
-            Get<PlayerOuting>().Ground?.Mount(context);
-            Reputation.Mount();
+            runtimeEffects = new PlayerEffectBinding(this, context);
+            try { catalog.OwnerProperties.Mount(runtimeEffects); }
+            finally { runtimeEffects.Seal(); }
         }
         catch (Exception bindError)
         {
@@ -297,9 +284,8 @@ public sealed class Player : StatefulComponentHost
     {
         // Retain the runtime and remaining bindings if a handle fails to release.
         faulted = true;
-        if (TryGet<PlayerOuting>(out var outing)) outing.Ground?.Unmount();
-        if (TryGet<PlayerCarryInventory>(out var carry)) carry.Unmount();
-        Reputation.Unmount();
+        runtimeEffects?.Release();
+        runtimeEffects = null;
         while (bindings.Count != 0) ReleaseAt(bindings.Count - 1);
         Runtime = null;
         faulted = false;

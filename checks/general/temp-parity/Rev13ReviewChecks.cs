@@ -63,7 +63,7 @@ internal static partial class Rev13ReviewChecks
             var shop = run.Shop;
             shop.Mount(runtime);
             // Isolate the difficulty tariff from day one's possible power outage on a skipped intro.
-            run.Market.Restore(null, run.Day, shop.Catalog);
+            run.Shop.Market.Restore(null, run.Day, shop.Catalog);
             var power = shop.Catalog.NightServices.Single(s => s.Id.Equals(Id("store_service/power")));
             var janitor = shop.Catalog.NightServices.Single(s => s.Id.Equals(Id("store_service/janitorial")));
             Check(power.Cost(shop) == 8 && janitor.Cost(shop) == 6, "REV13 initial hard-mode fees");
@@ -230,7 +230,7 @@ internal static partial class Rev13ReviewChecks
         var shop = run.Shop;
         shop.Mount(runtime);
         var shortage = shop.Catalog.MarketEvents.Single(d => d.Id.Equals(Id("market_event/medicalSuppliesShortage")));
-        Check(run.Market.Schedule(shortage, run.Day), "Scheduled medical shortage for the opening");
+        Check(run.Shop.Market.Schedule(shortage, run.Day), "Scheduled medical shortage for the opening");
         bool sawBothOrigins = false;
         using var observe = shop.GeneratingCustomers.Subscribe(queue =>
         {
@@ -311,7 +311,7 @@ internal static partial class Rev13ReviewChecks
         shop.SetShutterOpen(true);
         CloseForDay(shop);
         run.SetDay(9);
-        run.Market.Restore(null, run.Day, shop.Catalog);
+        run.Shop.Market.Restore(null, run.Day, shop.Catalog);
         var flags = run.Player.Get<ProbablyOverhaul.Story.StoryFlags>();
         flags.Set("character_calendar.serpico", 1);
         flags.Set("serpico.letterDelivered", true);

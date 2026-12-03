@@ -31,6 +31,19 @@ public abstract class RuntimeEffectBinding
         (effects ??= new List<IDisposable>()).Add(effect);
     }
 
+    public void OnRelease(Action release)
+    {
+        if (release == null) throw new ArgumentNullException(nameof(release));
+        Own(new Cleanup(release));
+    }
+
+    private sealed class Cleanup : IDisposable
+    {
+        private readonly Action action;
+        internal Cleanup(Action action) => this.action = action;
+        public void Dispose() => action();
+    }
+
     internal void Seal() => open = false;
 
     internal void Release()

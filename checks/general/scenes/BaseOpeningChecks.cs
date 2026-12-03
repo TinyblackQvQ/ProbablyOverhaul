@@ -263,9 +263,9 @@ internal static class BaseOpeningChecks
             sample["market"] = new JObject { ["entries"] = new JArray(new JObject {
                 ["id"] = Id("market_event/construction_project").FullId,["start"] = 9,["end"] = 11 }) };
             using var first = GameRun.Restore((JObject)sample.DeepClone(),content);
-            using var second = GameRun.Restore((JObject)sample.DeepClone(),content,null,first.Market);
+            using var second = GameRun.Restore((JObject)sample.DeepClone(),content,null,first.Calendar);
             var a = first.Shop; var b = second.Shop;
-            Check(ReferenceEquals(first.Market,second.Market) && a.Orders.Count == 2 && b.Orders.Count == 2 && !ReferenceEquals(a.Orders[0],b.Orders[0]),"same event, distinct order instances");
+            Check(ReferenceEquals(first.Shop.Market,second.Shop.Market) && a.Orders.Count == 2 && b.Orders.Count == 2 && !ReferenceEquals(a.Orders[0],b.Orders[0]),"same event, distinct order instances");
             var order = a.Orders.First(x=>x.Definition.Id.Id=="ll_construction");
             for (int i=0;i<5;i++) a.AddStartingItem(Id("item/scrap_metal"));
             first.Mount(runtime); first.Shop.Mount(runtime);
@@ -330,13 +330,13 @@ internal static class BaseOpeningChecks
             for (int d = 20; d <= 28; d++) shop.SetConsoleDay(d);
             var fixedMarket = new JObject { ["entries"] = new JArray(new JObject {
                 ["id"] = "ps::market_event/scheduled_treatment_maintenance", ["start"] = 28, ["end"] = 29 }) };
-            sample.Market.Restore(fixedMarket,shop.Day,shop.Catalog);
-            queue.Clear(); sample.Market.GenerateVisitors(shop,new GenerateShopCustomers(shop.Day,shop,new HashSet<ResourceId>(),queue));
-            Check(queue.First?.Value.Customer.Id == "generic_water_buyer" && sample.Market.PricePercent(jug) == 35,
+            sample.Shop.Market.Restore(fixedMarket,shop.Day,shop.Catalog);
+            queue.Clear(); sample.Shop.Market.GenerateVisitors(shop,new GenerateShopCustomers(shop.Day,shop,new HashSet<ResourceId>(),queue));
+            Check(queue.First?.Value.Customer.Id == "generic_water_buyer" && sample.Shop.Market.PricePercent(jug) == 35,
                 "the same water maintenance event sets the water price and contributes its own buyer");
-            var calendar = sample.Market.Save();
+            var calendar = sample.Shop.Market.Save();
             using var loaded = GameRun.Restore(sample.SaveData(),content);
-            Check(JToken.DeepEquals(calendar,loaded.Market.Save()) && sample.Market.PricePercent(jug) == loaded.Market.PricePercent(jug),"drawn market events survive reload");
+            Check(JToken.DeepEquals(calendar,loaded.Shop.Market.Save()) && sample.Shop.Market.PricePercent(jug) == loaded.Shop.Market.PricePercent(jug),"drawn market events survive reload");
         }
         {
             int samples = 0, waterDays = 0, minimum = int.MaxValue, maximum = 0;
@@ -568,7 +568,7 @@ internal static class BaseOpeningChecks
                     atDump.Shop.OwnedItems().Contains(restoredLeft) && atDump.Shop.OwnedItems().Contains(restoredRight), "return all three carried instances once");
                 atDump.Shop.EndDay();
                 Check(atDump.Shop.WentOutLastNight, "apply the attendance modifier the next day");
-                atDump.Market.Restore(null,atDump.Day,atDump.Shop.Catalog); // compare the attendance adjustment without random market visitors
+                atDump.Shop.Market.Restore(null,atDump.Day,atDump.Shop.Catalog); // compare the attendance adjustment without random market visitors
                 atDump.Shop.SetShutterOpen(true);
                 visitorsAfterOuting = atDump.Shop.WaitingCustomers;
                 Call(atDump.Shop, "wanted4");
@@ -592,7 +592,7 @@ internal static class BaseOpeningChecks
             Check(ProbablyOverhaul.Scavenging.ScavengingInjuries.Read(debug.Player).Severity == 4 &&
                 shop.NightReportLines().Contains(shop.Texts.Bind(Id("night_report/wounds"), "mobility_regained").Value),
                 "the registered injury provider heals once and issues the matching night report");
-            debug.Market.Restore(null,debug.Day,shop.Catalog);
+            debug.Shop.Market.Restore(null,debug.Day,shop.Catalog);
             Check(shop.Day == 2 && !shop.IsShutterOpen && shop.WaitingCustomers == 0, "second morning before opening");
             shop.SetShutterOpen(true);
             Check(shop.WaitingCustomers >= 2, "second business day has a scheduled and an ordinary visitor");

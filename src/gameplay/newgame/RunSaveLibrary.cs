@@ -139,18 +139,17 @@ public sealed class RunSaveLibrary
         }
         catch { Clean(() => FileDirectory.Delete(staging, true)); throw; }
     }
-    public void Save(Guid slot, GameRun run, string version, string locale, int keep)
+    public void Save(Guid slot, JObject snapshot, int day, long credits, ResourceId scenario, string version, string locale, int keep)
     {
         if (slot == Guid.Empty) throw new ArgumentException("A slot identifier is required.", nameof(slot));
         if (keep < 1) throw new ArgumentOutOfRangeException(nameof(keep));
-        if (run == null) throw new ArgumentNullException(nameof(run));
-        var snapshot = run.SaveData();
+        if (snapshot == null) throw new ArgumentNullException(nameof(snapshot));
         string folder = Folder(slot);
         using var guard = EnterLibrary();
         Clean(CollectUnpublished);
         var old = FileDirectory.Exists(folder) ? ReadSlot(slot, folder) : null;
-        var entry = new RunSaveRevision(Guid.NewGuid(), DateTimeOffset.UtcNow, (int)snapshot["day"],
-            (long)snapshot["player"]["credits"], run.Scenario.Id, version, old?.Latest.Locale ?? locale);
+        var entry = new RunSaveRevision(Guid.NewGuid(), DateTimeOffset.UtcNow, day,
+            credits, scenario, version, old?.Latest.Locale ?? locale);
         if (old == null)
         {
             PublishNew(slot, staging =>

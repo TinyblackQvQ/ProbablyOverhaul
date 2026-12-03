@@ -104,7 +104,7 @@ internal sealed class FeedBlender : ItemComponent, ProbablyOverhaul.Shop.IItemCo
             {
                 foreach (var item in residents)
                     if (item != except && Intake.Contains(item) && item.TryGet<IHarvestableStock>(out var stock) && stock.Habitat == habitat)
-                        changed |= StockProcessing.Cut(item, stock, factory, Intake, dispenser, true, overflow, holder as IAnimalHarvestLedger);
+                        changed |= StockProcessing.Cut(item, stock, factory, Intake, dispenser, true, overflow, HarvestLedger.For(holder));
             }
             ProcessStock(StockHabitat.Land);
             ProcessStock(StockHabitat.Water);

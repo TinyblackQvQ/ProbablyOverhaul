@@ -38,6 +38,18 @@ public sealed class PlayerCarryInventory : ISocketStorage, IItemSlotAdmission, I
         Changed?.Invoke();
     }
 
+    internal static void Register(Content.RegistrationPlan plan) =>
+        plan.OnRegister(PlayerPropertyRegistry.Flow, w =>
+        {
+            w.OnPlayerCreated(p => p.Set(new PlayerCarryInventory(p)));
+            w.OnPlayerMounted(binding =>
+            {
+                if (!binding.Player.TryGet<PlayerCarryInventory>(out var carry)) return;
+                binding.OnRelease(carry.Unmount);
+                carry.Mount(binding.Runtime);
+            });
+        });
+
     internal PlayerCarryInventory(Player owner)
     {
         this.owner = owner;

@@ -108,6 +108,7 @@ public sealed class NewGameCatalog
     public bool IsReady { get; private set; }
     public int StartingPerkBudget { get; internal set; } = NewGameSetup.PointBudget;
 
+    internal Func<IRunWorldCalendar> CreateCalendar { get; set; }
     private Action<GameRun> onStartingRun;
     private Action<GameRun> onRunCreated;
     internal void OnRunCreated(Action<GameRun> assemble) => onRunCreated += assemble;

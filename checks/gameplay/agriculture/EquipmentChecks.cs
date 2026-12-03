@@ -52,7 +52,7 @@ internal static class EquipmentChecks
         cutter.ApplySettings(config);
         config.Land.Mode = HarvestMode.Off;
         cutter.Run();
-        check(cutter.LastCount == 0 && player.AnimalsButchered == 0, "protection wins even for sick animals");
+        check(cutter.LastCount == 0 && player.Properties.Get(HarvestLedger.Total) == 0, "protection wins even for sick animals");
         check(shop.TryUseOn(penSource, nestedRat) && !rat.Get<IHarvestProtection>().Protected, "applying the same ink clears the mark");
         pen.Get<IMarkingPen>().Select(AnimalInk.Green);
         check(shop.TryUseOn(penSource, nestedRat), "second ink marks again");
@@ -61,7 +61,7 @@ internal static class EquipmentChecks
         pen.Destroy();
         shop.RunNightLate();
         var cuts = cutter.Tray.Residents();
-        check(cutter.LastCount == 1 && player.AnimalsButchered == 1 && cuts.Count == 3 &&
+        check(cutter.LastCount == 1 && player.Properties.Get(HarvestLedger.Total) == 1 && cuts.Count == 3 &&
             cuts.Select(i => i.Definition.Id.Id).OrderBy(id=>id).SequenceEqual(new[]{"raw_meat","small_morsel","small_raw_meat"}) &&
             cuts.All(i=>i.Components.Get<ILivestockMeat>().CarriesPrions), "late cage cut, disease yield rounding and species/prion flags");
         check(!TurboBoost.IsEligible(cutterItem), "late-only machine cannot be turbo-activated");
@@ -85,8 +85,8 @@ internal static class EquipmentChecks
         config.Land.Mode = HarvestMode.Age; config.StoreCarcasses = true; cutter.ApplySettings(config);
         cutter.Run();
         check(cage.Enclosure.Contains(kept) && cage.Enclosure.Contains(marked) && cutter.Tray.Contains(spare) &&
-            spare.Components.Get<Rat>().Dead && player.AnimalsButchered == 1, "named animal outside range counts, youngest breeder survives, high endpoint unbounded");
-        check(cutter.ButcherContents() == 1 && player.AnimalsButchered == 2, "tray processing tallies only an actual animal cut");
+            spare.Components.Get<Rat>().Dead && player.Properties.Get(HarvestLedger.Total) == 1, "named animal outside range counts, youngest breeder survives, high endpoint unbounded");
+        check(cutter.ButcherContents() == 1 && player.Properties.Get(HarvestLedger.Total) == 2, "tray processing tallies only an actual animal cut");
         using (var restored = factory.Restore(factory.Save(cageItem)))
         {
             var child = restored.Components.Get<IItemMachine>().GetSlot(RatCage.ButcherSlot).Item.Components.Get<IAutoButcher>();
@@ -118,7 +118,7 @@ internal static class EquipmentChecks
         wc.Run();
         var caviar = wc.Tray.Residents().Single(i=>i.Definition.Id.Id=="caviar");
         check(wc.LastCount == 1 && feeder.Total == 1375 && caviar.Components.Get<MeatCut>().PelletTainted &&
-            player.AnimalsButchered == 2 && wc.Tray.Residents().Count == 2, "route fish cuts including scraps, keep egg jars and apply pellet threshold");
+            player.Properties.Get(HarvestLedger.Total) == 2 && wc.Tray.Residents().Count == 2, "route fish cuts including scraps, keep egg jars and apply pellet threshold");
         check(feeder.Draw(1375,true,false,false).Meat == 1375, "fish portions routed as meat");
 
         var feed = Item("industrial_fish_feed");
@@ -145,10 +145,10 @@ internal static class EquipmentChecks
         check(blender.Intake.TryPlace(loose),"place live rat for manual blending");
         blender.EmptyStoredFeed();
         check(blender.Intake.Contains(loose) && blender.Blend() && feeder.Total == 1200 &&
-            player.AnimalsButchered == 3 && feeder.Draw(1200,true,false,false,Rat.RatSpecies).SameSpecies,
+            player.Properties.Get(HarvestLedger.Total) == 3 && feeder.Draw(1200,true,false,false,Rat.RatSpecies).SameSpecies,
             "emptying only clears bins, blender preserves land-meat species");
         using var restoredPlayer = Player.Restore(content, player.SaveData());
-        check(restoredPlayer.AnimalsButchered == 3,"player tally is persistent");
+        check(restoredPlayer.Properties.Get(HarvestLedger.Total) == 3,"player tally is persistent");
         for (int i = 0; i < 8; i++) check(feeder.TryLoad(Item("industrial_fish_feed")), "fill dispenser");
         feeder.Draw(400,false,false,true);
         var extras = Item("tilapia"); var remaining = extras.Get<FishStock>().State;
@@ -169,9 +169,9 @@ internal static class EquipmentChecks
         excess.Get<IAnimalMark>().SetInk(AnimalInk.Red);
         check(shop.Storage.Place(bench,5,0) && shop.Counter.Place(excess,5,0), "standalone butcher and marked target");
         check(!shop.TryDropOn(ShopArea.Counter,5,0,ShopArea.Storage,6,1) && !excess.Components.Get<Rat>().Dead &&
-            standalone.Tray.Residents().Count == 0 && player.AnimalsButchered == 3, "oversized yield rolls back all tentative cuts and leaves the source alive");
+            standalone.Tray.Residents().Count == 0 && player.Properties.Get(HarvestLedger.Total) == 3, "oversized yield rolls back all tentative cuts and leaves the source alive");
         excess.Components.Get<Rat>().State.Weight = 400;
-        check(shop.TryDropOn(ShopArea.Counter,5,0,ShopArea.Storage,6,1) && player.AnimalsButchered == 4 &&
+        check(shop.TryDropOn(ShopArea.Counter,5,0,ShopArea.Storage,6,1) && player.Properties.Get(HarvestLedger.Total) == 4 &&
             standalone.LastCount == 0, "explicit drop onto any occupied target cell overrides the automatic protection policy");
         var stray = Item("eel"); var eel = stray.Get<FishStock>().State;
         eel.Dead = true; eel.CarcassKcal = 875;

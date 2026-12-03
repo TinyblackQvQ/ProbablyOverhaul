@@ -33,7 +33,7 @@ internal sealed class SkinningKnife : IItemInfoProvider, ISharableComponent
                 var shop = scope.Scene<ShopSession>();
                 scope.On(shop.ShutterOpened, _ =>
                 {
-                    if (shop.Player.AnimalsButchered < 100) return;
+                    if (shop.Player.Properties.Get(HarvestLedger.Total) < 100) return;
                     shop.RestoreItem(shop.ItemFactory.Create(id), ShopArea.FrontCounter);
                     scope.Finish();
                 });
@@ -44,6 +44,6 @@ internal sealed class SkinningKnife : IItemInfoProvider, ISharableComponent
     {
         var player = item.Components.Possession?.Owner as Player ?? SalvageContent.ShopHolder(item)?.Session?.Player;
         if (player != null)
-            output.Add(new ItemInfoEntry(tally.Format(player.AnimalsButchered), null, ItemHintStyle.Complete));
+            output.Add(new ItemInfoEntry(tally.Format(player.Properties.Get(HarvestLedger.Total)), null, ItemHintStyle.Complete));
     }
 }
