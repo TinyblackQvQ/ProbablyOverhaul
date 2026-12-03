@@ -55,7 +55,7 @@ internal static class Program
         var content=new ContentRegistration(new ItemRegistry(),bus);
         content.Load(new[]{new BaseGameContent()});
         var ctx=new ItemLootContext(content.ItemFactory,new Random(410),25,true);
-        foreach (var type in content.Shop.AppraisalTypes.Values)
+        foreach (var type in content.Shop.Results.Get(BuiltInFlows.AppraisalTypes).Values)
         {
             for (int i=0;i<128;i++)
             {

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Content;
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Items;
@@ -26,7 +27,7 @@ public sealed class WantedBulletin : ISharableComponent, IWantedBulletin
     public IReadOnlyList<WantedNotice> Read(ShopSession shop)
     {
         var selected = new WantedNotice[entries.Length];
-        for (int i = 0; i < entries.Length; i++) selected[i] = shop.Catalog.GetNotice(entries[i]);
+        for (int i = 0; i < entries.Length; i++) selected[i] = shop.Catalog.Results.Get(BuiltInFlows.WantedNotices)[entries[i]];
         return selected;
     }
 

@@ -64,7 +64,7 @@ internal static class Program
                 "every owned certificate opens the same centred settings window");
         }
         var flags = shop.Player.Get<StoryFlags>();
-        var handType = shop.Catalog.AppraisalTypes[AppraisalContent.HandType];
+        var handType = shop.Catalog.Results.Get(BuiltInFlows.AppraisalTypes)[AppraisalContent.HandType];
         Require(!AppraisalGuild.TrySetAllowed(shop,handType,false),"newly unlocked types are mandatory");
         flags.Set("appraisal.rank",3);
         var types = AppraisalGuild.Unlocked(shop);
@@ -96,9 +96,9 @@ internal static class Program
         var layerIds=ItemInspection.Compose(hands[0]).Select(l=>l.Artwork.Value).ToArray();
         Require(layerIds.First().Source=="example" && layerIds.Skip(1).Any(id=>id.Source==ResourceId.VanillaSource) &&
             layerIds.Contains(ResourceId.Parse("example::inspection_layer/hallmark")),"independent evidence layers");
-        Require(shop.Catalog.AppraisalTypes.ContainsKey(ResourceId.Parse("example::appraisal_type/marked_hand")),"public type registration");
+        Require(shop.Catalog.Results.Get(BuiltInFlows.AppraisalTypes).ContainsKey(ResourceId.Parse("example::appraisal_type/marked_hand")),"public type registration");
         var external=layerIds.Where(id=>id.Source=="example");
-        Require(external.All(id=>content.Shop.InspectionGraphics.ContainsKey(id)),"graphics registration");
+        Require(external.All(id=>content.Shop.Results.Get(BuiltInFlows.InspectionGraphics).ContainsKey(id)),"graphics registration");
         var before=run.Player.Credits;
         Require(shop.TrySubmitEstimate(hands[0],hands[0].Get<IAppraisalValue>().TrueValue),"submit first");
         var paid=run.Player.Credits;

@@ -55,17 +55,17 @@ public static class BuiltInFlows
     public static readonly ContentFlow<DefinitionWriter<AppraisalTypeDefinition>, IReadOnlyDictionary<ResourceId,AppraisalTypeDefinition>> AppraisalTypes = new(Id("appraisal_types"));
     public static readonly ContentFlow<DefinitionWriter<VendingGoodsRule>, IReadOnlyList<VendingGoodsRule>> VendingGoods = new(Id("vending_goods"));
     public static readonly ContentFlow<DefinitionWriter<FountainSale>, IReadOnlyList<FountainSale>> FountainSales = new(Id("fountain_sales"));
-    public static readonly ContentFlow<DefinitionWriter<ShopOrderDefinition>, IReadOnlyList<ShopOrderDefinition>> ShopOrders = new(Id("shop_orders"));
+    public static readonly ContentFlow<DefinitionWriter<ShopOrderDefinition>, PublishedDefinitions<ShopOrderDefinition>> ShopOrders = new(Id("shop_orders"));
     public static readonly ContentFlow<DefinitionWriter<OutingEventDefinition>, IReadOnlyDictionary<ResourceId, OutingEventDefinition>> OutingEvents = new(Id("outing_events"));
     public static readonly ContentFlow<DefinitionWriter<CommissaryProduct>, IReadOnlyDictionary<ResourceId, CommissaryProduct>> CommissaryProducts = new(Id("commissary_products"));
-    public static readonly ContentFlow<DefinitionWriter<MarketEventDefinition>, IReadOnlyList<MarketEventDefinition>> MarketEvents = new(Id("market_events"));
+    public static readonly ContentFlow<DefinitionWriter<MarketEventDefinition>, PublishedDefinitions<MarketEventDefinition>> MarketEvents = new(Id("market_events"));
     public static readonly ContentFlow<DefinitionWriter<NightServiceDefinition>, IReadOnlyList<NightServiceDefinition>> NightServices = new(Id("night_services"));
-    public static readonly ContentFlow<DefinitionWriter<WantedNotice>, IReadOnlyList<WantedNotice>> WantedNotices = new(Id("wanted_notices"));
+    public static readonly ContentFlow<DefinitionWriter<WantedNotice>, PublishedDefinitions<WantedNotice>> WantedNotices = new(Id("wanted_notices"));
     public static readonly ContentFlow<DefinitionWriter<Players.FactionDefinition>, IReadOnlyList<Players.FactionDefinition>> Factions = new(Id("factions"));
     public static readonly ContentFlow<DefinitionWriter<PhoneContactDefinition>, IReadOnlyList<PhoneContactDefinition>> PhoneContacts = new(Id("phone_contacts"));
     public static readonly ContentFlow<DefinitionWriter<CustomerDefinition>, IReadOnlyList<CustomerDefinition>> Customers =
         new(Id("customers"));
-    public static readonly ContentFlow<DefinitionWriter<NetworkUpgradeDefinition>, IReadOnlyList<NetworkUpgradeDefinition>> NetworkUpgrades = new(Id("network_upgrades"));
+    public static readonly ContentFlow<DefinitionWriter<NetworkUpgradeDefinition>, PublishedDefinitions<NetworkUpgradeDefinition>> NetworkUpgrades = new(Id("network_upgrades"));
     public static readonly ContentFlow<DefinitionWriter<PhoneServiceDefinition>, IReadOnlyList<PhoneServiceDefinition>> PhoneServices =
         new(Id("phone_services"));
     public static readonly ContentFlow<DefinitionWriter<OutsideDestinationDefinition>, IReadOnlyList<OutsideDestinationDefinition>> OutsideDestinations =
@@ -121,31 +121,23 @@ public static class BuiltInFlows
         Definitions(Difficulties, content.NewGame.Register, () => content.NewGame, content.NewGame.Publish);
         Definitions(Factions, content.Shop.Register, content.Shop.CloseFactions);
         Definitions(PhoneContacts, content.Shop.Register, content.Shop.CloseContacts);
-        Definitions(WantedNotices, content.Shop.Register, content.Shop.CloseWantedNotices);
-        var graphics = new Dictionary<ResourceId,InspectionGraphic>();
-        Definitions(InspectionGraphics,g => graphics[g.Id] = g,() => content.Shop.InspectionGraphics =
-            new System.Collections.ObjectModel.ReadOnlyDictionary<ResourceId,InspectionGraphic>(graphics));
-        var appraisalTypes = new Dictionary<ResourceId,AppraisalTypeDefinition>();
-        Definitions(AppraisalTypes,t => appraisalTypes[t.Id] = t,() => content.Shop.AppraisalTypes =
-            new System.Collections.ObjectModel.ReadOnlyDictionary<ResourceId,AppraisalTypeDefinition>(appraisalTypes));
+        InSequence(plan.DefineDefinitions(WantedNotices));
+        InSequence(plan.DefineDefinitions(InspectionGraphics));
+        InSequence(plan.DefineDefinitions(AppraisalTypes));
         ShopRegistration.Configure(plan, content.Shop);
         InventoryWindowPositions.Register(plan);
         DefaultCounterSecurityRules.Register(plan);
         Trading.VisitTradeRegistration.Configure(plan);
         Definitions(Customers, content.Shop.Register, content.Shop.CloseCustomers);
-        Definitions(ShopOrders, content.Shop.Register, content.Shop.CloseOrders);
-        var outingEvents = new Dictionary<ResourceId, OutingEventDefinition>();
-        Definitions(OutingEvents, e => outingEvents[e.Id] = e, () => content.Shop.OutingEvents =
-            new System.Collections.ObjectModel.ReadOnlyDictionary<ResourceId, OutingEventDefinition>(outingEvents));
-        var provisions = new Dictionary<ResourceId, CommissaryProduct>();
-        Definitions(CommissaryProducts, p => provisions[p.Id] = p, () => content.Shop.CommissaryProducts =
-            new System.Collections.ObjectModel.ReadOnlyDictionary<ResourceId, CommissaryProduct>(provisions));
-        Definitions(VendingGoods, content.Shop.Register, content.Shop.CloseVendingRules);
-        Definitions(FountainSales, content.Shop.Register, content.Shop.CloseFountainSales);
-        Definitions(MarketEvents, content.Shop.Register, content.Shop.CloseMarketEvents);
+        InSequence(plan.DefineDefinitions(ShopOrders));
+        InSequence(plan.DefineDefinitions(OutingEvents));
+        InSequence(plan.DefineDefinitions(CommissaryProducts));
+        InSequence(plan.DefineOrdered(VendingGoods, rule => rule.Priority));
+        InSequence(plan.DefineDefinitions(FountainSales));
+        InSequence(plan.DefineDefinitions(MarketEvents));
         InSequence(UndergroundExchangeOffer.DefineFlow(plan));
-        Definitions(NightServices, content.Shop.Register, content.Shop.CloseNightServices);
-        Definitions(NetworkUpgrades, content.Shop.Register, content.Shop.CloseNetworkUpgrades);
+        InSequence(plan.DefineDefinitions(NightServices));
+        InSequence(plan.DefineDefinitions(NetworkUpgrades, NetworkUpgradeRegistration.Validate, NetworkUpgradeRegistration.ValidatePrerequisites));
         Definitions(PhoneServices, content.Shop.Register, content.Shop.ClosePhoneServices);
         Definitions(OutsideDestinations, content.Shop.Register, content.Shop.CloseDestinations, content.Shop.Publish);
         InSequence(content.Stories.DefineFlow(plan));
@@ -153,6 +145,6 @@ public static class BuiltInFlows
             (c, scene) => c.Record(scene.Id, scene.Id, "Slot:" + scene.FactorySlot.Key));
 
         AgricultureFlows.Define(plan);
-        Shop.ShopLoot.Define(plan,content.Shop);
+        Shop.ShopLoot.Define(plan);
     }
 }

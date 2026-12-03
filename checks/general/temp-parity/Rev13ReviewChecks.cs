@@ -64,8 +64,8 @@ internal static partial class Rev13ReviewChecks
             shop.Mount(runtime);
             // Isolate the difficulty tariff from day one's possible power outage on a skipped intro.
             run.Shop.Market.Restore(null, run.Day, shop.Catalog);
-            var power = shop.Catalog.NightServices.Single(s => s.Id.Equals(Id("store_service/power")));
-            var janitor = shop.Catalog.NightServices.Single(s => s.Id.Equals(Id("store_service/janitorial")));
+            var power = shop.Catalog.Results.Get(BuiltInFlows.NightServices).Single(s => s.Id.Equals(Id("store_service/power")));
+            var janitor = shop.Catalog.Results.Get(BuiltInFlows.NightServices).Single(s => s.Id.Equals(Id("store_service/janitorial")));
             Check(power.Cost(shop) == 8 && janitor.Cost(shop) == 6, "REV13 initial hard-mode fees");
             shop.SetShutterOpen(true);
             CloseForDay(shop);
@@ -229,7 +229,7 @@ internal static partial class Rev13ReviewChecks
         run.Mount(runtime);
         var shop = run.Shop;
         shop.Mount(runtime);
-        var shortage = shop.Catalog.MarketEvents.Single(d => d.Id.Equals(Id("market_event/medicalSuppliesShortage")));
+        var shortage = shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).Single(d => d.Id.Equals(Id("market_event/medicalSuppliesShortage")));
         Check(run.Shop.Market.Schedule(shortage, run.Day), "Scheduled medical shortage for the opening");
         bool sawBothOrigins = false;
         using var observe = shop.GeneratingCustomers.Subscribe(queue =>

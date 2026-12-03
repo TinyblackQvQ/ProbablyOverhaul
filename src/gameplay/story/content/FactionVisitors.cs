@@ -205,7 +205,7 @@ internal static class FactionVisitors
             for (int i = 0; i < draws; i++)
             {
                 if (!guaranteed && !Roll(chance)) continue;
-                var item = shop.Catalog.LootTables[table].Roll(ctx);
+                var item = shop.Catalog.Results.Get(ShopLoot.Tables)[table].Roll(ctx);
                 if (item == null) continue;
                 try { item.Get<IStolenGoods>().SetStolen(true); shop.OfferCounterItem(item, queueWhenFull: true); }
                 finally { if (!shop.FrontCounter.Owns(item)) item.Destroy(); }

@@ -20,7 +20,7 @@ internal static class OutingTextChecks
             if (fresh != (day % 7 == (int)DayOfWeek.Wednesday))
                 throw new InvalidOperationException("Unexpected fresh dump availability on day " + day);
         }
-        var events = shop.Catalog.OutingEvents;
+        var events = shop.Catalog.Results.Get(BuiltInFlows.OutingEvents);
         foreach (var (locale, native) in languages)
         {
             content.Texts.SetLocale(locale);

@@ -457,7 +457,7 @@ internal static class Program
         // Verify all 5 loot tables populate crates, lock them, support Luck reroll, and freeze when scanned.
         foreach (string table in new[] { "evidence", "medical", "security", "service", "engineering" })
         {
-            var crate = shop.Catalog.LootTables[Id("loot_table/loot_crate_" + table)].Roll(CrateLoot.Context(shop));
+            var crate = shop.Catalog.Results.Get(ShopLoot.Tables)[Id("loot_table/loot_crate_" + table)].Roll(CrateLoot.Context(shop));
             Check(crate != null && crate.Storage is ILockableStorage { IsLocked: true } &&
                   crate.Components.Contents.PhysicalChildren.Any(),
                 $"Crate table {table} spawns locked with physical loot contents");
@@ -467,7 +467,7 @@ internal static class Program
         }
 
         // First-open Luck reroll vs scanned freeze + wrong keycard non-consumption.
-        var serviceCrate = shop.Catalog.LootTables[Id("loot_table/loot_crate_service")].Roll(CrateLoot.Context(shop));
+        var serviceCrate = shop.Catalog.Results.Get(ShopLoot.Tables)[Id("loot_table/loot_crate_service")].Roll(CrateLoot.Context(shop));
         Check(shop.Counter.Place(serviceCrate, 0, 0), "place service crate on counter");
         var wrongCard = factoryCard(content, "sec_keycard");
         var rightCard = factoryCard2(content, ResilienceMod.CustomKeycard);
@@ -477,7 +477,7 @@ internal static class Program
             "Wrong keycard rejects without consuming card or unlocking crate");
 
         // Test scan freeze on a second crate.
-        var frozenCrate = shop.Catalog.LootTables[Id("loot_table/loot_crate_service")].Roll(CrateLoot.Context(shop));
+        var frozenCrate = shop.Catalog.Results.Get(ShopLoot.Tables)[Id("loot_table/loot_crate_service")].Roll(CrateLoot.Context(shop));
         Check(shop.Counter.Place(frozenCrate, 12, 0), "place frozen service crate on counter");
         Check(shop.TryIssueOrder(ResilienceMod.CrateOrder), "issue order accepting the crate itself");
         var crateOrder = shop.Orders.Single(order => order.Definition.Id.Equals(ResilienceMod.CrateOrder));
@@ -587,7 +587,7 @@ internal static class Program
         run.Mount(runtime);
         var shop = run.Shop;
         shop.Mount(runtime);
-        var insurance = shop.Catalog.NightServices.Single(s => s.Id.Equals(Id("store_service/insurance")));
+        var insurance = shop.Catalog.Results.Get(BuiltInFlows.NightServices).Single(s => s.Id.Equals(Id("store_service/insurance")));
         shop.IntroduceService(insurance.Id);
         Check(!insurance.Available(shop), "Cartel protection precludes buying a second insurance policy");
 
@@ -1024,7 +1024,7 @@ internal static class Program
 
             // Close shop, explicitly defer current_converter service -> suspended that night & next day!
             CloseShopForDay(shop);
-            var meterSvc = content.Shop.NightServices.First(s => s.Id.Equals(Id("store_service/current_converter")));
+            var meterSvc = content.Shop.Results.Get(BuiltInFlows.NightServices).First(s => s.Id.Equals(Id("store_service/current_converter")));
             Check(shop.SelectNightService(meterSvc, false),
                 "defer converter electricity payment at close");
             shop.EndDay(); // processes Night 1 (with OverdueCredits = 20, Recharger +3, PowerBlock +2), advances to Day 2

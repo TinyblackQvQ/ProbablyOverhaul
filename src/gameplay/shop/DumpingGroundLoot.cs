@@ -99,7 +99,7 @@ internal static class DumpingGroundLoot
                 (0.05000001, Stock("beis_icecream")) });
             writer.Register(packedFood);
             var catalog = writer.Shop;
-            CrateLoot.Register(writer, items, () => catalog.LootTables[ShopLoot.PackedFood]);
+            CrateLoot.Register(writer, items, () => catalog.Results.Get(ShopLoot.Tables)[ShopLoot.PackedFood]);
             var dumpingGroundMedical = ContextPool(
                 (0.33333331, Stock("bandage_item")),
                 (0.33333331, Stock("hemostatic_bandage_item")),

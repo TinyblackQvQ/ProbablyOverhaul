@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Content;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -113,10 +114,10 @@ public sealed partial class WorldMarketCalendar : NewGame.IRunWorldCalendar
         day = today;
         var catalog = shop.Catalog;
         ScheduleOutings(catalog);
-        foreach (var definition in catalog.MarketEvents)
+        foreach (var definition in catalog.Results.Get(BuiltInFlows.MarketEvents))
             if (definition.StartsOnDay?.Invoke(today, skipIntro) == true)
                 Schedule(definition, today);
-        foreach (var definition in catalog.MarketEvents)
+        foreach (var definition in catalog.Results.Get(BuiltInFlows.MarketEvents))
             if (definition.RetiresWhen?.Invoke(shop) == true) retired.Add(definition.Id);
         ApplyLockdown();
         entries.RemoveAll(e => e.End + Math.Max(14,e.Definition.Cooldown) < day);
@@ -140,7 +141,7 @@ public sealed partial class WorldMarketCalendar : NewGame.IRunWorldCalendar
             var faction = source.Id;
             if (today > int.MaxValue - 4 || entries.Exists(e => e.End >= today && e.Definition.Operation?.Faction.Equals(faction) == true)) continue;
             var pool = new List<MarketEventDefinition>();
-            foreach (var definition in catalog.MarketEvents)
+            foreach (var definition in catalog.Results.Get(BuiltInFlows.MarketEvents))
                 if (definition.Operation is {} operation && operation.Faction.Equals(faction) && operation.Eligible(Activity, today) &&
                     !entries.Exists(e => e.Definition == definition && e.End + definition.Cooldown >= today)) pool.Add(definition);
             if (pool.Count > 0) entries.Add(new Entry(pool[GameplayRandom.Current.Next(pool.Count)], today + 4, announced: false));
@@ -168,7 +169,7 @@ public sealed partial class WorldMarketCalendar : NewGame.IRunWorldCalendar
     {
         var pool = new List<MarketEventDefinition>();
         long total = 0;
-        foreach (var definition in catalog.MarketEvents)
+        foreach (var definition in catalog.Results.Get(BuiltInFlows.MarketEvents))
         {
             if (retired.Contains(definition.Id) || !definition.DrawRandomly || definition.Operation != null || definition.Cosmetic != cosmetic || entries.Exists(e => e.Definition.Id.Equals(definition.Id) && e.End + definition.Cooldown >= day)) continue;
             pool.Add(definition); total += definition.Weight;
@@ -253,7 +254,7 @@ public sealed partial class WorldMarketCalendar : NewGame.IRunWorldCalendar
             {
                 var id = ResourceId.Parse(pair.Name);
                 if (pair.Value.Type != JTokenType.Integer) throw new ArgumentException("Invalid outing event expiry.");
-                if (catalog.OutingEvents.ContainsKey(id)) outingDates.Add(id, (long)pair.Value);
+                if (catalog.Results.Get(BuiltInFlows.OutingEvents).ContainsKey(id)) outingDates.Add(id, (long)pair.Value);
             }
         if (data["activity"] is JObject saved) Activity.Read(saved);
         if (data["entries"] is not JArray rows) throw new ArgumentException("Invalid world market calendar.");
@@ -262,7 +263,7 @@ public sealed partial class WorldMarketCalendar : NewGame.IRunWorldCalendar
             int start = row.Value<int>("start");
             long? end = row.Value<long?>("end");
             if (start < 1 || end < start || end > (long)int.MaxValue * 2) throw new ArgumentException("Invalid market event date.");
-            if (catalog.TryMarketEvent(ResourceId.Parse(row.Value<string>("id")),out var found)) entries.Add(new Entry(found,start,end,row.Value<bool>("announced"),row["args"] is JArray args ? args.ToObject<string[]>() : null));
+            if (catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(ResourceId.Parse(row.Value<string>("id")),out var found)) entries.Add(new Entry(found,start,end,row.Value<bool>("announced"),row["args"] is JArray args ? args.ToObject<string[]>() : null));
         }
         RefreshActive();
     }

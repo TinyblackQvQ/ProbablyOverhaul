@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Content;
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
@@ -51,17 +52,15 @@ public sealed class NetworkUpgradeRewards
     }
 }
 
-public sealed partial class ShopCatalog
+internal static class NetworkUpgradeRegistration
 {
-    private readonly Dictionary<ResourceId,NetworkUpgradeDefinition> network = new();
-    public IReadOnlyList<NetworkUpgradeDefinition> NetworkUpgrades { get; private set; } = Array.Empty<NetworkUpgradeDefinition>();
-    public bool TryGetNetworkUpgrade(ResourceId id,out NetworkUpgradeDefinition value) => network.TryGetValue(id,out value);
-    internal void Register(NetworkUpgradeDefinition value)
+    internal static void Validate(NetworkUpgradeDefinition value)
     {
-        if (value.RenewalDays < 0 || value.RenewalCostMultiplier < 1 || value.RenewalCostIncrease < 0) throw new ArgumentException("Invalid network renewal terms.");
-        network[value.Id] = value;
+        if (value.RenewalDays < 0 || value.RenewalCostMultiplier < 1 || value.RenewalCostIncrease < 0)
+            throw new ArgumentException("Invalid network renewal terms.");
     }
-    internal IReadOnlyList<NetworkUpgradeDefinition> CloseNetworkUpgrades()
+
+    internal static void ValidatePrerequisites(IReadOnlyDictionary<ResourceId, NetworkUpgradeDefinition> network)
     {
         var done = new HashSet<ResourceId>();
         var visiting = new HashSet<ResourceId>();
@@ -71,14 +70,13 @@ public sealed partial class ShopCatalog
             if (!visiting.Add(upgrade.Id)) throw new InvalidOperationException("Cyclic network prerequisite at " + upgrade.Id);
             foreach (var id in upgrade.Prerequisites)
             {
-                if (!network.TryGetValue(id,out var prerequisite)) throw new InvalidOperationException("Unknown network prerequisite " + id);
+                if (!network.TryGetValue(id, out var prerequisite)) throw new InvalidOperationException("Unknown network prerequisite " + id);
                 Visit(prerequisite);
             }
             visiting.Remove(upgrade.Id);
             done.Add(upgrade.Id);
         }
         foreach (var entry in network.Values) Visit(entry);
-        return NetworkUpgrades = new List<NetworkUpgradeDefinition>(network.Values).AsReadOnly();
     }
 }
 
@@ -133,7 +131,7 @@ public sealed partial class ShopSession
     public bool TryConsumeNetworkUpgrade(ResourceId id)
     {
         RequireServiceAccess();
-        if (!Catalog.TryGetNetworkUpgrade(id,out var upgrade) || !upgrade.RenewalDays.HasValue ||
+        if (!Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(id,out var upgrade) || !upgrade.RenewalDays.HasValue ||
             !networkPurchases.TryGetValue(id,out var purchase) || !purchase.Held) return false;
         networkPurchases[id] = new NetworkPurchase(purchase.Day, purchase.Count, false);
         networkRevision++;
@@ -144,13 +142,13 @@ public sealed partial class ShopSession
     public void GrantNetworkAccess(ResourceId id)
     {
         RequireServiceAccess();
-        if (!Catalog.TryGetNetworkUpgrade(id,out _)) throw new ArgumentException("Unknown network upgrade.",nameof(id));
+        if (!Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(id,out _)) throw new ArgumentException("Unknown network upgrade.",nameof(id));
         if (networkPurchases.TryAdd(id,new NetworkPurchase(-1,0,true))) networkRevision++;
     }
     public bool CanPurchaseNetworkUpgrade(NetworkUpgradeDefinition upgrade)
     {
         if (upgrade == null || Ending != null || IsOutside || (decimal)Player.Credits + NetworkFavor < NetworkPrice(upgrade) || HasNetworkUpgrade(upgrade.Id) ||
-            !Catalog.TryGetNetworkUpgrade(upgrade.Id,out var entry) || !ReferenceEquals(entry,upgrade)) return false;
+            !Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(upgrade.Id,out var entry) || !ReferenceEquals(entry,upgrade)) return false;
         if (networkPurchases.TryGetValue(upgrade.Id,out var previous) && previous.Day >= 0 &&
             (!upgrade.RenewalDays.HasValue || (long)Day - previous.Day < upgrade.RenewalDays.Value)) return false;
         foreach (var id in upgrade.Prerequisites) if (!HasNetworkUpgrade(id)) return false;
@@ -159,7 +157,7 @@ public sealed partial class ShopSession
     public bool TryPurchaseNetworkUpgrade(ResourceId id)
     {
         RequireServiceAccess();
-        if (!Catalog.TryGetNetworkUpgrade(id,out var entry) || !CanPurchaseNetworkUpgrade(entry)) return false;
+        if (!Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(id,out var entry) || !CanPurchaseNetworkUpgrade(entry)) return false;
         InvokeService(_ =>
         {
             var items = new List<IGameItem>();

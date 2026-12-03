@@ -146,7 +146,7 @@ internal static class BarterGuests
                         var foods = new ResourceId[3];
                         for (int i = 0; i < foods.Length; i++)
                         {
-                            using var food = shop.Catalog.LootTables[ShopLoot.PackedFood].Roll(CrateLoot.Context(shop));
+                            using var food = shop.Catalog.Results.Get(ShopLoot.Tables)[ShopLoot.PackedFood].Roll(CrateLoot.Context(shop));
                             foods[i] = food.Definition.Id;
                         }
                         Add(foods);

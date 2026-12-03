@@ -62,16 +62,14 @@ public static class ShopLoot
         new(ResourceId.Parse("ps::flow/item_loot_tables"));
     internal static readonly ResourceId PackedFood = ResourceId.Parse("ps::loot_table/packed_food");
 
-    internal static void Define(RegistrationPlan plan, ShopCatalog catalog)
+    internal static void Define(RegistrationPlan plan)
     {
-        plan.Define(Tables, () => new Handler(catalog)).After(BuiltInFlows.Items).Before(BuiltInFlows.OutsideDestinations);
+        plan.Define(Tables, static () => new Handler()).After(BuiltInFlows.Items).Before(BuiltInFlows.OutsideDestinations);
     }
 
     private sealed class Handler : IContentFlowHandler<DefinitionWriter<IItemLootTable>, IReadOnlyDictionary<ResourceId, IItemLootTable>>
     {
         private readonly Dictionary<ResourceId, IItemLootTable> tables = new();
-        private readonly ShopCatalog catalog;
-        internal Handler(ShopCatalog catalog) => this.catalog = catalog;
         public DefinitionWriter<IItemLootTable> OpenWriter(ContentContext context)
         {
             return new(context, table =>
@@ -81,7 +79,7 @@ public static class ShopLoot
             }, null);
         }
         public IReadOnlyDictionary<ResourceId, IItemLootTable> Complete() =>
-            catalog.LootTables = new ReadOnlyDictionary<ResourceId, IItemLootTable>(tables);
+            new ReadOnlyDictionary<ResourceId, IItemLootTable>(tables);
     }
 
 }

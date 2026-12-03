@@ -42,7 +42,7 @@ internal static class CounterMerchants
             Visitor(w, new ResourceId("ps", "customer", "lucky_scavenger"), "Scavenger", CustomerPortraits.Scavenger, 3, shop =>
             {
                 CrateLoot.Offer(shop, "engineering", stolen: false);
-                if (shop.Day < int.MaxValue && shop.Catalog.TryMarketEvent(meteor, out var occurrence))
+                if (shop.Day < int.MaxValue && shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(meteor, out var occurrence))
                     shop.Market.Schedule(occurrence, shop.Day + 1, announced: false);
             }, new CustomerTrade());
         });

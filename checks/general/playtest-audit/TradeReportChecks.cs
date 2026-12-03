@@ -32,7 +32,7 @@ internal static class TradeReportChecks
         Check(shop.Counter.PlaceInFirstSpace(goods) && shop.TryConsign(goods,325,true),"weigh screenshot's 325-credit purifier");
         var quote = new ShopTabletQuote(shop,true,goods);
         Check(quote.Rows.Single(r => r.Item == goods).Price == 244,"325 credits minus the fourth heat tier rounds to 244");
-        var shortage = shop.Catalog.MarketEvents.Single(e => e.Id.Id == "scheduled_treatment_maintenance");
+        var shortage = shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).Single(e => e.Id.Id == "scheduled_treatment_maintenance");
         Check(shop.Market.Schedule(shortage,shop.Day),"schedule water maintenance");
         quote = new ShopTabletQuote(shop,true,goods);
         Check(quote.Rows.Single(r => r.Item == goods).Price == 325,"opposing modifiers cancel in settlement");

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Content;
 using System.Globalization;
 using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Dialogue;
@@ -33,7 +34,7 @@ internal sealed class CounterShotDialogue : ICounterShotDialogue
             DialogueText text = binding;
             if (field == "recognition")
             {
-                var name = visit.TryGet<WantedNoticeReference>(out var posted) ? shop.Catalog.GetNotice(posted.NoticeId).Name : shop.CurrentCustomerName;
+                var name = visit.TryGet<WantedNoticeReference>(out var posted) ? shop.Catalog.Results.Get(BuiltInFlows.WantedNotices)[posted.NoticeId].Name : shop.CurrentCustomerName;
                 text = binding.Format(name?.ResolveIn(shop.Texts,shop.Text) ?? shop.CurrentCustomer.Name);
             }
             string next = index + 1 < fields.Length ? (index + 1).ToString(CultureInfo.InvariantCulture) : null;

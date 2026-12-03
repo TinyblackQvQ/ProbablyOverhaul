@@ -102,7 +102,7 @@ internal static class WeeklyLotteryContent
                 SetLuckDays(player,remaining);
                 scope.On(shop.NightCompleted,night =>
                 {
-                    if (shop.Market.Lottery.Draw(shop) && shop.Catalog.TryMarketEvent(winningNews.Id,out var release))
+                    if (shop.Market.Lottery.Draw(shop) && shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(winningNews.Id,out var release))
                         shop.Market.Schedule(release,night.Day+1,true,WeeklyLottery.Display(shop.Market.Lottery.WinningNumbers));
                     int left=player.Properties.Get(LuckDays);
                     if (left>0)

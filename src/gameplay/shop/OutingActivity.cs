@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Content;
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Dialogue;
@@ -219,7 +220,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
                 bool fed = state.Get<int>("serpico.foodKcal") >= 2000;
                 string news = tomorrow == outcome && !fed ? "death" : tomorrow == outcome + 4 && fed ?
                     state.Get<int>("serpico.documentChoice") switch { 1 => "revolution", 3 => "security", _ => null } : null;
-                if (news != null && shop.Catalog.TryMarketEvent(Id(news),out var issue)) shop.Market.Schedule(issue,tomorrow);
+                if (news != null && shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(Id(news),out var issue)) shop.Market.Schedule(issue,tomorrow);
             });
         },initiallyActive:true)));
     }
@@ -379,7 +380,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
             {
                 double junk = .65 * Math.Max(0, 1 + change / 100);
                 var pool = random.NextDouble() * (junk + .35) < junk ? DumpingGroundLoot.Junk : DumpingGroundLoot.NonJunk;
-                table = shop.Catalog.LootTables[pool];
+                table = shop.Catalog.Results.Get(ShopLoot.Tables)[pool];
             }
             var prize = table.Roll(new ItemLootContext(shop.ItemFactory, random, shop.Day, shop.SkipIntro, shop.Player.Properties.Get(ShopPlayerProperties.Luck)));
             if (prize == null) return;

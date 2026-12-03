@@ -178,7 +178,7 @@ internal static partial class LouVisits
 
     private static void QueueNews(ShopSession shop, string id)
     {
-        if (shop.Catalog.TryMarketEvent(new ResourceId("ps", "market_event", id), out var news))
+        if (shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(new ResourceId("ps", "market_event", id), out var news))
             shop.Market?.Schedule(news, shop.Day + 1);
     }
 

@@ -24,6 +24,15 @@ public sealed class DefinitionWriter<T> : ContentContext where T : class, IConte
     }
 }
 
+/// <summary>The ordered and keyed views refer to the same published definitions for this batch.</summary>
+public sealed class PublishedDefinitions<T> : ReadOnlyCollection<T> where T : class, IContentDefinition
+{
+    private readonly Dictionary<ResourceId, T> byId;
+    internal PublishedDefinitions(Dictionary<ResourceId, T> definitions) : base(definitions.Values.ToArray()) => byId = definitions;
+    public T this[ResourceId id] => byId[id];
+    public bool TryGet(ResourceId id, out T value) => byId.TryGetValue(id, out value);
+}
+
 /// <summary>Declare a batch-local catalogue. Later writes to the same definition ID replace the earlier value.</summary>
 public static class DefinitionFlows
 {
@@ -37,14 +46,34 @@ public static class DefinitionFlows
         plan.Define(key, static () => new Catalogue<T, IReadOnlyList<T>>(
             static entries => Array.AsReadOnly(entries.Values.ToArray())));
 
+    public static FlowOrdering DefineDefinitions<T>(this RegistrationPlan plan,
+        ContentFlow<DefinitionWriter<T>, PublishedDefinitions<T>> key, Action<T> validate = null,
+        Action<IReadOnlyDictionary<ResourceId, T>> validateAll = null) where T : class, IContentDefinition =>
+        plan.Define(key, () => new Catalogue<T, PublishedDefinitions<T>>(entries =>
+        {
+            validateAll?.Invoke(new ReadOnlyDictionary<ResourceId, T>(entries));
+            return new PublishedDefinitions<T>(entries);
+        }, validate));
+
+    public static FlowOrdering DefineOrdered<T>(this RegistrationPlan plan,
+        ContentFlow<DefinitionWriter<T>, IReadOnlyList<T>> key, Func<T, int> priority) where T : class, IContentDefinition =>
+        plan.Define(key, () => new Catalogue<T, IReadOnlyList<T>>(entries =>
+            Array.AsReadOnly(entries.Values.OrderByDescending(priority).ToArray())));
+
     private sealed class Catalogue<T, TResult> : IContentFlowHandler<DefinitionWriter<T>, TResult>
         where T : class, IContentDefinition
     {
         private readonly Dictionary<ResourceId, T> entries = new();
         private readonly Func<Dictionary<ResourceId, T>, TResult> complete;
-        internal Catalogue(Func<Dictionary<ResourceId, T>, TResult> complete) => this.complete = complete;
+        private readonly Action<T> validate;
+        internal Catalogue(Func<Dictionary<ResourceId, T>, TResult> complete, Action<T> validate = null)
+        { this.complete = complete; this.validate = validate; }
         public DefinitionWriter<T> OpenWriter(ContentContext context) => new(context, Store, null);
-        private void Store(T definition) => entries[definition.Id] = definition;
+        private void Store(T definition)
+        {
+            validate?.Invoke(definition);
+            entries[definition.Id] = definition;
+        }
         public TResult Complete() => complete(entries);
     }
 }

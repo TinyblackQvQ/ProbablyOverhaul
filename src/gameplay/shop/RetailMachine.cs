@@ -57,7 +57,7 @@ internal sealed class RetailMachineDefinition : MachineDefinition
     }
     internal VendingGoodsRule Rule(IGameItem item)
     {
-        foreach (var rule in Catalog.VendingGoods) if (rule.Matches(item)) return rule;
+        foreach (var rule in Catalog.Results.Get(BuiltInFlows.VendingGoods)) if (rule.Matches(item)) return rule;
         return null;
     }
     internal static IGameItem Water(IGameItem source)=>source?.TryGet<IFountainWaterSource>(out var outlet)==true ? outlet.Reservoir : source;
@@ -216,7 +216,7 @@ internal sealed class RetailMachine : Workstation, IMachinePowerDraw, IRetailFac
         Busy=true;
         try
         {
-            foreach(var offer in def.Catalog.FountainSales)
+            foreach(var offer in def.Catalog.Results.Get(BuiltInFlows.FountainSales))
             {
                 if(Appeal<offer.MinimumAppeal || Appeal>offer.MaximumAppeal) continue;
                 var source=Reservoir(offer.Port);

@@ -117,7 +117,7 @@ internal static class ShopStoryContent
             {
                 GiveMentorPage(shop, "events");
                 var eventId = new ResourceId("ps", "market_event", "miningExpeditionReturn");
-                if (shop.Market != null && shop.Catalog.TryMarketEvent(eventId, out var mining))
+                if (shop.Market != null && shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(eventId, out var mining))
                     shop.Market.ScheduleFor(mining, shop.Day + 1, 1, announced: true);
             }).Register(plan, CustomerPortraits.Fixed("mentor"));
         new StoryVisit("wild/insurance", "insuranceIntroduction", "Joe Wild", null,

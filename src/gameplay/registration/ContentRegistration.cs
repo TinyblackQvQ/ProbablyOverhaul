@@ -95,7 +95,7 @@ public sealed class ContentRegistration : IRegistrationDomain<ContentMod, Conten
         Events = events ?? throw new ArgumentNullException(nameof(events));
         Perks = new PerkRegistry(PlayerProperties);
         Chemistry = new ChemicalScheduler(Chemicals, true);
-        Shop = new ShopCatalog(Texts, Chemistry);
+        Shop = new ShopCatalog(Results, Texts, Chemistry);
         Conflicts = conflicts.AsReadOnly();
         Categories = new CategoryRegistry(true);
         draftItems = items.BeginManagedRegistration(Categories);

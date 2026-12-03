@@ -124,10 +124,11 @@ public sealed class OutsideDestinationDefinition : IContentDefinition
 public sealed partial class ShopCatalog : ProbablyOverhaul.Components.IComponent
 {
     internal I18n.I18n Texts { get; }
-    public ShopCatalog() : this(new I18n.I18n()) { }
+    public FlowResults Results { get; }
     internal Items.IItemSimulationRate SimulationRate { get; }
-    internal ShopCatalog(I18n.I18n texts, Items.IItemSimulationRate simulationRate = null)
+    internal ShopCatalog(FlowResults results, I18n.I18n texts, Items.IItemSimulationRate simulationRate)
     {
+        Results = results;
         Texts = texts;
         SimulationRate = simulationRate;
     }
@@ -140,29 +141,6 @@ public sealed partial class ShopCatalog : ProbablyOverhaul.Components.IComponent
     private Action<ShopSession> assembleShop;
     internal void OnShopCreated(Action<ShopSession> assemble) => assembleShop += assemble;
     internal void Assemble(ShopSession shop) => assembleShop?.Invoke(shop);
-
-    public IReadOnlyDictionary<ResourceId,InspectionGraphic> InspectionGraphics { get; internal set; }
-    public IReadOnlyDictionary<ResourceId,AppraisalTypeDefinition> AppraisalTypes { get; internal set; }
-    public IReadOnlyDictionary<ResourceId,IItemLootTable> LootTables { get; internal set; }
-    private readonly Dictionary<ResourceId, ShopOrderDefinition> orders = new();
-    public IReadOnlyList<ShopOrderDefinition> Orders { get; private set; } = Array.Empty<ShopOrderDefinition>();
-    internal void Register(ShopOrderDefinition order) => orders[order.Id] = order;
-    internal IReadOnlyList<ShopOrderDefinition> CloseOrders() => Orders = new List<ShopOrderDefinition>(orders.Values).AsReadOnly();
-    internal bool TryOrder(ResourceId id, out ShopOrderDefinition order) => orders.TryGetValue(id, out order);
-    private readonly Dictionary<ResourceId, MarketEventDefinition> marketEvents = new();
-    public IReadOnlyList<MarketEventDefinition> MarketEvents { get; private set; } = Array.Empty<MarketEventDefinition>();
-    internal void Register(MarketEventDefinition definition) => marketEvents[definition.Id] = definition;
-    internal IReadOnlyList<MarketEventDefinition> CloseMarketEvents() => MarketEvents = new List<MarketEventDefinition>(marketEvents.Values).AsReadOnly();
-    internal bool TryMarketEvent(ResourceId id, out MarketEventDefinition value) => marketEvents.TryGetValue(id, out value);
-    private readonly Dictionary<ResourceId, NightServiceDefinition> nightServices = new();
-    public IReadOnlyList<NightServiceDefinition> NightServices { get; private set; } = Array.Empty<NightServiceDefinition>();
-    internal void Register(NightServiceDefinition service) => nightServices[service.Id] = service;
-    internal IReadOnlyList<NightServiceDefinition> CloseNightServices() => NightServices = new List<NightServiceDefinition>(nightServices.Values).AsReadOnly();
-    private readonly Dictionary<ResourceId, WantedNotice> notices = new();
-    public IReadOnlyList<WantedNotice> WantedNotices { get; private set; } = Array.Empty<WantedNotice>();
-    internal void Register(WantedNotice notice) => notices[notice.Id] = notice;
-    internal IReadOnlyList<WantedNotice> CloseWantedNotices() => WantedNotices = new List<WantedNotice>(notices.Values).AsReadOnly();
-    public WantedNotice GetNotice(ResourceId id) => notices[id];
 
     private readonly Dictionary<ResourceId, Players.FactionDefinition> factions = new();
     private readonly Dictionary<ResourceId, PhoneContactDefinition> contacts = new();

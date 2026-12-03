@@ -82,7 +82,7 @@ internal static class AppraisalGuild
         visit.Data["appraisal.offeredRank"] ??= Math.Min(3,AppraisalClient.Rank(shop)+1);
         int rank=(int)visit.Data["appraisal.offeredRank"];
         long price=(long)Math.Round(shop.Player.Properties.Get(ShopPlayerProperties.AppraisalEnrollmentCost)*(shop.Difficulty?.AppraisalFeeMultiplier ?? 1)*(1m+rank*.25m));
-        var types=shop.Catalog.AppraisalTypes.Values.Where(t=>t.UnlockRank==rank).ToArray();
+        var types=shop.Catalog.Results.Get(BuiltInFlows.AppraisalTypes).Values.Where(t=>t.UnlockRank==rank).ToArray();
         var speaker=StoryVisit.Name("name_appraiser_board_member");
         DialogueText T(string key,params object[] args)=>StoryVisit.Text("dialog_"+key,args);
         void Accept()
@@ -166,7 +166,7 @@ internal static class AppraisalGuild
     }
 
     internal static AppraisalTypeDefinition[] Unlocked(ShopSession shop) =>
-        shop.Catalog.AppraisalTypes.Values.Where(t => t.UnlockRank <= AppraisalClient.Rank(shop)).ToArray();
+        shop.Catalog.Results.Get(BuiltInFlows.AppraisalTypes).Values.Where(t => t.UnlockRank <= AppraisalClient.Rank(shop)).ToArray();
 
     internal static bool CanBlock(ShopSession shop,AppraisalTypeDefinition type,AppraisalTypeDefinition[] unlocked) =>
         AppraisalClient.Rank(shop) >= 3 || type.UnlockRank < unlocked.Max(t=>t.UnlockRank);

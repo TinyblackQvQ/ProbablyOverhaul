@@ -32,7 +32,7 @@ internal static class PanelInputChecks
             return !string.IsNullOrEmpty(value) ? value : (string)english[key] ?? throw new InvalidDataException(key);
         }
         string Category(string id) => Native("Mechanic:type_" + id,"category/" + id + ":name");
-        string Effects(string id) => content.Shop.MarketEvents.Single(e => e.Id.Id == id).CalendarDetail();
+        string Effects(string id) => content.Shop.Results.Get(BuiltInFlows.MarketEvents).Single(e => e.Id.Id == id).CalendarDetail();
         void Expect(string id,string expected)
         {
             var actual = Effects(id);
@@ -47,7 +47,7 @@ internal static class PanelInputChecks
         foreach (var (id,r,g,b) in new[] { ("ll_riot",156,55,56), ("rev_raid_upper_level",92,111,70),
             ("evidence_locker_break_in",204,119,85) })
         {
-            var color = ShopCalendarWindow.MarketColor(content.Shop.MarketEvents.Single(e => e.Id.Id == id).PriceDirection);
+            var color = ShopCalendarWindow.MarketColor(content.Shop.Results.Get(BuiltInFlows.MarketEvents).Single(e => e.Id.Id == id).PriceDirection);
             if (color.r != r || color.g != g || color.b != b)
                 throw new InvalidOperationException($"{id}: event band does not match REV13 CalendarEventElement.HandleColor.");
         }

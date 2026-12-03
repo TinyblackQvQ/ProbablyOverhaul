@@ -47,7 +47,7 @@ internal sealed class NightDebris : ItemComponent, IShopFixture, IItemStateCompo
             shop.Player.Properties.Get(ShopPlayerProperties.Luck));
         void Roll(bool nonJunk, int count)
         {
-            var table = shop.Catalog.LootTables[nonJunk ? DumpingGroundLoot.NonJunk : DumpingGroundLoot.Key];
+            var table = shop.Catalog.Results.Get(ShopLoot.Tables)[nonJunk ? DumpingGroundLoot.NonJunk : DumpingGroundLoot.Key];
             for (int i = 0; i < count; i++)
                 if (table.Roll(context) is { } item) shop.RestoreItem(item);
         }

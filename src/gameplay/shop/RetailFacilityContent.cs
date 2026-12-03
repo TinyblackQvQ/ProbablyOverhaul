@@ -48,18 +48,6 @@ public sealed class FountainSale : IContentDefinition
     }
 }
 
-public sealed partial class ShopCatalog
-{
-    private readonly Dictionary<ResourceId,VendingGoodsRule> vendingRules=new();
-    private readonly Dictionary<ResourceId,FountainSale> fountainSales=new();
-    public IReadOnlyList<VendingGoodsRule> VendingGoods { get; private set; }=Array.Empty<VendingGoodsRule>();
-    public IReadOnlyList<FountainSale> FountainSales { get; private set; }=Array.Empty<FountainSale>();
-    internal void Register(VendingGoodsRule rule)=>vendingRules[rule.Id]=rule;
-    internal void Register(FountainSale sale)=>fountainSales[sale.Id]=sale;
-    internal IReadOnlyList<VendingGoodsRule> CloseVendingRules()=>VendingGoods=Array.AsReadOnly(vendingRules.Values.OrderByDescending(r=>r.Priority).ToArray());
-    internal IReadOnlyList<FountainSale> CloseFountainSales()=>FountainSales=Array.AsReadOnly(fountainSales.Values.ToArray());
-}
-
 /// <summary>Water appliance outlets expose their installed reservoir to a fountain.</summary>
 public interface IFountainWaterSource : IItemComponent { IGameItem Reservoir { get; } }
 

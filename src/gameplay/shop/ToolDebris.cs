@@ -50,7 +50,7 @@ internal sealed class ToolDebris : ItemComponent,ISalvageTarget,IShopFixture,IIt
                 foreach (var table in new[] { DumpingGroundLoot.Key,DumpingGroundLoot.NonJunk })
                     for (int i=0;i<5;i++)
                     {
-                        var item = shop.Catalog.LootTables[table].Roll(context);
+                        var item = shop.Catalog.Results.Get(ShopLoot.Tables)[table].Roll(context);
                         if (item != null) rewards.Add(item);
                     }
             }

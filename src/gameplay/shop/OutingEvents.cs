@@ -33,12 +33,6 @@ public sealed class OutingEventDefinition : IContentDefinition
     }
 }
 
-public sealed partial class ShopCatalog
-{
-    public IReadOnlyDictionary<ResourceId, OutingEventDefinition> OutingEvents { get; internal set; } =
-        new Dictionary<ResourceId, OutingEventDefinition>();
-}
-
 public sealed partial class WorldMarketCalendar
 {
     private readonly Dictionary<ResourceId, long> outingDates = new();
@@ -54,10 +48,10 @@ public sealed partial class WorldMarketCalendar
         foreach (var e in outingDates) if (e.Value < day) expired.Add(e.Key);
         foreach (var id in expired) outingDates.Remove(id);
         var scheduled = new HashSet<ResourceId>();
-        foreach (var e in catalog.OutingEvents.Values)
+        foreach (var e in catalog.Results.Get(BuiltInFlows.OutingEvents).Values)
             if (e.Weekday == (DayOfWeek)(day % 7) && !outingDates.ContainsKey(e.Id))
             { StartOutingEvent(e); scheduled.Add(e.Destination); }
-        foreach (var e in catalog.OutingEvents.Values)
+        foreach (var e in catalog.Results.Get(BuiltInFlows.OutingEvents).Values)
             if (e.DailyChance > 0 && !scheduled.Contains(e.Destination) && !outingDates.ContainsKey(e.Id) &&
                 GameplayRandom.Current.NextDouble() * 100 < e.DailyChance) StartOutingEvent(e);
     }
@@ -65,7 +59,7 @@ public sealed partial class WorldMarketCalendar
     public IEnumerable<OutingEventDefinition> ActiveOutings(ShopSession shop, ResourceId destination)
     {
         foreach (var entry in outingDates)
-            if (shop.Catalog.OutingEvents.TryGetValue(entry.Key, out var e) && e.Destination.Equals(destination) &&
+            if (shop.Catalog.Results.Get(BuiltInFlows.OutingEvents).TryGetValue(entry.Key, out var e) && e.Destination.Equals(destination) &&
                 e.Applies?.Invoke(shop) != false) yield return e;
     }
     public double OutingModifier(ShopSession shop, ResourceId destination, ResourceId effect)

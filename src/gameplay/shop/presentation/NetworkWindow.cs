@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Content;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -75,7 +76,7 @@ internal sealed class NetworkWindow : ShopInformationSheet
     {
         if (Skin.Slots.ContainsKey("windowTitle"))
             Slot("windowTitle").GetComponent<TMP_Text>().text = Text("title");
-        foreach (var upgrade in Shop.Catalog.NetworkUpgrades)
+        foreach (var upgrade in Shop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades))
             entries[upgrade.Id] = new Entry { Name=upgrade.Title.Resolve(Shop.Text), Price=() => Shop.NetworkPrice(upgrade),
                 Purchased=() => Shop.HasNetworkUpgrade(upgrade.Id),CanBuy=() => Shop.CanPurchaseNetworkUpgrade(upgrade),
                 Buy=() => Shop.TryPurchaseNetworkUpgrade(upgrade.Id), Cooldown=() => Shop.NetworkCooldown(upgrade),
@@ -96,7 +97,7 @@ internal sealed class NetworkWindow : ShopInformationSheet
             group.Rows = index/3+1;
             group.Cells.Add(new NetworkArtwork.Cell { Id=id,X=index%3,Y=index/3 });
         }
-        foreach (var upgrade in Shop.Catalog.NetworkUpgrades)
+        foreach (var upgrade in Shop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades))
             if (!placed.Contains(upgrade.Id) && !art.Hidden.Contains(upgrade.Id)) Place(upgrade.Id,Text("title"));
         foreach (var service in Shop.Catalog.PhoneServices)
         {

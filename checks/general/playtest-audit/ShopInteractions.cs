@@ -59,7 +59,7 @@ internal static class ShopInteractions
         VerifyOccupiedCage(shop,content.ItemFactory);
 
         VerifyNetworkPhone(shop);
-        var upgrade = shop.Catalog.NetworkUpgrades.First(u => u.Prerequisites.Count == 0 && shop.NetworkPrice(u) > 1 && !shop.HasNetworkUpgrade(u.Id));
+        var upgrade = shop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).First(u => u.Prerequisites.Count == 0 && shop.NetworkPrice(u) > 1 && !shop.HasNetworkUpgrade(u.Id));
         long price = shop.NetworkPrice(upgrade);
         run.Player.SetCredits(1);
         shop.AddNetworkFavor(price-1);

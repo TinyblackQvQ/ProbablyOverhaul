@@ -175,7 +175,7 @@ internal static class MarketTradeGuests
             if (chance < 100 && GameplayRandom.Current.Next(100) >= chance) return;
             if (id == "packed_food")
             {
-                var item = shop.Catalog.LootTables[ShopLoot.PackedFood].Roll(CrateLoot.Context(shop));
+                var item = shop.Catalog.Results.Get(ShopLoot.Tables)[ShopLoot.PackedFood].Roll(CrateLoot.Context(shop));
                 if (item != null) shop.OfferCounterItem(item, queueWhenFull: true);
             }
             else shop.OfferCounterItem(StockItem.Item(id));

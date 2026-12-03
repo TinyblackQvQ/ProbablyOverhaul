@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Content;
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Presentation;
@@ -21,7 +22,7 @@ internal sealed class CommissaryWindow : IWindow, Runtime.IUpdatable
     {
         var shop = scene.Session;
         var art = scene.ViewResources;
-        var body = WindowUI.Box(scene.TravelLayer, "Commissary", 0, 0, 320, 64 + shop.Catalog.CommissaryProducts.Count * 24);
+        var body = WindowUI.Box(scene.TravelLayer, "Commissary", 0, 0, 320, 64 + shop.Catalog.Results.Get(BuiltInFlows.CommissaryProducts).Count * 24);
         TMP_Text Label(RectTransform slot, string text)
         {
             var label = WindowUI.Label(slot, art.Font, 13, TextAlignmentOptions.Center);
@@ -37,7 +38,7 @@ internal sealed class CommissaryWindow : IWindow, Runtime.IUpdatable
         }
         balance = Label(WindowUI.Box(body, "Balance", 0, 0, 320, 24), "");
         int y = 24;
-        foreach (var p in shop.Catalog.CommissaryProducts.Values)
+        foreach (var p in shop.Catalog.Results.Get(BuiltInFlows.CommissaryProducts).Values)
         {
             var name = p.Name.Resolve(shop.Text);
             Label(WindowUI.Box(body, name, 0, y, 140, 22), name);

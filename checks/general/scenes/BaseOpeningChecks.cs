@@ -446,7 +446,7 @@ internal static class BaseOpeningChecks
         {
             var a = marked.Player;
             var b = limited.Player;
-            var cleaner = content.Shop.NightServices.Single(s => s.Id.Id == "janitorial");
+            var cleaner = content.Shop.Results.Get(BuiltInFlows.NightServices).Single(s => s.Id.Id == "janitorial");
             Check(cleaner.Available(marked.Shop) && cleaner.Cost(marked.Shop) == 0 &&
                 cleaner.Cost(limited.Shop) > 0, "membership grants free janitorial service to its holder");
             Check(a.Properties.Get(ShopPlayerProperties.CanScavenge) && !b.Properties.Get(ShopPlayerProperties.CanScavenge) &&

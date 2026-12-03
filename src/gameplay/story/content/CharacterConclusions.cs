@@ -64,13 +64,13 @@ internal static class CharacterConclusions
                 }).Register(plan, CustomerPortraits.Fixed("eleanor_scav"), depart: id == "eleanor5" ? EleanorRelief.CrateTrap.ClearHeat : null);
         }
         void Scavenge(ShopSession shop) =>
-            OpeningVisitors.OfferScavengerStock(shop, items, shop.ItemFactory, shop.Catalog.LootTables[ShopLoot.PackedFood]);
+            OpeningVisitors.OfferScavengerStock(shop, items, shop.ItemFactory, shop.Catalog.Results.Get(ShopLoot.Tables)[ShopLoot.PackedFood]);
         Seller("eleanor5", "dialog_eleanor5_", 11, 33, null, shop =>
         {
             var ctx = CrateLoot.Context(shop);
             for (int i = 0; i < 7; i++)
             {
-                var item = shop.Catalog.LootTables[i < 4 ? DumpingGroundLoot.Junk : DumpingGroundLoot.Material].Roll(ctx);
+                var item = shop.Catalog.Results.Get(ShopLoot.Tables)[i < 4 ? DumpingGroundLoot.Junk : DumpingGroundLoot.Material].Roll(ctx);
                 if (item == null) continue;
                 try { shop.OfferCounterItem(item, queueWhenFull: true); }
                 finally { if (!shop.FrontCounter.Owns(item)) item.Destroy(); }

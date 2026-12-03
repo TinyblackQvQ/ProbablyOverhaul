@@ -44,7 +44,7 @@ internal static class StationInformant
         {
             var texts = w.Texts.ForSource(w.Source);
             var visitor = CustomerDefinition.Invited(Visitor,"Informant",_ => {},available:shop => shop.Market != null &&
-                leads.Any(l => shop.Catalog.TryMarketEvent(l.Event,out _) && !shop.Market.OnCooldown(l.Event)));
+                leads.Any(l => shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(l.Event,out _) && !shop.Market.OnCooldown(l.Event)));
             CustomerReception.Configure(visitor); visitor.Extend(CustomerPortraits.BlackMarket);
             visitor.LocalizedName = texts.Bind(Visitor,"name");
             visitor.Extend((shop,visit) =>
@@ -53,7 +53,7 @@ internal static class StationInformant
                 var random = GameplayRandom.Current;
                 if (saved["lead"] == null)
                 {
-                    var eligible = leads.Where(l => shop.Catalog.TryMarketEvent(l.Event,out _) && shop.Market?.OnCooldown(l.Event) == false).ToArray();
+                    var eligible = leads.Where(l => shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(l.Event,out _) && shop.Market?.OnCooldown(l.Event) == false).ToArray();
                     if (eligible.Length == 0) return;
                     int draw = random.Next(eligible.Sum(l => l.Weight));
                     var lead = eligible.First(l => (draw -= l.Weight) < 0);
@@ -94,7 +94,7 @@ internal static class StationInformant
                 },true));
                 void Purchase()
                 {
-                    if (!Available() || !shop.Catalog.TryMarketEvent(id,out var marketEvent) || !shop.Market.ScheduleFor(marketEvent,shop.Day+delay,duration)) return;
+                    if (!Available() || !shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(id,out var marketEvent) || !shop.Market.ScheduleFor(marketEvent,shop.Day+delay,duration)) return;
                     saved["bought"]=true;
                     shop.Player.AddCredits(-TipPrice);
                     var slip = shop.IssueDocument(IssuedDocuments.GeneralSlip,texts.Bind(Visitor,"slip_name").Value,"");

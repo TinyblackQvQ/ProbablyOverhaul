@@ -26,7 +26,7 @@ internal static class ExchangeGoods
             for (int i = 0; i < count; i++) output.Add(Shop.ItemFactory.Create(catalog.Get(StockItem.Item(id)), init));
         }
         internal void Credit(int value) => Give("energy_credit", init: item => item.Get<IItemPower>().TrySupply(100 - value));
-        internal void Crate(string type) => output.Add(Shop.Catalog.LootTables[new ResourceId("ps","loot_table","loot_crate_" + type)].Roll(CrateLoot.Context(Shop)));
+        internal void Crate(string type) => output.Add(Shop.Catalog.Results.Get(ShopLoot.Tables)[new ResourceId("ps","loot_table","loot_crate_" + type)].Roll(CrateLoot.Context(Shop)));
         internal void Injector(InjectorCondition condition, int count = 1) => Give("large_purple_injector", count, item => item.Get<IImmunivax>().SetCondition(condition));
     }
     private static bool Roll(int percent) => GameplayRandom.Current.Next(100) < percent;

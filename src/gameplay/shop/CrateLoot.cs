@@ -48,7 +48,7 @@ internal sealed class CrateManifest : ItemComponent, ICrateManifest, IItemStateC
     {
         if (scanned || table == null) return;
         var shop = (box.Components.Possession?.Owner as Player)?.Inventory?.Session;
-        if (shop != null && shop.Catalog.LootTables.TryGetValue(table.Value, out var entry) && entry is ICrateLootTable loot)
+        if (shop != null && shop.Catalog.Results.Get(ShopLoot.Tables).TryGetValue(table.Value, out var entry) && entry is ICrateLootTable loot)
         {
             var ctx = CrateLoot.Context(shop);
             if (ctx.Luck > luck)
@@ -94,7 +94,7 @@ internal sealed class CrateLoot : ICrateLootTable
         new(shop.ItemFactory, GameplayRandom.Current, shop.Day, shop.SkipIntro, shop.Player.Properties.Get(ShopPlayerProperties.Luck), shop);
     internal static void Offer(ShopSession shop, string name, bool stolen = true)
     {
-        var item = shop.Catalog.LootTables[Key(name)].Roll(Context(shop));
+        var item = shop.Catalog.Results.Get(ShopLoot.Tables)[Key(name)].Roll(Context(shop));
         if (item == null) return;
         try
         {

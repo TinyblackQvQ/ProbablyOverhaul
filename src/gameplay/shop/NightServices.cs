@@ -101,7 +101,7 @@ public sealed partial class ShopSession
     public bool SelectNightService(NightServiceDefinition service, bool value)
     {
         RequireAccess();
-        if (service == null || service.Mandatory || !ClosedForDay || endingDay || serviceSettlementDay == Day || !Catalog.NightServices.Contains(service) || !service.Available(this)) return false;
+        if (service == null || service.Mandatory || !ClosedForDay || endingDay || serviceSettlementDay == Day || !Catalog.Results.Get(BuiltInFlows.NightServices).Contains(service) || !service.Available(this)) return false;
         nightSelection[service.Id] = value;
         return true;
     }
@@ -147,7 +147,7 @@ public sealed partial class ShopSession
     {
         var lines = new List<ServiceQuote>();
         total = 0;
-        foreach (var service in Catalog.NightServices)
+        foreach (var service in Catalog.Results.Get(BuiltInFlows.NightServices))
         {
             if (!service.Available(this)) continue;
             bool selected = NightServiceSelected(service);

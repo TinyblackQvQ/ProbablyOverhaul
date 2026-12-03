@@ -87,7 +87,7 @@ public sealed partial class ShopSession
     public bool TryIssueOrder(ResourceId id, ResourceId? senderId = null)
     {
         RequireAccess();
-        if (!Catalog.TryOrder(id,out var definition) || definition.Available?.Invoke(this) == false ||
+        if (!Catalog.Results.Get(BuiltInFlows.ShopOrders).TryGet(id,out var definition) || definition.Available?.Invoke(this) == false ||
             senderId != null && definition.Requesters?.ContainsKey(senderId.Value) != true ||
             orders.Exists(order => order.Definition.Id.Equals(id) && (order.Issued == Day || !order.Delivered && order.LastDay >= Day))) return false;
         orders.Add(new ShopOrder(definition,Day,senderId,definition.QuoteCredits?.Invoke(this) ?? definition.Credits));
@@ -178,7 +178,7 @@ public sealed partial class ShopSession
         lastOrderDay = data.Value<int?>("lastOrderDay") ?? Day;
         if (data["orders"] is not JArray rows) return;
         foreach (var row in rows)
-            if (Catalog.TryOrder(ResourceId.Parse(row.Value<string>("id")),out var definition))
+            if (Catalog.Results.Get(BuiltInFlows.ShopOrders).TryGet(ResourceId.Parse(row.Value<string>("id")),out var definition))
             {
                 ResourceId? sender = row.Value<string>("sender") is string key ? ResourceId.Parse(key) : null;
                 if (sender != null && definition.Requesters?.ContainsKey(sender.Value) != true)

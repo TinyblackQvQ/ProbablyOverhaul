@@ -40,7 +40,7 @@ internal sealed class SupplierSign : IDisplayVisitor, ISharableComponent
                 if (odds < 100 && GameplayRandom.Current.Next(100) >= odds) continue;
                 if (id == "packed_food")
                 {
-                    var food = shop.Catalog.LootTables[ShopLoot.PackedFood].Roll(CrateLoot.Context(shop));
+                    var food = shop.Catalog.Results.Get(ShopLoot.Tables)[ShopLoot.PackedFood].Roll(CrateLoot.Context(shop));
                     try { shop.OfferCounterItem(food, queueWhenFull: true); }
                     finally { if (!shop.FrontCounter.Owns(food)) food.Destroy(); }
                     continue;

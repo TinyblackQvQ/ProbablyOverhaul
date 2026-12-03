@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Content;
 using System;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Components;
@@ -287,7 +288,7 @@ internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
         string T(string key,params object[] args) => string.Format(c.Shop.Text("Mechanic",key),args);
         long payment = c.Player.Credits-oldBalance;
         var identity = visit.TryGet<WantedNoticeReference>(out var warrant)
-            ? c.Shop.Catalog.GetNotice(warrant.NoticeId).Name : c.Shop.CurrentCustomerName;
+            ? c.Shop.Catalog.Results.Get(BuiltInFlows.WantedNotices)[warrant.NoticeId].Name : c.Shop.CurrentCustomerName;
         int wrongful = flags.Get<int>("security.wrongfulReports");
         string body = c.Outcome switch {
             SecurityOutcome.WantedCapture => T(c.Action == CounterAction.Shoot ? "mech_report_shot_wanted_body" : "mech_report_wanted_body",

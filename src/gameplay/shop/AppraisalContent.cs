@@ -107,7 +107,7 @@ internal static class AppraisalContent
                 var pool=AppraisalGuild.Pool(shop);
                 if (pool.Length==0) return;
                 var ctx=new ItemLootContext(shop.ItemFactory,GameplayRandom.Current,shop.Day,shop.SkipIntro);
-                var type=random?pool[ctx.Random.Next(pool.Length)]:shop.Catalog.AppraisalTypes[HandType];
+                var type=random?pool[ctx.Random.Next(pool.Length)]:shop.Catalog.Results.Get(BuiltInFlows.AppraisalTypes)[HandType];
                 int count=random?ctx.Random.Next(2,5):2;
                 for(int i=0;i<count;i++)
                 {

@@ -25,7 +25,7 @@ internal static class RegularGuestStock
     }
     internal static void FoodCrate(ShopSession s)
     {
-        var item = s.Catalog.LootTables[ShopLoot.PackedFood].Roll(CrateLoot.Context(s));
+        var item = s.Catalog.Results.Get(ShopLoot.Tables)[ShopLoot.PackedFood].Roll(CrateLoot.Context(s));
         if (item == null) return;
         int price = (int)item.Definition.DefaultUnitValue;
         int n = GameplayRandom.Current.Next(5, 7) + (s.Day >= 20 ? 1 : 0) + (price <= 10 ? 1 : 0) + (price <= 16 ? 1 : 0);

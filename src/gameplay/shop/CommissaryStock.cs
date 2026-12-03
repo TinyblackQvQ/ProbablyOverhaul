@@ -29,12 +29,6 @@ public sealed class CommissaryProduct : IContentDefinition
     }
 }
 
-public sealed partial class ShopCatalog
-{
-    public IReadOnlyDictionary<ResourceId, CommissaryProduct> CommissaryProducts { get; internal set; } =
-        new Dictionary<ResourceId, CommissaryProduct>();
-}
-
 public interface ICommissaryStamp : IPlayerItemUse
 {
     int FaceValue { get; }
@@ -47,7 +41,7 @@ public sealed partial class ShopSession
     private readonly Dictionary<ResourceId,int> provisions = new();
     public int CommissaryQuantity(CommissaryProduct p) => provisions.TryGetValue(p.Id, out int n) ? n : 0;
     public bool CanBuyProvision(CommissaryProduct p) => CurrentDestination?.Id.Equals(OutingEvents.Commissary) == true &&
-        p != null && Catalog.CommissaryProducts.TryGetValue(p.Id, out var registered) && registered == p &&
+        p != null && Catalog.Results.Get(BuiltInFlows.CommissaryProducts).TryGetValue(p.Id, out var registered) && registered == p &&
         CommissaryQuantity(p) > 0 && Player.Properties.Get(CommissaryStock.Credit) >= p.Price;
     public bool TryBuyProvision(CommissaryProduct p)
     {
@@ -68,7 +62,7 @@ public sealed partial class ShopSession
     {
         ProvisionRevision++;
         double bonus = opening ? 0 : OutingEvents.Modifier(this, OutingEvents.Commissary, OutingEvents.Restock);
-        foreach (var p in Catalog.CommissaryProducts.Values)
+        foreach (var p in Catalog.Results.Get(BuiltInFlows.CommissaryProducts).Values)
         {
             int change = opening ? 0 : Market?.CategoryPricePercent(p.Category) ?? 0;
             int factor = change switch { 0 => 1, > 0 and < 33 => -2, >= 33 and < 66 => -3, >= 66 => -5,
@@ -88,7 +82,7 @@ public sealed partial class ShopSession
         if (lost)
         {
             ProvisionRevision++;
-            Market?.StartOutingEvent(Catalog.OutingEvents[OutingEvents.Key("commissary_burglary")]);
+            Market?.StartOutingEvent(Catalog.Results.Get(BuiltInFlows.OutingEvents)[OutingEvents.Key("commissary_burglary")]);
         }
     }
     internal List<IGameItem> RedemptionItems()
@@ -111,7 +105,7 @@ public sealed partial class ShopSession
         foreach (var row in rows.Properties())
         {
             var id = ResourceId.Parse(row.Name);
-            if (Catalog.CommissaryProducts.TryGetValue(id, out var p))
+            if (Catalog.Results.Get(BuiltInFlows.CommissaryProducts).TryGetValue(id, out var p))
             {
                 if (row.Value.Type != JTokenType.Integer || (long)row.Value < 0) throw new ArgumentException("Invalid commissary stock.");
                 provisions[id] = (int)Math.Min((long)row.Value, p.Capacity);

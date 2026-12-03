@@ -234,7 +234,7 @@ internal static partial class Program
         {
             var displayed = shop.ItemFactory.Create(Id("item/wanted_paper")).Get<IWantedBulletin>().Read(shop);
             var extra = new ResourceId("test","wanted_notice","optional");
-            Check(shop.Catalog.GetNotice(extra).PrintedReward == "9999" && displayed.Count==9 &&
+            Check(shop.Catalog.Results.Get(BuiltInFlows.WantedNotices)[extra].PrintedReward == "9999" && displayed.Count==9 &&
                 displayed.Select(n => n.Id.Id).SequenceEqual(Enumerable.Range(1,9).Select(i => "wanted"+i)), "base paper selects its nine named entries even with an external notice registered");
             var custom = shop.ItemFactory.Create(new ResourceId("test","item","test_poster")).Get<IWantedBulletin>().Read(shop);
             Check(custom.Count==2 && custom[0].Id.Equals(extra) && custom[1].Id.Equals(Id("wanted_notice/wanted4")),"another paper selects a different roster and order");
@@ -318,8 +318,8 @@ internal static partial class Program
             phone.Close();
             flags.Set("test.service",true);
             CloseBusiness(shop);
-            var extra = shop.Catalog.NightServices.Single(s => s.Id.Source=="test");
-            foreach (var service in shop.Catalog.NightServices)
+            var extra = shop.Catalog.Results.Get(BuiltInFlows.NightServices).Single(s => s.Id.Source=="test");
+            foreach (var service in shop.Catalog.Results.Get(BuiltInFlows.NightServices))
                 if (service.Available(shop)) shop.SelectNightService(service,ReferenceEquals(service,extra));
             long cash = run.Player.Credits;
             shop.EndDay();
@@ -362,7 +362,7 @@ internal static partial class Program
         {
             CloseBusiness(shop);
             // These story assertions isolate dialogue payments from optional service charges.
-            foreach (var service in shop.Catalog.NightServices)
+            foreach (var service in shop.Catalog.Results.Get(BuiltInFlows.NightServices))
                 if (service.Available(shop)) shop.SelectNightService(service, false);
             shop.EndDay();
             // This fixture asserts the fixed story queue. Market visits are exercised in the calendar fixture.
@@ -705,7 +705,7 @@ internal static partial class Program
             Check(shop.TryConsumeNetworkUpgrade(grace) && shop.TryPurchaseNetworkUpgrade(grace) && run.Player.Credits == 700,
                 "a used starting rent favor can be bought for 100");
             Check(shop.TryConsumeNetworkUpgrade(grace) && !shop.TryPurchaseNetworkUpgrade(grace) &&
-                shop.Catalog.TryGetNetworkUpgrade(grace,out var renewal) && shop.NetworkPrice(renewal) == 200,
+                shop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(grace,out var renewal) && shop.NetworkPrice(renewal) == 200,
                 "a paid favor doubles its next price and observes its cooldown");
             Save(run,shop);
         });

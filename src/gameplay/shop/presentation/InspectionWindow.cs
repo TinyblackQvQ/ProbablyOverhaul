@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Content;
 using System;
 using ProbablyOverhaul.Presentation;
 using ProbablyOverhaul.Scenes;
@@ -59,7 +60,7 @@ public class InspectionWindow : IWindow, IWindowFocus, IPositionedWindow
             {
                 if (layer.Artwork is { } key)
                 {
-                    if (scene.Session.Catalog.InspectionGraphics.TryGetValue(key,out var registered))
+                    if (scene.Session.Catalog.Results.Get(BuiltInFlows.InspectionGraphics).TryGetValue(key,out var registered))
                         registered.Draw(parent,magnified,layer.Text);
                     else if (art.Evidence.TryGetValue(key,out var pair))
                         (magnified ? pair.Large : pair.Small).Draw(parent,layer.Text);
