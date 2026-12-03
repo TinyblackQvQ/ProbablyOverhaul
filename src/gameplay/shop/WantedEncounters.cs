@@ -69,7 +69,3 @@ internal static class WantedEncounters
         }
     }
 }
-public interface ICounterDismissal : IComponent
-{
-    bool Intercept(ShopSession shop, ShopVisit visitor);
-}

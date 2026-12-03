@@ -18,13 +18,6 @@ public interface ICigaretteMarkings : IVisualEvidence
     bool? AdvertisedGenuine { get; }
     void SetMarks(int seal, int logo, int lettering, int box, bool? advertisedGenuine = null, bool damagedBox = false);
 }
-public interface IPlayerItemUse : IItemComponent
-{
-    DialogueText ActionName { get; }
-    bool CanUse(Player player);
-    bool TryUse(Player player);
-}
-
 public interface IAuthenticityLabel : IItemComponent
 {
     bool? AdvertisedGenuine { get; }

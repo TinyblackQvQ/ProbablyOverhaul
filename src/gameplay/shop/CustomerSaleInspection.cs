@@ -6,14 +6,6 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Shop;
 
-/// <summary>Installed on a buyer. Called when the player offers an accepted item on the weighing counter and before payment.
-/// Return true if inspection changed the offer and this sale must be reconsidered.</summary>
-public interface ICustomerSaleInspection : IComponent
-{
-    bool Inspect(ShopSession shop, ShopVisit buyer, IGameItem offer);
-    void Resume(ShopSession shop, ShopVisit buyer);
-}
-
 internal sealed class CustomerChemicalInspection : ICustomerSaleInspection
 {
     private static readonly ResourceId message = new("ps","dialogue","chemical_label_exposed");

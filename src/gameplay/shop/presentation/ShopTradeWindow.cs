@@ -191,7 +191,7 @@ internal sealed class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositio
         visit.TryGet<ICustomerInterests>(out var interests);
         Color alertInk = new Color32(219,168,115,255);
         if (visit.RequireVariety) tags.Add((T("ui_nego_tag_variety"),new Color32(170,119,196,255),new Color32(221,237,247,255)));
-        if (buying ? visit.RefusesContraband : shop.WithholdsContraband) tags.Add((shop.Texts.Bind(StockItem.Category("contraband"), "refusal").Value, frame.Red, alertInk));
+        if (buying ? visit.RefusesContraband : shop.WithholdsContraband()) tags.Add((shop.Texts.Bind(StockItem.Category("contraband"), "refusal").Value, frame.Red, alertInk));
         if (visit.TryGet<ICustomerIdentity>(out var identity) && identity.IsSecurityOfficer)
             tags.Add((T("ui_nego_tag_security"), frame.Red, alertInk));
         if (buying && interests != null)

@@ -1,6 +1,4 @@
-using System;
 using Newtonsoft.Json.Linq;
-using ProbablyOverhaul.Content;
 
 namespace ProbablyOverhaul.NewGame;
 
@@ -12,14 +10,4 @@ public interface IRunWorldCalendar
     JObject Save();
     void Restore(JObject data, int day);
     void BeginDay(GameRun run);
-}
-
-public static class WorldCalendarRegistration
-{
-    /// <summary>Provide the calendar created for a new world in this catalog.</summary>
-    public static void SetWorldCalendar(this DefinitionWriter<StartingScenarioDefinition> writer, Func<IRunWorldCalendar> create)
-    {
-        writer.RequireActive();
-        writer.NewGame.CreateCalendar = create ?? throw new ArgumentNullException(nameof(create));
-    }
 }

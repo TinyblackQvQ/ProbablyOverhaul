@@ -62,6 +62,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
     private readonly (string Key, ShopGrid Grid)[] grids;
     private readonly List<Func<ShopPlacementRequest, bool>> placementRules = new List<Func<ShopPlacementRequest, bool>>();
     private ItemRuntimeContext runtime;
+    public ItemRuntimeContext Runtime => runtime;
     private bool changing, changingShutter, disposed;
     public ShopDialogueHistory DialogueHistory { get; } = new();
     public ShopGrid Storage => GetGrid(ShopArea.Storage);
@@ -69,7 +70,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
     public ShopGrid FrontCounter => GetGrid(ShopArea.FrontCounter);
     public bool IsShutterOpen { get; private set; }
     public bool ClosedForDay { get; private set; }
-    public bool CanCloseShutter => !EndingPending && IsShutterOpen && Catalog.VisitInteractive.Value(this) && Conversation.AllowsDismiss && (!HasDayCycle || Lease?.Due(Day) != true &&
+    public bool CanCloseShutter => !EndingPending && IsShutterOpen && Catalog.VisitInteractive.Value(this) && Conversation.AllowsDismiss && (!HasDayCycle || Catalog.CanSettleDay.Value(this) &&
         CurrentCustomer?.RequiresVisitBeforeClosing != true && !waiting.Any(v => Catalog.TryGetCustomer(v.Customer, out var c) && c.RequiresVisitBeforeClosing));
     public bool IsPosterRaised { get; private set; }
 
@@ -792,19 +793,17 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         (readOnly || !IsCustomerStock(window.Root) && !IsCustomerStock(window.Item));
 
     internal bool CanOrganize(ShopArea area) => CanAccess(area) && area != ShopArea.Facilities;
-    private bool CanAccess(ShopArea area) => Ending == null && (IsOutside ? HasMerchantCounters && IsTradeArea(area) : area switch
+    public bool CanAccess(ShopArea area) => Ending == null && (IsOutside ? HasMerchantCounters && IsTradeArea(area) : area switch
     {
         ShopArea.FrontCounter => IsShutterOpen,
         ShopArea.HiddenStash => IsPosterRaised,
         _ => true
     });
 
-    private static readonly ResourceId DocumentCategory = new("ps", "category", "document");
     internal bool Accepts(IGameItem item, ShopArea destination) =>
         (!HasMerchantCounters || !IsTradeArea(destination) || MayLeaveOnGround(item)) && destination != ShopArea.Facilities &&
         (destination == ShopArea.FrontCounter || destination == ShopArea.Counter || !IsCustomerStock(item)) &&
-        (destination != ShopArea.Dossier || item.Categories.Contains(dossierItems) || item.Categories.Contains(DocumentCategory)) &&
-        (destination is not (ShopArea.CassetteStorage or ShopArea.CassetteDeck) || item.TryGet<IMusicCassette>(out _));
+        (destination == ShopArea.Dossier && item.Categories.Contains(dossierItems) || Catalog.AreaAdmission(destination).Value(item));
 
     internal bool CanMoveGroup(ShopArea source, ShopArea destination, ISet<IGameItem> items, int dx, int dy, ShopFormation formation = default)
     {
@@ -979,7 +978,6 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         RequireAccess();
         var data = new JObject { ["shutterOpen"] = IsShutterOpen, ["closedForDay"] = ClosedForDay, ["posterRaised"] = IsPosterRaised };
         data["dialogueHistory"] = DialogueHistory.Save();
-        if (Lease != null) data["lease"] = Lease.Save();
         foreach (var holder in grids)
             if (holder.Grid != Storage) data[holder.Key] = holder.Grid.Save(snapshot, holder.Grid == Counter || holder.Grid == FrontCounter ? WriteStock : null);
         if (HasMerchantCounters)
@@ -1013,7 +1011,6 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         {
             bool shutter = data.Value<bool?>("shutterOpen") ?? false;
             bool poster = data.Value<bool?>("posterRaised") ?? false;
-            Lease = data["lease"] == null ? null : ShopLease.Restore((JObject)data["lease"]);
             foreach (var holder in grids)
             {
                 if (holder.Grid == Storage) continue;
@@ -1109,7 +1106,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         using var possessionTransfer = ItemPossession.BeginTransfer();
         if (disposed) return;
         RequireAccess();
-        if (endingDay || committingTrade || reviewingSales) throw new InvalidOperationException("Finish the current shop operation before disposing the session.");
+        if (IsSettlingDay || committingTrade || reviewingSales) throw new InvalidOperationException("Finish the current shop operation before disposing the session.");
         StoryEvents?.RequireOutsideDispatch();
         WatchCarrySpace(false);
         changing = true;

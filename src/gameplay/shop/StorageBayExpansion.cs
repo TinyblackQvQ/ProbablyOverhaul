@@ -15,17 +15,6 @@ namespace ProbablyOverhaul.Shop;
 
 public interface IStorageBayExpansionKit : IItemTargetTool { }
 
-public interface IExpandableStorageBay : IItemStorageAccess
-{
-    int CurrentPage { get; }
-    SlotGrid PageRegion(int index);
-    int PageCount { get; }
-    int MaximumPages { get; }
-    string PageName(int index);
-    void RenamePage(int index,string name);
-    bool TryExpand(IGameItem kit);
-}
-
 internal static class StorageBayExpansion
 {
     internal static readonly ResourceId Kit=StockItem.Item("storage_bay_expansion_kit");

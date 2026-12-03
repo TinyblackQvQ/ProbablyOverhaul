@@ -31,6 +31,9 @@ public abstract class FunctionWriter
     public FunctionRegistration<(T1 First, T2 Second), TResult> Edit<T1, T2, TResult>(HandlerSlot<Func<T1, T2, TResult>> slot) =>
         Bind<Func<T1, T2, TResult>, (T1, T2), TResult>(slot, static f => a => f(a.Item1, a.Item2), static f => (a, b) => f((a, b)));
 
+    public FunctionRegistration<T, ValueTuple> Edit<T>(HandlerSlot<Action<T>> slot) =>
+        Bind<Action<T>, T, ValueTuple>(slot, static f => a => { f(a); return default; }, static f => a => f(a));
+
     public FunctionRegistration<(T1 First, T2 Second), ValueTuple> Edit<T1, T2>(HandlerSlot<Action<T1, T2>> slot) =>
         Bind<Action<T1, T2>, (T1, T2), ValueTuple>(slot, static f => a => { f(a.Item1, a.Item2); return default; }, static f => (a, b) => f((a, b)));
 

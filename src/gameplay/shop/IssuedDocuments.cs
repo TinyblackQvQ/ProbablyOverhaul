@@ -132,7 +132,14 @@ internal static class IssuedDocuments
     internal static readonly ResourceId GeneralSlip = StockItem.Item("slip");
     internal static void Register(RegistrationPlan plan)
     {
-        plan.OnRegister(BuiltInFlows.Items, w => w.OnShopCreated(shop => shop.Set(new ShopDocuments(shop))));
+        plan.OnRegister(BuiltInFlows.Items, w =>
+        {
+            w.OnShopCreated(shop => shop.Set(new ShopDocuments(shop)));
+            w.Categories.TryGet(StockItem.Category("dossier_item"), out var dossier);
+            w.Categories.TryGet(StockItem.Category("document"), out var document);
+            w.Edit(w.Shop.AreaAdmission(ShopArea.Dossier)).Replace(item =>
+                item.Categories.Contains(dossier) || item.Categories.Contains(document));
+        });
         plan.OnRegister(BuiltInFlows.Items,w =>
         {
             var general = new ReadableDocument(StockItem.Document("slip"), item => (item.Get<ISlipText>().Body, ""));

@@ -7,48 +7,8 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Machines;
 
-public readonly struct ModuleStats
-{
-    public int Performance { get; }
-    public int Efficiency { get; }
-    public int Quality { get; }
-    public ModuleStats(int performance, int efficiency, int quality)
-    { Performance = performance; Efficiency = efficiency; Quality = quality; }
-    private static int Bounded(double value) => (int)Math.Clamp(value,int.MinValue,int.MaxValue);
-    public ModuleStats Scale(float scale) => new(Bounded((double)Performance*scale),Bounded((double)Efficiency*scale),Bounded((double)Quality*scale));
-    public static ModuleStats operator +(ModuleStats a, ModuleStats b) => new(Bounded((long)a.Performance+b.Performance),
-        Bounded((long)a.Efficiency+b.Efficiency),Bounded((long)a.Quality+b.Quality));
-    internal static ModuleStats FromBay(SlotStorage slots, SlotGrid bay)
-    {
-        ModuleStats stats = default;
-        foreach (var placed in slots.Contents)
-            if (bay.ContainsIndex(placed.OriginIndex) && placed.Item.TryGet<IMachineModule>(out var module)) stats += module.Contribution;
-        return stats;
-    }
-    internal static ModuleStats Permanent(IGameItem item)
-    {
-        if (item.TryGet<IMachineModule>(out var generic)) return generic.BaseStats;
-        if (item.TryGet<IHydroponicModule>(out var crop))
-            return new((crop as IHydroponicPerformanceModule)?.PerformancePercent ?? 0, crop.EfficiencyPercent, 0);
-        if (item.TryGet<Manufacturing.IPrinterModule>(out var printer)) return new(printer.SpeedPercent, printer.EfficiencyPercent, printer.QualityPercent);
-        if (item.TryGet<Manufacturing.IFurnaceModule>(out var furnace)) return new(0, furnace.EfficiencyPercent, 0);
-        if (item.TryGet<Agriculture.IPlantDnaModule>(out var dna)) return dna.Contribution;
-        if (item.TryGet<Chemistry.ISolventRecovery>(out var solvent)) return solvent.Contribution;
-        return item.TryGet<Shop.IAlarmTransmitter>(out var alarm) ? alarm.Contribution : default;
-    }
-    internal JArray Save() => new(Performance,Efficiency,Quality);
-    internal static ModuleStats Read(JToken row) => new(row[0].Value<int>(),row[1].Value<int>(),row[2].Value<int>());
-}
-
 /// <summary>Randomize the shape and optional affixes of a freshly generated module.</summary>
 public interface IModuleLootRoll : IItemComponent { void Roll(Random random, bool withAffixes); }
-
-/// <summary>Common stats accepted by machines with a universal module bay.</summary>
-public interface IMachineModule : IItemComponent
-{
-    ModuleStats BaseStats { get; }
-    ModuleStats Contribution { get; }
-}
 
 /// <summary>Optional capability for setting a generated module's base stats before applying affixes.</summary>
 public interface IConfigurableModuleStats : IItemComponent
@@ -254,7 +214,7 @@ public static class ModuleAffixes
             ModuleStats sum = default;
             for (int i = 0; i < layout.Neighbours.Count; i++)
             {
-                var s = ModuleStats.Permanent(layout.Neighbours[i]);
+                var s = ModuleStatReader.Permanent(layout.Neighbours[i]);
                 sum += new ModuleStats(Math.Min(s.Performance,0),Math.Min(s.Efficiency,0),Math.Min(s.Quality,0));
             }
             return new ModuleStats(sum.Performance / 4, sum.Efficiency / 4, sum.Quality / 4);
@@ -267,7 +227,7 @@ public static class ModuleAffixes
             for (int i = 0; i < layout.Neighbours.Count; i++)
             {
                 var neighbour = layout.Neighbours[i];
-                if (!neighbour.TryGet<IModuleNode>(out _)) sum += ModuleStats.Permanent(neighbour);
+                if (!neighbour.TryGet<IModuleNode>(out _)) sum += ModuleStatReader.Permanent(neighbour);
             }
             return new ModuleStats(sum.Performance / 5, sum.Efficiency / 5, sum.Quality / 5);
         };

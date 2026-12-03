@@ -15,7 +15,7 @@ public sealed class HarvestLedger : IAnimalHarvestLedger
     public IWritableBaseProperty<long> Count { get; }
     private HarvestLedger(Player player) => Count = player.Properties.GetProperty(Total);
 
-    internal static void Register(RegistrationPlan plan) => plan.OnRegister(PlayerPropertyRegistry.Flow, writer =>
+    internal static void Register(RegistrationPlan plan) => plan.OnRegister(PlayerPropertyRegistration.Flow, writer =>
     {
         writer.Define(Total, 0L, static (_, replacement) => replacement,
             new SettingCodec<long>(v => new JValue(v), ReadCount, v => v >= 0));

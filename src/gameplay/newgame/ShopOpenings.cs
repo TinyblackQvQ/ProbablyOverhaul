@@ -94,6 +94,7 @@ internal static class ShopOpenings
     }
     internal static void Configure(RegistrationPlan plan, Func<ResourceId, string, string, string, TextRef> bind)
     {
+        ShopTenancy.Configure(plan);
         TextRef Label(ContentContext writer, ResourceId id, string field, string key, string fallback) =>
             bind?.Invoke(id, field, key, fallback) ?? writer.Texts.ForSource(id.Source).Bind(id, field, fallback);
         plan.OnRegister(BuiltInFlows.PlayerProperties, w =>
@@ -107,7 +108,7 @@ internal static class ShopOpenings
             w.Define(ShopPlayerProperties.NetworkPricePercent, 100, (a,b) => a*b/100);
             w.Define(ShopPlayerProperties.NetworkFavor, 0, (a,b) => checked(a+b));
             w.Define(ShopPlayerProperties.InsurancePricePercent, 100, (a,b) => a*b/100);
-            w.Define(ShopPlayerProperties.StartingStorageWidth, 24, Math.Min);
+            w.Define(ShopHostProperties.StartingStorageWidth, 24, Math.Min);
             w.Define(ShopPlayerProperties.UpperBudgetBonus, 0, (a,b) => a+b);
             w.Define(ShopPlayerProperties.TradeReputationBonus, 0, (a,b) => a+b);
             w.Define(ShopPlayerProperties.EvidencePercent, 100, (a,b) => (int)Math.Round(a*b/100.0));
@@ -117,7 +118,7 @@ internal static class ShopOpenings
             w.Define(ShopPlayerProperties.NewspaperDelivery,true,(a,b) => a && b);
             w.Define(ShopPlayerProperties.ExtraSearches, 0, (a,b) => checked(a+b));
             w.Define(ShopPlayerProperties.Luck, 0, (a,b) => checked(a+b));
-            w.Define(ShopPlayerProperties.OutingRestNights, 0, Math.Max);
+            w.Define(ShopHostProperties.OutingRestNights, 0, Math.Max);
             w.Define(ShopPlayerProperties.CarefulSearch, false,(a,b) => a || b);
             w.Define(ShopPlayerProperties.DecliningMobility, false,(a,b) => a || b);
             w.Define(ShopPlayerProperties.CanScavenge, true, (a,b) => a && b);
@@ -149,7 +150,7 @@ internal static class ShopOpenings
                 return option;
             }
             Property(side, -1, ShopPlayerProperties.VisitorAdjustment, -1, new[] { prime });
-            Property(prime, 0, ShopPlayerProperties.VisitorAdjustment, 1, new[] { side }, run => run.Shop.Lease?.AdjustWeeklyRent(75), 75);
+            Property(prime, 0, ShopPlayerProperties.VisitorAdjustment, 1, new[] { side }, run => run.Shop.GetLease()?.AdjustWeeklyRent(75), 75);
             ResourceId Perk(string name) => new("ps", "perk", name);
             Perks.StartingPerkOption Option(ResourceId id, int cost, ResourceId[] excludes, bool mindEditable = false) =>
                 new(cost, title: w.Texts.Bind(id, "title"), description: w.Texts.Bind(id, "description"), incompatible: excludes)
@@ -187,7 +188,7 @@ internal static class ShopOpenings
             w.Register(new Perks.PerkDefinition(hoarder,null,null,Option(hoarder,0,Array.Empty<ResourceId>()),
                 beforeStartingItems:run => run.Shop.PlaceHoarderPiles()));
             Start("saving",1,run => run.Player.AddCredits(150), null,150);
-            Start("bad_lease",-1,run => run.Shop.Lease.AdjustWeeklyRent(40), null,40);
+            Start("bad_lease",-1,run => run.Shop.GetLease().AdjustWeeklyRent(40), null,40);
             Property(Perk("convict"), -1, ShopPlayerProperties.ReportRewardMultiplier, .75m, new[] { Perk("model_citizen") },
                 run => run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(-30), -30, 25);
             Property(Perk("model_citizen"), 1, ShopPlayerProperties.ReportRewardMultiplier, 1.5m, new[] { Perk("convict") },
@@ -215,8 +216,8 @@ internal static class ShopOpenings
             Wild("wild_bad_side", -1, "wild_favorite", 110, 150);
             Property(Perk("unsubscribed"), -1, ShopPlayerProperties.NewspaperDelivery, false, Array.Empty<ResourceId>());
             Property(Perk("alert"),2,ShopPlayerProperties.Alert,true,Array.Empty<ResourceId>()).MindEditable = true;
-            Property(Perk("minimalist"), -2, ShopPlayerProperties.StartingStorageWidth, 20, new[] { Perk("ascetic") }).MindEditable = true;
-            Property(Perk("ascetic"), -4, ShopPlayerProperties.StartingStorageWidth, 16, new[] { Perk("minimalist") }, null, 16).MindEditable = true;
+            Property(Perk("minimalist"), -2, ShopHostProperties.StartingStorageWidth, 20, new[] { Perk("ascetic") }).MindEditable = true;
+            Property(Perk("ascetic"), -4, ShopHostProperties.StartingStorageWidth, 16, new[] { Perk("minimalist") }, null, 16).MindEditable = true;
             Property(Perk("diplomatic"), 2, ShopPlayerProperties.TradeReputationBonus, 33, Array.Empty<ResourceId>(), null, 33).MindEditable = true;
             Property(Perk("intimidating"), 2, ShopPlayerProperties.EvidencePercent, 67, Array.Empty<ResourceId>(), null, 33).MindEditable = true;
             var awful = Perk("awful_negotiator");
@@ -238,7 +239,7 @@ internal static class ShopOpenings
             }));
             var excludesMaimed = new[] { Perk("maimed") };
             Property(Perk("proficient_scavenger"),1,ShopPlayerProperties.ExtraSearches,2,excludesMaimed,null,2).MindEditable = true;
-            Property(Perk("agoraphobia"),-1,ShopPlayerProperties.OutingRestNights,2,new[] { Perk("speedy") },null,2).MindEditable = true;
+            Property(Perk("agoraphobia"),-1,ShopHostProperties.OutingRestNights,2,new[] { Perk("speedy") },null,2).MindEditable = true;
             Property(Perk("careful_scavenger"),0,ShopPlayerProperties.CarefulSearch,true,excludesMaimed,null,2).MindEditable = true;
             Property(Perk("degenerative_osteoarthritis"),-1,ShopPlayerProperties.DecliningMobility,true,excludesMaimed,null,3,5,2);
             Property(Perk("tinkerer"), 1, UpgradeMaterial.RetentionPercent, 20, Array.Empty<ResourceId>(), null, 20);
@@ -290,7 +291,7 @@ internal static class ShopOpenings
                 w.Register(new DifficultyDefinition(id, b => b.Own(b.Run.Player.Reputation.BindDifficultyMultipliers(gain,loss)),
                     Label(w,id,"title","difficulty_"+key+"_title",name), Label(w,id,"description","difficulty_"+key+"_subtitle",subtitle),
                     run => {
-                        run.Shop.StartLease(new ShopLease(200,7,rent));
+                        run.Shop.Get<ShopTenancy>().StartLease(new ShopLease(200,7,rent));
                         if (grace) run.Shop.Get<NetworkAccount>().GrantNetworkAccess(Story.Content.LandlordVisit.Grace);
                     },markup) { ImpostorTell=key is "cozy" or "normal", MortgageDownShare=downShare, MortgageWeeks=weeks, MortgageInterest=interest, PropertyBasePrice=price, PropertyDailyStep=step, PropertyIncreaseCap=cap, UpgradePriceMultiplier=upgrade,
                     PowerMultiplier=power, InitialPowerBonus=startPower, InitialJanitorialBonus=startCleaning, InitialInsuranceBonus=startInsurance, InsuranceMultiplier=insurance, AppraisalFeeMultiplier=appraisalFee, MerchantPurchaseDiscount=merchantDiscount, NetworkIntroFavor=introFavor, TradeFavorRate=tradeFavorRate, ServiceFavorRefund=serviceRefund,
@@ -328,7 +329,7 @@ internal static class ShopOpenings
             Scenario("rock_bottom", "rock_bottom", "Rock Bottom", "Start without cash or supplies.", run => run.Player.SetCredits(0), true);
             Scenario("fence", "fence", "Fence", "Start with black-market stock and connections.", run =>
             {
-                run.Shop.Lease.AdjustWeeklyRent(50);
+                run.Shop.GetLease().AdjustWeeklyRent(50);
                 run.Player.AddCredits(-150);
                 run.Player.Reputation.ForFaction(FactionRanks.Market).ChangeRaw(30);
                 run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(-30);
@@ -352,7 +353,7 @@ internal static class ShopOpenings
                 run.Shop.Get<NetworkAccount>().GrantNetworkAccess(FirearmLicensing.Gunsmith);
                 FirearmLicensing.GrantStartingPermit(run.Shop);
                 run.Player.AddCredits(-450);
-                run.Shop.Lease.AdjustWeeklyRent(50);
+                run.Shop.GetLease().AdjustWeeklyRent(50);
                 run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(25);
                 run.Shop.AddStartingItem(StockItem.Item("printer"), prepare: it =>
                 {

@@ -171,44 +171,6 @@ public sealed partial class ShopSession
         return count;
     }
 
-    internal int DropIntoFacility(InventorySurface from, ISet<IGameItem> selected, Resources.ResourceId facilityId)
-    {
-        using var possessionTransfer = ItemPossession.BeginTransfer();
-        RequireAccess();
-        if (selected.Count == 0 || facilityId.FullId == null || !CanAccess(ShopArea.Facilities) ||
-            !TryGet<ShopFacilities>(out var facilities) || !facilities.TryGet(facilityId, out var facility) ||
-            facility.Lifecycle != ItemLifecycle.Alive ||
-            !facility.TryGet<Machines.IWorkstationAccess>(out var access) ||
-            !facility.TryGet<IItemInventoryPanel>(out var panel)) return 0;
-
-        var order = new List<SlotPlacement>(selected.Count);
-        foreach (var item in selected)
-            if (from.Locate(item, out var p)) order.Add(p);
-        order.Sort((a, b) => a.MainIndex.CompareTo(b.MainIndex));
-        var targetWindow = new ShopWindowTarget(ShopArea.Facilities, facility);
-        var single = new HashSet<IGameItem>(ItemReferenceComparer.Instance);
-        int count = 0;
-        foreach (var placement in order)
-        {
-            var item = placement.Item;
-            int slot = access.FindInput(item);
-            if (slot < 0) continue;
-            int section = -1;
-            for (int s = 0; s < panel.SectionCount; s++)
-                if (panel.Region(s).ContainsIndex(slot)) { section = s; break; }
-            if (section < 0) continue;
-            var to = new InventorySurface(this, targetWindow, panel, access, section);
-            if (!MayTransfer(from, to, item)) continue;
-            single.Clear(); single.Add(item);
-            int origin = placement.OriginIndex - from.Region.Start;
-            int offset = slot - to.Region.Start;
-            if (TryPlaceSelection(from, to, single, default,
-                (to.IsSocket ? 0 : offset % to.Region.Width) - origin % from.Region.Width,
-                (to.IsSocket ? 0 : offset / to.Region.Width) - origin / from.Region.Width)) count++;
-        }
-        return count;
-    }
-
     internal bool TryPlaceSelection(InventorySurface from, InventorySurface to, ISet<IGameItem> items, ShopFormation formation, int dx, int dy, bool allowExchange = true)
     {
         RequireAccess();

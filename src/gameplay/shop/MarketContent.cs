@@ -11,6 +11,12 @@ internal static class MarketContent
     internal static readonly ResourceId Crackdown = new("ps", "market_event", "crackdown");
     internal static void Register(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.Customers, writer =>
+            writer.Edit(writer.Shop.SupplierMarketAdjustment).RegAfter(static (ref FunctionCall<SupplierQuote, decimal> call) =>
+            {
+                var quote = call.Arguments;
+                call.Result += quote.Shop.GetMarket()?.PricePercent(quote.Item, quote.Explain) ?? 0;
+            }));
         plan.OnRegister(BuiltInFlows.OutsideDestinations, writer =>
             writer.Edit(writer.Shop.OpenTransit).RegBefore(static (ref FunctionCall<ShopSession, bool> call) =>
             {

@@ -108,6 +108,7 @@ public sealed class AppraisalTypeDefinition : IContentDefinition
 public interface IAppraisalClient : IComponent
 {
     bool Submit(ShopSession shop,IGameItem item,int estimate);
+    void ResumeReply(ShopSession shop);
 }
 
 public static class ShopAppraisalActions
@@ -196,7 +197,7 @@ public sealed class AppraisalClient : IAppraisalClient
         return true;
     }
 
-    internal void ResumeReply(ShopSession shop)
+    public void ResumeReply(ShopSession shop)
     {
         if (owner != shop.CurrentVisit || shop.Conversation.IsActive ||
             owner.Data["appraisal.replies"] is not JArray replies || replies.First is not JObject reply) return;

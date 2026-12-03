@@ -7,8 +7,8 @@ namespace ProbablyOverhaul.Content;
 /// Afterwards, Result is its current return value. Return ends the entire call immediately.</summary>
 public struct FunctionCall<TArgs, TResult>
 {
-    public TArgs Arguments;
-    public TResult Result;
+    public TArgs Arguments { get; set; }
+    public TResult Result { get; set; }
     public bool HasReturned { get; private set; }
     public void Return(TResult result) { Result = result; HasReturned = true; }
 }

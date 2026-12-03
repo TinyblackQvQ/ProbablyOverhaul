@@ -763,7 +763,7 @@ internal static class BaseOpeningChecks
                 shop.EndDay();
                 if (week.Day <= 7) shop.SetShutterOpen(true);
             }
-            Check(week.Day == 8 && week.Player.Credits == 155 && shop.Lease.Arrears == 0 && shop.Lease.DueDay == 14,
+            Check(week.Day == 8 && week.Player.Credits == 155 && shop.GetLease().Arrears == 0 && shop.GetLease().DueDay == 14,
                 "same non-skipped apprentice run reaches next rent period");
         }
         using (var skipped = Start("apprentice", true))
@@ -789,7 +789,7 @@ internal static class BaseOpeningChecks
         {
             rentRun.Mount(runtime); rentRun.Shop.Mount(runtime);
             while (rentRun.Day < 7) EndTradingDay(rentRun.Shop);
-            Check(!rentRun.Shop.CanEndDay && rentRun.Shop.Lease.AmountDue == 200, "rent due on first seventh day");
+            Check(!rentRun.Shop.CanEndDay && rentRun.Shop.GetLease().AmountDue == 200, "rent due on first seventh day");
             rentRun.Shop.SetShutterOpen(true);
             FindLandlord(rentRun.Shop);
             snapshot = rentRun.SaveData();
@@ -806,16 +806,16 @@ internal static class BaseOpeningChecks
         using (var paid = GameRun.Restore(snapshot, content))
         {
             paid.Mount(runtime); paid.Shop.Mount(runtime);
-            long initialCredits = paid.Player.Credits, due = paid.Shop.Lease.AmountDue;
-            Check(paid.Shop.Conversation.Choose(0) && paid.Player.Credits == initialCredits - due && paid.Shop.Lease.DueDay == 14, "pay rent from the restored dialogue");
+            long initialCredits = paid.Player.Credits, due = paid.Shop.GetLease().AmountDue;
+            Check(paid.Shop.Conversation.Choose(0) && paid.Player.Credits == initialCredits - due && paid.Shop.GetLease().DueDay == 14, "pay rent from the restored dialogue");
             Talk(paid.Shop); paid.Shop.SetShutterOpen(false); paid.Shop.EndDay();
-            Check(paid.Day == 8 && paid.Shop.Lease.Arrears == 0 && paid.Shop.Lease.WeeklyRent == (int)(200 * 1.05f), "following rent period");
+            Check(paid.Day == 8 && paid.Shop.GetLease().Arrears == 0 && paid.Shop.GetLease().WeeklyRent == (int)(200 * 1.05f), "following rent period");
         }
         using (var missed = GameRun.Restore(snapshot, content))
         {
             missed.Mount(runtime); missed.Shop.Mount(runtime);
             long initialCredits = missed.Player.Credits;
-            Check(missed.Shop.Conversation.Choose(1) && missed.Shop.Lease.Arrears == 200 && missed.Player.Credits == initialCredits, "first deferral uses landlord grace");
+            Check(missed.Shop.Conversation.Choose(1) && missed.Shop.GetLease().Arrears == 200 && missed.Player.Credits == initialCredits, "first deferral uses landlord grace");
             Talk(missed.Shop);
             while (missed.Day < 14) EndTradingDay(missed.Shop);
             missed.Shop.SetShutterOpen(true);

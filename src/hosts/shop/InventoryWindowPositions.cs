@@ -10,10 +10,6 @@ namespace ProbablyOverhaul.Shop;
 /// <summary>Content-window positions belong to the shop save and never own the corresponding items.</summary>
 internal sealed class InventoryWindowPositions : IHostStateComponent
 {
-    internal static void Register(ProbablyOverhaul.Content.RegistrationPlan plan) =>
-        plan.OnRegister(ProbablyOverhaul.Content.BuiltInFlows.Customers, writer =>
-            writer.OnShopCreated(shop => shop.Set(new InventoryWindowPositions())));
-
     private sealed class Entry
     {
         internal ItemReference Item;

@@ -42,31 +42,31 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
             visit.RefusesContraband && item.LevelFor(seller as Players.Player) > 0) return null;
         if (terms.AgreedPayment?.Invoke(visit, item) is long payment)
         {
-            explain?.Invoke(new TradePriceLine(TradePriceReasons.Bid, payment, false));
+            explain?.Invoke(new TradePriceLine(TradeQuoteText.Bid, payment, false));
             return payment;
         }
         var bid = terms.Bid?.Invoke(visit, item);
         if (!bid.HasValue || bid <= 0) return bid;
-        explain?.Invoke(new TradePriceLine(TradePriceReasons.Bid, bid.Value, false));
+        explain?.Invoke(new TradePriceLine(TradeQuoteText.Bid, bid.Value, false));
         int retail = terms.AcceptsRetailMarkup ? markup : 0;
-        TradePriceReasons.Percent(explain, TradePriceReasons.Retail, retail);
-        int perfume = visit.PerfumePricePercent;
-        if (perfume != 0) TradePriceReasons.Percent(explain, TradePriceReasons.Perfume[visit.PerfumeInfluence], perfume);
+        TradeQuoteText.Percent(explain, TradePriceReasons.Retail, retail);
+        int perfume = visit.TryGet<PerfumeInfluence>(out var influence) ? influence.Percent : 0;
+        if (perfume != 0) TradeQuoteText.Percent(explain, TradePriceReasons.Perfume[influence.Strength], perfume);
         int tips = 0;
         if (seller is Players.Player player && visit.TryGet<ICustomerFaction>(out var faction) && faction.Faction.Equals(FactionRanks.Upper))
             tips = player.Properties.GetOrDefault(ShopReputationProperties.UpperBidBonus);
-        TradePriceReasons.Percent(explain, TradePriceReasons.Upper, tips);
+        TradeQuoteText.Percent(explain, TradePriceReasons.Upper, tips);
         int variety = visit.RequireVariety ? 15 : 0;
-        TradePriceReasons.Percent(explain, TradePriceReasons.Variety, variety);
+        TradeQuoteText.Percent(explain, TradePriceReasons.Variety, variety);
         decimal percent = (decimal)retail + perfume + tips + variety;
         decimal marketRate = (market?.PricePercent(item, explain) ?? 0) + TradeRestrictions.MarketPercent(item, seller as Players.Player, false, explain);
         int adjustment = terms.BidAdjustmentPercent?.Invoke(visit, item) ?? 0;
-        TradePriceReasons.Percent(explain, terms.BidAdjustmentLabel ?? TradePriceReasons.Discount, adjustment);
+        TradeQuoteText.Percent(explain, terms.BidAdjustmentLabel ?? TradeQuoteText.Discount, adjustment);
         marketRate += adjustment;
         int penalty = ShopPlayerProperties.TradePenaltyFor(seller, explain, -1);
         decimal negotiated = visit.TryGet<IBargaining>(out var bargaining) ? bargaining.PriceFactor(TradeDirection.PlayerSells, explain) : 1;
         decimal factor = ShopPlayerProperties.SaleMultiplierFor(seller);
-        TradePriceReasons.Percent(explain, TradePriceReasons.Multiplier, (factor - 1) * 100);
+        TradeQuoteText.Percent(explain, TradeQuoteText.Multiplier, (factor - 1) * 100);
         decimal raw = bid.Value * Math.Max(0,100m + percent - penalty + marketRate)/100m * negotiated;
         if (raw <= 0 || factor == 0) return 0;
         if (factor >= 1 && raw >= long.MaxValue / factor) return long.MaxValue;

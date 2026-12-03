@@ -23,20 +23,20 @@ internal static class LandlordVisit
                 var shop = scope.Scene<ShopSession>();
                 scope.On(shop.GeneratingCustomers, day =>
                 {
-                    if (shop.Lease is { } lease && day.Day >= lease.DueDay && (day.Day - lease.DueDay) % 7 == 0 &&
+                    if (shop.GetLease() is { } lease && day.Day >= lease.DueDay && (day.Day - lease.DueDay) % 7 == 0 &&
                         !day.Contains(merchant)) day.TryEnqueue(new ShopVisit(merchant));
                 });
             }, initiallyActive: true)));
-        new StoryVisit("shop/rent", "landlord", "Landlord", (shop, _) => shop.Lease is { IsMortgaged:false } && shop.Lease.Due(shop.Day),
+        new StoryVisit("shop/rent", "landlord", "Landlord", (shop, _) => shop.GetLease() is { IsMortgaged:false } && shop.GetLease().Due(shop.Day),
             Build, recurring: true).Register(plan, CustomerPortraits.Fixed("landlord"));
         MortgageVisits.Register(plan);
     }
 
     private static DialogueLine Build(ShopSession shop, StoryEventScope scope, string key)
     {
-        var lease = shop.Lease;
+        var lease = shop.GetLease();
         var visit = shop.CurrentVisit.Data;
-        long price = shop.PropertyPrice;
+        long price = shop.Get<ShopTenancy>().PropertyPrice;
         if (key == "1")
         {
             bool grace = shop.Get<NetworkAccount>().HasNetworkUpgrade(Grace);

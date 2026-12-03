@@ -5,23 +5,17 @@ using ProbablyOverhaul.Content;
 
 namespace ProbablyOverhaul.Shop;
 
-/// <summary>Valid for one assembly. Fresh is false when a saved visit already has its budget.</summary>
-public readonly struct VisitAssembly
-{
-    public ShopSession Shop { get; }
-    public ShopVisit Visit { get; }
-    public CustomerDefinition Customer { get; }
-    public bool Fresh { get; }
-    internal VisitAssembly(ShopSession shop, ShopVisit visit, CustomerDefinition customer, bool fresh)
-    { Shop = shop; Visit = visit; Customer = customer; Fresh = fresh; }
-}
-
 public static class ShopRegistration
 {
     internal static void Configure(RegistrationPlan plan, ShopCatalog catalog)
     {
+        plan.OnRegister(BuiltInFlows.Items, writer => catalog.BindAreaAdmission(writer));
         plan.OnRegister(BuiltInFlows.Customers, writer =>
         {
+            catalog.AllowsNewOffer = writer.DeclareFunction<Func<ShopSession, Items.IGameItem, bool>>(static (_, _) => true, nameof(catalog.AllowsNewOffer));
+            catalog.SupplierMarketAdjustment = writer.DeclareFunction<Func<SupplierQuote, decimal>>(static _ => 0m, nameof(catalog.SupplierMarketAdjustment));
+            catalog.SupplierPlayerAdjustment = writer.DeclareFunction<Func<SupplierQuote, int>>(static _ => 0, nameof(catalog.SupplierPlayerAdjustment));
+            catalog.CanSettleDay = writer.DeclareFunction<Func<ShopSession, bool>>(static _ => true, nameof(catalog.CanSettleDay));
             catalog.VisitInteractive = writer.DeclareFunction<Func<ShopSession, bool>>(static _ => true, nameof(catalog.VisitInteractive));
             catalog.ResumeVisit = writer.DeclareFunction<Func<ShopSession, bool>>(static _ => false, nameof(catalog.ResumeVisit));
         });
@@ -52,6 +46,15 @@ public static class ShopRegistration
         catalog.OnShopCreated(shop => shop.Set<T>(create(shop)));
         catalog.OnSnapshot((shop, data) => { if (shop.TryGet<T>(out var state)) write(state, data); },
             (shop, data) => { if (shop.TryGet<T>(out var state)) read(state, data); });
+    }
+
+    /// <summary>Persist provider-owned visit fields, including while a visitor is still queued. The cursor is supplied for the active dialogue.</summary>
+    public static void OnVisitSnapshot(this DefinitionWriter<CustomerDefinition> writer,
+        Action<ShopVisit, JObject, string> write, Action<ShopVisit, JObject> read = null)
+    {
+        writer.RequireActive();
+        writer.Shop.WriteVisitSnapshot += write ?? throw new ArgumentNullException(nameof(write));
+        writer.Shop.ReadVisitSnapshot += read;
     }
 
     /// <summary>Install shared abilities before each customer's own assembly, on creation and restoration.</summary>

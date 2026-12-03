@@ -8,12 +8,6 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Trading;
 
-public interface IItemAcquisition : IItemComponent
-{
-    long? LastPurchasePrice { get; }
-    void RecordPurchase(long price);
-}
-
 public interface IItemManufacturer : IItemComponent
 {
     ResourceId Id { get; }

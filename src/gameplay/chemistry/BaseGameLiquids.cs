@@ -4,6 +4,13 @@ namespace ProbablyOverhaul.Chemistry;
 
 internal static class BaseGameLiquids
 {
+    internal static void Configure(RegistrationPlan plan)
+    {
+        plan.OnRegister(BuiltInFlows.Chemicals, Register);
+        plan.OnRegister(BuiltInFlows.ChemicalRecipes, WaterReactions.Register);
+        plan.OnRegister(BuiltInFlows.ChemicalRecipes, MixtureReactions.Register);
+    }
+
     internal static void Register(ChemicalWriter writer)
     {
         // Catalog order also breaks equal fractional withdrawals in mixed samples.

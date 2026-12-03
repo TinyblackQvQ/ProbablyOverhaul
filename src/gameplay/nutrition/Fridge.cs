@@ -24,6 +24,17 @@ public interface IRefrigerator : IItemComponent
 
 internal sealed class FridgeDefinition : MachineDefinition, IDeclaresSharedComponents
 {
+    internal static void Configure(RegistrationPlan plan)
+    {
+        plan.OnRegister(BuiltInFlows.Items, w =>
+        {
+            var fridge = new FridgeDefinition(w);
+            w.Register(fridge);
+            w.SetWindowBuilder(fridge.Id, ItemInventoryWindow.FromItem);
+            RefrigeratedGoods.Register(w);
+        });
+    }
+
     internal static readonly ResourceId Expand = new("ps", "upgrade", "fridge/storage"), Efficiency = new("ps", "upgrade", "fridge/efficiency");
     private static readonly ResourceId WineBottle = StockItem.Item("wine_bottle");
     private readonly ItemCategoryDefinition machines, storage;

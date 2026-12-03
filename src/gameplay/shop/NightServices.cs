@@ -87,7 +87,7 @@ public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
         }
     }
     public long NightServiceBillingDay => (long)ownerShop.Day + (serviceSettlementDay == ownerShop.Day ? 1 : 0);
-    public bool IsOvernightProcessing => ownerShop.processingNight || ownerShop.endingDay && serviceSettlementDay == ownerShop.Day;
+    public bool IsOvernightProcessing => ownerShop.IsProcessingNight || ownerShop.IsSettlingDay && serviceSettlementDay == ownerShop.Day;
     internal long NightServiceQuoteRevision { get; private set; }
     /// <summary>Signal that an open closing statement needs new prices or line items.</summary>
     public void InvalidateNightServiceQuotes()
@@ -105,7 +105,7 @@ public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
     public bool SelectNightService(NightServiceDefinition service, bool value)
     {
         ownerShop.RequireAccess();
-        if (service == null || service.Mandatory || !ownerShop.ClosedForDay || ownerShop.endingDay || serviceSettlementDay == ownerShop.Day || !ownerShop.Catalog.Results.Get(BuiltInFlows.NightServices).Contains(service) || !service.Available(ownerShop)) return false;
+        if (service == null || service.Mandatory || !ownerShop.ClosedForDay || ownerShop.IsSettlingDay || serviceSettlementDay == ownerShop.Day || !ownerShop.Catalog.Results.Get(BuiltInFlows.NightServices).Contains(service) || !service.Available(ownerShop)) return false;
         nightSelection[service.Id] = value;
         return true;
     }
@@ -433,13 +433,13 @@ public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
 
     internal void RepossessCollateral()
     {
-        var items = Collateral(ownerShop.Lease.MortgagePayment);
+        var items = Collateral(ownerShop.GetLease().MortgagePayment);
         if (items == null) { ownerShop.FinishRun(ShopLease.Repossessed); return; }
         string names = string.Join("\n",items.Select(i => i.DisplayName));
         var id = new ResourceId("ps","customer","loan_shark");
         ownerShop.Get<ShopDocuments>().IssueDocument(IssuedDocuments.GeneralSlip,ownerShop.Texts.ForSource(id.Source).Bind(id,"receipt","Repo Slip").Value,names);
         foreach (var item in items) item.Destroy();
-        ownerShop.Lease.DeferMortgage(ownerShop.Day);
+        ownerShop.GetLease().DeferMortgage(ownerShop.Day);
     }
 
     private List<IGameItem> SeizableItems()

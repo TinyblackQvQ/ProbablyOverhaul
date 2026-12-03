@@ -9,6 +9,17 @@ namespace ProbablyOverhaul.Gameplay;
 
 internal static class ItemTooltipText
 {
+    internal static void Configure(RegistrationPlan plan, Func<ResourceId, string, string, string, I18n.TextRef> openingText)
+    {
+        plan.OnRegister(BuiltInFlows.Items, writer =>
+        {
+            foreach (var definition in ((Items.ItemDefinitions)writer.Items).Definitions)
+                if (definition.Id.Source == ResourceId.VanillaSource) StockItem.BindText(definition, writer.Texts.ForSource(definition.Id.Source));
+            ItemTooltipText.Register(writer, openingText ?? ((id, field, _, literal) =>
+                writer.Texts.ForSource(id.Source).Bind(id, field, literal)));
+        });
+    }
+
     internal static void Register(ItemWriter writer, Func<ResourceId, string, string, string, TextRef> bind)
     {
         _ = new Machines.ModuleTooltip(writer);

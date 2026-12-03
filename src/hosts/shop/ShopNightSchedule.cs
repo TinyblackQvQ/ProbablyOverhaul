@@ -27,7 +27,7 @@ public sealed class ShopNightSchedule
     public HandlerSlot<Action<ShopSession, IReadOnlyList<IGameItem>>> Late { get; }
     public HandlerSlot<Action<ShopSession, IGameItem>> NormalItem { get; }
 
-    internal ShopNightSchedule(ContentContext writer)
+    internal ShopNightSchedule(FunctionWriter writer)
     {
         Early = writer.DeclareFunction<Action<ShopSession, IReadOnlyList<IGameItem>>>(static (_, items) =>
         {

@@ -265,7 +265,7 @@ internal static class BatchFourChecks
             }
             check(FarmerWaiting(2) && !FarmerWaiting(3) && FarmerWaiting(5),"the farmer visits after purchase and on the weekly schedule");
             var queued = shop.SaveData()["waiting"].Single(v => (string)v["customer"] == ResourceId.Parse("ps::customer/retired_farmer").FullId);
-            shop.QueueCustomer(ShopVisit.Read(queued,factory),next:true);
+            shop.QueueCustomer(ShopVisit.Read(queued,factory,shop.Catalog),next:true);
             check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Id == "retired_farmer","call the scheduled farmer first");
             while (shop.Conversation.IsActive && shop.Conversation.Advance()) { }
             check(shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Id == "plant_analyser"),"the farmer puts the plant analyser on the counter");

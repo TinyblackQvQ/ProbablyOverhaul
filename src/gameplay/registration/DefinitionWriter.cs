@@ -18,7 +18,9 @@ public sealed class DefinitionWriter<T> : ContentContext where T : class, IConte
     {
         RequireActive();
         if (definition == null) throw new ArgumentNullException(nameof(definition));
+        if (definition is FunctionDefinition editable) editable.RequireRegistration(Registration.CurrentFlow, Functions.Identity);
         store(definition);
+        Registration.RegisterDefinition(definition);
         Record(definition.Id, definition.Id, "Definition");
         onRegistered?.Invoke(this, definition);
     }

@@ -40,7 +40,7 @@ public static class TradeValue
         {
             var (source, amount) = contributions[i];
             if (source is ITradePriceSource named) named.DescribePrice(amount, record);
-            else record(new TradePriceLine(TradePriceReasons.Intrinsic, amount, true));
+            else record(new TradePriceLine(TradeQuoteText.Intrinsic, amount, true));
         }
     }
 

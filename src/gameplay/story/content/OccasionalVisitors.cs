@@ -38,7 +38,7 @@ internal static partial class OccasionalVisitors
                     if (!shop.Endless && minorChance > 0 && (minorChance == 100 || rng.Next(100) < minorChance))
                     {
                         if (state["met"] is not JObject met) state["met"] = met = new JObject();
-                        var pool = minors.Where(def => met[def.Id.FullId] == null && def.Available?.Invoke(shop) != false).ToArray();
+                        var pool = minors.Where(def => met[def.Id.FullId] == null && def.Available.Value(shop)).ToArray();
                         if (pool.Length > 0)
                         {
                             var guest = pool[rng.Next(pool.Length)];
@@ -53,7 +53,7 @@ internal static partial class OccasionalVisitors
                     int chance = elapsed >= 16 ? 100 : 4 + 2 * Math.Max(0,elapsed - 1);
                     if (rng.Next(100) >= chance) return;
                     var flags = shop.Player.Get<StoryFlags>();
-                    var fugitives = wanted.Where(def => !flags.Get<bool>("arrested/" + def.RandomWarrant.Value.FullId) && def.Available?.Invoke(shop) != false).ToArray();
+                    var fugitives = wanted.Where(def => !flags.Get<bool>("arrested/" + def.RandomWarrant.Value.FullId) && def.Available.Value(shop)).ToArray();
                     if (fugitives.Length != 0 && queue.TryEnqueue(new ShopVisit(fugitives[rng.Next(fugitives.Length)].Id)))
                         state["lastWanted"] = queue.Day;
                 });

@@ -88,7 +88,7 @@ internal sealed class ShopChemicalProduct : ItemComponent, IBlendableIngredient,
     public void ExplainValue(Action<Trading.TradePriceLine> record)
     {
         var choice = options[EffectiveGrade];
-        Trading.TradePriceReasons.Percent(record, choice.Caption, choice.ValueModifier ?? 0);
+        Trading.TradeQuoteText.Percent(record, choice.Caption, choice.ValueModifier ?? 0);
     }
     public int EffectiveGrade => PurityExposed ? ActualGrade : LabelGrade;
     private static int GradeOf(IItemLiquid sample, Chemical active)

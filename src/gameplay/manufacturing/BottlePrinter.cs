@@ -21,6 +21,21 @@ public interface IBottlePrinter : IItemComponent
 
 internal sealed class BottlePrinterDefinition : MachineDefinition, IDeclaresSharedComponents
 {
+    internal static void Configure(RegistrationPlan plan, Func<ResourceId, string, string, string, I18n.TextRef> openingText)
+    {
+        plan.OnRegister(BuiltInFlows.Items, w =>
+        {
+            var id = new ResourceId(w.Source, "machine", "bottle_printer");
+            I18n.TextRef Hint(string field, string fallback) => openingText?.Invoke(id, field, "mech_bottle_printer_tooltip_" + field, fallback)
+                ?? w.Texts.ForSource(w.Source).Bind(id, field, fallback);
+            var printer = new BottlePrinterDefinition(new[] {
+                Hint("print_small", "Small bottle: {0} power"), Hint("print_normal", "Normal bottle: {0} power"),
+                Hint("print_large", "Large bottle: {0} power"), Hint("upgrade", "Expansion: {0}/{1} electronics") });
+            w.Register(printer);
+            w.SetWindowBuilder(printer.Id, new BottlePrinterWindowBuilder());
+        });
+    }
+
     internal static int UnlockedSizes(int upgrades) => upgrades >= 9 ? 3 : upgrades >= 3 ? 2 : 1;
     internal static readonly ResourceId Electronic = StockItem.Item("common_electronic");
     internal static readonly ResourceId Expansion = ResourceId.Parse("ps::upgrade/bottle_printer_capacity");

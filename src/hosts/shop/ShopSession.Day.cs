@@ -82,7 +82,7 @@ public sealed class GenerateShopCustomers
 
     /// <summary>Test a random-pool admission, including the saved cooldown and today's queue.</summary>
     public bool CanDrawRegular(ResourceId customer) => shop.Catalog.TryGetCustomer(customer, out var definition) &&
-        shop.RegularVisitDue(customer) && !Contains(customer) && definition.Available?.Invoke(shop) != false;
+        shop.RegularVisitDue(customer) && !Contains(customer) && definition.Available.Value(shop);
 
     /// <summary>Admit a regular or market-pool occurrence. Use Enqueue for an authored visit that must take place.</summary>
     public bool TryEnqueueRegular(ShopVisit visit) => visit != null && shop.RegularVisitDue(visit.Customer) &&
@@ -140,7 +140,7 @@ public sealed partial class ShopSession
     internal bool RegularVisitDue(ResourceId id) => !(stagedRegularDays ?? nextRegularDay).TryGetValue(id, out long due) || Day >= due;
     private void RecordVisitInterval(CustomerDefinition customer) =>
         (stagedRegularDays ?? nextRegularDay)[customer.Id] = (long)Day + customer.RevisitDays;
-    internal bool endingDay;
+    public bool IsSettlingDay { get; private set; }
     private HashSet<ResourceId> invitations = new();
     private readonly Dictionary<ResourceId, int> missedDisplayVisits = new();
     public int MissedDisplayVisits(ResourceId customer) =>
@@ -173,21 +173,11 @@ public sealed partial class ShopSession
     internal int RetailMarkupPercent => run?.Difficulty?.RetailMarkupPercent ?? 0;
     public int Day => run?.Day ?? 1;
     internal NewGame.DifficultyDefinition Difficulty => run?.Difficulty;
-    public long PropertyPrice => (Difficulty?.PropertyBasePrice ?? 12000) +
-        Math.Min(Difficulty?.PropertyIncreaseCap ?? 5000, Math.Max(0L, Day - 50L) * (Difficulty?.PropertyDailyStep ?? 50));
-    public ShopLease Lease { get; private set; }
     public string Ending => run?.Ending;
+    public bool TryResumeEnding(string expectedEnding) => run?.TryResume(expectedEnding) == true;
     public ResourceId? StartingScenarioId => run?.Scenario.Id;
-    public bool CanResumeAfterPurchase => Lease?.Purchased == true &&
-        (Ending == "buyout" || Ending == ShopLease.MortgagePaid.FullId);
-    public bool ResumeAfterPurchase() => CanResumeAfterPurchase && run.TryResume(Ending);
-    public void StartLease(ShopLease lease)
-    {
-        RequireAccess();
-        if (Lease != null) throw new InvalidOperationException("The shop already has a lease.");
-        Lease = lease ?? throw new ArgumentNullException(nameof(lease));
-    }
     internal void FinishRun(string ending) => run.Finish(ending);
+
     public void FinishRun(ResourceId ending)
     {
         RequireSessionThread();
@@ -195,8 +185,8 @@ public sealed partial class ShopSession
         run?.Finish(ending.FullId);
     }
     public bool HasDayCycle => run != null;
-    public bool CanEndDay => !EndingPending && ClosedForDay && !IsOutside && HasDayCycle && runtime != null && Ending == null && Lease?.Due(Day) != true &&
-        Conversation.AllowsDismiss && !endingDay && !processingNight && !committingTrade && !reviewingSales;
+    public bool CanEndDay => !EndingPending && ClosedForDay && !IsOutside && HasDayCycle && runtime != null && Ending == null && Catalog.CanSettleDay.Value(this) &&
+        Conversation.AllowsDismiss && !IsSettlingDay && !IsProcessingNight && !committingTrade && !reviewingSales;
 
     internal bool BelongsTo(GameRun owner) => ReferenceEquals(run, owner);
 
@@ -207,8 +197,7 @@ public sealed partial class ShopSession
         if (run == null) throw new ArgumentNullException(nameof(run));
         if (content == null) throw new ArgumentNullException(nameof(content));
         if (scene.Kind != "scene") throw new ArgumentException("Expected a scene ID.", nameof(scene));
-        if (dossierItems == null) content.Categories.TryGet(ResourceId.Parse("ps::category/dossier_item"), out dossierItems);
-        if (storageWidth == 0) storageWidth = run.Player.Properties.TryGet(ShopPlayerProperties.StartingStorageWidth, out int width) ? width : 24;
+        if (storageWidth == 0) storageWidth = run.Player.Properties.TryGet(ShopHostProperties.StartingStorageWidth, out int width) ? width : 24;
         return new ShopSession(run.Player, content.ItemFactory, content.Shop, storageWidth, storageHeight, counterWidth, counterHeight,
             dossierItems, reportListenerError, run, content, scene);
     }
@@ -221,14 +210,14 @@ public sealed partial class ShopSession
             BeginTrade(CurrentVisit);
         }
         if (run == null) { OpenCustomerConversation(); return; }
-        endingDay = true;
+        IsSettlingDay = true;
         try
         {
             if (run.TryGet<StoryProgress>(out var progress)) StoryEvents = progress.Mount(stories, scene, this, runtime);
             OpenCustomerConversation();
             if (IsShutterOpen) GenerateCustomersForToday();
         }
-        finally { endingDay = false; }
+        finally { IsSettlingDay = false; }
     }
 
     /// <summary>Run overnight work and enter the next morning. Opening the shutter generates that day's visitors.</summary>
@@ -238,7 +227,7 @@ public sealed partial class ShopSession
         if (!CanEndDay)
             throw new InvalidOperationException("End the day from an idle, mounted run.");
         StoryEvents?.RequireIdle();
-        endingDay = true;
+        IsSettlingDay = true;
         try
         {
             if (Day == int.MaxValue) throw new InvalidOperationException("Run day limit reached.");
@@ -252,7 +241,7 @@ public sealed partial class ShopSession
             run.AdvanceDay();
             ResetMorning();
         }
-        finally { endingDay = false; }
+        finally { IsSettlingDay = false; }
     }
 
     private void ResetMorning()

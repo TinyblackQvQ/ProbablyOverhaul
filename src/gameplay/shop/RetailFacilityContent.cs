@@ -143,7 +143,7 @@ internal static class RetailFacilityContent
             lines=new[]{"intro_1","intro_2","intro_3","offer","water","machine","decline","yes_1","yes_2","no_1","no_2"}.Select(k=>w.Texts.Bind(landlord,k)).ToArray();
         });
         new StoryVisit("shop/landlord_facilities",landlord.Id,"Landlord",(shop,_)=>
-            shop.Day>=43 && shop.Day<=85 && (shop.Day-43)%14==0 && shop.Lease is { Purchased:false } &&
+            shop.Day>=43 && shop.Day<=85 && (shop.Day-43)%14==0 && shop.GetLease() is { Purchased:false } &&
             (!shop.Get<NetworkAccount>().HasNetworkUpgrade(VendorAccess)||!shop.Get<NetworkAccount>().HasNetworkUpgrade(FountainAccess)),
             (s,_,key)=>
             {
@@ -165,7 +165,7 @@ internal static class RetailFacilityContent
                 {
                     var access=fountain?FountainAccess:VendorAccess;
                     if (s.Get<NetworkAccount>().HasNetworkUpgrade(access)) return;
-                    Install(s,fountain); s.Get<NetworkAccount>().GrantNetworkAccess(access); s.Lease.AdjustWeeklyRent(150);
+                    Install(s,fountain); s.Get<NetworkAccount>().GrantNetworkAccess(access); s.GetLease().AdjustWeeklyRent(150);
                 });
             },recurring:true).Register(plan,CustomerPortraits.Fixed("landlord"));
     }

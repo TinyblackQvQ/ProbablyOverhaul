@@ -57,11 +57,11 @@ internal sealed class Perfume : ItemComponent, ISecondHandItem, IItemInfoProvide
     public long UnitValue => Owner.Definition.DefaultUnitValue * uses / 5;
     public DialogueText ActionName { get; } = new("Mechanic", "item_feature_neuro_active_perfume");
     public bool CanUse(Player player) => uses > 0 && Owner.Components.Possession == player.HeldItems &&
-        player.Inventory?.Session?.CurrentVisit is {} visit && visit.PerfumeInfluence < kind;
+        player.Inventory?.Session?.CurrentVisit is {} visit && (!visit.TryGet<PerfumeInfluence>(out var influence) || influence.Strength < kind);
     public bool TryUse(Player player)
     {
         if (!CanUse(player)) return false;
-        player.Inventory.Session.CurrentVisit.PerfumeInfluence = kind;
+        player.Inventory.Session.CurrentVisit.Set(new PerfumeInfluence(kind));
         uses--;
         MarkDataChanged();
         if (uses == 0 && !refill) Owner.Destroy();

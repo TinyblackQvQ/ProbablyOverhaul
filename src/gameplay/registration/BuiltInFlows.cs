@@ -47,7 +47,7 @@ public static class BuiltInFlows
     public static readonly ContentFlow<DefinitionWriter<DifficultyDefinition>, NewGameCatalog> Difficulties =
         new(Id("difficulties"));
 
-    public static readonly ContentFlow<PlayerPropertyWriter, PlayerPropertyRegistry> PlayerProperties = PlayerPropertyRegistry.Flow;
+    public static readonly ContentFlow<PlayerPropertyWriter, PlayerPropertyRegistry> PlayerProperties = PlayerPropertyRegistration.Flow;
     public static readonly ContentFlow<DefinitionWriter<PerkDefinition>, PerkRegistry> Perks =
         new(Id("perks"));
 
@@ -71,7 +71,7 @@ public static class BuiltInFlows
     public static readonly ContentFlow<DefinitionWriter<OutsideDestinationDefinition>, IReadOnlyList<OutsideDestinationDefinition>> OutsideDestinations =
         new(Id("outside_destinations"));
 
-    public static readonly ContentFlow<DefinitionWriter<StoryEventDefinition>, StoryCatalog> StoryEvents = StoryCatalog.Flow;
+    public static readonly ContentFlow<DefinitionWriter<StoryEventDefinition>, StoryCatalog> StoryEvents = StoryRegistration.Flow;
 
     public static readonly ContentFlow<WineRecipeWriter, WineRecipeCatalog> WineRecipes =
         new(Id("wine_recipes"));
@@ -112,9 +112,9 @@ public static class BuiltInFlows
         Add(ChemicalRecipes, c => new ChemicalRecipeWriter(c), () => content.Chemistry, content.Chemistry.PublishRecipes);
         Add(WineRecipes, c => new WineRecipeWriter(c), () => content.WineRecipes, content.WineRecipes.Publish);
         InSequence(content.PlayerProperties.DefineFlow(plan));
-        PlayerCarryInventory.Register(plan);
-        PlayerOuting.Register(plan);
-        PlayerReputation.Register(plan);
+        PlayerPropertyRegistration.RegisterPlayerCarryInventory(plan);
+        PlayerPropertyRegistration.RegisterPlayerOuting(plan);
+        PlayerPropertyRegistration.RegisterPlayerReputation(plan);
         PlayerTrade.Register(plan);
         Definitions(Perks, content.Perks.Register, () => content.Perks, content.Perks.Publish);
         Definitions(StartingScenarios, content.NewGame.Register, () => content.NewGame);
@@ -125,9 +125,7 @@ public static class BuiltInFlows
         InSequence(plan.DefineDefinitions(InspectionGraphics));
         InSequence(plan.DefineDefinitions(AppraisalTypes));
         ShopRegistration.Configure(plan, content.Shop);
-        InventoryWindowPositions.Register(plan);
-        DefaultCounterSecurityRules.Register(plan);
-        CounterSecuritySession.Register(plan);
+        InventoryWindowRegistration.Register(plan);
         Trading.VisitTradeRegistration.Configure(plan);
         Definitions(Customers, content.Shop.Register, content.Shop.CloseCustomers);
         InSequence(ShopOrderBoard.DefineFlow(plan));

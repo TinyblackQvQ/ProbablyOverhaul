@@ -19,31 +19,9 @@ public sealed class ShopVisit : StatefulComponentHost
     public JObject Data { get; }
     /// <summary>A visit can present a different identity from the registered customer.</summary>
     public DialogueText DisplayName { get; set; }
-    /// <summary>A visit can supply its own arrest script over the security subject's ordinary response.</summary>
-    public IArrestConversation ArrestConversation => TryGet<IArrestConversation>(out var script) ? script :
-        TryGet<ICounterSecuritySubject>(out var subject) ? subject as IArrestConversation : null;
     public long? Budget { get; internal set; }
-    public int PerfumeInfluence { get; internal set; }
-    internal int PerfumePricePercent => PerfumeInfluence switch { 1 => 15, 2 => 25, _ => 0 };
     public bool RequireVariety { get; set; }
     public bool RefusesContraband { get; set; }
-    /// <summary>Per-visit analysis result. A zero bonus still consumes this visitor's analysis.</summary>
-    public int? BargainAnalysisBonus { get; private set; }
-    private bool applyingAnalysis;
-    /// <summary>Optionally charge the source once the visit is reserved. A failed charge leaves analysis available.</summary>
-    public bool TryApplyBargainAnalysis(int bonus, Func<bool> consume = null)
-    {
-        if (bonus < 0) throw new ArgumentOutOfRangeException(nameof(bonus));
-        if (BargainAnalysisBonus.HasValue || applyingAnalysis) return false;
-        applyingAnalysis = true;
-        try
-        {
-            if (consume?.Invoke() == false) return false;
-            BargainAnalysisBonus = bonus;
-            return true;
-        }
-        finally { applyingAnalysis = false; }
-    }
     private JObject savedConversation;
     private JObject pendingComponents;
     internal void RestoreConversation(IConversation model)
@@ -92,11 +70,9 @@ public sealed class ShopVisit : StatefulComponentHost
         Data = data == null ? new JObject() : (JObject)data.DeepClone();
     }
 
-    internal JObject Save(IItemFactory factory, string currentLine = null)
+    internal JObject Save(IItemFactory factory, ShopCatalog catalog, string currentLine = null)
     {
         var data = (JObject)Data.DeepClone();
-        if (currentLine != null && data.Value<bool>("arrest.shot") && data.ContainsKey("arrest.line"))
-            data["arrest.line"] = currentLine;
         var result = new JObject { ["customer"] = Customer.FullId, ["data"] = data };
         if (Attraction.HasValue) result["attraction"] = Attraction.Value.FullId;
         if (TryGet<IConversation>(out var model))
@@ -106,19 +82,18 @@ public sealed class ShopVisit : StatefulComponentHost
         else WriteComponentState(result, factory);
         if (budgetInitialized) result["budget"] = Budget.HasValue ? new JValue(Budget.Value) : JValue.CreateNull();
         if (Purchases?.Sales.Count > 0) result["purchases"] = Purchases.Save(factory);
-        if (PerfumeInfluence != 0) result["perfume"] = PerfumeInfluence;
         if (RequireVariety) result["variety"] = true;
         if (RefusesContraband) result["refuses_contraband"] = true;
-        if (BargainAnalysisBonus.HasValue) result["bargain_analysis"] = BargainAnalysisBonus.Value;
         if (BoughtKinds != null)
         {
             var kinds = new JArray();
             foreach (var id in BoughtKinds) kinds.Add(id.FullId);
             result["boughtKinds"] = kinds;
         }
+        catalog.WriteVisitSnapshot?.Invoke(this, result, currentLine);
         return result;
     }
-    internal static ShopVisit Read(JToken value, IItemFactory factory)
+    internal static ShopVisit Read(JToken value, IItemFactory factory, ShopCatalog catalog)
     {
         if (value is not JObject obj || obj["customer"]?.Type != JTokenType.String || obj["data"] is not JObject state)
             throw new ArgumentException("Invalid shop visit data.");
@@ -127,11 +102,6 @@ public sealed class ShopVisit : StatefulComponentHost
             throw new ArgumentException("Invalid customer budget.");
         var visit = new ShopVisit(ResourceId.Parse((string)obj["customer"]), state) { Budget = (long?)budget, budgetInitialized = budget != null };
         visit.RefusesContraband = obj.Value<bool>("refuses_contraband");
-        if (obj["bargain_analysis"] is { } bonus)
-        {
-            if (bonus.Type != JTokenType.Integer) throw new ArgumentException("Invalid bargain analysis bonus.");
-            visit.TryApplyBargainAnalysis((int)bonus);
-        }
         if (obj["attraction"] is JValue origin) visit.Attraction = ResourceId.Parse(origin.Value<string>());
         if (obj["components"] is { } components)
         {
@@ -140,7 +110,6 @@ public sealed class ShopVisit : StatefulComponentHost
         }
         if (obj["conversation"] != null)
             visit.savedConversation = obj["conversation"] is JObject saved ? (JObject)saved.DeepClone() : throw new ArgumentException("Invalid conversation data.");
-        visit.PerfumeInfluence = obj.Value<int>("perfume");
         visit.RequireVariety = obj.Value<bool>("variety");
         if (obj["boughtKinds"] != null)
         {
@@ -149,6 +118,7 @@ public sealed class ShopVisit : StatefulComponentHost
             foreach (var id in ids) visit.BoughtKinds.Add(ResourceId.Parse((string)id));
         }
         if (obj["purchases"] != null) visit.Purchases = CustomerPurchases.Read(obj["purchases"], factory, visit.Customer);
+        catalog.ReadVisitSnapshot?.Invoke(visit, obj);
         return visit;
     }
 }
@@ -173,7 +143,7 @@ public sealed partial class ShopSession
     {
         if (visit == null || !Catalog.TryGetCustomer(visit.Customer, out var definition)) throw new ArgumentException("Expected a registered visitor.");
         if (visit.Admitted) throw new InvalidOperationException("A shop visit can only be queued once.");
-        if (definition.Available?.Invoke(this) == false) return false;
+        if (!definition.Available.Value(this)) return false;
         visit.Prepare(this, definition);
         visit.Admitted = true;
         if (next) queue.AddFirst(visit);
@@ -211,7 +181,7 @@ public sealed partial class ShopSession
             visit.Admitted = true;
             visit.Prepare(this, entry);
             BeginTrade(visit);
-            InvokeService(entry.Arrive);
+            InvokeService(entry.Arrive.Value);
         }
         catch { CloseTrade(); Conversation.Close(); WithdrawStock(); CurrentVisit = null; throw; }
     }
@@ -229,10 +199,11 @@ public sealed partial class ShopSession
         ResumeTradeDialogue();
     }
 
+    public event Action<ShopSession> ResumingTradeDialogue;
+
     private void ResumeTradeDialogue()
     {
-        if (!Conversation.IsActive && CurrentVisit?.TryGet<IAppraisalClient>(out var appraiser) == true && appraiser is AppraisalClient appraisal)
-            appraisal.ResumeReply(this);
+        if (!Conversation.IsActive) ResumingTradeDialogue?.Invoke(this);
         if (!Conversation.IsActive && CurrentVisit?.TryGet<ICustomerSaleInspection>(out var inspection) == true) inspection.Resume(this,CurrentVisit);
         if (!Conversation.IsActive && CurrentVisit?.TryGet<IBargaining>(out var terms) == true && terms is IBargainDialogue bargain) bargain.Resume();
         if (!Conversation.IsActive && CurrentVisit?.TryGet<ITradeConversation>(out var replies) == true) replies.Resume(this);
@@ -252,10 +223,10 @@ public sealed partial class ShopSession
 
     private void WriteVisits(JObject data, IItemFactory factory)
     {
-        if (CurrentVisit != null) data["visit"] = CurrentVisit.Save(factory, Conversation.Cursor);
+        if (CurrentVisit != null) data["visit"] = CurrentVisit.Save(factory, Catalog, Conversation.Cursor);
         if (waiting.Count == 0) return;
         var entries = new JArray();
-        foreach (var visit in waiting) entries.Add(visit.Save(factory));
+        foreach (var visit in waiting) entries.Add(visit.Save(factory, Catalog));
         data["waiting"] = entries;
     }
 
@@ -268,12 +239,12 @@ public sealed partial class ShopSession
             foreach (var entry in entries)
             {
                 if (entry is JObject queued && queued["purchases"] != null) throw new ArgumentException("A waiting customer cannot own purchases.");
-                var visit = ShopVisit.Read(entry, factory);
+                var visit = ShopVisit.Read(entry, factory, Catalog);
                 visit.Admitted = true;
                 queue.AddLast(visit);
             }
         }
-        var current = data["visit"] == null ? null : ShopVisit.Read(data["visit"], factory);
+        var current = data["visit"] == null ? null : ShopVisit.Read(data["visit"], factory, Catalog);
         if (current != null) current.Admitted = true;
         CurrentVisit?.Dispose();
         ClearWaiting();

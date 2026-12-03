@@ -76,7 +76,7 @@ internal static partial class LouVisits
         if (permit > 0 && shop.Day > permit && Day(shop, "met") < 0 && !shop.Player.Get<StoryFlags>().Get<bool>("arrested/" + LouItems.Notice.FullId))
         {
             if (Day(shop, "first_visit") < 0 && (shop.Player.Credits < 75 ||
-                shop.Lease?.Due(shop.Day) == true && shop.Player.Credits < shop.Lease.AmountDue || shop.Day - permit >= 15))
+                shop.GetLease()?.Due(shop.Day) == true && shop.Player.Credits < shop.GetLease().AmountDue || shop.Day - permit >= 15))
                 Stamp(shop, "first_visit");
             if (Day(shop, "first_visit") >= 0) Invite("wanted5", false);
         }

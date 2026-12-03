@@ -14,7 +14,7 @@ using UnityEngine.UI;
 namespace ProbablyOverhaul.Unity;
 
 /// <summary>Shop controls on the installed window canvas. Placements are owned by the new session.</summary>
-public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
+public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILanguageRoot
 {
     /// <summary>Original shop paper styling for windows mounted through this scene's window host.</summary>
     public PaperFormControls PaperForm => visuals.PaperForm;
@@ -191,7 +191,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
                     break;
                 }
         if (TabletVisible && (tabletTrading != shop.CanDiscussTrade || tabletVisitor != shop.CurrentVisit || weighedVersion != shop.Counter.PlacementVersion || offerVersion != shop.FrontCounter.PlacementVersion ||
-            tabletCredits != shop.Player.Credits || tabletBudget != shop.CustomerBudget || tabletBargainBonus != shop.CurrentVisit?.BargainAnalysisBonus ||
+            tabletCredits != shop.Player.Credits || tabletBudget != shop.CustomerBudget || tabletBargainBonus != shop.CurrentVisit?.GetBargainBonus() ||
             tabletTradePenalty != ShopPlayerProperties.TradePenaltyFor(shop.Player) ||
         tabletSaleMultiplier != ShopPlayerProperties.SaleMultiplierFor(shop.Player))) RefreshTablet();
         if (moving && dragPointer != null) UpdateDragOrientation();
@@ -226,7 +226,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
             visuals.Translate?.Invoke("Mechanic", key) ?? shop.Ending;
         WindowUI.Text(column, visuals.Font, reason, 20, 80);
         if (!string.IsNullOrEmpty(description)) WindowUI.Text(column, visuals.Font, description, 16, 115);
-        if (shop.CanResumeAfterPurchase)
+        if (shop.CanResumeAfterPurchase())
             AddAction(column, "Continue playing", () =>
             {
                 if (shop.ResumeAfterPurchase()) UnityEngine.Object.Destroy(overlay.gameObject);
@@ -343,7 +343,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, ILanguageRoot
 
     internal void EndDay()
     {
-        if (shop.Lease?.Due(shop.Day) == true) { statusPanel.ShowMessage(visuals.Ui("rent_due")); return; }
+        if (shop.GetLease()?.Due(shop.Day) == true) { statusPanel.ShowMessage(visuals.Ui("rent_due")); return; }
         if (!shop.CanEndDay) return;
         if (nightFade == null) nightFade = root.gameObject.AddComponent<ShopNightTransition>();
         nightFade.Play(root, AdvanceDay);

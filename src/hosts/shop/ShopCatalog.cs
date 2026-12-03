@@ -5,23 +5,23 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed class CustomerDefinition : IContentDefinition
+public sealed class CustomerDefinition : FunctionDefinition
 {
-    public ResourceId Id { get; }
     public string Name { get; }
-    internal Func<ShopSession, bool> Available { get; }
-    internal Action<ShopSession> Arrive { get; }
-    internal Action<ShopSession> Depart { get; }
+    public HandlerSlot<Func<ShopSession, bool>> Available { get; }
+    public HandlerSlot<Action<ShopSession>> Arrive { get; }
+    public HandlerSlot<Action<ShopSession>> Depart { get; }
     public Dialogue.DialogueText LocalizedName { get; set; }
     public bool RequiresInvitation { get; private set; }
     public bool RequiresVisitBeforeClosing { get; set; }
-    private int revisitDays = 1;
+    public Components.IWritableBaseProperty<int> RevisitInterval { get; } = new Components.ModifiableProperty<int>(1,
+        static (a, b) => checked(a + b), static value => { if (value < 1) throw new ArgumentOutOfRangeException(nameof(value)); });
     /// <summary>Earliest interval between regular draws, measured from admission to the shop queue.
     /// Authored and explicitly requested visits may still be queued during this interval.</summary>
     public int RevisitDays
     {
-        get => revisitDays;
-        set => revisitDays = value >= 1 ? value : throw new ArgumentOutOfRangeException(nameof(value));
+        get => RevisitInterval.Value;
+        set => RevisitInterval.SetBase(value);
     }
     /// <summary>Draw once per player from the daily minor visitor pool.</summary>
     public bool IsMinorVisitor { get; set; }
@@ -42,20 +42,18 @@ public sealed class CustomerDefinition : IContentDefinition
         new CustomerDefinition(id, name, arrive, depart, available) { RequiresInvitation = true };
 
     public CustomerDefinition(ResourceId id, string name, Action<ShopSession> arrive,
-        Action<ShopSession> depart = null, Func<ShopSession, bool> available = null)
+        Action<ShopSession> depart = null, Func<ShopSession, bool> available = null) : base(id)
     {
         if (id.Kind != "customer" || string.IsNullOrEmpty(id.Id)) throw new ArgumentException("A customer resource ID is required.", nameof(id));
-        Id = id;
         Name = name ?? throw new ArgumentNullException(nameof(name));
-        Arrive = arrive ?? throw new ArgumentNullException(nameof(arrive));
-        Depart = depart;
-        Available = available;
+        Arrive = DefineFunction<Action<ShopSession>>(arrive ?? throw new ArgumentNullException(nameof(arrive)), nameof(Arrive));
+        Depart = DefineFunction<Action<ShopSession>>(depart ?? (static _ => { }), nameof(Depart));
+        Available = DefineFunction<Func<ShopSession, bool>>(available ?? (static _ => true), nameof(Available));
     }
 }
 
-public sealed class PhoneServiceDefinition : IContentDefinition
+public sealed class PhoneServiceDefinition : FunctionDefinition
 {
-    public ResourceId Id { get; }
     public string Name { get; }
     public string Description { get; }
     public string Group { get; }
@@ -64,34 +62,32 @@ public sealed class PhoneServiceDefinition : IContentDefinition
     public long Cost => Price.Value;
     public bool OneTime { get; }
     public IReadOnlyList<ResourceId> Prerequisites { get; }
-    internal Func<ShopSession, bool> Available { get; }
-    internal Action<ShopSession> Apply { get; }
+    public HandlerSlot<Func<ShopSession, bool>> Available { get; }
+    public HandlerSlot<Action<ShopSession>> Apply { get; }
 
     public Dialogue.DialogueText LocalizedName { get; set; }
     public PhoneServiceDefinition(ResourceId id, string name, Action<ShopSession> apply, long cost = 0,
         bool oneTime = false, IEnumerable<ResourceId> prerequisites = null, Func<ShopSession, bool> available = null,
-        string group = null, string description = null)
+        string group = null, string description = null) : base(id)
     {
         if (id.Kind != "phone_service" || string.IsNullOrEmpty(id.Id)) throw new ArgumentException("A phone service resource ID is required.", nameof(id));
         if (cost < 0) throw new ArgumentOutOfRangeException(nameof(cost));
-        Id = id;
         Name = name ?? throw new ArgumentNullException(nameof(name));
-        Apply = apply ?? throw new ArgumentNullException(nameof(apply));
+        Apply = DefineFunction<Action<ShopSession>>(apply ?? throw new ArgumentNullException(nameof(apply)), nameof(Apply));
         Price = new Components.ModifiableProperty<long>(cost, static (a, b) => checked(a + b),
             static value => { if (value < 0) throw new ArgumentOutOfRangeException(nameof(value)); });
         OneTime = oneTime;
         Prerequisites = new List<ResourceId>(prerequisites ?? Array.Empty<ResourceId>()).AsReadOnly();
-        Available = available;
+        Available = DefineFunction<Func<ShopSession, bool>>(available ?? (static _ => true), nameof(Available));
         Group = group;
         Description = description;
     }
 }
 
-public sealed class OutsideDestinationDefinition : IContentDefinition
+public sealed class OutsideDestinationDefinition : FunctionDefinition
 {
-    public ResourceId Id { get; }
     public string Name { get; }
-    internal Func<ShopSession, bool> Available { get; }
+    public HandlerSlot<Func<ShopSession, bool>> Available { get; }
     public Dialogue.DialogueText Title { get; set; }
     public Dialogue.DialogueText LeaveWarning { get; set; }
     public Func<ShopSession, bool> Discovered { get; set; }
@@ -108,18 +104,17 @@ public sealed class OutsideDestinationDefinition : IContentDefinition
     public ResourceId? ActivityWindow { get; set; }
     public bool AllowsHazardousWaste { get; set; }
     public bool UsesCarriedInventory { get; set; } = true;
-    internal Action<ShopSession> Enter { get; }
-    internal Action<ShopSession> Return { get; }
+    public HandlerSlot<Action<ShopSession>> Enter { get; }
+    public HandlerSlot<Action<ShopSession>> Return { get; }
 
     public OutsideDestinationDefinition(ResourceId id, string name, Action<ShopSession> enter,
-        Action<ShopSession> onReturn = null, Func<ShopSession, bool> available = null)
+        Action<ShopSession> onReturn = null, Func<ShopSession, bool> available = null) : base(id)
     {
         if (id.Kind != "outside_destination" || string.IsNullOrEmpty(id.Id)) throw new ArgumentException("An outside destination resource ID is required.", nameof(id));
-        Id = id;
         Name = name ?? throw new ArgumentNullException(nameof(name));
-        Enter = enter ?? throw new ArgumentNullException(nameof(enter));
-        Return = onReturn;
-        Available = available;
+        Enter = DefineFunction<Action<ShopSession>>(enter ?? throw new ArgumentNullException(nameof(enter)), nameof(Enter));
+        Return = DefineFunction<Action<ShopSession>>(onReturn ?? (static _ => { }), nameof(Return));
+        Available = DefineFunction<Func<ShopSession, bool>>(available ?? (static _ => true), nameof(Available));
     }
 }
 
@@ -139,13 +134,31 @@ public sealed class ShopCatalog : ProbablyOverhaul.Components.IComponent
         SimulationRate = simulationRate;
     }
 
+    private readonly HandlerSlot<Func<Items.IGameItem, bool>>[] areaAdmission = new HandlerSlot<Func<Items.IGameItem, bool>>[(int)ShopArea.Facilities + 1];
+    public HandlerSlot<Func<Items.IGameItem, bool>> AreaAdmission(ShopArea area) => areaAdmission[(int)area];
+    internal void BindAreaAdmission(FunctionWriter writer)
+    {
+        for (int i = 0; i < areaAdmission.Length; i++)
+        {
+            var area = (ShopArea)i;
+            bool reserved = area is ShopArea.Dossier or ShopArea.CassetteDeck or ShopArea.CassetteStorage;
+            areaAdmission[i] = writer.DeclareFunction<Func<Items.IGameItem, bool>>(
+                reserved ? static _ => false : static _ => true, "Admission/" + area);
+        }
+    }
+    public HandlerSlot<Func<ShopSession, bool>> CanSettleDay { get; internal set; }
     public HandlerSlot<Func<ShopSession, bool>> VisitInteractive { get; internal set; }
+    public HandlerSlot<Func<ShopSession, Items.IGameItem, bool>> AllowsNewOffer { get; internal set; }
+    public HandlerSlot<Func<SupplierQuote, decimal>> SupplierMarketAdjustment { get; internal set; }
+    public HandlerSlot<Func<SupplierQuote, int>> SupplierPlayerAdjustment { get; internal set; }
     public HandlerSlot<Func<ShopSession, bool>> ResumeVisit { get; internal set; }
     public HandlerSlot<Func<ShopSession, bool>> OpenTransit { get; internal set; }
     public HandlerSlot<Func<ShopSession, OutsideDestinationDefinition, bool>> EnterDestination { get; internal set; }
     internal Action<VisitAssembly> PreparingVisit { get; set; }
     internal Action<VisitAssembly> PreparedVisit { get; set; }
 
+    internal Action<ShopVisit, Newtonsoft.Json.Linq.JObject, string> WriteVisitSnapshot { get; set; }
+    internal Action<ShopVisit, Newtonsoft.Json.Linq.JObject> ReadVisitSnapshot { get; set; }
     private Action<ShopSession, Newtonsoft.Json.Linq.JObject> writeState, readState;
     internal void OnSnapshot(Action<ShopSession, Newtonsoft.Json.Linq.JObject> write, Action<ShopSession, Newtonsoft.Json.Linq.JObject> read)
     { writeState += write; readState += read; }

@@ -35,8 +35,8 @@ internal sealed class ShabbyItemCondition : ItemComponent, IItemCondition, IItem
     }
     public void ExplainValue(Action<Trading.TradePriceLine> record)
     {
-        if (Shabby) Trading.TradePriceReasons.Percent(record, Trading.TradePriceReasons.Shabby, -75);
-        Trading.TradePriceReasons.Percent(record, Trading.TradePriceReasons.Intrinsic, conditionModifier?.Invoke() ?? 0);
+        if (Shabby) Trading.TradeQuoteText.Percent(record, Trading.TradePriceReasons.Shabby, -75);
+        Trading.TradeQuoteText.Percent(record, Trading.TradeQuoteText.Intrinsic, conditionModifier?.Invoke() ?? 0);
     }
     public long BaseValue => value?.Invoke() ?? Owner.Definition.DefaultUnitValue;
     public long UnitValue

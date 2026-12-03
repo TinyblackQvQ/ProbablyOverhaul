@@ -11,6 +11,24 @@ public interface IContraband : IItemComponent { int Level { get; } }
 
 public static class TradeRestrictions
 {
+    internal static bool WithholdsContraband(this ShopSession shop) => shop.CurrentVisit?.TryGet<ICustomerFaction>(out var faction) == true &&
+        (faction.Faction.Equals(FactionRanks.Lower) && shop.Player.Properties.GetOrDefault(ShopReputationProperties.LowerContrabandRefused) ||
+         faction.Faction.Equals(FactionRanks.Market) && shop.Player.Properties.GetOrDefault(ShopReputationProperties.MarketContrabandRefused));
+
+    internal static void Register(RegistrationPlan plan) => plan.OnRegister(BuiltInFlows.Customers, writer =>
+    {
+        writer.Edit(writer.Shop.AllowsNewOffer).RegBefore(static (ref FunctionCall<(ShopSession Shop, IGameItem Item), bool> call) =>
+        {
+            var (shop, item) = call.Arguments;
+            if (shop.WithholdsContraband() && item.LevelFor(shop.Player) != 0) call.Return(false);
+        });
+        writer.Edit(writer.Shop.SupplierMarketAdjustment).RegAfter(static (ref FunctionCall<SupplierQuote, decimal> call) =>
+        {
+            var quote = call.Arguments;
+            call.Result += MarketPercent(quote.Item, quote.Shop.Player, true, quote.Explain);
+        }, 200);
+    });
+
     /// <summary>Evaluate the item's restriction for the party to the transaction, including after title has passed.</summary>
     public static int LevelFor(this IGameItem item, Players.Player player)
     {
@@ -25,17 +43,17 @@ public static class TradeRestrictions
         var illegal = item.LevelFor(player);
         int markup = ContrabandMarkup(illegal);
         if (illegal > 0)
-            TradePriceReasons.Percent(explain, TradePriceReasons.Illegal[Math.Min(illegal, 4)], buying ? -markup / 2 : markup);
+            TradeQuoteText.Percent(explain, TradePriceReasons.Illegal[Math.Min(illegal, 4)], buying ? -markup / 2 : markup);
         if (!buying)
         {
             if (illegal != 0 || !item.TryGet<IContraband>(out var licensed)) return markup;
             int permitted = licensed.Level switch { 1 => 17, 2 => 35, 3 => 50, _ => 0 };
-            if (permitted != 0) TradePriceReasons.Percent(explain, TradePriceReasons.Permit[licensed.Level], permitted);
+            if (permitted != 0) TradeQuoteText.Percent(explain, TradePriceReasons.Permit[licensed.Level], permitted);
             return permitted;
         }
         int heat = StolenBand(item);
         int stolen = heat == 0 ? 0 : -(5 + 5 * heat);
-        if (heat != 0) TradePriceReasons.Percent(explain, TradePriceReasons.Stolen[heat], stolen);
+        if (heat != 0) TradeQuoteText.Percent(explain, TradePriceReasons.Stolen[heat], stolen);
         return -markup / 2 + stolen;
     }
     internal static int ContrabandMarkup(int level) => level switch { 1 => 35, 2 => 70, 3 => 100, >= 4 => 150, _ => 0 };

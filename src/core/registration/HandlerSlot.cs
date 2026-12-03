@@ -3,6 +3,30 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Content;
 
+/// <summary>A catalogue definition with editable handlers. Each load owns its definition instances.</summary>
+public abstract class FunctionDefinition : IContentDefinition
+{
+    public ResourceId Id { get; }
+    internal ContentFlow OwningFlow { get; private set; }
+    internal object RegistrationBatch { get; private set; }
+    protected FunctionDefinition(ResourceId id) => Id = id;
+
+    internal void RequireRegistration(ContentFlow flow, object batch)
+    {
+        if (RegistrationBatch != null && (!ReferenceEquals(RegistrationBatch, batch) || !ReferenceEquals(OwningFlow, flow)))
+            throw new InvalidOperationException("A definition with editable handlers belongs to one catalogue: " + Id);
+    }
+
+    internal void BindRegistration(ContentFlow flow, object batch)
+    {
+        OwningFlow = flow;
+        RegistrationBatch = batch;
+    }
+
+    protected HandlerSlot<T> DefineFunction<T>(T main, string name) where T : Delegate =>
+        new(this, name, main ?? throw new ArgumentNullException(nameof(main)));
+}
+
 /// <summary>A typed function on a registered definition, capability or flow.</summary>
 public abstract class HandlerSlot
 {

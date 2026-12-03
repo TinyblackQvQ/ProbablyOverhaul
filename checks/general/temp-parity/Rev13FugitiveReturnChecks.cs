@@ -46,7 +46,7 @@ internal static partial class Rev13ReviewChecks
             CloseForDay(shop);
             shop.EndDay();
             run.SetDay(day);
-            if (shop.Lease.Due(day)) Check(shop.Lease.TryPay(run.Player, day), "Settle rent before checking visitors");
+            if (shop.GetLease().Due(day)) Check(shop.GetLease().TryPay(run.Player, day), "Settle rent before checking visitors");
             var customer = Id("customer/" + target);
             int count = 0;
             using var observation = shop.GeneratingCustomers.Subscribe(q => count = q.PendingVisits.Count(v => v.Customer.Equals(customer)));
@@ -127,7 +127,7 @@ internal static partial class Rev13ReviewChecks
         Mount(bailey);
         var market = bailey.Shop;
         bailey.Player.SetCredits(10_000);
-        Check(market.Lease.TryPay(bailey.Player, 51), "Settle rent before Bailey arrives");
+        Check(market.GetLease().TryPay(bailey.Player, 51), "Settle rent before Bailey arrives");
         market.SetShutterOpen(true);
         InjectFirstVisit(market, "wanted1");
         Dismiss(market);

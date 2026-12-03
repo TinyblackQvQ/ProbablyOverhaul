@@ -147,7 +147,7 @@ internal static partial class OccasionalVisitors
                             ShopChemicalProduct.RollBatch(batch, product.ActiveIngredient, checked((int)product.Composition.Volume), 99, 100);
                             product.SetBatch(batch);
                         });
-                        if (!shop.WithholdsContraband || item.LevelFor(shop.Player) == 0) shop.RestoreItem(item, ShopArea.FrontCounter);
+                        if (!shop.WithholdsContraband() || item.LevelFor(shop.Player) == 0) shop.RestoreItem(item, ShopArea.FrontCounter);
                         else item.Destroy();
                         visit.Data["gifts"] = ++gifts;
                     }

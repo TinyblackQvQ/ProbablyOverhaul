@@ -7,11 +7,14 @@ namespace ProbablyOverhaul.Shop;
 
 public static class ShopPlayerProperties
 {
+    internal static void RegisterTradePenalty(Content.RegistrationPlan plan) => plan.OnRegister(Content.BuiltInFlows.Customers, writer =>
+        writer.Edit(writer.Shop.SupplierPlayerAdjustment).RegAfter(static (ref Content.FunctionCall<SupplierQuote, int> call) =>
+            call.Result += TradePenaltyFor(call.Arguments.Shop.Player, call.Arguments.Explain)));
+
     public static readonly PlayerPropertyKey<int> NetworkFavor = new("ps::player_property/network_favor");
     public static readonly PlayerPropertyKey<int> NetworkPricePercent = new("ps::player_property/network_price_percent");
     public static readonly PlayerPropertyKey<int> InsurancePricePercent = new("ps::player_property/insurance_price_percent");
     public static readonly PlayerPropertyKey<bool> Alert = new("ps::player_property/burglary_alert");
-    public static readonly PlayerPropertyKey<int> StartingStorageWidth = new("ps::player_property/starting_storage_width");
     public static readonly PlayerPropertyKey<int> UpperBudgetBonus = new("ps::player_property/upper_budget_bonus");
     public static readonly PlayerPropertyKey<int> TradeReputationBonus = new("ps::player_property/trade_reputation_bonus");
     public static readonly PlayerPropertyKey<int> EvidencePercent = new("ps::player_property/evidence_percent");
@@ -39,12 +42,12 @@ public static class ShopPlayerProperties
                 TradePenaltyReason reason => reason.Label,
                 DialogueText text => text,
                 Resources.IContentDefinition definition => new DialogueText(definition.Id, "name", null),
-                _ => Trading.TradePriceReasons.Player
+                _ => Trading.TradeQuoteText.Player
             };
             totals.TryGetValue(label, out var previous);
             totals[label] = previous + amount;
         });
-        foreach (var pair in totals) Trading.TradePriceReasons.Percent(explain, pair.Key, sign * pair.Value);
+        foreach (var pair in totals) Trading.TradeQuoteText.Percent(explain, pair.Key, sign * pair.Value);
     }
     internal static void SetAlcoholDays(Player player, int days) => SetWithdrawal(player, DaysSinceAlcoholUse, days);
 
@@ -75,7 +78,6 @@ public static class ShopPlayerProperties
 
     public static readonly PlayerPropertyKey<int> AppraisalEnrollmentCost = new("ps::player_property/appraisal_enrollment_cost");
     public static readonly PlayerPropertyKey<bool> NewspaperDelivery = new("ps::player_property/newspaper_delivery");
-    public static readonly PlayerPropertyKey<int> OutingRestNights = new("ps::player_property/outing_rest_nights");
     public static readonly PlayerPropertyKey<int> ExtraSearches = new("ps::player_property/extra_searches");
     public static readonly PlayerPropertyKey<bool> CarefulSearch = new("ps::player_property/careful_search");
     public static readonly PlayerPropertyKey<bool> DecliningMobility = new("ps::player_property/declining_mobility");

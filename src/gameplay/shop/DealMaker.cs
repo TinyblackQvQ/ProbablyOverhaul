@@ -49,11 +49,11 @@ internal sealed class DealMaker : Workstation, IMachinePowerDraw, IPlayerItemUse
     public DialogueText ActionName => text["activate"];
     private Player HeldBy => Owner.Components.Possession?.Owner as Player;
     private ShopVisit Visit(Player player) => player != null && player == HeldBy ? player.Inventory?.Session?.CurrentVisit : null;
-    public bool CanUse(Player player) => Visit(player) is { BargainAnalysisBonus: null } &&
+    public bool CanUse(Player player) => Visit(player) is { } visit && !visit.GetBargainBonus().HasValue &&
         GetSlot(0).Item?.TryGet<IItemPower>(out var battery) == true && battery.CanSupply(Settings().Power);
     public bool TryUse(Player player)
     {
-        if (Visit(player) is not { BargainAnalysisBonus: null } visit || GetSlot(0).Item?.TryGet<IItemPower>(out var battery) != true) return false;
+        if (Visit(player) is not { } visit || visit.GetBargainBonus().HasValue || GetSlot(0).Item?.TryGet<IItemPower>(out var battery) != true) return false;
         var settings = Settings();
         if (!visit.TryApplyBargainAnalysis(settings.Bonus,() => battery.TrySupply(settings.Power))) return false;
         Gameplay.ItemSound.Play(Owner, Gameplay.GameAudio.ModuleInsert);
@@ -66,9 +66,9 @@ internal sealed class DealMaker : Workstation, IMachinePowerDraw, IPlayerItemUse
         {
             var visit = Visit(HeldBy);
             int now = Environment.TickCount, version = Owner.Components.InformationVersion;
-            if (version != contentRevision || visit != lastVisit || visit?.BargainAnalysisBonus != lastBonus || unchecked((uint)(now - checkedAt)) >= 1000)
+            if (version != contentRevision || visit != lastVisit || visit?.GetBargainBonus() != lastBonus || unchecked((uint)(now - checkedAt)) >= 1000)
             {
-                contentRevision = version; lastVisit = visit; lastBonus = visit?.BargainAnalysisBonus; checkedAt = now;
+                contentRevision = version; lastVisit = visit; lastBonus = visit?.GetBargainBonus(); checkedAt = now;
                 unchecked { commandRevision++; }
             }
             return commandRevision;
@@ -86,7 +86,7 @@ internal sealed class DealMaker : Workstation, IMachinePowerDraw, IPlayerItemUse
     {
         var settings = Settings();
         var visit = Visit(HeldBy);
-        output.Add(visit?.BargainAnalysisBonus is int bonus ? usedHint.Get(text["used"],bonus,"0") :
+        output.Add(visit?.GetBargainBonus() is int bonus ? usedHint.Get(text["used"],bonus,"0") :
             new ItemInfoEntry(text.Get(visit == null ? "no_customer" : "ready")));
         output.Add(bonusHint.Get(text["chance"],settings.Bonus,"0"));
         output.Add(costHint.Get(text["cost"],settings.Power,"0"));

@@ -17,7 +17,6 @@ public interface IItemInventoryPanel : IItemComponent
 public sealed class GridInventoryPanel : IItemInventoryPanel
 {
     private readonly IItemGridStorage container;
-    public GridInventoryPanel(ItemGridContainer container) : this((IItemGridStorage)container) { }
     public GridInventoryPanel(IItemGridStorage container) =>
         this.container = container ?? throw new System.ArgumentNullException(nameof(container));
 

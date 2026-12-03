@@ -30,7 +30,7 @@ public sealed partial class ShopSession
 
     public bool CanWelcomeCustomer(CustomerDefinition entry) => !EndingPending && Ending == null && !IsOutside && IsShutterOpen && CurrentCustomer == null &&
         Catalog.TryGetCustomer(entry.Id, out var registered) && ReferenceEquals(entry, registered) &&
-        (!entry.RequiresInvitation || invitations.Contains(entry.Id)) && entry.Available?.Invoke(this) != false;
+        (!entry.RequiresInvitation || invitations.Contains(entry.Id)) && entry.Available.Value(this);
 
     public bool TryWelcomeCustomer(ResourceId id)
     {
@@ -56,7 +56,7 @@ public sealed partial class ShopSession
     {
         if (CurrentVisit == null) return false;
         VisitLeaving?.Invoke(this);
-        InvokeService(CurrentCustomer?.Depart);
+        InvokeService(CurrentCustomer?.Depart.Value);
         CloseTrade();
         ReleaseVisitorGoods();
         Conversation.Close();
@@ -73,7 +73,7 @@ public sealed partial class ShopSession
             !Catalog.TryGetPhoneService(entry.Id, out var registered) || !ReferenceEquals(entry, registered)) return false;
         foreach (var prerequisite in entry.Prerequisites)
             if (!HasPhoneUpgrade(prerequisite)) return false;
-        return entry.Available?.Invoke(this) != false;
+        return entry.Available.Value(this);
     }
 
     public bool TryUsePhoneService(ResourceId id)
@@ -83,7 +83,7 @@ public sealed partial class ShopSession
         long balance = Player.Credits;
         Player.SetCredits(balance - entry.Cost);
         if (entry.OneTime) purchasedUpgrades.Add(id);
-        try { InvokeService(entry.Apply); }
+        try { InvokeService(entry.Apply.Value); }
         catch
         {
             if (entry.OneTime) purchasedUpgrades.Remove(id);
@@ -94,20 +94,13 @@ public sealed partial class ShopSession
         return true;
     }
 
-    internal int RegularVisitorCount(int baseCount)
-    {
-        var request = new RegularVisitorAttendance(Player, baseCount, WentOutLastNight ? 1 : 0);
-        runtime?.Events.Publish(request);
-        return (int)Math.Clamp((long)request.Count - request.OutingPenalty, 0, 6);
-    }
-
     internal int lastOutingDay { get => Outing.LastOutingDay; set => Outing.LastOutingDay = value; }
     internal bool WentOutLastNight => lastOutingDay > 0 && Day - 1 == lastOutingDay;
     public int OutingRestNightsLeft
     {
         get
         {
-            int rest = Player.Properties.GetOrDefault(ShopPlayerProperties.OutingRestNights);
+            int rest = Player.Properties.GetOrDefault(ShopHostProperties.OutingRestNights);
             return lastOutingDay <= 0 || rest <= 0 ? 0 : (int)Math.Clamp((long)lastOutingDay + 1 + rest - Day, 0, rest);
         }
     }
@@ -115,7 +108,7 @@ public sealed partial class ShopSession
 
     public bool CanTravelTo(OutsideDestinationDefinition entry) => CanOpenTransit &&
         Catalog.TryGetOutsideDestination(entry.Id, out var registered) && ReferenceEquals(entry, registered) && entry.Discovered?.Invoke(this) != false &&
-        entry.Available?.Invoke(this) != false && Catalog.EnterDestination.Value(this, entry);
+        entry.Available.Value(this) && Catalog.EnterDestination.Value(this, entry);
 
     public bool TryTravelTo(ResourceId id) => TryTravelTo(id, null);
 
@@ -144,7 +137,7 @@ public sealed partial class ShopSession
             Outing.BeginVisit(runtime, Temperatures);
             Outing.Ground.GroundAdmission = MayLeaveOnGround;
             if (entry.Merchant != null) EnterMerchant(entry.Merchant);
-            InvokeService(entry.Enter);
+            InvokeService(entry.Enter.Value);
         }
         catch
         {
@@ -180,7 +173,7 @@ public sealed partial class ShopSession
         if (!IsOutside || !abandonGroundItems && Outing.Ground?.IsEmpty == false) return false;
         InvokeService(shop =>
         {
-            CurrentDestination?.Return?.Invoke(shop);
+            CurrentDestination?.Return.Value(shop);
             if (HasMerchantCounters) LeaveMerchant();
             if (CurrentDestination?.UsesCarriedInventory == true) UnpackReturnedItems(returning:true);
             Outing.EndVisit();

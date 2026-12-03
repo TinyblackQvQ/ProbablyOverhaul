@@ -42,10 +42,25 @@ public sealed class ContentRegistration : IRunContent, IRegistrationDomain<Conte
     private ItemDefinitions draftItems;
     internal FunctionBatch Functions { get; } = new();
 
+    private readonly Dictionary<(ContentFlow, ResourceId), FunctionDefinition> functionDefinitions = new();
+
+    internal void RegisterDefinition(IContentDefinition definition)
+    {
+        var key = (CurrentFlow, definition.Id);
+        if (definition is FunctionDefinition editable)
+        {
+            editable.BindRegistration(CurrentFlow, Functions.Identity);
+            functionDefinitions[key] = editable;
+        }
+        else if (functionDefinitions.Count != 0) functionDefinitions.Remove(key);
+    }
+
     internal bool IsCurrentFunction(HandlerSlot slot) => slot.Batch != null ? ReferenceEquals(slot.Batch, Functions.Identity) : slot.Owner switch
     {
         ItemDefinition item => draftItems != null && draftItems.TryGet(item.Id, out var current) && ReferenceEquals(current, item)
             && (slot.BindingOwner == null || ReferenceEquals(slot.BindingOwner, draftItems.AssemblyFor(item)) && slot.IsBound()),
+        FunctionDefinition d => ReferenceEquals(d.RegistrationBatch, Functions.Identity) &&
+            functionDefinitions.TryGetValue((d.OwningFlow, d.Id), out var registered) && ReferenceEquals(d, registered),
         SceneDefinition scene => Scenes.TryGet(scene.Id, out var current) && ReferenceEquals(current, scene),
         _ => false
     };
@@ -146,6 +161,7 @@ public sealed class ContentRegistration : IRunContent, IRegistrationDomain<Conte
     void IRegistrationDomain<ContentMod, ContentContext>.Publish()
     {
         Functions.Publish(IsCurrentFunction);
+        functionDefinitions.Clear();
         items.Publish(draftItems);
         draftItems = null;
         origins.Clear();
@@ -162,7 +178,7 @@ public sealed class ContentRegistration : IRunContent, IRegistrationDomain<Conte
     {
         ItemEdits = null;
         draftItems = null;
-        origins.Clear(); conflicts.Clear(); Functions.Clear();
+        origins.Clear(); conflicts.Clear(); Functions.Clear(); functionDefinitions.Clear();
         try { Assets.Dispose(); }
         finally { Texts.Dispose(); }
     }

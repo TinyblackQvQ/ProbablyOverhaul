@@ -12,13 +12,6 @@ using ProbablyOverhaul.Upgrades;
 
 namespace ProbablyOverhaul.Machines;
 
-/// <summary>Numbered sockets from which a player can select a held tool.</summary>
-public interface IQuickToolSlots : IItemStorageAccess
-{
-    int UnlockedCount { get; }
-    bool TryUnlockSlot(long addedValue);
-}
-
 internal sealed class Toolbox : Workstation, ISocketStorage, IQuickToolSlots, IItemDropTarget, IMaterialUpgradeTarget, IItemInfoProvider, IItemWindow
 {
     private static readonly ResourceId ScrapDrop = new("ps", "sound", "scrap_metal_drop");

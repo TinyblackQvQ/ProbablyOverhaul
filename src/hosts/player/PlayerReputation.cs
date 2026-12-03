@@ -11,18 +11,6 @@ public sealed class PlayerReputation : Components.IComponent
     private DifficultyMultipliers difficulty;
     private IReadOnlyList<FactionDefinition> Definitions { get; }
     private readonly List<PlayerEffectBinding> effects = new();
-    internal static void Register(Content.RegistrationPlan plan) =>
-        plan.OnRegister(PlayerPropertyRegistry.Flow, w =>
-        {
-            var catalog = w.Shop;
-            w.OnPlayerCreated(p => p.Set(new PlayerReputation(p, catalog.Factions)));
-            w.OnPlayerMounted(binding =>
-            {
-                if (!binding.Player.TryGet<PlayerReputation>(out var reputation)) return;
-                binding.OnRelease(reputation.Unmount);
-                reputation.Mount();
-            });
-        });
 
     internal void Mount()
     {

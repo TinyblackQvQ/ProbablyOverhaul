@@ -11,6 +11,13 @@ namespace ProbablyOverhaul.Gameplay;
 
 internal static class WineContent
 {
+    internal static void Configure(RegistrationPlan plan, Func<ResourceId, string, string, string, I18n.TextRef> openingText, ISpriteLayerSource liquidSprites)
+    {
+        plan.OnRegister(BuiltInFlows.Categories, WineContent.RegisterCategories);
+        plan.OnRegister(BuiltInFlows.Items, w => WineContent.Register(w, openingText, liquidSprites));
+        plan.OnRegister(BuiltInFlows.WineRecipes, WineRecipes.RegisterRecipes);
+    }
+
     internal static readonly ResourceId Bottle = ResourceId.Parse("ps::item/wine_bottle");
 
     internal static void RegisterCategories(CategoryWriter writer)

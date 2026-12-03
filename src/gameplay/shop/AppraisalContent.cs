@@ -73,6 +73,12 @@ internal static class AppraisalContent
     internal static readonly ResourceId HandType = new("ps","appraisal_type","prosthetic_hand");
     internal static void Register(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.Customers, writer => writer.OnShopCreated(shop =>
+            shop.ResumingTradeDialogue += static current =>
+            {
+                if (current.CurrentVisit?.TryGet<IAppraisalClient>(out var client) == true)
+                    client.ResumeReply(current);
+            }));
         plan.OnRegister(BuiltInFlows.Items,w => {
             StockItem.Define(w,"hand","Prosthetic Hand",100,"Items/items_inspectable","hand_steel",2,3,b => {
                 var hand=new ProstheticHand(); b.Add<ProstheticHand>(hand); b.Add<IInspectionLayers>(hand); b.Add<IAppraisalValue>(hand); b.Add<IItemSpriteVariant>(hand);
@@ -89,8 +95,8 @@ internal static class AppraisalContent
             ResourceId.Parse("ps::story/appraisal/resume"), ShopSession.StoreScene, scope =>
             {
                 var shop = scope.Scene<ShopSession>();
-                if (shop.CurrentVisit?.TryGet<IAppraisalClient>(out var client) == true && client is AppraisalClient appraisal)
-                    appraisal.ResumeReply(shop);
+                if (shop.CurrentVisit?.TryGet<IAppraisalClient>(out var client) == true)
+                    client.ResumeReply(shop);
             }, initiallyActive:true)));
         RegisterClient("scavAppraisal",false);
         RegisterClient("scavAppraisalRandom",true);

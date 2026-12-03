@@ -36,7 +36,7 @@ internal sealed class ShopTabletQuote
             var item = placement.Item;
             if (shop.IsCustomerStock(item) != merchant) continue;
             bool selected = ReferenceEquals(expanded,item);
-            if (selected) Details.Add(new TradePriceLine(TradePriceReasons.Basis, TradeValue.Estimate(item).Basis, false));
+            if (selected) Details.Add(new TradePriceLine(TradeQuoteText.Basis, TradeValue.Estimate(item).Basis, false));
             var price = shop.CounterListPrice(item, selected ? Details.Add : null);
             if (selected) TradeValue.ExplainIntrinsic(item, Details.Add);
             Rows.Add((item,price));
@@ -82,7 +82,7 @@ public sealed partial class UnityShopScene
         tabletTradePenalty = ShopPlayerProperties.TradePenaltyFor(shop.Player);
         tabletSaleMultiplier = ShopPlayerProperties.SaleMultiplierFor(shop.Player);
         tabletCredits = shop.Player.Credits; tabletBudget = shop.CustomerBudget;
-        tabletBargainBonus = shop.CurrentVisit?.BargainAnalysisBonus;
+        tabletBargainBonus = shop.CurrentVisit?.GetBargainBonus();
     }
     internal void RefreshTablet()
     {

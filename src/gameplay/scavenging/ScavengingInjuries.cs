@@ -61,7 +61,7 @@ public static class ScavengingInjuries
             {
                 if (Read(call.Arguments.Player).Severity > 5) call.Return(false);
             }));
-        plan.OnRegister(PlayerPropertyRegistry.Flow, writer =>
+        plan.OnRegister(PlayerPropertyRegistration.Flow, writer =>
         {
             writer.Define(Condition, default(WoundCondition), static (_, replacement) => replacement,
                 new SettingCodec<WoundCondition>(WriteSnapshot, ReadSnapshot));

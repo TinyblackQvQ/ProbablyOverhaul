@@ -26,6 +26,7 @@ internal static class AugmentationContent
         "turbo_booster_hypertech","hypertech_bay","mind_reprogrammer","system_uncapped_neural_core" },StockItem.Item);
     internal static void Configure(RegistrationPlan plan)
     {
+        BargainAnalysisRules.Configure(plan);
         plan.OnRegister(BuiltInFlows.Items,(w,results) =>
         {
             Shop.AugScanner.Register(w); Shop.DealMaker.Register(w); MindReprogrammer.Register(w);

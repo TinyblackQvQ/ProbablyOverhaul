@@ -12,9 +12,9 @@ public sealed partial class ShopSession
     {
         Events.Publish(new StartingShopNight(this));
         RunNightEarly();
-        processingNight = true;
+        IsProcessingNight = true;
         try { Temperatures.AdvanceSeconds(360); }
-        finally { processingNight = false; }
+        finally { IsProcessingNight = false; }
         Events.Publish(new CompletedNightPhase(this, NightPhase.Early));
         RunNightNormal();
         Events.Publish(new CompletedNightPhase(this, NightPhase.Normal));
@@ -26,12 +26,12 @@ public sealed partial class ShopSession
     public void RunNightNormal() => RunPhase(NightPhase.Normal);
     public void RunNightLate() => RunPhase(NightPhase.Late);
 
-    internal bool processingNight;
+    public bool IsProcessingNight { get; private set; }
     private void RunPhase(NightPhase phase)
     {
         RequireAccess();
-        if (processingNight) throw new InvalidOperationException("Night processing cannot be reentered.");
-        processingNight = true;
+        if (IsProcessingNight) throw new InvalidOperationException("Night processing cannot be reentered.");
+        IsProcessingNight = true;
         try
         {
             var items = OwnedItems();
@@ -43,7 +43,7 @@ public sealed partial class ShopSession
                 case NightPhase.Late: rules.Late.Value(this, items); break;
             }
         }
-        finally { processingNight = false; }
+        finally { IsProcessingNight = false; }
     }
 
     /// <summary>One snapshot for a player command. Visits accessible shop containers once, including nested contents.

@@ -139,7 +139,7 @@ public sealed partial class UnityShopScene
             shownWaiting = waiting;
         }
         long funds = shop.Player.Credits;
-        int due = shop.Lease?.DueDay ?? 0;
+        int due = shop.GetLease()?.DueDay ?? 0;
         if (funds != shownFunds || shownDay != shop.Day || due != shownDue)
         {
             shownFunds = funds; shownDay = shop.Day; shownDue = due;

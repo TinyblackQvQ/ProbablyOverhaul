@@ -10,44 +10,6 @@ using ProbablyOverhaul.Story.Content;
 
 namespace ProbablyOverhaul.Trading;
 
-public enum BargainOffer { Discount, Markup, BuyingMarkup, BuyingDiscount, Blackmail, Threaten }
-public interface IBargainDialogue
-{
-    void Resume();
-}
-
-public interface IVisitPressure : IComponent
-{
-    bool Coerced { get; }
-    bool Threatened { get; }
-}
-public interface IBargainForecast : IComponent
-{
-    bool Offered(BargainOffer offer);
-    (int Accept, int Leave) Odds(BargainOffer offer, int percent);
-    double PreviewReputation(TradeDirection direction, double initial, BargainOffer offer, int percent);
-}
-public interface IBargaining : IComponent
-{
-    bool CanOffer(BargainOffer offer);
-    bool Propose(BargainOffer offer, int percent);
-    decimal PriceFactor(TradeDirection direction, Action<TradePriceLine> explain = null);
-    double ReputationFactor(TradeDirection direction, double initial);
-}
-
-public static partial class TradeSystem
-{
-    public static bool TryBargain(TradeSession session, IComponentHost participant, BargainOffer offer, int percent)
-    {
-        if (session == null || session.IsClosed || session.Busy ||
-            !(ReferenceEquals(session.First,participant) || ReferenceEquals(session.Second,participant)) ||
-            !participant.TryGet<IBargaining>(out var ability)) return false;
-        session.Busy = true;
-        try { return ability.Propose(offer,percent); }
-        finally { session.Busy = false; }
-    }
-}
-
 /// <summary>Per-visit negotiated terms. Serialized percentages and spent offers survive reloading a visit.</summary>
 internal sealed class CustomerBargaining : IBargaining, IBargainForecast, IVisitPressure, IBargainDialogue
 {
@@ -86,9 +48,9 @@ internal sealed class CustomerBargaining : IBargaining, IBargainForecast, IVisit
         int blackmail = sign * Applied(BargainOffer.Blackmail), threat = sign * Applied(BargainOffer.Threaten);
         var label = buying ? (adjustment < 0 ? TradePriceReasons.BuyingDiscount : TradePriceReasons.BuyingMarkup) :
             (adjustment < 0 ? TradePriceReasons.BargainDiscount : TradePriceReasons.BargainMarkup);
-        TradePriceReasons.Percent(explain, label, adjustment);
-        TradePriceReasons.Percent(explain, TradePriceReasons.Blackmail, blackmail);
-        TradePriceReasons.Percent(explain, TradePriceReasons.Threat, threat);
+        TradeQuoteText.Percent(explain, label, adjustment);
+        TradeQuoteText.Percent(explain, TradePriceReasons.Blackmail, blackmail);
+        TradeQuoteText.Percent(explain, TradePriceReasons.Threat, threat);
         return (1 + adjustment / 100m) * (1 + blackmail / 100m) * (1 + threat / 100m);
     }
     public double ReputationFactor(TradeDirection direction, double initial) => Reputation(direction,initial,null,0);
@@ -112,7 +74,7 @@ internal sealed class CustomerBargaining : IBargaining, IBargainForecast, IVisit
         int bonus = (int)(standing?.Amount ?? 0) / (offer == BargainOffer.Blackmail ? 4 : 6);
         if (bonus < 0) bonus *= 2;
         if (IsEventVisitor) bonus += 15;
-        long threshold = (offer == BargainOffer.Blackmail ? 60 : 100 - 2L * percent) + bonus + (visit.BargainAnalysisBonus ?? 0);
+        long threshold = (offer == BargainOffer.Blackmail ? 60 : 100 - 2L * percent) + bonus + (visit.GetBargainBonus() ?? 0);
         int accepts = terms.AlwaysRejectBadBargain ? 0 : (int)Math.Clamp(threshold,0,100);
         int leaves = offer == BargainOffer.Blackmail || terms.StaysAfterFailedBargain ? 0 :
             (int)Math.Clamp(100 - Math.Max(accepts,Math.Round(100 - 1.2 * percent + bonus)),0,100);

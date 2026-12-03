@@ -260,7 +260,7 @@ internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWi
     public void Refresh()
     {
         long start = shop.Day - (shop.Day - 1) % 7;
-        var lease = shop.Lease;
+        var lease = shop.GetLease();
         var entries = new CalendarEntry[14,5];
         void Place(CalendarEntry entry)
         {
@@ -305,7 +305,7 @@ internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWi
             notice = lease.IsMortgaged ? shop.Texts.Bind(CalendarId,"installment").Format(lease.MortgagePayment,when) : lease.Arrears == 0 ? Text("mech_rent_landlord", lease.WeeklyRent, when) :
                 Text("mech_rent_landlord_missed", lease.WeeklyRent, lease.Arrears, when);
         }
-        SetNotice(notice, lease is { Purchased: false } ? Text("mech_rent_property_value", shop.PropertyPrice) : "");
+        SetNotice(notice, lease is { Purchased: false } ? Text("mech_rent_property_value", shop.Get<ShopTenancy>().PropertyPrice) : "");
         Select(currentTab);
     }
     private void UpdateStatus()
@@ -327,9 +327,9 @@ public sealed partial class UnityShopScene
         if (shop.IsOutside) return;
         if (powerShade != null) powerShade.SetActive(!shop.Get<ShopNightServices>().PowerOn);
         string Text(string key, params object[] args) => string.Format(shop.Text("Mechanic", key), args);
-        int until = Math.Max(0, (shop.Lease?.DueDay ?? 0) - shop.Day);
-        string name = Text(shop.Lease?.IsMortgaged == true ? "event_mortgage_payment" : "mech_calendar_keyword_rent");
-        string due = shop.Lease is not { Purchased: false } ? "" : until switch
+        int until = Math.Max(0, (shop.GetLease()?.DueDay ?? 0) - shop.Day);
+        string name = Text(shop.GetLease()?.IsMortgaged == true ? "event_mortgage_payment" : "mech_calendar_keyword_rent");
+        string due = shop.GetLease() is not { Purchased: false } ? "" : until switch
         {
             0 => Text("mech_calendar_due_today", name), 1 => Text("mech_calendar_due_tomorrow", name),
             _ => Text("mech_calendar_due_in_days", name, until)

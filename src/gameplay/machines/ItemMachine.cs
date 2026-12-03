@@ -16,15 +16,6 @@ public abstract class MachineDefinition : ItemDefinition
     }
 }
 
-public interface IItemMachine : IItemSlotTransfer
-{
-    int SlotCount { get; }
-    new ISlotBase GetSlot(int index);
-    bool CanPutItem(IGameItem item, int index, int? rotation = null, string side = null);
-    new bool TryPutItem(IGameItem item, int index, int? rotation = null, string side = null);
-    new bool TryExportItem(int index, out IGameItem item, string side = null);
-}
-
 /// <summary>The holder identifies the cells in which positional module effects apply.</summary>
 public interface IModuleLayoutHost : ISlotStorageOwner
 {

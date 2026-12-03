@@ -124,8 +124,8 @@ internal sealed class ShopBargainingWindow : IShopTradeWindow
         var (success, leave) = forecast.Odds(kind,percent);
         string hint = Format("accepts",success) + "\n" + Format("refuses",100 - success - leave);
         if (kind is BargainOffer.Markup or BargainOffer.BuyingDiscount) hint += "\n" + Format("walks_out",leave);
-        if (visitor.BargainAnalysisBonus is > 0 && Shop.CurrentCustomer.Trade?.AlwaysRejectBadBargain != true)
-            hint += "\n\n" + Format("deal_maker_bonus",visitor.BargainAnalysisBonus.Value);
+        if (visitor.GetBargainBonus() is > 0 && Shop.CurrentCustomer.Trade?.AlwaysRejectBadBargain != true)
+            hint += "\n\n" + Format("deal_maker_bonus",visitor.GetBargainBonus().Value);
         scene.SetControlHint(hint);
     }
     private void ShowReputation(BargainOffer? offer,int rate)

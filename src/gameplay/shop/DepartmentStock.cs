@@ -9,6 +9,16 @@ namespace ProbablyOverhaul.Shop;
 // Stock shared by the departmental crate pools, story visitors and suppliers.
 internal static class DepartmentStock
 {
+    internal static void Configure(RegistrationPlan plan)
+    {
+        plan.OnRegister(BuiltInFlows.Categories, w =>
+        {
+            foreach (var category in new[] { "chemical_supplies", "munition", "midline", "medical_tool", "machine" }) w.RegisterCategory(category);
+        });
+        plan.OnRegister(BuiltInFlows.Items, DepartmentStock.Register);
+        plan.OnPostRegister(BuiltInFlows.Items, DepartmentStock.RegisterProvenance);
+    }
+
     internal static void Register(ItemWriter writer)
     {
         var restricted = writer.Categories.Get(StockItem.Category("contraband"));

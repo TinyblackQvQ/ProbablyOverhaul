@@ -245,7 +245,7 @@ internal sealed class BottledLiquidTrade : ItemComponent, IItemUnitValue, Tradin
         int grade = WaterTestStrip.Band(Owner.Get<IWaterQualityLabel>().DisplayPurity);
         var choice = WaterQualityLabel.Options[grade];
         // The modifier applies to the water, excluding the bottle.
-        Trading.TradePriceReasons.Percent(record, choice.Caption, WaterQualityLabel.PriceModifiers[grade]);
+        Trading.TradeQuoteText.Percent(record, choice.Caption, WaterQualityLabel.PriceModifiers[grade]);
     }
 
     protected override void OnCreated()

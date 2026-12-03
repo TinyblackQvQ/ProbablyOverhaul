@@ -63,7 +63,7 @@ public class ContentContext : FunctionWriter
     {
         RequireActive();
         if (slot == null) throw new ArgumentNullException(nameof(slot));
-        var flow = slot.Flow ?? (slot.Owner is SceneDefinition ? (ContentFlow)BuiltInFlows.Scenes : BuiltInFlows.Items);
+        var flow = slot.Flow ?? (slot.Owner as FunctionDefinition)?.OwningFlow ?? (slot.Owner is SceneDefinition ? (ContentFlow)BuiltInFlows.Scenes : BuiltInFlows.Items);
         if (!Registration.CanEdit(flow) || !Registration.IsCurrentFunction(slot))
             throw new InvalidOperationException("Edit a function on its currently registered owner.");
         if (slot.BindingOwner == null && slot.Owner is ItemDefinition item) item.RequireEditable();

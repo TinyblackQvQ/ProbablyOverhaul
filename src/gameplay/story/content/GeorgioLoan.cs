@@ -26,7 +26,7 @@ internal static class GeorgioLoan
             var loan = shop.Player.Get<StoryFlags>();
             if (shop.Endless || !(loan.Get<long?>("georgio.outstanding") > 0)) return false;
             long elapsed = shop.Day - loan.Get<long>("georgio.lentDay");
-            return elapsed > 5 && shop.Lease?.Due(shop.Day) == true && shop.Player.Credits < shop.Lease.AmountDue ||
+            return elapsed > 5 && shop.GetLease()?.Due(shop.Day) == true && shop.Player.Credits < shop.GetLease().AmountDue ||
                 elapsed > 25 && shop.Day % 7 != 0;
         }, Repayment).Register(plan, CustomerPortraits.Fixed("george"));
     }

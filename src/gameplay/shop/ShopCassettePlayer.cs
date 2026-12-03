@@ -10,10 +10,18 @@ public enum CassettePlayback { Stopped, Playing, Paused }
 /// <summary>Playback belongs to the shop's cassette deck. A mounted audio presenter plays the requested track.</summary>
 public sealed class ShopCassettePlayer : Components.IComponent
 {
-    internal static void Register(Content.RegistrationPlan plan) => plan.OnRegister(Content.BuiltInFlows.Audio, writer =>
-        writer.RegisterShopState(static shop => new ShopCassettePlayer(shop.GetGrid(ShopArea.CassetteDeck)),
-            static (deck, data) => { if (deck.Save() is JObject playback) data["tapePlayback"] = playback; },
-            static (deck, data) => deck.Restore((JObject)data["tapePlayback"])));
+    internal static void Register(Content.RegistrationPlan plan)
+    {
+        plan.OnRegister(Content.BuiltInFlows.Audio, writer =>
+            writer.RegisterShopState(static shop => new ShopCassettePlayer(shop.GetGrid(ShopArea.CassetteDeck)),
+                static (deck, data) => { if (deck.Save() is JObject playback) data["tapePlayback"] = playback; },
+                static (deck, data) => deck.Restore((JObject)data["tapePlayback"])));
+        plan.OnRegister(Content.BuiltInFlows.Items, writer =>
+        {
+            writer.Edit(writer.Shop.AreaAdmission(ShopArea.CassetteDeck)).Replace(static item => item.TryGet<IMusicCassette>(out _));
+            writer.Edit(writer.Shop.AreaAdmission(ShopArea.CassetteStorage)).Replace(static item => item.TryGet<IMusicCassette>(out _));
+        });
+    }
 
     private readonly ShopGrid cassettes;
     private int version = -1, index;

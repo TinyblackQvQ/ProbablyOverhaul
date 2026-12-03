@@ -10,6 +10,16 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Shop;
 
+/// <summary>One customer ask. Explain is optional and receives adjustments in calculation order.</summary>
+public readonly struct SupplierQuote
+{
+    public ShopSession Shop { get; }
+    public IGameItem Item { get; }
+    public Action<TradePriceLine> Explain { get; }
+    internal SupplierQuote(ShopSession shop, IGameItem item, Action<TradePriceLine> explain)
+    { Shop = shop; Item = item; Explain = explain; }
+}
+
 /// <summary>Prices from the customer's perspective. A null bid declines the item. A null budget is unlimited.</summary>
 public sealed class CustomerTrade
 {
@@ -247,25 +257,23 @@ public sealed partial class ShopSession
         ask = listed.Basis;
         if (ask.HasValue)
         {
-            explain?.Invoke(new TradePriceLine(TradePriceReasons.Ask, ask.Value, false));
+            explain?.Invoke(new TradePriceLine(TradeQuoteText.Ask, ask.Value, false));
             decimal market = 0;
             if (listed.Market)
             {
-                market = (this.GetMarket()?.PricePercent(item, explain) ?? 0) + TradeRestrictions.MarketPercent(item, Player, true, explain);
+                market = Catalog.SupplierMarketAdjustment.Value(new SupplierQuote(this, item, explain));
                 var terms = CurrentCustomer?.Trade;
                 int supplier = terms?.SupplierMarkupPercent?.Invoke(this) ?? 0;
-                TradePriceReasons.Percent(explain, terms?.SupplierMarkupLabel ?? (supplier > 0 ? TradePriceReasons.Supplier : TradePriceReasons.Discount), supplier);
+                TradeQuoteText.Percent(explain, terms?.SupplierMarkupLabel ?? (supplier > 0 ? TradeQuoteText.Supplier : TradeQuoteText.Discount), supplier);
                 market += supplier;
             }
             market += listed.Adjustment;
             if (explain != null && listed.Adjustment != 0)
             {
-                var label = listed.Reason is { } reason ? new Dialogue.DialogueText(reason, "name", null) : TradePriceReasons.Discount;
-                TradePriceReasons.Percent(explain, label, listed.Adjustment);
+                var label = listed.Reason is { } reason ? new Dialogue.DialogueText(reason, "name", null) : TradeQuoteText.Discount;
+                TradeQuoteText.Percent(explain, label, listed.Adjustment);
             }
-            int perfume = CurrentVisit.PerfumePricePercent;
-            if (perfume != 0) TradePriceReasons.Percent(explain, TradePriceReasons.Perfume[CurrentVisit.PerfumeInfluence], -perfume);
-            int penalty = ShopPlayerProperties.TradePenaltyFor(Player, explain) - perfume;
+            int penalty = Catalog.SupplierPlayerAdjustment.Value(new SupplierQuote(this, item, explain));
             decimal factor = CurrentVisit.TryGet<IBargaining>(out var bargaining) ? bargaining.PriceFactor(TradeDirection.PlayerBuys, explain) : 1m;
             ask = (long)Math.Clamp(decimal.Round(ask.Value * Math.Max(0, (100m + penalty + market) / 100m) * factor),0,long.MaxValue);
         }
@@ -273,12 +281,8 @@ public sealed partial class ShopSession
     }
     public bool IsCustomerStock(IGameItem item) => item != null && consigned.ContainsKey(item);
 
-    internal bool WithholdsContraband => CurrentVisit?.TryGet<ICustomerFaction>(out var faction) == true &&
-        (faction.Faction.Equals(FactionRanks.Lower) && Player.Properties.GetOrDefault(ShopReputationProperties.LowerContrabandRefused) ||
-         faction.Faction.Equals(FactionRanks.Market) && Player.Properties.GetOrDefault(ShopReputationProperties.MarketContrabandRefused));
-
     // The refusal applies on admission. Previously offered stock keeps its agreed terms if standing changes.
-    private bool AllowsNewOffer(IGameItem item) => !WithholdsContraband || item.LevelFor(Player) == 0;
+    private bool AllowsNewOffer(IGameItem item) => Catalog.AllowsNewOffer.Value(this, item);
 
     private void SetStock(IGameItem item, long? price, bool market = false, int adjustment = 0, ResourceId? reason = null)
     {

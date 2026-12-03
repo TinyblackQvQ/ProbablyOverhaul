@@ -6,12 +6,6 @@ using ProbablyOverhaul.Runtime;
 
 namespace ProbablyOverhaul.Shop;
 
-/// <summary>Optional admission policy for placement previews before an item leaves its holder.</summary>
-public interface IStorageInputFilter
-{
-    bool AcceptsInput(IGameItem item);
-}
-
 /// <summary>A holder supporting quick transfers in the shop. Slot numbers identify actual occupied cells.</summary>
 public class ItemGridContainer : ItemComponent, IRearrangeableGrid, IItemPutReceiver, IItemSlotAdmission, IStorageInputFilter, Trading.ITradeContents,
     ISlotStorageOwner, IItemExportPolicy, IItemShapePolicy, IItemDocumentStateComponent, IItemRuntimeLifecycle, IFixedUpdatable

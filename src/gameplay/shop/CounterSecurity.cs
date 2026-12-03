@@ -309,6 +309,10 @@ internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
 /// <summary>Dispatch a counter interaction to the current participant, then publish the observed result.</summary>
 public static class CounterSecuritySystem
 {
+    /// <summary>A visit can supply its own arrest script over the security subject's ordinary response.</summary>
+    public static IArrestConversation GetArrestConversation(this ShopVisit visit) => visit.TryGet<IArrestConversation>(out var script) ? script :
+        visit.TryGet<ICounterSecuritySubject>(out var subject) ? subject as IArrestConversation : null;
+
     public static bool TryAct(ShopSession shop, Player player, ShopVisit customer, CounterAction action)
     {
         if (shop == null || customer == null || !ReferenceEquals(shop.Player,player) || !ReferenceEquals(shop.CurrentVisit,customer) ||
@@ -331,6 +335,12 @@ public sealed class CounterSecuritySession : ProbablyOverhaul.Components.ICompon
     internal CounterSecuritySession(ShopSession shop) => ownerShop = shop;
     internal static void Register(Content.RegistrationPlan plan) => plan.OnRegister(Content.BuiltInFlows.Customers, writer =>
     {
+        writer.OnVisitSnapshot(static (_, snapshot, cursor) =>
+        {
+            var data = (JObject)snapshot["data"];
+            if (cursor != null && data.Value<bool>("arrest.shot") && data.ContainsKey("arrest.line"))
+                data["arrest.line"] = cursor;
+        });
         writer.OnShopCreated(shop =>
         {
             shop.Set(new CounterSecuritySession(shop));
@@ -457,7 +467,7 @@ public sealed class CounterSecuritySession : ProbablyOverhaul.Components.ICompon
         var outcome = (SecurityOutcome)visit.Data.Value<int>("arrest.outcome");
         if (!visit.Data.Value<bool>("arrest.shot"))
         {
-            var response = Escorting(visit) ? null : visit.ArrestConversation?.OpenArrest(ownerShop, visit, outcome, first);
+            var response = Escorting(visit) ? null : visit.GetArrestConversation()?.OpenArrest(ownerShop, visit, outcome, first);
             if (response == null) RequestReportEscort(visit);
             else ownerShop.Conversation.Open(response, () => RequestReportEscort(visit));
             return true;
