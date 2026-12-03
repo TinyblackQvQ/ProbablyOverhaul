@@ -1,4 +1,5 @@
 using System;
+using ProbablyOverhaul.Content;
 using System.Collections.Generic;
 using ProbablyOverhaul.Resources;
 
@@ -120,7 +121,7 @@ public sealed class OutsideDestinationDefinition : IContentDefinition
 }
 
 /// <summary>Published definitions shared by shop sessions in the same content registration.</summary>
-public sealed partial class ShopCatalog
+public sealed partial class ShopCatalog : ProbablyOverhaul.Components.IComponent
 {
     internal I18n.I18n Texts { get; }
     public ShopCatalog() : this(new I18n.I18n()) { }
@@ -130,6 +131,11 @@ public sealed partial class ShopCatalog
         Texts = texts;
         SimulationRate = simulationRate;
     }
+
+    public HandlerSlot<Func<ShopSession, bool>> OpenTransit { get; internal set; }
+    public HandlerSlot<Func<ShopSession, OutsideDestinationDefinition, bool>> EnterDestination { get; internal set; }
+    internal Action<VisitAssembly> PreparingVisit { get; set; }
+    internal Action<VisitAssembly> PreparedVisit { get; set; }
 
     private Action<ShopSession> assembleShop;
     internal void OnShopCreated(Action<ShopSession> assemble) => assembleShop += assemble;

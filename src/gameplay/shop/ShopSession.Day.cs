@@ -236,53 +236,13 @@ public sealed partial class ShopSession
             ProcessNightItems();
             ResolveStorefrontNight();
             shopEvents.Publish(new ShopNightSettling(this));
-            if (OutingRestNightsLeft == 1 && lastOutingDay < Day)
-                AddNightReportLine(Texts.Bind(OutingReport,"ready"));
-            if (lastOutingDay == Day && !Player.Properties.Get(ShopPlayerProperties.WaiveOutingPenalty))
-                AddNightReportLine(Texts.Bind(OutingReport, "attendance_penalty"));
-            ReportWithdrawal(AlcoholReport, ShopPlayerProperties.AlcoholDependence, ShopPlayerProperties.DaysSinceAlcoholUse);
-            ReportWithdrawal(NicotineReport, ShopPlayerProperties.NicotineDependence, ShopPlayerProperties.DaysSinceNicotineUse);
-            ReportWithdrawal(NarcoticReport, ShopPlayerProperties.NarcoticDependence, ShopPlayerProperties.DaysSinceNarcoticUse);
-            if (AdvanceSentinel()) return;
+            if (Ending != null) return;
             shopEvents.Publish(new ShopNightCompleted(Day));
             Investigation.Advance(this);
             run.AdvanceDay();
             ResetMorning();
         }
         finally { endingDay = false; }
-    }
-
-    private static readonly ResourceId OutingReport = new("ps", "night_report", "outing"), AlcoholReport = new("ps", "night_report", "alcohol"),
-        NicotineReport = new("ps", "night_report", "nicotine"), NarcoticReport = new("ps", "night_report", "narcotic"),
-        SentinelReport = new("ps", "night_report", "sentinel");
-
-    private void ReportWithdrawal(ResourceId report, PlayerPropertyKey<bool> dependent, PlayerPropertyKey<int> daysKey)
-    {
-        if (!Player.Properties.TryGet(dependent,out bool active) || !active) return;
-        int days = Player.Properties.Get(daysKey) + 1;
-        if (days >= 20) AddNightReportLine(Texts.Bind(report, "recovery"));
-        else if (days >= 3 && (daysKey != ShopPlayerProperties.DaysSinceNarcoticUse ||
-            Player.Properties.Get(ShopPlayerProperties.DaysSinceNarcoticRelief) >= 2))
-            AddNightReportLine(Texts.Bind(report, "withdrawal"));
-    }
-
-    private bool AdvanceSentinel()
-    {
-        if (!Player.Properties.TryGet(ShopPlayerProperties.Sentinel,out bool active) || !active) return false;
-        int days = Player.Properties.Get(ShopPlayerProperties.DaysSinceInjection) + 1;
-        int DamageAt(int day) => day >= 14 ? 3 : day >= 10 ? 2 : day >= 7 ? 1 : 0;
-        int damage = Player.Properties.Get(ShopPlayerProperties.SentinelDamage) + DamageAt(days);
-        Player.Properties.Set(ShopPlayerProperties.DaysSinceInjection,days);
-        Player.Properties.Set(ShopPlayerProperties.SentinelDamage,damage);
-        if (days >= 6) AddNightReportLine(Texts.Bind(SentinelReport,
-            days >= 14 ? "critical" : days >= 10 ? "severe" : days >= 7 ? "moderate" : "mild"));
-        if (damage >= 20) { FinishRun("sentinel"); return true; }
-        if (damage > 0 && damage + DamageAt(Math.Max(days+1,7)) >= 20)
-            AddNightReportLine(Texts.Bind(SentinelReport, "collapse_lethal"));
-        else if (damage > 0 && days >= 6)
-            AddNightReportLine(Texts.Bind(SentinelReport, damage >= 15 ? "collapse_final" :
-                damage >= 10 ? "collapse_advanced" : "collapse_light"));
-        return false;
     }
 
     private void ResetMorning()

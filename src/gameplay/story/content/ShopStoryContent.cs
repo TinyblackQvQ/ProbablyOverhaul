@@ -172,6 +172,11 @@ internal static class ShopStoryContent
         FlexibleBuyer.Register(plan);
         EleanorRelief.Register(plan);
         CharacterVisits.BeforeOpening(plan);
+        plan.OnRegister(BuiltInFlows.OutsideDestinations, writer =>
+            writer.Edit(writer.Shop.OpenTransit).RegBefore(static (ref FunctionCall<ShopSession, bool> call) =>
+            {
+                if (!call.Arguments.Player.Get<StoryFlags>().Get<bool>("tutorial.afterhoursIntroduced")) call.Return(false);
+            }));
         OpeningSchedule.Configure(plan);
         WeeklySupplier.Register(plan);
         OccasionalVisitors.Register(plan);

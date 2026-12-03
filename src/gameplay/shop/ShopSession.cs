@@ -77,7 +77,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
 
     public ShopSession(Player player, IItemFactory factory, int storageWidth = 24, int storageHeight = 10,
         int counterWidth = 18, int counterHeight = 4, ItemCategoryDefinition dossierItems = null)
-        : this(player, factory, EmptyCatalog, storageWidth, storageHeight, counterWidth, counterHeight, dossierItems) { }
+        : this(player, factory, (player ?? throw new ArgumentNullException(nameof(player))).Get<ShopCatalog>(), storageWidth, storageHeight, counterWidth, counterHeight, dossierItems) { }
 
     public ShopSession(Player player, IItemFactory factory, ShopCatalog catalog, int storageWidth = 24, int storageHeight = 10,
         int counterWidth = 18, int counterHeight = 4, ItemCategoryDefinition dossierItems = null)
@@ -127,8 +127,6 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         }
         try
         {
-            Set<ICounterSecurityRules>(DefaultCounterSecurityRules.Instance);
-            Set(new InventoryWindowPositions());
             Catalog.Assemble(this);
         }
         catch { Dispose(); throw; }

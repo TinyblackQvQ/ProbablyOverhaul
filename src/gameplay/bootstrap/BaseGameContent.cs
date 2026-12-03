@@ -46,6 +46,9 @@ internal sealed class BaseGameContent : ContentMod
         ArmorStock.Register(plan);
         Medical.DressingMaterials.Configure(plan);
         Scavenging.ScavengingInjuries.Configure(plan);
+        OutingNightReport.Configure(plan);
+        SubstanceNightReport.Configure(plan);
+        SentinelIllness.Configure(plan);
         SalvageContent.Register(plan);
         WeeklyLotteryContent.Register(plan);
         RetailFacilityContent.Register(plan);

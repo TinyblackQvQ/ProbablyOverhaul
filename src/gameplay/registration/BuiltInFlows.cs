@@ -117,7 +117,6 @@ public static class BuiltInFlows
         PlayerReputation.Register(plan);
         PlayerTrade.Register(plan);
         Definitions(Perks, content.Perks.Register, () => content.Perks, content.Perks.Publish);
-        WorldMarketCalendar.RegisterWorld(plan);
         Definitions(StartingScenarios, content.NewGame.Register, () => content.NewGame);
         Definitions(Difficulties, content.NewGame.Register, () => content.NewGame, content.NewGame.Publish);
         Definitions(Factions, content.Shop.Register, content.Shop.CloseFactions);
@@ -129,6 +128,10 @@ public static class BuiltInFlows
         var appraisalTypes = new Dictionary<ResourceId,AppraisalTypeDefinition>();
         Definitions(AppraisalTypes,t => appraisalTypes[t.Id] = t,() => content.Shop.AppraisalTypes =
             new System.Collections.ObjectModel.ReadOnlyDictionary<ResourceId,AppraisalTypeDefinition>(appraisalTypes));
+        ShopRegistration.Configure(plan, content.Shop);
+        InventoryWindowPositions.Register(plan);
+        DefaultCounterSecurityRules.Register(plan);
+        Trading.VisitTradeRegistration.Configure(plan);
         Definitions(Customers, content.Shop.Register, content.Shop.CloseCustomers);
         Definitions(ShopOrders, content.Shop.Register, content.Shop.CloseOrders);
         var outingEvents = new Dictionary<ResourceId, OutingEventDefinition>();

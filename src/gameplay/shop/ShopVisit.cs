@@ -63,35 +63,20 @@ public sealed class ShopVisit : StatefulComponentHost
         (Purchases ??= new CustomerPurchases(Customer, day)).Receive(item, paid);
     }
     private bool budgetInitialized, assembled;
+    internal void InitializeBudget(long? startingBudget, bool requireVariety)
+    {
+        if (startingBudget < 0) throw new ArgumentOutOfRangeException(nameof(startingBudget));
+        Budget = startingBudget;
+        RequireVariety = requireVariety;
+        budgetInitialized = true;
+    }
     internal void Prepare(ShopSession shop, CustomerDefinition customer)
     {
         if (assembled) return;
-        bool freshBudget = !budgetInitialized;
-        if (customer.Trade != null)
-        {
-            if (!budgetInitialized)
-            {
-                Budget = customer.Trade.StartingBudget?.Invoke(shop);
-                RequireVariety = customer.Trade.RequireVariety;
-                if (Budget < 0) throw new ArgumentException("Invalid starting budget.");
-                budgetInitialized = true;
-            }
-            var bargaining = new CustomerBargaining(shop,this,customer.Trade);
-            Set<IBargaining>(bargaining);
-            Set<IBargainForecast>(bargaining);
-            Set<IVisitPressure>(bargaining);
-            var buyer = new CustomerTradeAbility(this, shop.Day, customer.Trade, shop.RetailMarkupPercent, shop.Market);
-            Set<ITradeAbility>(buyer);
-            if (customer.Trade.AcceptsDonations) Set<IDonationOffer>(buyer);
-        }
+        var assembly = new VisitAssembly(shop, this, customer, !budgetInitialized);
+        shop.Catalog.PreparingVisit?.Invoke(assembly);
         customer.Assemble(shop, this);
-        if (freshBudget && customer.Trade?.Bid != null)
-        {
-            int chance = customer.Trade.RefuseContrabandChance?.Invoke(shop) ??
-                (TryGet<ICustomerIdentity>(out var identity) && identity.IsSecurityOfficer ? 100 : 0);
-            RefusesContraband |= chance >= 100 || chance > 0 && GameplayRandom.Current.Next(100) < chance;
-        }
-        if (freshBudget && Budget is long basis) Budget = FactionRanks.Budget(shop, this, basis);
+        shop.Catalog.PreparedVisit?.Invoke(assembly);
         if (TryGet<IConversation>(out var model)) RestoreConversation(model);
         if (pendingComponents != null)
         {

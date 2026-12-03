@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
@@ -10,6 +11,18 @@ internal static class MarketContent
     internal static readonly ResourceId Crackdown = new("ps", "market_event", "crackdown");
     internal static void Register(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.OutsideDestinations, writer =>
+            writer.Edit(writer.Shop.OpenTransit).RegBefore(static (ref FunctionCall<ShopSession, bool> call) =>
+            {
+                if (call.Arguments.Market?.TransitClosed == true) call.Return(false);
+            }));
+        plan.OnRegister(BuiltInFlows.OutsideDestinations, writer =>
+            writer.Edit(writer.Shop.EnterDestination).RegBefore(static (ref FunctionCall<(ShopSession Shop, OutsideDestinationDefinition Destination), bool> call) =>
+            {
+                var (shop, destination) = call.Arguments;
+                if (shop.Market?.ActiveOutings(shop, destination.Id).Any(e => e.ClosesDestination) == true) call.Return(false);
+            }));
+        WorldMarketCalendar.RegisterWorld(plan);
         MarketVisitors.Register(plan);
         MarketTradeGuests.Register(plan);
         Story.Content.BarterGuests.Register(plan);

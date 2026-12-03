@@ -56,6 +56,11 @@ public static class ScavengingInjuries
 
     internal static void Configure(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.OutsideDestinations, writer =>
+            writer.Edit(writer.Shop.OpenTransit).RegBefore(static (ref FunctionCall<ShopSession, bool> call) =>
+            {
+                if (Read(call.Arguments.Player).Severity > 5) call.Return(false);
+            }));
         plan.OnRegister(PlayerPropertyRegistry.Flow, writer =>
         {
             writer.Define(Condition, default(WoundCondition), static (_, replacement) => replacement,

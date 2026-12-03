@@ -14,7 +14,6 @@ public sealed partial class ShopSession
     internal void OpenNetworkServices() => NetworkServicesRequested?.Invoke();
     internal Scenes.SceneRegistry SceneRegistry { get; private set; }
     internal event Action DestinationChanged;
-    private static readonly ShopCatalog EmptyCatalog = CreateEmptyCatalog();
     private readonly HashSet<ResourceId> purchasedUpgrades = new HashSet<ResourceId>();
     private PlayerOuting Outing => Player.Get<PlayerOuting>();
     private ResourceId? destination { get => Outing.Destination; set => Outing.Destination = value; }
@@ -111,11 +110,11 @@ public sealed partial class ShopSession
             return lastOutingDay <= 0 || rest <= 0 ? 0 : (int)Math.Clamp((long)lastOutingDay + 1 + rest - Day, 0, rest);
         }
     }
-    public bool CanOpenTransit => Scavenging.ScavengingInjuries.Read(Player).Severity <= 5 && Player.Get<Story.StoryFlags>().Get<bool>("tutorial.afterhoursIntroduced") && Market?.TransitClosed != true && OutingRestNightsLeft == 0 && (!HasDayCycle || lastOutingDay != Day) && Ending == null && !IsOutside && (HasDayCycle ? ClosedForDay : !IsShutterOpen) && CurrentCustomer == null;
+    public bool CanOpenTransit => Catalog.OpenTransit.Value(this) && OutingRestNightsLeft == 0 && (!HasDayCycle || lastOutingDay != Day) && Ending == null && !IsOutside && (HasDayCycle ? ClosedForDay : !IsShutterOpen) && CurrentCustomer == null;
 
     public bool CanTravelTo(OutsideDestinationDefinition entry) => CanOpenTransit &&
         Catalog.TryGetOutsideDestination(entry.Id, out var registered) && ReferenceEquals(entry, registered) && entry.Discovered?.Invoke(this) != false &&
-        entry.Available?.Invoke(this) != false && Market?.ActiveOutings(this, entry.Id).Any(e => e.ClosesDestination) != true;
+        entry.Available?.Invoke(this) != false && Catalog.EnterDestination.Value(this, entry);
 
     public bool TryTravelTo(ResourceId id) => TryTravelTo(id, null);
 
@@ -233,15 +232,5 @@ public sealed partial class ShopSession
             throw new ArgumentException("Expected an array of saved phone upgrades.", nameof(data));
         purchasedUpgrades.Clear();
         purchasedUpgrades.UnionWith(upgrades);
-    }
-
-    private static ShopCatalog CreateEmptyCatalog()
-    {
-        var catalog = new ShopCatalog();
-        catalog.CloseCustomers();
-        catalog.ClosePhoneServices();
-        catalog.CloseDestinations();
-        catalog.Publish();
-        return catalog;
     }
 }

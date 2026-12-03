@@ -176,6 +176,10 @@ public interface ICounterSecurityRules : IComponent
 
 internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
 {
+    internal static void Register(ProbablyOverhaul.Content.RegistrationPlan plan) =>
+        plan.OnRegister(ProbablyOverhaul.Content.BuiltInFlows.Customers, writer =>
+            writer.OnShopCreated(shop => shop.Set<ICounterSecurityRules>(Instance)));
+
     internal static readonly DefaultCounterSecurityRules Instance = new();
     private static readonly ResourceId manslaughter = new("ps", "crime", "manslaughter");
     public CounterReportEvidence EvaluateEvidence(ShopSession shop, ShopVisit visit)
