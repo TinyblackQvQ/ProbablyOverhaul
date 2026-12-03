@@ -244,6 +244,8 @@ public sealed partial class ShopSession
     private static readonly ResourceId RetainedWaste = new("ps", "category", "retained_in_trash");
     internal static void RegisterNightServices(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.NightServices, w => w.OnShopCreated(shop =>
+            shop.Events.Subscribe<StartingShopNight>(_ => shop.armedAlarm = null)));
         RegisterReferrals(plan);
         UndergroundExchange.Configure(plan);
         plan.OnRegister(BuiltInFlows.Categories, w =>

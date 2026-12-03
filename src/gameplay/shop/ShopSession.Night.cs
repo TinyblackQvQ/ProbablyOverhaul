@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using ProbablyOverhaul.Agriculture;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
 
@@ -8,64 +7,42 @@ namespace ProbablyOverhaul.Shop;
 
 public sealed partial class ShopSession
 {
-    internal IReadOnlyList<AnimalEnclosure> RoamingAreas { get; private set; }
-    internal IReadOnlyList<AnimalEnclosure> OverflowAreas { get; private set; }
-    internal void BindAnimalAreas()
-    {
-        var display = HomeGrid(ShopArea.DisplayCase).AnimalArea;
-        var counter = HomeGrid(ShopArea.Counter).AnimalArea;
-        RoamingAreas = Array.AsReadOnly(new[] { Storage.AnimalArea, counter, display });
-        OverflowAreas = Array.AsReadOnly(new[] { counter, Storage.AnimalArea, display, HomeGrid(ShopArea.FrontCounter).AnimalArea });
-        for (int i = 0; i < grids.Length; i++)
-        {
-            grids[i].Grid.Session = this;
-            grids[i].Grid.Area = (ShopArea)i;
-        }
-    }
-
     /// <summary>Collect ownership afresh for each phase. A child born or moved during a phase never runs twice in that phase.</summary>
     public void ProcessNightItems()
     {
-        armedAlarm = null;
+        Events.Publish(new StartingShopNight(this));
         RunNightEarly();
         processingNight = true;
         try { Temperatures.AdvanceSeconds(360); }
         finally { processingNight = false; }
-        HopperRoutes?.RunWindow(1);
+        Events.Publish(new CompletedNightPhase(this, NightPhase.Early));
         RunNightNormal();
-        HopperRoutes?.RunWindow(2);
+        Events.Publish(new CompletedNightPhase(this, NightPhase.Normal));
         RunNightLate();
-        HopperRoutes?.RunWindow(3);
+        Events.Publish(new CompletedNightPhase(this, NightPhase.Late));
     }
 
-    public void RunNightEarly() => RunPhase(items =>
-    {
-        ProjectorAttractiveness = 0;
-        NightItemProcessing.RunBeforePower(items);
-        NightItemProcessing.RunEarly(items);
-    });
-    public void RunNightNormal() => RunPhase(items =>
-    {
-        Machines.MoistureFarm.MeasureSharedAir(items);
-        const int nightlyHeatLoss = 18;
-        for (int i = 0; i < items.Count; i++)
-        {
-            var item = items[i];
-            if (item.Lifecycle == ItemLifecycle.Alive && item.TryGet<IStolenGoods>(out var goods) &&
-                goods.IsStolen && goods.Heat > 0 && Player.HeldItems.Contains(item))
-                goods.SetHeat(Math.Max(0, goods.Heat - nightlyHeatLoss));
-            NightItemProcessing.ProcessNormalItem(item);
-        }
-    });
-    public void RunNightLate() => RunPhase(NightItemProcessing.RunLate);
+    public void RunNightEarly() => RunPhase(NightPhase.Early);
+    public void RunNightNormal() => RunPhase(NightPhase.Normal);
+    public void RunNightLate() => RunPhase(NightPhase.Late);
 
     private bool processingNight;
-    private void RunPhase(Action<IReadOnlyList<IGameItem>> process)
+    private void RunPhase(NightPhase phase)
     {
         RequireAccess();
         if (processingNight) throw new InvalidOperationException("Night processing cannot be reentered.");
         processingNight = true;
-        try { process(OwnedItems()); }
+        try
+        {
+            var items = OwnedItems();
+            var rules = Catalog.Night;
+            switch (phase)
+            {
+                case NightPhase.Early: rules.Early.Value(this, items); break;
+                case NightPhase.Normal: rules.Normal.Value(this, items); break;
+                case NightPhase.Late: rules.Late.Value(this, items); break;
+            }
+        }
         finally { processingNight = false; }
     }
 

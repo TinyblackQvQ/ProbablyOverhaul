@@ -115,7 +115,11 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         if (Storage.Session != null) throw new InvalidOperationException("The player already has an attached shop. Use the existing session to browse it.");
         if (reportListenerError != null) Player.HeldItems.ReportListenerError = reportListenerError;
         CassettePlayer = new ShopCassettePlayer(GetGrid(ShopArea.CassetteDeck));
-        BindAnimalAreas();
+        for (int i = 0; i < grids.Length; i++)
+        {
+            grids[i].Grid.Session = this;
+            grids[i].Grid.Area = (ShopArea)i;
+        }
         foreach (var entry in grids) entry.Grid.SetTemperatureScope(Temperatures);
         Player.Carry.RefreshTemperatures();
         if (Player.Get<PlayerOuting>().Ground is { } ground) { ground.SetTemperatureScope(Temperatures); ground.GroundAdmission = MayLeaveOnGround; }

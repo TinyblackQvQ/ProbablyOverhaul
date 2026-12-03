@@ -210,7 +210,7 @@ internal sealed class AutoButcher : ItemComponent, IAutoButcher, IItemDropTarget
         var owner = StockProcessing.OuterHolder(Owner);
         var from = StockProcessing.OuterHolder(animal);
         if (owner != null && from != null && !ReferenceEquals(owner, from) &&
-            !(owner is IAnimalRoamingArea world && from is IAnimalRoamingArea other && world.RoamingAreas != null && world.RoamingAreas == other.RoamingAreas)) return false;
+            !(ShopAnimalAreas.For(owner) is { } world && ShopAnimalAreas.For(from) is { } other && world.RoamingAreas != null && world.RoamingAreas == other.RoamingAreas)) return false;
         busy = true;
         try
         {
@@ -232,7 +232,7 @@ internal sealed class AutoButcher : ItemComponent, IAutoButcher, IItemDropTarget
             int count = 0;
             var holder = StockProcessing.OuterHolder(Owner);
             var ledger = HarvestLedger.For(holder);
-            var overflow = (holder as IAnimalRoamingArea)?.OverflowAreas;
+            var overflow = ShopAnimalAreas.For(holder)?.OverflowAreas;
             foreach (var item in Tray.Residents())
                 if (!Protected(item) && item.TryGet<IHarvestableStock>(out var stock) && stock.Dead &&
                     StockProcessing.Cut(item, stock, factory, Tray, null, false, overflow, ledger)) count++;

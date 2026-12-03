@@ -20,6 +20,7 @@ public static class ShopRegistration
 {
     internal static void Configure(RegistrationPlan plan, ShopCatalog catalog)
     {
+        plan.OnRegister(BuiltInFlows.NightServices, writer => catalog.Night = new ShopNightSchedule(writer));
         plan.OnRegister(BuiltInFlows.PlayerProperties, writer => writer.OnPlayerCreated(player => player.Set(catalog)));
         plan.OnRegister(BuiltInFlows.OutsideDestinations, writer =>
         {

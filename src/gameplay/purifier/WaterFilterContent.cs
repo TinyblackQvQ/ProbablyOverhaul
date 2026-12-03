@@ -31,6 +31,10 @@ internal static class WaterFilterContent
 {
     internal static void Configure(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.NightServices, w =>
+            w.Edit(w.Shop.Night.Normal).RegBefore(static (ref FunctionCall<(Shop.ShopSession Shop, System.Collections.Generic.IReadOnlyList<IGameItem> Items), System.ValueTuple> call) =>
+                Machines.MoistureFarm.MeasureSharedAir(call.Arguments.Items)));
+
         plan.OnRegister(BuiltInFlows.Categories, writer => writer.RegisterCategory("water_filter").ShowInTooltip = false);
         plan.OnRegister(BuiltInFlows.Items, writer =>
         {

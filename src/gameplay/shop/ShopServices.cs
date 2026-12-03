@@ -125,6 +125,7 @@ public sealed partial class ShopCatalog : ProbablyOverhaul.Components.IComponent
 {
     internal I18n.I18n Texts { get; }
     public FlowResults Results { get; }
+    public ShopNightSchedule Night { get; internal set; }
     internal Items.IItemSimulationRate SimulationRate { get; }
     internal ShopCatalog(FlowResults results, I18n.I18n texts, Items.IItemSimulationRate simulationRate)
     {

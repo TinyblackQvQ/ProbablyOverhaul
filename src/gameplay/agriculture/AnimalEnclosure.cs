@@ -11,7 +11,7 @@ public interface IAnimalBreedMachine : IItemComponent
     AnimalEnclosure Enclosure { get; }
 }
 
-public interface IAnimalRoamingArea : ISlotStorageOwner
+public interface IAnimalRoamingArea : ProbablyOverhaul.Components.IComponent
 {
     IReadOnlyList<AnimalEnclosure> RoamingAreas { get; }
     IReadOnlyList<AnimalEnclosure> OverflowAreas { get; }
@@ -80,7 +80,7 @@ public readonly struct AnimalEnclosure
     {
         var holder = Storage?.Holder;
         if (holder is IItemOwnedComponent parent && parent.Owner != null) holder = Of(parent.Owner).Storage?.Holder;
-        return holder as IAnimalRoamingArea;
+        return ShopAnimalAreas.For(holder);
     }
     internal bool PlaceWithOverflow(IGameItem item)
     {

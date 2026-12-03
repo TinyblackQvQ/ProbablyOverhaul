@@ -20,6 +20,8 @@ internal static class HusbandryContent
     internal static void Configure(RegistrationPlan plan)
     {
         HarvestLedger.Register(plan);
+        plan.OnRegister(BuiltInFlows.Items, writer =>
+            writer.OnShopCreated(shop => shop.Set<IAnimalRoamingArea>(new ShopAnimalAreas(shop))));
         SkinningKnife.Register(plan);
         plan.OnRegister(BuiltInFlows.Categories, writer =>
         {

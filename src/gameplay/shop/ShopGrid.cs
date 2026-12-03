@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
-using ProbablyOverhaul.Agriculture;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Machines;
 using ProbablyOverhaul.Manufacturing;
@@ -16,10 +15,9 @@ public interface IShopFixture : IItemComponent
 }
 
 /// <summary>A single holder of item instances and any saved placements awaiting space.</summary>
-public sealed partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShapePolicy, IEquipmentWorkPolicy, IAnimalRoamingArea, IItemOverflowDestination, IItemPossessionSource, IInventoryTemperatureRoot
+public sealed partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShapePolicy, IEquipmentWorkPolicy, IItemOverflowDestination, IItemPossessionSource, IInventoryTemperatureRoot
 {
     internal Gameplay.InventoryRegion InventoryRegion => new(slots, grid);
-    internal AnimalEnclosure AnimalArea => new(slots, grid);
     bool IItemOverflowDestination.TryPlaceOverflow(IGameItem item) => Session?.TryPlaceProductionOverflow(this, item) == true;
     internal ShopSession Session { get; set; }
     internal ShopArea Area { get; set; }
@@ -33,14 +31,13 @@ public sealed partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, II
         temperatureScope = scope;
         slots.RefreshTemperatures();
     }
-    IReadOnlyList<AnimalEnclosure> IAnimalRoamingArea.RoamingAreas => Session?.RoamingAreas;
-    IReadOnlyList<AnimalEnclosure> IAnimalRoamingArea.OverflowAreas => Session?.OverflowAreas;
     private SlotGrid grid;
     private readonly SlotStorage slots;
     private readonly List<(int X, int Y, IGameItem Item, bool Anywhere, int Page)> pending = new();
     private int eligiblePending;
     private int lastRetryVersion;
     private bool retrying;
+    public event Action Resized;
     public int Width => grid.Width;
     public int Height => grid.Height;
     public int PendingCount => pending.Count;
@@ -80,7 +77,7 @@ public sealed partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, II
         if (!slots.Reconfigure(cells,map,_ => next)) throw new InvalidOperationException("Cannot expand occupied grid.");
         grid = next;
         packingPage = 0;
-        Session?.BindAnimalAreas();
+        Resized?.Invoke();
         RetryPending();
     }
 

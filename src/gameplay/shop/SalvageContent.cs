@@ -30,6 +30,14 @@ internal static class SalvageContent
 
     internal static void Register(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.NightServices, w =>
+            w.Edit(w.Shop.Night.NormalItem).RegBefore(static (ref FunctionCall<(ShopSession Shop, IGameItem Item), System.ValueTuple> call) =>
+            {
+                var (shop, item) = call.Arguments;
+                if (item.Lifecycle == ItemLifecycle.Alive && item.TryGet<IStolenGoods>(out var goods) &&
+                    goods.IsStolen && goods.Heat > 0 && shop.Player.HeldItems.Contains(item))
+                    goods.SetHeat(System.Math.Max(0, goods.Heat - 18));
+            }));
         plan.OnRegister(BuiltInFlows.Categories,w => { w.RegisterCategory("lottery"); w.RegisterCategory("tool"); });
         plan.OnRegister(BuiltInFlows.Items,w =>
         {

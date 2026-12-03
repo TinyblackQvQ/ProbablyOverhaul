@@ -98,7 +98,7 @@ internal sealed class FeedBlender : ItemComponent, ProbablyOverhaul.Shop.IItemCo
         {
             bool changed = false;
             var holder = StockProcessing.OuterHolder(Owner);
-            var overflow = (holder as IAnimalRoamingArea)?.OverflowAreas;
+            var overflow = ShopAnimalAreas.For(holder)?.OverflowAreas;
             var residents = Intake.Residents();
             void ProcessStock(StockHabitat habitat)
             {

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
@@ -34,7 +35,19 @@ internal static class HeavyEquipment
     internal static void Configure(RegistrationPlan plan)
     {
         plan.OnPostRegister(BuiltInFlows.Items, w => MachineInstructions.Register(w, MirageProjector.InstructionsId));
-        plan.OnRegister(BuiltInFlows.NightServices, w => w.OnShopCreated(shop => shop.Set(new HopperRoutes(shop))));
+        plan.OnRegister(BuiltInFlows.NightServices, w =>
+        {
+            w.Edit(w.Shop.Night.Early).RegBefore(static (ref FunctionCall<(ShopSession Shop, IReadOnlyList<IGameItem> Items), ValueTuple> call) =>
+                call.Arguments.Shop.ProjectorAttractiveness = 0);
+            w.OnShopCreated(shop =>
+            {
+                shop.Set(new HopperRoutes(shop));
+                shop.Events.Subscribe<CompletedNightPhase>(step =>
+                {
+                    if (shop.TryGet<HopperRoutes>(out var routes)) routes.RunWindow((int)step.Phase + 1);
+                });
+            });
+        });
         plan.OnRegister(BuiltInFlows.Items, w =>
         {
             var id = LocalPower.Reactor;
