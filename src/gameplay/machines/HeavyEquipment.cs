@@ -37,6 +37,11 @@ internal static class HeavyEquipment
         plan.OnPostRegister(BuiltInFlows.Items, w => MachineInstructions.Register(w, MirageProjector.InstructionsId));
         plan.OnRegister(BuiltInFlows.NightServices, w =>
         {
+            w.Edit(w.Shop.TryRouteOverflow).RegBefore(static (ref FunctionCall<(ShopGrid Grid, IGameItem Item), bool> call) =>
+            {
+                var (grid, item) = call.Arguments;
+                if (HopperRoutes.Of(grid.Session)?.TryOverflow(grid.InventoryRegion, item) == true) call.Return(true);
+            });
             w.Edit(w.Shop.Night.Early).RegBefore(static (ref FunctionCall<(ShopSession Shop, IReadOnlyList<IGameItem> Items), ValueTuple> call) =>
                 call.Arguments.Shop.ProjectorAttractiveness = 0);
             w.OnShopCreated(shop =>

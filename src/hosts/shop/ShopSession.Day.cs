@@ -163,7 +163,9 @@ public sealed partial class ShopSession
     public IEventSource<GenerateShopCustomers> GeneratingCustomers => shopEvents.GetSource<GenerateShopCustomers>();
     public IReadOnlyList<CustomerDefinition> CustomerChoices { get; private set; }
     public StoryEventHost StoryEvents { get; private set; }
-    public int BaseAttractiveness { get; set; } = 250;
+    /// <summary>External additive contributions apply to this store's base draw before trash and projector adjustments.</summary>
+    public Components.IWritableBaseProperty<int> AttractionBase { get; } = new Components.ModifiableProperty<int>(250, static (a, b) => checked(a + b));
+    public int BaseAttractiveness { get => AttractionBase.Value; set => AttractionBase.SetBase(value); }
     public int ProjectorAttractiveness { get; set; }
     public int GarbageLevel { get; internal set; }
     public int TrashPenalty => GarbageLevel <= 2 ? 0 : (int)(BaseAttractiveness * (GarbageLevel * .05));

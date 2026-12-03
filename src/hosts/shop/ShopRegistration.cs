@@ -25,10 +25,15 @@ public static class ShopRegistration
             catalog.VisitInteractive = writer.DeclareFunction<Func<ShopSession, bool>>(static _ => true, nameof(catalog.VisitInteractive));
             catalog.ResumeVisit = writer.DeclareFunction<Func<ShopSession, bool>>(static _ => false, nameof(catalog.ResumeVisit));
         });
-        plan.OnRegister(BuiltInFlows.NightServices, writer => catalog.Night = new ShopNightSchedule(writer));
+        plan.OnRegister(BuiltInFlows.NightServices, writer =>
+        {
+            catalog.Night = new ShopNightSchedule(writer);
+            catalog.TryRouteOverflow = writer.DeclareFunction<Func<ShopGrid, Items.IGameItem, bool>>(static (_, _) => false, nameof(catalog.TryRouteOverflow));
+        });
         plan.OnRegister(BuiltInFlows.PlayerProperties, writer => writer.OnPlayerCreated(player => player.Set(catalog)));
         plan.OnRegister(BuiltInFlows.OutsideDestinations, writer =>
         {
+            catalog.GroundAdmission = writer.DeclareFunction<Func<ShopSession, Items.IGameItem, bool>>(static (_, _) => true, nameof(catalog.GroundAdmission));
             catalog.OpenTransit = writer.DeclareFunction<Func<ShopSession, bool>>(static _ => true, nameof(catalog.OpenTransit));
             catalog.EnterDestination = writer.DeclareFunction<Func<ShopSession, OutsideDestinationDefinition, bool>>(
                 static (_, _) => true, nameof(catalog.EnterDestination));

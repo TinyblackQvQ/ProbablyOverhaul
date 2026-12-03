@@ -121,7 +121,7 @@ internal sealed partial class Hopper : ItemComponent, IHopperIntake, IItemTarget
         if (storage != null) storage.ItemPlaced -= Placed;
         routes?.Detach(this);
         storage = next;
-        routes = Owner.FindHolder<ShopGrid>()?.Session?.HopperRoutes ?? ChargingEquipment.ShopOf(Owner)?.HopperRoutes;
+        routes = HopperRoutes.Of(Owner.FindHolder<ShopGrid>()?.Session) ?? HopperRoutes.Of(ChargingEquipment.ShopOf(Owner));
         routes?.Attach(this, IsIntake);
         if (!IsIntake || storage == null) return;
         storage.ItemPlaced += Placed;

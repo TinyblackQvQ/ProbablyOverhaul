@@ -20,7 +20,15 @@ internal sealed class HopperRoutes : IHostStateComponent, IHostComponentLifetime
     private int label;
     private bool running;
     internal JObject Clipboard;
-    internal HopperRoutes(ShopSession shop) => this.shop = shop;
+    internal static HopperRoutes Of(ShopSession shop) =>
+        shop != null && shop.TryGet<HopperRoutes>(out var routes) ? routes : null;
+
+    internal HopperRoutes(ShopSession shop)
+    {
+        this.shop = shop;
+        shop.FixedStep += OnFixedStep;
+    }
+    private void OnFixedStep(double seconds) => FlushPending();
     internal void Attach(Hopper port, bool intake)
     {
         if (intake && !intakes.Contains(port)) intakes.Add(port);
@@ -96,7 +104,7 @@ internal sealed class HopperRoutes : IHostStateComponent, IHostComponentLifetime
         finally { running = false; }
     }
     internal static bool TryOverflow(IGameItem owner, SlotStorage storage, SlotGrid tray, IGameItem product) =>
-        ChargingEquipment.ShopOf(owner)?.HopperRoutes?.TryOverflow(new InventoryRegion(storage,tray),product) == true;
+        Of(ChargingEquipment.ShopOf(owner))?.TryOverflow(new InventoryRegion(storage,tray),product) == true;
     public string StateKey => "probablystolen::component/hopper_routes";
     public JObject SaveState(IItemFactory factory) => new() { ["label"] = label };
     public void RestoreState(JObject data, IItemFactory factory)
@@ -104,5 +112,5 @@ internal sealed class HopperRoutes : IHostStateComponent, IHostComponentLifetime
         if (data?["label"]?.Type != JTokenType.Integer || (int)data["label"] < 0) throw new ArgumentException("Invalid hopper label counter.");
         label = (int)data["label"];
     }
-    public void OnRemoved() { intakes.Clear(); pending.Clear(); Clipboard = null; }
+    public void OnRemoved() { shop.FixedStep -= OnFixedStep; intakes.Clear(); pending.Clear(); Clipboard = null; }
 }

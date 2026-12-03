@@ -674,24 +674,24 @@ internal static partial class Program
         Play(Fresh(1), null, (run, shop) => {
             Check(shop.GiveCounterItem(Id("item/cassette4d"), ShopArea.Counter) &&
                 shop.TryMove(ShopArea.Counter, 0, 0, ShopArea.CassetteDeck, 0, 0), "insert a registered Stardust cassette");
-            shop.CassettePlayer.TogglePlay();
-            Check(shop.CassettePlayer.Track.Equals(ProbablyOverhaul.Resources.ResourceId.Parse("ps::sound/track4d")) && shop.CassettePlayer.State == CassettePlayback.Playing, "play the track supplied by the cassette");
+            shop.Get<ShopCassettePlayer>().TogglePlay();
+            Check(shop.Get<ShopCassettePlayer>().Track.Equals(ProbablyOverhaul.Resources.ResourceId.Parse("ps::sound/track4d")) && shop.Get<ShopCassettePlayer>().State == CassettePlayback.Playing, "play the track supplied by the cassette");
             Save(run, shop);
         });
         Play(saved, counter, (run, shop) => {
-            Check(shop.CassettePlayer.State == CassettePlayback.Playing && shop.CassettePlayer.Track.Equals(ProbablyOverhaul.Resources.ResourceId.Parse("ps::sound/track4d")), "reload playing deck");
-            shop.CassettePlayer.TogglePlay();
-            Check(shop.CassettePlayer.State == CassettePlayback.Paused, "play button pauses a playing cassette");
+            Check(shop.Get<ShopCassettePlayer>().State == CassettePlayback.Playing && shop.Get<ShopCassettePlayer>().Track.Equals(ProbablyOverhaul.Resources.ResourceId.Parse("ps::sound/track4d")), "reload playing deck");
+            shop.Get<ShopCassettePlayer>().TogglePlay();
+            Check(shop.Get<ShopCassettePlayer>().State == CassettePlayback.Paused, "play button pauses a playing cassette");
             Save(run, shop);
         });
         Play(saved, counter, (_, shop) => {
-            Check(shop.CassettePlayer.State == CassettePlayback.Paused && shop.CassettePlayer.Track.Equals(Id("sound/track4d")),
+            Check(shop.Get<ShopCassettePlayer>().State == CassettePlayback.Paused && shop.Get<ShopCassettePlayer>().Track.Equals(Id("sound/track4d")),
                 "a paused cassette restores silently with its track selected");
-            shop.CassettePlayer.TogglePlay();
-            Check(shop.CassettePlayer.State == CassettePlayback.Playing, "resume the restored cassette");
+            shop.Get<ShopCassettePlayer>().TogglePlay();
+            Check(shop.Get<ShopCassettePlayer>().State == CassettePlayback.Playing, "resume the restored cassette");
             Check(shop.TryMove(ShopArea.CassetteDeck, 0, 0, ShopArea.CassetteStorage, 0, 0), "remove last cassette");
-            shop.CassettePlayer.Refresh();
-            Check(shop.CassettePlayer.State == CassettePlayback.Stopped, "empty deck clears playback");
+            shop.Get<ShopCassettePlayer>().Refresh();
+            Check(shop.Get<ShopCassettePlayer>().State == CassettePlayback.Stopped, "empty deck clears playback");
         });
         Play(Fresh(4), null, (run,shop) =>
         {

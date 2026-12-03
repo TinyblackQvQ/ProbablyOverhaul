@@ -35,6 +35,7 @@ internal sealed class BaseGameContent : ContentMod
         StandardTextEffects.Configure(plan);
         plan.OnRegister(BuiltInFlows.Assets, writer => GameDataFiles.Declare(writer.RegisterFile));
         GameAudio.Configure(plan);
+        ShopCassettePlayer.Register(plan);
         plan.OnPostRegister(BuiltInFlows.Items,GameItemSoundBindings.Register);
         ShopPublicServices.Configure(plan);
         ShopNightServices.RegisterNightServices(plan);

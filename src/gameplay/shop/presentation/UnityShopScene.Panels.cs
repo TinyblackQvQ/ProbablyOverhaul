@@ -163,10 +163,10 @@ public sealed partial class UnityShopScene
         var controls = Part("controls");
         int x = 0;
         int h = 0;
-        Face(controls, "previous", () => shop.CassettePlayer.Step(false));
-        Face(controls, "play", shop.CassettePlayer.TogglePlay);
-        Face(controls, "pause", shop.CassettePlayer.Stop);
-        Face(controls, "next", () => shop.CassettePlayer.Step(true));
+        Face(controls, "previous", () => shop.Get<ShopCassettePlayer>().Step(false));
+        Face(controls, "play", shop.Get<ShopCassettePlayer>().TogglePlay);
+        Face(controls, "pause", shop.Get<ShopCassettePlayer>().Stop);
+        Face(controls, "next", () => shop.Get<ShopCassettePlayer>().Step(true));
         row.Measure(2, x - visuals.MachineSkin.StackGap, h);
         var volume = Part("volume");
         x = h = 0;
@@ -221,7 +221,7 @@ public sealed partial class UnityShopScene
     private int framedVersion = -1;
     private void UpdateDeck()
     {
-        var player = shop.CassettePlayer;
+        var player = shop.Get<ShopCassettePlayer>();
         player.Refresh();
         if (lastPlayback == CassettePlayback.Playing && player.State == CassettePlayback.Playing &&
             startedTrack == player.PlayRequest && deck?.Finished == true && !AudioListener.pause)

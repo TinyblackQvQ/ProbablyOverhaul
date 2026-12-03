@@ -55,7 +55,6 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
             Temperatures.Environment = value ?? throw new ArgumentNullException(nameof(value));
         }
     }
-    internal Machines.HopperRoutes HopperRoutes => TryGet<Machines.HopperRoutes>(out var routes) ? routes : null;
     internal I18n.I18n Texts => Catalog.Texts;
     private readonly IItemFactory factory;
     public IItemFactory ItemFactory => factory;
@@ -65,7 +64,6 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
     private ItemRuntimeContext runtime;
     private bool changing, changingShutter, disposed;
     public ShopDialogueHistory DialogueHistory { get; } = new();
-    public ShopCassettePlayer CassettePlayer { get; }
     public ShopGrid Storage => GetGrid(ShopArea.Storage);
     public ShopGrid Counter => GetGrid(ShopArea.Counter);
     public ShopGrid FrontCounter => GetGrid(ShopArea.FrontCounter);
@@ -114,7 +112,6 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         };
         if (Storage.Session != null) throw new InvalidOperationException("The player already has an attached shop. Use the existing session to browse it.");
         if (reportListenerError != null) Player.HeldItems.ReportListenerError = reportListenerError;
-        CassettePlayer = new ShopCassettePlayer(GetGrid(ShopArea.CassetteDeck));
         for (int i = 0; i < grids.Length; i++)
         {
             grids[i].Grid.Session = this;
@@ -295,7 +292,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
 
     internal bool TryPlaceProductionOverflow(ShopGrid origin, IGameItem item)
     {
-        if (HopperRoutes?.TryOverflow(origin.InventoryRegion, item) == true) return true;
+        if (Catalog.TryRouteOverflow.Value(origin, item)) return true;
         if (origin == awayCounter || origin == awayStock) return origin.PlaceInFirstSpace(item);
         foreach (var area in ProductionOverflowOrder)
         {
@@ -934,14 +931,13 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         return true;
     }
 
-    internal event Action<double> FixedStep;
+    public event Action<double> FixedStep;
 
     public void OnFixedUpdate(double elapsedSeconds)
     {
         if (runtime == null || disposed) return;
         TickPendingEnding(elapsedSeconds);
         FixedStep?.Invoke(elapsedSeconds);
-        HopperRoutes?.FlushPending();
         var carry = Player.Carry;
         carry.Tick(elapsedSeconds);
         Outing.Ground?.OnFixedUpdate(elapsedSeconds);
@@ -983,14 +979,13 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         RequireAccess();
         var data = new JObject { ["shutterOpen"] = IsShutterOpen, ["closedForDay"] = ClosedForDay, ["posterRaised"] = IsPosterRaised };
         data["dialogueHistory"] = DialogueHistory.Save();
-        if (CassettePlayer.Save() is JObject playback) data["tapePlayback"] = playback;
         if (Lease != null) data["lease"] = Lease.Save();
         foreach (var holder in grids)
             if (holder.Grid != Storage) data[holder.Key] = holder.Grid.Save(snapshot, holder.Grid == Counter || holder.Grid == FrontCounter ? WriteStock : null);
         if (HasMerchantCounters)
             data["destinationCounters"] = new JObject { ["counter"] = awayCounter.Save(snapshot, WriteStock), ["stock"] = awayStock.Save(snapshot, WriteStock) };
         WriteServices(data);
-        data["baseAttractiveness"] = BaseAttractiveness;
+        data["baseAttractiveness"] = AttractionBase.BaseValue;
         data["projectorAttractiveness"] = ProjectorAttractiveness;
         data["garbageLevel"] = GarbageLevel;
         Catalog.WriteState(this, data);
@@ -1032,7 +1027,6 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
             GarbageLevel = Math.Clamp(data.Value<int>("garbageLevel"), 0, 10);
             DialogueHistory.Restore(data["dialogueHistory"] as JArray);
             Catalog.ReadState(this, data);
-            CassettePlayer.Restore((JObject)data["tapePlayback"]);
             ReadInvitations(data);
             ReadServices(data);
             ReadComponentState(data["components"], snapshot);

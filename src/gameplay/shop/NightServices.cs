@@ -260,6 +260,12 @@ public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
 
     internal static void RegisterNightServices(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.OutsideDestinations, writer => writer.Edit(writer.Shop.GroundAdmission)
+            .RegBefore(static (ref FunctionCall<(ShopSession Shop, IGameItem Item), bool> call) =>
+            {
+                if (call.Arguments.Shop.CurrentDestination?.AllowsHazardousWaste != true && call.Arguments.Item.Categories.Contains(HazardousWaste))
+                    call.Return(false);
+            }));
         StorefrontSecurity.Configure(plan);
         AlarmWatch.Configure(plan);
         StorefrontSecurity.RegisterReferrals(plan);

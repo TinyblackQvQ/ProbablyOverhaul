@@ -59,7 +59,9 @@ public sealed class PhoneServiceDefinition : IContentDefinition
     public string Name { get; }
     public string Description { get; }
     public string Group { get; }
-    public long Cost { get; }
+    /// <summary>Per-definition additive price adjustments in credits. The effective fee must stay nonnegative.</summary>
+    public Components.IWritableBaseProperty<long> Price { get; }
+    public long Cost => Price.Value;
     public bool OneTime { get; }
     public IReadOnlyList<ResourceId> Prerequisites { get; }
     internal Func<ShopSession, bool> Available { get; }
@@ -75,7 +77,8 @@ public sealed class PhoneServiceDefinition : IContentDefinition
         Id = id;
         Name = name ?? throw new ArgumentNullException(nameof(name));
         Apply = apply ?? throw new ArgumentNullException(nameof(apply));
-        Cost = cost;
+        Price = new Components.ModifiableProperty<long>(cost, static (a, b) => checked(a + b),
+            static value => { if (value < 0) throw new ArgumentOutOfRangeException(nameof(value)); });
         OneTime = oneTime;
         Prerequisites = new List<ResourceId>(prerequisites ?? Array.Empty<ResourceId>()).AsReadOnly();
         Available = available;
@@ -125,6 +128,8 @@ public sealed class ShopCatalog : ProbablyOverhaul.Components.IComponent
 {
     internal I18n.I18n Texts { get; }
     public FlowResults Results { get; }
+    public HandlerSlot<Func<ShopSession, Items.IGameItem, bool>> GroundAdmission { get; internal set; }
+    public HandlerSlot<Func<ShopGrid, Items.IGameItem, bool>> TryRouteOverflow { get; internal set; }
     public ShopNightSchedule Night { get; internal set; }
     internal Items.IItemSimulationRate SimulationRate { get; }
     internal ShopCatalog(FlowResults results, I18n.I18n texts, Items.IItemSimulationRate simulationRate)
