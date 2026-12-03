@@ -121,7 +121,7 @@ public sealed class OutsideDestinationDefinition : IContentDefinition
 }
 
 /// <summary>Published definitions shared by shop sessions in the same content registration.</summary>
-public sealed partial class ShopCatalog : ProbablyOverhaul.Components.IComponent
+public sealed class ShopCatalog : ProbablyOverhaul.Components.IComponent
 {
     internal I18n.I18n Texts { get; }
     public FlowResults Results { get; }

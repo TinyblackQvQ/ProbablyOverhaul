@@ -15,9 +15,6 @@ public interface IWorkstationAccess : IItemMachine, IItemStorageAccess
 
 public interface IManualMachineAction : IItemComponent { bool Activate(); }
 
-/// <summary>The inventory owning a machine can place output that did not fit in the machine's tray.</summary>
-public interface IItemOverflowDestination : ISlotStorageOwner { bool TryPlaceOverflow(IGameItem item); }
-
 internal static class WorkstationSlots
 {
     internal static int FindInput(IItemMachine machine, IGameItem item)

@@ -62,13 +62,6 @@ public interface IEquipmentAttachment : IItemComponent
     int Flat(EquipmentRating rating);
 }
 
-/// <summary>A holder may limit work on its direct item or on equipment inside that item.
-/// A removal identifies the exact installed part through <c>removing</c>.</summary>
-public interface IEquipmentWorkPolicy
-{
-    bool AllowsEquipmentWork(IGameItem heldItem, IGameItem equipment, IGameItem supply, IGameItem removing);
-}
-
 public static class EquipmentWork
 {
     /// <summary>Checked on an equipment operation. Only the direct chain of enclosing holders is visited.</summary>

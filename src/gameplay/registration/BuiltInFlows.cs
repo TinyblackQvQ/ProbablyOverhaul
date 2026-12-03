@@ -100,7 +100,7 @@ public static class BuiltInFlows
             Add(key, c => new DefinitionWriter<T>(c, register, onRegistered), complete, publish);
 
         Add(Settings, c => new SettingsWriter(c), () => { content.Settings.Publish(savedSettings); return content.Settings; });
-        InSequence(TextEffectDefinition.DefineFlow(plan));
+        InSequence(plan.DefineDefinitions(TextEffects));
         Add(Assets, c => new AssetWriter(c), () => content.Assets);
         var audio = new Audio.AudioCatalog();
         Add(BuiltInFlows.Audio, c => new Audio.AudioWriter(c, audio), () => audio);
