@@ -11,15 +11,17 @@ public interface IEquipmentGrade : IItemComponent { EquipmentGrade Grade { get; 
 public interface IAssemblyPart : IItemComponent { }
 public interface IFrameProduct : IItemComponent { void Assemble(EquipmentGrade grade, int? printQuality); }
 
-internal sealed class EquipmentRepair : ItemComponent, IItemDropTarget, IItemStateComponent
+/// <summary>Accepts dropped assembly parts to repair equipment grade incrementally.</summary>
+public sealed class EquipmentRepair : ItemComponent, IItemDropTarget, IItemStateComponent
 {
     public ItemDropHandlers OnDropItem { get; }
     private readonly IEquipmentGrade equipment;
     private readonly int chancePerPart;
     private int accumulated;
-    internal EquipmentRepair(IEquipmentGrade equipment, int chancePerPart)
+    public EquipmentRepair(IEquipmentGrade equipment, int chancePerPart)
     {
-        this.equipment = equipment;
+        this.equipment = equipment ?? throw new ArgumentNullException(nameof(equipment));
+        if ((uint)chancePerPart > 100) throw new ArgumentOutOfRangeException(nameof(chancePerPart));
         this.chancePerPart = chancePerPart;
         OnDropItem = new ItemDropHandlers(this, TryDrop, AcceptsDrop);
     }
@@ -46,7 +48,8 @@ internal sealed class EquipmentRepair : ItemComponent, IItemDropTarget, IItemSta
     }
 }
 
-internal class Equipment : ItemComponent, IEquipmentGrade, IItemStateComponent, Trading.ITradePriceSource
+/// <summary>Persistent equipment condition grade with matching unit value multiplier and trade breakdown.</summary>
+public class Equipment : ItemComponent, IEquipmentGrade, IItemStateComponent, Trading.ITradePriceSource
 {
     public void DescribePrice(int percent, System.Action<Trading.TradePriceLine> record) =>
         record(new Trading.TradePriceLine(new Dialogue.DialogueText(new ResourceId("ps","equipment_grade",grade.ToString().ToLowerInvariant()),"name",null), percent, true));
@@ -65,7 +68,11 @@ internal class Equipment : ItemComponent, IEquipmentGrade, IItemStateComponent, 
             Owner?.SetValueModifier(this, gradePrice[(int)grade]);
         }
     }
-    internal Equipment(EquipmentGrade grade) => this.grade = grade;
+    public Equipment(EquipmentGrade grade = EquipmentGrade.Good)
+    {
+        if ((uint)grade >= gradePrice.Length) throw new ArgumentOutOfRangeException(nameof(grade));
+        this.grade = grade;
+    }
     protected override void OnCreated() => Owner.SetValueModifier(this, gradePrice[(int)grade]);
     public string StateKey => "probablystolen::component/equipment_grade";
     public int SchemaVersion => 1;
@@ -77,9 +84,10 @@ internal class Equipment : ItemComponent, IEquipmentGrade, IItemStateComponent, 
     }
 }
 
-internal sealed class MeleeEquipment : Equipment, IPrintedProduct
+/// <summary>Printed melee weapon whose print quality rolls its initial condition grade.</summary>
+public sealed class MeleeEquipment : Equipment, IPrintedProduct
 {
-    internal MeleeEquipment() : base(EquipmentGrade.Good) { }
+    public MeleeEquipment() : base(EquipmentGrade.Good) { }
     public void FinishPrint(int quality)
     {
         long score = (long)quality + GameplayRandom.Current.Next(20, 31);
@@ -91,36 +99,66 @@ internal sealed class MeleeEquipment : Equipment, IPrintedProduct
 public enum EquipmentRating { Firepower, Style, Reliability, Recoil, Ergonomics, Accuracy }
 public interface IEquipmentRatings : IItemComponent { int Rating(EquipmentRating stat); SuppressionLevel Suppression { get; } }
 
-internal sealed class RatedEquipment : Equipment, IFrameProduct, IPrintedProduct
+/// <summary>Printable and frame-assembled equipment grade carrying base print quality bonus.</summary>
+public sealed class RatedEquipment : Equipment, IFrameProduct, IPrintedProduct
 {
-    internal RatedEquipment(EquipmentGrade grade) : base(grade) { }
-    internal int QualityBonus => PrintQuality.GetValueOrDefault();
+    public RatedEquipment(EquipmentGrade grade = EquipmentGrade.Good) : base(grade) { }
+    public int QualityBonus => PrintQuality.GetValueOrDefault();
 
     public void Assemble(EquipmentGrade grade, int? printQuality)
     { PrintQuality = printQuality; Grade = printQuality.HasValue ? EquipmentGrade.New : grade; MarkDataChanged(); }
     public void FinishPrint(int quality) { PrintQuality = quality; MarkDataChanged(); }
 }
 
-internal sealed class EquipmentRatings : IEquipmentRatings, IItemInfoProvider
+/// <summary>Computes live equipment ratings and formatted tooltips from grade, print quality, and installed attachments.</summary>
+public sealed class EquipmentRatings : IEquipmentRatings, IItemInfoProvider
 {
-    private readonly RatedEquipment equipment;
+    private readonly IEquipmentGrade equipment;
     private readonly int[] ratings;
-    private readonly EquipmentSockets sockets;
+    private readonly IItemSockets sockets;
     private readonly EquipmentStatTexts statTexts;
+    private readonly Func<int> qualityBonus;
 
-    internal EquipmentRatings(RatedEquipment equipment, int[] ratings, EquipmentSockets sockets, EquipmentStatTexts statTexts)
+    public EquipmentRatings(IEquipmentGrade equipment, int[] ratings, IItemSockets sockets = null,
+        EquipmentStatTexts statTexts = null, Func<int> qualityBonus = null)
     {
-        this.equipment = equipment;
-        this.ratings = ratings;
+        this.equipment = equipment ?? throw new ArgumentNullException(nameof(equipment));
+        if (ratings == null || ratings.Length != (int)EquipmentRating.Accuracy + 1)
+            throw new ArgumentException("Expected ratings for all six stats.", nameof(ratings));
+        this.ratings = (int[])ratings.Clone();
         this.sockets = sockets;
         this.statTexts = statTexts ?? EquipmentStatTexts.CreateFallback();
+        this.qualityBonus = qualityBonus ?? (equipment is RatedEquipment rated ? () => rated.QualityBonus : null);
     }
-    public SuppressionLevel Suppression => sockets?.Suppression ?? SuppressionLevel.None;
+
+    public SuppressionLevel Suppression
+    {
+        get
+        {
+            if (sockets is EquipmentSockets concrete) return concrete.Suppression;
+            var level = SuppressionLevel.None;
+            if (sockets != null)
+                foreach (var slot in sockets.Sockets)
+                    if (slot.Installed?.TryGet<EquipmentSuppressor>(out var sound) == true && sound.Level > level)
+                        level = sound.Level;
+            return level;
+        }
+    }
+
     public int Rating(EquipmentRating stat)
     {
-        long printed = ratings[(int)stat] * (100L + equipment.QualityBonus) / 100;
+        long bonus = qualityBonus?.Invoke() ?? 0;
+        long printed = ratings[(int)stat] * (100L + bonus) / 100;
         long percent = 0, flat = 0;
-        sockets?.Modifiers(stat, out percent, out flat);
+        if (sockets is EquipmentSockets concrete)
+            concrete.Modifiers(stat, out percent, out flat);
+        else if (sockets != null)
+            foreach (var slot in sockets.Sockets)
+                if (slot.Installed?.TryGet<IEquipmentAttachment>(out var part) == true)
+                {
+                    percent += part.Percent(stat);
+                    flat += part.Flat(stat);
+                }
         decimal adjusted = decimal.Truncate((decimal)printed * (100 + ((int)equipment.Grade - 2) * 15 + percent) / 100) + flat;
         return (int)Math.Clamp(adjusted, int.MinValue, int.MaxValue);
     }
@@ -145,15 +183,17 @@ internal sealed class EquipmentRatings : IEquipmentRatings, IItemInfoProvider
     }
 }
 
-internal sealed class EquipmentFrame : Equipment, IItemDropTarget, IPrintedProduct
+/// <summary>Assembles a firearm frame into its target <see cref="IFrameProduct"/> when an <see cref="IAssemblyPart"/> is dropped onto it.</summary>
+public sealed class EquipmentFrame : Equipment, IItemDropTarget, IPrintedProduct
 {
     public ItemDropHandlers OnDropItem { get; }
     private readonly ResourceId product;
     private readonly IItemFactory factory;
-    internal EquipmentFrame(ResourceId product, IItemFactory factory) : base(EquipmentGrade.New)
+    public EquipmentFrame(ResourceId product, IItemFactory factory) : base(EquipmentGrade.New)
     {
+        if (product.Kind != "item") throw new ArgumentException("Expected a product item ID.", nameof(product));
         this.product = product;
-        this.factory = factory;
+        this.factory = factory ?? throw new ArgumentNullException(nameof(factory));
         OnDropItem = new ItemDropHandlers(this, TryDrop);
     }
     public void FinishPrint(int quality) { PrintQuality = quality; MarkDataChanged(); }

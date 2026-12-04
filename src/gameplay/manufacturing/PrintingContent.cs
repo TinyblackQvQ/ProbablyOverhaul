@@ -25,12 +25,49 @@ internal static partial class PrintingContent
         ModuleStatReader.Register<IPrinterModule>(plan, new("ps", "module_stat_reader", "printer"),
             static module => new(module.SpeedPercent, module.EfficiencyPercent, module.QualityPercent), priority: 60);
         ModuleAffixes.Register(plan,bind);
+        plan.OnRegister(EquipmentSockets.Layouts, RegisterEquipmentLayouts);
+        plan.OnRegister(EquipmentArtwork.Placements, EquipmentArtwork.RegisterVanilla);
         plan.OnRegister(BuiltInFlows.Items, (w, results) => UniversalModule.Register(w, results.Get(ModuleAffixes.Definitions)));
         plan.OnRegister(BuiltInFlows.Items, RegisterMaterialsAndModules);
-        plan.OnRegister(BuiltInFlows.Items, w => RegisterEquipment(w, sprites));
-        plan.OnRegister(BuiltInFlows.Items, w => RegisterAttachments(w, sprites));
+        plan.OnRegister(BuiltInFlows.Items, (w, results) => RegisterEquipment(w, results.Get(EquipmentSockets.Layouts), results.Get(EquipmentArtwork.Placements), sprites));
+        plan.OnRegister(BuiltInFlows.Items, (w, results) => RegisterAttachments(w, results.Get(EquipmentSockets.Layouts), results.Get(EquipmentArtwork.Placements), sprites));
         plan.OnRegister(BuiltInFlows.Items, w => RegisterChips(w, bind));
         plan.OnRegister(BuiltInFlows.Items, RegisterPrinter);
+    }
+
+    private static void RegisterEquipmentLayouts(EquipmentSocketLayoutWriter w)
+    {
+        w.DefineVanilla(Id("printed_gun"), l => l
+            .SetAnchor(EquipmentSocketKind.Rail, 16, 4)
+            .SetAnchor(EquipmentSocketKind.Magazine, -2, -38)
+            .SetAnchor(EquipmentSocketKind.Underbarrel, 43, -18)
+            .SetAnchor(EquipmentSocketKind.Barrel, 62, -3));
+        w.DefineVanilla(Id("handmade_pistol"), l => l
+            .SetAnchor(EquipmentSocketKind.Rail, 16, 5)
+            .SetAnchor(EquipmentSocketKind.Magazine, 0, -37)
+            .SetAnchor(EquipmentSocketKind.Underbarrel, 37, -15)
+            .SetAnchor(EquipmentSocketKind.Barrel, 60, -1));
+        w.DefineVanilla(Id("heavy_handmade_pistol"), l => l
+            .SetAnchor(EquipmentSocketKind.Rail, 16, 4)
+            .SetAnchor(EquipmentSocketKind.Magazine, -2, -40)
+            .SetAnchor(EquipmentSocketKind.Underbarrel, 42, -19)
+            .SetAnchor(EquipmentSocketKind.Barrel, 62, -3));
+        w.DefineVanilla(Id("glock_receiver"), l => l
+            .SetAnchor(EquipmentSocketKind.Rail, 16, 4)
+            .SetAnchor(EquipmentSocketKind.Magazine, -2, -36)
+            .SetAnchor(EquipmentSocketKind.Underbarrel, 43, -21)
+            .SetAnchor(EquipmentSocketKind.Barrel, 63, -4));
+        w.DefineVanilla(Id("smg"), l => l
+            .SetAnchor(EquipmentSocketKind.Stock, -40, -3)
+            .SetAnchor(EquipmentSocketKind.Rail, 32, 5)
+            .SetAnchor(EquipmentSocketKind.Magazine, 40, -27)
+            .SetAnchor(EquipmentSocketKind.Underbarrel, 58, -17)
+            .SetAnchor(EquipmentSocketKind.Barrel, 109, -6));
+        w.DefineVanilla(Id("shotgun"), l => l
+            .SetAnchor(EquipmentSocketKind.Stock, -36, -4)
+            .SetAnchor(EquipmentSocketKind.Rail, 32, 4)
+            .SetAnchor(EquipmentSocketKind.Underbarrel, 45, -18)
+            .SetAnchor(EquipmentSocketKind.Barrel, 109, -4));
     }
     private sealed class Part : IAssemblyPart, ISharableComponent { }
     private sealed class Module : IPrinterModule, ISharableComponent
@@ -102,7 +139,7 @@ internal static partial class PrintingContent
         AddModule("printer_module_melee_batch", "Melee Batch Module", "long_module2", 250, new Module(false, false, 1, -50, -50), 1);
     }
 
-    private static void RegisterEquipment(ItemWriter w, Unity.Visuals.ISpriteLayerSource sprites)
+    private static void RegisterEquipment(ItemWriter w, EquipmentSocketCatalog layouts, EquipmentArtworkCatalog artCatalog, Unity.Visuals.ISpriteLayerSource sprites)
     {
         sprites ??= w.Assets.HasHost ? w.Assets : null;
         void Blade(string id, string name, int price, string footprint, params string[] extra)
@@ -134,10 +171,11 @@ internal static partial class PrintingContent
             }, "firearm_frame");
             Contraband.Mark(frameDefinition, w.Categories.Get(StockItem.Category("contraband")), restriction);
             var gunStatTexts = EquipmentStatTexts.Bind(w.Texts.ForSource(w.Source));
-            var gunAssets = sprites == null ? null : EquipmentArtwork.BindGun(sprites, StockItem.Art(id).Id);
+            var layout = layouts?.GetOrDefault(product);
+            var gunAssets = sprites == null ? null : EquipmentArtwork.BindGun(sprites, StockItem.Art(id).Id, layout, artCatalog);
             var equipment = ShapedStock(w, id, name, price, "1111/1111/1100", StockItem.Art(id), (b, body) =>
             {
-                var gun = BuildEquipment(b, body, ratings, repairability, EquipmentGrade.Good, mounts, gunStatTexts, gunAssets);
+                var gun = BuildEquipment(b, body, ratings, repairability, EquipmentGrade.Good, mounts, layout, gunStatTexts, gunAssets);
                 b.Add<IFrameProduct>(gun);
             }, "weapon", "firearm", "lowtech");
             Contraband.Mark(equipment, w.Categories.Get(new ResourceId(w.Source, "category", "contraband")), restriction);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
@@ -7,111 +8,230 @@ using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Manufacturing;
 
-internal static partial class PrintingContent
+/// <summary>Vanilla magazine family identifiers used by attachments to match firearm mounts.</summary>
+public static class EquipmentMagazineTypes
 {
-    private static readonly ResourceId LightMagazine = new("ps", "magazine_type", "22"), HeavyMagazine = new("ps", "magazine_type", "10mm");
-    private static readonly ResourceId CompactMagazine = new("ps", "magazine_type", "compact_auto");
-    private static readonly ResourceId SpringGroup = new("ps", "equipment_group", "internal_springs");
-    private static readonly EquipmentMounts LightPistol = new((4, 0), LightMagazine), HeavyPistol = new((4, 0), HeavyMagazine);
+    public static readonly ResourceId Light22 = new(ResourceId.VanillaSource, "magazine_type", "22");
+    public static readonly ResourceId Heavy10mm = new(ResourceId.VanillaSource, "magazine_type", "10mm");
+    public static readonly ResourceId CompactAuto = new(ResourceId.VanillaSource, "magazine_type", "compact_auto");
+}
 
-    private sealed class Footprint : IEquipmentFootprint, ISharableComponent
+/// <summary>Vanilla exclusive attachment groups.</summary>
+public static class EquipmentExclusiveGroups
+{
+    public static readonly ResourceId InternalSprings = new(ResourceId.VanillaSource, "equipment_group", "internal_springs");
+}
+
+/// <summary>Reusable delegate-backed <see cref="IEquipmentFootprint"/> implementation.</summary>
+public sealed class DelegateEquipmentFootprint : IEquipmentFootprint, ISharableComponent
+{
+    private readonly Func<IGameItem, IGameItem, ShapeGrid, ShapeGrid> modify;
+    private readonly (int X, int Y) offset;
+
+    public DelegateEquipmentFootprint(Func<IGameItem, IGameItem, ShapeGrid, ShapeGrid> modify, (int X, int Y) inputOffset = default)
     {
-        private readonly Func<IGameItem, IGameItem, ShapeGrid, ShapeGrid> modify;
-        private readonly (int X, int Y) offset;
-        internal Footprint(Func<IGameItem, IGameItem, ShapeGrid, ShapeGrid> modify, (int X, int Y) offset = default)
-        {
-            this.modify = modify;
-            this.offset = offset;
-        }
-        public ShapeGrid Apply(IGameItem equipment, IGameItem part, ShapeGrid body, out (int X, int Y) inputOffset)
-        {
-            inputOffset = offset;
-            return modify(equipment, part, body);
-        }
+        this.modify = modify ?? throw new ArgumentNullException(nameof(modify));
+        offset = inputOffset;
     }
 
-    private sealed class Attachment : IEquipmentAttachment, ISharableComponent, IItemInfoProvider
+    public ShapeGrid Apply(IGameItem equipment, IGameItem part, ShapeGrid body, out (int X, int Y) inputOffset)
     {
-        private readonly int[] percentages, additions;
-        private readonly ResourceId? magazineType;
-        private readonly EquipmentStatTexts statTexts;
-        public EquipmentSocketKind Socket { get; }
-        private readonly Func<IEquipmentMounts, bool> accepts;
-        public ResourceId? ExclusiveGroup { get; }
-        internal Attachment(EquipmentSocketKind socket, int[] percentages, int[] additions, ResourceId? magazineType,
-            ResourceId? group, Func<IEquipmentMounts, bool> accepts, EquipmentStatTexts statTexts = null)
+        inputOffset = offset;
+        return modify(equipment, part, body);
+    }
+}
+
+/// <summary>Standard equipment footprint extensions reusable by third-party attachments.</summary>
+public static class EquipmentFootprints
+{
+    public static readonly IEquipmentFootprint Barrel = new DelegateEquipmentFootprint((host, part, body) =>
+    {
+        var anchor = host.Get<IEquipmentMounts>().BarrelAnchor.Value;
+        return body.WithRectangle(anchor.X, anchor.Y, part.Shape.Grid.Width, part.Shape.Grid.Height);
+    });
+
+    public static readonly IEquipmentFootprint Magazine = new DelegateEquipmentFootprint((_, part, body) =>
+        body.WithRectangle(0, 0, part.Shape.Grid.Width, part.Shape.Grid.Height + 1));
+
+    public static readonly IEquipmentFootprint CompactMagazine = new DelegateEquipmentFootprint((_, part, body) =>
+        body.WithRectangle(2, 1, part.Shape.Grid.Width, part.Shape.Grid.Height + 1));
+
+    public static readonly IEquipmentFootprint Underbarrel = new DelegateEquipmentFootprint((_, part, body) =>
+        body.WithRectangle(3, 2, part.Shape.Grid.Width, part.Shape.Grid.Height));
+
+    public static readonly IEquipmentFootprint Foregrip = new DelegateEquipmentFootprint((host, part, body) =>
+        body.WithRectangle(host.Get<IEquipmentMounts>().ForegripX, 1, part.Shape.Grid.Width + 1, part.Shape.Grid.Height));
+
+    public static IEquipmentFootprint Create(Func<IGameItem, IGameItem, ShapeGrid, ShapeGrid> modify, (int X, int Y) inputOffset = default) =>
+        new DelegateEquipmentFootprint(modify, inputOffset);
+
+    public static IEquipmentFootprint RearStock(int offset)
+    {
+        if (offset < 0) throw new ArgumentOutOfRangeException(nameof(offset));
+        return new DelegateEquipmentFootprint((_, part, body) =>
         {
-            Socket = socket; this.percentages = percentages; this.additions = additions;
-            this.magazineType = magazineType; ExclusiveGroup = group; this.accepts = accepts;
-            this.statTexts = statTexts ?? EquipmentStatTexts.CreateFallback();
-        }
-        public bool Fits(IGameItem item)
+            int width = Math.Max(body.Width + offset, part.Shape.Grid.Width);
+            int height = Math.Max(body.Height, part.Shape.Grid.Height + 1);
+            var cells = new byte[checked(width * height)];
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                    if ((x < part.Shape.Grid.Width && y <= part.Shape.Grid.Height) || body.Contains(x - offset, y))
+                        cells[y * width + x] = 1;
+            return new ShapeGrid(width, height, cells);
+        }, (offset, 0));
+    }
+}
+
+/// <summary>Standard sharable firearm attachment component holding its own fit predicate, modifiers, and tooltip readout.</summary>
+public sealed class EquipmentAttachment : IEquipmentSocketAttachment, ISharableComponent, IItemInfoProvider
+{
+    private const int StatCount = (int)EquipmentRating.Accuracy + 1;
+    private readonly int[] percentages, additions;
+    private readonly EquipmentStatTexts statTexts;
+    private readonly Func<IGameItem, bool> fits;
+
+    public ResourceId SocketType { get; }
+    public EquipmentSocketKind Socket { get; }
+    public ResourceId? ExclusiveGroup { get; }
+
+    public EquipmentAttachment(
+        ResourceId socketType,
+        int[] percent = null,
+        int[] flat = null,
+        ResourceId? exclusiveGroup = null,
+        Func<IGameItem, bool> fits = null,
+        EquipmentStatTexts statTexts = null)
+    {
+        if (socketType.Kind != "equipment_socket") throw new ArgumentException("Expected an equipment socket type.", nameof(socketType));
+        SocketType = socketType;
+        Socket = EquipmentSocketTypes.ToKind(socketType) ?? EquipmentSocketKind.Special;
+        percentages = CopyStats(percent, nameof(percent));
+        additions = CopyStats(flat, nameof(flat));
+        ExclusiveGroup = exclusiveGroup;
+        this.fits = fits;
+        this.statTexts = statTexts ?? EquipmentStatTexts.CreateFallback();
+    }
+
+    public EquipmentAttachment(
+        EquipmentSocketKind socket,
+        int[] percent = null,
+        int[] flat = null,
+        ResourceId? exclusiveGroup = null,
+        Func<IGameItem, bool> fits = null,
+        EquipmentStatTexts statTexts = null)
+        : this(EquipmentSocketTypes.FromKind(socket), percent, flat, exclusiveGroup, fits, statTexts)
+    { }
+
+    public static EquipmentAttachment ForMounts(
+        EquipmentSocketKind socket,
+        int[] percent,
+        int[] flat,
+        ResourceId? magazineType = null,
+        ResourceId? exclusiveGroup = null,
+        Func<IEquipmentMounts, bool> accepts = null,
+        EquipmentStatTexts statTexts = null) =>
+        new(socket, percent, flat, exclusiveGroup, item =>
         {
             if (item == null || (accepts != null && (!item.TryGet<IEquipmentMounts>(out var mount) || !accepts(mount)))) return false;
-            if (Socket != EquipmentSocketKind.Barrel && !magazineType.HasValue) return true;
+            if (socket != EquipmentSocketKind.Barrel && !magazineType.HasValue) return true;
             if (!item.TryGet<IEquipmentMounts>(out var mounts)) return false;
-            return Socket == EquipmentSocketKind.Barrel ? mounts.BarrelAnchor.HasValue : magazineType.Equals(mounts.MagazineType);
-        }
-        public int Percent(EquipmentRating stat) => percentages[(int)stat];
-        public int Flat(EquipmentRating stat) => additions[(int)stat];
-        public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
-        {
-            for (int i = 0; i <= (int)EquipmentRating.Accuracy; i++)
-            {
-                var stat = (EquipmentRating)i;
-                int flat = additions[i], pct = percentages[i];
-                string label = statTexts.StatName(stat);
-                if (flat != 0)
-                    output.Add(new ItemInfoEntry($"<color={(flat > 0 ? "#7DD87D" : "#E8A855")}> {(flat > 0 ? "+" : "")}{flat} {label}</color>"));
-                if (pct != 0)
-                    output.Add(new ItemInfoEntry($"<color={(pct > 0 ? "#7DD87D" : "#E8A855")}> {(pct > 0 ? "+" : "")}{pct}% {label}</color>"));
-            }
-        }
+            return socket == EquipmentSocketKind.Barrel ? mounts.BarrelAnchor.HasValue : magazineType.Equals(mounts.MagazineType);
+        }, statTexts);
+
+    private static int[] CopyStats(int[] source, string paramName)
+    {
+        if (source == null) return new int[StatCount];
+        if (source.Length != StatCount) throw new ArgumentException("Expected six equipment stat entries.", paramName);
+        return (int[])source.Clone();
     }
 
-    private static RatedEquipment BuildEquipment(ItemBuilder b, ShapeGrid body, int[] ratings, int repairability, EquipmentGrade grade,
-        IEquipmentMounts mounts, EquipmentStatTexts statTexts = null, Unity.Visuals.IRenderAssets artwork = null)
+    public bool Fits(IGameItem item) => item != null && (fits == null || fits(item));
+    public int Percent(EquipmentRating stat) => percentages[(int)stat];
+    public int Flat(EquipmentRating stat) => additions[(int)stat];
+
+    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
     {
-        b.Add<IEquipmentMounts>(mounts);
-        var sockets = new EquipmentSockets(b.Factory, body);
-        b.Add<IDynamicItemShape>(sockets);
-        b.Add<IItemSockets>(sockets);
-        b.Add<IItemContents>(sockets);
-        b.Add<Trading.ITradeContents>(sockets);
+        for (int i = 0; i < StatCount; i++)
+        {
+            var stat = (EquipmentRating)i;
+            int flat = additions[i], pct = percentages[i];
+            string label = statTexts.StatName(stat);
+            if (flat != 0)
+                output.Add(new ItemInfoEntry($"<color={(flat > 0 ? "#7DD87D" : "#E8A855")}> {(flat > 0 ? "+" : "")}{flat} {label}</color>"));
+            if (pct != 0)
+                output.Add(new ItemInfoEntry($"<color={(pct > 0 ? "#7DD87D" : "#E8A855")}> {(pct > 0 ? "+" : "")}{pct}% {label}</color>"));
+        }
+    }
+}
+
+/// <summary>Helper for assembling modular rated equipment with open sockets, grade pricing, repair, and composite art.</summary>
+public static class EquipmentAssembly
+{
+    public static RatedEquipment AttachFirearm(
+        ItemBuilder builder,
+        ShapeGrid body,
+        int[] ratings,
+        int repairability,
+        EquipmentGrade grade = EquipmentGrade.Good,
+        IEquipmentMounts mounts = null,
+        IReadOnlyList<EquipmentSlotSpec> socketLayout = null,
+        EquipmentStatTexts statTexts = null,
+        Unity.Visuals.IRenderAssets artwork = null)
+    {
+        if (builder == null) throw new ArgumentNullException(nameof(builder));
+        if (mounts != null) builder.Add<IEquipmentMounts>(mounts);
+        var sockets = new EquipmentSockets(builder.Factory, body, socketLayout);
+        builder.Add<EquipmentSockets>(sockets);
+        builder.Add<IDynamicItemShape>(sockets);
+        builder.Add<IItemSockets>(sockets);
+        builder.Add<IItemContents>(sockets);
+        builder.Add<Trading.ITradeContents>(sockets);
         var equipment = new RatedEquipment(grade);
-        b.Add<IEquipmentGrade>(equipment);
-        b.Add<IEquipmentRatings>(new EquipmentRatings(equipment, ratings, sockets, statTexts));
-        b.Add<IItemDropTarget>(new EquipmentRepair(equipment, repairability));
+        builder.Add<IEquipmentGrade>(equipment);
+        builder.Add<IEquipmentRatings>(new EquipmentRatings(equipment, ratings, sockets, statTexts));
+        builder.Add<IItemDropTarget>(new EquipmentRepair(equipment, repairability));
         if (artwork != null)
         {
-            b.Add<Unity.Visuals.IRenderAssets>(artwork);
+            builder.Add<Unity.Visuals.IRenderAssets>(artwork);
             var visual = new EquipmentVisualState();
-            b.Add<EquipmentVisualState>(visual);
-            b.Add<Unity.Visuals.IReplacesBaseSprite>(visual);
+            builder.Add<EquipmentVisualState>(visual);
+            builder.Add<Unity.Visuals.IReplacesBaseSprite>(visual);
         }
         return equipment;
     }
+}
 
-    private static void RegisterAttachments(ItemWriter w, Unity.Visuals.ISpriteLayerSource sprites = null)
+internal static partial class PrintingContent
+{
+    private static readonly ResourceId LightMagazine = EquipmentMagazineTypes.Light22, HeavyMagazine = EquipmentMagazineTypes.Heavy10mm;
+    private static readonly ResourceId CompactMagazine = EquipmentMagazineTypes.CompactAuto;
+    private static readonly ResourceId SpringGroup = EquipmentExclusiveGroups.InternalSprings;
+    private static readonly EquipmentMounts LightPistol = new((4, 0), LightMagazine), HeavyPistol = new((4, 0), HeavyMagazine);
+
+    private static RatedEquipment BuildEquipment(ItemBuilder b, ShapeGrid body, int[] ratings, int repairability, EquipmentGrade grade,
+        IEquipmentMounts mounts, IReadOnlyList<EquipmentSlotSpec> layout = null, EquipmentStatTexts statTexts = null, Unity.Visuals.IRenderAssets artwork = null) =>
+        EquipmentAssembly.AttachFirearm(b, body, ratings, repairability, grade, mounts, layout, statTexts, artwork);
+
+    private static void RegisterAttachments(ItemWriter w, EquipmentSocketCatalog layouts, EquipmentArtworkCatalog artCatalog, Unity.Visuals.ISpriteLayerSource sprites = null)
     {
         sprites ??= w.Assets.HasHost ? w.Assets : null;
         var statTexts = EquipmentStatTexts.Bind(w.Texts.ForSource(w.Source));
-        Unity.Visuals.IRenderAssets GunArt(string id) => sprites == null ? null : EquipmentArtwork.BindGun(sprites, StockItem.Art(id).Id);
+        Unity.Visuals.IRenderAssets GunArt(string id) => sprites == null ? null : EquipmentArtwork.BindGun(sprites, StockItem.Art(id).Id, layouts?.GetOrDefault(Id(id)), artCatalog);
         var printedArt = GunArt("printed_gun");
         var serviceArt = GunArt("glock_receiver");
         var printed = ShapedStock(w, "printed_gun", "Printed Gun", 40, "1111/1111/1100", StockItem.Art("printed_gun"),
             (b, body) => b.Add<IPrintedProduct>(BuildEquipment(b, body, new[] { 15, 5, 15, 55, 40, 15 }, 100, EquipmentGrade.New,
-                LightPistol, statTexts, printedArt)), "weapon", "firearm", "makeshift");
+                LightPistol, layouts?.GetOrDefault(Id("printed_gun")), statTexts, printedArt)), "weapon", "firearm", "makeshift");
         Contraband.Mark(printed, w.Categories.Get(new ResourceId(w.Source, "category", "contraband")), 1);
         var servicePistol = ShapedStock(w, "glock_receiver", "Service Pistol", 200, "1111/1111/1100", StockItem.Art("glock_receiver"),
             (b, body) => BuildEquipment(b, body, new[] { 30, 40, 42, 35, 50, 45 }, 65, EquipmentGrade.Good,
-                HeavyPistol, statTexts, serviceArt), "weapon", "firearm", "midline");
+                HeavyPistol, layouts?.GetOrDefault(Id("glock_receiver")), statTexts, serviceArt), "weapon", "firearm", "midline");
         Contraband.Mark(servicePistol, w.Categories.Get(StockItem.Category("contraband")), 2);
         void LongEquipment(string id, string shape, int value, int[] ratings, int repair, EquipmentMounts mounts)
         {
             var art = GunArt(id);
             var product = ShapedStock(w, id, id, value, shape, StockItem.Art(id),
-                (b, body) => BuildEquipment(b, body, ratings, repair, EquipmentGrade.Good, mounts, statTexts, art), "weapon", "firearm", "midline");
+                (b, body) => BuildEquipment(b, body, ratings, repair, EquipmentGrade.Good, mounts, layouts?.GetOrDefault(Id(id)), statTexts, art), "weapon", "firearm", "midline");
             Contraband.Mark(product, w.Categories.Get(StockItem.Category("contraband")), 3);
         }
         LongEquipment("smg", "1111111/1111111/1110000", 280, new[] { 65, 55, 65, 25, 60, 50 }, 40,
@@ -126,37 +246,26 @@ internal static partial class PrintingContent
             b.Add<IItemDropTarget>(new EquipmentRepair(equipment, 60));
         }, "weapon", "firearm", "midline");
         Contraband.Mark(revolver, w.Categories.Get(StockItem.Category("contraband")), 2);
-        var barrel = new Footprint((host, part, body) =>
-        {
-            var anchor = host.Get<IEquipmentMounts>().BarrelAnchor.Value;
-            return body.WithRectangle(anchor.X, anchor.Y, part.Shape.Grid.Width, part.Shape.Grid.Height);
-        });
-        var magazine = new Footprint((_, part, body) => body.WithRectangle(0, 0, part.Shape.Grid.Width, part.Shape.Grid.Height + 1));
-        var compactMagazine = new Footprint((_, part, body) => body.WithRectangle(2, 1, part.Shape.Grid.Width, part.Shape.Grid.Height + 1));
-        var underbarrel = new Footprint((_, part, body) => body.WithRectangle(3, 2, part.Shape.Grid.Width, part.Shape.Grid.Height));
-        var foregrip = new Footprint((host, part, body) => body.WithRectangle(host.Get<IEquipmentMounts>().ForegripX, 1,
-            part.Shape.Grid.Width + 1, part.Shape.Grid.Height));
-        Footprint RearStock(int offset) => new((_, part, body) =>
-        {
-            int width = Math.Max(body.Width + offset, part.Shape.Grid.Width);
-            int height = Math.Max(body.Height, part.Shape.Grid.Height + 1);
-            var cells = new byte[checked(width * height)];
-            for (int y = 0; y < height; y++)
-                for (int x = 0; x < width; x++)
-                    if ((x < part.Shape.Grid.Width && y <= part.Shape.Grid.Height) || body.Contains(x - offset, y))
-                        cells[y * width + x] = 1;
-            return new ShapeGrid(width, height, cells);
-        }, (offset, 0));
+        var barrel = EquipmentFootprints.Barrel;
+        var magazine = EquipmentFootprints.Magazine;
+        var compactMagazine = EquipmentFootprints.CompactMagazine;
+        var underbarrel = EquipmentFootprints.Underbarrel;
+        var foregrip = EquipmentFootprints.Foregrip;
+        IEquipmentFootprint RearStock(int offset) => EquipmentFootprints.RearStock(offset);
         void Part(string id, string name, int price, string shape, EquipmentSocketKind kind,
-            int[] percent, int[] flat, ResourceId? magazineType = null, ResourceId? group = null, bool makeshift = false, Footprint footprint = null, SuppressionLevel suppression = SuppressionLevel.None, Func<IEquipmentMounts, bool> accepts = null)
+            int[] percent, int[] flat, ResourceId? magazineType = null, ResourceId? group = null, bool makeshift = false, IEquipmentFootprint footprint = null, SuppressionLevel suppression = SuppressionLevel.None, Func<IEquipmentMounts, bool> accepts = null)
         {
-            var mod = new Attachment(kind, percent, flat, magazineType, group, accepts, statTexts);
+            var mod = EquipmentAttachment.ForMounts(kind, percent, flat, magazineType, group, accepts, statTexts);
             var suppressor = suppression == SuppressionLevel.None ? null : new EquipmentSuppressor(suppression);
-            var art = EquipmentArtwork.BindPart(StockItem.Item(id), sprites);
+            var art = EquipmentArtwork.BindPart(StockItem.Item(id), sprites, artCatalog);
             Stock(w, id, name, price, shape, StockItem.Art(id), b =>
             {
                 b.Add<IEquipmentAttachment>(mod);
-                if (art != null) b.Add<IEquipmentAttachmentArtwork>(art);
+                if (art != null)
+                {
+                    b.Add<IEquipmentAttachmentArtwork>(art);
+                    if (art is IEquipmentAttachmentOverlay overlay) b.Add<IEquipmentAttachmentOverlay>(overlay);
+                }
                 if (suppressor != null) b.Add<EquipmentSuppressor>(suppressor);
                 if (footprint != null) b.Add<IEquipmentFootprint>(footprint);
             },

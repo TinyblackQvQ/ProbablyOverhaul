@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.I18n;
 using ProbablyOverhaul.Items;
@@ -10,7 +11,8 @@ using UnityEngine;
 
 namespace ProbablyOverhaul.Manufacturing;
 
-internal sealed class EquipmentStatTexts
+/// <summary>Localized display names for equipment ratings and suppression status.</summary>
+public sealed class EquipmentStatTexts
 {
     private static readonly (EquipmentRating Stat, string Field, string Fallback)[] StatKeys =
     {
@@ -33,9 +35,11 @@ internal sealed class EquipmentStatTexts
         Suppressed = texts.Bind(orderUi, "suppressed", "Suppressed");
     }
 
-    internal string StatName(EquipmentRating stat) => stats[(int)stat].Value;
-    internal static EquipmentStatTexts Bind(TextCatalog texts) => new(texts);
-    internal static EquipmentStatTexts CreateFallback() => new(new I18n.I18n().ForSource(ResourceId.VanillaSource));
+    public string StatName(EquipmentRating stat) => stats[(int)stat].Value;
+    public string SuppressedText => Suppressed.Value;
+    public static EquipmentStatTexts Bind(TextCatalog texts) => new(texts ?? throw new ArgumentNullException(nameof(texts)));
+    public static EquipmentStatTexts Bind(I18n.I18n texts) => new((texts ?? throw new ArgumentNullException(nameof(texts))).ForSource(ResourceId.VanillaSource));
+    public static EquipmentStatTexts CreateFallback() => new(new I18n.I18n().ForSource(ResourceId.VanillaSource));
 }
 
 /// <summary>Positions an installed part relative to the unrotated body's top left in sprite pixels
@@ -61,26 +65,169 @@ public interface IEquipmentAttachmentArtwork : IItemComponent
     bool TryLocate(ResourceId equipment, out EquipmentSpritePlacement placement);
 }
 
-internal static class EquipmentArtwork
+/// <summary>Optional socket-anchored inventory art for an attachment, composed with the host slot's pixel anchor.</summary>
+public interface IEquipmentAttachmentOverlay : IItemComponent
 {
-    private sealed class AttachmentArt : IEquipmentAttachmentArtwork, ISharableComponent
+    bool TryGetOverlay(IGameItem equipment, EquipmentSlotSpec slot, out EquipmentSpritePlacement overlay);
+}
+
+/// <summary>Sharable attachment artwork supporting a socket-anchored default placement and per-equipment overrides.</summary>
+public sealed class EquipmentAttachmentArtwork : IEquipmentAttachmentArtwork, IEquipmentAttachmentOverlay, ISharableComponent
+{
+    private readonly EquipmentSpritePlacement? defaultPlacement;
+    private readonly Dictionary<ResourceId, EquipmentSpritePlacement> perEquipment;
+
+    public EquipmentAttachmentArtwork(EquipmentSpritePlacement defaultPlacement, IReadOnlyDictionary<ResourceId, EquipmentSpritePlacement> perEquipment = null)
     {
-        internal ResourceId Sprite { get; }
-        internal AttachmentArt(ResourceId sprite) { Sprite = sprite; }
-        internal readonly Dictionary<ResourceId, EquipmentSpritePlacement> Positions = new();
-        public bool TryLocate(ResourceId equipment, out EquipmentSpritePlacement placement) =>
-            Positions.TryGetValue(equipment, out placement);
+        this.defaultPlacement = defaultPlacement;
+        if (perEquipment != null) this.perEquipment = new Dictionary<ResourceId, EquipmentSpritePlacement>(perEquipment);
     }
-    private static readonly Dictionary<ResourceId, AttachmentArt> Attachments = BuildOverlays();
-    private static Dictionary<ResourceId, AttachmentArt> BuildOverlays()
+
+    public EquipmentAttachmentArtwork(ResourceId sprite, Vector2 localOffset = default, float bodyOffsetX = 0,
+        IReadOnlyDictionary<ResourceId, EquipmentSpritePlacement> perEquipment = null)
+        : this(new EquipmentSpritePlacement(sprite, localOffset, bodyOffsetX), perEquipment)
+    { }
+
+    public EquipmentAttachmentArtwork(IReadOnlyDictionary<ResourceId, EquipmentSpritePlacement> perEquipment)
     {
-        var map = new Dictionary<ResourceId, AttachmentArt>();
+        if (perEquipment == null) throw new ArgumentNullException(nameof(perEquipment));
+        this.perEquipment = new Dictionary<ResourceId, EquipmentSpritePlacement>(perEquipment);
+    }
+
+    public bool TryLocate(ResourceId equipment, out EquipmentSpritePlacement placement)
+    {
+        if (perEquipment != null && perEquipment.TryGetValue(equipment, out placement)) return true;
+        if (defaultPlacement.HasValue) { placement = defaultPlacement.Value; return true; }
+        placement = default;
+        return false;
+    }
+
+    public bool TryGetOverlay(IGameItem equipment, EquipmentSlotSpec slot, out EquipmentSpritePlacement overlay)
+    {
+        if (equipment != null && perEquipment != null && perEquipment.TryGetValue(equipment.Definition.Id, out overlay))
+            return true;
+        if (defaultPlacement.HasValue)
+        {
+            var baseArt = defaultPlacement.Value;
+            overlay = new EquipmentSpritePlacement(baseArt.Sprite, new Vector2(slot.Anchor.X, slot.Anchor.Y) + baseArt.Offset, baseArt.BodyOffsetX);
+            return true;
+        }
+        overlay = default;
+        return false;
+    }
+}
+
+/// <summary>Writer for declaring default attachment overlay sprites and per-equipment placement overrides before publish.</summary>
+public sealed class EquipmentArtworkWriter
+{
+    private readonly Dictionary<ResourceId, EquipmentSpritePlacement> defaults = new();
+    private readonly Dictionary<(ResourceId Attachment, ResourceId Equipment), EquipmentSpritePlacement> overrides = new();
+    private bool frozen;
+
+    private void RequireEditable()
+    {
+        if (frozen) throw new InvalidOperationException("Equipment artwork registration has closed.");
+    }
+
+    private static void ValidateItemId(ResourceId id, string name)
+    {
+        if (id.Kind != "item") throw new ArgumentException("Expected an item ID.", name);
+    }
+
+    public EquipmentArtworkWriter SetDefault(ResourceId attachment, EquipmentSpritePlacement placement)
+    {
+        RequireEditable();
+        ValidateItemId(attachment, nameof(attachment));
+        defaults[attachment] = placement;
+        return this;
+    }
+
+    public EquipmentArtworkWriter SetDefault(ResourceId attachment, ResourceId sprite, Vector2 localOffset = default, float bodyOffsetX = 0) =>
+        SetDefault(attachment, new EquipmentSpritePlacement(sprite, localOffset, bodyOffsetX));
+
+    public EquipmentArtworkWriter SetPlacement(ResourceId attachment, ResourceId equipment, EquipmentSpritePlacement placement)
+    {
+        RequireEditable();
+        ValidateItemId(attachment, nameof(attachment));
+        ValidateItemId(equipment, nameof(equipment));
+        overrides[(attachment, equipment)] = placement;
+        return this;
+    }
+
+    public EquipmentArtworkWriter SetPlacement(ResourceId attachment, ResourceId equipment, ResourceId sprite, Vector2 offset, float bodyOffsetX = 0) =>
+        SetPlacement(attachment, equipment, new EquipmentSpritePlacement(sprite, offset, bodyOffsetX));
+
+    internal EquipmentArtworkCatalog Freeze()
+    {
+        RequireEditable();
+        frozen = true;
+        return new EquipmentArtworkCatalog(
+            new Dictionary<ResourceId, EquipmentSpritePlacement>(defaults),
+            new Dictionary<(ResourceId Attachment, ResourceId Equipment), EquipmentSpritePlacement>(overrides));
+    }
+}
+
+/// <summary>Published read-only registry of attachment overlay defaults and exact per-equipment overrides.</summary>
+public sealed class EquipmentArtworkCatalog
+{
+    private readonly Dictionary<ResourceId, EquipmentSpritePlacement> defaults;
+    private readonly Dictionary<(ResourceId Attachment, ResourceId Equipment), EquipmentSpritePlacement> overrides;
+
+    internal EquipmentArtworkCatalog(
+        Dictionary<ResourceId, EquipmentSpritePlacement> defaults,
+        Dictionary<(ResourceId Attachment, ResourceId Equipment), EquipmentSpritePlacement> overrides)
+    {
+        this.defaults = defaults;
+        this.overrides = overrides;
+    }
+
+    public bool TryGetDefault(ResourceId attachment, out EquipmentSpritePlacement placement) =>
+        defaults.TryGetValue(attachment, out placement);
+
+    public bool TryGetPlacement(ResourceId attachment, ResourceId equipment, out EquipmentSpritePlacement placement) =>
+        overrides.TryGetValue((attachment, equipment), out placement);
+
+    public IEquipmentAttachmentArtwork CreatePartArtwork(ResourceId attachment)
+    {
+        Dictionary<ResourceId, EquipmentSpritePlacement> exact = null;
+        foreach (var entry in overrides)
+            if (entry.Key.Attachment.Equals(attachment))
+                (exact ??= new Dictionary<ResourceId, EquipmentSpritePlacement>())[entry.Key.Equipment] = entry.Value;
+        if (defaults.TryGetValue(attachment, out var def))
+            return new EquipmentAttachmentArtwork(def, exact);
+        return exact != null ? new EquipmentAttachmentArtwork(exact) : null;
+    }
+
+    public void PrepareSprites(ISpriteLayerSource sprites)
+    {
+        if (sprites == null) return;
+        foreach (var placement in defaults.Values) sprites.Prepare(placement.Sprite);
+        foreach (var placement in overrides.Values) sprites.Prepare(placement.Sprite);
+    }
+}
+
+public static class EquipmentArtwork
+{
+    public static readonly ContentFlow<EquipmentArtworkWriter, EquipmentArtworkCatalog> Placements =
+        new(new ResourceId(ResourceId.VanillaSource, "flow", "equipment_artwork_placements"));
+
+    internal static FlowOrdering DefineFlow(RegistrationPlan plan)
+    {
+        var writer = new EquipmentArtworkWriter();
+        return plan.Define(Placements,
+            _ => writer,
+            () => writer.Freeze());
+    }
+
+    internal static void RegisterVanilla(EquipmentArtworkWriter writer)
+    {
         void Position(string body, string part, float x, float y)
         {
             var id = StockItem.Item(part);
-            if (!map.TryGetValue(id, out var art)) map.Add(id, art = new AttachmentArt(StockItem.Art(part, "installed").Id));
+            var sprite = StockItem.Art(part, "installed").Id;
             float shift = part switch { "stock" => 32, "short_stock" => 16, _ => 0 };
-            art.Positions.Add(StockItem.Item(body), new EquipmentSpritePlacement(art.Sprite, new Vector2(x, y), shift));
+            writer.SetDefault(id, sprite, Vector2.zero, shift);
+            writer.SetPlacement(id, StockItem.Item(body), sprite, new Vector2(x, y), shift);
         }
         void AddAll(string mod, float pgX, float pgY, float hpX, float hpY, float hhpX, float hhpY, float glockX, float glockY, float smgX, float smgY, float sgX, float sgY)
         {
@@ -124,38 +271,59 @@ internal static class EquipmentArtwork
         Position("smg", "mag_10mm_smg", 40, -27);
         Position("smg", "mag_10mm_smg_high", 41, -27);
         Position("smg", "mag_10mm_smg_box", 33, -25);
-        return map;
     }
 
-    internal static IEquipmentAttachmentArtwork BindPart(ResourceId part, ISpriteLayerSource sprites)
+    public static IEquipmentAttachmentArtwork BindPart(ResourceId part, ISpriteLayerSource sprites, EquipmentArtworkCatalog catalog = null)
     {
-        if (!Attachments.TryGetValue(part, out var art)) return null;
-        sprites?.Prepare(art.Sprite);
+        if (catalog == null) return null;
+        var art = catalog.CreatePartArtwork(part);
+        if (sprites != null)
+        {
+            if (catalog.TryGetDefault(part, out var def)) sprites.Prepare(def.Sprite);
+        }
         return art;
     }
 
-    internal static IRenderAssets BindGun(ISpriteLayerSource sprites, ResourceId bodySprite)
+    public static IRenderAssets BindGun(ISpriteLayerSource sprites, ResourceId bodySprite,
+        IReadOnlyList<EquipmentSlotSpec> layout = null, EquipmentArtworkCatalog catalog = null)
     {
+        if (sprites == null) throw new ArgumentNullException(nameof(sprites));
         sprites.Prepare(bodySprite);
+        catalog?.PrepareSprites(sprites);
+        var slots = layout ?? EquipmentSlotSpec.VanillaDefault;
+        var ordered = new List<(int Order, int Index)>(slots.Count);
+        for (int i = 0; i < slots.Count; i++) ordered.Add((slots[i].LayerOrder, i));
+        ordered.Sort((a, b) =>
+        {
+            int byOrder = a.Order.CompareTo(b.Order);
+            return byOrder != 0 ? byOrder : a.Index.CompareTo(b.Index);
+        });
+
         var visual = new ItemVisualBuilder();
-        visual.AddLayer("stock", new SocketLayer(sprites, 0));
-        visual.Layer("stock").BindState(item => item.Get<EquipmentVisualState>());
-        visual.AddLayer("body", new BodyLayer(sprites, bodySprite));
-        visual.Layer("body").BindState(item => item.Get<EquipmentVisualState>());
-        AddAttachment("rail", 1);
-        AddAttachment("magazine", 2);
-        AddAttachment("underbarrel", 3);
-        AddAttachment("barrel", 4);
+        bool addedBody = false;
+        foreach (var (order, index) in ordered)
+        {
+            if (!addedBody && order >= 0)
+            {
+                AddBody();
+                addedBody = true;
+            }
+            string layerId = "socket_" + index;
+            visual.AddLayer(layerId, new SocketLayer(sprites, index, slots, catalog));
+            visual.Layer(layerId).BindState(item => item.Get<EquipmentVisualState>());
+        }
+        if (!addedBody) AddBody();
         return visual.Build();
 
-        void AddAttachment(string id, int socketIndex)
+        void AddBody()
         {
-            visual.AddLayer(id, new SocketLayer(sprites, socketIndex));
-            visual.Layer(id).BindState(item => item.Get<EquipmentVisualState>());
+            visual.AddLayer("body", new BodyLayer(sprites, bodySprite, slots, catalog));
+            visual.Layer("body").BindState(item => item.Get<EquipmentVisualState>());
         }
     }
 
-    private static RenderLayerContent Place(ISpriteLayerSource sprites, ResourceId id, IGameItem item, float offsetX, float offsetY)
+    private static RenderLayerContent Place(ISpriteLayerSource sprites, ResourceId id, IGameItem item, float offsetX, float offsetY,
+        IReadOnlyList<EquipmentSlotSpec> layout, EquipmentArtworkCatalog catalog)
     {
         var layer = sprites.GetLayer(id);
         if (ReferenceEquals(layer.Texture, null)) return default;
@@ -164,7 +332,7 @@ internal static class EquipmentArtwork
         var trim = layer.Bounds ?? new Rect(0, 0, 1, 1);
         float spriteW = layer.Uv.width * layer.Texture.width / trim.width;
         float spriteH = layer.Uv.height * layer.Texture.height / trim.height;
-        float stockShift = TryLocate(item, 0, out var rear) ? rear.BodyOffsetX : 0;
+        float stockShift = BodyShiftX(item, layout, catalog);
         float xMin = stockShift + offsetX;
         float yTop = totalH + offsetY;
         var rect = new Rect(
@@ -175,36 +343,80 @@ internal static class EquipmentArtwork
         return new RenderLayerContent(layer.Texture, rect, layer.Material, layer.Uv).WithTint(layer.Tint);
     }
 
-    private static bool TryLocate(IGameItem body, int index, out EquipmentSpritePlacement placement)
+    private static float BodyShiftX(IGameItem item, IReadOnlyList<EquipmentSlotSpec> layout, EquipmentArtworkCatalog catalog)
+    {
+        var slots = ResolveLayout(item, layout);
+        float shift = 0;
+        for (int i = 0; i < slots.Count; i++)
+            if (slots[i].ShiftBody && TryLocate(catalog, slots, item, i, out var placement))
+                shift += placement.BodyOffsetX;
+        return shift;
+    }
+
+    private static IReadOnlyList<EquipmentSlotSpec> ResolveLayout(IGameItem item, IReadOnlyList<EquipmentSlotSpec> layout) =>
+        layout ?? (item.TryGet<EquipmentSockets>(out var sockets) ? sockets.Layout : EquipmentSlotSpec.VanillaDefault);
+
+    private static bool TryLocate(EquipmentArtworkCatalog catalog, IReadOnlyList<EquipmentSlotSpec> layout, IGameItem body, int index, out EquipmentSpritePlacement placement)
     {
         placement = default;
-        return body.TryGet<IItemSockets>(out var sockets) && (uint)index < (uint)sockets.Sockets.Count &&
-            sockets.Sockets[index].Installed?.TryGet<IEquipmentAttachmentArtwork>(out var art) == true &&
-            art.TryLocate(body.Definition.Id, out placement);
+        if (!body.TryGet<IItemSockets>(out var sockets) || (uint)index >= (uint)sockets.Sockets.Count) return false;
+        var part = sockets.Sockets[index].Installed;
+        if (part == null) return false;
+        var partId = part.Definition.Id;
+        var bodyId = body.Definition.Id;
+        var slot = (uint)index < (uint)layout.Count ? layout[index] : default;
+        if (catalog != null && catalog.TryGetPlacement(partId, bodyId, out placement)) return true;
+        if (part.TryGet<IEquipmentAttachmentOverlay>(out var overlay) && overlay.TryGetOverlay(body, slot, out placement)) return true;
+        if (part.TryGet<IEquipmentAttachmentArtwork>(out var art) && art.TryLocate(bodyId, out placement)) return true;
+        if (catalog != null && catalog.TryGetDefault(partId, out var fallback))
+        {
+            placement = new EquipmentSpritePlacement(fallback.Sprite, new Vector2(slot.Anchor.X, slot.Anchor.Y) + fallback.Offset, fallback.BodyOffsetX);
+            return true;
+        }
+        return false;
     }
 
     private sealed class BodyLayer : IRenderable
     {
         private readonly ISpriteLayerSource sprites;
         private readonly ResourceId bodySprite;
-        internal BodyLayer(ISpriteLayerSource sprites, ResourceId bodySprite) { this.sprites = sprites; this.bodySprite = bodySprite; }
-        public RenderLayerContent Resolve(IGameItem item, IRenderState state) => Place(sprites, bodySprite, item, 0, 0);
+        private readonly IReadOnlyList<EquipmentSlotSpec> layout;
+        private readonly EquipmentArtworkCatalog catalog;
+        internal BodyLayer(ISpriteLayerSource sprites, ResourceId bodySprite, IReadOnlyList<EquipmentSlotSpec> layout, EquipmentArtworkCatalog catalog)
+        {
+            this.sprites = sprites;
+            this.bodySprite = bodySprite;
+            this.layout = layout;
+            this.catalog = catalog;
+        }
+        public RenderLayerContent Resolve(IGameItem item, IRenderState state) =>
+            Place(sprites, bodySprite, item, 0, 0, layout, catalog);
     }
 
     private sealed class SocketLayer : IRenderable
     {
         private readonly ISpriteLayerSource sprites;
         private readonly int index;
-        internal SocketLayer(ISpriteLayerSource sprites, int index) { this.sprites = sprites; this.index = index; }
+        private readonly IReadOnlyList<EquipmentSlotSpec> layout;
+        private readonly EquipmentArtworkCatalog catalog;
+        internal SocketLayer(ISpriteLayerSource sprites, int index, IReadOnlyList<EquipmentSlotSpec> layout, EquipmentArtworkCatalog catalog)
+        {
+            this.sprites = sprites;
+            this.index = index;
+            this.layout = layout;
+            this.catalog = catalog;
+        }
         public RenderLayerContent Resolve(IGameItem item, IRenderState state)
         {
-            return TryLocate(item, index, out var placement)
-                ? Place(sprites, placement.Sprite, item, placement.Offset.x, placement.Offset.y) : default;
+            var slots = ResolveLayout(item, layout);
+            return TryLocate(catalog, slots, item, index, out var placement)
+                ? Place(sprites, placement.Sprite, item, placement.Offset.x, placement.Offset.y, slots, catalog) : default;
         }
     }
 }
 
-internal sealed class EquipmentVisualState : ItemComponent, IRenderState, IReplacesBaseSprite
+/// <summary>Notifies composite gun render layers whenever attached parts or visual state versions change.</summary>
+public sealed class EquipmentVisualState : ItemComponent, IRenderState, IReplacesBaseSprite
 {
     public event Action Changed;
     private int version = -1;

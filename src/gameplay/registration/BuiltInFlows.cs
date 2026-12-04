@@ -109,6 +109,8 @@ public static class BuiltInFlows
         InSequence(plan.DefineOrdered(ModuleStatReader.Definitions, reader => reader.Priority));
         InSequence(ModuleAffixes.DefineFlow(plan));
         InSequence(FinishingRecipe.DefineFlow(plan));
+        InSequence(Manufacturing.EquipmentSockets.DefineFlow(plan));
+        InSequence(Manufacturing.EquipmentArtwork.DefineFlow(plan));
         InSequence(plan.Define(Items, content.OpenItems));
         Add(ChemicalRecipes, c => new ChemicalRecipeWriter(c), () => content.Chemistry, content.Chemistry.PublishRecipes);
         Add(WineRecipes, c => new WineRecipeWriter(c), () => content.WineRecipes, content.WineRecipes.Publish);

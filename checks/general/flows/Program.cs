@@ -14,6 +14,7 @@ using ProbablyOverhaul.Settings;
 using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Machines;
+using ProbablyOverhaul.Manufacturing;
 
 using var bus = new EventBus(error => throw error);
 {
@@ -171,6 +172,7 @@ if (ran) throw new Exception("An invalid plan opened a writer.");
 CheckItemEdits(bus);
 CheckLootTableExtensions(bus);
 CheckFinisherExtensions(bus);
+CheckEquipmentSocketExtensions(bus);
 CheckFailedPublication(bus);
 CheckItemWindows(bus);
 CheckDefinitionCatalogue(bus);
@@ -470,6 +472,8 @@ static void CheckLootTableExtensions(EventBus events)
     Console.WriteLine("Loot table registration and pre-freeze extension checks passed.");
 }
 
+static void CheckEquipmentSocketExtensions(EventBus events) => EquipmentFlowChecks.Run(events);
+
 static void CheckFinisherExtensions(EventBus events)
 {
     var zeroLossId = ResourceId.Parse("finisher::finishing_recipe/zero_loss");
@@ -718,4 +722,230 @@ sealed class TestFinishedProduct : ItemComponent, ProbablyOverhaul.Chemistry.IFi
         sample.CopyFrom(batch);
     }
     public bool MatchLabel() => false;
+}
+
+internal static class EquipmentFlowChecks
+{
+    private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException("Check failed: " + message); }
+    private static void RequireThrew<T>(Action action, string message) where T : Exception
+    {
+        try { action(); } catch (T) { return; }
+        throw new InvalidOperationException("Expected " + typeof(T).Name + ": " + message);
+    }
+
+    private sealed class MockEquipmentSprites : ProbablyOverhaul.Unity.Visuals.ISpriteLayerSource
+    {
+        public readonly List<ResourceId> Prepared = new();
+        public void Prepare(ResourceId id) => Prepared.Add(id);
+        public ProbablyOverhaul.Unity.Visuals.RenderLayerContent GetLayer(ResourceId id) => default;
+    }
+
+    internal static void Run(EventBus events)
+    {
+        var modGunId = ResourceId.Parse("gunmod::item/neon_pistol");
+        var modFrameId = ResourceId.Parse("gunmod::item/neon_pistol_frame");
+        var charmId = ResourceId.Parse("gunmod::item/tactical_charm");
+        var charmSocket = ResourceId.Parse("gunmod::equipment_socket/charm");
+        var charmSprite = ResourceId.Parse("gunmod::sprite/charm_installed");
+        var gunBodySprite = ResourceId.Parse("gunmod::sprite/neon_pistol");
+        var glockId = ResourceId.Parse("ps::item/glock_receiver");
+        var rdsId = ResourceId.Parse("ps::item/rds");
+        var silencerId = ResourceId.Parse("ps::item/silencer");
+        var partId = ResourceId.Parse("ps::item/gun_part");
+
+        EquipmentSocketLayoutWriter capturedLayoutWriter = null;
+        EquipmentSocketLayout capturedLayout = null;
+        EquipmentArtworkWriter capturedArtWriter = null;
+        EquipmentArtworkCatalog publishedArt = null;
+        EquipmentSocketCatalog publishedLayouts = null;
+        var sprites = new MockEquipmentSprites();
+
+        var registry = new ItemRegistry();
+        var registration = new ContentRegistration(registry, events);
+        var baseMod = new BaseGameContent();
+        var authorMod = new CustomEquipmentMod(modGunId, modFrameId, charmId, charmSocket, charmSprite, gunBodySprite,
+            sprites, w => capturedLayoutWriter = w, l => capturedLayout = l, w => capturedArtWriter = w,
+            (l, a) => { publishedLayouts = l; publishedArt = a; });
+        var extenderMod = new SocketExtenderMod(glockId, charmId, charmSocket, new UnityEngine.Vector2(44, -8), charmSprite);
+
+        registration.Load(new ContentMod[] { baseMod, authorMod, extenderMod });
+
+        Require(capturedLayout.IsFrozen, "equipment socket layout freezes on publish");
+        RequireThrew<InvalidOperationException>(() => capturedLayout.Add(charmSocket), "frozen layout rejects additions");
+        RequireThrew<InvalidOperationException>(() => capturedLayoutWriter.Edit(glockId, l => l.Add(charmSocket)), "closed layout writer rejects edits");
+        RequireThrew<InvalidOperationException>(() => capturedArtWriter.SetPlacement(charmId, modGunId, charmSprite, default), "closed artwork writer rejects overrides");
+
+        var glockSlots = publishedLayouts.Get(glockId);
+        var neonSlots = publishedLayouts.Get(modGunId);
+        Require(glockSlots.Count == 9 && glockSlots[8].SocketType.Equals(charmSocket), "extender added a 9th custom socket to vanilla glock");
+        Require(neonSlots.Count == 9 && neonSlots[8].SocketType.Equals(charmSocket) && neonSlots[8].Anchor == (10, -14), "new gun keeps 8 vanilla slots plus custom 9th socket");
+
+        var factory = new ItemFactory(registry);
+        using var renderProbe = factory.Create(modGunId);
+        var gunAssets = renderProbe.Get<ProbablyOverhaul.Unity.Visuals.IRenderAssets>();
+        Require(gunAssets != null && gunAssets.Layers.Count == 10 && gunAssets.Layers[0].Id == "socket_0" &&
+            gunAssets.Layers[1].Id == "body" && gunAssets.Layers[9].Id == "socket_8",
+            "BindGun builds dynamic layers ordered around body including extended slots");
+        Require(sprites.Prepared.Contains(gunBodySprite) && sprites.Prepared.Contains(charmSprite),
+            "artwork registration prepares both gun body and attachment sprites");
+
+        using var holder = factory.Create(ResourceId.Parse("gunmod::item/test_tray"));
+        var bag = holder.Get<IItemGridStorage>();
+        using var frame = factory.Create(modFrameId);
+        using var spare = factory.Create(partId);
+        frame.Get<IPrintedProduct>().FinishPrint(25);
+        Require(bag.TryPutItem(frame, 0), "place frame into container");
+        frame.Shape.Flip.Flipped = true;
+        Require(frame.Get<IItemDropTarget>().OnDropItem.Invoke(spare, ItemDropPhase.Use) == ItemDropResult.Accept, "assemble custom frame with vanilla gun_part");
+        var assembled = bag.GetSlot(0).Item;
+        Require(assembled != null && assembled.Definition.Id.Equals(modGunId) && assembled.Shape.Flip.Flipped,
+            "assembled custom firearm inherits definition and flip state");
+        Require(assembled.Get<IEquipmentGrade>().Grade == EquipmentGrade.New &&
+            assembled.Get<IEquipmentRatings>().Rating(EquipmentRating.Firepower) == 48,
+            "assembled custom firearm carries frame print quality and grade rating formula");
+
+        using var repairable = factory.Create(modGunId);
+        repairable.Get<IEquipmentGrade>().Grade = EquipmentGrade.Fair;
+        using var spareRepair = factory.Create(partId);
+        Require(repairable.Get<IItemDropTarget>().OnDropItem.Invoke(spareRepair, ItemDropPhase.Use) == ItemDropResult.Accept &&
+            repairable.Get<IEquipmentGrade>().Grade == EquipmentGrade.Good,
+            "shared EquipmentRepair upgrades custom firearm grade");
+
+        using var rds = factory.Create(rdsId);
+        using var silencer = factory.Create(silencerId);
+        using var charm = factory.Create(charmId);
+        var sockets = assembled.Get<IItemSockets>().Sockets;
+        Require(sockets[1].TryInstall(rds) && sockets[4].TryInstall(silencer) && sockets[8].TryInstall(charm),
+            "custom firearm mounts vanilla rds, vanilla silencer, and custom 9th-slot charm");
+        Require(assembled.Shape.Grid.Width == 6, "vanilla silencer Footprint expands custom firearm via IEquipmentMounts");
+        var ratings = assembled.Get<IEquipmentRatings>();
+        Require(ratings.Suppression == SuppressionLevel.Regular, "custom firearm picks up suppression from vanilla attachment");
+        Require(ratings.Rating(EquipmentRating.Accuracy) == 71 && ratings.Rating(EquipmentRating.Style) == 82,
+            "ratings compose print quality, grade, vanilla rds/silencer, and custom charm");
+
+        // Verify resolved overlay positioning: vanilla rds on neon_pistol uses neon's Rail anchor; charm uses neon anchor + local offset
+        Require(rds.TryGet<IEquipmentAttachmentOverlay>(out var rdsOverlay) &&
+            rdsOverlay.TryGetOverlay(assembled, neonSlots[1], out var rdsPlacement) &&
+            rdsPlacement.Offset == new UnityEngine.Vector2(28, 6),
+            "vanilla attachment automatically overlays onto new gun socket anchor without pair matrix");
+        Require(charm.TryGet<IEquipmentAttachmentOverlay>(out var charmOverlay) &&
+            charmOverlay.TryGetOverlay(assembled, neonSlots[8], out var charmOnNeon) &&
+            charmOnNeon.Offset == new UnityEngine.Vector2(12, -15),
+            "custom attachment adds its own local offset to host slot anchor");
+        using var glock = factory.Create(glockId);
+        var glockSockets = glock.Get<IItemSockets>().Sockets;
+        Require(glockSockets[8].TryInstall(factory.Create(charmId)) &&
+            publishedArt.TryGetPlacement(charmId, glockId, out var charmOverride) &&
+            charmOverride.Offset == new UnityEngine.Vector2(44, -8),
+            "vanilla firearm receives 9th custom slot and exact per-pair artwork override");
+
+        // Round-trip save and restore preserves all 9 sockets and computed ratings
+        var saved = factory.Save(assembled);
+        using var restored = factory.Restore(saved);
+        Require(restored.Get<IItemSockets>().Sockets.Count == 9 &&
+            restored.Get<IItemSockets>().Sockets[8].Installed?.Definition.Id.Equals(charmId) == true &&
+            restored.Get<IEquipmentRatings>().Rating(EquipmentRating.Style) == 82 &&
+            restored.Shape.Grid.Width == 6,
+            "save and restore preserves extended custom slot and composite state");
+        Console.WriteLine("Equipment open socket layout, attachment decoupling, artwork overlay, and save checks passed.");
+    }
+
+    private sealed class CustomEquipmentMod : ContentMod
+    {
+        private readonly ResourceId gunId, frameId, charmId, charmSocket, charmSprite, gunSprite;
+        private readonly ProbablyOverhaul.Unity.Visuals.ISpriteLayerSource sprites;
+        private readonly Action<EquipmentSocketLayoutWriter> captureWriter;
+        private readonly Action<EquipmentSocketLayout> captureLayout;
+        private readonly Action<EquipmentArtworkWriter> captureArtWriter;
+        private readonly Action<EquipmentSocketCatalog, EquipmentArtworkCatalog> captureCatalogs;
+
+        public CustomEquipmentMod(ResourceId gunId, ResourceId frameId, ResourceId charmId, ResourceId charmSocket,
+            ResourceId charmSprite, ResourceId gunSprite, ProbablyOverhaul.Unity.Visuals.ISpriteLayerSource sprites,
+            Action<EquipmentSocketLayoutWriter> captureWriter, Action<EquipmentSocketLayout> captureLayout,
+            Action<EquipmentArtworkWriter> captureArtWriter, Action<EquipmentSocketCatalog, EquipmentArtworkCatalog> captureCatalogs)
+            : base("gunmod")
+        {
+            this.gunId = gunId; this.frameId = frameId; this.charmId = charmId; this.charmSocket = charmSocket;
+            this.charmSprite = charmSprite; this.gunSprite = gunSprite; this.sprites = sprites;
+            this.captureWriter = captureWriter; this.captureLayout = captureLayout;
+            this.captureArtWriter = captureArtWriter; this.captureCatalogs = captureCatalogs;
+        }
+
+        public override void ConfigureRegistration(RegistrationPlan plan)
+        {
+            plan.OnRegister(ProbablyOverhaul.Manufacturing.EquipmentSockets.Layouts, w =>
+            {
+                captureWriter(w);
+                var layout = w.DefineVanilla(gunId, l => l
+                    .SetAnchor(ProbablyOverhaul.Manufacturing.EquipmentSocketKind.Stock, -24, -4)
+                    .SetAnchor(ProbablyOverhaul.Manufacturing.EquipmentSocketKind.Rail, 28, 6)
+                    .SetAnchor(ProbablyOverhaul.Manufacturing.EquipmentSocketKind.Barrel, 70, -2)
+                    .Add(charmSocket, layerOrder: 60, anchor: (10, -14)));
+                captureLayout(layout);
+            });
+            plan.OnRegister(ProbablyOverhaul.Manufacturing.EquipmentArtwork.Placements, w =>
+            {
+                captureArtWriter(w);
+                w.SetDefault(charmId, charmSprite, new UnityEngine.Vector2(2, -1));
+            });
+            plan.OnRegister(BuiltInFlows.Items, (w, results) =>
+            {
+                var layouts = results.Get(ProbablyOverhaul.Manufacturing.EquipmentSockets.Layouts);
+                var artCatalog = results.Get(ProbablyOverhaul.Manufacturing.EquipmentArtwork.Placements);
+                captureCatalogs(layouts, artCatalog);
+                var statTexts = ProbablyOverhaul.Manufacturing.EquipmentStatTexts.Bind(w.Texts);
+
+                w.Register(new ItemDefinition(ResourceId.Parse("gunmod::item/test_tray"), ShapeGrid.SingleCell, b =>
+                {
+                    var grid = new ItemGridContainer(b.Factory, 10, 8, static _ => true);
+                    b.Add<IItemGridStorage>(grid);
+                    b.Add<IItemContents>(grid);
+                }));
+                w.Register(new ItemDefinition(frameId, ShapeGrid.Rectangle(4, 3), b =>
+                {
+                    var frame = new ProbablyOverhaul.Manufacturing.EquipmentFrame(gunId, b.Factory);
+                    b.Add<ProbablyOverhaul.Manufacturing.IEquipmentGrade>(frame);
+                    b.Add<ProbablyOverhaul.Manufacturing.IPrintedProduct>(frame);
+                    b.Add<IItemDropTarget>(frame);
+                }));
+                w.Register(new ItemDefinition(gunId, b =>
+                {
+                    var body = ShapeGrid.Rectangle(4, 3);
+                    var layout = layouts.GetOrDefault(gunId);
+                    var art = ProbablyOverhaul.Manufacturing.EquipmentArtwork.BindGun(sprites, gunSprite, layout, artCatalog);
+                    var gun = ProbablyOverhaul.Manufacturing.EquipmentAssembly.AttachFirearm(b, body,
+                        new[] { 30, 30, 30, 30, 30, 30 }, 100, ProbablyOverhaul.Manufacturing.EquipmentGrade.Good,
+                        new ProbablyOverhaul.Manufacturing.EquipmentMounts((4, 0), ProbablyOverhaul.Manufacturing.EquipmentMagazineTypes.Heavy10mm, stockMount: true),
+                        layout, statTexts, art);
+                    b.Add<ProbablyOverhaul.Manufacturing.IFrameProduct>(gun);
+                }));
+                w.Register(new ItemDefinition(charmId, ShapeGrid.SingleCell, b =>
+                {
+                    b.Add<ProbablyOverhaul.Manufacturing.IEquipmentAttachment>(new ProbablyOverhaul.Manufacturing.EquipmentAttachment(
+                        charmSocket, flat: new[] { 0, 5, 0, 0, 0, 4 }, statTexts: statTexts));
+                    b.Add<ProbablyOverhaul.Manufacturing.IEquipmentAttachmentOverlay>(new ProbablyOverhaul.Manufacturing.EquipmentAttachmentArtwork(
+                        charmSprite, new UnityEngine.Vector2(2, -1)));
+                }));
+            });
+        }
+    }
+
+    private sealed class SocketExtenderMod : ContentMod
+    {
+        private readonly ResourceId gunId, charmId, charmSocket, charmSprite;
+        private readonly UnityEngine.Vector2 overrideOffset;
+        public SocketExtenderMod(ResourceId gunId, ResourceId charmId, ResourceId charmSocket, UnityEngine.Vector2 overrideOffset, ResourceId charmSprite)
+            : base("addon")
+        {
+            this.gunId = gunId; this.charmId = charmId; this.charmSocket = charmSocket;
+            this.overrideOffset = overrideOffset; this.charmSprite = charmSprite;
+        }
+        public override void ConfigureRegistration(RegistrationPlan plan)
+        {
+            plan.OnPostRegister(ProbablyOverhaul.Manufacturing.EquipmentSockets.Layouts, w =>
+                w.Edit(gunId, l => l.Add(charmSocket, layerOrder: 60, anchor: (40, -10))));
+            plan.OnRegister(ProbablyOverhaul.Manufacturing.EquipmentArtwork.Placements, w =>
+                w.SetPlacement(charmId, gunId, charmSprite, overrideOffset));
+        }
+    }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Runtime;
@@ -12,6 +13,288 @@ namespace ProbablyOverhaul.Manufacturing;
 public enum EquipmentSocketKind { Stock, Rail, Magazine, Underbarrel, Barrel, Special }
 
 public enum SuppressionLevel { None, Makeshift, Regular }
+
+/// <summary>Stable resource identifiers for equipment socket types, mapping built-in <see cref="EquipmentSocketKind"/> values and allowing custom socket types.</summary>
+public static class EquipmentSocketTypes
+{
+    public static readonly ResourceId Stock = Socket("stock");
+    public static readonly ResourceId Rail = Socket("rail");
+    public static readonly ResourceId Magazine = Socket("magazine");
+    public static readonly ResourceId Underbarrel = Socket("underbarrel");
+    public static readonly ResourceId Barrel = Socket("barrel");
+    public static readonly ResourceId Special = Socket("special");
+
+    private static ResourceId Socket(string id) => new(ResourceId.VanillaSource, "equipment_socket", id);
+
+    public static ResourceId FromKind(EquipmentSocketKind kind) => kind switch
+    {
+        EquipmentSocketKind.Stock => Stock,
+        EquipmentSocketKind.Rail => Rail,
+        EquipmentSocketKind.Magazine => Magazine,
+        EquipmentSocketKind.Underbarrel => Underbarrel,
+        EquipmentSocketKind.Barrel => Barrel,
+        EquipmentSocketKind.Special => Special,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    };
+
+    public static EquipmentSocketKind? ToKind(ResourceId id)
+    {
+        if (id.Equals(Stock)) return EquipmentSocketKind.Stock;
+        if (id.Equals(Rail)) return EquipmentSocketKind.Rail;
+        if (id.Equals(Magazine)) return EquipmentSocketKind.Magazine;
+        if (id.Equals(Underbarrel)) return EquipmentSocketKind.Underbarrel;
+        if (id.Equals(Barrel)) return EquipmentSocketKind.Barrel;
+        if (id.Equals(Special)) return EquipmentSocketKind.Special;
+        return null;
+    }
+
+    public static ResourceId Resolve(IEquipmentAttachment attachment)
+    {
+        if (attachment == null) throw new ArgumentNullException(nameof(attachment));
+        return attachment is IEquipmentSocketAttachment typed ? typed.SocketType : FromKind(attachment.Socket);
+    }
+}
+
+/// <summary>Structural description of one open socket slot on a piece of equipment, independent of attachment rules.</summary>
+public readonly struct EquipmentSlotSpec
+{
+    public static IReadOnlyList<EquipmentSlotSpec> VanillaDefault { get; } = Array.AsReadOnly(new[]
+    {
+        new EquipmentSlotSpec(EquipmentSocketTypes.Stock, allowDuplicateDefinition: false, shiftBody: true, layerOrder: -10),
+        new EquipmentSlotSpec(EquipmentSocketTypes.Rail, allowDuplicateDefinition: false, layerOrder: 10),
+        new EquipmentSlotSpec(EquipmentSocketTypes.Magazine, allowDuplicateDefinition: false, layerOrder: 20),
+        new EquipmentSlotSpec(EquipmentSocketTypes.Underbarrel, allowDuplicateDefinition: false, layerOrder: 30),
+        new EquipmentSlotSpec(EquipmentSocketTypes.Barrel, allowDuplicateDefinition: false, layerOrder: 40),
+        new EquipmentSlotSpec(EquipmentSocketTypes.Special, allowDuplicateDefinition: false, layerOrder: 50),
+        new EquipmentSlotSpec(EquipmentSocketTypes.Special, allowDuplicateDefinition: false, layerOrder: 50),
+        new EquipmentSlotSpec(EquipmentSocketTypes.Special, allowDuplicateDefinition: false, layerOrder: 50)
+    });
+
+    public ResourceId SocketType { get; }
+    public bool AllowDuplicateDefinition { get; }
+    public bool ShiftBody { get; }
+    public int LayerOrder { get; }
+    public (float X, float Y) Anchor { get; }
+
+    public EquipmentSlotSpec(
+        ResourceId socketType,
+        bool allowDuplicateDefinition = false,
+        bool shiftBody = false,
+        int layerOrder = 50,
+        (float X, float Y) anchor = default)
+    {
+        if (socketType.Kind != "equipment_socket") throw new ArgumentException("Expected an equipment socket type.", nameof(socketType));
+        SocketType = socketType;
+        AllowDuplicateDefinition = allowDuplicateDefinition;
+        ShiftBody = shiftBody;
+        LayerOrder = layerOrder;
+        Anchor = anchor;
+    }
+
+    public EquipmentSlotSpec(
+        EquipmentSocketKind kind,
+        bool allowDuplicateDefinition = false,
+        bool? shiftBody = null,
+        int? layerOrder = null,
+        (float X, float Y) anchor = default)
+        : this(
+            EquipmentSocketTypes.FromKind(kind),
+            allowDuplicateDefinition,
+            shiftBody ?? (kind == EquipmentSocketKind.Stock),
+            layerOrder ?? DefaultLayerOrder(kind),
+            anchor)
+    { }
+
+    public EquipmentSlotSpec WithAnchor(float x, float y) =>
+        new(SocketType, AllowDuplicateDefinition, ShiftBody, LayerOrder, (x, y));
+
+    private static int DefaultLayerOrder(EquipmentSocketKind kind) => kind switch
+    {
+        EquipmentSocketKind.Stock => -10,
+        EquipmentSocketKind.Rail => 10,
+        EquipmentSocketKind.Magazine => 20,
+        EquipmentSocketKind.Underbarrel => 30,
+        EquipmentSocketKind.Barrel => 40,
+        _ => 50
+    };
+}
+
+/// <summary>Editable socket list for one equipment item before registration publishes and freezes layouts.</summary>
+public sealed class EquipmentSocketLayout
+{
+    private readonly List<EquipmentSlotSpec> slots = new();
+    private bool frozen;
+    private IReadOnlyList<EquipmentSlotSpec> snapshot;
+
+    public bool IsFrozen => frozen;
+    public IReadOnlyList<EquipmentSlotSpec> Slots => frozen ? snapshot : slots;
+
+    private void RequireEditable()
+    {
+        if (frozen) throw new InvalidOperationException("Equipment socket layouts are frozen.");
+    }
+
+    public EquipmentSocketLayout Add(EquipmentSlotSpec slot)
+    {
+        RequireEditable();
+        slots.Add(slot);
+        return this;
+    }
+
+    public EquipmentSocketLayout Add(ResourceId socketType, bool allowDuplicateDefinition = false, bool shiftBody = false,
+        int layerOrder = 50, (float X, float Y) anchor = default) =>
+        Add(new EquipmentSlotSpec(socketType, allowDuplicateDefinition, shiftBody, layerOrder, anchor));
+
+    public EquipmentSocketLayout Add(EquipmentSocketKind kind, bool allowDuplicateDefinition = false, bool? shiftBody = null,
+        int? layerOrder = null, (float X, float Y) anchor = default) =>
+        Add(new EquipmentSlotSpec(kind, allowDuplicateDefinition, shiftBody, layerOrder, anchor));
+
+    public EquipmentSocketLayout AddVanillaDefault()
+    {
+        RequireEditable();
+        slots.AddRange(EquipmentSlotSpec.VanillaDefault);
+        return this;
+    }
+
+    public EquipmentSocketLayout Insert(int index, EquipmentSlotSpec slot)
+    {
+        RequireEditable();
+        slots.Insert(index, slot);
+        return this;
+    }
+
+    public EquipmentSocketLayout Replace(int index, EquipmentSlotSpec slot)
+    {
+        RequireEditable();
+        slots[index] = slot;
+        return this;
+    }
+
+    public EquipmentSocketLayout RemoveAt(int index)
+    {
+        RequireEditable();
+        slots.RemoveAt(index);
+        return this;
+    }
+
+    public EquipmentSocketLayout SetAnchor(int index, float x, float y)
+    {
+        RequireEditable();
+        slots[index] = slots[index].WithAnchor(x, y);
+        return this;
+    }
+
+    public EquipmentSocketLayout SetAnchor(ResourceId socketType, float x, float y)
+    {
+        RequireEditable();
+        if (socketType.Kind != "equipment_socket") throw new ArgumentException("Expected an equipment socket type.", nameof(socketType));
+        for (int i = 0; i < slots.Count; i++)
+            if (slots[i].SocketType.Equals(socketType))
+                slots[i] = slots[i].WithAnchor(x, y);
+        return this;
+    }
+
+    public EquipmentSocketLayout SetAnchor(EquipmentSocketKind kind, float x, float y) =>
+        SetAnchor(EquipmentSocketTypes.FromKind(kind), x, y);
+
+    internal IReadOnlyList<EquipmentSlotSpec> Freeze()
+    {
+        if (!frozen)
+        {
+            snapshot = Array.AsReadOnly(slots.ToArray());
+            frozen = true;
+        }
+        return snapshot;
+    }
+}
+
+/// <summary>Writer for declaring and extending open equipment socket tables during registration.</summary>
+public sealed class EquipmentSocketLayoutWriter
+{
+    private readonly Dictionary<ResourceId, EquipmentSocketLayout> entries = new();
+    private bool frozen;
+
+    private void RequireEditable()
+    {
+        if (frozen) throw new InvalidOperationException("Equipment socket layout registration has closed.");
+    }
+
+    private static void ValidateEquipmentId(ResourceId equipmentId)
+    {
+        if (equipmentId.Kind != "item") throw new ArgumentException("Expected an item ID.", nameof(equipmentId));
+    }
+
+    public EquipmentSocketLayout Define(ResourceId equipmentId, Action<EquipmentSocketLayout> configure = null)
+    {
+        RequireEditable();
+        ValidateEquipmentId(equipmentId);
+        var layout = new EquipmentSocketLayout();
+        entries[equipmentId] = layout;
+        configure?.Invoke(layout);
+        return layout;
+    }
+
+    public EquipmentSocketLayout DefineVanilla(ResourceId equipmentId, Action<EquipmentSocketLayout> configure = null) =>
+        Define(equipmentId, layout =>
+        {
+            layout.AddVanillaDefault();
+            configure?.Invoke(layout);
+        });
+
+    public EquipmentSocketLayout Edit(ResourceId equipmentId, Action<EquipmentSocketLayout> edit)
+    {
+        RequireEditable();
+        ValidateEquipmentId(equipmentId);
+        if (edit == null) throw new ArgumentNullException(nameof(edit));
+        if (!entries.TryGetValue(equipmentId, out var layout))
+            throw new KeyNotFoundException("Unknown equipment socket layout: " + equipmentId);
+        edit(layout);
+        return layout;
+    }
+
+    public EquipmentSocketLayout GetOrDefineVanilla(ResourceId equipmentId, Action<EquipmentSocketLayout> configure = null)
+    {
+        RequireEditable();
+        ValidateEquipmentId(equipmentId);
+        if (!entries.TryGetValue(equipmentId, out var layout))
+        {
+            layout = new EquipmentSocketLayout().AddVanillaDefault();
+            entries.Add(equipmentId, layout);
+        }
+        configure?.Invoke(layout);
+        return layout;
+    }
+
+    public bool TryGet(ResourceId equipmentId, out EquipmentSocketLayout layout) =>
+        entries.TryGetValue(equipmentId, out layout);
+
+    internal EquipmentSocketCatalog Freeze()
+    {
+        RequireEditable();
+        frozen = true;
+        var built = new Dictionary<ResourceId, IReadOnlyList<EquipmentSlotSpec>>(entries.Count);
+        foreach (var pair in entries) built.Add(pair.Key, pair.Value.Freeze());
+        return new EquipmentSocketCatalog(built);
+    }
+}
+
+/// <summary>Published read-only registry of open equipment socket tables.</summary>
+public sealed class EquipmentSocketCatalog
+{
+    private readonly Dictionary<ResourceId, IReadOnlyList<EquipmentSlotSpec>> layouts;
+
+    internal EquipmentSocketCatalog(Dictionary<ResourceId, IReadOnlyList<EquipmentSlotSpec>> layouts) =>
+        this.layouts = layouts;
+
+    public bool TryGet(ResourceId equipmentId, out IReadOnlyList<EquipmentSlotSpec> slots) =>
+        layouts.TryGetValue(equipmentId, out slots);
+
+    public IReadOnlyList<EquipmentSlotSpec> Get(ResourceId equipmentId) =>
+        TryGet(equipmentId, out var slots) ? slots : throw new KeyNotFoundException("Unknown equipment socket layout: " + equipmentId);
+
+    public IReadOnlyList<EquipmentSlotSpec> GetOrDefault(ResourceId equipmentId) =>
+        TryGet(equipmentId, out var slots) ? slots : EquipmentSlotSpec.VanillaDefault;
+}
 
 /// <summary>Mount geometry uses the unrotated inventory grid. A missing mount rejects parts that require it.</summary>
 public interface IEquipmentMounts : IItemComponent
@@ -62,6 +345,12 @@ public interface IEquipmentAttachment : IItemComponent
     int Flat(EquipmentRating rating);
 }
 
+/// <summary>Optional attachment extension declaring an open socket type by <see cref="ResourceId"/>.</summary>
+public interface IEquipmentSocketAttachment : IEquipmentAttachment
+{
+    ResourceId SocketType { get; }
+}
+
 public static class EquipmentWork
 {
     /// <summary>Checked on an equipment operation. Only the direct chain of enclosing holders is visited.</summary>
@@ -78,12 +367,21 @@ public static class EquipmentWork
     }
 }
 
-internal sealed class EquipmentSockets : ItemComponent, IItemSockets, Trading.ITradeContents, ISlotStorageOwner,
+public sealed class EquipmentSockets : ItemComponent, IItemSockets, Trading.ITradeContents, ISlotStorageOwner,
     IItemDocumentStateComponent, IItemRuntimeLifecycle, IFixedUpdatable, IDynamicItemShape, IItemFlip
 {
-    private static readonly EquipmentSocketKind[] Layout = {
-        EquipmentSocketKind.Stock, EquipmentSocketKind.Rail, EquipmentSocketKind.Magazine, EquipmentSocketKind.Underbarrel,
-        EquipmentSocketKind.Barrel, EquipmentSocketKind.Special, EquipmentSocketKind.Special, EquipmentSocketKind.Special };
+    public static readonly ContentFlow<EquipmentSocketLayoutWriter, EquipmentSocketCatalog> Layouts =
+        new(new ResourceId(ResourceId.VanillaSource, "flow", "equipment_socket_layouts"));
+
+    internal static FlowOrdering DefineFlow(RegistrationPlan plan)
+    {
+        var writer = new EquipmentSocketLayoutWriter();
+        return plan.Define(Layouts,
+            _ => writer,
+            () => writer.Freeze());
+    }
+
+    private readonly EquipmentSlotSpec[] layout;
     private readonly IItemFactory factory;
     private SlotStorage storage;
     private readonly ShapeGrid body;
@@ -93,27 +391,32 @@ internal sealed class EquipmentSockets : ItemComponent, IItemSockets, Trading.IT
     public bool Flipped { get; set; }
     public IItemFlip Flip => this;
     public ShapeGrid Grid => Flipped ? assembled.Grid.Mirrored() : assembled.Grid;
+    public IReadOnlyList<EquipmentSlotSpec> Layout { get; }
     private readonly long[] percentages = new long[(int)EquipmentRating.Accuracy + 1];
     private readonly long[] flatBonuses = new long[(int)EquipmentRating.Accuracy + 1];
     private int ratedVersion;
     private bool ratingsDirty = true;
     private SuppressionLevel suppression;
-    internal SuppressionLevel Suppression { get { RefreshRatings(); return suppression; } }
+    public SuppressionLevel Suppression { get { RefreshRatings(); return suppression; } }
     public IReadOnlyList<IItemSocket> Sockets { get; }
     public IEnumerable<IGameItem> PhysicalChildren => ContainedItems;
     public IEnumerable<IGameItem> ContainedItems => storage.Items;
-    internal EquipmentSockets(IItemFactory factory, ShapeGrid body)
+    public EquipmentSockets(IItemFactory factory, ShapeGrid body, IReadOnlyList<EquipmentSlotSpec> slots = null)
     {
-        this.factory = factory;
-        this.body = body;
+        this.factory = factory ?? throw new ArgumentNullException(nameof(factory));
+        this.body = body ?? throw new ArgumentNullException(nameof(body));
+        var source = slots ?? EquipmentSlotSpec.VanillaDefault;
+        layout = new EquipmentSlotSpec[source.Count];
+        for (int i = 0; i < layout.Length; i++) layout[i] = source[i];
+        Layout = Array.AsReadOnly(layout);
         assembled = (body, 0, 0);
         storage = CreateStorage(this);
-        Sockets = Array.AsReadOnly<IItemSocket>(Enumerable.Range(0, Layout.Length).Select(i => new Socket(this, i)).ToArray());
+        Sockets = Array.AsReadOnly<IItemSocket>(Enumerable.Range(0, layout.Length).Select(i => new Socket(this, i)).ToArray());
     }
     private SlotStorage CreateStorage(ISlotStorageOwner holder)
     {
         SlotStorage created = null;
-        created = new SlotStorage(Layout.Select(_ => new BasicSlot()), holder, () =>
+        created = new SlotStorage(layout.Select(_ => new BasicSlot()), holder, () =>
         {
             if (ReferenceEquals(storage, created)) PartChanged();
         });
@@ -132,26 +435,31 @@ internal sealed class EquipmentSockets : ItemComponent, IItemSockets, Trading.IT
         public bool TryRemove(out IGameItem item) => host.Change(index, null, out item);
     }
 
-    private (ShapeGrid Grid, int BodyX, int BodyY) Project(SlotStorage layout, int changedIndex = -1, IGameItem replacement = null)
+    private (ShapeGrid Grid, int BodyX, int BodyY) Project(SlotStorage slots, int changedIndex = -1, IGameItem replacement = null)
     {
         var shape = body;
         int bodyX = 0, bodyY = 0;
-        // Compose the rear mount last, since it can move the body to the right.
-        for (int step = 1; step <= Layout.Length; step++)
-        {
-            int i = step == Layout.Length ? 0 : step;
-            var part = i == changedIndex ? replacement : layout.GetSlot(i).Item;
-            if (part?.Lifecycle == ItemLifecycle.Alive && part.TryGet<IEquipmentFootprint>(out var modifier))
-            {
-                var next = modifier.Apply(Owner, part, shape, out var offset) ?? throw new InvalidOperationException("Missing equipment footprint.");
-                if (offset.X < 0 || offset.X > next.Width - shape.Width || offset.Y < 0 || offset.Y > next.Height - shape.Height)
-                    throw new InvalidOperationException("The attachment footprint must contain its input at the declared offset.");
-                bodyX += offset.X;
-                bodyY += offset.Y;
-                shape = next;
-            }
-        }
+        // Apply body-shifting rear mounts after standard mounts so offsets compose cleanly.
+        ApplyProjectPass(slots, shiftBody: false, changedIndex, replacement, ref shape, ref bodyX, ref bodyY);
+        ApplyProjectPass(slots, shiftBody: true, changedIndex, replacement, ref shape, ref bodyX, ref bodyY);
         return (shape, bodyX, bodyY);
+    }
+
+    private void ApplyProjectPass(SlotStorage slots, bool shiftBody, int changedIndex, IGameItem replacement,
+        ref ShapeGrid shape, ref int bodyX, ref int bodyY)
+    {
+        for (int i = 0; i < layout.Length; i++)
+        {
+            if (layout[i].ShiftBody != shiftBody) continue;
+            var part = i == changedIndex ? replacement : slots.GetSlot(i).Item;
+            if (part?.Lifecycle != ItemLifecycle.Alive || !part.TryGet<IEquipmentFootprint>(out var modifier)) continue;
+            var next = modifier.Apply(Owner, part, shape, out var offset) ?? throw new InvalidOperationException("Missing equipment footprint.");
+            if (offset.X < 0 || offset.X > next.Width - shape.Width || offset.Y < 0 || offset.Y > next.Height - shape.Height)
+                throw new InvalidOperationException("The attachment footprint must contain its input at the declared offset.");
+            bodyX += offset.X;
+            bodyY += offset.Y;
+            shape = next;
+        }
     }
 
     private bool CanResize(ShapeGrid shape, IGameItem vacating = null) =>
@@ -201,20 +509,21 @@ internal sealed class EquipmentSockets : ItemComponent, IItemSockets, Trading.IT
             throw new InvalidOperationException("Removing this attachment produced an incompatible footprint.");
     }
 
-    private bool Fits(SlotStorage layout, int index, IGameItem item)
+    private bool Fits(SlotStorage slots, int index, IGameItem item)
     {
         if (item?.Lifecycle != ItemLifecycle.Alive || !item.TryGet<IEquipmentAttachment>(out var part) ||
-            part.Socket != Layout[index] || !part.Fits(Owner) || ContainsOwner(item)) return false;
-        foreach (var other in layout.Items)
+            !EquipmentSocketTypes.Resolve(part).Equals(layout[index].SocketType) || !part.Fits(Owner) || ContainsOwner(item)) return false;
+        bool checkDuplicate = !layout[index].AllowDuplicateDefinition;
+        foreach (var other in slots.Items)
         {
-            if (part.Socket == EquipmentSocketKind.Special && item.Definition.Id.Equals(other.Definition.Id)) return false;
+            if (checkDuplicate && item.Definition.Id.Equals(other.Definition.Id)) return false;
             if (part.ExclusiveGroup != null && part.ExclusiveGroup.Equals(other.Get<IEquipmentAttachment>().ExclusiveGroup)) return false;
         }
         return true;
     }
     private bool ContainsOwner(IGameItem item) => ReferenceEquals(item, Owner) ||
         (item.Components.Contents?.PhysicalChildren is { } held && held.Any(ContainsOwner));
-    internal void Modifiers(EquipmentRating rating, out long percent, out long flat)
+    public void Modifiers(EquipmentRating rating, out long percent, out long flat)
     {
         RefreshRatings();
         percent = percentages[(int)rating];
@@ -231,7 +540,7 @@ internal sealed class EquipmentSockets : ItemComponent, IItemSockets, Trading.IT
         Array.Clear(percentages, 0, percentages.Length);
         Array.Clear(flatBonuses, 0, flatBonuses.Length);
         suppression = SuppressionLevel.None;
-        for (int slot = 0; slot < Layout.Length; slot++)
+        for (int slot = 0; slot < layout.Length; slot++)
         {
             var item = storage.GetSlot(slot).Item;
             if (item == null || item.Lifecycle != ItemLifecycle.Alive) continue;
@@ -260,7 +569,7 @@ internal sealed class EquipmentSockets : ItemComponent, IItemSockets, Trading.IT
     public void ReadData(JObject data, int version, IItemFactory operation)
     {
         using var possessionTransfer = ItemPossession.BeginTransfer();
-        if (version != 1 || data?["parts"] is not JArray parts || parts.Count > Layout.Length)
+        if (version != 1 || data?["parts"] is not JArray parts || parts.Count > layout.Length)
             throw new ArgumentException("Invalid equipment slots.");
         int nextRotation = (int)data["rotation"];
         ShapeGrid.ValidateRotation(nextRotation);
@@ -271,7 +580,7 @@ internal sealed class EquipmentSockets : ItemComponent, IItemSockets, Trading.IT
             foreach (var entry in parts)
             {
                 int at = (int)entry["slot"];
-                if ((uint)at >= Layout.Length) throw new ArgumentException("Unknown equipment slot.");
+                if ((uint)at >= (uint)layout.Length) throw new ArgumentException("Unknown equipment slot.");
                 var part = operation.Restore((JObject)entry["item"]);
                 bool installed = false;
                 try { installed = Fits(incoming, at, part) && incoming.TryPutSingle(part, at); }
