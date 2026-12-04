@@ -61,7 +61,11 @@ public sealed partial class UnityShopScene
         view.FixtureSprites = sprites;
         view.Fixture.targetGraphic = icon;
         ShopHoverOutline.Bind(view.Fixture, spriteHighlight);
-        view.Fixture.onClick.AddListener(() => SetFixtureWindow(area, !view.Window.Root.gameObject.activeSelf));
+        view.Fixture.onClick.AddListener(() =>
+        {
+            if (TryUseQuickToolControl("shop::area/" + area)) return;
+            SetFixtureWindow(area, !view.Window.Root.gameObject.activeSelf);
+        });
         return view;
     }
 
@@ -107,4 +111,5 @@ internal sealed class ShopFixtureDrop : MonoBehaviour
 {
     internal ShopArea Area { get; set; }
     internal Resources.ResourceId Facility;
+    internal string ControlKey => Facility.FullId ?? "shop::area/" + Area;
 }

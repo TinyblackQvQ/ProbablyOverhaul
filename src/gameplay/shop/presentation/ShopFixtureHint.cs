@@ -13,6 +13,7 @@ internal sealed class ShopFixtureHint : MonoBehaviour, IPointerEnterHandler, IPo
     internal FixturePrompt Prompt { get; set; }
     internal Func<string> Caption;
     internal Action<ShopFixtureHint, bool> Hover;
+    internal string ControlKey => GetComponentInParent<ShopFixtureDrop>()?.ControlKey ?? ("shop::fixture/" + Prompt);
 
     public void OnPointerEnter(PointerEventData data) => Hover?.Invoke(this, true);
     public void OnPointerExit(PointerEventData data) => Hover?.Invoke(this, false);

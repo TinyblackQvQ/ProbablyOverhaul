@@ -91,6 +91,8 @@ public readonly struct ItemInfo
     public ItemInfo(ReadOnlyMemory<ItemInfoEntry> rows)
     { this.rows = rows; first = second = default; }
 
+    public bool IsEmpty => first.Text == null && second.Text == null && rows.IsEmpty;
+
     public void Write(ItemInfoView view, IItemInfoWriter output)
     {
         WriteRow(first, view, output);

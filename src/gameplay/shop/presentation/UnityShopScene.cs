@@ -163,12 +163,32 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
             return;
         }
         if (console.Visible) return;
+        if (!keyboardConsumed && quickTool != null &&
+            EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>() == null)
+        {
+            if (Input.anyKeyDown)
+            {
+                for (int i = 0; i < 9; i++)
+                {
+                    var key = (KeyCode)((int)KeyCode.Alpha1 + i);
+                    if (Input.GetKeyDown(key) && DispatchEquippedInput(Gameplay.ItemInputKind.KeyDown, (int)key, key.ToString()) == Gameplay.ItemInputResult.Block)
+                    { keyboardConsumed = true; break; }
+                }
+                if (!keyboardConsumed && Input.GetKeyDown(KeyCode.Escape) &&
+                    DispatchEquippedInput(Gameplay.ItemInputKind.KeyDown, (int)KeyCode.Escape, KeyCode.Escape.ToString()) == Gameplay.ItemInputResult.Block)
+                    keyboardConsumed = true;
+            }
+            if (!keyboardConsumed && Mathf.Abs(Input.mouseScrollDelta.y) > 0.001f)
+                DispatchEquippedInput(Gameplay.ItemInputKind.Scroll, scrollDelta: Input.mouseScrollDelta.y);
+        }
         if (!keyboardConsumed && Input.GetKeyDown(KeyCode.F5)) Save();
         if (selectedInventory != null && dragInventory == null && bandCompletedFrame != Time.frameCount && Input.GetMouseButtonUp(0)) ClearInventorySelection();
         if (!keyboardConsumed && Input.GetKeyDown(KeyCode.Escape) && (WindowUI.TryDismissDropdown() || shop.CancelPicking() || ClearQuickTool())) return;
         windowInput.Update(Windows);
         UpdateShopPanels(keyboardConsumed);
         if (Windows.IsOpen(ShopWindows.Pause)) return;
+        if (!keyboardConsumed && !moving && !banding && dragInventory == null && quickTool != null && Input.GetMouseButtonDown(0) &&
+            PickEmptyBackground(Input.mousePosition)) return;
         if (!keyboardConsumed && Input.GetKeyDown(KeyCode.S) && !moving && dragInventory == null && quickTool == null && HoveredItem() == null &&
             EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>() == null)
         {

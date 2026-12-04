@@ -248,6 +248,8 @@ internal sealed class OutingWindow : IOutingWindow, Runtime.IUpdatable
             {
                 if (scene.PickShopItem(target) || scene.QuickTransfer(Grid(input),item)) return;
                 if (e.clickCount >= 2) scene.UseTravelItem(target,anchor,e.position);
+                else scene.DispatchPointerInteraction(target, ProbablyOverhaul.Gameplay.ItemInteractionKind.Click,
+                    ProbablyOverhaul.Gameplay.ToolTarget.ForItem(item), 0, e.clickCount, e.position);
             }
             return;
         }

@@ -181,6 +181,10 @@ public sealed partial class UnityShopScene
         Windows.Close(ShopWindows.ItemMenu);
         if (!shop.CanInteractWith(target, readOnly: true)) return;
         var item = target.Item;
+        if (shop.DispatchItemInteraction(target, new Gameplay.ItemInteractionEvent(
+            item, Gameplay.ItemInteractionKind.RightClick, Gameplay.ToolTarget.ForItem(item, shop.IsCustomerStock(target.Root)),
+            pointerButton: 1, clickCount: 1, screenX: position.x, screenY: position.y,
+            isReadOnly: !shop.CanInteractWith(target))) != Gameplay.ItemInteractionResult.Pass) return;
         if (ShowBatchMenu(target,position)) return;
         var actions = new List<ItemContextAction>();
         bool Allowed() => shop.CanInteractWith(target);
@@ -209,7 +213,7 @@ public sealed partial class UnityShopScene
                 actions.Add(new ItemContextAction(title, () => shop.TryExecutePanelCommand(target, commands, index),
                     () => Allowed() && index < commands.Count && commands.CanExecute(index)));
             }
-        if (item.TryGet<Gameplay.IItemTargetTool>(out _) || item.TryGet<Gameplay.IItemInspectionTool>(out _))
+        if (item.TryGet<Gameplay.IItemTargetTool>(out _) || item.TryGet<Gameplay.IEquippable>(out _) || item.TryGet<Gameplay.IItemInspectionTool>(out _))
         {
             actions.Add(new ItemContextAction(Label("use"), () => SetQuickTool(target, sticky: false), () => shop.CanSelectTool(target)));
             actions.Add(new ItemContextAction(Label("equip"), () => SetQuickTool(target, sticky: true), () => shop.CanSelectTool(target)));

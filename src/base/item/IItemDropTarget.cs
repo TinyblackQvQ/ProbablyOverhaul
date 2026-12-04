@@ -126,7 +126,9 @@ public sealed class ItemDropTarget : ItemComponent, IItemDropTarget
     // The target receiver has already been offered this drop. Run only the dragged item's own action.
     internal static bool SourceAction(IGameItem source, IGameItem target, ItemDropPhase phase)
     {
-        if (!source.TryGet<IItemTargetTool>(out var tool)) return false;
+        var tool = source.TryGet<IItemTargetTool>(out var registered) ? registered :
+            source.TryGet<IEquippable>(out var equippable) ? equippable : null;
+        if (tool == null) return false;
         if (tool is IItemDropSource direct) return direct.UseOnDrop(target, phase);
         return phase == ItemDropPhase.Preview ? tool.CanUseOn(target) : tool.TryUseOn(target);
     }

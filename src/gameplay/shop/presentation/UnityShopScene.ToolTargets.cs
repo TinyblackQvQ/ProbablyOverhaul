@@ -1,10 +1,12 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
+using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Presentation;
 using ProbablyOverhaul.Shop;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
@@ -75,6 +77,7 @@ public sealed partial class UnityShopScene
 
     private void InvalidateToolTargets()
     {
+        toolPreviewCache.Invalidate();
         if (quickTool != null) Volatile.Write(ref toolTargetsDirty, 1);
     }
 
@@ -204,11 +207,186 @@ public sealed partial class UnityShopScene
 
     private void ReleaseToolTargets()
     {
+        toolPreviewCache.Invalidate();
         foreach (var candidate in toolCandidates.Values) candidate.Release();
         toolCandidates.Clear();
         visibleCandidates.Clear();
         while (changedCandidates.TryDequeue(out _)) { }
         hoverCandidate = null;
         Volatile.Write(ref toolTargetsDirty, 0);
+    }
+
+    private readonly ShopSession.ToolPreviewCache toolPreviewCache = new();
+    private readonly List<RaycastResult> occlusionHits = new();
+    private IGameItem lastHoverInteractionItem;
+    private ShopWindowTarget longPressTarget;
+    private Vector2 longPressScreenPoint;
+    private float longPressStarted;
+    private bool longPressConsumed;
+    private const float LongPressSeconds = 0.45f;
+
+    private static bool ModifierShift => Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+    private static bool ModifierCtrl => Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+    private static bool ModifierAlt => Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
+
+    internal bool IsPointerOccludedByUi(Vector2 screenPoint)
+    {
+        if (console?.Visible == true || shop.PendingConfirmation != null ||
+            Windows.IsOpen(ShopWindows.Pause) || Windows.IsOpen(ShopWindows.ItemMenu) || endingOverlay != null)
+            return true;
+        if (EventSystem.current == null) return false;
+        occlusionHits.Clear();
+        EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = screenPoint }, occlusionHits);
+        foreach (var hit in occlusionHits)
+        {
+            var go = hit.gameObject;
+            if (go == null) continue;
+            var t = go.transform;
+            if (windowLayer != null && t.IsChildOf(windowLayer) || actions != null && t.IsChildOf(actions)) return true;
+            if (go.GetComponentInParent<ShopGridPointer>() != null || go.GetComponentInParent<ShopInnerSlot>() != null ||
+                go.GetComponentInParent<ShopFixtureDrop>() != null || go.GetComponentInParent<ShopFixtureHint>() != null ||
+                go.GetComponentInParent<OutingGridInput>() != null || go.GetComponentInParent<Selectable>() != null)
+                return true;
+        }
+        return false;
+    }
+
+    internal ItemInputResult DispatchEquippedInput(
+        ItemInputKind kind,
+        int keyCode = 0,
+        string keyName = null,
+        float scrollDelta = 0)
+    {
+        if (quickTool == null) return ItemInputResult.Pass;
+        return shop.DispatchItemInput(quickTool, new ItemInputEvent(
+            quickTool.Item, kind, keyCode, keyName, '\0', -1, scrollDelta,
+            Input.mousePosition.x, Input.mousePosition.y,
+            ModifierShift, ModifierCtrl, ModifierAlt,
+            ResolveHoveredTargetSimple()));
+    }
+
+    private ToolTarget ResolveHoveredTargetSimple()
+    {
+        if (fixtureHint != null && hoverInnerSlot == null && hoverSurface == null)
+            return ToolTarget.ForControl(fixtureHint.ControlKey);
+        if (hoverInnerSlot?.Item?.Lifecycle == ItemLifecycle.Alive)
+            return ToolTarget.ForItem(hoverInnerSlot.Item, shop.IsCustomerStock(hoverInnerSlot.Target.Root));
+        if (hoverSurface != null && HoveredItem() is { Lifecycle: ItemLifecycle.Alive } item)
+            return ToolTarget.ForItem(item, shop.IsCustomerStock(item));
+        return ToolTarget.Empty;
+    }
+
+    internal ItemInteractionResult DispatchPointerInteraction(
+        ShopWindowTarget itemTarget,
+        ItemInteractionKind kind,
+        ToolTarget target,
+        int button,
+        int clickCount,
+        Vector2 screenPoint,
+        bool readOnly = false)
+    {
+        if (itemTarget?.Item?.Lifecycle != ItemLifecycle.Alive) return ItemInteractionResult.Pass;
+        return shop.DispatchItemInteraction(itemTarget, new ItemInteractionEvent(
+            itemTarget.Item, kind, target, button, clickCount, screenPoint.x, screenPoint.y,
+            readOnly, ModifierShift, ModifierCtrl, ModifierAlt));
+    }
+
+    internal void BeginLongPress(ShopWindowTarget target, Vector2 screenPoint)
+    {
+        longPressTarget = target;
+        longPressScreenPoint = screenPoint;
+        longPressStarted = Time.unscaledTime;
+        longPressConsumed = false;
+    }
+
+    private void ClearLongPress()
+    {
+        longPressTarget = null;
+        longPressConsumed = false;
+    }
+
+    private void UpdateLongPress()
+    {
+        if (longPressTarget == null || longPressConsumed || moving || banding || dragInventory != null) return;
+        if (!Input.GetMouseButton(0)) { ClearLongPress(); return; }
+        if ((PointerPoint(Input.mousePosition) - PointerPoint(longPressScreenPoint)).sqrMagnitude > 64f)
+        {
+            ClearLongPress();
+            return;
+        }
+        if (Time.unscaledTime - longPressStarted < LongPressSeconds) return;
+        var readOnly = !shop.CanInteractWith(longPressTarget);
+        var res = DispatchPointerInteraction(longPressTarget, ItemInteractionKind.LongPress,
+            ToolTarget.ForItem(longPressTarget.Item, readOnly), 0, 1, Input.mousePosition, readOnly);
+        longPressConsumed = res != ItemInteractionResult.Pass;
+        if (longPressConsumed) longPressTarget = null;
+    }
+
+    internal bool ConsumeLongPressTrigger()
+    {
+        if (!longPressConsumed) return false;
+        longPressConsumed = false;
+        return true;
+    }
+
+    private (ItemInfo Tooltip, int Version) ResolveQuickToolPreview(ToolTarget target, ShopWindowTarget itemTarget = null)
+    {
+        if (quickTool == null) return default;
+        var preview = shop.ReadToolPreview(toolPreviewCache, quickTool, target, itemTarget);
+        return (preview.Tooltip, preview.Tooltip.IsEmpty ? 0 : toolPreviewCache.Revision);
+    }
+
+    private bool TryGetDragPreviewTooltip(out ItemInfo dragTooltip, out int extraVersion)
+    {
+        dragTooltip = default;
+        extraVersion = 0;
+        PointerEventData pointer = moving ? dragPointer : innerPointer;
+        if (pointer == null) return false;
+        var items = dragInventory?.Selection ?? group;
+        if (items == null || items.Count != 1) return false;
+        IGameItem draggedItem = null;
+        foreach (var entry in items) { draggedItem = entry; break; }
+        if (draggedItem?.Lifecycle != ItemLifecycle.Alive || !draggedItem.TryGet<IEquippable>(out _)) return false;
+
+        ShopWindowTarget sourceTarget = dragInventory != null
+            ? dragInventory.ContentsIcons.ContainsKey(draggedItem) && dragInventory.Layout.TryGetPlacement(draggedItem, out var p)
+                ? new ShopWindowTarget(dragInventory.Target, dragInventory.Storage, p.MainIndex, draggedItem) : null
+            : new ShopWindowTarget(groupArea, draggedItem);
+        if (sourceTarget == null) return false;
+
+        ToolTarget target = ToolTarget.Empty;
+        ShopWindowTarget itemTarget = null;
+        var hitGo = pointer.pointerCurrentRaycast.gameObject;
+        if (hitGo?.GetComponentInParent<ShopInnerSlot>() is { } inner)
+        {
+            if (inner.Item?.Lifecycle == ItemLifecycle.Alive && !ReferenceEquals(inner.Item, draggedItem) &&
+                openInventories.TryGetValue(inner.Target.Item, out var inv))
+            {
+                itemTarget = new ShopWindowTarget(inner.Target, inv.Storage, inner.MainIndex, inner.Item);
+                target = ToolTarget.ForItem(inner.Item, shop.IsCustomerStock(inner.Target.Root));
+            }
+        }
+        else if (DropCell(pointer) is { } cellDrop)
+        {
+            var hitItem = GetView(cellDrop.Area).Grid.GetItem(cellDrop.Cell.x, cellDrop.Cell.y);
+            if (hitItem?.Lifecycle == ItemLifecycle.Alive && !ReferenceEquals(hitItem, draggedItem))
+            {
+                itemTarget = new ShopWindowTarget(cellDrop.Area, hitItem);
+                target = ToolTarget.ForItem(hitItem, shop.IsCustomerStock(hitItem));
+            }
+        }
+        else if (hitGo?.GetComponentInParent<ShopFixtureDrop>() is { } fixture)
+        {
+            target = ToolTarget.ForControl(fixture.ControlKey);
+        }
+        else if (hitGo?.GetComponentInParent<ShopFixtureHint>() is { } hint)
+        {
+            target = ToolTarget.ForControl(hint.ControlKey);
+        }
+
+        var preview = shop.ReadToolPreview(toolPreviewCache, sourceTarget, target, itemTarget);
+        dragTooltip = preview.Tooltip;
+        extraVersion = toolPreviewCache.Revision;
+        return !dragTooltip.IsEmpty;
     }
 }

@@ -247,3 +247,64 @@ public sealed class MachineSection
     public static MachineSection Actions(IItemCommands commands);
 }
 ```
+
+---
+
+## 三、交互通道、可装备工具与可扩展右键菜单
+
+### 1. 可装备工具（`IEquippable` / `ToolTarget` / `EquippablePreview`，`ItemInteraction.cs`）
+
+工具不再只依赖框架固定文案，可通过 `IEquippable`（或继承 `EquippableComponent`）统一响应物品、空白区域与场景控件（`ToolTarget`），并在悬停与拖拽预览阶段返回无副作用的 `ItemInfo` / `UI.*` 提示：
+
+```csharp
+using ProbablyOverhaul.Gameplay;
+using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Presentation;
+
+public sealed class MagnifierLens : EquippableComponent
+{
+    public override EquippablePreview PreviewTarget(ToolTarget target) => target.Kind switch
+    {
+        ToolTargetKind.Empty => EquippablePreview.Allow(UI.Text("点击空白处扫描当前环境"), opensWindow: true),
+        ToolTargetKind.Control when target.ControlKey == "shop::area/Counter" =>
+            EquippablePreview.Allow(UI.Text("检查柜台台面")),
+        ToolTargetKind.Item when target.IsReadOnly =>
+            EquippablePreview.Deny(UI.Text("仅可只读查看顾客物品")),
+        ToolTargetKind.Item =>
+            EquippablePreview.Allow(UI.Row(UI.Text("可检测"), UI.Text(target.Item.DisplayName))),
+        _ => EquippablePreview.Deny()
+    };
+
+    public override bool TryUseOnTarget(ToolTarget target) => PreviewTarget(target).Allowed;
+}
+```
+
+### 2. 原始输入与语义交互流（`IItemInputListener` / `IItemInteractionListener`）
+
+框架先派发物品挂载的监听链，返回 `Pass` 时才继续执行默认行为；任意监听器返回 `Block`（或 `Handled`）即可拦截并停止后续传递：
+
+```csharp
+// 原始按键 / 指针 / 滚轮流
+ItemInputListener.For(builder).OnInput.Subscribe(input =>
+    input.Kind == ItemInputKind.KeyDown && input.KeyName == "Alpha1"
+        ? ItemInputResult.Block
+        : ItemInputResult.Pass);
+
+// 包装后的语义事件：Hover / Click / RightClick / DoubleClick / LongPress / DragBegin / DragEnd / EquipUse
+ItemInteractionListener.For(builder).OnInteraction.Subscribe(e =>
+    e.Kind == ItemInteractionKind.DoubleClick
+        ? ItemInputResultHandled() // ItemInteractionResult.Handled
+        : ItemInteractionResult.Pass);
+```
+
+### 3. 可扩展右键菜单项（`ItemContextActions`，`ItemContextActions.cs`）
+
+通用切换、模式开关或一次性动作无需新增菜单接口或修改框架判断逻辑，直接挂载 `ItemContextActions.For(builder)` 即可：
+
+```csharp
+ItemContextActions.For(builder).Add(
+    (_, _) => "切换模式",
+    (item, player) => { /* 更新组件状态 */ },
+    (item, player) => player.HeldItems.Contains(item));
+```
+

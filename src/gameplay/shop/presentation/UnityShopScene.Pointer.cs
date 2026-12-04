@@ -48,6 +48,7 @@ public sealed partial class UnityShopScene
     private PointerEventData hoverPointer;
     private Image hoveredIcon;
     private IGameItem lastClickedItem;
+    private bool hoverInteractionBlocked;
 
     internal void SetControlHint(string text)
     {
@@ -81,18 +82,35 @@ public sealed partial class UnityShopScene
     {
         if (hoveredIcon != null) spriteHighlight.Hide(hoveredIcon);
         hoveredIcon = null;
+        lastHoverInteractionItem = null;
+        hoverInteractionBlocked = false;
         tooltip?.Hide();
     }
 
-    private void ShowItemHover(IGameItem item, Image icon, Vector2 screenPoint, bool unpaid)
+    private void ShowItemHover(IGameItem item, Image icon, Vector2 screenPoint, bool unpaid, ShopWindowTarget hoveredTarget = null)
     {
+        if (!ReferenceEquals(lastHoverInteractionItem, item))
+        {
+            lastHoverInteractionItem = item;
+            var target = hoveredTarget ?? (hoverSurface != null ? new ShopWindowTarget(hoverSurface.Area, item) : null);
+            hoverInteractionBlocked = target != null && DispatchPointerInteraction(
+                target, Gameplay.ItemInteractionKind.Hover, Gameplay.ToolTarget.ForItem(item, unpaid),
+                -1, 0, screenPoint, unpaid) != Gameplay.ItemInteractionResult.Pass;
+        }
+        if (hoverInteractionBlocked)
+        {
+            if (hoveredIcon != null) { spriteHighlight.Hide(hoveredIcon); hoveredIcon = null; }
+            tooltip?.Hide();
+            return;
+        }
         if (icon != hoveredIcon)
         {
             if (hoveredIcon != null) spriteHighlight.Hide(hoveredIcon);
             hoveredIcon = icon;
             if (icon != null) spriteHighlight.Show(icon);
         }
-        tooltip.Show(item, ItemInfoView.Details, PointerPoint(screenPoint), unpaid);
+        var extra = ResolveQuickToolPreview(Gameplay.ToolTarget.ForItem(item, unpaid), hoveredTarget);
+        tooltip.Show(item, ItemInfoView.Details, PointerPoint(screenPoint), unpaid, extra.Tooltip, extra.Version);
     }
 
     private IGameItem HoveredItem()
@@ -106,6 +124,7 @@ public sealed partial class UnityShopScene
 
     private void DrawItemHover()
     {
+        UpdateLongPress();
         DrawQuickToolCursor();
         if (CoordinatorEditor?.IsPicking == true)
         {
@@ -122,7 +141,7 @@ public sealed partial class UnityShopScene
         {
             if (hoverTravel.Owner.TryHoveredIcon(hoverTravel, travelPointer, out var travelItem, out var travelIcon))
                 ShowItemHover(travelItem, travelIcon, travelPointer.position, false);
-            else HideItemHover();
+            else ShowEmptyQuickToolHover(travelPointer.position);
             return;
         }
         if (slotPutHint != null && (moving || dragInventory != null))
@@ -132,35 +151,79 @@ public sealed partial class UnityShopScene
             tooltip.ShowHint(slotPutHint, PointerPoint(Input.mousePosition), offset);
             return;
         }
-        if (dragInventory != null) { HideItemHover(); return; }
-        if (fixtureHint != null && hoverInnerSlot == null && hoverSurface == null && !moving && !banding) { DrawFixtureHint(); return; }
+        if (moving || dragInventory != null)
+        {
+            if (TryGetDragPreviewTooltip(out var dragInfo, out int dragVersion))
+            {
+                if (hoveredIcon != null) { spriteHighlight.Hide(hoveredIcon); hoveredIcon = null; }
+                var offset = visuals.DragTooltipOffset + Vector2.right * (singleSpan.x * visuals.CellSize / 2);
+                tooltip.ShowInfo(dragInfo, PointerPoint(Input.mousePosition), offset, dragVersion);
+                return;
+            }
+            if (dragInventory != null) { HideItemHover(); return; }
+        }
+        if (fixtureHint != null && hoverInnerSlot == null && hoverSurface == null && !moving && !banding)
+        {
+            var control = ResolveQuickToolPreview(Gameplay.ToolTarget.ForControl(fixtureHint.ControlKey));
+            if (!control.Tooltip.IsEmpty)
+            {
+                if (hoveredIcon != null) { spriteHighlight.Hide(hoveredIcon); hoveredIcon = null; }
+                tooltip.ShowInfo(control.Tooltip, PointerPoint(Input.mousePosition), visuals.ItemTooltipOffset, control.Version);
+                return;
+            }
+            DrawFixtureHint();
+            return;
+        }
         if (!string.IsNullOrEmpty(hoverControlHint) && hoverInnerSlot == null && hoverSurface == null && !moving && !banding)
         {
             if (hoveredIcon != null) { spriteHighlight.Hide(hoveredIcon); hoveredIcon = null; }
             tooltip.ShowControlHint(hoverControlHint);
             return;
         }
-        if (hoverInnerSlot != null && hoverPointer != null && !hoverPointer.dragging && !moving && !banding &&
-            hoverInnerSlot.Item?.Lifecycle == ItemLifecycle.Alive)
+        if (hoverInnerSlot != null && hoverPointer != null && !hoverPointer.dragging && !moving && !banding)
         {
-            ShowItemHover(hoverInnerSlot.Item, hoverInnerSlot.Icon, hoverPointer.position, shop.IsCustomerStock(hoverInnerSlot.Target.Root));
+            if (hoverInnerSlot.Item?.Lifecycle == ItemLifecycle.Alive)
+            {
+                var innerTarget = openInventories.TryGetValue(hoverInnerSlot.Target.Item, out var inv)
+                    ? new ShopWindowTarget(hoverInnerSlot.Target, inv.Storage, hoverInnerSlot.MainIndex, hoverInnerSlot.Item)
+                    : hoverInnerSlot.Target;
+                ShowItemHover(hoverInnerSlot.Item, hoverInnerSlot.Icon, hoverPointer.position,
+                    shop.IsCustomerStock(hoverInnerSlot.Target.Root), innerTarget);
+                return;
+            }
+            ShowEmptyQuickToolHover(hoverPointer.position);
             return;
         }
-        if (hoverSurface == null || moving || banding || hoverPointer == null || hoverPointer.dragging)
+        if (hoverSurface != null && !moving && !banding && hoverPointer != null && !hoverPointer.dragging)
         {
-            HideItemHover();
+            var view = GetView(hoverSurface.Area);
+            var point = hoverPointer.position;
+            var cell = CellAt(view, point, hoverPointer.enterEventCamera);
+            var item = view.Grid.GetItem(cell.x, cell.y);
+            if (item?.Lifecycle == ItemLifecycle.Alive && view.ItemImages.TryGetValue(item, out var icon))
+            {
+                ShowItemHover(item, icon, point, shop.IsCustomerStock(item), new ShopWindowTarget(hoverSurface.Area, item));
+                return;
+            }
+            ShowEmptyQuickToolHover(point);
             return;
         }
-        var view = GetView(hoverSurface.Area);
-        var point = hoverPointer.position;
-        var cell = CellAt(view, point, hoverPointer.enterEventCamera);
-        var item = view.Grid.GetItem(cell.x, cell.y);
-        if (item?.Lifecycle != ItemLifecycle.Alive || !view.ItemImages.TryGetValue(item, out var icon))
+        if (!moving && !banding && !IsPointerOccludedByUi(Input.mousePosition))
         {
-            HideItemHover();
+            ShowEmptyQuickToolHover(Input.mousePosition);
             return;
         }
-        ShowItemHover(item, icon, point, shop.IsCustomerStock(item));
+        HideItemHover();
+    }
+
+    private void ShowEmptyQuickToolHover(Vector2 screenPoint)
+    {
+        var empty = ResolveQuickToolPreview(Gameplay.ToolTarget.Empty);
+        if (empty.Tooltip.IsEmpty) { HideItemHover(); return; }
+        if (hoveredIcon != null) { spriteHighlight.Hide(hoveredIcon); hoveredIcon = null; }
+        lastHoverInteractionItem = null;
+        hoverInteractionBlocked = false;
+        tooltip.ShowInfo(empty.Tooltip, PointerPoint(screenPoint), visuals.ItemTooltipOffset, empty.Version);
     }
 
     internal void ScrollItemHover(float delta) => tooltip?.Scroll(delta);
@@ -311,10 +374,31 @@ public sealed partial class UnityShopScene
         if (playback != null) playback.Gain = visuals.GetEffectsVolume?.Invoke() ?? 1;
     }
 
+    internal void BeginGridPointerDown(ShopArea area, PointerEventData pointer)
+    {
+        if (pointer.button != PointerEventData.InputButton.Left || moving || dragInventory != null || quickTool != null) return;
+        var view = GetView(area);
+        var cell = CellAt(view, pointer.pressPosition, pointer.pressEventCamera);
+        if ((uint)cell.x >= (uint)view.Grid.Width || (uint)cell.y >= (uint)view.Grid.Height) return;
+        var item = view.Grid.GetItem(cell.x, cell.y);
+        if (item == null) { ClearLongPress(); return; }
+        var target = new ShopWindowTarget(area, item);
+        if (shop.DispatchItemInput(target, new Gameplay.ItemInputEvent(item, Gameplay.ItemInputKind.PointerDown,
+            pointerButton: 0, screenX: pointer.pressPosition.x, screenY: pointer.pressPosition.y,
+            shift: ModifierShift, control: ModifierCtrl, alt: ModifierAlt,
+            target: Gameplay.ToolTarget.ForItem(item, shop.IsCustomerStock(item)))) == Gameplay.ItemInputResult.Block)
+        {
+            longPressConsumed = true;
+            return;
+        }
+        BeginLongPress(target, pointer.pressPosition);
+    }
+
     internal void BeginPointerDrag(ShopArea area, PointerEventData pointer)
     {
         if (pointer.button != PointerEventData.InputButton.Left) return;
         if (visuals.QuickMove?.Invoke() != null) return;
+        ClearLongPress();
         ReleaseLayoutPreview();
         ClearInventorySelection();
         pointer.eligibleForClick = false;
@@ -332,6 +416,10 @@ public sealed partial class UnityShopScene
         }
         else
         {
+            var target = new ShopWindowTarget(area, item);
+            if (DispatchPointerInteraction(target, Gameplay.ItemInteractionKind.DragBegin,
+                Gameplay.ToolTarget.ForItem(item, shop.IsCustomerStock(item)), 0, 1, pointer.pressPosition,
+                !shop.CanInteractWith(target)) != Gameplay.ItemInteractionResult.Pass) return;
             if (area != groupArea || !group.Contains(item))
             {
                 ClearGroup();
@@ -352,28 +440,78 @@ public sealed partial class UnityShopScene
         if (toolTarget == null) return false;
         bool sticky = quickToolSticky;
         bool self = ReferenceEquals(toolTarget.Item, hit?.Item);
+        var targetInfo = hit == null ? Gameplay.ToolTarget.Empty : Gameplay.ToolTarget.ForItem(hit.Item, shop.IsCustomerStock(hit.Item));
+        var dispatch = DispatchPointerInteraction(toolTarget, Gameplay.ItemInteractionKind.EquipUse, targetInfo, 0, 1, Input.mousePosition);
+        if (dispatch != Gameplay.ItemInteractionResult.Pass)
+        {
+            bool handled = dispatch == Gameplay.ItemInteractionResult.Handled;
+            FinishQuickToolUse(toolTarget, sticky, handled, !self && handled && OpensToolView(toolTarget.Item));
+            return true;
+        }
         if (self && !toolTarget.Item.TryGet<Gameplay.IPlayerItemUse>(out _) &&
             !toolTarget.Item.TryGet<Machines.IManualMachineAction>(out _)) return true;
-        bool used = self ? shop.TryActivate(toolTarget) : hit != null && shop.TryUseOn(toolTarget, hit);
+        bool opensWindow = false;
+        bool used = self ? shop.TryActivate(toolTarget)
+            : hit != null ? shop.TryUseOn(toolTarget, hit, out opensWindow)
+            : shop.TryUseTool(toolTarget, Gameplay.ToolTarget.Empty, out opensWindow);
+        FinishQuickToolUse(toolTarget, sticky, used, !self && (opensWindow || OpensToolView(toolTarget.Item)));
+        return true;
+    }
+
+    internal bool TryUseQuickToolControl(string controlKey, ShopWindowTarget fallbackItem = null)
+    {
+        var toolTarget = quickTool;
+        if (toolTarget == null) return false;
+        bool sticky = quickToolSticky;
+        var controlTarget = Gameplay.ToolTarget.ForControl(controlKey);
+        var dispatch = DispatchPointerInteraction(toolTarget, Gameplay.ItemInteractionKind.EquipUse, controlTarget, 0, 1, Input.mousePosition);
+        if (dispatch != Gameplay.ItemInteractionResult.Pass)
+        {
+            bool handled = dispatch == Gameplay.ItemInteractionResult.Handled;
+            FinishQuickToolUse(toolTarget, sticky, handled, handled && OpensToolView(toolTarget.Item));
+            return true;
+        }
+        bool used = shop.TryUseTool(toolTarget, controlTarget, out bool opensWindow);
+        if (!used && !toolTarget.Item.TryGet<Gameplay.IEquippable>(out _) && fallbackItem != null)
+            return PickShopItem(fallbackItem);
+        FinishQuickToolUse(toolTarget, sticky, used, opensWindow || OpensToolView(toolTarget.Item));
+        return true;
+    }
+
+    internal bool PickEmptyBackground(Vector2 screenPoint)
+    {
+        if (quickTool == null || IsPointerOccludedByUi(screenPoint)) return false;
+        return PickShopItem(null);
+    }
+
+    private void FinishQuickToolUse(ShopWindowTarget toolTarget, bool sticky, bool used, bool openToolWindow)
+    {
         if (!sticky || !shop.CanSelectTool(toolTarget)) ClearQuickTool();
         else if (used) InvalidateToolTargets();
         if (used)
         {
             RefreshAfterInventoryAction();
-            if (!self && toolTarget.Item.Lifecycle == ItemLifecycle.Alive && OpensToolView(toolTarget.Item))
+            if (openToolWindow && toolTarget.Item.Lifecycle == ItemLifecycle.Alive)
                 PresentInspection(toolTarget);
         }
-        return true;
     }
-    internal bool PickInner(ShopInnerSlot cell) => PickShopItem(cell.Item != null && openInventories.TryGetValue(cell.Target.Item,out var window)
-        ? new ShopWindowTarget(cell.Target,window.Storage,cell.MainIndex,cell.Item) : null);
+
+    internal ShopWindowTarget ResolveInnerTarget(ShopInnerSlot slot) =>
+        slot.Item != null && openInventories.TryGetValue(slot.Target.Item, out var window)
+            ? new ShopWindowTarget(slot.Target, window.Storage, slot.MainIndex, slot.Item) : null;
+
+    internal bool PickInner(ShopInnerSlot cell) => PickShopItem(ResolveInnerTarget(cell));
 
     internal void DoubleClickItem(ShopWindowTarget target, RectTransform anchor, Vector2? screenPoint = null)
     {
         var item = target.Item;
+        if (DispatchPointerInteraction(target, Gameplay.ItemInteractionKind.DoubleClick,
+            Gameplay.ToolTarget.ForItem(item, shop.IsCustomerStock(target.Root)),
+            0, 2, screenPoint ?? Input.mousePosition, !shop.CanInteractWith(target)) != Gameplay.ItemInteractionResult.Pass) return;
         if (item.TryGet<IItemWindow>(out var window) && window is ITargetToolWindow && SetQuickTool(target, sticky: false)) return;
         if (ToggleItemWindow(target, anchor, screenPoint)) return;
-        if (item.TryGet<Gameplay.IItemTargetTool>(out _) && !item.TryGet<Gameplay.IPlayerItemUse>(out _) && !item.TryGet<Machines.IManualMachineAction>(out _))
+        if ((item.TryGet<Gameplay.IItemTargetTool>(out _) || item.TryGet<Gameplay.IEquippable>(out _)) &&
+            !item.TryGet<Gameplay.IPlayerItemUse>(out _) && !item.TryGet<Machines.IManualMachineAction>(out _))
         {
             SetQuickTool(target, sticky: false);
             return;
@@ -402,6 +540,7 @@ public sealed partial class UnityShopScene
             return;
         }
         if (pointer.button != PointerEventData.InputButton.Left) return;
+        if (ConsumeLongPressTrigger()) return;
         var clicked = view.Grid.GetItem(cell.x, cell.y);
         if (PickShopItem(clicked != null ? new ShopWindowTarget(area, clicked) : null)) return;
         if (clicked != null && QuickTransfer(new InventorySurface(shop,area), clicked)) return;
@@ -412,6 +551,10 @@ public sealed partial class UnityShopScene
             DoubleClickItem(new ShopWindowTarget(area, clicked), view.ItemImages.TryGetValue(clicked, out var icon) ? icon.rectTransform : null, pointer.position);
             return;
         }
+        if (clicked != null && DispatchPointerInteraction(new ShopWindowTarget(area, clicked),
+            Gameplay.ItemInteractionKind.Click, Gameplay.ToolTarget.ForItem(clicked, shop.IsCustomerStock(clicked)),
+            0, pointer.clickCount, pointer.position, !shop.CanInteractWith(new ShopWindowTarget(area, clicked))) != Gameplay.ItemInteractionResult.Pass)
+            return;
         EventSystem.current.SetSelectedGameObject(view.Cells[cell.x, cell.y].gameObject, pointer);
         ClearGroup();
     }
@@ -507,6 +650,29 @@ public sealed partial class UnityShopScene
             return;
         }
         var drop = DropCell(pointer);
+        var dropSlot = pointer.pointerCurrentRaycast.gameObject?.GetComponentInParent<ShopInnerSlot>();
+        var dropFixture = pointer.pointerCurrentRaycast.gameObject?.GetComponentInParent<ShopFixtureDrop>();
+        if (group.Count == 1 && old.Grid.GetItem(grab.x, grab.y) is IGameItem draggedSingle && group.Contains(draggedSingle))
+        {
+            var draggedSource = new ShopWindowTarget(groupArea, draggedSingle);
+            var endTarget = Gameplay.ToolTarget.Empty;
+            if (drop.HasValue && GetView(drop.Value.Area).Grid.GetItem(drop.Value.Cell.x, drop.Value.Cell.y) is { } cellOcc && !ReferenceEquals(cellOcc, draggedSingle))
+                endTarget = Gameplay.ToolTarget.ForItem(cellOcc, shop.IsCustomerStock(cellOcc));
+            else if (dropSlot?.Item != null && !ReferenceEquals(dropSlot.Item, draggedSingle))
+                endTarget = Gameplay.ToolTarget.ForItem(dropSlot.Item, shop.IsCustomerStock(dropSlot.Target.Root));
+            else if (dropFixture != null)
+                endTarget = Gameplay.ToolTarget.ForControl(dropFixture.ControlKey);
+
+            if (DispatchPointerInteraction(draggedSource, Gameplay.ItemInteractionKind.DragEnd, endTarget,
+                0, 1, pointer.position, endTarget.IsReadOnly) != Gameplay.ItemInteractionResult.Pass)
+            {
+                RefreshItems(old);
+                UpdateInventories();
+                EndHandling();
+                ClearGroup();
+                return;
+            }
+        }
         if (drop.HasValue)
         {
             var destination = drop.Value.Area;
@@ -551,7 +717,7 @@ public sealed partial class UnityShopScene
             if (old != next) RefreshItems(next);
             UpdateInventories();
         }
-        else if (pointer.pointerCurrentRaycast.gameObject?.GetComponentInParent<ShopInnerSlot>() is { } slot &&
+        else if (dropSlot is { } slot &&
             slot.Index >= 0 && shop.CanOpenWindow(slot.Target))
         {
             if (slot.Item == null) PlaceInventorySelection(pointer);
@@ -568,11 +734,18 @@ public sealed partial class UnityShopScene
             if (groupArea != slot.Area) RefreshItems(GetView(slot.Area));
             UpdateInventories();
         }
-        else if (pointer.pointerCurrentRaycast.gameObject?.GetComponentInParent<ShopFixtureDrop>() is ShopFixtureDrop fixture)
+        else if (dropFixture is ShopFixtureDrop fixture)
         {
             try
             {
-                if (fixture.Facility.FullId == null) shop.DropSelection(groupArea, group, fixture.Area);
+                if (group.Count == 1 && old.Grid.GetItem(grab.x, grab.y) is IGameItem singleItem &&
+                    singleItem.TryGet<Gameplay.IEquippable>(out _) &&
+                    shop.TryUseTool(new ShopWindowTarget(groupArea, singleItem), Gameplay.ToolTarget.ForControl(fixture.ControlKey), out bool opensWindow))
+                {
+                    if (opensWindow && singleItem.Lifecycle == ItemLifecycle.Alive)
+                        PresentInspection(new ShopWindowTarget(groupArea, singleItem));
+                }
+                else if (fixture.Facility.FullId == null) shop.DropSelection(groupArea, group, fixture.Area);
                 else shop.DropIntoFacility(new InventorySurface(shop, groupArea), group, fixture.Facility);
             }
             finally
@@ -803,6 +976,7 @@ public sealed partial class UnityShopScene
 
     internal void ClearPlacementPreview()
     {
+        toolPreviewCache.Invalidate();
         slotPutHint = null;
         watchingPut = false;
         lastPut = default;
@@ -902,13 +1076,14 @@ public sealed partial class UnityShopScene
     }
 }
 
-internal sealed class ShopGridPointer : MonoBehaviour, IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler,
+internal sealed class ShopGridPointer : MonoBehaviour, IPointerDownHandler, IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler,
     IPointerEnterHandler, IPointerExitHandler, IScrollHandler
 {
     private UnityShopScene owner;
     internal ShopArea Area { get; private set; }
 
     internal void Bind(UnityShopScene scene, ShopArea area) { owner = scene; Area = area; }
+    public void OnPointerDown(PointerEventData data) => owner.BeginGridPointerDown(Area, data);
     public void OnPointerEnter(PointerEventData data) => owner.EnterGrid(this, data);
     public void OnPointerExit(PointerEventData data) => owner.LeaveGrid(this);
     public void OnScroll(PointerEventData data) => owner.ScrollItemHover(data.scrollDelta.y);

@@ -32,7 +32,12 @@ public sealed partial class UnityShopScene
         {
             var face = new FacilityFace { Id=binding.Key,Draw=binding.Value.Draw };
             face.Refresh=()=>face.Draw(face.Item!=null && !shop.IsOutside ? visuals.SpriteFor(face.Item) : null);
-            binding.Value.Bind(()=>{if(face.Item!=null && !shop.IsOutside) OpenItemWindow(ShopArea.Facilities,face.Item);});
+            binding.Value.Bind(() =>
+            {
+                var itemTarget = face.Item != null ? new ShopWindowTarget(ShopArea.Facilities, face.Item) : null;
+                if (TryUseQuickToolControl(binding.Key.FullId, itemTarget)) return;
+                if (face.Item != null && !shop.IsOutside) OpenItemWindow(ShopArea.Facilities, face.Item);
+            });
             if (binding.Value.Target != null && binding.Value.Target.GetComponent<ShopFixtureDrop>() == null)
                 binding.Value.Target.AddComponent<ShopFixtureDrop>().Facility = binding.Key;
             facilityFaces.Add(face.Id,face);
@@ -68,8 +73,10 @@ public sealed partial class UnityShopScene
         };
         var button = WindowUI.Button(rect,icon,() =>
         {
+            var itemTarget = face.Item != null ? new ShopWindowTarget(ShopArea.Facilities, face.Item) : null;
+            if (TryUseQuickToolControl(id.FullId, itemTarget)) return;
             if (quickTool != null && face.Item != null)
-                shop.DropOn(quickTool,new ShopWindowTarget(ShopArea.Facilities,face.Item));
+                shop.DropOn(quickTool, itemTarget);
         });
         button.transition = Selectable.Transition.None;
         ShopHoverOutline.Bind(button,spriteHighlight);

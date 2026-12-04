@@ -27,6 +27,7 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
     private string boughtLine, makerName, makerColor, makerLine, openHint;
     private System.Runtime.CompilerServices.ConditionalWeakTable<IGameItem, PlantScanText> scans;
     private PlantScanText currentScan;
+    private int lastExtraVersion;
     private bool languageChanged;
     void I18n.ILanguageRoot.OnLanguageChanged(I18n.LanguageChange _) => InvalidateLanguage();
     internal void InvalidateLanguage()
@@ -63,10 +64,11 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
     internal ItemInfoEntry this[int index] => rows[index];
     internal bool RowChanged(int index) => changed[index];
 
-    internal bool Read(IGameItem item, ItemInfoView view, bool force = false, bool includeItemText = false, ShopViewResources visuals = null, bool unpaid = false, float unscaledTime = 0, ItemPossession viewer = null)
+    internal bool Read(IGameItem item, ItemInfoView view, bool force = false, bool includeItemText = false, ShopViewResources visuals = null, bool unpaid = false, float unscaledTime = 0, ItemPossession viewer = null, ItemInfo extra = default, int extraVersion = 0)
     {
         if (item?.Lifecycle != ItemLifecycle.Alive) item = null;
-        rebind = force || languageChanged || !ReferenceEquals(item, SelectedItem) || View != view;
+        bool extraChanged = lastExtraVersion != extraVersion || (extraVersion == 0 && !extra.IsEmpty && rows.Count == 0);
+        rebind = force || languageChanged || !ReferenceEquals(item, SelectedItem) || View != view || extraChanged;
         languageChanged = false;
         bool scanned = item != null && viewer?.Count(Agriculture.GeneScanner.Readout) > 0;
         if (includeItemText && item != null)
@@ -89,6 +91,8 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
             lastUnpaid = unpaid;
             nextProviderRead = unscaledTime + .25f;
         }
+        else if (!rebind && item == null && rows.Count == 0) return false;
+        lastExtraVersion = extraVersion;
         showAlleles = scanned;
         translate = visuals?.UiText;
         SelectedItem = item;
@@ -159,8 +163,8 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
                 }
             }
         }
-        HasProviders = ItemInformation.TryWrite(item, view, this);
-        if (showAlleles && item.TryGet<Agriculture.IPlantGeneHost>(out var genome))
+        HasProviders = item != null && ItemInformation.TryWrite(item, view, this);
+        if (showAlleles && item != null && item.TryGet<Agriculture.IPlantGeneHost>(out var genome))
         {
             if (rebind || currentScan == null)
                 currentScan = (scans ??= new()).GetValue(item, static _ => new PlantScanText());
@@ -171,7 +175,8 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
             Add(new ItemInfoEntry(Styled(ref plainDescription, ref this.description, description, "<color=#C4C4B0>", "</color>")));
         if (includeItemText && item != null && item.TryGet<Gameplay.IItemFlavorText>(out var note) && note.Text is { Length: > 0 } text)
             Add(new ItemInfoEntry(Styled(ref plainFlavor, ref flavor, text, "<i><color=#88948A> ", "</color></i>")));
-        if (includeItemText && visuals?.OpenItemHint != null && Shop.ItemWindows.CanOpen(item))
+        if (!extra.IsEmpty) extra.Write(view, this);
+        if (includeItemText && visuals?.OpenItemHint != null && item != null && Shop.ItemWindows.CanOpen(item))
         {
             if (item.TryGet<Shop.IItemWindowHint>(out var action)) Add(action.Hint);
             else

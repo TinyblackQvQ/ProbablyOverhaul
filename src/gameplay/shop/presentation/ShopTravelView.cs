@@ -57,6 +57,8 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
     }
     internal void UseTravelItem(ShopWindowTarget target,RectTransform anchor, Vector2 screenPoint)
     {
+        if (DispatchPointerInteraction(target, Gameplay.ItemInteractionKind.DoubleClick,
+            Gameplay.ToolTarget.ForItem(target.Item), 0, 2, screenPoint) != Gameplay.ItemInteractionResult.Pass) return;
         if (!PresentItemWindow(target,anchor,screenPoint: screenPoint)) shop.TryActivate(target);
     }
     private void BindTravel(ItemRuntimeContext runtime)

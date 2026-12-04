@@ -173,6 +173,7 @@ CheckItemEdits(bus);
 CheckLootTableExtensions(bus);
 CheckFinisherExtensions(bus);
 CheckEquipmentSocketExtensions(bus);
+CheckInteractionAndEquippableFlows(bus);
 CheckFailedPublication(bus);
 CheckItemWindows(bus);
 CheckDefinitionCatalogue(bus);
@@ -473,6 +474,8 @@ static void CheckLootTableExtensions(EventBus events)
 }
 
 static void CheckEquipmentSocketExtensions(EventBus events) => EquipmentFlowChecks.Run(events);
+
+static void CheckInteractionAndEquippableFlows(EventBus events) => InteractionFlowChecks.Run(events);
 
 static void CheckFinisherExtensions(EventBus events)
 {
@@ -947,5 +950,203 @@ internal static class EquipmentFlowChecks
             plan.OnRegister(ProbablyOverhaul.Manufacturing.EquipmentArtwork.Placements, w =>
                 w.SetPlacement(charmId, gunId, charmSprite, overrideOffset));
         }
+    }
+}
+
+internal static class InteractionFlowChecks
+{
+    private sealed class CustomEquippableTool : EquippableComponent
+    {
+        public int Previews { get; private set; }
+        public int Uses { get; private set; }
+        public ToolTarget LastUsedTarget { get; private set; }
+
+        public override EquippablePreview PreviewTarget(ToolTarget target)
+        {
+            Previews++;
+            if (target.Kind == ToolTargetKind.Empty)
+                return EquippablePreview.Allow(ProbablyOverhaul.Presentation.UI.Text("Scan ambient air"), opensWindow: true);
+            if (target.Kind == ToolTargetKind.Control && target.ControlKey == "shop::area/Counter")
+                return EquippablePreview.Allow(ProbablyOverhaul.Presentation.UI.Text("Inspect counter surface"));
+            if (target.Kind == ToolTargetKind.Item && target.IsReadOnly)
+                return EquippablePreview.Deny(ProbablyOverhaul.Presentation.UI.Text("Read-only preview"));
+            if (target.Kind == ToolTargetKind.Item && target.Item.Definition.Id.Id == "owned_target")
+                return EquippablePreview.Allow(ProbablyOverhaul.Presentation.UI.Row(
+                    ProbablyOverhaul.Presentation.UI.Text("Ready"),
+                    ProbablyOverhaul.Presentation.UI.ProgressBar(1, 2)), opensWindow: true);
+            return EquippablePreview.Deny();
+        }
+
+        public override bool TryUseOnTarget(ToolTarget target)
+        {
+            if (!PreviewTarget(target).Allowed) return false;
+            Uses++;
+            LastUsedTarget = target;
+            return true;
+        }
+    }
+
+    private sealed class ExtraInputListener : ItemComponent, IItemInputListener
+    {
+        public ItemInputHandlers OnInput { get; }
+        public ExtraInputListener() => OnInput = new ItemInputHandlers(this);
+    }
+
+    internal static void Run(EventBus events)
+    {
+        var toolId = ResourceId.Parse("interact::item/scanner_wand");
+        var ownedId = ResourceId.Parse("interact::item/owned_target");
+        var otherId = ResourceId.Parse("interact::item/invalid_target");
+        var log = new List<string>();
+        bool toggled = false;
+
+        var mod = new Mod("interact", plan => plan.OnRegister(BuiltInFlows.Items, w =>
+        {
+            w.Register(new ItemDefinition(toolId, ShapeGrid.SingleCell, b =>
+            {
+                b.Add<IEquippable>(new CustomEquippableTool());
+                ItemInputListener.For(b).OnInput.Subscribe(e =>
+                {
+                    log.Add("first:" + e.KeyName);
+                    return e.KeyName == "BlockKey" ? ItemInputResult.Block : ItemInputResult.Pass;
+                });
+                var second = new ExtraInputListener();
+                b.Add<ExtraInputListener>(second);
+                second.OnInput.Subscribe(e =>
+                {
+                    log.Add("second:" + e.KeyName);
+                    return ItemInputResult.Pass;
+                });
+                ItemInteractionListener.For(b).OnInteraction.Subscribe(e =>
+                {
+                    log.Add("inter:" + e.Kind);
+                    return e.Kind == ItemInteractionKind.LongPress || e.Kind == ItemInteractionKind.RightClick
+                        ? ItemInteractionResult.Handled
+                        : ItemInteractionResult.Pass;
+                });
+                ItemContextActions.For(b).Add(
+                    (_, _) => toggled ? "Mode B" : "Mode A",
+                    (_, _) => toggled = !toggled,
+                    (item, player) => player.HeldItems.Contains(item));
+            }));
+            w.Register(new ItemDefinition(ownedId, ShapeGrid.SingleCell));
+            w.Register(new ItemDefinition(otherId, ShapeGrid.SingleCell));
+        }));
+
+        var reg = new ContentRegistration(new ItemRegistry(), events);
+        reg.Load(new ContentMod[] { new BaseGameContent(), mod });
+        var factory = reg.ItemFactory;
+        var setup = new ProbablyOverhaul.NewGame.NewGameSetup(reg.NewGame, reg.Perks, false);
+        setup.TrySelectScenario(ResourceId.Parse("ps::scenario/apprentice"));
+        setup.SelectDifficulty(ResourceId.Parse("ps::difficulty/normal"));
+        using var run = ProbablyOverhaul.NewGame.GameRun.Create(setup.CreateRequest(), reg);
+        var runtime = new ItemRuntimeContext(events);
+        run.Mount(runtime);
+        var shop = run.Shop;
+        shop.Mount(runtime);
+        shop.SetShutterOpen(true);
+        shop.QueueCustomer(new ShopVisit(ResourceId.Parse("ps::customer/thief")), next: true);
+        if (!shop.TryCallNextCustomer())
+            throw new InvalidOperationException("Failed to call test seller visit.");
+        for (int i = 0; i < 8 && shop.Conversation.IsActive; i++) shop.Conversation.Advance();
+
+        var storage = shop.GetGrid(ShopArea.Storage);
+        IGameItem customerGoods = null;
+        foreach (var offer in shop.CustomerStock) { customerGoods = offer; break; }
+        if (customerGoods == null)
+            throw new InvalidOperationException("Expected customer stock on front counter after seller visit.");
+
+        var customerArea = shop.FrontCounter.Contains(customerGoods) ? ShopArea.FrontCounter : ShopArea.Counter;
+        using var wand = factory.Create(toolId);
+        using var owned = factory.Create(ownedId);
+        if (!storage.PlaceInFirstSpace(wand) || !storage.PlaceInFirstSpace(owned))
+            throw new InvalidOperationException("Failed to place interaction test items.");
+
+        var wandTarget = new ShopWindowTarget(ShopArea.Storage, wand);
+        var ownedTarget = new ShopWindowTarget(ShopArea.Storage, owned);
+        var customerTarget = new ShopWindowTarget(customerArea, customerGoods);
+        var comp = wand.Get<IEquippable>() as CustomEquippableTool ?? throw new InvalidOperationException("Missing CustomEquippableTool.");
+
+        // 1. Hot-path availability + hover/drag preview without mutating state
+        if (!shop.CanSelectTool(wandTarget))
+            throw new InvalidOperationException("IEquippable must be selectable as a quick tool.");
+        if (!shop.PreviewTool(wandTarget, ToolTarget.ForItem(owned), out var validPreview, ownedTarget) ||
+            !validPreview.Allowed || validPreview.Tooltip.IsEmpty || !validPreview.OpensWindow || comp.Uses != 0)
+            throw new InvalidOperationException("Equippable item preview failed or mutated state.");
+
+        // 2. Customer stock read-only protection
+        if (shop.PreviewTool(wandTarget, ToolTarget.ForItem(customerGoods, readOnly: true), out var roPreview, customerTarget) ||
+            roPreview.Allowed || roPreview.Tooltip.IsEmpty || shop.TryUseOn(wandTarget, customerTarget))
+            throw new InvalidOperationException("Read-only customer target must be denied while preserving custom preview text.");
+
+        // 3. Empty space and scene control targeting
+        bool emptyOpens = false;
+        if (!shop.PreviewTool(wandTarget, ToolTarget.Empty, out var emptyPreview) || !emptyPreview.OpensWindow ||
+            !shop.TryUseTool(wandTarget, ToolTarget.Empty, out emptyOpens) || !emptyOpens ||
+            comp.LastUsedTarget.Kind != ToolTargetKind.Empty)
+            throw new InvalidOperationException("Equippable failed empty-space preview or execution.");
+        var controlTarget = ToolTarget.ForControl("shop::area/Counter");
+        if (!shop.PreviewTool(wandTarget, controlTarget, out var ctrlPreview) || !ctrlPreview.Allowed ||
+            !shop.TryUseTool(wandTarget, controlTarget, out _) || comp.LastUsedTarget != controlTarget)
+            throw new InvalidOperationException("Equippable failed scene-control preview or execution.");
+        if (!shop.TryUseOn(wandTarget, ownedTarget, out bool ownedOpens) || !ownedOpens || comp.Uses != 3)
+            throw new InvalidOperationException("Equippable execution on owned item failed.");
+
+        // 4. Version-gated lazy preview cache & Tooltip row composition
+        var previewCache = new ShopSession.ToolPreviewCache();
+        int beforeCacheCalls = comp.Previews;
+        var cachedOwned = shop.ReadToolPreview(previewCache, wandTarget, ToolTarget.ForItem(owned), ownedTarget);
+        int rev1 = previewCache.Revision;
+        if (!cachedOwned.Allowed || comp.Previews != beforeCacheCalls + 1)
+            throw new InvalidOperationException("Initial lazy preview read did not compute once.");
+        // Repeated reads with unchanged InformationVersion reuse cache without recomputing PreviewTarget
+        _ = shop.ReadToolPreview(previewCache, wandTarget, ToolTarget.ForItem(owned), ownedTarget);
+        _ = shop.ReadToolPreview(previewCache, wandTarget, ToolTarget.ForItem(owned), ownedTarget);
+        if (comp.Previews != beforeCacheCalls + 1 || previewCache.Revision != rev1)
+            throw new InvalidOperationException("ToolPreviewCache recomputed without dirty version change.");
+        // External mutation only dirties the version; recompute happens lazily on the next Read
+        owned.Components.NotifyInformationChanged();
+        if (comp.Previews != beforeCacheCalls + 1)
+            throw new InvalidOperationException("NotifyInformationChanged must only mark dirty, not eagerly recompute.");
+        _ = shop.ReadToolPreview(previewCache, wandTarget, ToolTarget.ForItem(owned), ownedTarget);
+        if (comp.Previews != beforeCacheCalls + 2 || previewCache.Revision != rev1 + 1)
+            throw new InvalidOperationException("Lazy read after dirty version did not refresh cache.");
+
+        var rows = new ProbablyOverhaul.Unity.ShopItemInfoRows();
+        if (!rows.Read(owned, ItemInfoView.Details, force: true, includeItemText: true, extra: cachedOwned.Tooltip, extraVersion: previewCache.Revision) || rows.Count < 2)
+            throw new InvalidOperationException("ShopItemInfoRows failed to append item preview rows.");
+        if (rows.Read(owned, ItemInfoView.Details, includeItemText: true, extra: cachedOwned.Tooltip, extraVersion: previewCache.Revision))
+            throw new InvalidOperationException("ShopItemInfoRows rebuilt when neither item nor preview version changed.");
+        if (!rows.Read(null, ItemInfoView.Details, extra: emptyPreview.Tooltip, extraVersion: previewCache.Revision + 1) || rows.Count != 1)
+            throw new InvalidOperationException("ShopItemInfoRows failed to render standalone empty/control preview tooltip.");
+
+        // 5. Raw input + semantic interaction Block/Handled propagation
+        log.Clear();
+        if (ItemInteractions.DispatchInput(wand, new ItemInputEvent(wand, ItemInputKind.KeyDown, keyName: "PassKey")) != ItemInputResult.Pass ||
+            log.Count != 2 || log[0] != "first:PassKey" || log[1] != "second:PassKey")
+            throw new InvalidOperationException("Raw input Pass did not invoke all listeners in order.");
+        log.Clear();
+        if (ItemInteractions.DispatchInput(wand, new ItemInputEvent(wand, ItemInputKind.KeyDown, keyName: "BlockKey")) != ItemInputResult.Block ||
+            log.Count != 1)
+            throw new InvalidOperationException("Raw input Block failed to stop propagation.");
+        log.Clear();
+        if (shop.DispatchItemInteraction(wandTarget, new ItemInteractionEvent(wand, ItemInteractionKind.DoubleClick)) != ItemInteractionResult.Pass ||
+            shop.DispatchItemInteraction(wandTarget, new ItemInteractionEvent(wand, ItemInteractionKind.LongPress)) != ItemInteractionResult.Handled ||
+            shop.DispatchItemInteraction(wandTarget, new ItemInteractionEvent(wand, ItemInteractionKind.RightClick)) != ItemInteractionResult.Handled)
+            throw new InvalidOperationException("Semantic interaction dispatch mismatch.");
+
+        // 6. Extensible context-menu slot without adding hardcoded menu interfaces
+        var menuActions = new List<ItemContextAction>();
+        foreach (var c in wand.Components.Instances)
+            if (c is IItemContextActions provider) provider.GetActions(wand, shop.Player, menuActions);
+        if (menuActions.Count != 1 || menuActions[0].Available?.Invoke() != true)
+            throw new InvalidOperationException("Extensible ItemContextActions entry missing or unavailable.");
+        menuActions[0].Execute();
+        menuActions.Clear();
+        wand.Get<ItemContextActions>().GetActions(wand, shop.Player, menuActions);
+        if (!toggled || menuActions[0].Title.ResolveIn(shop.Texts, shop.Text) != "Mode B")
+            throw new InvalidOperationException("Extensible ItemContextActions toggle failed to update.");
+
+        Console.WriteLine("Equippable targeting, raw/semantic interaction pipelines, tooltip composition, and extensible context actions checks passed.");
     }
 }

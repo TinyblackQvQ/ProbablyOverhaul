@@ -349,12 +349,24 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
             fromY * from.Width + fromX, toY * to.Width + toX);
     }
 
+    private static IItemTargetTool TargetTool(IGameItem item, out IEquippable equippable)
+    {
+        item.TryGet(out equippable);
+        if (equippable != null) return equippable;
+        if (item.TryGet<IItemTargetTool>(out var tool))
+        {
+            equippable = tool as IEquippable;
+            return tool;
+        }
+        return null;
+    }
+
     private bool ToolAvailable(ShopWindowTarget source) =>
         source != null && CanInteractWith(source) && source.CanTake() &&
         (!source.Item.TryGet<IItemToolAvailability>(out var availability) || availability.CanSelect);
 
     internal bool CanSelectTool(ShopWindowTarget source) => ToolAvailable(source) &&
-        (source.Item.TryGet<IItemTargetTool>(out _) || source.Item.TryGet<IItemInspectionTool>(out _));
+        (TargetTool(source.Item, out _) != null || source.Item.TryGet<IItemInspectionTool>(out _));
 
     private ShopWindowTarget HeldToolPosition(IGameItem item)
     {
@@ -386,16 +398,157 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         return false;
     }
 
-    internal bool CanUseOn(ShopWindowTarget source, ShopWindowTarget target) => UseSelectedTool(source, target, false);
+    internal bool CanUseOn(ShopWindowTarget source, ShopWindowTarget target) => UseSelectedTool(source, target, false, out _);
 
-    internal bool TryUseOn(ShopWindowTarget source, ShopWindowTarget target)
+    internal bool TryUseOn(ShopWindowTarget source, ShopWindowTarget target) => TryUseOn(source, target, out _);
+
+    internal bool TryUseOn(ShopWindowTarget source, ShopWindowTarget target, out bool opensWindow)
     {
         RequireAccess();
-        return UseSelectedTool(source, target, true);
+        return UseSelectedTool(source, target, true, out opensWindow);
     }
 
-    private bool UseSelectedTool(ShopWindowTarget source, ShopWindowTarget target, bool execute, IItemTargetTool selectedTool = null)
+    internal bool PreviewTool(ShopWindowTarget source, ToolTarget target, out EquippablePreview preview, ShopWindowTarget itemTarget = null)
     {
+        preview = default;
+        if (!ToolAvailable(source)) return false;
+        var item = source.Item;
+        var tool = TargetTool(item, out var equippable);
+        if (target.Kind != ToolTargetKind.Item)
+        {
+            if (equippable == null) return false;
+            preview = equippable.PreviewTarget(target);
+            return preview.Allowed;
+        }
+
+        if (itemTarget != null && (!CanInteractWith(itemTarget, readOnly: true) ||
+            itemTarget.Includes(item) || source.Includes(itemTarget.Item))) return false;
+
+        var targetItem = itemTarget?.Item ?? target.Item;
+        if (targetItem == null || ReferenceEquals(item, targetItem)) return false;
+
+        bool customer = itemTarget != null
+            ? IsCustomerStock(itemTarget.Item) || IsCustomerStock(itemTarget.Root)
+            : IsCustomerStock(targetItem);
+        bool commissioned = customer && itemTarget != null &&
+            ReferenceEquals(itemTarget.Item, itemTarget.Root) && TryCommissionWork(itemTarget.Item, item, out _);
+        bool readOnly = target.IsReadOnly || customer && !commissioned;
+        bool hasTool = tool != null;
+        item.TryGet<IItemInspectionTool>(out var inspector);
+
+        if (readOnly || !hasTool)
+        {
+            bool canInspect = inspector != null && inspector.CanInspect(targetItem);
+            if (equippable != null)
+            {
+                preview = equippable.PreviewTarget(ToolTarget.ForItem(targetItem, readOnly: true));
+                if (!canInspect) preview = EquippablePreview.Deny(preview.Tooltip);
+            }
+            else preview = new EquippablePreview(canInspect);
+            return preview.Allowed;
+        }
+
+        if (equippable != null)
+        {
+            preview = equippable.PreviewTarget(ToolTarget.ForItem(targetItem, readOnly: false));
+            return preview.Allowed;
+        }
+
+        bool allowed = tool.CanUseOn(targetItem);
+        preview = new EquippablePreview(allowed);
+        return allowed;
+    }
+
+    internal bool TryUseTool(ShopWindowTarget source, ToolTarget target, out bool opensWindow, ShopWindowTarget itemTarget = null)
+    {
+        RequireAccess();
+        opensWindow = false;
+        if (target.Kind == ToolTargetKind.Item)
+            return itemTarget != null && UseSelectedTool(source, itemTarget, true, out opensWindow);
+
+        if (!ToolAvailable(source) || TargetTool(source.Item, out var equippable) == null || equippable == null)
+            return false;
+
+        var preview = equippable.PreviewTarget(target);
+        if (!preview.Allowed) return false;
+        bool applied = RunToolAction(source, () => equippable.TryUseOnTarget(target));
+        opensWindow = applied && preview.OpensWindow;
+        return applied;
+    }
+
+    internal sealed class ToolPreviewCache
+    {
+        private IGameItem source;
+        private int sourceVersion, targetVersion, policyVersion;
+        private ToolTarget target;
+        private ItemPossession targetOwner;
+        private bool dirty = true;
+
+        internal int Revision { get; private set; }
+        internal EquippablePreview Current { get; private set; }
+
+        internal void Invalidate()
+        {
+            if (dirty && source == null) return;
+            dirty = true;
+            source = null;
+        }
+
+        internal EquippablePreview Read(ShopSession shop, ShopWindowTarget sourceTarget, ToolTarget target, ShopWindowTarget itemTarget = null)
+        {
+            var srcItem = sourceTarget?.Item;
+            if (srcItem?.Lifecycle != ItemLifecycle.Alive || !shop.ToolAvailable(sourceTarget))
+            {
+                if (source != null || !dirty) { source = null; Current = default; dirty = true; Revision++; }
+                return default;
+            }
+            int srcVer = srcItem.Components.InformationVersion;
+            var tgtItem = target.Kind == ToolTargetKind.Item ? (itemTarget?.Item ?? target.Item) : null;
+            int tgtVer = tgtItem?.Lifecycle == ItemLifecycle.Alive ? tgtItem.Components.InformationVersion : 0;
+            var tgtOwner = tgtItem?.Lifecycle == ItemLifecycle.Alive ? tgtItem.Components.Possession : null;
+            int policyVer = shop.PlacementPolicyVersion;
+            if (!dirty && ReferenceEquals(source, srcItem) && sourceVersion == srcVer &&
+                this.target.Equals(target) && targetVersion == tgtVer &&
+                ReferenceEquals(targetOwner, tgtOwner) && policyVersion == policyVer)
+                return Current;
+
+            source = srcItem;
+            sourceVersion = srcVer;
+            this.target = target;
+            targetVersion = tgtVer;
+            targetOwner = tgtOwner;
+            policyVersion = policyVer;
+            dirty = false;
+            shop.PreviewTool(sourceTarget, target, out var result, itemTarget);
+            Current = result;
+            Revision++;
+            return result;
+        }
+    }
+
+    internal EquippablePreview ReadToolPreview(ToolPreviewCache cache, ShopWindowTarget source, ToolTarget target, ShopWindowTarget itemTarget = null) =>
+        (cache ?? throw new ArgumentNullException(nameof(cache))).Read(this, source, target, itemTarget);
+
+    internal ItemInputResult DispatchItemInput(ShopWindowTarget target, ItemInputEvent input)
+    {
+        if (target?.Item?.Lifecycle != ItemLifecycle.Alive || !CanInteractWith(target, readOnly: true))
+            return ItemInputResult.Pass;
+        return ItemInteractions.DispatchInput(target.Item, input);
+    }
+
+    internal ItemInteractionResult DispatchItemInteraction(ShopWindowTarget target, ItemInteractionEvent interaction)
+    {
+        if (target?.Item?.Lifecycle != ItemLifecycle.Alive || !CanInteractWith(target, readOnly: true))
+            return ItemInteractionResult.Pass;
+        return ItemInteractions.DispatchInteraction(target.Item, interaction);
+    }
+
+    private bool UseSelectedTool(ShopWindowTarget source, ShopWindowTarget target, bool execute, IItemTargetTool selectedTool = null) =>
+        UseSelectedTool(source, target, execute, out _, selectedTool);
+
+    private bool UseSelectedTool(ShopWindowTarget source, ShopWindowTarget target, bool execute, out bool opensWindow, IItemTargetTool selectedTool = null)
+    {
+        opensWindow = false;
         if (!ToolAvailable(source) || target == null || !CanInteractWith(target, readOnly: true) ||
             target.Includes(source.Item) || source.Includes(target.Item)) return false;
         var item = source.Item;
@@ -403,25 +556,41 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         bool customer = IsCustomerStock(target.Item) || IsCustomerStock(target.Root);
         if (customer && ReferenceEquals(target.Item, target.Root) && TryCommissionWork(target.Item, item, out var approved))
             commission = approved;
-        var tool = selectedTool;
-        bool hasTool = tool != null || item.TryGet(out tool);
+        var tool = selectedTool ?? TargetTool(item, out _);
+        var equippable = tool as IEquippable;
+        bool hasTool = tool != null;
         bool inspect = customer && commission == null || !hasTool;
         item.TryGet<IItemInspectionTool>(out var inspector);
-        if (!(inspect ? inspector != null && inspector.CanInspect(target.Item) : tool.CanUseOn(target.Item))) return false;
+        bool readOnlyTarget = customer && commission == null;
+        EquippablePreview equipPreview = default;
+        if (equippable != null) equipPreview = equippable.PreviewTarget(ToolTarget.ForItem(target.Item, readOnly: readOnlyTarget));
+        bool allowed = inspect
+            ? inspector != null && inspector.CanInspect(target.Item) && (equippable == null || equipPreview.Allowed)
+            : equippable != null ? equipPreview.Allowed : tool.CanUseOn(target.Item);
+        if (!allowed) return false;
+        opensWindow = equippable != null && equipPreview.OpensWindow;
         if (!execute) return true;
+        var complete = commission?.PrepareWork(target.Item, item);
+        return RunToolAction(source, () => inspect
+            ? inspector.TryInspect(target.Item)
+            : equippable != null ? equippable.TryUseOnTarget(ToolTarget.ForItem(target.Item, readOnly: false)) : tool.TryUseOn(target.Item), complete);
+    }
+
+    private bool RunToolAction(ShopWindowTarget source, Func<bool> apply, Action complete = null)
+    {
         using var transfer = ItemPossession.BeginTransfer();
         var wasChanging = changing;
         changing = true;
         try
         {
-            var complete = commission?.PrepareWork(target.Item, item);
-            var runtime = item.Runtime;
-            var cue = item.TryGet<IItemInteractionSounds>(out var sound) ? sound.Target : null;
-            bool applied = inspect ? inspector.TryInspect(target.Item) : tool.TryUseOn(target.Item);
+            var runtime = source.Item.Runtime;
+            var cue = source.Item.TryGet<IItemInteractionSounds>(out var sound) ? sound.Target : null;
+            bool applied = apply();
             if (applied)
             {
                 if (cue is { } clip) runtime?.Events.Publish(new ItemSound(clip));
-                complete?.Invoke(); source.RootGrid(this)?.RetryPending();
+                complete?.Invoke();
+                source.RootGrid(this)?.RetryPending();
             }
             return applied;
         }

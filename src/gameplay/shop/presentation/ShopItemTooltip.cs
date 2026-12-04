@@ -53,12 +53,21 @@ internal sealed class ShopItemTooltip
         panel.gameObject.SetActive(false);
     }
 
-    internal void Show(IGameItem item, ItemInfoView view, Vector2 point, bool unpaid = false)
+    internal void Show(IGameItem item, ItemInfoView view, Vector2 point, bool unpaid = false, ItemInfo extra = default, int extraVersion = 0) =>
+        ShowCore(item, view, point, visuals.ItemTooltipOffset, unpaid, extra, extraVersion);
+
+    internal void ShowInfo(ItemInfo info, Vector2 point, Vector2 offset, int extraVersion = 0)
+    {
+        if (info.IsEmpty) { Hide(); return; }
+        ShowCore(null, ItemInfoView.Details, point, offset, unpaid: false, info, extraVersion);
+    }
+
+    private void ShowCore(IGameItem item, ItemInfoView view, Vector2 point, Vector2 offset, bool unpaid, ItemInfo extra, int extraVersion)
     {
         var bounds = layer.rect;
         if (fixtureText != null) { fixtureText = null; invalidate = true; }
         bool rebind = invalidate || !ReferenceEquals(item, rows.SelectedItem) || view != rows.View || lastViewport != bounds.size;
-        if (rows.Read(item, view, rebind, includeItemText: true, visuals: visuals, unpaid: unpaid, unscaledTime: Time.unscaledTime, viewer: viewer))
+        if (rows.Read(item, view, rebind, includeItemText: item != null, visuals: visuals, unpaid: unpaid, unscaledTime: Time.unscaledTime, viewer: viewer, extra: extra, extraVersion: extraVersion))
         {
             panel.gameObject.SetActive(true);
             ResetColumns();
@@ -118,7 +127,7 @@ internal sealed class ShopItemTooltip
             lastViewport = bounds.size;
             invalidate = false;
         }
-        Position(point, bounds, visuals.ItemTooltipOffset);
+        Position(point, bounds, offset);
     }
 
     // Measure in this canvas and font. Screen-pixel settings grow twice when the canvas itself is scaled.
