@@ -30,6 +30,8 @@ internal static class SalvageContent
 
     internal static void Register(RegistrationPlan plan)
     {
+        ModuleStatReader.Register<IAlarmTransmitter>(plan, new("ps", "module_stat_reader", "alarm_transmitter"),
+            static module => module.Contribution, priority: 10);
         plan.OnRegister(BuiltInFlows.NightServices, w =>
             w.Edit(w.Shop.Night.NormalItem).RegBefore(static (ref FunctionCall<(ShopSession Shop, IGameItem Item), System.ValueTuple> call) =>
             {
@@ -207,12 +209,12 @@ internal static class SalvageContent
             if (strength == 1) return TryReplaceConsumed(Owner,factory,StockItem.Item("empty_beer_bottle"));
             Owner.Destroy(); return true;
         }
-        public DialogueText ActionName => PlayerConsumable.ConsumeLabel;
+        public DialogueText ActionName => ItemActionText.Consume;
         public bool CanUse(Player player) => player.HeldItems.Contains(Owner) && player.Properties.Get(ShopPlayerProperties.AlcoholDependence);
         public bool TryUse(Player player)
         {
             if (!CanUse(player) || !TryDrink(out var level)) return false;
-            ShopPlayerProperties.SetAlcoholDays(player,-level);
+            player.Properties.Set(ShopPlayerProperties.DaysSinceAlcoholUse, -level);
             return true;
         }
     }

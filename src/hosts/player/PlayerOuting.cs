@@ -11,10 +11,14 @@ namespace ProbablyOverhaul.Players;
 /// <summary>The route taken by one player and the business day of their last departure.</summary>
 public sealed class PlayerOuting : IHostStateComponent, IHostComponentLifetime
 {
-    string IHostStateComponent.StateKey => "outing";
+    private static readonly ResourceId SnapshotId = new("ps", "component", "outing");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
     JObject IHostStateComponent.SaveState(IItemFactory factory) => LastOutingDay > 0 || Destination.HasValue ? Save(factory) : null;
     void IHostStateComponent.RestoreState(JObject state, IItemFactory factory) => Read(state, factory);
     void IHostComponentLifetime.OnRemoved() => EndVisit();
+
+    private readonly Player traveller;
+    internal PlayerOuting(Player traveller) => this.traveller = traveller;
 
     public ResourceId? Destination { get; internal set; }
     public int LastOutingDay { get; internal set; }
@@ -34,7 +38,7 @@ public sealed class PlayerOuting : IHostStateComponent, IHostComponentLifetime
     internal void BeginVisit(ItemRuntimeContext runtime, ItemTemperatureScope temperatures = null)
     {
         if (Ground != null) throw new InvalidOperationException("An outing is already active.");
-        Ground = new ShopGrid(12,9);
+        Ground = new ShopGrid(12, 9, outingTraveller: traveller);
         Ground.SetTemperatureScope(temperatures);
         if (runtime != null) Ground.Mount(runtime);
     }
@@ -42,7 +46,7 @@ public sealed class PlayerOuting : IHostStateComponent, IHostComponentLifetime
     {
         if (Ground != null)
         {
-            Ground.GroundAdmission = null;
+            Ground.LeaveOuting();
             Ground.Unmount();
             Ground.DestroyContents();
         }

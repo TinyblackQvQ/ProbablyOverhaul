@@ -100,17 +100,17 @@ internal static class Program
         var external=layerIds.Where(id=>id.Source=="example");
         Require(external.All(id=>content.Shop.Results.Get(BuiltInFlows.InspectionGraphics).ContainsKey(id)),"graphics registration");
         var before=run.Player.Credits;
-        Require(shop.TrySubmitEstimate(hands[0],hands[0].Get<IAppraisalValue>().TrueValue),"submit first");
+        Require(shop.Get<ShopAppraisal>().TrySubmitEstimate(hands[0],hands[0].Get<IAppraisalValue>().TrueValue),"submit first");
         var paid=run.Player.Credits;
-        Require(paid>before && !shop.TrySubmitEstimate(hands[0],1),"no duplicate fee");
+        Require(paid>before && !shop.Get<ShopAppraisal>().TrySubmitEstimate(hands[0],1),"no duplicate fee");
         using var resumed=GameRun.Restore(run.SaveData(),content);
         resumed.Mount(runtime); resumed.Shop.Mount(runtime);
         Require(resumed.Shop.Conversation.IsActive,"resume actual acceptance response");
         var remaining=resumed.Shop.CustomerStock.Single();
-        Require(resumed.Player.Credits==paid && resumed.Shop.TrySubmitEstimate(remaining,0),"quote the second item during the first acceptance response");
+        Require(resumed.Player.Credits==paid && resumed.Shop.Get<ShopAppraisal>().TrySubmitEstimate(remaining,0),"quote the second item during the first acceptance response");
         Finish(resumed.Shop);
         Require(resumed.Shop.IsCustomerStock(remaining) && resumed.Player.Credits==paid,"retained commission");
-        Require(resumed.Shop.TrySubmitEstimate(remaining,remaining.Get<IAppraisalValue>().TrueValue),"accept re-estimate");
+        Require(resumed.Shop.Get<ShopAppraisal>().TrySubmitEstimate(remaining,remaining.Get<IAppraisalValue>().TrueValue),"accept re-estimate");
         Require(remaining.Lifecycle==ItemLifecycle.Destroyed && resumed.Shop.Conversation.IsActive &&
             resumed.Shop.FrontCounter.Placed.Count(p=>p.Item.Definition.Id.Id=="slip" && p.Item.Get<ISlipText>().Body.Length>0)==2,
             "the accepted object is removed and its slip is issued before the response finishes");

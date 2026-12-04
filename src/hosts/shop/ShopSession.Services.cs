@@ -10,10 +10,10 @@ namespace ProbablyOverhaul.Shop;
 
 public sealed partial class ShopSession
 {
+    public event Action DestinationChanged;
     public event Action NetworkServicesRequested;
     internal void OpenNetworkServices() => NetworkServicesRequested?.Invoke();
     internal Scenes.SceneRegistry SceneRegistry { get; private set; }
-    internal event Action DestinationChanged;
     private readonly HashSet<ResourceId> purchasedUpgrades = new HashSet<ResourceId>();
     private PlayerOuting Outing => Player.Get<PlayerOuting>();
     private ResourceId? destination { get => Outing.Destination; set => Outing.Destination = value; }
@@ -24,7 +24,7 @@ public sealed partial class ShopSession
     public Dialogue.DialogueText CurrentCustomerName => CurrentVisit?.DisplayName ?? CurrentCustomer?.LocalizedName;
     public OutsideDestinationDefinition CurrentDestination => destination.HasValue && Catalog.TryGetOutsideDestination(destination.Value, out var entry) ? entry : null;
     public bool IsOutside => destination.HasValue;
-    internal void PrepareDestinationScene(Scenes.IScene instance) => CurrentDestination?.PrepareScene?.Invoke(instance, Player);
+    internal void PrepareDestinationScene(Scenes.IScene instance) => CurrentDestination?.PrepareScene.Value(instance, Player);
 
     public bool HasPhoneUpgrade(ResourceId id) => purchasedUpgrades.Contains(id);
 
@@ -107,7 +107,7 @@ public sealed partial class ShopSession
     public bool CanOpenTransit => Catalog.OpenTransit.Value(this) && OutingRestNightsLeft == 0 && (!HasDayCycle || lastOutingDay != Day) && Ending == null && !IsOutside && (HasDayCycle ? ClosedForDay : !IsShutterOpen) && CurrentCustomer == null;
 
     public bool CanTravelTo(OutsideDestinationDefinition entry) => CanOpenTransit &&
-        Catalog.TryGetOutsideDestination(entry.Id, out var registered) && ReferenceEquals(entry, registered) && entry.Discovered?.Invoke(this) != false &&
+        Catalog.TryGetOutsideDestination(entry.Id, out var registered) && ReferenceEquals(entry, registered) && entry.Discovered.Value(this) &&
         entry.Available.Value(this) && Catalog.EnterDestination.Value(this, entry);
 
     public bool TryTravelTo(ResourceId id) => TryTravelTo(id, null);

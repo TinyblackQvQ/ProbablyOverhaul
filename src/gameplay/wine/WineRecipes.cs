@@ -23,14 +23,13 @@ public static class WineRecipes
         context.Register(new WineRecipe(OrdinaryRecipe, 0xffff, Array.Empty<ResourceId>(), input => Resolve(input, false)));
     }
 
-    public static WineBottleDefinition CreateBottle(ResourceId id, ShapeGrid shape, ContentContext context)
+    public static WineBottleDefinition CreateBottle(ResourceId id, ShapeGrid shape, ContentContext context, Action<IGameItem, IWineBottle> stageCategories = null)
     {
         var recipes = context.WineRecipes;
         return new WineBottleDefinition(id, shape, context.Chemistry, recipes, 750_000, 6, 2, 12,
             item => item.TryGet<IWineIngredient>(out _) || item.TryGet<IWineYeast>(out _) ||
-                recipes.IsRequiredIngredient(item.Definition.Id))
+                recipes.IsRequiredIngredient(item.Definition.Id), new WineLiquid(context.Chemicals).Create, stageCategories)
         {
-            DefaultProduct = new WineLiquid(context.Chemicals).Create,
             AlcoholSubstance = context.Chemicals.Get(new ResourceId(ResourceId.VanillaSource, "chemical", "alcohol"))
         };
     }

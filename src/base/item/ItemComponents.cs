@@ -15,7 +15,25 @@ public sealed partial class ItemComponents
     internal ItemInfoSource[] InfoProviders { get; private set; }
     private ItemInfoSource[] defaultInfoProviders;
     // A slot storage or the inventory retaining a child until it can be placed.
-    internal object InventoryHolder;
+    private object inventoryHolder;
+    internal object InventoryHolder
+    {
+        get => inventoryHolder;
+        set
+        {
+            if (ReferenceEquals(inventoryHolder, value)) return;
+            inventoryHolder = value;
+            NotifyHolderChanged();
+        }
+    }
+    /// <summary>The direct inventory or its owner changed. Inspect the committed placement after the transfer.</summary>
+    public event Action HolderChanged;
+    private DynamicEffect holderChange;
+    internal void NotifyHolderChanged()
+    {
+        if (HolderChanged != null)
+            (holderChange ??= new DynamicEffect(() => HolderChanged?.Invoke(), ItemPossession.AfterTransfer)).Invalidate();
+    }
     internal ItemHeatExchange HeatExchange { get; private set; }
     public ItemPossession Possession { get; internal set; }
     internal List<HeldItemEffect> ActiveHeldEffects;
@@ -102,6 +120,9 @@ public sealed partial class ItemComponents
         HeatExchange?.Release();
         HeatExchange = null;
         DestinationRule = null;
+        holderChange?.Dispose();
+        holderChange = null;
+        HolderChanged = null;
         InventoryHolder = null;
         Storage = null;
         Contents = null;

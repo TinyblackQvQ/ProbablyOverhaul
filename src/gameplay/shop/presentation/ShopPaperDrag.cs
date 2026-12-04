@@ -12,7 +12,7 @@ internal sealed class ShopPaperDrag : MonoBehaviour, IPointerDownHandler, IIniti
     private Canvas canvas;
     private Vector2 offset;
     private readonly Vector3[] corners = new Vector3[4];
-    internal bool IgnoreClamp;
+    internal bool IgnoreClamp { get; set; }
     internal System.Action Focus;
     private void Awake()
     {

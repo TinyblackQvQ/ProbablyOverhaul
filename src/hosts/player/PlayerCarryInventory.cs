@@ -12,7 +12,8 @@ public enum CarrySlot { Backpack, LeftHand, RightHand }
 /// <summary>Equipment held by this player across scene changes. Each position holds one live item.</summary>
 public sealed class PlayerCarryInventory : ISocketStorage, IItemSlotAdmission, IHostStateComponent, IHostComponentLifetime, IItemPossessionSource, IInventoryTemperatureRoot
 {
-    string IHostStateComponent.StateKey => "carry";
+    private static readonly ResourceId SnapshotId = new("ps", "component", "carry");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
     JObject IHostStateComponent.SaveState(IItemFactory factory)
     {
         var data = Save(factory);
@@ -58,8 +59,9 @@ public sealed class PlayerCarryInventory : ISocketStorage, IItemSlotAdmission, I
     ItemPossession IItemPossessionSource.GetPossession(IGameItem item) => owner.HeldItems;
     private static int Index(CarrySlot slot) => (uint)slot < 3 ? (int)slot : throw new ArgumentOutOfRangeException(nameof(slot));
     public IGameItem this[CarrySlot slot] => slots.GetSlot(Index(slot)).Item;
-    public bool CanEquip(CarrySlot slot, IGameItem item) => owner.HasItemFactory && slots.CanPutSingle(item, Index(slot)) &&
-        (slot != CarrySlot.Backpack || item.Categories.Contains(BackpackCategory));
+    private static bool Accepts(CarrySlot slot, IGameItem item) =>
+        slot != CarrySlot.Backpack || item.Categories.Contains(BackpackCategory);
+    public bool CanEquip(CarrySlot slot, IGameItem item) => owner.HasItemFactory && slots.CanPutSingle(item, Index(slot)) && Accepts(slot, item);
     /// <summary>The former holder must export the item before handing it over.</summary>
     public bool TryEquip(CarrySlot slot, IGameItem item)
     {
@@ -121,10 +123,9 @@ public sealed class PlayerCarryInventory : ISocketStorage, IItemSlotAdmission, I
                 entry["returnToShop"] is { Type: not JTokenType.Boolean })
                 throw new ArgumentException("Invalid carried item position.");
             var item = factory.Restore(document);
-            // Preserve equipment when a mod changes the item's categories between saves.
             try
             {
-                if (!slots.TryPutSingle(item, Index(slot))) throw new ArgumentException("Duplicate carried item.");
+                if (!Accepts(slot, item) || !slots.TryPutSingle(item, Index(slot))) throw new ArgumentException("Invalid carried item placement.");
                 SetAwaitingReturn(slot, entry.Value<bool>("returnToShop"));
             }
             finally { if (!slots.ContainsItem(item)) item.Destroy(); }

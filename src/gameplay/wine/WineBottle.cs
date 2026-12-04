@@ -43,14 +43,12 @@ public interface IWineBottle : IItemComponent
 public sealed class WineBottleDefinition : ItemDefinition
 {
     internal I18n.TextRef RemainingText, AgeText;
-    private Func<WineFermentation, double, IItemLiquid> defaultProduct;
     private Chemical alcoholSubstance;
-    private Action<IGameItem, IWineBottle> updateStageCategories;
     private readonly ShapeGrid shape;
     private readonly ChemicalScheduler chemistry;
     private readonly LiquidCapacity capacity;
     /// <summary>Product for recipes that only specify fermentation rules.</summary>
-    public Func<WineFermentation, double, IItemLiquid> DefaultProduct { get => defaultProduct; set { RequireEditable(); defaultProduct = value; } }
+    public HandlerSlot<Func<WineFermentation, double, IItemLiquid>> DefaultProduct { get; }
     /// <summary>Optional substance whose remaining amount determines the dose of a drink.</summary>
     public Chemical AlcoholSubstance { get => alcoholSubstance; set { RequireEditable(); alcoholSubstance = value; } }
     public WineRecipeCatalog RecipeCatalog { get; }
@@ -58,11 +56,12 @@ public sealed class WineBottleDefinition : ItemDefinition
     public SlotGrid IngredientGrid { get; }
     public int CapacityMicrolitres { get; }
     /// <summary>Optional registration rule for membership derived from the bottle's fermentation stage.</summary>
-    public Action<IGameItem, IWineBottle> UpdateStageCategories { get => updateStageCategories; set { RequireEditable(); updateStageCategories = value; } }
+    public HandlerSlot<Action<IGameItem, IWineBottle>> UpdateStageCategories { get; }
 
     public WineBottleDefinition(ResourceId id, ShapeGrid shape, ChemicalScheduler chemistry, WineRecipeCatalog recipes,
         int capacityMicrolitres, int ingredientColumns, int ingredientRows, int emptyValue,
-        Func<IGameItem, bool> acceptsIngredient = null) : base(id)
+        Func<IGameItem, bool> acceptsIngredient = null, Func<WineFermentation, double, IItemLiquid> defaultProduct = null,
+        Action<IGameItem, IWineBottle> stageCategories = null) : base(id)
     {
         if (capacityMicrolitres <= 0) throw new ArgumentOutOfRangeException(nameof(capacityMicrolitres));
         if (emptyValue < 0) throw new ArgumentOutOfRangeException(nameof(emptyValue));
@@ -70,6 +69,8 @@ public sealed class WineBottleDefinition : ItemDefinition
         this.chemistry = chemistry ?? throw new ArgumentNullException(nameof(chemistry));
         RecipeCatalog = recipes ?? throw new ArgumentNullException(nameof(recipes));
         IngredientInputHandler = CreateHandler<Func<IGameItem, bool>>("input/ingredient", acceptsIngredient ?? (_ => true));
+        DefaultProduct = CreateHandler<Func<WineFermentation, double, IItemLiquid>>(nameof(DefaultProduct), defaultProduct ?? (static (_, _) => null));
+        UpdateStageCategories = CreateHandler<Action<IGameItem, IWineBottle>>(nameof(UpdateStageCategories), stageCategories ?? (static (_, _) => { }));
         CapacityMicrolitres = capacityMicrolitres;
         capacity = new LiquidCapacity(capacityMicrolitres);
         IngredientGrid = new SlotGrid(0, ingredientColumns, ingredientRows);
@@ -83,12 +84,13 @@ public sealed class WineBottleDefinition : ItemDefinition
         var bottle = new WineBottle(this, builder.Factory);
         new LiquidContainer(chemistry, maximumVolume: CapacityMicrolitres, acceptsIncrease: () => bottle.AcceptsLiquidIncrease).Register(builder);
         builder.Add<ILiquidPourPolicy>(bottle);
+        builder.Add<ILiquidDiscardSource>(bottle);
         LiquidPourTarget.Register(builder);
         builder.Add<IWineBottle>(bottle);
         builder.Add<IUnplacedItemContents>(bottle.Reserve);
         builder.Add<IItemTargetTool>(bottle);
         builder.Add<IDrinkableAlcohol>(bottle);
-        builder.Add<IPlayerItemUse>(new PlayerConsumable((player,item) => player.Properties.Get(Shop.ShopPlayerProperties.AlcoholDependence) && item.Get<IWineBottle>().AlcoholStrength > 0,PlayerConsumable.DrinkWine));
+        builder.Add<IPlayerItemUse>(new DrinkWine());
         builder.Add<IItemUnitValue>(bottle);
         builder.Add<IItemContents>(bottle);
         builder.Add<IItemGridStorage>(bottle);
@@ -99,7 +101,7 @@ public sealed class WineBottleDefinition : ItemDefinition
 }
 
 /// <summary>Manual preparation and one advance per explicit overnight call.</summary>
-public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPourPolicy, IItemTargetTool, IDrinkableAlcohol, IItemUnitValue, IItemContents, ISlotStorageOwner, IItemDocumentStateComponent, IItemStateReadComplete, IItemRuntimeLifecycle, IFixedUpdatable, IItemProcessor, IItemInfoProvider
+public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPourPolicy, ILiquidDiscardSource, IItemTargetTool, IDrinkableAlcohol, IItemUnitValue, IItemContents, ISlotStorageOwner, IItemDocumentStateComponent, IItemStateReadComplete, IItemRuntimeLifecycle, IFixedUpdatable, IItemProcessor, IItemInfoProvider
 {
     private QuantityTooltip progressRow;
     public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
@@ -255,7 +257,7 @@ public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPour
         int capacity = checked(returnedIngredients.Count + returnCount);
         if (returnedIngredients.Capacity < capacity) returnedIngredients.Capacity = capacity;
 
-        var product = outcome.Batch.Product ?? definition.DefaultProduct?.Invoke(outcome.Batch.Fermentation, input.Temperature) ?? input;
+        var product = outcome.Batch.Product ?? definition.DefaultProduct.Value(outcome.Batch.Fermentation, input.Temperature) ?? input;
         if (product.Catalog != input.Catalog || product.Volume == 0)
             return WineStartResult.ContainerDeclined;
         var batchLiquid = new GameLiquid(input.Catalog);
@@ -306,7 +308,7 @@ public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPour
 
         try { MarkDataChanged(); } catch (Exception error) { (errors ??= new()).Add(error); }
 
-        try { definition.UpdateStageCategories?.Invoke(Owner, this); }
+        try { definition.UpdateStageCategories.Value(Owner, this); }
         catch (Exception error) { (errors ??= new List<Exception>()).Add(error); }
         for (int i = 0; i < items.Length; i++)
         {
@@ -353,7 +355,7 @@ public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPour
                     if (Stage == WineStage.Finished)
                     {
                         wasDrinkable = AlcoholStrength > 0;
-                        definition.UpdateStageCategories?.Invoke(Owner, this);
+                        definition.UpdateStageCategories.Value(Owner, this);
                         MarkDataChanged();
                     }
                 }
@@ -401,6 +403,16 @@ public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPour
         finally { drainingValue = null; }
     }
 
+    public bool CanDiscard => !starting && (Stage != WineStage.Preparing || Container.Contents.Volume > 0);
+    public bool TryDiscard()
+    {
+        RequireMutation();
+        if (!CanDiscard) return false;
+        if (Container.Contents.Volume > 0 && !Drain(15)) return false;
+        if (Stage != WineStage.Preparing) EmptyBottle(15);
+        return true;
+    }
+
     private void ContentsChanged(ILiquidContainer container)
     {
         if (Stage != WineStage.Finished || starting) return;
@@ -413,7 +425,7 @@ public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPour
         if (wasDrinkable != drinkable)
         {
             wasDrinkable = drinkable;
-            definition.UpdateStageCategories?.Invoke(Owner, this);
+            definition.UpdateStageCategories.Value(Owner, this);
         }
         MarkDataChanged();
     }
@@ -423,13 +435,15 @@ public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPour
         Stage = WineStage.Preparing;
         RecipeId = ResultWineId = null;
         fermentation = null;
+        pendingProduct = null;
+        FermentationRemaining = 0;
         originalAlcohol = 0;
         wasDrinkable = false;
         Score = AgeDays = 0;
         FermentationPower = 1;
         reusedBottleValue = emptyValue;
         MarkDataChanged();
-        definition.UpdateStageCategories?.Invoke(Owner, this);
+        definition.UpdateStageCategories.Value(Owner, this);
     }
 
     private void RequireMutation()

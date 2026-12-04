@@ -22,6 +22,8 @@ internal static partial class PrintingContent
                 w.RegisterCategory(name);
             w.RegisterCategory("firearm_frame").ShowInTooltip = false;
         });
+        ModuleStatReader.Register<IPrinterModule>(plan, new("ps", "module_stat_reader", "printer"),
+            static module => new(module.SpeedPercent, module.EfficiencyPercent, module.QualityPercent), priority: 60);
         ModuleAffixes.Register(plan,bind);
         plan.OnRegister(BuiltInFlows.Items, (w, results) => UniversalModule.Register(w, results.Get(ModuleAffixes.Definitions)));
         plan.OnRegister(BuiltInFlows.Items, RegisterMaterialsAndModules);

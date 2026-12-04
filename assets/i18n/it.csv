@@ -1,4 +1,25 @@
 interface/chem_finisher:recipes,Ricette
+window/wild_network:active,[Attivo]
+window/reputation:gained,Il tuo negozio ha guadagnato reputazione presso la fazione {0}.
+window/reputation:lost,Il tuo negozio ha perso reputazione presso la fazione {0}.
+item/drain:name,Scarico
+item/drain:description,Qui puoi svuotare i contenitori d’acqua.
+interaction/counter_aim:first_0,"Ehi, che succede?!"
+interaction/counter_aim:first_1,"ASPETTA, ASPETTA, ASPETTA! NO, NO, NO!"
+interaction/counter_aim:first_2,"Ehi, mettila via!"
+interaction/counter_aim:first_3,"Ehi, ehi, calma!"
+interaction/counter_aim:first_4,"Ti prego, non voglio guai!"
+interaction/counter_aim:second_0,Credi che io sia un Aug??
+interaction/counter_aim:second_1,Sono un essere umano! Non un dannato Aug!
+interaction/counter_aim:second_2,Non sparare!
+interaction/counter_aim:overt_first_0,"Ho… molta paura. Per favore, non sparare."
+interaction/counter_aim:overt_first_1,Provo… paura. Sì. Paura.
+interaction/counter_aim:overt_first_2,Ho avuto un sussulto. Come un essere umano.
+interaction/counter_aim:overt_second_0,Il mio cuore… batte. Come quello degli umani.
+interaction/counter_aim:overt_second_1,Non voglio che mi spari. Per motivi umani.
+interaction/counter_aim:overt_second_2,"Per favore, abbassa l’arma. Questa situazione… non è ottimale."
+interaction/counter_aim:eleanor,"Ehi, mi fai paura…"
+interaction/counter_aim:serpico,"Ehi, che succede? Mettila via!"
 item/energy_credit_dis:disposable,Usa e getta: non ricaricabile
 interface/chem_finisher:match,Rileva ricetta
 interface/chem_finisher:all_categories,Tutte le categorie
@@ -14,7 +35,7 @@ interface/chem_finisher:produce_all,Produci tutto
 interface/chem_finisher:no_bottle,Inserisci un contenitore
 interface/chem_finisher:empty,Contenitore vuoto
 interface/chem_finisher:output_full,Spazio in uscita insufficiente
-interface/chem_finisher:purity,Purezza chimica
+interface/chem_finisher:purity,Purezza
 item/chem_finisher:name,Formatrice chimica
 item/chem_finisher:container,Contenitore
 item/chem_finisher:modules,Moduli chimici
@@ -54,3 +75,123 @@ interface/shop:quote_ask,Prezzo richiesto dal cliente
 interface/shop:quote_offer,Offerta del cliente
 interface/shop:quote_player_pct,Modifica prezzo del giocatore
 interface/shop:quote_factor_pct,Moltiplicatore di vendita
+interface/shop:prev,Precedente
+interface/shop:next,Successivo
+interface/shop:customers,Clienti
+interface/shop:rent_due,Oggi scade l’affitto. Suona il campanello per far entrare il proprietario.
+interface/shop:saved,Negozio salvato
+interface/shop:save_failed,Salvataggio non riuscito
+interface/shop:empty,Nessuna opzione disponibile
+tooltip/liquid:contents,Contenuto
+tooltip/item:charge,Carica
+interface/shop:put_exchange,Scambia con
+interface/shop:no_return_space,L’oggetto rimosso non entra nella posizione originaria.
+interface/shop:incompatible_slot,Questo spazio non può contenere l’oggetto.
+interface/shop:transfer_unavailable,Trasferimento non disponibile
+interface/shop:return_unavailable,Impossibile rimettere a posto l’oggetto rimosso.
+interface/shop:no_exchange,Sostituzione non disponibile
+interface/shop:item_not_accepted,Oggetto non accettato
+interface/shop:no_space,Spazio insufficiente
+interface/shop:slot_occupied,Spazio occupato
+interface/shop:order_shortage,Gli oggetti idonei non bastano per l’ordine.
+interface/shop:setup_error,Impossibile avviare la partita.
+interface/shop:setup_previous,Pagina precedente
+interface/shop:setup_page_next,Pagina successiva
+interface/shop:turbo_unavailable,Il potenziatore non è disponibile.
+interface/shop:turbo_ineligible,Questo oggetto non può essere potenziato.
+interface/shop:turbo_tool_owner,Il potenziatore non ti appartiene.
+interface/shop:turbo_target_owner,L’oggetto selezionato non ti appartiene.
+interface/shop:turbo_power,La fonte di energia del dispositivo non consente il potenziamento.
+interface/shop:turbo_on_use,Potenziamento disponibile. I materiali saranno verificati al momento dell’uso.
+interface/shop:turbo_declined,Il dispositivo selezionato non si è avviato.
+interface/shop:tooltip_machine_blocked,La macchina non può funzionare.
+interface/shop:printer_busy,La stampante è occupata.
+interface/shop:printer_printed,Il lotto è già stato stampato.
+interface/shop:printer_waiting,In attesa di spazio nel vassoio di uscita.
+interface/shop:printer_space,Libera spazio nel vassoio di uscita.
+interface/shop:printer_chip,Inserisci un chip di stampa.
+interface/shop:printer_speed,Con i moduli installati la velocità di stampa è zero.
+interface/shop:printer_configuration,Il chip richiede una configurazione diversa dei moduli.
+interface/shop:printer_material,Materiale di stampa mancante: {0}
+interface/shop:printer_progress,Stampa in corso. Lavoro rimanente: {0}.
+interface/shop:printer_output,Nessun prodotto associato al chip.
+interface/shop:printer_draw,La batteria non ha fornito l’energia richiesta.
+interface/shop:hydroponic_decrepit,Impianto idroponico malridotto
+interface/shop:hydro_unavailable,L’impianto idroponico non è disponibile.
+interface/shop:hydro_busy,L’impianto idroponico è occupato.
+interface/shop:hydro_output_blocked,Libera spazio per il raccolto precedente. La consegna sarà ritentata durante la notte.
+interface/shop:hydro_no_speed,I moduli installati impediscono la crescita.
+interface/shop:hydro_water_declined,Impossibile prelevare acqua dal recipiente.
+interface/shop:ras_overnight_only,L’impianto di acquacoltura funziona solo di notte.
+interface/shop:ras_unavailable,L’impianto di acquacoltura non è disponibile.
+interface/shop:ras_busy,L’impianto di acquacoltura è occupato.
+interface/shop:ras_empty,Non ci sono animali né scarti da trattare.
+interface/shop:cage_overnight_only,La gabbia funziona solo di notte.
+interface/shop:cage_unavailable,La gabbia non è disponibile.
+interface/shop:cage_damaged,La gabbia è danneggiata. Riparala per rimetterla in sesto.
+interface/shop:cage_no_wear,La gabbia non subirà usura. Gli animali vengono gestiti separatamente.
+interface/shop:run_open_failed,Impossibile aprire la partita. I salvataggi sono disponibili in «Carica partita».
+interface/shop:load_run_empty,Nessuna partita salvata.
+interface/shop:load_run_unreadable,Impossibile leggere la cartella dei salvataggi.
+interface/shop:load_run_partial,Impossibile leggere alcuni salvataggi.
+interface/item_menu:sort_container,Ordina il contenuto…
+interface/item_menu:sort_top,Righe dall’alto
+interface/item_menu:sort_bottom,Righe dal basso
+interface/item_menu:sort_left,Colonne da sinistra
+interface/item_menu:sort_right,Colonne da destra
+interface/item_menu:follow_layout,Segui la disposizione del deposito
+interface/item_menu:follow_on,Segui la disposizione del deposito [Sì]
+interface/item_menu:follow_off,Segui la disposizione del deposito [No]
+interface/item_menu:batch_rename,Rinomina la selezione…
+interface/item_menu:batch_label,Etichetta la selezione…
+interface/item_menu:batch_match,Adegua le etichette alle misurazioni
+window/trade:wholesale_markup,Supplemento all’ingrosso: {0}%
+store_service/current_converter:last_night,Consumo della scorsa notte
+store_service/current_converter:daytime,Consumo di oggi
+store_service/current_converter:past_due,Importo scaduto
+store_service/current_converter:cut_off,Bolletta insoluta: i convertitori verranno scollegati.
+store_service/current_converter:arrears,Alimentazione dei convertitori sospesa. Saldo dovuto: {0} crediti.
+store_service/current_converter:settled,La bolletta dei convertitori è stata saldata.
+exchange_offer/filters:description,3 filtri per l’acqua → 1 filtro nuovo
+exchange_offer/modules:description,2 moduli → 1 modulo diverso
+exchange_offer/dream_dust:description,2 confezioni di Polvere dei sogni → merci in base alla purezza
+exchange_offer/command_card:description,1 tessera del comando → 2 tessere di reparto
+exchange_offer/poison:description,2 dosi di veleno → 1 cella energetica carica
+exchange_offer/ammunition:description,2 lotti di munizioni → cibo e bevande
+exchange_offer/smuggler:description,Scomparto da contrabbandiere + 8 iniettori rosa → scomparto modificato
+exchange_offer/medical_supplies:description,4 confezioni di Polvere dei sogni → forniture mediche in base alla purezza
+exchange_offer/security:description,3 tessere di sicurezza → 1 cassa della sicurezza
+exchange_offer/medical:description,4 tessere mediche → 1 cassa medica
+exchange_offer/engineering:description,4 tessere tecniche → 1 cassa tecnica
+exchange_offer/seeds:description,5 semi → 1 cella energetica a piena carica
+exchange_offer/market_favor:description,1 gettone del recuperante → reputazione al mercato nero
+exchange_offer/immunivax:description,2 iniettori rosa → Immunivax autentico
+item/deal_maker:name,Assistente alla trattativa
+item/deal_maker:no_customer,Nessun cliente al banco.
+item/deal_maker:used,Questo cliente è già sotto l’effetto del dispositivo (+{0}%).
+item/deal_maker:ready,Pronto. Attivalo per migliorare le probabilità di trattare con questo cliente.
+item/deal_maker:chance,Probabilità di successo della trattativa all’attivazione: +{0}%
+item/deal_maker:cost,Consumo di energia: {0} kJ
+item/ras:carcasses,Nella vasca restano solo carcasse.
+item/xray_scanner:silhouette,Oggetto scansionato
+interface/shop:setup_back,Indietro
+interface/shop:setup_confirm_title,Conferma
+interface/shop:tooltip_machine_status,Stato
+interface/shop:tooltip_machine_ready,Pronto
+interface/shop:printer_power,ENERGIA INSUFFICIENTE
+interface/shop:hydro_draw_failed,Energia insufficiente
+tooltip/print_chip:work_label,Lavoro richiesto:
+tooltip/print_chip:cnc,Controllo numerico computerizzato
+tooltip/item:durability,Durabilità:
+tooltip/liquid:label,[Etichetta]
+item/deal_maker:activate,Attiva
+item/ras:no_water,Acqua assente
+item/ras:no_power,Energia insufficiente
+item/neuroactive_perfume:charges,Utilizzi rimasti:
+item/self_refilling_neuroactive_perfume:recharge,Prossima ricarica tra {0} giorni
+item/self_refilling_neuroactive_perfume:tomorrow,Prossima ricarica domani
+tooltip/print_chip:metal,Stampa su metallo
+item/heavy_pistol_ammo:name,Munizioni da 10 mm
+item/lou_etched_round:name,Munizioni da 10 mm
+perk/colorful_character:title,Tipo eccentrico
+perk/colorful_character:description,Puoi scegliere {0} tratti iniziali in più.

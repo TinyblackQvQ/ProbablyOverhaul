@@ -1,4 +1,5 @@
 using System;
+using Newtonsoft.Json.Linq;
 using System.Linq;
 using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Content;
@@ -26,6 +27,7 @@ shop.SetShutterOpen(false);
 Require(shop.TryTravelTo(Services.Destination) && shop.TryReturnFromOutside(), "standalone destination round trip");
 Require(shop.Get<Ledger>().Visits == 11 && other.Get<Ledger>().Visits == 0, "main handler and after hook affect only the visiting shop");
 var snapshot = shop.SaveData();
+Require((int?)snapshot["components"]?["fixture::component/ledger"]?["visits"] == 11, "external ledger owns its snapshot section");
 using var restoredOwner = Player.CreateNew(content);
 using var restored = new ShopSession(restoredOwner, content.ItemFactory, content.Shop);
 restored.ReadData(snapshot);
@@ -50,8 +52,12 @@ sealed class EmptyBase : ContentMod
     public EmptyBase() : base(ResourceId.VanillaSource) { }
 }
 
-sealed class Ledger : IComponent
+sealed class Ledger : IHostStateComponent
 {
+    private static readonly ResourceId SnapshotId = new("fixture", "component", "ledger");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
+    public JObject SaveState(IItemFactory factory) => new JObject { ["visits"] = Visits };
+    public void RestoreState(JObject state, IItemFactory factory) => Visits = (int)state["visits"];
     public int Visits { get; set; }
 }
 
@@ -70,9 +76,7 @@ sealed class Services : ContentMod
         plan.OnRegister(BuiltInFlows.Items, w => w.Register(new ItemDefinition(Item, ShapeGrid.SingleCell) { DefaultUnitValue = 100 }));
         plan.OnRegister(BuiltInFlows.Customers, w =>
         {
-            w.RegisterShopState(_ => { Created++; return new Ledger(); },
-                (ledger, data) => data["fixture-ledger"] = ledger.Visits,
-                (ledger, data) => ledger.Visits = (int?)data["fixture-ledger"] ?? 0);
+            w.OnShopCreated(shop => { Created++; shop.Set(new Ledger()); });
             w.Register(new CustomerDefinition(Customer, "Merchant", _ => { }) { Trade = new CustomerTrade() });
             w.Edit(w.Shop.SupplierMarketAdjustment).RegAfter(static (ref FunctionCall<SupplierQuote, decimal> call) => call.Result += 20);
         });

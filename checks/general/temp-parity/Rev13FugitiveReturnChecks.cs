@@ -140,7 +140,7 @@ internal static partial class Rev13ReviewChecks
             Count("stun_baton") == 1 && Count("sec_keycard") == 1 && Count("sec_box") + Count("evidence_box") == 1 &&
             Count("stun_gun") == 1 && Count("heavy_pistol_ammo") is >= 3 and <= 6 &&
             market.QuoteWholesale()?.DiscountPercent == 33, "Day 65 Bailey stock and wholesale terms");
-        Check(CounterSecuritySystem.TryAct(market, bailey.Player, market.CurrentVisit, CounterAction.Report), "Report returning Bailey");
+        Check(market.Get<CounterSecuritySession>().TryAct(bailey.Player, market.CurrentVisit, CounterAction.Report), "Report returning Bailey");
         for (int n = 0; market.CurrentVisit != null && n < 100; n++) Check(market.Conversation.Advance(), "Complete Bailey arrest");
         Check(market.CurrentVisit == null, "Arrest settled");
         OpenOn(bailey, 79, "wanted1_return", false);

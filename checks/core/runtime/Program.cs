@@ -1,10 +1,8 @@
 using System;
 using System.Diagnostics;
-using ProbablyOverhaul.Events;
 using ProbablyOverhaul.Runtime;
 
-using var bus = new EventBus(error => throw error);
-var runtime = new ItemRuntimeContext(bus, 20);
+var runtime = new RuntimeContext(20);
 var loop = runtime.Loop;
 var logic = new Probe();
 var display = new Probe();
@@ -66,12 +64,13 @@ loop.Update(0, .5, true);
 Check(logic.Ticks == before + 8 && Math.Abs(logic.FrameSeconds - .08) < 1e-10, "manual steps use per-frame budget");
 loop.Update(.5, .5, true);
 loop.LateUpdate(.5);
-Check(logic.Ticks == before + 11 && logic.LateSeconds == .03 && loop.ActualTicksPerSecond == 11 &&
+Check(logic.Ticks == before + 11 && logic.LateSeconds == .03 && loop.ActualTicksPerSecond == 8 &&
     loop.ActualFramesPerSecond == 2 && loop.IsPaused, "step advances the same scaled frame and late clock");
 loop.Step(2);
 loop.ResetPending(logic);
 loop.Update(1, 1, true);
-Check(logic.Ticks == before + 11, "step requests stay with their scene");
+Check(logic.Ticks == before + 11 && loop.ActualTicksPerSecond == 3,
+    "remaining three completed steps belong to the next wall second and outstanding requests stay with their scene");
 loop.Step();
 loop.SetPaused(false);
 loop.Update(.01, .01, true);
@@ -110,6 +109,32 @@ loop.Stop();
 before = logic.Ticks;
 loop.Update(1, 1, true);
 Check(logic.Ticks == before && !loop.ActualTicksPerSecond.HasValue, "stop releases the loop");
+
+foreach (double fps in new[] { 363.5, 59.94, 29.97 })
+{
+    var clock = new RuntimeContext(50).Loop;
+    var probe = new Probe();
+    clock.Bind(probe, null);
+    double frame = (float)(1 / fps);
+    int seconds = 0;
+    clock.SampleCompleted += () =>
+    {
+        seconds++;
+        Check(clock.ActualTicksPerSecond == 50, $"50 completed ticks in wall second {seconds} at {fps} FPS");
+        Check(Math.Abs(clock.ActualFramesPerSecond.Value - fps) < .001, "FPS keeps the real frame interval");
+    };
+    for (int i = 0; i < Math.Ceiling(10 * fps) + 1; i++) clock.Update(frame, frame, true);
+    Check(seconds == 10 && probe.Ticks >= seconds * 50, "every reported tick was dispatched");
+}
+
+var slowClock = new RuntimeContext(50).Loop;
+slowClock.Bind(new Probe(), null);
+for (int i = 0; i < 364; i++) slowClock.Update(.5 / 363.5, 1 / 363.5, true);
+Check(slowClock.ActualTicksPerSecond == 25, "half-speed simulation measures 25 TPS against real time");
+slowClock = new RuntimeContext(50).Loop;
+slowClock.Bind(new Probe(), null);
+slowClock.Update(2, 2, true);
+Check(slowClock.ActualTicksPerSecond == RuntimeLoop.MaxTicksPerFrame / 2d, "a stall reports only completed work");
 
 static void Check(bool passed, string message)
 {

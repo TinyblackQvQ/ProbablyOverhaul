@@ -67,7 +67,7 @@ internal static class PowerSourceContent
     private sealed class EnergyCreditGauge : IItemUnitValue, IItemInfoProvider
     {
         internal I18n.TextRef Recovery;
-        internal int Rate;
+        internal int Rate { get; set; }
         private readonly I18n.TextRef hint;
         private readonly int baseValue, valuePercent;
         private readonly StoredItemPower power;

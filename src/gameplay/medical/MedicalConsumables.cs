@@ -26,7 +26,7 @@ internal static class MedicalConsumables
                 suffixes.Add(status, injectorTexts.Bind(new ResourceId("ps","localization","Mechanic"),"mech_suffix_" + status,"(" + status + ")"));
             immunivax.NameSource = item => suffixes.TryGetValue(item.Get<IItemAppraisal>().ClaimedState,out var suffix) ? name.Value + " " + suffix.Value : name.Value;
             StockItem.Define(w, "black_injector", "Synaprest", 350, "Items/items_medical", "injector_black", 4, 1,
-                b => b.Add<IPlayerItemUse>(new PlayerConsumable(PlayerConsumable.HasAddiction,PlayerConsumable.Synaprest)), "medical", "luxury_item");
+                b => b.Add<IPlayerItemUse>(new UseSynaprest()), "medical", "luxury_item");
         });
     }
 }

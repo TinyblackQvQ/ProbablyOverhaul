@@ -52,7 +52,7 @@ internal sealed class NightServiceWindow : IWindow, IWindowFocus, Runtime.IUpdat
                     Draw();
                 }
             });
-            service.DescribeBill?.Invoke(shop, quote.Paid, (label, value) => frame.Detail(label.Resolve(shop.Text), value));
+            service.DescribeBill.Value(shop, quote.Paid, (label, value) => frame.Detail(label.Resolve(shop.Text), value));
         }
         frame.Footer(0,T("ui_nego_your_funds"),frame.Credits(shop.Player.Credits));
         frame.Footer(35,T("ui_nego_total"),frame.Credits((long)Math.Min(total,long.MaxValue)),total > shop.Player.Credits ? frame.Red : null);

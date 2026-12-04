@@ -46,8 +46,9 @@ internal static partial class EquipmentOrderContent
     internal enum Metric { Firepower, Style, Reliability, Recoil, Ergonomics, Accuracy, Size, Suppressed }
     internal readonly struct Requirement
     {
-        internal readonly Metric Metric;
-        internal readonly int Threshold, Bonus;
+        internal Metric Metric { get; }
+        internal int Threshold { get; }
+        internal int Bonus { get; }
         internal Requirement(Metric metric, int threshold, int bonus = 0) { Metric = metric; Threshold = threshold; Bonus = bonus; }
         internal static int Value(IGameItem item, IEquipmentRatings ratings, Metric metric) => metric switch
         {
@@ -62,7 +63,7 @@ internal static partial class EquipmentOrderContent
         internal readonly ResourceId Id;
         internal readonly TextRef Request;
         internal readonly Requirement[] Rules;
-        internal readonly int Reward;
+        internal int Reward { get; }
         internal readonly ResourceId? Cartridge;
         internal Spec(ResourceId id, TextRef request, int reward, ResourceId? cartridge, Requirement[] rules)
         { Id = id; Request = request; Reward = reward; Cartridge = cartridge; Rules = rules; }
@@ -102,8 +103,8 @@ internal static partial class EquipmentOrderContent
                     depart: shop => shop.CurrentVisit.Get<IEquipmentOrder>().Cancel());
                 customer.LocalizedName = name;
                 customer.Trade = new CustomerTrade((visit, item) => visit.Get<IEquipmentOrder>().Bid(item),
-                    acceptsRetailMarkup: true) { AllowsBargaining = false, RefuseContrabandChance = _ => 0,
-                        AgreedPayment = (visit, item) => visit.Get<IEquipmentOrder>().Payment(item) };
+                    acceptsRetailMarkup: true, refuseContrabandChance: _ => 0,
+                    agreedPayment: (visit, item) => visit.Get<IEquipmentOrder>().Payment(item)) { AllowsBargaining = false };
                 CustomerReception.Configure(customer);
                 customer.Extend(i == 0 ? CustomerPortraits.Scavenger : i == 1 ? CustomerPortraits.Mercenary : CustomerPortraits.Upper);
                 customer.Extend((shop, visit) =>

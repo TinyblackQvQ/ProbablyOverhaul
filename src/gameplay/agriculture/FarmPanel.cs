@@ -10,7 +10,7 @@ internal sealed class FarmPanel : IMachineInventoryPanel
     internal readonly struct Section
     {
         internal readonly Func<SlotGrid> Region;
-        internal readonly string Title;
+        internal string Title { get; }
         internal readonly ShopSpriteReference Backdrop, Icon;
         internal Section(Func<SlotGrid> region, string title = null, ShopSpriteReference backdrop = null, ShopSpriteReference icon = null)
         { Region = region; Title = title; Backdrop = backdrop; Icon = icon; }

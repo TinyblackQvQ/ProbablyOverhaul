@@ -47,7 +47,7 @@ public sealed class WindowCaption
     public static implicit operator WindowCaption(string value) => new(_ => value);
     public static WindowCaption Localized(string key, string table = "Mechanic") =>
         new(mount => mount.Translate(table, key));
-    internal void Watch(WindowMount mount, Action<string> show)
+    public void Watch(WindowMount mount, Action<string> show)
     {
         void Refresh() => show(read(mount));
         mount.Lifetime.LanguageChanged?.Invoke(mount, Refresh);

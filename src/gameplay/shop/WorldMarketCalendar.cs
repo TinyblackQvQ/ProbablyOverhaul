@@ -16,9 +16,8 @@ public static class MarketCalendars
 }
 
 
-public sealed class MarketEventDefinition : IContentDefinition
+public sealed class MarketEventDefinition : FunctionDefinition
 {
-    public ResourceId Id { get; }
     public TextRef Title { get; }
     public TextRef Description { get; }
     public int Duration { get; }
@@ -27,13 +26,21 @@ public sealed class MarketEventDefinition : IContentDefinition
     public bool Cosmetic { get; }
     /// <summary>Scripted events can be scheduled by content or assigned a fixed opening date.</summary>
     public bool DrawRandomly { get; set; } = true;
-    public Func<int, bool, bool> StartsOnDay { get; set; }
+    public HandlerSlot<Func<int, bool, bool>> StartsOnDay { get; }
     public bool ClosesTransit { get; set; }
-    public Func<ShopSession, bool> RetiresWhen { get; set; }
+    public HandlerSlot<Func<ShopSession, bool>> RetiresWhen { get; }
     public bool StartsLockdown { get; set; }
     public bool BlockedDuringLockdown { get; set; }
     public bool InterruptsGridPower { get; set; }
-    public FactionOperation Operation { get; set; }
+    public FactionOperation Operation { get; private set; }
+    public void DefineOperation(FunctionWriter writer, ResourceId faction, Func<FactionActivity, int, bool> eligible,
+        Action<FactionActivity> apply, Func<Players.Player, bool> canDisclose)
+    {
+        writer.RequireFunction(StartsOnDay);
+        if (Operation != null) throw new InvalidOperationException("An operation is already defined for " + Id);
+        Operation = new FactionOperation(faction, DefineFunction(eligible, nameof(FactionOperation.Eligible)),
+            DefineFunction(apply, nameof(FactionOperation.Apply)), DefineFunction(canDisclose, nameof(FactionOperation.CanDisclose)));
+    }
     /// <summary>Orders offered to each store when this event starts.</summary>
     public IReadOnlyList<ResourceId> OfferedOrders { get; set; } = Array.Empty<ResourceId>();
     /// <summary>Direction of the price movement indicated on the calendar.</summary>
@@ -41,7 +48,7 @@ public sealed class MarketEventDefinition : IContentDefinition
     public bool PublishInNewspaper { get; set; } = true;
     public TextRef NewsTitle { get; set; }
     public TextRef NewsBody { get; set; }
-    public Func<ResourceId, int> CategoryPricePercent { get; set; }
+    public HandlerSlot<Func<ResourceId, int>> CategoryPricePercent { get; }
     /// <summary>Ordered category effects shown when the player selects this event on the calendar.</summary>
     public IReadOnlyList<(ItemCategoryDefinition Category,int Percent)> CalendarPriceChanges { get; set; } =
         Array.Empty<(ItemCategoryDefinition,int)>();
@@ -56,13 +63,18 @@ public sealed class MarketEventDefinition : IContentDefinition
         }
         return changes.ToString();
     }
-    public Func<IGameItem,int> PricePercent { get; set; }
-    public Action<ShopSession,GenerateShopCustomers> GenerateVisitors { get; set; }
-    public MarketEventDefinition(ResourceId id, TextRef title, TextRef description, int duration, int weight, int cooldown = 3, bool cosmetic = false)
+    public HandlerSlot<Func<IGameItem,int>> PricePercent { get; }
+    public HandlerSlot<Action<ShopSession,GenerateShopCustomers>> GenerateVisitors { get; }
+    public MarketEventDefinition(ResourceId id, TextRef title, TextRef description, int duration, int weight, int cooldown = 3, bool cosmetic = false) : base(id)
     {
         if (id.Kind != "market_event" || duration <= 0 || weight <= 0 || cooldown < 0) throw new ArgumentException("Invalid market event.");
-        Id = id; Title = title ?? throw new ArgumentNullException(nameof(title)); Description = description;
+        Title = title ?? throw new ArgumentNullException(nameof(title)); Description = description;
         Duration = duration; Weight = weight; Cooldown = cooldown; Cosmetic = cosmetic;
+        StartsOnDay = DefineFunction<Func<int, bool, bool>>(static (_, _) => false, nameof(StartsOnDay));
+        RetiresWhen = DefineFunction<Func<ShopSession, bool>>(static _ => false, nameof(RetiresWhen));
+        CategoryPricePercent = DefineFunction<Func<ResourceId, int>>(static _ => 0, nameof(CategoryPricePercent));
+        PricePercent = DefineFunction<Func<IGameItem,int>>(static _ => 0, nameof(PricePercent));
+        GenerateVisitors = DefineFunction<Action<ShopSession,GenerateShopCustomers>>(static (_, _) => { }, nameof(GenerateVisitors));
     }
 }
 
@@ -107,9 +119,7 @@ public sealed partial class WorldMarketCalendar : NewGame.IRunWorldCalendar
         plan.OnRegister(Content.BuiltInFlows.StartingScenarios, w =>
         {
             var catalog = w.Shop;
-            w.RegisterShopState(static shop => new ShopMarketDay(shop),
-                static (state, data) => data["lastOrderDay"] = state.Day,
-                static (state, data) => state.Restore(data.Value<int?>("lastOrderDay")));
+            w.OnShopCreated(static shop => shop.Set(new ShopMarketDay(shop)));
             NewGame.WorldCalendarRegistration.SetWorldCalendar(w, () => new WorldMarketCalendar(catalog));
             NewGame.RunComponentRegistration.OnRunCreated(w, run => run.DayReady += ready =>
             {
@@ -124,14 +134,14 @@ public sealed partial class WorldMarketCalendar : NewGame.IRunWorldCalendar
         var catalog = shop.Catalog;
         ScheduleOutings(catalog);
         foreach (var definition in catalog.Results.Get(BuiltInFlows.MarketEvents))
-            if (definition.StartsOnDay?.Invoke(today, skipIntro) == true)
+            if (definition.StartsOnDay.Value(today, skipIntro))
                 Schedule(definition, today);
         foreach (var definition in catalog.Results.Get(BuiltInFlows.MarketEvents))
-            if (definition.RetiresWhen?.Invoke(shop) == true) retired.Add(definition.Id);
+            if (definition.RetiresWhen.Value(shop)) retired.Add(definition.Id);
         ApplyLockdown();
         entries.RemoveAll(e => e.End + Math.Max(14,e.Definition.Cooldown) < day);
         foreach (var entry in entries)
-            if (entry.Start == today) entry.Definition.Operation?.Apply(Activity);
+            if (entry.Start == today) entry.Definition.Operation?.Apply.Value(Activity);
         Activity.Advance(today);
         bool normalMarket = today > 5 || skipIntro;
         ScheduleFactionOperations(today, catalog);
@@ -151,7 +161,7 @@ public sealed partial class WorldMarketCalendar : NewGame.IRunWorldCalendar
             if (today > int.MaxValue - 4 || entries.Exists(e => e.End >= today && e.Definition.Operation?.Faction.Equals(faction) == true)) continue;
             var pool = new List<MarketEventDefinition>();
             foreach (var definition in catalog.Results.Get(BuiltInFlows.MarketEvents))
-                if (definition.Operation is {} operation && operation.Faction.Equals(faction) && operation.Eligible(Activity, today) &&
+                if (definition.Operation is {} operation && operation.Faction.Equals(faction) && operation.Eligible.Value(Activity, today) &&
                     !entries.Exists(e => e.Definition == definition && e.End + definition.Cooldown >= today)) pool.Add(definition);
             if (pool.Count > 0) entries.Add(new Entry(pool[GameplayRandom.Current.Next(pool.Count)], today + 4, announced: false));
         }
@@ -220,8 +230,7 @@ public sealed partial class WorldMarketCalendar : NewGame.IRunWorldCalendar
         decimal sum = 0;
         foreach (var definition in activeDefinitions)
         {
-            if (definition.PricePercent == null) continue;
-            decimal adjustment = definition.PricePercent(item);
+            decimal adjustment = definition.PricePercent.Value(item);
             if (explain != null && adjustment != 0) explain(new Trading.TradePriceLine(definition.Title, adjustment, true));
             sum += adjustment;
         }
@@ -230,7 +239,7 @@ public sealed partial class WorldMarketCalendar : NewGame.IRunWorldCalendar
     public int CategoryPricePercent(ResourceId category)
     {
         int total = 0;
-        foreach (var definition in activeDefinitions) total += definition.CategoryPricePercent?.Invoke(category) ?? 0;
+        foreach (var definition in activeDefinitions) total += definition.CategoryPricePercent.Value(category);
         return total;
     }
     internal IReadOnlyList<MarketEventDefinition> ActivePriceEvents => activeDefinitions;
@@ -240,7 +249,7 @@ public sealed partial class WorldMarketCalendar : NewGame.IRunWorldCalendar
         foreach (var definition in activeDefinitions)
         {
             queue.Attraction = definition.Id;
-            try { definition.GenerateVisitors?.Invoke(shop, queue); }
+            try { definition.GenerateVisitors.Value(shop, queue); }
             finally { queue.Attraction = null; }
         }
     }
@@ -257,7 +266,7 @@ public sealed partial class WorldMarketCalendar : NewGame.IRunWorldCalendar
         entries.Clear(); activeDefinitions.Clear(); TransitClosed = GridPowerInterrupted = false; day = currentDay;
         Lottery.Restore(data?["lottery"] as JObject);
         outingDates.Clear();
-        if (data == null) return;
+        if (data == null) { NotifyOutingConditionsChanged(); return; }
         if (data["outings"] is JObject dates)
             foreach (var pair in dates.Properties())
             {
@@ -275,5 +284,6 @@ public sealed partial class WorldMarketCalendar : NewGame.IRunWorldCalendar
             if (catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(ResourceId.Parse(row.Value<string>("id")),out var found)) entries.Add(new Entry(found,start,end,row.Value<bool>("announced"),row["args"] is JArray args ? args.ToObject<string[]>() : null));
         }
         RefreshActive();
+        NotifyOutingConditionsChanged();
     }
 }

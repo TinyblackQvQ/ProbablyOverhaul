@@ -1,5 +1,4 @@
 using System;
-using ProbablyOverhaul.Chemistry;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Scenes;
@@ -26,10 +25,7 @@ public static class ContentEdits
     private static void ReplaceSlot<T>(ContentContext context, IContentDefinition definition, HandlerSlot<T> slot, T handler) where T : Delegate
     {
         if (slot == null || !ReferenceEquals(slot.Owner, definition)) throw new ArgumentException("The handler belongs to another definition.", nameof(slot));
-        if (handler == null) throw new ArgumentNullException(nameof(handler));
-        context.RequireFunction(slot);
-        context.RecordReplacement(slot);
-        slot.Value = handler;
+        context.ReplaceMain(slot, handler);
     }
     internal static void EnsureCurrent(this ContentContext context, ItemDefinition definition)
     {
@@ -60,17 +56,5 @@ public static class ContentEdits
         if (handler == null) throw new ArgumentNullException(nameof(handler));
         context.Record(setting.Id, setting.Id, "Setting");
         setting.Application = handler;
-    }
-
-    public static void ReplaceHandler(this ContentContext context, ChemicalRecipe recipe, Action<LiquidReaction> handler)
-    {
-        context.RequireActive();
-        if (!context.Registration.CanEdit(BuiltInFlows.ChemicalRecipes))
-            throw new InvalidOperationException("Chemical recipes are not available for editing in this phase.");
-        if (recipe == null || !context.Chemistry.TryGetRecipe(recipe.Id, out var current) || !ReferenceEquals(current, recipe))
-            throw new ArgumentException("Edit the currently registered chemical recipe.", nameof(recipe));
-        if (handler == null) throw new ArgumentNullException(nameof(handler));
-        context.Record(recipe.Id, recipe.Id, "Handler");
-        recipe.Handler = handler;
     }
 }

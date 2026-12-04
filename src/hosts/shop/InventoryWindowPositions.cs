@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Resources;
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -19,7 +20,8 @@ internal sealed class InventoryWindowPositions : IHostStateComponent
 
     private readonly ConditionalWeakTable<IGameItem, Entry> positions = new();
     private List<Entry> restored;
-    public string StateKey => "ps::component/inventory_window_positions";
+    private static readonly ResourceId SnapshotId = new("ps", "component", "inventory_window_positions");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
 
     private void BindRestored()
     {

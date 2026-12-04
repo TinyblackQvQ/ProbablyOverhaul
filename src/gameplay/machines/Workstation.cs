@@ -46,7 +46,7 @@ internal class Workstation : ItemMachine, IItemDocumentStateComponent, IWorkstat
     private readonly bool observeContents;
     private readonly Func<IGameItem, int, bool> accepts;
     internal Func<int, bool> Locked;
-    internal bool Busy;
+    internal bool Busy { get; set; }
     internal SlotGrid? PreferredOutput;
     internal SlotStorage Slots => Storage;
     public override string StateKey => "probablystolen::component/workstation_slots";

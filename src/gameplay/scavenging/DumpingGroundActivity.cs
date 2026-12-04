@@ -17,8 +17,9 @@ internal sealed class DumpingGroundActivity : OutingActivity
     private readonly IItemRegistry items;
     private readonly TextRef attemptsWounded, attemptsRemaining, minorWoundChance, majorWoundChance;
     private readonly DialogueText minorWound, majorWound, luckSaved, success, empty;
-    internal DumpingGroundActivity(IItemLootTable loot, IItemRegistry items, TextCatalog texts)
+    internal DumpingGroundActivity(IItemLootTable loot, IItemRegistry items, TextCatalog texts, Scavenging.ScavengingDestination definition)
     {
+        this.definition = definition;
         this.loot = loot;
         this.items = items;
         TextRef Bind(string field) => texts.Bind(OutingEvents.Dump, field);
@@ -120,25 +121,8 @@ internal sealed class DumpingGroundActivity : OutingActivity
 
     private static readonly ResourceId NuclearWaste = StockItem.Item("nuclear_waste");
     public override DialogueText ActionName { get; }
-    private static int Used(ShopSession shop) => (int?)shop.Player.Get<PlayerOuting>().VisitData["searches"] ?? 0;
-    private static bool Hurt(ShopSession shop) => Scavenging.ScavengingInjuries.Read(shop.Player).Fresh;
-    private static int Limit(ShopSession shop)
-    {
-        var properties = shop.Player.Properties;
-        int count = 5 + properties.Get(ShopPlayerProperties.ExtraSearches) - (properties.Get(ShopPlayerProperties.CarefulSearch) ? 2 : 0);
-        count += (int)OutingEvents.Modifier(shop, OutingEvents.Dump, OutingEvents.Attempts);
-        if (properties.Get(ShopPlayerProperties.DecliningMobility))
-        {
-            count -= (shop.Day - 1) / 7;
-            if (count < 3) return 0;
-        }
-        return Math.Max(0,count);
-    }
-    private static float RiskFactor(ShopSession shop) => !shop.Player.Properties.TryGet(Scavenging.ScavengingInjuries.Condition, out _) ||
-        shop.Player.Properties.Get(ShopPlayerProperties.CarefulSearch) ? 0 :
-        OutingEvents.Modifier(shop, OutingEvents.Dump, OutingEvents.Immune) > 0 ? 0 :
-        (Carried(shop,"flashlight") ? .5f : 1) * (float)Math.Max(0, 1 + OutingEvents.Modifier(shop, OutingEvents.Dump, OutingEvents.Injury) / 100);
-    public override bool Available(ShopSession shop) => shop.Player.Properties.Get(ShopPlayerProperties.CanScavenge) && !Hurt(shop) && Used(shop) < Limit(shop);
+    private readonly Scavenging.ScavengingDestination definition;
+    public override bool Available(ShopSession shop) => definition.Preview.Value(shop).CanSearch;
     private static bool Carried(ShopSession shop, string id)
     {
         var key = StockItem.Item(id);
@@ -148,30 +132,27 @@ internal sealed class DumpingGroundActivity : OutingActivity
     }
     public override IEnumerable<DialogueText> Describe(ShopSession shop)
     {
-        int used = Used(shop);
-        yield return Hurt(shop) ? (DialogueText)attemptsWounded : attemptsRemaining.Format(Limit(shop) - used);
-        float factor = RiskFactor(shop);
-        yield return minorWoundChance.Format(((5 + used) * factor).ToString("F2", minorWoundChance.Culture));
-        yield return majorWoundChance.Format(((1 + used * .25f) * factor).ToString("F2", majorWoundChance.Culture));
+        var state = definition.Preview.Value(shop);
+        yield return state.FreshWound ? (DialogueText)attemptsWounded : attemptsRemaining.Format(state.Remaining);
+        yield return minorWoundChance.Format(state.MinorPercent.ToString("F2", minorWoundChance.Culture));
+        yield return majorWoundChance.Format(state.MajorPercent.ToString("F2", majorWoundChance.Culture));
     }
     public override void Perform(ShopSession shop)
     {
-        if (!Available(shop)) return;
+        var search = definition.Preview.Value(shop);
+        if (!search.CanSearch) return;
         var random = GameplayRandom.Current;
         var state = shop.Player.Get<PlayerOuting>().VisitData;
         var flags = shop.Player.Get<StoryFlags>();
-        int total = flags.Get<int>("ps::dumping_ground/searches");
-        int used = Used(shop);
-        double factor = RiskFactor(shop);
+        long used = (long?)state["searches"] ?? 0;
         int luck = shop.Player.Properties.Get(ShopPlayerProperties.Luck);
-        int injury = total >= 10 && random.NextDouble()*100 < (5 + used)*factor ? 2 :
-            total >= 20 && random.NextDouble()*100 < (1 + used*.25)*factor ? 5 : 0;
+        int injury = search.RollInjury(random);
         bool foundLoot = false;
         if (injury != 0)
         {
             if (luck <= 0 || random.Next(100) >= luck)
             {
-                Scavenging.ScavengingInjuries.Injure(shop.Player, injury);
+                shop.Player.Get<Scavenging.IScavengingInjuries>().Injure(injury);
                 shop.Announce(injury == 2 ? minorWound : majorWound,
                     new Resources.ResourceId("ps", "sound", injury == 2 ? "debris_impact2" : "debris_impact"), warning: true);
             }
@@ -200,21 +181,14 @@ internal sealed class DumpingGroundActivity : OutingActivity
                 if (remaining.Count != 0) Spawn(remaining[random.Next(remaining.Count)]);
             }
             if (random.Next(100) == 0) Spawn(StockItem.Item("mouse_trap"));
-            Extra("screwdriver","nuts_metal"); Extra("wire_cutter","wire"); Extra("welder","scrap_metal");
-            foreach (var item in shop.OutingItems())
-            {
-                if (!item.TryGet<IScavengingScanner>(out var scanner)) continue;
-                int chance = scanner.ExtraDropPercent;
-                if (chance <= 0) continue;
-                if (random.NextDouble() * 100 < chance)
-                    DropRolledItem();
-                break;
-            }
+            definition.ToolDrops.Value(new Scavenging.SearchFind(shop, random, Spawn, DropRolledItem));
         }
         if (injury == 0)
             shop.Announce(foundLoot ? success : empty, foundLoot ? new Resources.ResourceId("ps", "sound", "debris") : null, warning: !foundLoot);
         state["searches"] = used + 1;
-        flags.Set("ps::dumping_ground/searches",total+1);
+        var searches = shop.Player.Properties.GetProperty(Scavenging.ScavengingRisk.Searches);
+        if (searches.BaseValue < int.MaxValue) searches.SetBase(searches.BaseValue + 1);
+        else shop.Player.Get<Scavenging.ScavengingRisk>().NotifyChanged();
 
         void DropRolledItem()
         {
@@ -235,7 +209,6 @@ internal sealed class DumpingGroundActivity : OutingActivity
         {
             return items.TryGet(StockItem.Item(id),out var definition) && (shop.Player.HeldItems.Count(definition) > 0 || Carried(shop,id));
         }
-        void Extra(string tool,string id) { if (Carried(shop,tool) && random.Next(100) < 10) Spawn(StockItem.Item(id)); }
         bool Spawn(ResourceId id)
         {
             if (!items.TryGet(id,out var def)) return false;

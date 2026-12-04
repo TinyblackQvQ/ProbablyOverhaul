@@ -14,6 +14,16 @@ public sealed class DefinitionWriter<T> : ContentContext where T : class, IConte
     internal DefinitionWriter(ContentContext context, Action<T> store, Action<ContentContext, T> onRegistered)
         : base(context) { this.store = store; this.onRegistered = onRegistered; }
 
+    /// <summary>Access the current definition in this flow during registration or post-registration.</summary>
+    public bool TryGet(ResourceId id, out T definition)
+    {
+        RequireActive();
+        return Registration.TryGetDefinition(id, out definition);
+    }
+
+    public T Get(ResourceId id) => TryGet(id, out var definition) ? definition :
+        throw new KeyNotFoundException("Definition is not registered in this flow: " + id);
+
     public void Register(T definition)
     {
         RequireActive();

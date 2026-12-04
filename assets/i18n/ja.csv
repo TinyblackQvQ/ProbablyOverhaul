@@ -1,10 +1,10 @@
+interface/chem_finisher:purity,純度
 interface/chem_finisher:recipes,製品レシピ
 item/energy_credit_dis:disposable,使い切りのため充電不可
 interface/chem_finisher:match,レシピ自動選択
 interface/chem_finisher:all_categories,すべての分類
 interface/chem_finisher:product,製品
 interface/chem_finisher:volume,mL/個
-interface/chem_finisher:base_value,基本価格
 interface/chem_finisher:name,名称
 interface/chem_finisher:preview,完成予想
 interface/chem_finisher:unit_value,単価
@@ -22,3 +22,102 @@ interface/shop:quote_ask,客の提示価格
 interface/shop:quote_offer,客の買取価格
 interface/shop:quote_player_pct,プレイヤーの価格補正
 interface/shop:quote_factor_pct,売値倍率
+interface/shop:prev,前へ
+interface/shop:next,次へ
+interface/shop:customers,客
+interface/shop:rent_due,今日は家賃の支払日です。ベルを鳴らして家主を呼んでください。
+interface/shop:saved,店舗を保存しました
+interface/shop:save_failed,保存に失敗しました
+interface/shop:empty,選択できる項目がありません
+tooltip/liquid:contents,内容物
+tooltip/item:charge,充電量
+interface/shop:put_exchange,交換先
+interface/shop:no_return_space,取り外したアイテムが元の位置に収まりません。
+interface/shop:incompatible_slot,このスロットには入れられません。
+interface/shop:transfer_unavailable,移動できません
+interface/shop:return_unavailable,取り外したアイテムを戻せません。
+interface/shop:no_exchange,交換できません
+interface/shop:item_not_accepted,このアイテムは使えません
+interface/shop:no_space,空きスペースが足りません
+interface/shop:slot_occupied,スロットは使用中です
+interface/shop:order_shortage,注文の条件を満たす品が足りません。
+interface/shop:setup_error,ゲームを開始できませんでした。
+interface/shop:setup_previous,前のページ
+interface/shop:setup_page_next,次のページ
+interface/shop:turbo_unavailable,ターボブースターは使用できません。
+interface/shop:turbo_ineligible,このアイテムにはターボブースターを使えません。
+interface/shop:turbo_tool_owner,このターボブースターは自分の持ち物ではありません。
+interface/shop:turbo_target_owner,選んだアイテムは自分の持ち物ではありません。
+interface/shop:turbo_power,対象の電源はターボブーストに対応していません。
+interface/shop:turbo_on_use,ブースト可能です。使用時に必要な材料を確認します。
+interface/shop:turbo_declined,対象の機械が作動しませんでした。
+interface/shop:tooltip_machine_blocked,機械を動かせません。
+interface/shop:printer_busy,プリンターは使用中です。
+interface/shop:printer_printed,この分は印刷済みです。
+interface/shop:printer_waiting,排出トレイが空くのを待っています。
+interface/shop:printer_space,排出トレイに空きを作ってください。
+interface/shop:printer_chip,印刷チップを挿入してください。
+interface/shop:printer_speed,装着中のモジュールでは印刷速度がゼロになります。
+interface/shop:printer_configuration,このチップには別のモジュール構成が必要です。
+interface/shop:printer_material,印刷材料が不足しています：{0}
+interface/shop:printer_progress,印刷中。残り作業量：{0}
+interface/shop:printer_output,このチップには出力する製品が設定されていません。
+interface/shop:printer_draw,バッテリーから必要な電力を取り出せませんでした。
+interface/shop:hydroponic_decrepit,老朽化した水耕システム
+interface/shop:hydro_unavailable,水耕システムは使用できません。
+interface/shop:hydro_busy,水耕システムは使用中です。
+interface/shop:hydro_output_blocked,前回の収穫物を出す場所を空けてください。夜間にもう一度排出します。
+interface/shop:hydro_no_speed,装着中のモジュールでは作物が育ちません。
+interface/shop:hydro_water_declined,容器から水を取り出せませんでした。
+interface/shop:ras_overnight_only,循環式養殖システムは夜間のみ稼働します。
+interface/shop:ras_unavailable,循環式養殖システムは使用できません。
+interface/shop:ras_busy,循環式養殖システムは使用中です。
+interface/shop:ras_empty,処理する生体も廃棄物もありません。
+interface/shop:cage_overnight_only,飼育ケージは夜間のみ稼働します。
+interface/shop:cage_unavailable,飼育ケージは使用できません。
+interface/shop:cage_damaged,飼育ケージが壊れています。修理してください。
+interface/shop:cage_no_wear,飼育ケージの消耗はありません。動物の状態は別途処理されます。
+interface/shop:run_open_failed,このセーブを開けません。「ロード」からセーブデータを選び直せます。
+interface/shop:load_run_empty,セーブデータはまだありません。
+interface/shop:load_run_unreadable,セーブフォルダーを読み込めません。
+interface/shop:load_run_partial,一部のセーブデータを読み込めませんでした。
+interface/item_menu:sort_container,中身を整理…
+interface/item_menu:sort_top,上から行順に並べる
+interface/item_menu:sort_bottom,下から行順に並べる
+interface/item_menu:sort_left,左から列順に並べる
+interface/item_menu:sort_right,右から列順に並べる
+interface/item_menu:follow_layout,収納時に配置順に合わせる
+interface/item_menu:follow_on,収納時に配置順に合わせる［オン］
+interface/item_menu:follow_off,収納時に配置順に合わせる［オフ］
+interface/item_menu:batch_rename,選択したアイテムの名前を変更…
+interface/item_menu:batch_label,選択したアイテムにラベルを付ける…
+interface/item_menu:batch_match,ラベルを測定結果に合わせる
+window/trade:wholesale_markup,卸売の割増率：{0}%
+store_service/current_converter:last_night,昨夜の電力使用量
+store_service/current_converter:daytime,今日の電力使用量
+store_service/current_converter:past_due,滞納額
+store_service/current_converter:cut_off,料金が未払いのため、コンバーターの給電が停止します。
+store_service/current_converter:arrears,コンバーターへの給電は停止中です。未払額：{0}クレジット。
+store_service/current_converter:settled,コンバーターの電気料金は支払い済みです。
+exchange_offer/filters:description,ろ過器3個 → 新品のろ過器1個
+exchange_offer/modules:description,モジュール2個 → 別のモジュール1個
+exchange_offer/dream_dust:description,ドリームダスト2袋 → 純度に応じた商品
+exchange_offer/command_card:description,司令カードキー1枚 → 部門カードキー2枚
+exchange_offer/poison:description,毒物2個 → 充電済みのバッテリー1個
+exchange_offer/ammunition:description,弾薬2組 → 食料と飲料
+exchange_offer/smuggler:description,密輸者のケースとピンクの注射器8本 → 密輸者のケース（改良）
+exchange_offer/medical_supplies:description,ドリームダスト4袋 → 純度に応じた医療物資
+exchange_offer/security:description,警察カードキー3枚 → 警察の補給箱1個
+exchange_offer/medical:description,医療カードキー4枚 → 医療物資の箱1個
+exchange_offer/engineering:description,エンジニアのカードキー4枚 → 技術物資の箱1個
+exchange_offer/seeds:description,種5個 → 満充電のバッテリー1個
+exchange_offer/market_favor:description,漁り屋のトークン1枚 → 闇市場での評判
+exchange_offer/immunivax:description,ピンクの注射器2本 → 本物のImmunivax
+item/deal_maker:name,交渉支援装置
+item/deal_maker:no_customer,カウンターに客がいません。
+item/deal_maker:used,この客にはすでに効果が出ています（+{0}%）。
+item/deal_maker:ready,起動すると、この客との価格交渉が成功しやすくなります。
+item/deal_maker:chance,起動時の交渉成功率：+{0}%
+item/deal_maker:cost,消費電力：{0} kJ
+item/ras:carcasses,水槽には死骸だけが残っています。
+item/xray_scanner:silhouette,スキャンしたアイテム

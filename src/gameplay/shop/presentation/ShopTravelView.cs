@@ -449,7 +449,10 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
     {
         outsideHost?.OnLateUpdate(elapsedSeconds);
         RefreshChangedGrids();
-        if (root != null && root.gameObject.activeInHierarchy) UpdatePointerAndCounter();
+        if (!root) return;
+        // The installed inventory canvas is switched off for both customer close-ups.
+        if (UpdateCounterView()) return;
+        if (root.gameObject.activeInHierarchy) UpdatePointerAndCounter();
     }
 }
 

@@ -33,23 +33,24 @@ plan.OnRegister(AgricultureFlows.AnimalGenes, genes =>
 using ProbablyOverhaul.Agriculture;
 using ProbablyOverhaul.Resources;
 
-var fishSpec = new FishSpeciesDefinition(
+plan.OnRegister(AgricultureFlows.FishSpecies, species => species.Register(new FishSpeciesDefinition(
     fish: new ResourceId("myfirstmod", "item", "silver_carp"),
     roe: new ResourceId("myfirstmod", "item", "carp_roe"),
     fry: new ResourceId("myfirstmod", "item", "carp_fry"),
-    days: new[] { 1, 3, 6 },      // 各生长阶段天数
-    weights: new[] { 10, 80, 250 },
-    water: new[] { 50, 200, 450 }
+    days: new[] { 0, 1, 3, 6, 10, 15 },      // 各生长阶段天数
+    weights: new[] { 0, 0, 10, 80, 150, 250 },
+    water: new[] { 50, 50, 100, 200, 300, 450 }
 )
 {
     Diet = FishDiet.Herbivore,
     Waste = 0.4f,
     BreedChance = 20,
-    MaxHealth = 100f
-};
+    MaxHealth = 100f,
+    FishShapes = System.Array.ConvertAll(new[] { 1, 1, 1, 2, 2, 3 }, width => ProbablyOverhaul.Items.ShapeGrid.Rectangle(width, 1))
+})));
 ```
 
-然后把 `new FishStock(fishSpec, FishForm.Fish)`（或 `FishForm.Roe` / `FishForm.Fry`）挂到对应的物品定义上即可进入 RAS 槽位繁殖、吃料和成长。
+在物品注册流从 `writer.Results.Get(AgricultureFlows.FishSpecies)` 取回这条物种定义。分别调用 `FishItems.Define(species, form, category)` 创建并注册成鱼、鱼卵和鱼苗物品。创建实例和产物分别调用物种定义的 `CreateStock` 和 `CreateHarvest`。
 
 ### 3. 修改 RAS 特定槽位的放入条件（`RasContentExtensions`）
 
@@ -59,15 +60,13 @@ var fishSpec = new FishSpeciesDefinition(
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Machines;
+using ProbablyOverhaul.Items;
 
 plan.OnPostRegister(BuiltInFlows.Items, context =>
 {
-    if (context.Items.TryGet<RasDefinition>(RasRules.RasId, out var ras))
-    {
-        var previous = ras.AcceptFilter;
-        context.ReplaceHandler(ras, RasSlotRole.Filter, item =>
-            previous(item) || item.Definition.Id == myCustomFilterId);
-    }
+    var ras = context.Items.Get<RasDefinition>(RasRules.RasId);
+    context.Edit(ras.GetInputHandler(RasSlotRole.Filter)).RegAfter((ref FunctionCall<IGameItem, bool> call) =>
+        call.Result |= call.Arguments.Definition.Id.Equals(myCustomFilterId));
 });
 ```
 

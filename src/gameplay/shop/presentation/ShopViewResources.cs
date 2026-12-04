@@ -14,6 +14,7 @@ internal sealed class ShopViewResources
     internal Resources.AssetCatalog Assets { get; set; }
     internal Func<string, string, string> Translate { get; set; }
     internal readonly Dictionary<Resources.ResourceId,(Action<Action> Bind,Action<Sprite> Draw,GameObject Target)> Facilities = new();
+    internal Action<bool> DrawPlumbing;
     internal ShopPanelArtwork ScratchArtwork;
     internal Texture2D[] ScratchSymbols;
     internal Material ScratchFoil;
@@ -42,7 +43,7 @@ internal sealed class ShopViewResources
     internal Action<UnityEngine.UI.GridLayoutGroup> ApplyOrderGrid;
     internal TradeTabletArtwork.Caption RecorderLine;
     internal TradeTabletArtwork.Plate RecorderSeparator;
-    internal float RecorderRowSpacing;
+    internal float RecorderRowSpacing { get; set; }
     internal RectOffset RecorderPadding;
     internal Action<Action> BindRecorder, BindClientele;
     internal TradeTabletArtwork TradeTablet;
@@ -64,7 +65,7 @@ internal sealed class ShopViewResources
     internal WantedBulletinSkin WantedBulletin;
     internal InspectionArtwork Inspection;
     internal ShopPanelArtwork PlantAnalyser, WaterScanner, ChemicalScanner, LabelPrinter, LabelRow, NamePrinter;
-    internal int NameLength;
+    internal int NameLength { get; set; }
     internal ShopPanelArtwork NewspaperSheet, SecurityReceipt;
     internal ShopPanelArtwork SecurityRecord, ExchangeDirective;
     internal Action<Transform> ArrangeLabelRows, ArrangeLabelControls;
@@ -72,7 +73,13 @@ internal sealed class ShopViewResources
     internal Func<bool> InstantReport, InstantBell, InstantDismiss;
     internal Func<(bool pressed, bool held, bool allowed)> BellKey;
     internal Color HoldBackground;
-    internal Action<bool> ShowSidearm, ShowEquippedView;
+    internal Action<bool> ShowSidearm;
+    internal Action<CounterViewMode> ShowCounterView;
+    internal Camera CounterCamera, CloseupCamera;
+    internal GameObject CustomerViewportControl;
+    internal Action ToggleViewportZoom, UpdateViewportCamera;
+    internal Func<KeyCode> ViewportBackKey;
+    internal CounterShotView ShotView;
     internal Dictionary<Resources.ResourceId, DocumentLayout> Documents;
     internal Sprite SpriteFor(IGameItem item)
     {
@@ -95,7 +102,7 @@ internal sealed class ShopViewResources
 
     internal readonly Canvas Canvas;
     internal Canvas OverlayCanvas { get; set; }
-    internal readonly int CellSize;
+    internal int CellSize { get; }
     internal readonly Sprite Grid, Highlight, Fill, Border, Inside, UnknownItem;
     internal readonly Sprite ButtonNormal, ButtonHover, ButtonPressed;
     private readonly Func<TMP_FontAsset> currentFont;
@@ -116,15 +123,17 @@ internal sealed class ShopViewResources
     internal string DossierLabel { get; set; }
     internal Func<(bool CW, bool CCW, bool Flip, bool Reset)> ReadDragKeys;
     internal Func<bool> SecondaryPressed;
-    internal float DragSnapSpeed = float.PositiveInfinity;
-    internal float DragOpacity = .7f;
+    internal float DragSnapSpeed { get; set; } = float.PositiveInfinity;
+    internal float DragOpacity { get; set; } = .7f;
     internal Sprite BlockedCell;
     internal Color CellInk = Color.white, TooltipInk = Color.white;
     internal ShopPanelArtwork LinkTooltip, ConfirmationPanel;
     internal TradeTabletArtwork.Plate? ConfirmationShade;
     internal RectOffset LinkTooltipPadding;
     internal Sprite TooltipFill;
-    internal float TooltipFontSize = 12;
+    internal Vector2 ItemTooltipOffset, DragTooltipOffset;
+    internal Func<Vector2, Vector2> ControlTooltipPosition;
+    internal float TooltipFontSize { get; set; } = 12;
     internal Func<int> CharacterWidth;
     internal Sprite HoverCell;
     internal Func<bool> SingleClickChoice;

@@ -148,12 +148,16 @@ internal sealed class Fridge : Workstation, IMachinePowerDraw, IRefrigerator, IE
         {
             if (expand) StorageUpgrades++; else EfficiencyUpgrades++;
             installedValue = next;
-            Storage.ContinueRevision(Storage.Version);
             UpgradeMaterial.Consume(material);
             ItemSound.Play(Owner, GameAudio.Ratchet);
             return true;
         }
-        finally { Busy = false; MarkDataChanged(); }
+        finally
+        {
+            Busy = false;
+            if (expand) Storage.NotifyHolderChanged();
+            else MarkDataChanged();
+        }
     }
     private void Collect()
     {

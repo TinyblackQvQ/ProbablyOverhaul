@@ -21,8 +21,8 @@ public static class InventoryOrganization
     private sealed class Candidate
     {
         internal IGameItem Item;
-        internal bool IsModule;
-        internal int Start;
+        internal bool IsModule { get; set; }
+        internal int Start { get; set; }
         internal (ShapeGrid Shape, int Rotation, bool Flipped)[] Forms;
     }
 

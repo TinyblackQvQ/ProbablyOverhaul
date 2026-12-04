@@ -13,7 +13,7 @@ internal sealed class ShopItemLayers : IDisposable
     private sealed class Shared
     {
         internal ItemRenderBinding Binding;
-        internal int Users;
+        internal int Users { get; set; }
     }
     private readonly ShopViewResources resources;
     private readonly ItemRenderQueue queue;

@@ -22,6 +22,14 @@ public abstract class FunctionWriter
         return new HandlerSlot<T>(flow, Functions.Identity, name, main ?? throw new ArgumentNullException(nameof(main)));
     }
 
+    public void ReplaceMain<T>(HandlerSlot<T> slot, T main) where T : Delegate
+    {
+        RequireFunction(slot);
+        if (main == null) throw new ArgumentNullException(nameof(main));
+        RecordReplacement(slot);
+        slot.Value = main;
+    }
+
     public FunctionRegistration<TArgs, TResult> Edit<TArgs, TResult>(HandlerSlot<Func<TArgs, TResult>> slot) =>
         Bind<Func<TArgs, TResult>, TArgs, TResult>(slot, static f => f, static f => f);
 
@@ -36,6 +44,13 @@ public abstract class FunctionWriter
 
     public FunctionRegistration<(T1 First, T2 Second), ValueTuple> Edit<T1, T2>(HandlerSlot<Action<T1, T2>> slot) =>
         Bind<Action<T1, T2>, (T1, T2), ValueTuple>(slot, static f => a => { f(a.Item1, a.Item2); return default; }, static f => (a, b) => f((a, b)));
+
+    public FunctionRegistration<(T1 First, T2 Second, T3 Third), ValueTuple> Edit<T1, T2, T3>(HandlerSlot<Action<T1, T2, T3>> slot) =>
+        Bind<Action<T1, T2, T3>, (T1, T2, T3), ValueTuple>(slot, static f => args =>
+        {
+            f(args.Item1, args.Item2, args.Item3);
+            return default;
+        }, static f => (first, second, third) => f((first, second, third)));
 
     // New functions use Func<TArgs,TResult>; custom delegate signatures may supply their binding once at the declaration site.
     public FunctionRegistration<TArgs, TResult> Bind<T, TArgs, TResult>(HandlerSlot<T> slot,

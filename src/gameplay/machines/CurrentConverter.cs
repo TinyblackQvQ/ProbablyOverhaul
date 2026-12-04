@@ -82,7 +82,7 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlay
         ChargingEquipment.ShopOf(Owner)?.TryGet<IShopElectricityAccount>(out var account) == true ? account : null;
     public long MeteredUnits => Account is { } account && period != account.BillingDay ? 0 : units;
     public decimal UnitRate => RateFor(Account);
-    private decimal RateFor(IShopElectricityAccount account) => (1.5m - EfficiencyUpgrades * .1m) * (account?.RateMultiplier ?? 1m);
+    private decimal RateFor(IShopElectricityAccount account) => (1.5m - EfficiencyUpgrades * .1m) * (account?.RateMultiplier.Value ?? 1m);
     internal CurrentConverter(TextRef on, TextRef off, TextRef rate, TextRef meter, TextRef upgrade, TextRef upgradeHeader, TextRef electronics, TextRef suspended)
     {
         this.on = on; this.off = off; this.rate = rate; this.meter = meter; this.upgrade = upgrade; this.suspended = suspended;

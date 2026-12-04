@@ -42,7 +42,7 @@ internal static class SerpicoVisits
     private static void ReceiveLetter(ShopSession shop, StoryEventScope scope)
     {
         var state = shop.Player.Get<StoryFlags>();
-        shop.CurrentVisit.Data["cannotTravel"] = Scavenging.ScavengingInjuries.Read(shop.Player).Severity > 5 || !shop.Player.Properties.Get(ShopPlayerProperties.CanScavenge);
+        shop.CurrentVisit.Data["cannotTravel"] = shop.Player.TryGet<Scavenging.IScavengingInjuries>(out var injuries) && injuries.Wound.Value.Severity > 5 || !shop.Player.Properties.Get(ShopPlayerProperties.CanScavenge);
         if (state.Get<bool>("serpico.letterDelivered")) return;
         state.Set("serpico.letterDelivered", true);
         shop.GiveCounterItem(ShopStoryContent.PaperNote, ShopArea.FrontCounter, item =>

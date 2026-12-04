@@ -1,10 +1,10 @@
+interface/chem_finisher:purity,Pureté
 interface/chem_finisher:recipes,Recettes
 item/energy_credit_dis:disposable,Pile jetable : non rechargeable
 interface/chem_finisher:match,Détecter la recette
 interface/chem_finisher:all_categories,Toutes les catégories
 interface/chem_finisher:product,Produit
 interface/chem_finisher:volume,mL/unité
-interface/chem_finisher:base_value,Prix de base
 interface/chem_finisher:name,Nom
 interface/chem_finisher:preview,Résultat prévu
 interface/chem_finisher:unit_value,Prix unitaire
@@ -22,3 +22,102 @@ interface/shop:quote_ask,Prix demandé par le client
 interface/shop:quote_offer,Offre du client
 interface/shop:quote_player_pct,Ajustement du joueur
 interface/shop:quote_factor_pct,Multiplicateur de vente
+interface/shop:prev,Précédent
+interface/shop:next,Suivant
+interface/shop:customers,Clients
+interface/shop:rent_due,Le loyer est dû aujourd’hui. Sonnez pour recevoir le propriétaire.
+interface/shop:saved,Boutique sauvegardée
+interface/shop:save_failed,Échec de la sauvegarde
+interface/shop:empty,Aucune option disponible
+tooltip/liquid:contents,Contenu
+tooltip/item:charge,Charge
+interface/shop:put_exchange,Échanger contre
+interface/shop:no_return_space,L’objet retiré ne tient plus à son emplacement d’origine.
+interface/shop:incompatible_slot,Cet emplacement ne peut pas accueillir l’objet.
+interface/shop:transfer_unavailable,Transfert impossible
+interface/shop:return_unavailable,Impossible de remettre l’objet retiré.
+interface/shop:no_exchange,Échange impossible
+interface/shop:item_not_accepted,Objet refusé
+interface/shop:no_space,Place insuffisante
+interface/shop:slot_occupied,Emplacement occupé
+interface/shop:order_shortage,Pas assez d’objets conformes à la commande.
+interface/shop:setup_error,Impossible de démarrer la partie.
+interface/shop:setup_previous,Page précédente
+interface/shop:setup_page_next,Page suivante
+interface/shop:turbo_unavailable,L’accélérateur est indisponible.
+interface/shop:turbo_ineligible,Cet objet ne peut pas être accéléré.
+interface/shop:turbo_tool_owner,Cet accélérateur ne vous appartient pas.
+interface/shop:turbo_target_owner,L’objet ciblé ne vous appartient pas.
+interface/shop:turbo_power,L’alimentation de la cible ne permet pas l’accélération.
+interface/shop:turbo_on_use,Accélération possible. Les matériaux seront vérifiés à l’utilisation.
+interface/shop:turbo_declined,La machine ciblée n’a pas démarré.
+interface/shop:tooltip_machine_blocked,La machine ne peut pas fonctionner.
+interface/shop:printer_busy,L’imprimante est occupée.
+interface/shop:printer_printed,Ce lot a déjà été imprimé.
+interface/shop:printer_waiting,En attente de place dans le bac de sortie.
+interface/shop:printer_space,Libérez de la place dans le bac de sortie.
+interface/shop:printer_chip,Insérez une puce d’impression.
+interface/shop:printer_speed,Les modules installés ramènent la vitesse d’impression à zéro.
+interface/shop:printer_configuration,Cette puce exige une autre configuration de modules.
+interface/shop:printer_material,Matériau d’impression manquant : {0}
+interface/shop:printer_progress,Impression en cours. Travail restant : {0}.
+interface/shop:printer_output,Aucun produit n’est défini pour cette puce.
+interface/shop:printer_draw,La batterie n’a pas fourni l’énergie demandée.
+interface/shop:hydroponic_decrepit,Système hydroponique vétuste
+interface/shop:hydro_unavailable,Le système hydroponique est indisponible.
+interface/shop:hydro_busy,Le système hydroponique est occupé.
+interface/shop:hydro_output_blocked,Libérez de la place pour la récolte précédente. La livraison sera retentée cette nuit.
+interface/shop:hydro_no_speed,"Avec ces modules, la croissance est à l’arrêt."
+interface/shop:hydro_water_declined,Impossible de prélever l’eau du récipient.
+interface/shop:ras_overnight_only,Le SRC fonctionne uniquement la nuit.
+interface/shop:ras_unavailable,Le SRC est indisponible.
+interface/shop:ras_busy,Le SRC est occupé.
+interface/shop:ras_empty,Le bassin ne contient ni animaux ni déchets à traiter.
+interface/shop:cage_overnight_only,La cage fonctionne uniquement la nuit.
+interface/shop:cage_unavailable,La cage est indisponible.
+interface/shop:cage_damaged,La cage est endommagée. Réparez-la pour la remettre en état.
+interface/shop:cage_no_wear,La cage ne s’usera pas cette nuit. Les animaux sont traités séparément.
+interface/shop:run_open_failed,Impossible d’ouvrir cette partie. Vos sauvegardes restent accessibles depuis « Charger une partie ».
+interface/shop:load_run_empty,Aucune partie sauvegardée.
+interface/shop:load_run_unreadable,Impossible de lire le dossier des sauvegardes.
+interface/shop:load_run_partial,Certaines sauvegardes sont illisibles.
+interface/item_menu:sort_container,Trier le contenu…
+interface/item_menu:sort_top,Lignes de haut en bas
+interface/item_menu:sort_bottom,Lignes de bas en haut
+interface/item_menu:sort_left,Colonnes de gauche à droite
+interface/item_menu:sort_right,Colonnes de droite à gauche
+interface/item_menu:follow_layout,Suivre la disposition du stockage
+interface/item_menu:follow_on,Suivre la disposition du stockage [Oui]
+interface/item_menu:follow_off,Suivre la disposition du stockage [Non]
+interface/item_menu:batch_rename,Renommer la sélection…
+interface/item_menu:batch_label,Étiqueter la sélection…
+interface/item_menu:batch_match,Ajuster les étiquettes aux mesures
+window/trade:wholesale_markup,Majoration de gros : {0} %
+store_service/current_converter:last_night,Consommation de la nuit dernière
+store_service/current_converter:daytime,Consommation du jour
+store_service/current_converter:past_due,Arriérés
+store_service/current_converter:cut_off,Facture impayée : les convertisseurs seront débranchés.
+store_service/current_converter:arrears,Alimentation des convertisseurs coupée. Reste à payer : {0} crédits.
+store_service/current_converter:settled,La facture des convertisseurs est réglée.
+exchange_offer/filters:description,3 filtres à eau → 1 filtre neuf
+exchange_offer/modules:description,2 modules → 1 module différent
+exchange_offer/dream_dust:description,2 sachets de poussière onirique → marchandises selon la pureté
+exchange_offer/command_card:description,1 carte de direction → 2 cartes de service
+exchange_offer/poison:description,2 doses de poison → 1 batterie chargée
+exchange_offer/ammunition:description,2 lots de munitions → nourriture et boissons
+exchange_offer/smuggler:description,Casier de contrebandier + 8 injecteurs roses → grand casier de contrebandier
+exchange_offer/medical_supplies:description,4 sachets de poussière onirique → fournitures médicales selon la pureté
+exchange_offer/security:description,3 cartes de sécurité → 1 caisse de sécurité
+exchange_offer/medical:description,4 cartes du service de santé → 1 caisse médicale
+exchange_offer/engineering:description,4 cartes du service de mécanique → 1 caisse de matériel technique
+exchange_offer/seeds:description,5 graines → 1 batterie pleine
+exchange_offer/market_favor:description,1 insigne de furetage → réputation au marché noir
+exchange_offer/immunivax:description,2 injecteurs roses → Immunivax authentique
+item/deal_maker:name,Négociateur
+item/deal_maker:no_customer,Aucun client au comptoir.
+item/deal_maker:used,Ce client est déjà sous l’effet du négociateur (+{0} %).
+item/deal_maker:ready,Prêt. Activez le négociateur pour augmenter vos chances auprès de ce client.
+item/deal_maker:chance,Chances de marchandage à l’activation : +{0} %
+item/deal_maker:cost,Consommation : {0} kJ
+item/ras:carcasses,Il ne reste que des cadavres dans le bassin.
+item/xray_scanner:silhouette,Objet scanné

@@ -29,14 +29,18 @@ public sealed class ChemicalRecipeWriter : ContentContext
     public void Register(ChemicalRecipe recipe)
     {
         RequireActive();
+        if (recipe == null) throw new ArgumentNullException(nameof(recipe));
+        recipe.RequireRegistration(Registration.CurrentFlow, Functions.Identity);
         Chemistry.RegisterRecipe(recipe);
-        Record(recipe.Id, recipe.Id, "Handler");
+        Registration.RegisterDefinition(recipe);
+        Record(recipe.Id, recipe.Id, "Slot:" + nameof(ChemicalRecipe.Handler));
     }
     public bool RemoveChemicalRecipe(ResourceId id)
     {
         RequireActive();
         if (!Chemistry.RemoveRecipe(id)) return false;
-        Record(id, id, "Handler");
+        Registration.RemoveDefinition(id);
+        Record(id, id, "Slot:" + nameof(ChemicalRecipe.Handler));
         return true;
     }
     public ChemicalRecipe RegisterChemicalRecipe(string id, int order, Matter[] entryComponents,

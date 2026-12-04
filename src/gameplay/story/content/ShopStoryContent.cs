@@ -177,6 +177,7 @@ internal static class ShopStoryContent
             {
                 if (!call.Arguments.Player.Get<StoryFlags>().Get<bool>("tutorial.afterhoursIntroduced")) call.Return(false);
             }));
+        RegularVisitors.Register(plan);
         OpeningSchedule.Configure(plan);
         WeeklySupplier.Register(plan);
         OccasionalVisitors.Register(plan);
@@ -198,7 +199,7 @@ internal static class ShopStoryContent
                 var shop = scope.Scene<ShopSession>();
                 scope.On(shop.GeneratingCustomers, day =>
                 {
-                    RegularVisitors.Generate(shop, day);
+                    shop.Get<RegularVisitors>().Generate(day);
                     FactionVisitors.Generate(shop, day);
                 });
             }, initiallyActive: true)));

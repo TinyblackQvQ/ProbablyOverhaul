@@ -36,7 +36,7 @@ internal static class ShopInteractions
         foreach (var (guest,min,max) in new[] { ("spacerFoodStory",61L,69L), ("spacerFoodStory2",75L,100L) })
         {
             Check(shop.Catalog.TryGetCustomer(new ResourceId("ps","customer",guest),out var customer),"tutorial buyer registered");
-            long? budget = customer.Trade.StartingBudget(shop);
+            long? budget = customer.StartingBudget.Value(shop);
             Check(budget >= min && budget <= max,"tutorial buyer budget "+guest);
         }
 
@@ -139,7 +139,7 @@ internal static class ShopInteractions
             var shop = run.Shop;
             run.Mount(runtime); shop.Mount(runtime);
             Check(shop.Catalog.TryGetCustomer(ResourceId.Parse("ps::customer/rareLowerLevelChemist"),out var rare) &&
-                rare.Trade.StartingBudget(shop) == 75 && rare.Trade.BudgetConversionPercent == 125,"rare chemist uses the same native budget overload");
+                rare.StartingBudget.Value(shop) == 75 && rare.Trade.BudgetConversionPercent == 125,"rare chemist uses the same native budget overload");
             var previous = random.GetValue(null);
             try
             {

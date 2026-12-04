@@ -1,6 +1,7 @@
 using System;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Medical;
@@ -27,30 +28,42 @@ public readonly struct WoundCondition
     }
 }
 
-public static class ScavengingInjuries
+public interface IScavengingInjuries : IComponent
+{
+    IWritableBaseProperty<WoundCondition> Wound { get; }
+    bool CanTreat { get; }
+    void Injure(int severity);
+    bool TryTreat(int healing);
+    void RecoverOvernight(ShopNightSettling night);
+}
+
+public sealed class ScavengingInjuries : IScavengingInjuries
 {
     public static PlayerPropertyKey<WoundCondition> Condition { get; } = new("ps::player_property/scavenging/wound");
     private static readonly ResourceId Report = new("ps", "night_report", "wounds");
-    public static WoundCondition Read(Player player) => player.Properties.GetOrDefault(Condition);
+    public IWritableBaseProperty<WoundCondition> Wound { get; }
+    private readonly Player owner;
+    private ScavengingInjuries(Player player)
+    {
+        owner = player;
+        Wound = player.Properties.GetProperty(Condition);
+    }
 
-    public static void Injure(Player player, int severity)
+    public void Injure(int severity)
     {
         if (severity < 0) throw new ArgumentOutOfRangeException(nameof(severity));
         if (severity == 0) return;
-        var cell = player.Properties.GetProperty(Condition);
-        cell.SetBase(new WoundCondition((int)Math.Min(int.MaxValue, (long)cell.BaseValue.Severity + severity), false, true));
+        Wound.SetBase(new WoundCondition((int)Math.Min(int.MaxValue, (long)Wound.BaseValue.Severity + severity), false, true));
     }
 
     // Wound modifiers override the whole condition. A dressing cannot change a forced condition.
-    public static bool CanTreat(Player player) => player.Properties.TryGetProperty(Condition, out var wound) &&
-        wound.ModifierCount == 0 && !wound.BaseValue.Stable;
+    public bool CanTreat => Wound.ModifierCount == 0 && !Wound.BaseValue.Stable;
 
-    public static bool TryTreat(Player player, int healing)
+    public bool TryTreat(int healing)
     {
         if (healing < 0) throw new ArgumentOutOfRangeException(nameof(healing));
-        if (!player.Properties.TryGetProperty(Condition, out var wound) || wound.ModifierCount != 0 || wound.BaseValue.Stable)
-            return false;
-        wound.SetBase(new WoundCondition(Math.Max(0, wound.BaseValue.Severity - healing), true));
+        if (!CanTreat) return false;
+        Wound.SetBase(new WoundCondition(Math.Max(0, Wound.BaseValue.Severity - healing), true));
         return true;
     }
 
@@ -59,13 +72,17 @@ public static class ScavengingInjuries
         plan.OnRegister(BuiltInFlows.OutsideDestinations, writer =>
             writer.Edit(writer.Shop.OpenTransit).RegBefore(static (ref FunctionCall<ShopSession, bool> call) =>
             {
-                if (Read(call.Arguments.Player).Severity > 5) call.Return(false);
+                if (call.Arguments.Player.TryGet<IScavengingInjuries>(out var injuries) && injuries.Wound.Value.Severity > 5) call.Return(false);
             }));
         plan.OnRegister(PlayerPropertyRegistration.Flow, writer =>
         {
             writer.Define(Condition, default(WoundCondition), static (_, replacement) => replacement,
                 new SettingCodec<WoundCondition>(WriteSnapshot, ReadSnapshot));
-            writer.OnShopCreated(shop => shop.NightSettling.Subscribe(RecoverOvernight));
+            writer.OnPlayerCreated(player => player.Set<IScavengingInjuries>(new ScavengingInjuries(player)));
+            writer.OnShopCreated(shop => shop.NightSettling.Subscribe(night =>
+            {
+                if (shop.Player.TryGet<IScavengingInjuries>(out var injuries)) injuries.RecoverOvernight(night);
+            }));
         });
         plan.OnPostRegister(BuiltInFlows.Items, writer =>
         {
@@ -97,11 +114,11 @@ public static class ScavengingInjuries
         return true;
     }
 
-    private static void RecoverOvernight(ShopNightSettling night)
+    public void RecoverOvernight(ShopNightSettling night)
     {
         var shop = night.Shop;
-        var cell = shop.Player.Properties.GetProperty(Condition);
-        var current = cell.BaseValue;
+        if (!ReferenceEquals(shop.Player, owner)) throw new ArgumentException("Expected the injured player's shop.", nameof(night));
+        var current = Wound.BaseValue;
         if (current.Severity == 0) return;
         int before = current.Severity;
         if (before > 10 && !current.Stable) { Record(9, true, "stabilized"); return; }
@@ -116,11 +133,11 @@ public static class ScavengingInjuries
         else if (GameplayRandom.Current.Next(100) < 50)
             Record(before, true, "stabilized");
         else if (current.Fresh)
-            cell.SetBase(new WoundCondition(before, false));
+            Wound.SetBase(new WoundCondition(before, false));
 
         void Record(int severity, bool stable, string message)
         {
-            cell.SetBase(new WoundCondition(severity, stable));
+            Wound.SetBase(new WoundCondition(severity, stable));
             shop.Get<ShopNightServices>().AddNightReportLine(shop.Texts.Bind(Report, message));
         }
     }

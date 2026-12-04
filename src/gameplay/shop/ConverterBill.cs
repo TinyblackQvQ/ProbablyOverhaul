@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Resources;
 using System;
 using System.Globalization;
 using ProbablyOverhaul.Components;
@@ -10,7 +11,7 @@ namespace ProbablyOverhaul.Shop;
 public interface IShopElectricityAccount : IComponent
 {
     long BillingDay { get; }
-    decimal RateMultiplier { get; }
+    IModifiableProperty<decimal> RateMultiplier { get; }
     long NightUnits { get; }
     long DayUnits { get; }
     long OverdueCredits { get; }
@@ -28,8 +29,10 @@ internal sealed class ConverterBill : IShopElectricityAccount, IHostStateCompone
     internal ConverterBill(ShopSession shop) => this.shop = shop;
     private ShopSession Host => shop ?? throw new ObjectDisposedException(nameof(ConverterBill));
     public long BillingDay => Host.Get<ShopNightServices>().NightServiceBillingDay;
-    public decimal RateMultiplier => Host.Get<ShopNightServices>().GridTier switch { 3 => .5m, 2 => .75m, 1 => .85m, _ => 1m };
-    public string StateKey => "ps::component/shop_electricity_account";
+    public IModifiableProperty<decimal> RateMultiplier { get; } = new ModifiableProperty<decimal>(1m, static (a, b) => a * b,
+        static value => { if (value < 0m) throw new ArgumentOutOfRangeException(nameof(value)); });
+    private static readonly ResourceId SnapshotId = new("ps", "component", "shop_electricity_account");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
     public void OnRemoved() => shop = null;
     public long NightUnits { get; private set; }
     public long DayUnits { get; private set; }

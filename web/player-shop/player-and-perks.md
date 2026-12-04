@@ -60,7 +60,7 @@ plan.OnRegister(BuiltInFlows.Perks, perks =>
 });
 ```
 
-- **开局奖励 vs 持续修正**：`initializeNew` 与 `afterStartingItems` 只在创建新存档时执行一次（读档不重放）；通过 `bindEffects`（`b.Modify` / `b.Own`）或重写 `Attach(Player)` / `Detach(Player)` 挂载的效果会在读档、获得/失去特性时自动装配与撤回。
+- **开局奖励 vs 持续修正**：`initializeNew` 与 `afterStartingItems` 只在创建新存档时执行一次（读档不重放）；通过 `bindEffects`（`b.Modify` / `b.Own`）或重写 `OnAttach(Player)` / `OnDetach(Player)` 挂载的效果会在读档、获得/失去特性时自动装配与撤回。
 
 ---
 
@@ -68,7 +68,7 @@ plan.OnRegister(BuiltInFlows.Perks, perks =>
 
 ### `Player`（`src/hosts/player/Player.cs`）
 
-拾荒模块注册 `ScavengingInjuries.Condition`，用 `ScavengingInjuries.Read(player)` 读取伤势。养殖模块注册 `HarvestLedger.Total` 及 `IAnimalHarvestLedger`，计数由对应玩家持有。
+拾荒模块注册 `ScavengingInjuries.Condition`，用 `player.Properties.GetOrDefault(ScavengingInjuries.Condition)` 读取伤势。养殖模块注册 `HarvestLedger.Total` 及 `IAnimalHarvestLedger`，计数由对应玩家持有。
 
 
 ```csharp
@@ -76,7 +76,6 @@ public sealed class Player : StatefulComponentHost
 {
     public ItemPossession HeldItems { get; }
     public ShopGrid Inventory { get; }
-    public ShopGrid ShopStorage { get; }
     public PlayerCarryInventory Carry { get; }
     public long Credits { get; }
     public IReadOnlyList<PerkDefinition> Perks { get; }
@@ -129,7 +128,7 @@ public sealed class PlayerProperties : IHostStateComponent
 ```csharp
 public enum PerkDisposition { Positive, Negative, Neutral }
 
-public class PerkDefinition : IContentDefinition
+public class PerkDefinition : FunctionDefinition
 {
     public ResourceId Id { get; }
     public StartingPerkOption Starting { get; }
@@ -138,8 +137,14 @@ public class PerkDefinition : IContentDefinition
     public PerkDefinition(ResourceId id, Action<PerkBinding> bindEffects, Action<Player> initializeNew,
         StartingPerkOption starting, Action<GameRun> beforeStartingItems = null, Action<GameRun> afterStartingItems = null);
 
-    public virtual void Attach(Player owner);
-    public virtual void Detach(Player owner);
+    public HandlerSlot<Action<Player>> Attach { get; }
+    public HandlerSlot<Action<Player>> Detach { get; }
+    public HandlerSlot<Action<Player>> InitializeNew { get; }
+    public HandlerSlot<Action<PerkBinding>> BindEffects { get; }
+    public HandlerSlot<Action<GameRun>> BeforeStartingItems { get; }
+    public HandlerSlot<Action<GameRun>> AfterStartingItems { get; }
+    protected virtual void OnAttach(Player owner);
+    protected virtual void OnDetach(Player owner);
 }
 
 public sealed class StartingPerkOption
@@ -168,7 +173,7 @@ public sealed class PerkBinding : PlayerEffectBinding
 ### `StartingScenarioDefinition` & `DifficultyDefinition`（`ProbablyOverhaul.NewGame`，`NewGameDefinitions.cs`）
 
 ```csharp
-public sealed class StartingScenarioDefinition : IContentDefinition
+public sealed class StartingScenarioDefinition : FunctionDefinition
 {
     public ResourceId Id { get; }
     public TextRef Title { get; }
@@ -179,15 +184,19 @@ public sealed class StartingScenarioDefinition : IContentDefinition
     public IReadOnlyList<TextRef> StartingDetails { get; set; }
     public bool ForceSkipIntro { get; }
     public bool ConfirmOnFirstRun { get; }
+    public HandlerSlot<Action<Player>> AssemblePlayer { get; }
+    public HandlerSlot<Action<GameRun>> InitializeNew { get; }
 
     public StartingScenarioDefinition(ResourceId id, TextRef title = null, TextRef description = null,
         bool isAvailable = true, bool forceSkipIntro = false, bool confirmOnFirstRun = false,
         Action<GameRun> initializeNew = null, Action<Player> assemblePlayer = null);
 }
 
-public sealed class DifficultyDefinition : IContentDefinition
+public sealed class DifficultyDefinition : FunctionDefinition
 {
     public ResourceId Id { get; }
+    public HandlerSlot<Action<RunEffectBinding>> BindEffects { get; }
+    public HandlerSlot<Action<GameRun>> InitializeNew { get; }
     public int PropertyBasePrice { get; set; } = 12000;
     public decimal MortgageDownShare { get; set; } = .15m;
     public int MortgageWeeks { get; set; } = 12;

@@ -39,13 +39,13 @@ public sealed class DressingUseRules : ISharableComponent
 
     private static bool Available(IGameItem item, Player player)
     {
-        return ScavengingInjuries.CanTreat(player) && item.TryGet<IDressingMaterial>(out var material) && material.IsUsable(item);
+        return player.TryGet<IScavengingInjuries>(out var injuries) && injuries.CanTreat && item.TryGet<IDressingMaterial>(out var material) && material.IsUsable(item);
     }
 
     private bool Treat(IGameItem item, Player player)
     {
         if (!CanUse.Value(item, player) || !item.TryGet<IDressingMaterial>(out var material) ||
-            !ScavengingInjuries.TryTreat(player, material.Healing)) return false;
+            !player.TryGet<IScavengingInjuries>(out var injuries) || !injuries.TryTreat(material.Healing)) return false;
         item.Destroy();
         return true;
     }

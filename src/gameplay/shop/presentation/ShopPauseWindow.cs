@@ -22,7 +22,6 @@ internal sealed class ShopPauseWindow : IWindow, IWindowFocus
     private readonly PauseLayout layout;
     private readonly UnityShopScene scene;
     private readonly Action leave;
-    private RectTransform saveButton;
     internal ShopPauseWindow(PauseLayout layout, UnityShopScene scene, Action leave)
     { this.layout = layout; this.scene = scene; this.leave = leave; panel = new WindowPanel(layout.Panel); }
     public void Mount(WindowHost host)
@@ -43,20 +42,12 @@ internal sealed class ShopPauseWindow : IWindow, IWindowFocus
             });
             if (key.Action == PauseAction.Resume) EventSystem.current?.SetSelectedGameObject(key.Button.gameObject);
         }
-        var art = scene.ViewResources;
-        saveButton = Presentation.WindowUI.Box(scene.WindowRoot,"Save game",0,0,112,22);
-        saveButton.anchorMin = saveButton.anchorMax = saveButton.pivot = Vector2.zero;
-        saveButton.anchoredPosition = new Vector2(10,10);
-        Presentation.WindowUI.Button(Presentation.WindowUI.Image(saveButton,art.ButtonNormal,Color.white),() => { host.Close(this); scene.Save(); });
-        var label = Presentation.WindowUI.Label(Presentation.WindowUI.Stretch(saveButton,"Caption"),art.Font,12,TMPro.TextAlignmentOptions.Center);
-        label.text = art.Ui("save")+" (F5)"; label.color = art.ButtonTextColor; label.raycastTarget = false;
         scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopWindows.PauseSound);
     }
-    public void BringToFront() { panel.Focus(); if (saveButton) saveButton.SetAsLastSibling(); }
+    public void BringToFront() => panel.Focus();
     public void Unmount()
     {
         foreach (var key in layout.Buttons) key.Button.onClick.RemoveAllListeners();
-        if (saveButton) { saveButton.gameObject.SetActive(false); UnityEngine.Object.Destroy(saveButton.gameObject); }
         panel.Unmount(); scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopWindows.PauseSound);
     }
 }

@@ -12,7 +12,7 @@ using ProbablyOverhaul.Story.Content;
 
 namespace ProbablyOverhaul.Shop;
 
-internal sealed class BlackLamp : ItemComponent, IDisplayVisitor, IPlayerItemUse, IItemInfoProvider, IItemStateComponent
+internal sealed class BlackLamp : ItemComponent, IDisplaySignal, IDisplayVisitor, IPlayerItemUse, IItemInfoProvider, IItemStateComponent
 {
     private static readonly ResourceId[] customers = Array.ConvertAll(new[] { "foodThief", "pettyThief", "thief" }, OpeningSchedule.Customer);
     private static readonly ResourceId Click = new("ps","sound","click_vintage");
@@ -27,7 +27,7 @@ internal sealed class BlackLamp : ItemComponent, IDisplayVisitor, IPlayerItemUse
     private BlackLamp(TextRef signal, TextRef hint, TextRef[] names) { this.signal = signal; this.hint = hint; this.names = names; }
     internal static void Attach(ItemWriter writer)
     {
-        writer.OnShopCreated(shop => shop.Set(new DisplayCounts()));
+        writer.OnShopCreated(shop => shop.Set(new DisplaySignals(shop)));
         var texts = writer.Texts.ForSource(writer.Source);
         var names = Array.ConvertAll(customers, id => texts.Bind(id, "name"));
         var lampId = StockItem.Item("black_lamp");
@@ -36,13 +36,15 @@ internal sealed class BlackLamp : ItemComponent, IDisplayVisitor, IPlayerItemUse
         writer.Items.Get(StockItem.Item("black_lamp")).Extend(b =>
         {
             var lamp = new BlackLamp(signal, hint, names);
-            b.Add<IDisplayVisitor>(lamp); b.Add<IPlayerItemUse>(lamp); b.Add<IItemInfoProvider>(lamp);
+            b.Add<IDisplaySignal>(lamp); b.Add<IDisplayVisitor>(lamp); b.Add<IPlayerItemUse>(lamp); b.Add<IItemInfoProvider>(lamp);
             b.Add<IItemSpriteVariant>(new FarmArtwork(_ => lamp.Display == null ? off : lit[lamp.target]));
         });
     }
     private ShopGrid Display => Owner.ImmediateHolder() is ShopGrid { Area: ShopArea.DisplayCase } grid && grid.Contains(Owner) ? grid : null;
     public ResourceId Customer => customers[target];
-    public DialogueText ActionName => PlayerConsumable.UseLabel;
+    ResourceId IDisplaySignal.Signal => Customer;
+    public event Action SignalChanged;
+    public DialogueText ActionName => ItemActionText.Use;
     public bool CanUse(Player player) => player.HeldItems.Contains(Owner);
     public bool TryUse(Player player)
     {
@@ -53,13 +55,14 @@ internal sealed class BlackLamp : ItemComponent, IDisplayVisitor, IPlayerItemUse
     }
     private void Select(int index)
     {
+        if (target == index) return;
         target = index;
-        if (Display?.Session is { } shop) shop.Get<DisplayCounts>().Invalidate();
+        SignalChanged?.Invoke();
         MarkDataChanged();
     }
     public int Chance(ShopSession shop)
     {
-        int count = shop.Get<DisplayCounts>().Count(shop.GetGrid(ShopArea.DisplayCase), target);
+        int count = shop.Get<DisplaySignals>().Count(Customer);
         return count == 0 ? 0 : Math.Clamp(count * chances[target] + (int)shop.Player.Reputation.ForFaction(FactionRanks.Market).Amount / 2, 0, 95);
     }
     public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
@@ -82,23 +85,5 @@ internal sealed class BlackLamp : ItemComponent, IDisplayVisitor, IPlayerItemUse
         if (version != 1 || data["signal"]?.Type != JTokenType.Integer || (uint)(int)data["signal"] >= customers.Length)
             throw new ArgumentException("Invalid black lamp signal.");
         Select((int)data["signal"]);
-    }
-    internal sealed class DisplayCounts : ProbablyOverhaul.Components.IComponent
-    {
-        private readonly int[] counts = new int[customers.Length];
-        private int version;
-        private bool dirty = true;
-        internal void Invalidate() => dirty = true;
-        internal int Count(ShopGrid display, int index)
-        {
-            if (dirty || version != display.PlacementVersion)
-            {
-                Array.Clear(counts, 0, counts.Length);
-                foreach (var place in display.Placed)
-                    if (place.Item.TryGet<IDisplayVisitor>(out var visitor) && visitor is BlackLamp lamp) counts[lamp.target]++;
-                version = display.PlacementVersion; dirty = false;
-            }
-            return counts[index];
-        }
     }
 }

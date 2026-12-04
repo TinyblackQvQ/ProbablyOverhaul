@@ -36,7 +36,8 @@ internal static class EquipmentSuppliers
     private readonly struct StockRule
     {
         internal readonly ResourceId Item;
-        internal readonly int Chance, Rolls;
+        internal int Chance { get; }
+        internal int Rolls { get; }
         internal StockRule(string item, int chance, int rolls = 1) { Item = StockItem.Item(item); Chance = chance; Rolls = rolls; }
     }
     private static readonly StockRule[][] supplies =
@@ -137,7 +138,7 @@ internal static class EquipmentSuppliers
                 for (int i = 0; i < greetings.Length; i++) greetings[i] = w.Texts.Bind(id, "greeting_" + (i + 1));
                 var definition = CustomerDefinition.Invited(id, label, _ => { });
                 definition.LocalizedName = speaker;
-                definition.Trade = new CustomerTrade { SupplierMarkupPercent = _ => -20 };
+                definition.Trade = new CustomerTrade(supplierMarkupPercent: _ => -20);
                 definition.Extend(portrait);
                 definition.Extend((shop, visit) =>
                 {
@@ -187,6 +188,7 @@ internal static class EquipmentSuppliers
         batch.Add(StockItem.Item("printer"), printer =>
         {
             printer.Get<IItemCondition>().SetShabby(true);
+            MachineInstructions.Install(batch.Factory, printer);
             StockItem.Fill(batch.Factory, printer.Get<IWorkstationAccess>(), "energy_credit", 1);
         });
         batch.Add(StockItem.Item("printer_chip_pistol"), chip => chip.Get<IItemCondition>().SetShabby(true));

@@ -109,17 +109,16 @@ public sealed class DialogueSession
     private bool advancing;
     public event Action Completed;
     public event Action<DialogueLine> LineEntered;
-    internal string Cursor => active?.Model.Cursor;
     public DialogueLine Current => active?.Line;
     public bool IsActive => active != null;
     public bool AllowsDismiss => active?.Line.AllowsDismiss ?? (active?.Model.AllowsDismiss != false);
     public void Close() => active?.Dispose();
 
-    public IDisposable Open(IConversation model, Action completed = null)
+    public IDisposable Open(IConversation model, Action completed = null, Action<string> cursorChanged = null)
     {
         if (active != null) throw new InvalidOperationException("A conversation is already open.");
         if (model == null || model.Finished) throw new InvalidOperationException("Expected a pending conversation.");
-        var binding = new Binding(this, model, completed);
+        var binding = new Binding(this, model, completed, cursorChanged);
         active = binding;
         try { binding.Move(model.Cursor ?? model.FirstLine, model.Cursor == null); }
         catch { binding.Dispose(); throw; }
@@ -179,12 +178,14 @@ public sealed class DialogueSession
         internal readonly IConversation Model;
         internal readonly Action Completed;
         internal DialogueLine Line;
-        internal Binding(DialogueSession owner, IConversation model, Action completed)
-        { this.owner = owner; Model = model; Completed = completed; }
+        private readonly Action<string> cursorChanged;
+        internal Binding(DialogueSession owner, IConversation model, Action completed, Action<string> cursorChanged)
+        { this.owner = owner; Model = model; Completed = completed; this.cursorChanged = cursorChanged; }
         internal void Move(string key, bool enter)
         {
             Line = Model.Build(key) ?? throw new InvalidOperationException("Unknown dialogue line " + key);
             Model.Cursor = key;
+            cursorChanged?.Invoke(key);
             if (enter)
             {
                 owner.LineEntered?.Invoke(Line);

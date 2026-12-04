@@ -4,13 +4,14 @@ using ProbablyOverhaul.Items;
 
 namespace ProbablyOverhaul.Machines;
 
-public readonly struct ModuleStats
+public readonly struct ModuleStats : IEquatable<ModuleStats>
 {
     public int Performance { get; }
     public int Efficiency { get; }
     public int Quality { get; }
     public ModuleStats(int performance, int efficiency, int quality)
     { Performance = performance; Efficiency = efficiency; Quality = quality; }
+    public bool Equals(ModuleStats other) => Performance == other.Performance && Efficiency == other.Efficiency && Quality == other.Quality;
     private static int Bounded(double value) => (int)Math.Clamp(value,int.MinValue,int.MaxValue);
     public ModuleStats Scale(float scale) => new(Bounded((double)Performance*scale),Bounded((double)Efficiency*scale),Bounded((double)Quality*scale));
     public static ModuleStats operator +(ModuleStats a, ModuleStats b) => new(Bounded((long)a.Performance+b.Performance),

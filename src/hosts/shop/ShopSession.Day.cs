@@ -163,13 +163,13 @@ public sealed partial class ShopSession
     public IEventSource<GenerateShopCustomers> GeneratingCustomers => shopEvents.GetSource<GenerateShopCustomers>();
     public IReadOnlyList<CustomerDefinition> CustomerChoices { get; private set; }
     public StoryEventHost StoryEvents { get; private set; }
-    /// <summary>External additive contributions apply to this store's base draw before trash and projector adjustments.</summary>
+    /// <summary>External additive contributions apply to this store's base draw before the trash penalty.</summary>
     public Components.IWritableBaseProperty<int> AttractionBase { get; } = new Components.ModifiableProperty<int>(250, static (a, b) => checked(a + b));
-    public int BaseAttractiveness { get => AttractionBase.Value; set => AttractionBase.SetBase(value); }
-    public int ProjectorAttractiveness { get; set; }
+    /// <summary>Per-source adjustments applied after the shop's trash penalty.</summary>
+    public Components.IModifiableProperty<int> AttractionAdjustment { get; } = new Components.ModifiableProperty<int>(0, static (a, b) => checked(a + b));
     public int GarbageLevel { get; internal set; }
-    public int TrashPenalty => GarbageLevel <= 2 ? 0 : (int)(BaseAttractiveness * (GarbageLevel * .05));
-    public int Attractiveness => (int)Math.Clamp((long)BaseAttractiveness - TrashPenalty + ProjectorAttractiveness, int.MinValue, int.MaxValue);
+    public int TrashPenalty => GarbageLevel <= 2 ? 0 : (int)(AttractionBase.Value * (GarbageLevel * .05));
+    public int Attractiveness => (int)Math.Clamp((long)AttractionBase.Value - TrashPenalty + AttractionAdjustment.Value, int.MinValue, int.MaxValue);
     internal int RetailMarkupPercent => run?.Difficulty?.RetailMarkupPercent ?? 0;
     public int Day => run?.Day ?? 1;
     internal NewGame.DifficultyDefinition Difficulty => run?.Difficulty;

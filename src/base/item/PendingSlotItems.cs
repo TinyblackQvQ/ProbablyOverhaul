@@ -21,6 +21,7 @@ internal sealed class PendingSlotItems<TPosition> : ItemComponent, IUnplacedItem
     }
     private void Track(IGameItem item)
     {
+        using var transfer = ItemPossession.BeginTransfer();
         item.Components.InventoryHolder = this;
         item.Destroyed += OnChildDestroyed;
         ItemPossession.Transfer(item, Owner?.Components.Possession);
@@ -33,6 +34,7 @@ internal sealed class PendingSlotItems<TPosition> : ItemComponent, IUnplacedItem
     }
     internal bool TryTake(int index, out IGameItem item)
     {
+        using var transfer = ItemPossession.BeginTransfer();
         item = null;
         if ((uint)index >= (uint)Count) return false;
         item = entries[index].Item;

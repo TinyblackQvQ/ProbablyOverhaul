@@ -91,17 +91,17 @@ public interface IAppraisalValue : IItemComponent
 }
 
 /// <summary>Creates one detached commission item. Its components own all evidence, price and display state.</summary>
-public sealed class AppraisalTypeDefinition : IContentDefinition
+public sealed class AppraisalTypeDefinition : FunctionDefinition
 {
-    public ResourceId Id { get; }
     public int UnlockRank { get; }
     public DialogueText Name { get; set; }
     public ResourceId? Guide { get; set; }
-    public Func<ItemLootContext,IGameItem> Create { get; }
-    public AppraisalTypeDefinition(ResourceId id,int unlockRank,Func<ItemLootContext,IGameItem> create)
+    public HandlerSlot<Func<ItemLootContext, IGameItem>> Create { get; }
+    public AppraisalTypeDefinition(ResourceId id,int unlockRank,Func<ItemLootContext,IGameItem> create) : base(id)
     {
         if (id.Kind != "appraisal_type" || unlockRank < 0) throw new ArgumentException("Invalid appraisal type.");
-        Id=id; UnlockRank=unlockRank; Create=create ?? throw new ArgumentNullException(nameof(create));
+        UnlockRank = unlockRank;
+        Create = DefineFunction(create, nameof(Create));
     }
 }
 
@@ -111,16 +111,17 @@ public interface IAppraisalClient : IComponent
     void ResumeReply(ShopSession shop);
 }
 
-public static class ShopAppraisalActions
+public sealed class ShopAppraisal : IComponent
 {
-    internal static void GiveOwnedAppraisalItem(this ShopSession shop, ResourceId id,ShopArea where)
-    {
-        shop.RestoreItem(shop.ItemFactory.Create(id), where);
-    }
+    private readonly ShopSession shop;
+    internal ShopAppraisal(ShopSession shop) => this.shop = shop;
 
-    public static bool TrySubmitEstimate(this ShopSession shop, IGameItem item,int estimate) =>
-        shop.CurrentVisit?.TryGet<IAppraisalClient>(out var ability) == true && shop.IsCustomerStock(item) &&
-        ability.Submit(shop,item,estimate);
+    internal void GiveOwnedItem(ResourceId id, ShopArea where) =>
+        shop.RestoreItem(shop.ItemFactory.Create(id), where);
+
+    public bool TrySubmitEstimate(IGameItem item, int estimate) =>
+        shop.CurrentVisit?.TryGet<IAppraisalClient>(out var client) == true && shop.IsCustomerStock(item) &&
+        client.Submit(shop, item, estimate);
 }
 
 public sealed class AppraisalClient : IAppraisalClient

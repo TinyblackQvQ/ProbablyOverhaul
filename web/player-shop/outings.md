@@ -24,7 +24,7 @@ public sealed class ScrapYardActivity : OutingActivity
         yield return "消耗体力搜索周围废金属。";
     }
 
-    public override bool Available(ShopSession shop) => ProbablyOverhaul.Scavenging.ScavengingInjuries.Read(shop.Player).Severity <= 3;
+    public override bool Available(ShopSession shop) => shop.Player.Properties.GetOrDefault(ProbablyOverhaul.Scavenging.ScavengingInjuries.Condition).Severity <= 3;
 
     public override void Perform(ShopSession shop)
     {
@@ -45,7 +45,6 @@ plan.OnRegister(BuiltInFlows.OutsideDestinations, destinations =>
         available: shop => shop.Day >= 2)
     {
         Title = destinations.Texts.Bind(id, "title", "老废料场"),
-        Discovered = _ => true,
         Activity = new ScrapYardActivity(),
         AllowsHazardousWaste = false,
         UsesCarriedInventory = true
@@ -81,14 +80,14 @@ plan.OnRegister(BuiltInFlows.OutingEvents, events =>
 ### 1. `OutsideDestinationDefinition`（`ShopServices.cs`）
 
 ```csharp
-public sealed class OutsideDestinationDefinition : IContentDefinition
+public class OutsideDestinationDefinition : FunctionDefinition
 {
     public ResourceId Id { get; }
     public string Name { get; }
     public DialogueText Title { get; set; }
-    public Func<ShopSession, bool> Discovered { get; set; }
+    public HandlerSlot<Func<ShopSession, bool>> Discovered { get; }
     public ResourceId? SceneId { get; set; }
-    public Action<Scenes.IScene, Players.Player> PrepareScene { get; set; }
+    public HandlerSlot<Action<Scenes.IScene, Players.Player>> PrepareScene { get; }
     public ResourceId? Ambience { get; set; }
     public string ImageKey { get; set; }
     public string StageArtwork { get; set; }
@@ -99,14 +98,15 @@ public sealed class OutsideDestinationDefinition : IContentDefinition
     public bool UsesCarriedInventory { get; set; } = true;
 
     public OutsideDestinationDefinition(ResourceId id, string name, Action<ShopSession> enter,
-        Action<ShopSession> onReturn = null, Func<ShopSession, bool> available = null);
+        Action<ShopSession> onReturn = null, Func<ShopSession, bool> available = null, Func<ShopSession, bool> discovered = null,
+        Action<Scenes.IScene, Players.Player> prepareScene = null);
 }
 ```
 
 ### 2. `OutingEventDefinition`、`OutingActivity` & `DestinationMerchant`
 
 ```csharp
-public sealed class OutingEventDefinition : IContentDefinition
+public sealed class OutingEventDefinition : FunctionDefinition
 {
     public ResourceId Id { get; }
     public ResourceId Destination { get; }
@@ -117,12 +117,14 @@ public sealed class OutingEventDefinition : IContentDefinition
     public int Duration { get; }
     public DayOfWeek? Weekday { get; }
     public double DailyChance { get; }
-    public Func<ShopSession, bool> Applies { get; set; }
+    public HandlerSlot<Func<ShopSession, bool>> Applies { get; }
     public bool ClosesDestination { get; set; }
-    public IReadOnlyDictionary<ResourceId, double> Effects { get; set; }
+    public IReadOnlyDictionary<ResourceId, double> Effects { get; }
+    public void SetEffects(DefinitionWriter<OutingEventDefinition> writer, IReadOnlyDictionary<ResourceId, double> values);
 
     public OutingEventDefinition(ResourceId id, ResourceId destination, DialogueText title,
-        int duration = 1, DayOfWeek? weekday = null, double dailyChance = 0);
+        int duration = 1, DayOfWeek? weekday = null, double dailyChance = 0,
+        IReadOnlyDictionary<ResourceId, double> effects = null);
 }
 
 public abstract class OutingActivity
@@ -150,3 +152,9 @@ public sealed class DestinationMerchant
 - `CurrentDestination`、`IsOutside`、`HasMerchantCounters`、`OutingGround`、`OutingItems()`
 - `TryDoOutingActivity()`、`DropOnOutingGround(IGameItem)`、`CanMoveOutingItem`、`TryMoveOutingItem`、`TryDropCarriedItem`、`TryCollectGroundItem`
 - `WorldMarketCalendar` 上提供 `StartOutingEvent`、`RemainingOutingDays`、`ActiveOutings` 与 `OutingModifier`
+
+### 拾荒次数与受伤概率
+
+垃圾场的 `ScavengingDestination.Preview` 同时供界面和实际搜索调用。特性在玩家的 `ScavengingRisk.AdjustLimit` 和 `CanSearch` 上挂载规则，移除时按来源撤销。个人次数通过准入后才加入店铺的 `ScavengingConditions.ExtraAttempts`，最后扣去本次已经搜索的次数。玩家和地点分别持有风险倍率。给工具装配 `OutingTool(kind)`，其中 kind 是 `outing_tool` 类型的 RID。调用玩家的 `BindRiskTool(kind, multiplier)` 注册风险倍率，释放返回的句柄即可撤销。同类工具有任意一件在随身槽、外出地面或其未锁定的容器中就会生效。地点事件按世界排期，由各店分别判断适用条件。外部条件变化时调用世界日历的 `NotifyOutingConditionsChanged()`。
+
+第三方可在目的地注册阶段编辑 `ScavengingDestination.ToolDrops`。它只在本次搜到物品后执行，回调通过 `SearchFind.Random` 使用本次随机序列，通过 `DropItem` 或 `RollItem` 生成战利品。螺丝刀、剪线钳、焊机和扫描仪按该顺序结算。相同种类的工具只进行一次额外掉落判定。

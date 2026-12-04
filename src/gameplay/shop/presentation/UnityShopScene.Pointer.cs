@@ -40,7 +40,7 @@ public sealed partial class UnityShopScene
                 ? visuals.WaitingHint(value.Count) : value.Table == null ? value.Value : shop.Text(value.Table, value.Value);
         }
         if (hintText.Length == 0) tooltip.Hide();
-        else tooltip.ShowHint(hintText, PointerPoint(Input.mousePosition));
+        else tooltip.ShowControlHint(hintText);
     }
     private ShopGridPointer hoverSurface;
     private ShopInnerSlot hoverInnerSlot;
@@ -114,7 +114,7 @@ public sealed partial class UnityShopScene
             if (CoordinatorEditor.TryPickHint(candidate,out var hint))
             {
                 if (hoveredIcon) { spriteHighlight.Hide(hoveredIcon); hoveredIcon = null; }
-                tooltip.ShowHint(hint,PointerPoint(Input.mousePosition));
+                tooltip.ShowHint(hint,PointerPoint(Input.mousePosition),visuals.ItemTooltipOffset);
                 return;
             }
         }
@@ -128,7 +128,8 @@ public sealed partial class UnityShopScene
         if (slotPutHint != null && (moving || dragInventory != null))
         {
             if (hoveredIcon != null) { spriteHighlight.Hide(hoveredIcon); hoveredIcon = null; }
-            tooltip.ShowHint(slotPutHint, PointerPoint(Input.mousePosition));
+            var offset = visuals.DragTooltipOffset + Vector2.right * (singleSpan.x * visuals.CellSize / 2);
+            tooltip.ShowHint(slotPutHint, PointerPoint(Input.mousePosition), offset);
             return;
         }
         if (dragInventory != null) { HideItemHover(); return; }
@@ -136,7 +137,7 @@ public sealed partial class UnityShopScene
         if (!string.IsNullOrEmpty(hoverControlHint) && hoverInnerSlot == null && hoverSurface == null && !moving && !banding)
         {
             if (hoveredIcon != null) { spriteHighlight.Hide(hoveredIcon); hoveredIcon = null; }
-            tooltip.ShowHint(hoverControlHint, PointerPoint(Input.mousePosition));
+            tooltip.ShowControlHint(hoverControlHint);
             return;
         }
         if (hoverInnerSlot != null && hoverPointer != null && !hoverPointer.dragging && !moving && !banding &&

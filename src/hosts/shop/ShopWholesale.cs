@@ -21,7 +21,7 @@ public sealed class WholesaleQuote
     internal readonly List<(IGameItem Item, long Ask, long Price)> Lines = new();
     public int DiscountPercent { get; }
     public long Price { get; internal set; }
-    internal readonly bool WeighedOnly;
+    internal bool WeighedOnly { get; }
     public int Count => Lines.Count;
     internal WholesaleQuote(TradeSession session, int discount, bool weighedOnly)
     { Session = session; DiscountPercent = discount; WeighedOnly = weighedOnly; }
@@ -73,7 +73,7 @@ public sealed partial class ShopSession
             var line = quote.Lines[i];
             receipts[i] = new TradeReceipt(Player, CurrentVisit, line.Item, line.Price);
         }
-        return FinishDeal(CurrentVisit, TradeDirection.PlayerBuys, TradeSystem.TryBuyLot(ActiveTrade, receipts, () =>
+        return FinishDeal(CurrentVisit, TradeDirection.PlayerBuys, ActiveTrade.TryBuyLot(receipts, () =>
         {
             if (!StillOffered()) return false;
             foreach (var line in quote.Lines) RemoveStockTitle(line.Item);

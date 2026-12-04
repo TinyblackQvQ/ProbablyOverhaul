@@ -1,5 +1,7 @@
 # 使用本地化文本
 
+PO 本体恢复 REV13 文本时，框架资源字段按原版命名规则或 `assets/i18n/vanilla-map.tsv` 取值。多个字段可以共用同一原版词条。`assets/i18n/<语言>.csv` 只补该语言缺失的文案，已有原文的字段直接使用该语言的原版文本。
+
 ## 一、基本用法（文本注册与切换语言）
 
 写 Mod 时有两种放多语言文案的办法，小段代码里可以直接写字典，条数多了直接放 CSV 文件。
@@ -61,7 +63,7 @@ DialogueText line = notify; // 隐式转换
 
 ## 二、接口与内部构造
 
-### `TextRef` 与 `TextCatalog`（`src/core/i18n/TextRef.cs`、`src/feature/i18n/TextCatalog.cs`）
+### `TextRef` 与 `TextCatalog`（`src/feature/i18n/TextRef.cs`、`src/feature/i18n/TextCatalog.cs`）
 
 ```csharp
 public sealed class TextRef

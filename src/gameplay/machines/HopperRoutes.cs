@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Resources;
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
@@ -105,7 +106,8 @@ internal sealed class HopperRoutes : IHostStateComponent, IHostComponentLifetime
     }
     internal static bool TryOverflow(IGameItem owner, SlotStorage storage, SlotGrid tray, IGameItem product) =>
         Of(ChargingEquipment.ShopOf(owner))?.TryOverflow(new InventoryRegion(storage,tray),product) == true;
-    public string StateKey => "probablystolen::component/hopper_routes";
+    private static readonly ResourceId SnapshotId = new("probablystolen", "component", "hopper_routes");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
     public JObject SaveState(IItemFactory factory) => new() { ["label"] = label };
     public void RestoreState(JObject data, IItemFactory factory)
     {

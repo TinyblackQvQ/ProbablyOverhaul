@@ -1,43 +1,52 @@
-using System;
-using System.Collections.Generic;
-using Newtonsoft.Json.Linq;
-using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Dialogue;
+using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Nutrition;
 using ProbablyOverhaul.Players;
-using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Gameplay;
 
-internal sealed class PlayerConsumable : ItemComponent, IPlayerItemUse
+internal abstract class PlayerConsumable : ItemComponent, IPlayerItemUse
 {
-    internal static readonly DialogueText UseLabel = ItemActionText.Use;
-    internal static readonly DialogueText ConsumeLabel = ItemActionText.Consume;
-    private readonly Func<Player, IGameItem, bool> use;
-    private readonly Func<Player, IGameItem, bool> available;
-    internal PlayerConsumable(Func<Player, IGameItem, bool> available,Func<Player, IGameItem, bool> use)
-    { this.available = available; this.use = use; }
-    public bool CanUse(Player player) => player.HeldItems.Contains(Owner) && available(player,Owner);
-    public DialogueText ActionName => PlayerConsumable.UseLabel;
-    public bool TryUse(Player player) => CanUse(player) && use(player,Owner);
-    internal static bool DrinkWine(Player player, IGameItem item)
+    public DialogueText ActionName => ItemActionText.Use;
+    public bool CanUse(Player player) => player.HeldItems.Contains(Owner) && Available(player);
+    public bool TryUse(Player player) => CanUse(player) && Consume(player);
+    protected abstract bool Available(Player player);
+    protected abstract bool Consume(Player player);
+}
+
+internal sealed class DrinkWine : PlayerConsumable
+{
+    protected override bool Available(Player player) =>
+        player.Properties.Get(ShopPlayerProperties.AlcoholDependence) && Owner.Get<Machines.IWineBottle>().AlcoholStrength > 0;
+    protected override bool Consume(Player player)
     {
-        if (!item.Get<IDrinkableAlcohol>().TryDrink(out int level)) return false;
-        ShopPlayerProperties.SetAlcoholDays(player,-level);
+        if (!Owner.Get<IDrinkableAlcohol>().TryDrink(out int level)) return false;
+        player.Properties.Set(ShopPlayerProperties.DaysSinceAlcoholUse, -level);
         return true;
     }
-    internal static bool Nicotine(Player player, IGameItem item)
+}
+
+internal sealed class UseNicotine : PlayerConsumable
+{
+    protected override bool Available(Player player) => player.Properties.Get(ShopPlayerProperties.NicotineDependence);
+    protected override bool Consume(Player player)
     {
-        ShopPlayerProperties.SetWithdrawal(player, ShopPlayerProperties.DaysSinceNicotineUse, -3);
-        item.Destroy(); return true;
+        player.Properties.Set(ShopPlayerProperties.DaysSinceNicotineUse, -3);
+        Owner.Destroy();
+        return true;
     }
-    internal static bool HasAddiction(Player player,IGameItem _) =>
+}
+
+internal sealed class UseSynaprest : PlayerConsumable
+{
+    protected override bool Available(Player player) =>
         player.TryGet<TreatableAddictions>(out var addictions) && addictions.Count > 0;
-    internal static bool Synaprest(Player player, IGameItem item)
+    protected override bool Consume(Player player)
     {
-        if (!player.TryGet<TreatableAddictions>(out var addictions) || !addictions.TryTreat(GameplayRandom.Current)) return false;
-        item.Destroy(); return true;
+        if (!player.Get<TreatableAddictions>().TryTreat(GameplayRandom.Current)) return false;
+        Owner.Destroy();
+        return true;
     }
 }
 

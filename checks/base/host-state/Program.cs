@@ -50,7 +50,8 @@ interface ILink : IComponent { }
 
 sealed class LinkedItem : ILink, IHostStateComponent
 {
-    public string StateKey => "test::component/link";
+    private static readonly ResourceId SnapshotId = new("test", "component", "link");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
     public IGameItem Target { get; set; }
     public ItemReference Reference { get; private set; }
     public int Writes { get; private set; }

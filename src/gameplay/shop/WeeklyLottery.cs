@@ -212,8 +212,8 @@ internal sealed class LiquidLuckDrink : ItemComponent,IPlayerItemUse
 {
     private readonly IItemFactory factory;
     internal LiquidLuckDrink(IItemFactory factory) => this.factory=factory;
-    public DialogueText ActionName => PlayerConsumable.ConsumeLabel;
-    public bool CanUse(Player p) => p.HeldItems.Contains(Owner) && p.Properties.Get(WeeklyLotteryContent.LuckDays) <= int.MaxValue-3;
+    public DialogueText ActionName => ItemActionText.Consume;
+    public bool CanUse(Player p) => p.HeldItems.Contains(Owner) && p.Properties.GetProperty(LotteryLuck.Days).BaseValue <= int.MaxValue-3;
     public bool TryUse(Player p)
     {
         if (!CanUse(p)) return false;
@@ -227,7 +227,10 @@ internal sealed class LiquidLuckDrink : ItemComponent,IPlayerItemUse
                 if (shop==null) return false;
                 shop.RestoreItem(bottle);
             }
-            Owner.Destroy(); WeeklyLotteryContent.SetLuckDays(p,p.Properties.Get(WeeklyLotteryContent.LuckDays)+3); return true;
+            Owner.Destroy();
+            var days = p.Properties.GetProperty(LotteryLuck.Days);
+            days.SetBase(checked(days.BaseValue + 3));
+            return true;
         }
         finally { if (!bottle.IsHeld()) bottle.Destroy(); }
     }

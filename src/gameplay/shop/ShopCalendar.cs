@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Components;
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
@@ -6,14 +7,16 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed class ShopCalendar : ProbablyOverhaul.Components.IComponent
+public sealed class ShopCalendar : IHostStateComponent
 {
+    private static readonly ResourceId SnapshotId = new("probablystolen", "component", "shop_calendar");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
+
     private readonly ShopSession ownerShop;
     internal ShopCalendar(ShopSession shop) => ownerShop = shop;
     internal static Content.FlowOrdering DefineFlow(Content.RegistrationPlan plan)
     {
-        plan.OnRegister(Content.BuiltInFlows.MarketEvents, writer => writer.RegisterShopState(
-            static shop => new ShopCalendar(shop), static (state, data) => state.WriteCalendar(data), static (state, data) => state.ReadCalendar(data)));
+        plan.OnRegister(Content.BuiltInFlows.MarketEvents, writer => writer.OnShopCreated(static shop => shop.Set(new ShopCalendar(shop))));
         return Content.DefinitionFlows.DefineDefinitions(plan, Content.BuiltInFlows.MarketEvents);
     }
 
@@ -24,7 +27,7 @@ public sealed class ShopCalendar : ProbablyOverhaul.Components.IComponent
     internal void LearnMarketDates(WorldMarketCalendar market)
     {
         foreach (var entry in market.Entries)
-            if (!entry.Announced && entry.Start > ownerShop.Day && entry.Definition.Operation?.CanDisclose(ownerShop.Player) == true)
+            if (!entry.Announced && entry.Start > ownerShop.Day && entry.Definition.Operation?.CanDisclose.Value(ownerShop.Player) == true)
                 disclosedOperations[entry.Definition.Id] = entry.Start;
         int rumorChance = ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.MarketRumorChance);
         if ((ownerShop.Day > 5 || ownerShop.SkipIntro) && rumorChance > 0 && Gameplay.GameplayRandom.Current.Next(100) < rumorChance)
@@ -52,14 +55,16 @@ public sealed class ShopCalendar : ProbablyOverhaul.Components.IComponent
         if (!calendarNotes.TryGetValue(day, out var notes)) calendarNotes.Add(day, notes = new());
         notes.Add(title);
     }
-    internal void WriteCalendar(JObject data)
+    JObject IHostStateComponent.SaveState(IItemFactory factory)
     {
+        var data = new JObject();
         var dates = new JObject();
         foreach (var pair in disclosedOperations) if (pair.Value > ownerShop.Day) dates[pair.Key.FullId] = pair.Value;
         data["disclosedOperations"] = dates;
         if (calendarNotes.Count != 0) data["calendarNotes"] = JObject.FromObject(calendarNotes);
+        return data;
     }
-    internal void ReadCalendar(JObject data)
+    void IHostStateComponent.RestoreState(JObject data, IItemFactory factory)
     {
         disclosedOperations.Clear();
         if (data["disclosedOperations"] is JObject dates)

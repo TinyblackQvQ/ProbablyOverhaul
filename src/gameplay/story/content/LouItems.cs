@@ -36,11 +36,11 @@ internal static class LouItems
             var package = w.Categories.Get(StockItem.Category("storable_package"));
             var value = w.Texts.Bind(Locker, "requested_value");
             var nights = w.Texts.Bind(Locker, "nights");
-            StockItem.Define(w, Locker.Id, "Lou's Locker", 15, "Items/items_container", "evidence_box_u", 6, 4,
-                b =>
+            StockItem.DefineGrid(w, Locker.Id, "Lou's Locker", 15, new ShopSpriteReference("Items/items_container", "evidence_box_u"),
+                6, 4, 10, 7, i => !i.Categories.Contains(pack) && !i.Categories.Contains(storage) &&
+                    (!i.Categories.Contains(loot) || i.Categories.Contains(package)), (layout, b) =>
                 {
-                    new ItemGridContainer(b.Factory, 10, 7, i => !i.Categories.Contains(pack) && !i.Categories.Contains(storage) &&
-                        (!i.Categories.Contains(loot) || i.Categories.Contains(package))).BindInventory(b);
+                    new ItemGridContainer(b.Factory, layout).BindInventory(b);
                     var info = new LockerInfo(value, nights);
                     b.Add<IItemInfoProvider>(info);
                     b.Add<ISeizureProtectedStorage>(info);
@@ -143,7 +143,7 @@ internal static class LouItems
     internal sealed class LouPrank : ItemComponent, IArmedPrank, IPlayerItemUse, ILateNightProcessor, IItemStateComponent
     {
         public bool Armed { get; private set; } = true;
-        public DialogueText ActionName => PlayerConsumable.UseLabel;
+        public DialogueText ActionName => ItemActionText.Use;
         public bool CanUse(Player player) => Armed && player.HeldItems.Contains(Owner);
         public bool TryUse(Player player)
         {

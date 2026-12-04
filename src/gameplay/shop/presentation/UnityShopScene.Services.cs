@@ -46,6 +46,8 @@ public sealed partial class UnityShopScene
         }, () => !visuals.InstantReport() && shop.Get<CounterSecuritySession>().CanReportVisitor, .4f));
         if (visuals.SidearmControl) RegisterControl(visuals.SidearmControl, new SceneControl(
             () => CounterAct(shop.Get<CounterSecuritySession>().IsAiming ? CounterAction.Holster : CounterAction.Draw), () => !shop.Get<CounterSecuritySession>().IsAiming && shop.Get<CounterSecuritySession>().CanDrawSidearm, .4f));
+        if (visuals.CustomerViewportControl)
+            RegisterControl(visuals.CustomerViewportControl, new SceneControl(OpenCustomerViewport));
         visuals.BindPhone?.Invoke(() => ToggleWindow(ShopWindows.Phone));
         visuals.BindDoor?.Invoke(ShowTransit);
     }
@@ -69,7 +71,7 @@ public sealed partial class UnityShopScene
     }
 
     private bool CounterAct(CounterAction action) =>
-        PerformVisitAction(() => CounterSecuritySystem.TryAct(shop,shop.Player,shop.CurrentVisit,action));
+        PerformVisitAction(() => shop.Get<CounterSecuritySession>().TryAct(shop.Player,shop.CurrentVisit,action));
 
     private void OpenNetwork()
     {

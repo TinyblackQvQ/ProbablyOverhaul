@@ -17,6 +17,7 @@ internal sealed class CounterArrestView : IDisposable
     internal bool Escaped { get; private set; }
     internal void Reported() => checkReport = true;
     private Tween motion;
+    private bool glassClosed;
     private float arriveAt;
     private bool departing, dispatched;
     private ShopVisit escort;
@@ -37,10 +38,13 @@ internal sealed class CounterArrestView : IDisposable
         open = closed + Vector3.up * 2.42f;
         glass.position = open;
     }
-    private void Slide(Vector3 destination)
+    private void SetGlass(bool close, Audio.AudioSystem audio)
     {
+        if (glassClosed == close) return;
+        glassClosed = close;
         motion?.Kill();
-        motion = ShortcutExtensions.DOMove(glass,destination,1.35f).SetEase(Ease.Linear);
+        motion = ShortcutExtensions.DOMove(glass,close ? closed : open,1.35f).SetEase(Ease.Linear);
+        audio.Channel<Audio.EffectsChannel>().Play(GlassDoor);
     }
     internal void Update(ShopSession shop,ShopVisit current,ShopViewResources visuals,Audio.AudioSystem audio)
     {
@@ -51,7 +55,7 @@ internal sealed class CounterArrestView : IDisposable
         }
         if (departing && lead.CanAdvance(null) && partner.CanAdvance(null))
         {
-            departing = false; Slide(open);
+            departing = false; SetGlass(false, audio);
             if (escort != null)
             {
                 var visit = escort;
@@ -62,7 +66,6 @@ internal sealed class CounterArrestView : IDisposable
                 current = shop.CurrentVisit;
                 if (shop.Player.Credits != previous) audio.Channel<Audio.EffectsChannel>().Play(ShopWindows.CashRegister);
             }
-            audio.Channel<Audio.EffectsChannel>().Play(GlassDoor);
         }
         if (departing) return;
         bool inspect = checkReport || !ReferenceEquals(observed,current);
@@ -71,7 +74,8 @@ internal sealed class CounterArrestView : IDisposable
             (int?)current.Data["arrest.outcome"] != (int)SecurityOutcome.SurvivedShot)
         {
             arrested = current; dispatched = arrived = false;
-            Escaped = (int?)current.Data["arrest.outcome"] == (int)SecurityOutcome.Aug && (bool?)current.Data["arrest.shot"] != true;
+            bool shooting = (bool?)current.Data["arrest.shot"] == true;
+            Escaped = (int?)current.Data["arrest.outcome"] == (int)SecurityOutcome.Aug && !shooting;
             arriveAt = Time.time + (Escaped ? 2.5f : 0);
             Sprite Portrait(string key)
             {
@@ -85,17 +89,17 @@ internal sealed class CounterArrestView : IDisposable
                 }
                 return visuals.Assets.GetSprite(new("ps", "sprite", "portraits/" + id));
             }
-            first = Portrait("arrest.leadPortrait"); second = Portrait("arrest.partnerPortrait");
-            Slide(closed);
-            audio.Channel<Audio.EffectsChannel>().Play(GlassDoor);
+            first = Portrait("arrest.leadPortrait");
+            second = shooting ? null : Portrait("arrest.partnerPortrait");
+            if (!shooting) SetGlass(true, audio);
             if ((string)current.Data["arrest.line"] == "alarm") audio.Channel<Audio.EffectsChannel>().Play(Alarm);
-            if (visuals.Actor) visuals.Actor.LeaveByEntrance = true;
         }
         if (arrested == null || Time.time < arriveAt) return;
         if (!dispatched)
         {
             dispatched = true;
-            lead.Show(arrested,first); partner.Show(arrested,second);
+            lead.Show(arrested,first);
+            if (second) partner.Show(arrested,second);
         }
         if (!arrived && (lead.AtCounter || !first))
         {

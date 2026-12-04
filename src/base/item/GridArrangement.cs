@@ -31,6 +31,7 @@ public sealed partial class SlotStorage
 
     internal bool TryRearrange(IReadOnlyList<GridMove> moves, SlotGrid? section)
     {
+        using var transfer = ItemPossession.BeginTransfer();
         RequireMutationThread();
         if (moves == null || moves.Count == 0 || moves.Count > placements.Count) return false;
         var moving = new HashSet<IGameItem>(ItemReferenceComparer.Instance);

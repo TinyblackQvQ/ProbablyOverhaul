@@ -147,9 +147,12 @@ public static class ContentEdits
     public static void ForItems(this ContentContext context, Action<ItemDefinition> edit, params ResourceId[] targets);
     public static void ForCategories(this ContentContext context, Action<ItemDefinition> edit, params ResourceId[] targets);
     public static void ReplaceHandler<T>(this ContentContext context, Setting<T> setting, Action<T> handler);
-    public static void ReplaceHandler(this ContentContext context, ChemicalRecipe recipe, Action<LiquidReaction> handler);
 }
 ```
+
+同一批次内，依赖方可以在 `OnRegister` 或 `OnPostRegister` 中用 `DefinitionWriter<T>.Get(id)` 或 `TryGet(id, out definition)` 取得该流程当前有效的定义。整项替换后，同一 RID 指向新对象。已关闭的 writer 会拒绝查询。后续流程可用 `Results.Get(flow)` 读取已发布目录。
+
+需要改一个函数时，`writer.ReplaceMain(definition.Handler, callback)` 替换主函数，`writer.Edit(definition.Handler).RegBefore(...)` 和 `RegAfter(...)` 在同一函数上登记有序钩子。已被替换或移除的定义不能再编辑。
 
 ### 特性自动收集（`ContentEntryAttribute` & `IContentEntryAdapter<T>`）
 

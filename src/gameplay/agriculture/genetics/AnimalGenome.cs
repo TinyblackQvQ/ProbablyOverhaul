@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Agriculture;
@@ -37,17 +38,35 @@ public sealed class AnimalTrait : AnimalAlleles
     public float Bonus { get; set; }
     public float BonusPercent { get; set; }
     public float Expressed => (A + B) / 2;
-    internal float MetabolicPercent;
-    public float Value => (Expressed + Bonus) * (1 + BonusPercent + MetabolicPercent);
+    private ModifiableProperty<float> temporaryPercent;
+    private readonly Action<float, float> notify;
+    public AnimalTrait() { }
+    internal AnimalTrait(Action<float, float> notify) => this.notify = notify;
+
+    /// <summary>Per-animal contributions while a source is active, separate from inherited and permanent changes.</summary>
+    public IModifiableProperty<float> TemporaryPercent
+    {
+        get
+        {
+            if (temporaryPercent == null)
+            {
+                temporaryPercent = new(0, static (current, delta) => current + delta);
+                temporaryPercent.Changed += notify;
+            }
+            return temporaryPercent;
+        }
+    }
+    public float Value => (Expressed + Bonus) * (1 + BonusPercent + (temporaryPercent?.Value ?? 0));
 }
-public sealed class AnimalGenome : IAnimalGeneHost, IItemStateComponent
+public sealed class AnimalGenome : ItemComponent, IAnimalGeneHost, IItemStateComponent
 {
     private readonly Dictionary<ResourceId, AnimalTrait> traits = new();
     private readonly IReadOnlyList<IQuantitativeAnimalGene> genes;
     public AnimalGenome(IReadOnlyList<IQuantitativeAnimalGene> genes)
     {
         this.genes = genes;
-        foreach (var gene in genes) traits.Add(gene.Id, new AnimalTrait { A = gene.BaseValue, B = gene.BaseValue, BaseValue = gene.BaseValue });
+        Action<float, float> notify = (_, _) => MarkDataChanged();
+        foreach (var gene in genes) traits.Add(gene.Id, new AnimalTrait(notify) { A = gene.BaseValue, B = gene.BaseValue, BaseValue = gene.BaseValue });
     }
     public bool TryGetTrait(ResourceId id, out AnimalTrait trait) => traits.TryGetValue(id, out trait);
     internal AnimalTrait this[ResourceId id] => traits[id];

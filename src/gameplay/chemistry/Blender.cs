@@ -61,6 +61,8 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
 
     internal static void Configure(RegistrationPlan plan)
     {
+        ModuleStatReader.Register<IChemistryModule>(plan, new("ps", "module_stat_reader", "chemistry"),
+            static module => default, priority: 0);
         plan.OnRegister(BuiltInFlows.Items, w =>
         {
             var shape = ShapeGrid.Rectangle(2, 2);

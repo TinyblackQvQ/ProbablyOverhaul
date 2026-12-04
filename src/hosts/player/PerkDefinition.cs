@@ -1,4 +1,5 @@
 using System;
+using ProbablyOverhaul.Content;
 using ProbablyOverhaul.I18n;
 using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
@@ -7,39 +8,40 @@ using ProbablyOverhaul.Runtime;
 
 namespace ProbablyOverhaul.Perks;
 
-public class PerkDefinition : IContentDefinition
+public class PerkDefinition : FunctionDefinition
 {
-    private readonly Action<Player> initializeNew;
-    private readonly Action<PerkBinding> bindEffects;
-    public ResourceId Id { get; }
+    private static readonly Action<PerkBinding> EmptyEffects = static _ => { };
     public StartingPerkOption Starting { get; }
-    internal Action<GameRun> BeforeStartingItems { get; }
-    internal Action<GameRun> AfterStartingItems { get; }
-    internal bool HasRuntimeEffects => bindEffects != null;
+    public HandlerSlot<Action<Player>> Attach { get; }
+    public HandlerSlot<Action<Player>> Detach { get; }
+    public HandlerSlot<Action<Player>> InitializeNew { get; }
+    public HandlerSlot<Action<PerkBinding>> BindEffects { get; }
+    public HandlerSlot<Action<GameRun>> BeforeStartingItems { get; }
+    public HandlerSlot<Action<GameRun>> AfterStartingItems { get; }
+    internal bool HasRuntimeEffects => !ReferenceEquals(BindEffects.Value, EmptyEffects);
 
     public PerkDefinition(ResourceId id, Action<PerkBinding> bindEffects = null, Action<Player> initializeNew = null)
         : this(id, bindEffects, initializeNew, null) { }
 
     public PerkDefinition(ResourceId id, Action<PerkBinding> bindEffects, Action<Player> initializeNew, StartingPerkOption starting,
-        Action<GameRun> beforeStartingItems = null, Action<GameRun> afterStartingItems = null)
+        Action<GameRun> beforeStartingItems = null, Action<GameRun> afterStartingItems = null) : base(id)
     {
         if (id.Kind != "perk" || string.IsNullOrEmpty(id.Id)) throw new ArgumentException("A perk resource ID is required.", nameof(id));
-        Id = id;
-        this.bindEffects = bindEffects;
-        this.initializeNew = initializeNew;
+        Attach = DefineFunction<Action<Player>>(OnAttach, nameof(Attach));
+        Detach = DefineFunction<Action<Player>>(OnDetach, nameof(Detach));
+        BindEffects = DefineFunction(bindEffects ?? EmptyEffects, nameof(BindEffects));
+        InitializeNew = DefineFunction(initializeNew ?? (static _ => { }), nameof(InitializeNew));
         Starting = starting;
-        BeforeStartingItems = beforeStartingItems;
-        AfterStartingItems = afterStartingItems;
+        BeforeStartingItems = DefineFunction(beforeStartingItems ?? (static _ => { }), nameof(BeforeStartingItems));
+        AfterStartingItems = DefineFunction(afterStartingItems ?? (static _ => { }), nameof(AfterStartingItems));
     }
 
     /// <summary>Install this perk on its owner, including after loading the owner's saved state.</summary>
-    public virtual void Attach(Player owner) { }
+    protected virtual void OnAttach(Player owner) { }
 
     /// <summary>Release this owner's effect, including any partial installation if Attach failed.</summary>
-    public virtual void Detach(Player owner) { }
+    protected virtual void OnDetach(Player owner) { }
 
-    internal void InitializeNew(Player player) => initializeNew?.Invoke(player);
-    internal void BindEffects(PerkBinding binding) => bindEffects(binding);
 }
 
 public enum PerkDisposition { Positive, Negative, Neutral }

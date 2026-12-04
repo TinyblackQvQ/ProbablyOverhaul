@@ -33,12 +33,11 @@ internal static class AugmentationContent
             HypertechEquipment.Register(w,results.Get(ModuleAffixes.Definitions));
         });
         plan.OnRegister(BuiltInFlows.NetworkUpgrades,w => w.Register(new NetworkUpgradeDefinition(referral,
-            w.Texts.ForSource(w.Source).Bind(referral,"title","Hypertech smuggler referral"),2500)
-            { ApplyToShop = shop =>
+            w.Texts.ForSource(w.Source).Bind(referral,"title","Hypertech smuggler referral"),2500, applyToShop: shop =>
               {
                   shop.IntroduceService(service);
                   SetDelivery(shop);
-              } }));
+              }, isVisible: ShopTenancyAccess.OwnsPremises)));
         plan.OnRegister(BuiltInFlows.NightServices,w => w.Register(new NightServiceDefinition(service,
             w.Texts.ForSource(w.Source).Bind(service,"name","Hypertech smuggler"),_=>500,(shop,paid) =>
             { if (paid) SetDelivery(shop); }, shop => shop.IsServiceUnlocked(service) &&

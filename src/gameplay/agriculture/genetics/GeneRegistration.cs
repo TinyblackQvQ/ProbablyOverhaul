@@ -18,10 +18,14 @@ public static class AgricultureFlows
     public static readonly ContentFlow<GeneWriter<IAnimalGene>, IReadOnlyDictionary<ResourceId, IAnimalGene>> AnimalGenes =
         new(new ResourceId(ResourceId.VanillaSource, "flow", "animal_genes"));
 
+    public static readonly ContentFlow<DefinitionWriter<FishSpeciesDefinition>, PublishedDefinitions<FishSpeciesDefinition>> FishSpecies =
+        new(new ResourceId(ResourceId.VanillaSource, "flow", "fish_species"));
+
     internal const string PlantKind = "plant_gene", AnimalKind = "animal_gene";
 
     internal static void Define(RegistrationPlan plan)
     {
+        plan.DefineDefinitions(FishSpecies).Before(BuiltInFlows.Items);
         plan.Define(PlantGenes, () => new Genes<IPlantGene>(PlantKind)).After(BuiltInFlows.Categories).Before(BuiltInFlows.Items);
         plan.Define(AnimalGenes, () => new Genes<IAnimalGene>(AnimalKind)).Before(BuiltInFlows.Items);
     }

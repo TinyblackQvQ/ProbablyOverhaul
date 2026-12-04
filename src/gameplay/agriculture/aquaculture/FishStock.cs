@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Gameplay;
+using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
 
@@ -10,9 +11,9 @@ namespace ProbablyOverhaul.Agriculture;
 public enum FishForm { Roe, Fry, Fish }
 public enum FishDiet { Omnivore, Carnivore, Herbivore }
 
-public sealed class FishSpeciesDefinition
+public sealed class FishSpeciesDefinition : FunctionDefinition
 {
-    public ResourceId Fish { get; }
+    public ResourceId Fish => Id;
     public ResourceId? Roe { get; }
     public ResourceId? Fry { get; }
     public IReadOnlyList<int> Days { get; }
@@ -29,9 +30,8 @@ public sealed class FishSpeciesDefinition
     public float WasteSensitivity { get; set; } = 1;
     public float Remediation { get; set; }
     public bool IgnoresWaste { get; set; }
-    public Func<FishSpeciesDefinition, FishForm, FishStock> CreateStock { get; set; } =
-        (species, form) => new FishStock(species, form);
-    public Func<FishStock,IHarvestableStock> CreateHarvest { get; set; } = fish => new FishHarvest(fish);
+    public HandlerSlot<Func<FishSpeciesDefinition, FishForm, FishStock>> CreateStock { get; }
+    public HandlerSlot<Func<FishStock, IHarvestableStock>> CreateHarvest { get; }
     public FishDiet Diet { get; set; }
     public float MeatGrowthBonus { get; set; }
     public int BreedChance { get; set; }
@@ -41,14 +41,17 @@ public sealed class FishSpeciesDefinition
     public bool FemaleOnly { get; set; }
     public ShapeGrid[] FishShapes { get; set; }
 
-    public FishSpeciesDefinition(ResourceId fish, ResourceId? roe, ResourceId? fry, int[] days, int[] weights, int[] water)
+    public FishSpeciesDefinition(ResourceId fish, ResourceId? roe, ResourceId? fry, int[] days, int[] weights, int[] water,
+        Func<FishSpeciesDefinition, FishForm, FishStock> createStock = null, Func<FishStock, IHarvestableStock> harvest = null) : base(fish)
     {
         if (days?.Length != 6 || weights?.Length != 6 || water?.Length != 6 || roe.HasValue != fry.HasValue)
             throw new ArgumentException("A species needs six growth stages and a paired roe and fry definition.");
         for (int i = 0; i < 6; i++)
             if (days[i] < 0 || (i > 0 && days[i] < days[i - 1]) || weights[i] < 0 || water[i] < 0)
                 throw new ArgumentException("Invalid fish growth stage.");
-        Fish = fish; Roe = roe; Fry = fry;
+        Roe = roe; Fry = fry;
+        CreateStock = DefineFunction<Func<FishSpeciesDefinition, FishForm, FishStock>>(createStock ?? (static (species, form) => new FishStock(species, form)), nameof(CreateStock));
+        CreateHarvest = DefineFunction<Func<FishStock, IHarvestableStock>>(harvest ?? (static stock => new FishHarvest(stock)), nameof(CreateHarvest));
         Days = Array.AsReadOnly((int[])days.Clone());
         Weights = Array.AsReadOnly((int[])weights.Clone());
         WaterNeeds = Array.AsReadOnly((int[])water.Clone());

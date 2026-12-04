@@ -1,10 +1,10 @@
+interface/chem_finisher:purity,Reinheit
 interface/chem_finisher:recipes,Produktrezepte
 item/energy_credit_dis:disposable,Einwegbatterie: nicht wiederaufladbar
 interface/chem_finisher:match,Rezept erkennen
 interface/chem_finisher:all_categories,Alle Kategorien
 interface/chem_finisher:product,Produkt
 interface/chem_finisher:volume,mL/Stück
-interface/chem_finisher:base_value,Grundpreis
 interface/chem_finisher:name,Name
 interface/chem_finisher:preview,Vorschau
 interface/chem_finisher:unit_value,Stückpreis
@@ -22,3 +22,102 @@ interface/shop:quote_ask,Forderung des Kunden
 interface/shop:quote_offer,Kundenangebot
 interface/shop:quote_player_pct,Preisanpassung des Spielers
 interface/shop:quote_factor_pct,Verkaufspreisfaktor
+interface/shop:prev,Zurück
+interface/shop:next,Weiter
+interface/shop:customers,Kundschaft
+interface/shop:rent_due,"Heute ist die Miete fällig. Klingle, um den Vermieter hereinzulassen."
+interface/shop:saved,Laden gespeichert
+interface/shop:save_failed,Speichern fehlgeschlagen
+interface/shop:empty,Keine Optionen verfügbar
+tooltip/liquid:contents,Inhalt
+tooltip/item:charge,Ladung
+interface/shop:put_exchange,Tauschen gegen
+interface/shop:no_return_space,Der ausgebaute Gegenstand passt nicht an seinen ursprünglichen Platz.
+interface/shop:incompatible_slot,Der Gegenstand passt nicht in diesen Platz.
+interface/shop:transfer_unavailable,Übertragen nicht möglich
+interface/shop:return_unavailable,Der ausgebaute Gegenstand lässt sich nicht zurücklegen.
+interface/shop:no_exchange,Austausch nicht möglich
+interface/shop:item_not_accepted,Gegenstand nicht zugelassen
+interface/shop:no_space,Zu wenig Platz
+interface/shop:slot_occupied,Platz belegt
+interface/shop:order_shortage,Nicht genug passende Gegenstände für den Auftrag.
+interface/shop:setup_error,Das Spiel konnte nicht gestartet werden.
+interface/shop:setup_previous,Vorherige Seite
+interface/shop:setup_page_next,Nächste Seite
+interface/shop:turbo_unavailable,Der Turbobooster ist nicht verfügbar.
+interface/shop:turbo_ineligible,Dieser Gegenstand lässt sich nicht beschleunigen.
+interface/shop:turbo_tool_owner,Dieser Turbobooster gehört dir nicht.
+interface/shop:turbo_target_owner,Der ausgewählte Gegenstand gehört dir nicht.
+interface/shop:turbo_power,Die Stromquelle des Ziels erlaubt keinen Turboschub.
+interface/shop:turbo_on_use,Turboschub möglich. Das Material wird beim Einsatz geprüft.
+interface/shop:turbo_declined,Das Zielgerät ist nicht angelaufen.
+interface/shop:tooltip_machine_blocked,Die Maschine kann nicht laufen.
+interface/shop:printer_busy,Der Drucker ist beschäftigt.
+interface/shop:printer_printed,Dieser Auftrag wurde bereits gedruckt.
+interface/shop:printer_waiting,Warte auf Platz im Ausgabefach.
+interface/shop:printer_space,Schaffe Platz im Ausgabefach.
+interface/shop:printer_chip,Setze einen Druckchip ein.
+interface/shop:printer_speed,Mit den eingebauten Modulen liegt die Druckgeschwindigkeit bei null.
+interface/shop:printer_configuration,Der Chip benötigt eine andere Modulkombination.
+interface/shop:printer_material,Fehlendes Druckmaterial: {0}
+interface/shop:printer_progress,Druck läuft. Verbleibende Arbeit: {0}.
+interface/shop:printer_output,Für diesen Chip ist kein Erzeugnis festgelegt.
+interface/shop:printer_draw,Die Batterie konnte die benötigte Energie nicht liefern.
+interface/shop:hydroponic_decrepit,Marodes Hydrokultursystem
+interface/shop:hydro_unavailable,Das Hydrokultursystem ist nicht verfügbar.
+interface/shop:hydro_busy,Das Hydrokultursystem ist beschäftigt.
+interface/shop:hydro_output_blocked,Schaffe Platz für die letzte Ernte. Die Ausgabe wird nachts erneut versucht.
+interface/shop:hydro_no_speed,Mit den eingebauten Modulen wächst nichts.
+interface/shop:hydro_water_declined,Dem Behälter konnte kein Wasser entnommen werden.
+interface/shop:ras_overnight_only,Das Aquakultursystem läuft nur nachts.
+interface/shop:ras_unavailable,Das Aquakultursystem ist nicht verfügbar.
+interface/shop:ras_busy,Das Aquakultursystem ist beschäftigt.
+interface/shop:ras_empty,Es gibt weder Tiere noch Abfälle zu verarbeiten.
+interface/shop:cage_overnight_only,Der Käfig arbeitet nur nachts.
+interface/shop:cage_unavailable,Der Käfig ist nicht verfügbar.
+interface/shop:cage_damaged,Der Käfig ist beschädigt und muss repariert werden.
+interface/shop:cage_no_wear,Am Käfig fällt kein Verschleiß an. Die Tiere werden separat berücksichtigt.
+interface/shop:run_open_failed,Dieser Spielstand konnte nicht geöffnet werden. Deine Spielstände sind unter „Spiel laden“ verfügbar.
+interface/shop:load_run_empty,Noch keine Spielstände.
+interface/shop:load_run_unreadable,Der Speicherordner konnte nicht gelesen werden.
+interface/shop:load_run_partial,Einige Spielstände konnten nicht gelesen werden.
+interface/item_menu:sort_container,Inhalt sortieren…
+interface/item_menu:sort_top,Zeilen von oben
+interface/item_menu:sort_bottom,Zeilen von unten
+interface/item_menu:sort_left,Spalten von links
+interface/item_menu:sort_right,Spalten von rechts
+interface/item_menu:follow_layout,Lageranordnung beim Ablegen übernehmen
+interface/item_menu:follow_on,Lageranordnung beim Ablegen übernehmen [Ein]
+interface/item_menu:follow_off,Lageranordnung beim Ablegen übernehmen [Aus]
+interface/item_menu:batch_rename,Auswahl umbenennen…
+interface/item_menu:batch_label,Auswahl etikettieren…
+interface/item_menu:batch_match,Etiketten an Messwerte anpassen
+window/trade:wholesale_markup,Großhandelsaufschlag: {0} %
+store_service/current_converter:last_night,Verbrauch letzte Nacht
+store_service/current_converter:daytime,Heutiger Verbrauch
+store_service/current_converter:past_due,Überfälliger Betrag
+store_service/current_converter:cut_off,Rechnung unbezahlt: Die Stromwandler werden abgeschaltet.
+store_service/current_converter:arrears,Stromwandler abgeschaltet. Offener Betrag: {0} Credits.
+store_service/current_converter:settled,Die Stromrechnung für die Stromwandler ist beglichen.
+exchange_offer/filters:description,3 Wasserfilter → 1 neuer Filter
+exchange_offer/modules:description,2 Module → 1 anderes Modul
+exchange_offer/dream_dust:description,2 Päckchen Traumstaub → Waren je nach Reinheit
+exchange_offer/command_card:description,1 Kommando-Keycard → 2 Abteilungs-Keycards
+exchange_offer/poison:description,2 Portionen Gift → 1 geladene Energiezelle
+exchange_offer/ammunition:description,2 Munitionsposten → Essen und Getränke
+exchange_offer/smuggler:description,Schmugglerbox + 8 rosa Injektoren → modifizierte Schmugglerbox
+exchange_offer/medical_supplies:description,4 Päckchen Traumstaub → medizinischer Bedarf je nach Reinheit
+exchange_offer/security:description,3 Security-Keycards → 1 Sicherheitskiste
+exchange_offer/medical:description,4 Medizin-Keycards → 1 Medizinkiste
+exchange_offer/engineering:description,4 Technik-Keycards → 1 Technikkiste
+exchange_offer/seeds:description,5 Samen → 1 voll geladene Energiezelle
+exchange_offer/market_favor:description,1 Recycler-Symbol → Schwarzmarktruf
+exchange_offer/immunivax:description,2 rosa Injektoren → echtes Immunivax
+item/deal_maker:name,Verhandlungsassistent
+item/deal_maker:no_customer,Keine Kundschaft am Tresen.
+item/deal_maker:used,Der Effekt wirkt bereits auf diesen Kunden (+{0} %).
+item/deal_maker:ready,"Bereit. Aktivieren, um die Verhandlungschance bei diesem Kunden zu erhöhen."
+item/deal_maker:chance,Verhandlungschance bei Aktivierung: +{0} %
+item/deal_maker:cost,Energieverbrauch: {0} kJ
+item/ras:carcasses,Im Becken sind nur noch Kadaver.
+item/xray_scanner:silhouette,Gescannter Gegenstand

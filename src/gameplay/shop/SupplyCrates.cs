@@ -47,10 +47,10 @@ internal static class SupplyCrates
         {
             var closedArt = new ShopSpriteReference(atlas, id);
             var openArt = new ShopSpriteReference(atlas, id + "_u");
-            var def = StockItem.Define(w, id, name, price, atlas, id, 6, 4, b =>
+            var def = StockItem.DefineGrid(w, id, name, price, closedArt, 6, 4, 7, 5, Accepts, (layout, b) =>
             {
                 var provenance = new ItemProvenance();
-                var grid = new AccessCardStorage(b.Factory, 7, 5, Accepts, type, OpenSound, WrongCardSound);
+                var grid = new AccessCardStorage(b.Factory, layout, type, OpenSound, WrongCardSound);
                 grid.Opened += box =>
                 {
                     box.Categories.Set(crate, false);

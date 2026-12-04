@@ -38,7 +38,7 @@ public static class PlayerPropertyRegistration
     internal static void RegisterPlayerOuting(Content.RegistrationPlan plan) =>
         plan.OnRegister(PlayerPropertyRegistration.Flow, w =>
         {
-            w.OnPlayerCreated(p => p.Set(new PlayerOuting()));
+            w.OnPlayerCreated(p => p.Set(new PlayerOuting(p)));
             w.OnPlayerMounted(binding =>
             {
                 if (!binding.Player.TryGet<PlayerOuting>(out var outing)) return;

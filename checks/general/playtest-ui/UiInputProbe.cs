@@ -85,7 +85,8 @@ internal sealed partial class InputScenarios : MonoBehaviour
         while(!installed.IsReady || !(menu=Object.FindObjectOfType<InstalledRunMenu>()) || !(Object.FindObjectOfType<UnitySceneApplication>()?.Host?.Active is MainMenuScene)) yield return null;
         var content=installed.Framework;
         var setup=new NewGameSetup(content.NewGame,content.Perks,false);
-        setup.TrySelectScenario(Id("scenario/apprentice")); setup.SelectDifficulty(Id("difficulty/normal")); setup.TrySetSkipIntro(true);
+        bool machineViews = Environment.GetCommandLineArgs().Contains("-po-machine-views");
+        setup.TrySelectScenario(Id(machineViews ? "scenario/chemist" : "scenario/apprentice")); setup.SelectDifficulty(Id("difficulty/normal")); setup.TrySetSkipIntro(true);
         var saves = new RunSaveLibrary(System.IO.Path.Combine(ModHelper.GetModDataFolder("tinyblack.po.uiinputs"), "Runs"));
         var slot = new Guid("9ab7caea-79da-4fa7-ae4c-b02e06cf9235");
         using (var seed = GameRun.Create(setup.CreateRequest(), content))
@@ -97,6 +98,9 @@ internal sealed partial class InputScenarios : MonoBehaviour
         fixture=(GameRun)typeof(InstalledRunMenu).GetField("run",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(menu);
         for(int i=0;i<12;i++) yield return null;
         pointer=gameObject.AddComponent<PointerDevice>(); pointer.Attach();
+        if (Environment.GetCommandLineArgs().Contains("-po-counter-effects")) { yield return CounterEffects(); yield break; }
+        if (Environment.GetCommandLineArgs().Contains("-po-heating-view")) { yield return HeatingPlateView(); yield break; }
+        if (machineViews) { yield return MachineViews(); yield break; }
         yield return ExchangeSheet();
         if (Environment.GetCommandLineArgs().Contains("-po-views-only"))
         {

@@ -100,7 +100,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         this.dossierItems = dossierItems;
         grids = new[]
         {
-            ("storage", player.GetShopStorage(storageWidth, storageHeight, factory)),
+            ("storage", player.GetOrCreateInventory(storageWidth, storageHeight, factory)),
             ("counter", new ShopGrid(counterWidth, counterHeight)),
             ("frontCounter", new ShopGrid(counterWidth, counterHeight)),
             ("displayCase", new ShopGrid(7, 5)),
@@ -801,7 +801,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
     });
 
     internal bool Accepts(IGameItem item, ShopArea destination) =>
-        (!HasMerchantCounters || !IsTradeArea(destination) || MayLeaveOnGround(item)) && destination != ShopArea.Facilities &&
+        item != null && destination != ShopArea.Facilities &&
         (destination == ShopArea.FrontCounter || destination == ShopArea.Counter || !IsCustomerStock(item)) &&
         (destination == ShopArea.Dossier && item.Categories.Contains(dossierItems) || Catalog.AreaAdmission(destination).Value(item));
 
@@ -984,9 +984,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
             data["destinationCounters"] = new JObject { ["counter"] = awayCounter.Save(snapshot, WriteStock), ["stock"] = awayStock.Save(snapshot, WriteStock) };
         WriteServices(data);
         data["baseAttractiveness"] = AttractionBase.BaseValue;
-        data["projectorAttractiveness"] = ProjectorAttractiveness;
         data["garbageLevel"] = GarbageLevel;
-        Catalog.WriteState(this, data);
         WriteInvitations(data);
         WritePendingEnding(data);
         WriteVisits(data, snapshot);
@@ -1019,11 +1017,9 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
                 if (!(saved is JObject state)) throw new ArgumentException("Invalid shop holder: " + holder.Key, nameof(data));
                 holder.Grid.Restore(snapshot, state, holder.Grid == Counter || holder.Grid == FrontCounter ? ReadStock : null);
             }
-            BaseAttractiveness = data.Value<int?>("baseAttractiveness") ?? 250;
-            ProjectorAttractiveness = data.Value<int>("projectorAttractiveness");
+            AttractionBase.SetBase((int)data["baseAttractiveness"]);
             GarbageLevel = Math.Clamp(data.Value<int>("garbageLevel"), 0, 10);
             DialogueHistory.Restore(data["dialogueHistory"] as JArray);
-            Catalog.ReadState(this, data);
             ReadInvitations(data);
             ReadServices(data);
             ReadComponentState(data["components"], snapshot);
@@ -1056,6 +1052,7 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
             {
                 ReleaseMerchantCounters();
                 ReleaseSales(pastSales);
+                ClearWaiting();
                 CurrentVisit?.Purchases?.Release();
                 CurrentVisit?.Dispose();
                 CurrentVisit = null;

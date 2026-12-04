@@ -114,6 +114,7 @@ public sealed class CustomerDefinition : FunctionDefinition
     public bool IsMinorVisitor { get; set; }
     public ResourceId? RandomWarrant { get; set; }
     public CustomerTrade Trade { get; set; }
+    public HandlerSlot<Action<ShopSession, ShopVisit>> Assemble { get; }
 
     public void Extend(Action<ShopVisit> configure);
     public void Extend(Action<ShopSession, ShopVisit> configure);
@@ -138,7 +139,7 @@ public sealed class ShopVisit : StatefulComponentHost
 }
 ```
 
-香水作用于来访者的 `PerfumeInfluence` 组件。议价分析用 `visit.GetBargainBonus()` 读取，`visit.TryApplyBargainAnalysis(bonus, consume)` 在扣费成功后登记一次。举报剧情用 `visit.GetArrestConversation()` 获取应答脚本。
+香水作用于来访者的 `PerfumeInfluence` 组件。议价分析用 `visit.GetBargainBonus()` 读取，`visit.TryApplyBargainAnalysis(bonus, consume)` 在扣费成功后登记一次。举报剧情用 `visit.TryGet<IArrestConversation>(out var script)` 获取应答脚本。
 
 - 通过 `CustomerDefinition.Invited(...)` 创建的角色标记 `RequiresInvitation = true`，不会出现在日常普通随机访客池，必须由剧情或排程主动放入队伍。
 

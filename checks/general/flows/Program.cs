@@ -265,6 +265,15 @@ static void CheckItemWindows(EventBus events)
     using var kit = factory.Create("ps::item/water_test_container");
     using var tablets = factory.Create("ps::item/water_tablet_container");
     using var note = factory.Create("ps::item/handnote");
+    using var bag = factory.Create("ps::item/fanny_pack");
+    using var cargo = factory.Create("ps::item/zerochew");
+    var bagStorage = bag.Get<IItemGridStorage>();
+    if (bagStorage.Grid.Width != 4 || bagStorage.Grid.Height != 3 || bagStorage.TryPutItem(note, 0) ||
+        !bagStorage.TryPutItem(cargo, 11))
+        throw new Exception("External bag dimensions and admission must apply to the built storage.");
+    using var loadedBag = factory.Restore(factory.Save(bag));
+    if (loadedBag.Get<IItemGridStorage>().GetSlot(11)?.Item?.Definition != cargo.Definition)
+        throw new Exception("The registered interior must be used on restore.");
     if (!box.Get<IItemStorageAccess>().TryPutItem(note, 0) ||
         ItemWindows.Build(box) is not ItemInventoryWindow grid || grid.Layout.VisibleWidth(0) != 3 ||
         ItemWindows.Build(kit) is not ItemPanelWindow { Width: 140, Height: 40 } ||

@@ -18,7 +18,7 @@ internal static class WeeklySupplier
 
         void RegisterVisit(string id, string name, string lines, int count, Predicate<int> due)
         {
-            var trade = new CustomerTrade { SupplierMarkupPercent = shop => 50 * (shop.Difficulty?.SupplierMarkupMultiplier ?? 1) };
+            var trade = new CustomerTrade(supplierMarkupPercent: shop => 50 * (shop.Difficulty?.SupplierMarkupMultiplier ?? 1));
             new StoryVisit("supply_runner/" + id, id, "Supplier", (shop, _) => due(shop.Day),
                 StoryVisit.Lines(name, lines, count), onEnd: (shop, _) => OfferStock(shop),
                 trade: trade, dismissable: true, recurring: true).Register(plan, CustomerPortraits.Fixed("merchant"));
@@ -38,7 +38,7 @@ internal static class WeeklySupplier
         Offer("bandage_item", 2);
         Offer("energy_credit");
         Offer("module_extractor");
-        if (shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Water))
+        if (shop.Offers(static access => access.Water.Value))
         {
             Box("water_test_container", 2, "water_test_strip", 10);
             Box("water_tablet_container", 2, "water_tablet", 9);
@@ -46,19 +46,19 @@ internal static class WeeklySupplier
             Offer("water_pitcher");
             Offer("water_filter", 2);
         }
-        if (shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Winemaker))
+        if (shop.Offers(static access => access.Wine.Value))
         {
             Offer("wine_bottle", 3);
             Offer("wine_yeast", 2);
         }
-        if (shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Farmer))
+        if (shop.Offers(static access => access.Crops.Value))
         {
             Offer("fillerweed_seed", 2);
             Offer("kotton_seed", 2);
             Box("nutrifruit_seed_packet", 1, "nutrifruit_seed", 9);
         }
         Offer("flux_agent", 4);
-        if (shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Chemist))
+        if (shop.Offers(static access => access.Reagents.Value))
         {
             Offer("50ml_cylinder");
             Offer("mini_bottle");

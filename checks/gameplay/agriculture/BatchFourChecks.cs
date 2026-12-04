@@ -215,11 +215,24 @@ internal static class BatchFourChecks
             var red = Item("serum_red"); shop.RestoreItem(red);
             check(red.Get<IItemTargetTool>().TryUseOn(rat) && Math.Abs(trait.Value/natural-1.35f)<.001,"independent drug effects combine");
             var body = rat.Get<IAnimalIngester>();
+            var outside = new object();
+            int previousInfo = rat.Components.InformationVersion;
+            trait.TemporaryPercent.SetModifier(outside, .1f);
+            check(rat.Components.InformationVersion != previousInfo && Math.Abs(trait.Value/natural-1.45f)<.001,
+                "external effect changes the displayed trait independently of both active doses");
+            using (var copy = factory.Restore(factory.Save(rat)))
+            {
+                copy.Get<IAnimalGeneHost>().TryGetTrait(Rat.Immunity, out var copiedTrait);
+                check(Math.Abs(copiedTrait.Value/natural-1.35f)<.001, "restore derives both serum contributions from saved doses exactly once");
+            }
             shop.ProcessNightItems();
             check(body.Amount(green.Get<ILivestockSerum>().Drug) == 15 && body.Amount(red.Get<ILivestockSerum>().Drug) == 15,
                 "the live overnight animal simulation metabolizes each dose once");
             for (int i=0;i<3;i++) body.AdvanceDay();
-            check(trait.Value == natural && green.Get<ILivestockSerum>().Doses == 1,"metabolism removes drug modifiers at zero");
+            check(Math.Abs(trait.Value/natural-1.1f)<.001 && green.Get<ILivestockSerum>().Doses == 1,
+                "expired doses remove only their own modifiers");
+            trait.TemporaryPercent.RemoveModifier(outside);
+            check(trait.Value == natural, "withdrawing the last source restores the unmodified trait");
             var refill = Item("serum_green"); shop.RestoreItem(refill);
             check(refill.Get<IItemTargetTool>().TryUseOn(green) && green.Get<ILivestockSerum>().Doses == 10 && refill.Get<ILivestockSerum>().Doses == 1,
                 "owned identical vials transfer only the available doses");

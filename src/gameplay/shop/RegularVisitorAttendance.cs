@@ -17,13 +17,3 @@ public sealed class RegularVisitorAttendance
         OutingPenalty = waived ? 0 : outingPenalty;
     }
 }
-
-internal static class VisitorAttendanceRules
-{
-    internal static int RegularVisitorCount(this ShopSession shop, int baseCount)
-    {
-        var request = new RegularVisitorAttendance(shop.Player, baseCount, shop.WentOutLastNight ? 1 : 0);
-        shop.Runtime?.Events.Publish(request);
-        return (int)System.Math.Clamp((long)request.Count - request.OutingPenalty, 0, 6);
-    }
-}

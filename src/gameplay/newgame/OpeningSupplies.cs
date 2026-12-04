@@ -58,9 +58,9 @@ internal static class OpeningSupplies
             Box(w, "nutrifruit_seed_packet", "Nutrifruit Seed Packet", 1, "Items/items_hydroponic_plant", 2, 2, 3, 3, In("seed"), false, "container", "storable_package");
             Box(w, "nutrient_tablet_container", "Nutrient Tablet Container", 1, "Items/items_hydroponic_plant", 1, 2, 1, 9, Only("nutrient_tablet"), false, "container", "storable_package");
             Box(w, "smuggler_bay", "Smuggler Bay", 250, "Items/items_ship", 3, 3, 5, 5, null, true, "storage", "inspection_concealed");
-            var hiddenBay = Define(w, "smuggler_bay_mod", "Modified Smuggler Bay", 400, Art("smuggler_bay_mod"), 3, 3, b =>
+            var hiddenBay = DefineGrid(w, "smuggler_bay_mod", "Modified Smuggler Bay", 400, Art("smuggler_bay_mod"), 3, 3, 8, 8, null, (layout, b) =>
             {
-                var grid = new ItemGridContainer(b.Factory, 8, 8, _ => true);
+                var grid = new ItemGridContainer(b.Factory, layout);
                 grid.BindInventory(b);
                 ShabbyItemCondition.AttachTo(b);
             }, "storage", "container", "retained_in_trash", "inspection_concealed");
@@ -188,9 +188,9 @@ internal static class OpeningSupplies
 
         void Register(string id, string name, int price, int columns, int rows, string sprite, ShopSpriteReference[] variants)
         {
-            var bay = Define(w, id, name, price, atlas, sprite, 4, 4, b =>
+            var bay = DefineGrid(w, id, name, price, new ShopSpriteReference(atlas, sprite), 4, 4, columns, rows, Accepts, (layout, b) =>
             {
-                var grid = new ItemGridContainer(b.Factory, columns, rows, Accepts);
+                var grid = new ItemGridContainer(b.Factory, layout);
                 grid.BindInventory(b);
                 if (variants != null)
                     b.Add<IItemSpriteVariant>(new FarmArtwork(_ => variants[Math.Min(grid.ItemCount, variants.Length - 1)]));
@@ -217,9 +217,10 @@ internal static class OpeningSupplies
     private static ItemDefinition Box(ItemWriter w, string id, string label, int price, string atlas, int width, int height,
         int columns, int rows, Predicate<IGameItem> accepts, bool canBeShabby, params string[] categories)
     {
-        var box = Define(w, id, label, price, atlas, id == "beerCase" ? "beer_case_0" : id, width, height, b =>
+        var box = DefineGrid(w, id, label, price, new ShopSpriteReference(atlas, id == "beerCase" ? "beer_case_0" : id),
+            width, height, columns, rows, accepts, (layout, b) =>
         {
-            var grid = new ItemGridContainer(b.Factory, columns, rows, accepts ?? (_ => true));
+            var grid = new ItemGridContainer(b.Factory, layout);
             grid.BindInventory(b);
             if (id == "tutorial_book") b.Add<IItemSpriteVariant>(new NotebookCover(grid));
             if (canBeShabby) ShabbyItemCondition.AttachTo(b);

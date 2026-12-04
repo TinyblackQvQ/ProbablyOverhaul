@@ -16,10 +16,10 @@ public sealed partial class UnityShopScene
         internal readonly Image Icon;
         internal readonly ShopWindowTarget Target;
         internal readonly ShopWindowTarget Parent;
-        internal readonly int Slot;
+        internal int Slot { get; }
         internal Image Mark;
-        internal bool Allowed;
-        internal int Seen;
+        internal bool Allowed { get; set; }
+        internal int Seen { get; set; }
         private readonly UnityShopScene scene;
         private readonly System.IDisposable ownership;
         private bool held;

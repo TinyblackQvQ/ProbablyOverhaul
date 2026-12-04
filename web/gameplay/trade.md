@@ -1,6 +1,6 @@
 # 交易、议价与鉴定
 
-交易围绕 `ShopVisit`（当前来访顾客）和 `ShopSession`（店铺柜台）展开，底层由通用的 `TradeSystem` / `TradeSession` 完成双方出价、扣款、交割、事件发布与失败回滚。除此之外，本模块还包含顾客求购偏好、议价施压、鉴定委托与放大镜图层、装配委托及柜台安保举报。
+交易围绕 `ShopVisit`（当前来访顾客）和 `ShopSession`（店铺柜台）展开，底层由通用的 `TradeSession` 完成双方出价、扣款、交割、事件发布与失败回滚。除此之外，本模块还包含顾客求购偏好、议价施压、鉴定委托与放大镜图层、装配委托及柜台安保举报。
 
 ## 快速上手：配置可购买且可议价的访客
 
@@ -12,28 +12,20 @@ using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Shop;
 
-public static void RegisterCollector(ContentContext context)
+plan.OnRegister(BuiltInFlows.Customers, writer =>
 {
-    var watchCategory = StockItem.Category("watch");
-
-    var collector = new CustomerDefinition(new ResourceId("mymod", "customer", "watch_collector"))
+    var food = writer.Categories.Get(new ResourceId("ps", "category", "food"));
+    var collector = new CustomerDefinition(new ResourceId("mymod", "customer", "food_buyer"), "食品买家", _ => { })
     {
-        BaseWeight = 12,
         Trade = new CustomerTrade(
-            bid: (visit, item) => item.Categories.Contains(watchCategory)
-                ? Trading.TradeValue.Of(item) * 2
-                : null,
+            bid: (visit, item) => item.Categories.Contains(food) ? ProbablyOverhaul.Trading.TradeValue.Of(item) * 2 : null,
             startingBudget: shop => 800,
-            requireVariety: true)
-        {
-            AllowsBargaining = true,
-            BidAdjustmentPercent = (visit, item) => 10
-        }
+            requireVariety: true,
+            bidAdjustmentPercent: (visit, item) => 10)
     };
-
-    collector.Attach(visit => new CustomerInterests(new[] { watchCategory }));
-    context.Shop.Register(collector);
-}
+    collector.Extend(visit => visit.Set<ICustomerInterests>(new CustomerInterests(new[] { food })));
+    writer.Register(collector);
+});
 ```
 
 如果访客还要接收或鉴定带防伪证据的物品，可以附着 `IInspectionLayers` 与 `IAppraisalValue` 组件：
@@ -67,32 +59,15 @@ public sealed class SerialEvidenceComponent : ItemComponent, IInspectionLayers, 
 命名空间：`ProbablyOverhaul.Shop`
 
 ```csharp
-public sealed class CustomerTrade
+// 在顾客注册流中编辑已注册的行为。
+plan.OnPostRegister(BuiltInFlows.Customers, writer =>
 {
-    public Func<ShopVisit, IGameItem, long?> Bid { get; }
-    public Func<ShopVisit, IGameItem, long?> AgreedPayment { get; set; }
-    public Func<ShopSession, long?> StartingBudget { get; }
-    public bool AllowsBargaining { get; set; } = true;
-    public Func<ShopSession, int> SupplierMarkupPercent { get; set; }
-    public Func<ShopVisit, IGameItem, int> BidAdjustmentPercent { get; set; }
-    public bool AcceptsDonations { get; set; }
-    public bool RecordsSaleEvidence { get; set; } = true;
-    public bool EventVisitor { get; set; }
-    public bool AlwaysRejectBadBargain { get; set; }
-    public bool StaysAfterFailedBargain { get; set; }
-    public Func<ShopSession, int> RefuseContrabandChance { get; set; }
-    public bool RequireVariety { get; }
-    public bool AcceptsRetailMarkup { get; }
-    public int BudgetConversionPercent { get; }
-
-    public CustomerTrade(
-        Func<ShopVisit, IGameItem, long?> bid = null,
-        Func<ShopSession, long?> startingBudget = null,
-        bool requireVariety = false,
-        int budgetConversionPercent = 50,
-        bool acceptsRetailMarkup = false);
-}
+    var guest = writer.Get(new ResourceId("mymod", "customer", "food_buyer"));
+    writer.Edit(guest.StartingBudget).RegAfter((ref FunctionCall<ShopSession, long?> call) => call.Result += 100);
+});
 ```
+
+价格、预算和违禁品拒收均可在对应的 `CustomerDefinition` 函数槽上修改。
 
 - `Bid`：返回 `null` 表示拒收该物品；`StartingBudget` 返回 `null` 表示资金不限。
 - `AgreedPayment`：若设置，则直接作为合同价结算，不再叠加零售加价或市场波动。
@@ -151,7 +126,7 @@ public sealed class ShopStockOffer
 
 ---
 
-### 二、通用交易执行：`TradeSystem`、`TradeSession`、`ITradeAbility`
+### 二、通用交易执行：`TradeSession`、`ITradeAbility`
 
 命名空间：`ProbablyOverhaul.Trading`
 
@@ -221,20 +196,17 @@ public sealed class TradeSession
 
     public void UpdateItem(IComponentHost actor, IGameItem item);
     public void Close();
-}
 
-public static partial class TradeSystem
-{
-    public static bool TryQuote(TradeSession session, IComponentHost buyer, IGameItem item, long? ask,
+    public bool TryQuote(IComponentHost buyer, IGameItem item, long? ask,
         bool acceptRemainingFunds, out TradeReceipt trade);
 
-    public static bool TryQuote(TradeSession session, IComponentHost buyer, IGameItem item, long? ask,
-        bool acceptRemainingFunds, out TradeReceipt trade, Action<string, decimal> explain);
+    public bool TryQuote(IComponentHost buyer, IGameItem item, long? ask,
+        bool acceptRemainingFunds, out TradeReceipt trade, Action<TradePriceLine> explain);
 
-    public static bool TryTrade(TradeSession session, IComponentHost buyer, IGameItem item, long? ask,
+    public bool TryTrade(IComponentHost buyer, IGameItem item, long? ask,
         bool acceptRemainingFunds = false, long? expectedPrice = null);
 
-    public static bool TryBargain(TradeSession session, IComponentHost participant, BargainOffer offer, int percent);
+    public bool TryBargain(IComponentHost participant, BargainOffer offer, int percent);
 }
 ```
 
@@ -243,20 +215,19 @@ public static partial class TradeSystem
 ```mermaid
 sequenceDiagram
     participant Caller as 调用方
-    participant Trade as TradeSystem
-    participant Session as TradeSession
+    participant Trade as TradeSession
     participant Buyer as 买家 ITradeAbility
     participant Seller as 卖家 ITradeAbility
 
-    Caller->>Trade: TryTrade(session, buyer, item, ask)
-    Trade->>Session: PreparePurchase(buyer, item)
+    Caller->>Trade: TryTrade(buyer, item, ask)
+    Trade->>Trade: PreparePurchase(buyer, item)
     Trade->>Buyer: Bid(seller, item, ask) 与 Funds 校验
     Trade->>Seller: CanSell(trade)
     Trade->>Buyer: Buy(trade) 记录 Undo 与 Notify
     Trade->>Seller: Sell(trade) 记录 Undo 与 Notify
-    Trade->>Session: Deliver(trade) 执行实物转移
+    Trade->>Trade: Deliver(trade) 执行实物转移
     alt 全部成功
-        Trade->>Session: Finish(trade) 并触发双方 Notify
+        Trade->>Trade: Finish(trade) 并触发双方 Notify
         Trade-->>Caller: 返回 true
     else 交割失败或会话已关闭
         Trade->>Seller: 逆序执行 Sell.Undo
@@ -406,13 +377,13 @@ public interface IAppraisalValue : IItemComponent
     int Estimate { get; set; }
 }
 
-public sealed class AppraisalTypeDefinition : IContentDefinition
+public sealed class AppraisalTypeDefinition : FunctionDefinition
 {
     public ResourceId Id { get; }             // Kind 必须为 "appraisal_type"
     public int UnlockRank { get; }
     public DialogueText Name { get; set; }
     public ResourceId? Guide { get; set; }
-    public Func<ItemLootContext, IGameItem> Create { get; }
+    public HandlerSlot<Func<ItemLootContext, IGameItem>> Create { get; }
 
     public AppraisalTypeDefinition(ResourceId id, int unlockRank, Func<ItemLootContext, IGameItem> create);
 }
@@ -431,7 +402,7 @@ public sealed class AppraisalClient : IAppraisalClient
 
 `ShopSession` 上的相关入口：
 - `PlaceCustomerProperty(IGameItem item)`：将顾客带来的待鉴物品或委托工件放到前柜台并保留客户物权。
-- `TrySubmitEstimate(IGameItem item, int estimate)`：提交估价，按当前鉴定师等级（`0..3`）与误差档位计算手续费、声望/晋升进度与耐心值。
+- `shop.Get<ShopAppraisal>().TrySubmitEstimate(item, estimate)`：提交估价，按当前鉴定师等级（`0..3`）与误差档位计算手续费、声望/晋升进度与耐心值。
 
 ---
 
@@ -464,7 +435,7 @@ public interface IServiceSaleMaterials : IComponent
 
 ---
 
-### 六、柜台安保与赃物标记：`CounterSecuritySystem`、`ICounterSecurityRules`、`IStolenGoods`
+### 六、柜台安保与赃物标记：`CounterSecuritySession`、`ICounterSecurityRules`、`IStolenGoods`
 
 命名空间：`ProbablyOverhaul.Shop`
 
@@ -499,9 +470,9 @@ public interface ICounterSecurityRules : IComponent
     void Settle(CounterInteraction action);
 }
 
-public static class CounterSecuritySystem
+public sealed class CounterSecuritySession : IComponent
 {
-    public static bool TryAct(ShopSession shop, Player player, ShopVisit customer, CounterAction action);
+    public bool TryAct(Player player, ShopVisit customer, CounterAction action);
 }
 
 public interface IStolenGoods : IItemComponent

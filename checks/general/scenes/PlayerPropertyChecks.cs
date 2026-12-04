@@ -8,6 +8,7 @@ using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Trading;
+using ProbablyOverhaul.Story.Content;
 
 internal sealed class PlayerPropertyChecks : ContentMod
 {
@@ -18,20 +19,27 @@ internal sealed class PlayerPropertyChecks : ContentMod
     private sealed class Markup : PerkDefinition
     {
         public Markup() : base(MarkupId) { }
-        public override void Attach(Player player) => player.Properties.SetModifier(ShopPlayerProperties.SaleMultiplier, this, 1.25m);
-        public override void Detach(Player player) => player.Properties.RemoveModifier(ShopPlayerProperties.SaleMultiplier, this);
+        protected override void OnAttach(Player player) => player.Properties.SetModifier(ShopPlayerProperties.SaleMultiplier, this, 1.25m);
+        protected override void OnDetach(Player player) => player.Properties.RemoveModifier(ShopPlayerProperties.SaleMultiplier, this);
     }
     private interface IScore : IComponent { int Score { get; } }
     private sealed class ScoreState : IScore, IHostStateComponent, IHostComponentLifetime
     {
         public int Score { get; set; }
         public int Releases, Reads, Writes;
-        public string StateKey => "test::component/score";
+        private static readonly ResourceId SnapshotId = new("test", "component", "score");
+        ResourceId IHostStateComponent.StateId => SnapshotId;
         public JObject SaveState(IItemFactory factory) { Writes++; return new JObject { ["score"] = Score }; }
         public void RestoreState(JObject state, IItemFactory factory) { Score = (int)state["score"]; Reads++; }
         public void OnRemoved() => Releases++;
     }
     private static readonly ResourceId ScoreGuest = ResourceId.Parse("test::customer/score");
+    internal sealed class TestSignal : ItemComponent, IDisplaySignal
+    {
+        public ResourceId Signal { get; private set; } = ResourceId.Parse("ps::customer/foodThief");
+        public event Action SignalChanged;
+        internal void Select(ResourceId channel) { Signal = channel; SignalChanged?.Invoke(); }
+    }
     private sealed class IndependentLabel : ItemComponent, ProbablyOverhaul.Gameplay.IEditableItemLabel
     {
         public ResourceId LabelId => ResourceId.Parse("test::label/finish");
@@ -43,6 +51,8 @@ internal sealed class PlayerPropertyChecks : ContentMod
     }
     public override void ConfigureRegistration(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.Items, w => w.Register(new ItemDefinition(ResourceId.Parse("test::item/signal"), ShapeGrid.SingleCell,
+            builder => builder.Add<IDisplaySignal>(new TestSignal()))));
         plan.OnRegister(BuiltInFlows.Items, w => w.Register(new ItemDefinition(ResourceId.Parse("test::item/labeled"), ShapeGrid.SingleCell,
             b => b.Add<ProbablyOverhaul.Gameplay.IEditableItemLabel>(new IndependentLabel()))));
         plan.OnRegister(BuiltInFlows.Customers, w => {
@@ -53,23 +63,91 @@ internal sealed class PlayerPropertyChecks : ContentMod
         plan.OnRegister(BuiltInFlows.Customers, w => w.Register(new CustomerDefinition(ResourceId.Parse("test::customer/display_guest"),
             "Shop display visitor", _ => { }, available: shop => shop.GetGrid(ShopArea.DisplayCase).HasPlacedItems)));
         plan.OnRegister(BuiltInFlows.PlayerProperties, w => w.Define(License, false, (a,b) => a || b));
+        plan.OnRegister(RegularVisitorWeight.Definitions, writer => writer.Register(new RegularVisitorWeight(ScoreGuest, 0, 0, 0)));
         plan.OnRegister(BuiltInFlows.Perks, w => w.Register(new Markup()));
+        plan.OnPostRegister(BuiltInFlows.OutsideDestinations, writer =>
+        {
+            var dump = (ProbablyOverhaul.Scavenging.ScavengingDestination)writer.Get(ResourceId.Parse("ps::outside_destination/dumping_ground"));
+            writer.Edit(dump.ToolDrops).RegAfter((ref FunctionCall<ProbablyOverhaul.Scavenging.SearchFind, ValueTuple> call) =>
+                call.Arguments.Shop.Player.Get<PlayerOuting>().VisitData["test::scavenging/found"] = true, 500);
+        });
         plan.OnRegister(BuiltInFlows.OutsideDestinations, w => w.Register(new OutsideDestinationDefinition(
             ResourceId.Parse("test::outside_destination/failed_entry"), "Test failed entry", _ => throw new ApplicationException("Test arrival"))));
+    }
+
+    private static void DirectClockWrites(ContentRegistration content)
+    {
+        void Check(bool ok, string message) { if (!ok) throw new InvalidOperationException(message); }
+        using var player = Player.CreateNew(content.Perks);
+        using var other = Player.CreateNew(content.Perks);
+        var alcohol = ResourceId.Parse("ps::perk/alcohol_addiction");
+        var narcotic = ResourceId.Parse("ps::perk/narcotic_addiction");
+        var prices = player.Get<ITradePriceEffects>();
+        var properties = player.Properties;
+        var drink = properties.GetProperty(ShopPlayerProperties.DaysSinceAlcoholUse);
+        var relief = properties.GetProperty(ShopPlayerProperties.DaysSinceNarcoticRelief);
+        var days = properties.GetProperty(LotteryLuck.Days);
+        var luck = properties.GetProperty(ShopPlayerProperties.Luck);
+        properties.Set(ShopPlayerProperties.DaysSinceAlcoholUse, 3);
+        Check(prices.PenaltyPercent == 0, "A clock alone cannot create an addiction.");
+        player.TryAddPerk(alcohol);
+        player.TryAddPerk(narcotic);
+        properties.Set(ShopPlayerProperties.DaysSinceNarcoticUse, 4);
+        Check(prices.PenaltyPercent == 16, "Owned addictions independently affect quotes.");
+        int detailLines = 0;
+        decimal reduction = 0;
+        prices.ExplainPenalty(-1, line => { detailLines++; reduction += line.Amount; });
+        Check(detailLines == 1 && reduction == -16, "Two independent addiction sources share one quote reason.");
+        relief.SetBase(1);
+        Check(prices.PenaltyPercent == 8, "Direct relief writes affect only the narcotic contribution.");
+        relief.SetModifier(prices, 2);
+        drink.SetModifier(prices, -2);
+        Check(prices.PenaltyPercent == 8, "Effective clocks move in opposite directions.");
+        player.AdvanceDay();
+        Check(drink.BaseValue == 4 && drink.Value == 2 && relief.BaseValue == 2 && relief.Value == 4,
+            "Day advancement must preserve temporary offsets.");
+        drink.RemoveModifier(prices);
+        Check(prices.PenaltyPercent == 16 && player.TryRemovePerk(narcotic), "Removing one addiction releases its listener.");
+        relief.RemoveModifier(prices);
+        relief.SetBase(5);
+        Check(prices.PenaltyPercent == 8, "A cured addiction cannot resume from clock writes.");
+
+        using var a = content.ItemFactory.Create(ResourceId.Parse("ps::item/gamblers_coin"));
+        using var b = content.ItemFactory.Create(a.Definition.Id);
+        ItemPossession.Transfer(a, player.HeldItems);
+        ItemPossession.Transfer(b, player.HeldItems);
+        properties.Set(LotteryLuck.Days, 2);
+        Check(luck.Value == 80, "Coins and the potion combine once each outside the store.");
+        ItemPossession.Transfer(a, other.HeldItems);
+        Check(luck.Value == 80 && other.Properties.Get(ShopPlayerProperties.Luck) == 5, "Two players track their own coins.");
+        ItemPossession.Transfer(b, null);
+        days.SetModifier(prices, 1);
+        var lottery = player.Get<LotteryLuck>();
+        Check(!lottery.AdvanceNight() && days.BaseValue == 1 && days.Value == 2 && luck.Value == 75, "Only stored days count down.");
+        using var loaded = Player.Restore(content.Perks, player.SaveData());
+        Check(loaded.Properties.Get(LotteryLuck.Days) == 1 && loaded.Properties.Get(ShopPlayerProperties.Luck) == 75 &&
+            loaded.Get<ITradePriceEffects>().PenaltyPercent == 8, "Restore rebuilds active effects from base values and perks.");
+        Check(!lottery.AdvanceNight() && days.BaseValue == 0 && luck.Value == 75, "A temporary day keeps the potion effect active.");
+        days.RemoveModifier(prices);
+        Check(luck.Value == 0 && loaded.Get<LotteryLuck>().AdvanceNight() && loaded.Properties.Get(ShopPlayerProperties.Luck) == 0,
+            "Direct expiration and the last paid day release only the owner's potion effect.");
     }
 
     internal static void Run(ContentRegistration content)
     {
         void Check(bool ok) { if (!ok) throw new InvalidOperationException("Player property and quotation contract"); }
+        Check(content.Results.Get(RegularVisitorWeight.Definitions)[ScoreGuest].Middle == 0);
+        DirectClockWrites(content);
         using var first = Player.CreateNew(content.Perks, new[] { MarkupId });
         using var second = Player.CreateNew(content.Perks);
         var visit = new ShopVisit(ResourceId.Parse("test::customer/buyer"));
-        visit.Set<ITradeAbility>(new CustomerTradeAbility(visit, 1, new CustomerTrade((v,i) => 100, acceptsRetailMarkup:true), 20));
+        var customer = new CustomerDefinition(visit.Customer, "Buyer", _ => { }) { Trade = new CustomerTrade((v,i) => 100, acceptsRetailMarkup:true) };
+        visit.Set<ITradeAbility>(new CustomerTradeAbility(visit, 1, customer, 20));
         using var item = content.ItemFactory.Create(ResourceId.Parse("ps::item/common_electronic"));
         long Quote(Player player)
         {
             var trade = new TradeSession(player, visit, _ => true);
-            try { return TradeSystem.TryQuote(trade, visit, item, null, false, out var line) ? line.Price : -1; }
+            try { return trade.TryQuote(visit, item, null, false, out var line) ? line.Price : -1; }
             finally { trade.Close(); }
         }
         Check(content.PlayerProperties.TryResolve<bool>(License.Id, out var license) && ReferenceEquals(license, License));
@@ -115,14 +193,24 @@ internal sealed class PlayerPropertyChecks : ContentMod
             Check(score.Releases == 1);
         }
         var snapshot = first.SaveData();
-        snapshot["components"]["properties"]["missingmod::player_property/original"] = 34;
+        snapshot["components"]["probablystolen::component/properties"]["missingmod::player_property/original"] = 34;
         IWritableBaseProperty<decimal> bound = null;
         using var restored = Player.Restore(content.Perks, JObject.Parse(snapshot.ToString()), assemble: player =>
             bound = player.Properties.GetProperty(ShopPlayerProperties.SaleMultiplier));
         Check(ReferenceEquals(bound, restored.Properties.GetProperty(ShopPlayerProperties.SaleMultiplier)) &&
             bound.BaseValue == 2m && bound.Value == 2.5m);
         Check(!restored.Properties.Get(license) && Quote(restored) == 300 && Quote(first) == 300);
-        Check(restored.SaveData()["components"]["properties"].Value<int>("missingmod::player_property/original") == 34);
+        var standing = restored.Reputation.ForFaction(ResourceId.Parse("test::faction/neighbours"));
+        var reputationState = (ProbablyOverhaul.Components.IHostStateComponent)restored.Reputation;
+        standing.ChangeRaw(15);
+        var reputationSnapshot = reputationState.SaveState(null);
+        standing.ChangeRaw(-6);
+        reputationState.RestoreState(reputationSnapshot, null);
+        reputationState.RestoreState(reputationSnapshot, null);
+        Check(standing.Amount == 15);
+        reputationState.RestoreState(new Newtonsoft.Json.Linq.JObject(), null);
+        Check(standing.Amount == 0);
+        Check(restored.SaveData()["components"]["probablystolen::component/properties"].Value<int>("missingmod::player_property/original") == 34);
         Check(first.TryRemovePerk(MarkupId) && Quote(first) == 240 && Quote(restored) == 300);
         Check(second.TryAddPerk(MarkupId) && Quote(second) == 150);
         first.Properties.RemoveModifier(license, item);

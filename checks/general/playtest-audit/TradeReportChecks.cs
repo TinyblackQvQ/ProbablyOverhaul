@@ -56,7 +56,7 @@ internal static class TradeReportChecks
         wallet = run.Player.Credits;
         ShopVisit escort = null;
         shop.Get<CounterSecuritySession>().ReportEscortRequested += v => escort = v;
-        Check(CounterSecuritySystem.TryAct(shop,run.Player,visitor,CounterAction.Report), "accept secret warrant");
+        Check(shop.Get<CounterSecuritySession>().TryAct(run.Player,visitor,CounterAction.Report), "accept secret warrant");
         Check(run.Player.Credits == wallet && !Reports().Any(),"no reward or receipt while the patrol arrives");
         for (int i=0;i<15 && shop.Conversation.IsActive;i++) shop.Conversation.Advance();
         Check(escort == visitor && !shop.TryDismissCustomer() && !shop.CanDiscussTrade && run.Player.Credits == wallet && !Reports().Any(),"wait for officers to leave after last line");
@@ -75,7 +75,7 @@ internal static class TradeReportChecks
         Check(shop.TryCallNextCustomer() && shop.CurrentVisit == posted,"posted warrant admitted");
         shop.Conversation.Close();
         posted.DisplayName = "Concealed name";
-        Check(CounterSecuritySystem.TryAct(shop,run.Player,posted,CounterAction.Report),"report posted wanted visitor");
+        Check(shop.Get<CounterSecuritySession>().TryAct(run.Player,posted,CounterAction.Report),"report posted wanted visitor");
         for (int i=0;i<15 && shop.Conversation.IsActive;i++) shop.Conversation.Advance();
         Check(escort == posted,"posted warrant reaches escort");
         shop.Get<CounterSecuritySession>().FinishReportEscort(escort);
@@ -100,7 +100,7 @@ internal static class TradeReportChecks
         long earned = 50 + (long)decimal.Round(medical.UnitValue * .04m);
         double standing = doctor.Get<ICustomerFaction>().GetStanding(run.Player).Amount;
         wallet = run.Player.Credits;
-        Check(CounterSecuritySystem.TryAct(shop,run.Player,doctor,CounterAction.Report),"report stolen customer goods");
+        Check(shop.Get<CounterSecuritySession>().TryAct(run.Player,doctor,CounterAction.Report),"report stolen customer goods");
         medical.Get<IStolenGoods>().SetHeat(0);
         for (int i=0;i<15 && shop.Conversation.IsActive;i++) shop.Conversation.Advance();
         Check(escort == doctor && run.Player.Credits == wallet, "evidence decision precedes escort");

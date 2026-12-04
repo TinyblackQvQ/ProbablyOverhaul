@@ -142,9 +142,13 @@ public sealed class VanillaLocalizationSource : IDisposable
     private void RequestLocale(string code)
     {
         if (ready.Contains(code) || remaining.ContainsKey(code)) return;
-        GameDataFiles.ImportUiText(code, assets, texts.ForSource(ResourceId.VanillaSource));
         var locale = LocalizationSettings.AvailableLocales.Locales.Find(value => I18n.I18n.NormalizeLocale(value.Identifier.Code) == code);
-        if (locale == null) { ready.Add(code); return; }
+        if (locale == null)
+        {
+            GameDataFiles.ImportUiText(code, assets, texts.ForSource(ResourceId.VanillaSource));
+            ready.Add(code);
+            return;
+        }
         int generation = lifetime;
         remaining.Add(code, 1);
         var operation = LocalizationSettings.StringDatabase.GetAllTables(locale);
@@ -161,6 +165,7 @@ public sealed class VanillaLocalizationSource : IDisposable
                 if (table != null) ImportTable(code, table.TableCollectionName,
                     table.Values.Select(entry => new KeyValuePair<string, string>(entry.Key, entry.Value)));
             ImportItemFields(code, result.Result);
+            GameDataFiles.ImportUiText(code, assets, texts.ForSource(ResourceId.VanillaSource));
             ready.Add(code);
             PublishReadyLocale();
         }

@@ -2,6 +2,7 @@ using System;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Agriculture;
 using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.I18n;
 using ProbablyOverhaul.Items;
@@ -11,10 +12,31 @@ using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Machines;
 
+/// <summary>The display bonus earned by the last powered projector for this shop day.</summary>
+public sealed class ProjectorDisplay : IHostStateComponent, IHostComponentLifetime
+{
+    private readonly IModifiableProperty<int> attraction;
+    public int Bonus { get; private set; }
+    public ProjectorDisplay(ShopSession shop) => attraction = shop.AttractionAdjustment;
+
+    public void SetBonus(int value)
+    {
+        if (value < 0) throw new ArgumentOutOfRangeException(nameof(value));
+        if (value == 0) attraction.RemoveModifier(this);
+        else attraction.SetModifier(this, value);
+        Bonus = value;
+    }
+
+    private static readonly ResourceId SnapshotId = new("probablystolen", "component", "projector_display");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
+    JObject IHostStateComponent.SaveState(IItemFactory factory) => Bonus == 0 ? null : new JObject { ["bonus"] = Bonus };
+    void IHostStateComponent.RestoreState(JObject data, IItemFactory factory) => SetBonus((int)data["bonus"]);
+    void IHostComponentLifetime.OnRemoved() => SetBonus(0);
+}
+
 internal sealed class MirageProjector : Workstation, IMachinePowerDraw, IRechargeableMachine, ISocketStorage, IItemProcessor, IModuleBreakdownReceiver, IItemInfoProvider
 {
     internal static readonly ResourceId Id = StockItem.Item("mirage_projector");
-    internal static readonly ResourceId InstructionsId = new("ps", "machine_manual", "projector");
     private static readonly ResourceId note = StockItem.Item("postit");
     private static readonly SlotGrid modules = new(1,7,5);
     private const int Manual = 36, BaseDraw = 16;
@@ -62,7 +84,7 @@ internal sealed class MirageProjector : Workstation, IMachinePowerDraw, IRecharg
             bool supplied = GetSlot(0).Item?.TryGet<IItemPower>(out var power) == true && power.TrySupply(cachedPower);
             if (active != supplied) { active = supplied; MarkDataChanged(); }
             if (!supplied) return false;
-            shop.ProjectorAttractiveness = cachedBonus;
+            shop.Get<ProjectorDisplay>().SetBonus(cachedBonus);
             ModuleAffixes.AfterRun(Storage,modules);
             return true;
         }
@@ -91,7 +113,7 @@ internal sealed class MirageProjector : Workstation, IMachinePowerDraw, IRecharg
         base.ReadData(data,version,operation); active=restored; statsRevision=-1; MarkDataChanged();
     }
     internal static void InstallInstructions(IItemFactory factory,IGameItem projector) =>
-        StockItem.Fill(factory,projector.Get<IWorkstationAccess>(),"postit",1,item=>item.Get<MachineInstructions>().Print(InstructionsId));
+        MachineInstructions.Install(factory,projector);
     internal static void Register(ItemWriter w)
     {
         var active = w.Texts.Bind(Id,"active"); var idle = w.Texts.Bind(Id,"inactive");

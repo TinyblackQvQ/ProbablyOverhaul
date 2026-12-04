@@ -96,16 +96,17 @@ static class ChemicalRegistrationChecks
                 order.Add("b setup"); retained = c;
                 Check(c.Chemicals.Get(waterId).BoilingPoint == 104 && water.FreezingPoint == -2, "post-setup sees final registration and prior ordinary edits");
                 var current = c.Chemistry.GetRecipe(recipeId);
-                Expect<ArgumentException>(() => c.ReplaceHandler(original, _ => { }));
-                c.ReplaceHandler(current, work => work.SetAmount(water, 2));
-                c.ReplaceHandler(current, work => {
+                Expect<InvalidOperationException>(() => c.ReplaceMain(original.Handler, _ => { }));
+                c.ReplaceMain(current.Handler, work => work.SetAmount(water, 2));
+                c.ReplaceMain(current.Handler, work => {
                     work.SetAmount(water, work.GetAmount(water) - 1); work.SetAmount(product, 17);
                 });
                 current.Order = 3;
                 current.EntryTemperature = new ChemicalRecipeEntryTemperature(NumberRelation.MoreOrEqual, 70);
                 var custom = c.Chemistry.GetRecipe(customId);
                 custom.Order = 2; custom.SetEntryComponents();
-                c.ReplaceHandler(custom, _ => customCalls++); // first override of A's new recipe: no warning
+                c.Edit(custom.Handler).RegAfter((ref FunctionCall<LiquidReaction, ValueTuple> _) => customCalls++);
+                c.ReplaceMain(custom.Handler, _ => customCalls++); // first override of A's new recipe: no warning
                 c.Events.Subscribe<int>(_ => listeners++); // listeners coexist and do not enter override history
             }
         };
@@ -123,13 +124,13 @@ static class ChemicalRegistrationChecks
         using var bottle = factory.Create(bottleId);
         bottle.OnFixedUpdate(1);
         var contents = bottle.Components.Get<ILiquidContainer>().Contents;
-        Check(contents.GetAmount(water) == 4 && contents.GetAmount(product) == 17 && customCalls == 1,
+        Check(contents.GetAmount(water) == 4 && contents.GetAmount(product) == 17 && customCalls == 2,
             "published item uses the final callback and entry configuration");
         events.Publish(1);
         Check(listeners == 2 && registration.Conflicts.Count == 3, "nonexclusive event callbacks coexist without override warnings");
         Expect<InvalidOperationException>(() => chemicalWriter.RegisterChemical("late"));
         Expect<InvalidOperationException>(() => recipeWriter.RegisterChemicalRecipe("late", 0, new[] { water }, _ => { }));
-        Expect<InvalidOperationException>(() => retained.ReplaceHandler(registration.Chemistry.GetRecipe(recipeId), _ => { }));
+        Expect<InvalidOperationException>(() => retained.ReplaceMain(registration.Chemistry.GetRecipe(recipeId).Handler, _ => { }));
         Check(!registration.Chemistry.TryGetRecipe(Id("b::chemical_recipe/missing"), out _), "optional recipe query reports missing content");
     }
     static void CheckPostStages()
@@ -184,7 +185,7 @@ static class ChemicalRegistrationChecks
             PostRecipes = c => {
                 order.Add("b.precipe");
                 Check(c.Chemistry.GetRecipe(Id("extra::chemical_recipe/extra")) != null, "recipe post-hook sees all declared recipes");
-                c.ReplaceHandler(original, work => { work.SetAmount(water, 0); work.SetAmount(product, 5); });
+                c.ReplaceMain(original.Handler, work => { work.SetAmount(water, 0); work.SetAmount(product, 5); });
                 c.RegisterChemicalRecipe("late", 20, new[] { product }, _ => { });
             },
             Setup = c => order.Add("b.final")
@@ -206,7 +207,7 @@ static class ChemicalRegistrationChecks
                 order.Add("m.precipe");
                 var removed = Id("ps::chemical_recipe/remove");
                 Check(c.RemoveChemicalRecipe(removed) && !c.RemoveChemicalRecipe(removed), "remove a recipe by ID in the post phase");
-                c.ReplaceHandler(c.Chemistry.GetRecipe(lateRecipeId), work => work.SetAmount(product, work.GetAmount(product) - 1));
+                c.ReplaceMain(c.Chemistry.GetRecipe(lateRecipeId).Handler, work => work.SetAmount(product, work.GetAmount(product) - 1));
                 c.ForCategories(_ => selected++, lateCategoryId);
                 Expect<InvalidOperationException>(() => itemWriter.Register(new ItemDefinition(Id("extra::item/too_late"), ShapeGrid.SingleCell)));
             },
@@ -237,7 +238,7 @@ static class ChemicalRegistrationChecks
                 c.Register(new ItemDefinition(id, ShapeGrid.SingleCell, b => b.Add<ILiquidContainer>(new LiquidContainer(c.Chemistry, initial))));
             },
             Recipes = c => LiquidHeatRecipes.Register(c, microbe, waste, debris),
-            Setup = c => c.ReplaceHandler(c.Chemistry.GetRecipe(Id("ps::chemical_recipe/microbe_heat")), work => work.SetAmount(microbe, 0))
+            Setup = c => c.ReplaceMain(c.Chemistry.GetRecipe(Id("ps::chemical_recipe/microbe_heat")).Handler, work => work.SetAmount(microbe, 0))
         } });
         using var item = new ItemFactory(items).Create(id);
         item.OnFixedUpdate(1);

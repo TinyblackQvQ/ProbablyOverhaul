@@ -1,20 +1,16 @@
 using System;
 using System.Threading;
 using System.Collections.Generic;
-using ProbablyOverhaul.Events;
 
 namespace ProbablyOverhaul.Runtime;
 
 /// <summary>The runtime host creates this on its main thread. No queue or implicit thread switching.</summary>
-public sealed class ItemRuntimeContext : Components.ComponentHost
+public class RuntimeContext : Components.ComponentHost
 {
     public int MainThreadId { get; }
-    public IEventBus Events { get; }
     public RuntimeLoop Loop { get; }
-    public ItemRuntimeContext(IEventBus events) : this(events, 50) { }
-    public ItemRuntimeContext(IEventBus events, double initialTicksPerSecond)
+    public RuntimeContext(double initialTicksPerSecond = 50)
     {
-        Events = events ?? throw new ArgumentNullException(nameof(events));
         MainThreadId = Thread.CurrentThread.ManagedThreadId;
         Loop = new RuntimeLoop(this, initialTicksPerSecond);
     }
@@ -51,8 +47,8 @@ public sealed class ItemRuntimeContext : Components.ComponentHost
     private sealed class FrameAction : IDisposable
     {
         private readonly LinkedListNode<Action> node;
-        private readonly ItemRuntimeContext runtime;
-        internal FrameAction(ItemRuntimeContext runtime, LinkedListNode<Action> node)
+        private readonly RuntimeContext runtime;
+        internal FrameAction(RuntimeContext runtime, LinkedListNode<Action> node)
         {
             this.runtime = runtime;
             this.node = node;

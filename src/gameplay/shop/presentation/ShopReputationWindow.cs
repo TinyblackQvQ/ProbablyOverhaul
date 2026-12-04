@@ -58,7 +58,7 @@ internal sealed class ShopReputationWindow : IWindow, IWindowFocus
         art.perkStatus.text = art.perkProgress.text = "";
         foreach (var faction in shop.Catalog.Factions)
         {
-            if (faction.Visible?.Invoke(shop) == false) continue;
+            if (!faction.Visible.Value(shop)) continue;
             var standing = shop.Player.Reputation.ForFaction(faction.Id);
             var row = art.Row();
             rows.Add(row.gameObject);

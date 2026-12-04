@@ -143,7 +143,7 @@ internal static class ExchangeGoods
     }
     private sealed class Bundle
     {
-        internal readonly int Weight;
+        internal int Weight { get; }
         internal readonly (string Id,int Count)[] Items;
         internal Bundle(int weight, params (string,int)[] items) { Weight=weight; Items=items; }
     }

@@ -7,13 +7,13 @@ namespace ProbablyOverhaul.Shop;
 internal readonly struct InventorySurface
 {
     internal readonly ShopGrid Root;
-    internal readonly ShopArea Area;
+    internal ShopArea Area { get; }
     internal readonly ShopWindowTarget Window;
     internal readonly IItemInventoryPanel Panel;
     internal readonly IItemStorageAccess Storage;
     internal readonly SlotGrid Region;
-    internal readonly int Section;
-    internal readonly bool Outing;
+    internal int Section { get; }
+    internal bool Outing { get; }
     internal InventorySurface(ShopSession shop, Players.CarrySlot slot) : this()
     {
         Root = shop.OutingGround;
@@ -98,8 +98,12 @@ public sealed partial class ShopSession
     private sealed class InventoryMove
     {
         internal SlotPlacement From;
-        internal int To, Rotation, OldRotation;
-        internal bool Flipped, OldFlipped, Removed;
+        internal int To { get; set; }
+        internal int Rotation { get; set; }
+        internal int OldRotation { get; set; }
+        internal bool Flipped { get; set; }
+        internal bool OldFlipped { get; set; }
+        internal bool Removed { get; set; }
         internal void Orient(bool restore)
         {
             var shape = From.Item.Shape;

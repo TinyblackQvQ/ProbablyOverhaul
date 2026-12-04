@@ -44,7 +44,7 @@ internal sealed class ScratchTicketWindow : IWindow,IWindowFocus,IPositionedWind
             image.raycastTarget = false; image.texture = ui.ScratchSymbols[ticket.Symbol(i)-1];
             if (!ticket.Revealed(i))
             {
-                image.gameObject.AddComponent<ScratchCoating>().Bind(image,ui.ScratchFoil,shop.Player.HeldItems.Count(WeeklyLotteryContent.CoinEffect)>0 ? 7 : 5,() => ticket.StartScratching(shop.Player),() => ticket.Reveal(spot,shop.Player));
+                image.gameObject.AddComponent<ScratchCoating>().Bind(image,ui.ScratchFoil,shop.Player.HeldItems.Count(LotteryLuck.Coin)>0 ? 7 : 5,() => ticket.StartScratching(shop.Player),() => ticket.Reveal(spot,shop.Player));
             }
             rect.gameObject.SetActive(true);
         }

@@ -58,6 +58,19 @@ internal sealed partial class InputScenarios
         Check(shop.FrontCounter.PlaceInFirstSpace(evidence), "place evidence on the front counter");
         yield return new WaitForEndOfFrame();
         Verify(front, shop.FrontCounter);
+        var strip = (RectTransform)front.Find("Item water_test_strip");
+        var cursor = pointer.Screen(strip, strip.rect.center);
+        yield return pointer.Move(cursor);
+        yield return new WaitForEndOfFrame();
+        var tooltip = GameObject.Find("Hovered item information").GetComponent<RectTransform>();
+        var tooltipLayer = (RectTransform)tooltip.parent;
+        var original = Object.FindObjectOfType<ItemTooltipHandler>(true);
+        var min = pointer.Screen(tooltip, tooltip.rect.min);
+        var max = pointer.Screen(tooltip, tooltip.rect.max);
+        float gap = original.tooltipTranslation.x * tooltip.GetComponentInParent<Canvas>().rootCanvas.scaleFactor;
+        bool fitsRight = cursor.x + gap + max.x - min.x <= pointer.Screen(tooltipLayer, tooltipLayer.rect.max).x;
+        Check(Mathf.Abs((fitsRight ? min.x - cursor.x : cursor.x - max.x) - gap) < 1,
+            "the hovered counter item uses the installed tooltip handler's spacing");
         var slip = shop.Get<ShopDocuments>().IssueDocument(IssuedDocuments.GeneralSlip, "Appraisal result", "Result");
         evidence.Destroy();
         var reward = Item("water_test_strip");

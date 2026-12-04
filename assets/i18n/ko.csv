@@ -1,4 +1,25 @@
 interface/chem_finisher:recipes,제품 제조법
+window/wild_network:active,[활성화됨]
+window/reputation:gained,{0} 세력에서 상점의 평판이 올랐습니다.
+window/reputation:lost,{0} 세력에서 상점의 평판이 떨어졌습니다.
+item/drain:name,배수구
+item/drain:description,필요 없는 물은 여기에 버릴 수 있다.
+interaction/counter_aim:first_0,"잠깐, 이게 무슨 일이야?!"
+interaction/counter_aim:first_1,"잠깐, 잠깐, 잠깐! 안 돼, 안 돼!"
+interaction/counter_aim:first_2,"이봐, 그거 치워!"
+interaction/counter_aim:first_3,"워, 워, 진정해!"
+interaction/counter_aim:first_4,"제발, 문제를 일으킬 생각은 없어!"
+interaction/counter_aim:second_0,내가 증강 인간이라고 생각하는 거야??
+interaction/counter_aim:second_1,난 사람이야! 빌어먹을 증강 인간이 아니라고!
+interaction/counter_aim:second_2,쏘지 마!
+interaction/counter_aim:overt_first_0,저는… 몹시 무섭습니다. 쏘지 마세요.
+interaction/counter_aim:overt_first_1,저는… 공포를 느낍니다. 네. 공포요.
+interaction/counter_aim:overt_first_2,깜짝 놀랐습니다. 인간처럼요.
+interaction/counter_aim:overt_second_0,제 심장은… 뛰고 있습니다. 인간들처럼요.
+interaction/counter_aim:overt_second_1,총에 맞고 싶지 않습니다. 인간적인 이유로요.
+interaction/counter_aim:overt_second_2,무기를 내려 주세요. 이건… 최적의 상황이 아닙니다.
+interaction/counter_aim:eleanor,"잠깐, 무섭잖아요…"
+interaction/counter_aim:serpico,"잠깐, 무슨 일이야? 그거 치워!"
 item/energy_credit_dis:disposable,일회용: 충전 불가
 interface/chem_finisher:match,제조법 자동 선택
 interface/chem_finisher:all_categories,모든 분류
@@ -14,7 +35,7 @@ interface/chem_finisher:produce_all,모두 생산
 interface/chem_finisher:no_bottle,용기를 넣으세요
 interface/chem_finisher:empty,빈 용기
 interface/chem_finisher:output_full,배출 공간 부족
-interface/chem_finisher:purity,화학적 순도
+interface/chem_finisher:purity,순도
 item/chem_finisher:name,화학 성형기
 item/chem_finisher:container,용기
 item/chem_finisher:modules,화학 모듈
@@ -54,3 +75,123 @@ interface/shop:quote_ask,고객의 판매가
 interface/shop:quote_offer,고객의 매입가
 interface/shop:quote_player_pct,플레이어 가격 보정
 interface/shop:quote_factor_pct,판매가 배율
+interface/shop:prev,이전
+interface/shop:next,다음
+interface/shop:customers,손님
+interface/shop:rent_due,오늘은 임대료 납부일입니다. 종을 울려 집주인을 맞이하세요.
+interface/shop:saved,상점을 저장했습니다
+interface/shop:save_failed,저장 실패
+interface/shop:empty,선택할 수 있는 항목이 없습니다
+tooltip/liquid:contents,내용물
+tooltip/item:charge,충전량
+interface/shop:put_exchange,교환 대상
+interface/shop:no_return_space,꺼낸 물건이 원래 자리에 들어가지 않습니다.
+interface/shop:incompatible_slot,이 칸에는 그 물건을 넣을 수 없습니다.
+interface/shop:transfer_unavailable,옮길 수 없습니다
+interface/shop:return_unavailable,꺼낸 물건을 되돌려 놓을 수 없습니다.
+interface/shop:no_exchange,교체할 수 없습니다
+interface/shop:item_not_accepted,넣을 수 없는 물건입니다
+interface/shop:no_space,공간이 부족합니다
+interface/shop:slot_occupied,이미 사용 중인 칸입니다
+interface/shop:order_shortage,주문 조건에 맞는 물건이 부족합니다.
+interface/shop:setup_error,게임을 시작할 수 없습니다.
+interface/shop:setup_previous,이전 페이지
+interface/shop:setup_page_next,다음 페이지
+interface/shop:turbo_unavailable,터보 부스터를 사용할 수 없습니다.
+interface/shop:turbo_ineligible,이 물건에는 터보 부스터를 사용할 수 없습니다.
+interface/shop:turbo_tool_owner,이 터보 부스터는 내 소유가 아닙니다.
+interface/shop:turbo_target_owner,선택한 물건은 내 소유가 아닙니다.
+interface/shop:turbo_power,대상의 전원은 부스트를 지원하지 않습니다.
+interface/shop:turbo_on_use,부스트할 수 있습니다. 사용 시 필요한 재료를 확인합니다.
+interface/shop:turbo_declined,대상 기계가 작동하지 않았습니다.
+interface/shop:tooltip_machine_blocked,기계를 가동할 수 없습니다.
+interface/shop:printer_busy,프린터가 사용 중입니다.
+interface/shop:printer_printed,이미 인쇄를 마친 작업입니다.
+interface/shop:printer_waiting,출력 트레이에 자리가 날 때까지 기다리는 중입니다.
+interface/shop:printer_space,출력 트레이에 자리를 비워 주세요.
+interface/shop:printer_chip,인쇄 칩을 넣어 주세요.
+interface/shop:printer_speed,장착한 모듈로 인해 인쇄 속도가 0이 되었습니다.
+interface/shop:printer_configuration,이 칩에는 다른 모듈 조합이 필요합니다.
+interface/shop:printer_material,부족한 인쇄 재료: {0}
+interface/shop:printer_progress,인쇄 중. 남은 작업량: {0}
+interface/shop:printer_output,이 칩에 지정된 출력물이 없습니다.
+interface/shop:printer_draw,배터리가 필요한 전력을 공급하지 못했습니다.
+interface/shop:hydroponic_decrepit,낡은 수경 재배기
+interface/shop:hydro_unavailable,수경 재배기를 사용할 수 없습니다.
+interface/shop:hydro_busy,수경 재배기가 사용 중입니다.
+interface/shop:hydro_output_blocked,지난 수확물을 놓을 공간을 비워 주세요. 밤에 다시 배출합니다.
+interface/shop:hydro_no_speed,장착한 모듈로는 작물이 자라지 않습니다.
+interface/shop:hydro_water_declined,용기에서 물을 꺼낼 수 없습니다.
+interface/shop:ras_overnight_only,순환식 양식 장치는 밤에만 가동됩니다.
+interface/shop:ras_unavailable,순환식 양식 장치를 사용할 수 없습니다.
+interface/shop:ras_busy,순환식 양식 장치가 사용 중입니다.
+interface/shop:ras_empty,처리할 생물이나 폐기물이 없습니다.
+interface/shop:cage_overnight_only,사육장은 밤에만 가동됩니다.
+interface/shop:cage_unavailable,사육장을 사용할 수 없습니다.
+interface/shop:cage_damaged,사육장이 파손되었습니다. 수리해 주세요.
+interface/shop:cage_no_wear,사육장이 마모되지 않습니다. 동물 상태는 별도로 처리됩니다.
+interface/shop:run_open_failed,이 저장 파일을 열 수 없습니다. 게임 불러오기에서 저장 파일을 다시 선택할 수 있습니다.
+interface/shop:load_run_empty,저장된 게임이 없습니다.
+interface/shop:load_run_unreadable,저장 폴더를 읽을 수 없습니다.
+interface/shop:load_run_partial,일부 저장 파일을 읽을 수 없습니다.
+interface/item_menu:sort_container,내용물 정리…
+interface/item_menu:sort_top,위쪽 행부터
+interface/item_menu:sort_bottom,아래쪽 행부터
+interface/item_menu:sort_left,왼쪽 열부터
+interface/item_menu:sort_right,오른쪽 열부터
+interface/item_menu:follow_layout,넣을 때 보관함 배치 따르기
+interface/item_menu:follow_on,넣을 때 보관함 배치 따르기 [켜짐]
+interface/item_menu:follow_off,넣을 때 보관함 배치 따르기 [꺼짐]
+interface/item_menu:batch_rename,선택한 물건 이름 바꾸기…
+interface/item_menu:batch_label,선택한 물건에 라벨 붙이기…
+interface/item_menu:batch_match,라벨을 측정값에 맞추기
+window/trade:wholesale_markup,도매 할증률: {0}%
+store_service/current_converter:last_night,지난밤 전력 사용량
+store_service/current_converter:daytime,오늘 전력 사용량
+store_service/current_converter:past_due,연체 금액
+store_service/current_converter:cut_off,요금 미납으로 변환기의 전력 공급이 중단됩니다.
+store_service/current_converter:arrears,변환기 전력 공급이 중단되었습니다. 미납액: {0}크레딧.
+store_service/current_converter:settled,변환기 전기 요금을 모두 납부했습니다.
+exchange_offer/filters:description,정수 필터 3개 → 새 필터 1개
+exchange_offer/modules:description,모듈 2개 → 다른 모듈 1개
+exchange_offer/dream_dust:description,꿈가루 2봉 → 순도에 따른 상품
+exchange_offer/command_card:description,지휘부 카드 키 1장 → 부서 카드 키 2장
+exchange_offer/poison:description,독 2개 → 충전된 에너지 셀 1개
+exchange_offer/ammunition:description,탄약 2묶음 → 식음료
+exchange_offer/smuggler:description,밀수꾼의 보관함과 분홍색 주사기 8개 → 개조된 밀수꾼의 보관함
+exchange_offer/medical_supplies:description,꿈가루 4봉 → 순도에 따른 의료 보급품
+exchange_offer/security:description,보안부 카드 키 3장 → 보안 보급 상자 1개
+exchange_offer/medical:description,의료부 카드 키 4장 → 의료 보급 상자 1개
+exchange_offer/engineering:description,기술부 카드 키 4장 → 기술 보급 상자 1개
+exchange_offer/seeds:description,씨앗 5개 → 완충된 에너지 셀 1개
+exchange_offer/market_favor:description,수집가 토큰 1개 → 암시장 평판
+exchange_offer/immunivax:description,분홍색 주사기 2개 → 정품 이뮤니백스
+item/deal_maker:name,흥정 보조기
+item/deal_maker:no_customer,계산대에 손님이 없습니다.
+item/deal_maker:used,이 손님에게는 이미 효과가 적용되었습니다 (+{0}%).
+item/deal_maker:ready,준비되었습니다. 작동시키면 이 손님과의 흥정 성공률이 높아집니다.
+item/deal_maker:chance,작동 시 흥정 성공률: +{0}%
+item/deal_maker:cost,전력 소모량: {0} kJ
+item/ras:carcasses,수조에 사체만 남아 있습니다.
+item/xray_scanner:silhouette,스캔한 물건
+interface/shop:setup_back,돌아가기
+interface/shop:setup_confirm_title,확인
+interface/shop:tooltip_machine_status,상태
+interface/shop:tooltip_machine_ready,준비 완료
+interface/shop:printer_power,에너지 부족
+interface/shop:hydro_draw_failed,전력 부족
+tooltip/print_chip:work_label,필요 작업량:
+tooltip/print_chip:cnc,컴퓨터 수치 제어
+tooltip/item:durability,내구도:
+tooltip/liquid:label,[라벨]
+item/deal_maker:activate,작동
+item/ras:no_water,물 없음
+item/ras:no_power,전력 부족
+item/neuroactive_perfume:charges,남은 사용 횟수:
+item/self_refilling_neuroactive_perfume:recharge,다음 충전까지 {0}일
+item/self_refilling_neuroactive_perfume:tomorrow,내일 충전
+tooltip/print_chip:metal,금속 인쇄
+item/heavy_pistol_ammo:name,10mm 탄약
+item/lou_etched_round:name,10mm 탄약
+perk/colorful_character:title,개성파
+perk/colorful_character:description,시작 특성 슬롯이 {0}칸 늘어납니다.

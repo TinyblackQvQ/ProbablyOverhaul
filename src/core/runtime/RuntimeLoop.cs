@@ -9,23 +9,23 @@ public interface IRuntimeUpdates : IUpdatable, IFixedUpdatable, ILateUpdatable {
 public sealed class RuntimeLoop
 {
     public const int MaxTicksPerFrame = 8;
-    private readonly ItemRuntimeContext runtime;
+    private readonly RuntimeContext runtime;
     private IRuntimeUpdates simulation, presentation;
-    private double pendingSeconds, step, sampleSeconds;
+    private double pendingSeconds, step, sampleSeconds, sampleOverrun;
     private long sampleTicks, sampleFrames;
     private int requestedSteps;
     private double simulationFrameSeconds;
     private bool updating;
     private uint rootRevision;
 
-    internal RuntimeLoop(ItemRuntimeContext runtime, double initialRate)
+    internal RuntimeLoop(RuntimeContext runtime, double initialRate)
     {
         this.runtime = runtime;
         SetTickRate(initialRate);
     }
 
     public double TargetTicksPerSecond { get; private set; }
-    /// <summary>Completed ticks per unscaled second in the last sample, available after one second.</summary>
+    /// <summary>Completed ticks due in the last whole unscaled second (or seconds after a stall).</summary>
     public double? ActualTicksPerSecond { get; private set; }
     public double? ActualFramesPerSecond { get; private set; }
     public bool IsPaused { get; private set; }
@@ -90,7 +90,7 @@ public sealed class RuntimeLoop
     {
         runtime.RequireMainThread();
         simulation = presentation = null;
-        pendingSeconds = sampleSeconds = 0;
+        pendingSeconds = sampleSeconds = sampleOverrun = 0;
         sampleTicks = sampleFrames = 0;
         requestedSteps = 0;
         IsPaused = false;
@@ -108,11 +108,20 @@ public sealed class RuntimeLoop
         if (updating) throw new InvalidOperationException("Cannot reenter the runtime loop.");
         if (!(gameSeconds >= 0) || double.IsInfinity(gameSeconds)) throw new ArgumentOutOfRangeException(nameof(gameSeconds));
         if (!(realSeconds >= 0) || double.IsInfinity(realSeconds)) throw new ArgumentOutOfRangeException(nameof(realSeconds));
+        // The host reports at frame boundaries. Keep the part past the last whole second
+        // for the next TPS bucket, while FPS uses the actual interval between reports.
+        sampleSeconds += realSeconds;
+        sampleFrames++;
+        double wallSeconds = sampleOverrun + sampleSeconds;
+        const double boundaryTolerance = 1e-12;
+        double wholeSeconds = wallSeconds >= 1 - boundaryTolerance ? Math.Floor(wallSeconds + boundaryTolerance) : 0;
+        double overrun = wholeSeconds > 0 ? wallSeconds - wholeSeconds : 0;
+        if (overrun < boundaryTolerance) overrun = 0;
+        double gameAfterBoundary = overrun > 0 ? gameSeconds * Math.Min(1, overrun / realSeconds) : 0;
+        int nextSampleTicks = 0;
         updating = true;
         try
         {
-            sampleSeconds += realSeconds;
-            sampleFrames++;
             bool pausedAtStart = IsPaused;
             uint frameRevision = rootRevision;
             double steppedSeconds = 0;
@@ -141,6 +150,10 @@ public sealed class RuntimeLoop
                         if (elapsed - pendingSeconds > elapsed * 1e-12) break;
                         pendingSeconds = Math.Max(0, pendingSeconds - elapsed);
                     }
+                    // After consuming this tick, pendingSeconds is its distance from frame end
+                    // in game time. Manual steps happen at dispatch and have no scheduled time.
+                    bool afterBoundary = overrun > 0 &&
+                        (pausedAtStart || pendingSeconds + elapsed * 1e-12 < gameAfterBoundary);
                     uint revision = rootRevision;
                     simulation.OnFixedUpdate(elapsed);
                     if (revision != rootRevision || simulation == null) break;
@@ -148,6 +161,7 @@ public sealed class RuntimeLoop
                     if (revision != rootRevision || simulation == null) break;
                     steppedSeconds += elapsed;
                     sampleTicks++;
+                    if (afterBoundary) nextSampleTicks++;
                 }
             }
             if (frameRevision == rootRevision && active)
@@ -158,12 +172,14 @@ public sealed class RuntimeLoop
         finally
         {
             updating = false;
-            if (sampleSeconds >= 1)
+            if (wholeSeconds > 0 && simulation != null)
             {
-                double rate = sampleTicks / sampleSeconds;
+                double rate = (sampleTicks - nextSampleTicks) / wholeSeconds;
                 ActualFramesPerSecond = sampleFrames / sampleSeconds;
+                sampleOverrun = overrun;
                 sampleSeconds = 0;
-                sampleTicks = sampleFrames = 0;
+                sampleTicks = nextSampleTicks;
+                sampleFrames = 0;
                 if (ActualTicksPerSecond != rate)
                 {
                     ActualTicksPerSecond = rate;

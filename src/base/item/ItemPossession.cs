@@ -80,7 +80,7 @@ public sealed class ItemPossession
     {
         if (watches.Count == 0 || !watches.TryGetValue(key, out var group)) return;
         foreach (var watch in group)
-            if (!watch.Queued) { (pending ??= new()).Add(watch); watch.Queued = true; }
+            if (!watch.Queued) { watch.Queued = true; (pending ??= new()).Add(watch.Flush); }
     }
 
     /// <summary>Custom inventories call this at admission/export. A container transfers its current direct children recursively.
@@ -113,9 +113,18 @@ public sealed class ItemPossession
     }
 
     [ThreadStatic] private static int depth;
-    [ThreadStatic] private static List<Watch> pending;
+    [ThreadStatic] private static List<Action> pending;
     [ThreadStatic] private static bool delivering;
     internal static bool TransferInProgress => depth != 0 || delivering;
+
+    /// <summary>Run on the calling thread once the outer inventory operation (including rollback) finishes.
+    /// Effects coalesce repeated invalidations before scheduling.</summary>
+    public static void AfterTransfer(Action action)
+    {
+        if (action == null) throw new ArgumentNullException(nameof(action));
+        if (TransferInProgress) (pending ??= new()).Add(action);
+        else action();
+    }
 
     /// <summary>Group both sides of a synchronous handoff and its rollback. Dispose on the same thread before returning.</summary>
     public static TransferScope BeginTransfer() { depth++; return new TransferScope(true); }
@@ -134,14 +143,12 @@ public sealed class ItemPossession
             {
                 for (int i = 0; i < pending.Count; i++)
                 {
-                    var watch = pending[i];
-                    watch.Queued = false;
-                    try { watch.Deliver(false); }
+                    try { pending[i](); }
                     catch (Exception error) { (errors ??= new()).Add(error); }
                 }
             }
             finally { pending = null; delivering = false; }
-            if (errors != null) throw new AggregateException("Possession listener failed.", errors);
+            if (errors != null) throw new AggregateException("An inventory transfer listener failed.", errors);
         }
     }
 
@@ -152,8 +159,12 @@ public sealed class ItemPossession
         private Action<bool> changed;
         private bool last;
         internal bool Queued;
+        internal readonly Action Flush;
         internal Watch(ItemPossession owner, object key, Action<bool> changed)
-        { this.owner = owner; this.key = key; this.changed = changed; }
+        {
+            this.owner = owner; this.key = key; this.changed = changed;
+            Flush = () => { Queued = false; Deliver(false); };
+        }
         internal void Deliver(bool initial)
         {
             if (owner == null) return;

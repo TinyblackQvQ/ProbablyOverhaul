@@ -13,7 +13,62 @@ using ProbablyOverhaul.Resources;
 
 internal static class CatalogChecks
 {
-    internal static void Verify(ContentRegistration content, string locale, JObject table, JObject english, JObject openingBindings, List<string> failures)
+    internal static void VerifyStartingChoices(ContentRegistration content, List<string> failures)
+    {
+        var menu = Assembly.Load("Assembly-CSharp").GetType("StartingPerkList", throwOnError: true);
+        menu.GetMethod("InitStartingPerk").Invoke(null, null);
+        var roster = (System.Collections.IEnumerable)menu.GetField("Perks").GetValue(null);
+        var choices = content.Perks.Definitions.Where(p => p.Starting != null && p.Id.Source == ResourceId.VanillaSource)
+            .ToDictionary(p => p.Id.Id, StringComparer.Ordinal);
+        var draft = new ProbablyOverhaul.NewGame.NewGameSetup(content.NewGame, content.Perks, false);
+        draft.TrySelectScenario(content.NewGame.Scenarios.First(s => s.IsAvailable).Id);
+        // Known missing gameplay chains in REV13 coverage. Any additional missing menu entry is a regression.
+        var awaitingGameplay = new HashSet<string>(StringComparer.Ordinal)
+            { "blackmail", "illiterate", "secret_admirer", "welfare_program", "working_pipes" };
+        var missing = new List<string>();
+        foreach (var entry in roster)
+        {
+            var type = entry.GetType();
+            string id = (string)type.GetField("id").GetValue(entry);
+            int extra = (int)type.GetField("maxSlot").GetValue(entry);
+            if (!choices.Remove(id, out var definition))
+            {
+                missing.Add(id);
+                if (!awaitingGameplay.Remove(id)) failures.Add($"Missing REV13 starting perk {id}");
+                continue;
+            }
+            var option = definition.Starting;
+            int cost = (int)type.GetField("cost").GetValue(entry);
+            string disposition = type.GetField("type").GetValue(entry).ToString();
+            if (option.Cost != cost || option.ExtraSlots != extra ||
+                !string.Equals(option.Disposition.ToString(), disposition, StringComparison.OrdinalIgnoreCase))
+                failures.Add($"{id}: REV13 cost/slots/type {cost}/{extra}/{disposition}, PO {option.Cost}/{option.ExtraSlots}/{option.Disposition}");
+            long limit = draft.PerkLimit, points = draft.RemainingPoints;
+            if (!draft.TryTogglePerk(definition.Id) || draft.PerkLimit != limit + extra || draft.RemainingPoints != points - cost ||
+                !draft.TryTogglePerk(definition.Id) || draft.PerkLimit != limit || draft.RemainingPoints != points)
+                failures.Add($"{id}: selecting and removing the starting perk did not apply and reverse its slot and point costs");
+            if (extra > 0)
+            {
+                var full = new ProbablyOverhaul.NewGame.NewGameSetup(content.NewGame, content.Perks, false);
+                full.TrySelectScenario(draft.Scenario.Id);
+                full.TryTogglePerk(definition.Id);
+                foreach (var other in content.Perks.Definitions.Where(p => p.Starting?.Cost <= 0 && p.Starting.ExtraSlots == 0))
+                {
+                    if (full.SelectedPerks.Count == limit + extra) break;
+                    full.TryTogglePerk(other.Id);
+                }
+                if (full.SelectedPerks.Count != limit + extra || !full.CanContinueFromPerks ||
+                    !full.TryTogglePerk(definition.Id) || full.CanContinueFromPerks ||
+                    !full.TryTogglePerk(definition.Id) || !full.CanContinueFromPerks)
+                    failures.Add($"{id}: a full expanded selection must be valid only while the extra slots are available");
+            }
+        }
+        foreach (var id in choices.Keys) failures.Add($"PO exposes a starting perk absent from the REV13 menu: {id}");
+        foreach (var id in awaitingGameplay) failures.Add($"Remove resolved starting perk gap from the audit: {id}");
+        if (missing.Count != 0) Console.WriteLine("REV13 starting perks awaiting restoration: " + string.Join(", ", missing));
+    }
+
+    internal static void Verify(ContentRegistration content, string locale, JObject table, JObject english, JObject supplements, JObject openingBindings, List<string> failures)
     {
         var texts = content.Texts.ForSource(ResourceId.VanillaSource);
         void Expect(string field, string expected)
@@ -120,7 +175,8 @@ internal static class CatalogChecks
             {
                 identifier.SetValue(nativePerk, perk.Id.Id);
                 string input = "PerkTable:" + (string)keyFor.Invoke(nativePerk, null);
-                string template = (string)table[input] ?? (string)english[input] ?? throw new InvalidDataException(input);
+                string template = (string)table[input] ?? (string)supplements[perk.Starting.Description.LocalKey] ??
+                    (string)english[input] ?? throw new InvalidDataException(input);
                 var args = (object[])argumentsFor.Invoke(nativePerk, null);
                 string expected = PerkDescription(content.Texts.Culture, template, args);
                 string actual = perk.Starting.DisplayDescription;

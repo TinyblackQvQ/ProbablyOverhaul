@@ -12,11 +12,11 @@ public class ItemGridContainer : ItemComponent, IRearrangeableGrid, IItemPutRece
 {
     private readonly IItemFactory factory;
     private readonly SlotGrid grid;
-    protected readonly SlotStorage slots;
-    private readonly Predicate<IGameItem> accepts;
+    protected SlotStorage Slots { get; }
+    private readonly Func<IGameItem, bool> accepts;
     private bool AccessBlocked => Owner?.Lifecycle is null or ItemLifecycle.Destroyed || this is ILockableStorage { IsLocked: true };
-    internal int ItemCount => slots.ItemCount;
-    internal void BindInventory(ItemBuilder b, IItemInventoryPanel panel = null)
+    public int ItemCount => Slots.ItemCount;
+    public void BindInventory(ItemBuilder b, IItemInventoryPanel panel = null)
     {
         b.Add<IItemStorageAccess>(this);
         b.Add<IItemGridStorage>(this);
@@ -27,38 +27,41 @@ public class ItemGridContainer : ItemComponent, IRearrangeableGrid, IItemPutRece
         b.Add<Trading.ITradeContents>(this);
     }
 
-    internal bool HasContents => slots.ItemCount != 0;
-    public IEnumerable<IGameItem> ContainedItems => AccessBlocked ? Array.Empty<IGameItem>() : slots.Items;
-    public IEnumerable<IGameItem> PhysicalChildren => slots.Items;
+    internal bool HasContents => Slots.ItemCount != 0;
+    public IEnumerable<IGameItem> ContainedItems => AccessBlocked ? Array.Empty<IGameItem>() : Slots.Items;
+    public IEnumerable<IGameItem> PhysicalChildren => Slots.Items;
     public string StateKey => "ps::component/grid_container";
     public int SchemaVersion => 1;
     public SlotGrid Grid => grid;
-    public bool TryRearrange(IReadOnlyList<GridMove> moves) => !AccessBlocked && slots.TryRearrange(moves);
-    public int Revision => AccessBlocked ? 0 : slots.Version;
+    public bool TryRearrange(IReadOnlyList<GridMove> moves) => !AccessBlocked && Slots.TryRearrange(moves);
+    public int Revision => AccessBlocked ? 0 : Slots.Version;
     public bool TryGetPlacement(IGameItem item, out SlotPlacement placement)
     {
         placement = default;
-        return !AccessBlocked && slots.TryGetPlacement(item, out placement);
+        return !AccessBlocked && Slots.TryGetPlacement(item, out placement);
     }
 
-    public ItemGridContainer(IItemFactory factory, int width, int height, Predicate<IGameItem> accepts)
+    public ItemGridContainer(IItemFactory factory, GridContainerDefinition definition)
+        : this(factory, definition.Interior.Width, definition.Interior.Height, definition.AcceptsItem.Value) { }
+
+    public ItemGridContainer(IItemFactory factory, int width, int height, Func<IGameItem, bool> accepts)
     {
         this.factory = factory ?? throw new ArgumentNullException(nameof(factory));
         this.accepts = accepts ?? throw new ArgumentNullException(nameof(accepts));
         grid = new SlotGrid(0, width, height);
         var cells = new ISlotBase[checked(width * height)];
         for (int i = 0; i < cells.Length; i++) cells[i] = new BasicSlot();
-        slots = new SlotStorage(cells, this, MarkDataChanged);
+        Slots = new SlotStorage(cells, this, MarkDataChanged);
     }
 
-    bool IItemExportPolicy.CanExportItem(IGameItem item) => !AccessBlocked && slots.ContainsItem(item);
-    bool IItemShapePolicy.CanChangeItemShape(IGameItem item) => !AccessBlocked && slots.ContainsItem(item);
+    bool IItemExportPolicy.CanExportItem(IGameItem item) => !AccessBlocked && Slots.ContainsItem(item);
+    bool IItemShapePolicy.CanChangeItemShape(IGameItem item) => !AccessBlocked && Slots.ContainsItem(item);
 
     public bool AcceptsInput(IGameItem item) => !AccessBlocked && FitsPolicy(item);
 
     private bool FitsPolicy(IGameItem item)
     {
-        if (item?.Lifecycle != ItemLifecycle.Alive || (!accepts(item) && !item.TryGet<Machines.IGridAccessory>(out _))) return false;
+        if (item?.Lifecycle != ItemLifecycle.Alive || !accepts(item)) return false;
         for (var ancestor = Owner; ancestor != null;)
         {
             if (ReferenceEquals(item, ancestor)) return false;
@@ -73,11 +76,11 @@ public class ItemGridContainer : ItemComponent, IRearrangeableGrid, IItemPutRece
     {
         if (!AcceptsInput(item)) return -1;
         int rotation = item.Shape.Rotation;
-        for (int i = 0; i < slots.Count; i++)
+        for (int i = 0; i < Slots.Count; i++)
         {
             var region = RegionAt(i);
             int local = i - region.Start;
-            if (slots.CanPutGrid(item, region, local % region.Width, local / region.Width, rotation)) return i;
+            if (Slots.CanPutGrid(item, region, local % region.Width, local / region.Width, rotation)) return i;
         }
         return -1;
     }
@@ -93,11 +96,11 @@ public class ItemGridContainer : ItemComponent, IRearrangeableGrid, IItemPutRece
         var item = request.Item;
         if (!AcceptsInput(item)) return SlotPutResult.Reject("item_not_accepted");
         int index = request.Index;
-        if ((uint)index >= (uint)slots.Count) return SlotPutResult.InsufficientSpace();
+        if ((uint)index >= (uint)Slots.Count) return SlotPutResult.InsufficientSpace();
         var region = RegionAt(index);
         int local = index - region.Start, x = local % region.Width, y = local / region.Width;
         int rotation = request.Rotation ?? item.Shape.Rotation;
-        bool fits = commit ? slots.TryPutGrid(item, region, x, y, rotation) : slots.CanPutGridAfterRemoval(item, region, x, y, rotation, vacating, previewFootprint: request.PreviewFootprint);
+        bool fits = commit ? Slots.TryPutGrid(item, region, x, y, rotation) : Slots.CanPutGridAfterRemoval(item, region, x, y, rotation, vacating, previewFootprint: request.PreviewFootprint);
         return fits ? SlotPutResult.Accept() : SlotPutResult.InsufficientSpace();
     }
     public bool CanPutItem(IGameItem item, int index, int? rotation = null, string side = null) =>
@@ -110,37 +113,37 @@ public class ItemGridContainer : ItemComponent, IRearrangeableGrid, IItemPutRece
     {
         if (AccessBlocked) return -1;
         int first = int.MaxValue;
-        foreach (var p in slots.Contents) first = Math.Min(first, p.MainIndex);
+        foreach (var p in Slots.Contents) first = Math.Min(first, p.MainIndex);
         return first == int.MaxValue ? -1 : first;
     }
-    public ISlotBase GetSlot(int index) => AccessBlocked ? null : slots.GetSlot(index);
+    public ISlotBase GetSlot(int index) => AccessBlocked ? null : Slots.GetSlot(index);
     public bool TryExportItem(int index, out IGameItem item, string side = null)
     {
         Owner?.Runtime?.RequireMainThread();
         item = null;
-        return !AccessBlocked && slots.TryExport(index, out item);
+        return !AccessBlocked && Slots.TryExport(index, out item);
     }
     // The factory's private initialization phase may pack a new crate before it is published.
     protected override void OnCreated()
     {
-        slots.Start();
+        Slots.Start();
     }
-    protected override void OnDestroyed() => slots.DestroyContents();
-    public void OnMount(ItemRuntimeContext context) => slots.Mount(context);
-    public void OnUnmount() => slots.Unmount();
-    public void OnFixedUpdate(double elapsedSeconds) => slots.OnFixedUpdate(elapsedSeconds);
+    protected override void OnDestroyed() => Slots.DestroyContents();
+    public void OnMount(ItemRuntimeContext context) => Slots.Mount(context);
+    public void OnUnmount() => Slots.Unmount();
+    public void OnFixedUpdate(double elapsedSeconds) => Slots.OnFixedUpdate(elapsedSeconds);
     public JObject SaveData() => SaveData(factory);
     public virtual JObject SaveData(IItemFactory operation)
     {
         var items = new JArray();
-        foreach (var p in slots.Contents)
+        foreach (var p in Slots.Contents)
             items.Add(new JObject { ["cell"] = p.OriginIndex, ["item"] = operation.Save(p.Item) });
         return new JObject { ["items"] = items };
     }
     public void ReadData(JObject data, int version) => ReadData(data, version, factory);
     public virtual void ReadData(JObject data, int version, IItemFactory operation)
     {
-        if (version != 1 || data?["items"] is not JArray items || slots.ItemCount != 0)
+        if (version != 1 || data?["items"] is not JArray items || Slots.ItemCount != 0)
             throw new ArgumentException("Invalid container inventory.");
         try
         {
@@ -150,20 +153,20 @@ public class ItemGridContainer : ItemComponent, IRearrangeableGrid, IItemPutRece
                 try
                 {
                     int cell = (int)entry["cell"];
-                    if ((uint)cell >= (uint)slots.Count || !FitsPolicy(item))
+                    if ((uint)cell >= (uint)Slots.Count || !FitsPolicy(item))
                         throw new ArgumentException("Invalid container placement.");
                     var region = RegionAt(cell);
                     int local = cell - region.Start;
-                    if (!slots.TryPutGrid(item, region, local % region.Width, local / region.Width, item.Shape.Rotation))
+                    if (!Slots.TryPutGrid(item, region, local % region.Width, local / region.Width, item.Shape.Rotation))
                         throw new ArgumentException("Invalid container placement.");
                 }
-                finally { if (!slots.ContainsItem(item)) item.Destroy(); }
+                finally { if (!Slots.ContainsItem(item)) item.Destroy(); }
             }
         }
         catch
         {
-            slots.DestroyContents();
-            if (Owner?.Lifecycle == ItemLifecycle.Alive) slots.Start();
+            Slots.DestroyContents();
+            if (Owner?.Lifecycle == ItemLifecycle.Alive) Slots.Start();
             throw;
         }
     }

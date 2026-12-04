@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Content;
 
 namespace ProbablyOverhaul.Chemistry;
 
@@ -90,21 +91,20 @@ public sealed class LiquidReaction
 }
 
 /// <summary>A shared recipe with pre-bound chemical references and no item owner or lifecycle.</summary>
-public sealed class ChemicalRecipe
+public sealed class ChemicalRecipe : FunctionDefinition
 {
     private Chemical[] entries;
     public IReadOnlyList<Chemical> EntryComponents { get; private set; }
-    public Action<LiquidReaction> Handler { get; internal set; }
-    public ResourceId Id { get; }
+    public HandlerSlot<Action<LiquidReaction>> Handler { get; }
     public int Order { get; set; }
     public ChemicalRecipeEntryTemperature? EntryTemperature { get; set; }
     public ChemicalRecipe(ResourceId id, int order, Chemical[] entryComponents,
-        Action<LiquidReaction> calculateNext, ChemicalRecipeEntryTemperature? entryTemperature = null)
+        Action<LiquidReaction> calculateNext, ChemicalRecipeEntryTemperature? entryTemperature = null) : base(id)
     {
         if (id.Kind != "chemical_recipe" || string.IsNullOrEmpty(id.Id)) throw new ArgumentException("A chemical recipe ID is required.", nameof(id));
-        Id = id; Order = order;
+        Order = order;
         SetEntryComponents(entryComponents);
-        Handler = calculateNext ?? throw new ArgumentNullException(nameof(calculateNext));
+        Handler = DefineFunction(calculateNext ?? throw new ArgumentNullException(nameof(calculateNext)), nameof(Handler));
         EntryTemperature = entryTemperature;
     }
     /// <summary>Definition setup only. Runtime matching reads the bound array directly.</summary>
@@ -124,7 +124,7 @@ public sealed class ChemicalRecipe
     {
         if (EntryTemperature.HasValue && !EntryTemperature.Value.CheckValid(liquid.Temperature)) return;
         foreach (var entry in entries) if (liquid.GetAmount(entry) == 0) return;
-        Handler(liquid);
+        Handler.Value(liquid);
     }
 }
 

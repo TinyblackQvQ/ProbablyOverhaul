@@ -33,7 +33,11 @@ internal static class AppraisalGuild
     private const string Member = "appraisal.member", ReturnDay = "appraisal.invitation";
     internal static void Register(RegistrationPlan plan)
     {
-        plan.OnRegister(BuiltInFlows.PlayerProperties,w => w.Define(ShopPlayerProperties.AppraisalEnrollmentCost,85,(a,b)=>a+b));
+        plan.OnRegister(BuiltInFlows.PlayerProperties,w =>
+        {
+            w.Define(ShopPlayerProperties.AppraisalEnrollmentCost,85,(a,b)=>a+b);
+            w.OnShopCreated(shop => shop.Set(new ShopAppraisal(shop)));
+        });
         plan.OnRegister(BuiltInFlows.Items,w =>
         {
             var guide = new ReadableDocument(StockItem.Document("hand_guide"));
@@ -96,10 +100,10 @@ internal static class AppraisalGuild
                 foreach (var location in new[]{ShopArea.DisplayCase,ShopArea.Counter,ShopArea.FrontCounter,ShopArea.Dossier})
                     if (shop.GetGrid(location).Contains(certificates[0])) { area=location; break; }
             foreach(var old in certificates) old.Destroy();
-            shop.GiveOwnedAppraisalItem(StockItem.Item("cert"+(rank+1)),area);
+            shop.Get<ShopAppraisal>().GiveOwnedItem(StockItem.Item("cert"+(rank+1)),area);
             foreach(var type in types)
                 if (type.Guide is { } guide && !shop.OwnedItems().Any(i=>i.Definition.Id.Equals(guide)))
-                    shop.GiveOwnedAppraisalItem(guide,ShopArea.FrontCounter);
+                    shop.Get<ShopAppraisal>().GiveOwnedItem(guide,ShopArea.FrontCounter);
         }
         return key switch
         {
@@ -151,7 +155,7 @@ internal static class AppraisalGuild
                 flags.Set(ReturnDay,0);
                 ShopStoryContent.GiveMentorPage(shop,"appraisal");
                 foreach (var item in new[]{"hand_guide","magnifier","cert1"})
-                    shop.GiveOwnedAppraisalItem(StockItem.Item(item),ShopArea.FrontCounter);
+                    shop.Get<ShopAppraisal>().GiveOwnedItem(StockItem.Item(item),ShopArea.FrontCounter);
             }),
             "join2" => new(name,Text("_join_2"),"join3"),
             "join3" => new(name,Text("_join_3"),"join4"),

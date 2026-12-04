@@ -103,10 +103,11 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
         if (background.Play(Gameplay.GameAudio.Shop) == null) background.Stop();
         visuals.BindCounterTransfer?.Invoke(() => { Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.Transfer); ReturnCounterStock(); });
         MountFixtures(layout);
-        MountFacilities();
+        MountFacilities(layout);
         counterConversation = new ShopCounterConversation(root, visuals, shop, spriteHighlight,
             () => PerformVisitAction(shop.Conversation.Advance), index => PerformVisitAction(() => shop.Conversation.Choose(index)),
-            OpenTrade, () => PerformVisitAction(() => CounterSecuritySystem.TryAct(shop,shop.Player,shop.CurrentVisit,CounterAction.Shoot)), Audio);
+            OpenTrade, Audio);
+        shop.Get<CounterSecuritySession>().ShotStarted += OnShotStarted;
         shop.Player.Get<Story.StoryFlags>().Changed += OnStoryFlagChanged;
         BindServices();
         shop.DealAccepted += PlayTradeSound;
@@ -146,11 +147,10 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
 
     private void UpdatePointerAndCounter()
     {
-        RefreshEquippedView();
-        bool keyboardConsumed = !shop.IsOutside && !console.Visible && shop.PendingConfirmation == null && !shop.Get<CounterSecuritySession>().IsAiming &&
+        bool keyboardConsumed = !shop.IsOutside && !console.Visible && shop.PendingConfirmation == null &&
             !Windows.IsOpen(ShopWindows.Pause) && HandleWindowKeyboard();
         if (bellKeyDown || Input.anyKeyDown)
-            UpdateBellKey(!keyboardConsumed && !shop.IsOutside && !shop.Get<CounterSecuritySession>().IsAiming && !console.Visible && shop.PendingConfirmation == null && !Windows.IsOpen(ShopWindows.Pause));
+            UpdateBellKey(!keyboardConsumed && !shop.IsOutside && !console.Visible && shop.PendingConfirmation == null && !Windows.IsOpen(ShopWindows.Pause));
         if (shop.PendingConfirmation is { } request)
         {
             if (Input.GetKeyDown(KeyCode.Escape)) shop.AnswerConfirmation(request, false);
@@ -163,7 +163,6 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
             return;
         }
         if (console.Visible) return;
-        if (aimPresented || shop.Get<CounterSecuritySession>().IsAiming && visuals.ShowEquippedView != null) return;
         if (!keyboardConsumed && Input.GetKeyDown(KeyCode.F5)) Save();
         if (selectedInventory != null && dragInventory == null && bandCompletedFrame != Time.frameCount && Input.GetMouseButtonUp(0)) ClearInventorySelection();
         if (!keyboardConsumed && Input.GetKeyDown(KeyCode.Escape) && (WindowUI.TryDismissDropdown() || shop.CancelPicking() || ClearQuickTool())) return;
@@ -192,8 +191,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
                 }
         if (TabletVisible && (tabletTrading != shop.CanDiscussTrade || tabletVisitor != shop.CurrentVisit || weighedVersion != shop.Counter.PlacementVersion || offerVersion != shop.FrontCounter.PlacementVersion ||
             tabletCredits != shop.Player.Credits || tabletBudget != shop.CustomerBudget || tabletBargainBonus != shop.CurrentVisit?.GetBargainBonus() ||
-            tabletTradePenalty != ShopPlayerProperties.TradePenaltyFor(shop.Player) ||
-        tabletSaleMultiplier != ShopPlayerProperties.SaleMultiplierFor(shop.Player))) RefreshTablet();
+            PriceEffectsChanged())) RefreshTablet();
         if (moving && dragPointer != null) UpdateDragOrientation();
         else if (dragInventory != null && !innerBand) UpdateInnerOrientation();
         if (moving && dragPointer != null && preview.HasValue &&
@@ -530,7 +528,13 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
         UnbindStorageRoots();
         shop.TimedEndingReached -= ShowEnding;
         if (root == null) return;
-        if (aimPresented) visuals.ShowEquippedView?.Invoke(false);
+        shop.Get<CounterSecuritySession>().ShotStarted -= OnShotStarted;
+        if (counterMode != CounterViewMode.Shop) SetCounterView(CounterViewMode.Shop);
+        visuals.ShotView?.ShowBody(false);
+        inspectedVisit = null;
+        closeupLayer = null;
+        closeupTransition = null;
+        shopSurface = null;
         ReleaseControlHold();
         if (visuals.ControlSkin != null) visuals.ControlSkin.ClickSound = null;
         ReleaseLayoutPreview(); inventorySettings=null;
@@ -592,9 +596,9 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
     private sealed class GridView
     {
         internal readonly ShopGrid Grid;
-        internal int DrawnPlacementVersion;
+        internal int DrawnPlacementVersion { get; set; }
         internal readonly RectTransform Root;
-        internal readonly ShopArea Area;
+        internal ShopArea Area { get; }
         internal Button[,] Cells = new Button[0, 0];
         internal readonly List<Image> Icons = new List<Image>();
         internal readonly Dictionary<IGameItem, Image> ItemImages = new Dictionary<IGameItem, Image>(ItemReferenceComparer.Instance);
@@ -613,7 +617,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
 
 internal sealed class ShopWindowLayout : MonoBehaviour
 {
-    internal RectTransform Storage, Counter, FrontCounter, DisplayCase, HiddenStash, Trash, Dossier, TrashWindow, DossierWindow, Cassettes, CassetteWindow;
+    internal RectTransform Storage, Counter, FrontCounter, DisplayCase, HiddenStash, Trash, Dossier, TrashWindow, DossierWindow, Cassettes, CassetteWindow, Faucet, Drain;
     private bool placedFixtures;
 
     private void OnRectTransformDimensionsChange() => Align();
@@ -634,6 +638,8 @@ internal sealed class ShopWindowLayout : MonoBehaviour
         Trash.anchoredPosition = new Vector2(width / 5.2f + padding, -scale * 69 - padding);
         Dossier.anchoredPosition = new Vector2(width / 1.2435f + padding, -scale * 39 - padding);
         Cassettes.anchoredPosition = new Vector2(width / 1.0928f + padding, -scale * 49 - padding);
+        if (Faucet != null) Faucet.anchoredPosition = new Vector2(width / 12.4f + padding,-scale * 52 - padding);
+        if (Drain != null) Drain.anchoredPosition = new Vector2(width / 100 * 7 + padding,-scale * 91 - padding);
         PlaceWindow(CassetteWindow, Cassettes, viewport, placedFixtures);
         PlaceWindow(TrashWindow, Trash, viewport, placedFixtures);
         PlaceWindow(DossierWindow, Dossier, viewport, placedFixtures);

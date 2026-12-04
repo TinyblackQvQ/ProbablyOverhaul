@@ -2,13 +2,23 @@ using System;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Items;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed class BargainAnalysis : IComponent
+public sealed class BargainAnalysis : IHostStateComponent
 {
     /// <summary>Per-visit analysis result. A zero bonus still consumes this visitor's analysis.</summary>
     public int? Bonus { get; private set; }
+    internal static readonly ResourceId StateId = new("ps", "component", "bargain_analysis");
+    ResourceId IHostStateComponent.StateId => StateId;
+    JObject IHostStateComponent.SaveState(IItemFactory factory) => Bonus.HasValue ? new JObject { ["bonus"] = Bonus.Value } : null;
+    void IHostStateComponent.RestoreState(JObject state, IItemFactory factory)
+    {
+        if (state["bonus"]?.Type != JTokenType.Integer || (int)state["bonus"] < 0) throw new ArgumentException("Invalid bargain analysis bonus.");
+        Bonus = (int)state["bonus"];
+    }
     private bool applyingAnalysis;
     /// <summary>Optionally charge the source once the visit is reserved. A failed charge leaves analysis available.</summary>
     public bool TryApply(int bonus, Func<bool> consume = null)
@@ -38,13 +48,5 @@ public static class BargainAnalysisRules
     }
 
     internal static void Configure(RegistrationPlan plan) => plan.OnRegister(BuiltInFlows.Customers, writer =>
-        writer.OnVisitSnapshot(static (visit, snapshot, _) =>
-        {
-            if (visit.GetBargainBonus() is int bonus) snapshot["bargain_analysis"] = bonus;
-        }, static (visit, snapshot) =>
-        {
-            if (snapshot["bargain_analysis"] is not { } value) return;
-            if (value.Type != JTokenType.Integer) throw new ArgumentException("Invalid bargain analysis bonus.");
-            visit.TryApplyBargainAnalysis((int)value);
-        }));
+        writer.RegisterVisitState(BargainAnalysis.StateId, static _ => new BargainAnalysis()));
 }

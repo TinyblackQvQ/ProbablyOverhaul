@@ -37,9 +37,9 @@ public sealed class AccessCardStorage : ItemGridContainer, ILockableStorage
     public event Action<IGameItem> Opened;
     private ItemDropHandlers target;
 
-    public AccessCardStorage(IItemFactory factory, int width, int height, Predicate<IGameItem> accepts,
+    public AccessCardStorage(IItemFactory factory, GridContainerDefinition layout,
         CrateLockType type, ResourceId? openSound = null, ResourceId? wrongCardSound = null)
-        : base(factory, width, height, accepts)
+        : base(factory, layout)
     {
         Type = type ?? throw new ArgumentNullException(nameof(type));
         this.openSound = openSound;

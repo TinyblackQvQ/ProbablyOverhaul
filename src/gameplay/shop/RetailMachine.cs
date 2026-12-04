@@ -29,7 +29,7 @@ public interface IRetailFacility : IItemComponent
 internal sealed class RetailMachineDefinition : MachineDefinition
 {
     internal readonly ResourceId Core;
-    internal readonly bool Fountain;
+    internal bool Fountain { get; }
     internal readonly ShopCatalog Catalog;
     internal readonly TextRef Cash,Collect,Power,Appeal,CoreTitle;
     internal readonly TextRef Markup,Popular,UpgradeHeader,CapacityUpgrade,AppealUpgrade,EnergyUpgrade,Draw,DailyDraw,BaseDraw,Insufficient,Electronics,Metal;

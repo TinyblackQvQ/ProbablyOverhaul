@@ -70,7 +70,7 @@ internal sealed class FoodStamp : ItemAppraisal, ICommissaryStamp, IItemUnitValu
         "value" => changedAmount, "chip" => chip != 0, _ => false
     };
     protected override void Reveal() { exposed = true; TrySelect(ActualState); }
-    public DialogueText ActionName => PlayerConsumable.UseLabel;
+    public DialogueText ActionName => ItemActionText.Use;
     public bool CanUse(Player player) => (player.HeldItems.Contains(Owner) || player.TryGet<PlayerOuting>(out var outing) && outing.Destination?.Equals(OutingEvents.Commissary) == true && outing.IsOnGround(Owner)) && (!exposed || ActualState == "genuine");
     public bool TryUse(Player player)
     {

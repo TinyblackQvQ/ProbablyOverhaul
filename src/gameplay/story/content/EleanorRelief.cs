@@ -26,7 +26,8 @@ internal static class EleanorRelief
         private CrateTrap(int number, IArrestConversation ordinary) { this.number = number; ordinaryArrest = ordinary; }
         internal static void Attach(ShopVisit visit, int number)
         {
-            var trap = new CrateTrap(number, visit.GetArrestConversation());
+            visit.TryGet<IArrestConversation>(out var ordinary);
+            var trap = new CrateTrap(number, ordinary);
             visit.Set<ICounterItemObserver>(trap);
             visit.Set<IArrestConversation>(trap);
         }

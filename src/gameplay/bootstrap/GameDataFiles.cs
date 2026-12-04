@@ -54,10 +54,12 @@ internal static class GameDataFiles
             if (string.IsNullOrWhiteSpace(line)) continue;
             int comma = line.IndexOf(',');
             if (comma < 1) throw new InvalidDataException("Invalid text entry in " + file + ": " + line);
+            string key = line.Substring(0, comma).Trim();
+            if (texts.TryGetExact(code, key, out var localized) && !string.IsNullOrEmpty(localized)) continue;
             string value = line.Substring(comma + 1).Trim();
             if (value.Length >= 2 && value[0] == '"' && value[value.Length - 1] == '"')
                 value = value.Substring(1, value.Length - 2).Replace("\"\"", "\"");
-            entries.Add(line.Substring(0, comma).Trim(), value.Replace("\\n", "\n"));
+            entries.Add(key, value.Replace("\\n", "\n"));
         }
         texts.Register(code, entries);
     }

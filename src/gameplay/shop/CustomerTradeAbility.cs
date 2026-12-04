@@ -11,10 +11,11 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
 {
     private readonly ShopVisit visit;
     private readonly int visitDay, markup;
-    private readonly CustomerTrade terms;
+    private readonly CustomerDefinition customer;
+    private CustomerTrade terms => customer.Trade;
     private readonly WorldMarketCalendar market;
-    internal CustomerTradeAbility(ShopVisit visit, int visitDay, CustomerTrade terms, int markup, WorldMarketCalendar market = null)
-    { this.visit = visit; this.visitDay = visitDay; this.terms = terms; this.markup = markup; this.market = market; }
+    internal CustomerTradeAbility(ShopVisit visit, int visitDay, CustomerDefinition customer, int markup, WorldMarketCalendar market = null)
+    { this.visit = visit; this.visitDay = visitDay; this.customer = customer; this.markup = markup; this.market = market; }
 
     public override long? Funds => visit.Budget;
     public bool TryAdjustBudget(int percentChange)
@@ -40,12 +41,13 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
         if (item.TryGet<INotForResale>(out _)) return null;
         if (visit.RequireVariety && visit.BoughtKinds?.Contains(item.Definition.Id) == true ||
             visit.RefusesContraband && item.LevelFor(seller as Players.Player) > 0) return null;
-        if (terms.AgreedPayment?.Invoke(visit, item) is long payment)
+        if (customer.AgreedPayment.Value(visit, item) is long payment)
         {
             explain?.Invoke(new TradePriceLine(TradeQuoteText.Bid, payment, false));
             return payment;
         }
-        var bid = terms.Bid?.Invoke(visit, item);
+        if (!terms.BuysItems) return null;
+        var bid = customer.Bid.Value(visit, item);
         if (!bid.HasValue || bid <= 0) return bid;
         explain?.Invoke(new TradePriceLine(TradeQuoteText.Bid, bid.Value, false));
         int retail = terms.AcceptsRetailMarkup ? markup : 0;
@@ -60,12 +62,15 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
         TradeQuoteText.Percent(explain, TradePriceReasons.Variety, variety);
         decimal percent = (decimal)retail + perfume + tips + variety;
         decimal marketRate = (market?.PricePercent(item, explain) ?? 0) + TradeRestrictions.MarketPercent(item, seller as Players.Player, false, explain);
-        int adjustment = terms.BidAdjustmentPercent?.Invoke(visit, item) ?? 0;
+        int adjustment = customer.BidAdjustmentPercent.Value(visit, item);
         TradeQuoteText.Percent(explain, terms.BidAdjustmentLabel ?? TradeQuoteText.Discount, adjustment);
         marketRate += adjustment;
-        int penalty = ShopPlayerProperties.TradePenaltyFor(seller, explain, -1);
+        ITradePriceEffects priceEffects = null;
+        seller?.TryGet(out priceEffects);
+        int penalty = priceEffects?.PenaltyPercent ?? 0;
+        if (explain != null) priceEffects?.ExplainPenalty(-1, explain);
         decimal negotiated = visit.TryGet<IBargaining>(out var bargaining) ? bargaining.PriceFactor(TradeDirection.PlayerSells, explain) : 1;
-        decimal factor = ShopPlayerProperties.SaleMultiplierFor(seller);
+        decimal factor = priceEffects?.SaleMultiplier ?? 1m;
         TradeQuoteText.Percent(explain, TradeQuoteText.Multiplier, (factor - 1) * 100);
         decimal raw = bid.Value * Math.Max(0,100m + percent - penalty + marketRate)/100m * negotiated;
         if (raw <= 0 || factor == 0) return 0;

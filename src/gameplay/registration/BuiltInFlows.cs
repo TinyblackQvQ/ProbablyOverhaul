@@ -106,6 +106,7 @@ public static class BuiltInFlows
         Add(BuiltInFlows.Audio, c => new Audio.AudioWriter(c, audio), () => audio);
         Add(Categories, c => new CategoryWriter(c), () => { content.Categories.Close(); return content.Categories; });
         Add(Chemicals, c => new ChemicalWriter(c), () => { content.Chemicals.PublishDefinitions(); return content.Chemicals; });
+        InSequence(plan.DefineOrdered(ModuleStatReader.Definitions, reader => reader.Priority));
         InSequence(ModuleAffixes.DefineFlow(plan));
         InSequence(FinishingRecipe.DefineFlow(plan));
         InSequence(plan.Define(Items, content.OpenItems));

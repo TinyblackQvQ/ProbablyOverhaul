@@ -139,13 +139,13 @@ static class PerkChecks
     private sealed class ObserverPerk : PerkDefinition
     {
         internal ObserverPerk(Action<PerkBinding> bind) : base(observer, bind) { }
-        public override void Attach(Player owner)
+        protected override void OnAttach(Player owner)
         {
             if (!owner.TryGet<OwnerMarker>(out var marker)) owner.Set(marker = new OwnerMarker());
             marker.AttachCount++;
             marker.CreditsAtAttach = owner.Credits;
         }
-        public override void Detach(Player owner) => owner.Get<OwnerMarker>().DetachCount++;
+        protected override void OnDetach(Player owner) => owner.Get<OwnerMarker>().DetachCount++;
     }
 
     private sealed class Addon : ContentMod

@@ -16,7 +16,9 @@ public sealed class PaperFormControls
     internal Action<TMP_InputField> StyleEditor;
     internal ScrollRect.ScrollbarVisibility ScrollVisibility;
     internal Toggle.ToggleTransition ToggleTransition;
-    internal float ScrollbarSpacing, Elasticity, PreferredButtonWidth;
+    internal float ScrollbarSpacing { get; set; }
+    internal float Elasticity { get; set; }
+    internal float PreferredButtonWidth { get; set; }
     internal Color Accepted, Rejected;
 
     /// <summary>Mount a draggable, dismissible paper surface for a window. Size is in the 1920-wide reference layout.</summary>

@@ -22,10 +22,11 @@ internal sealed partial class InputScenarios
         Check(shop.TryCallNextCustomer() && shop.CurrentVisit == wanted, "admit the secretly wanted visitor");
         shop.Conversation.Close();
         long balance = shop.Player.Credits;
-        Check(CounterSecuritySystem.TryAct(shop,shop.Player,wanted,CounterAction.Report), "report the visitor");
+        Check(shop.Get<CounterSecuritySession>().TryAct(shop.Player,wanted,CounterAction.Report), "report the visitor");
         float deadline = Time.time + duration + 5;
         while (!lead.AtCounter && Time.time < deadline) yield return null;
-        Check(lead.AtCounter && shop.Player.Credits == balance, "officer arrived before reward");
+        Check(lead.AtCounter && lead.enabled && visuals.ArrestArtwork.Partner.enabled &&
+            shop.Player.Credits == balance, "both report officers enter before the reward");
         var approach = Field(lead, "tween");
         Vector3 counter = lead.transform.position;
         for (int i = 0; i < 15 && shop.Conversation.IsActive; ++i) shop.Conversation.Advance();

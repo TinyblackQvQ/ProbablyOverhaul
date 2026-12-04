@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Agriculture;
 using System;
 using System.Linq;
 using ProbablyOverhaul.Content;
@@ -121,7 +122,7 @@ internal static class FactionVisitors
         }
         int upperGuestChance = shop.Player.Properties.GetOrDefault(ShopReputationProperties.UpperGuestChance);
         if (upperGuestChance > 0 && Roll(upperGuestChance))
-            RegularVisitors.TryDrawUpper(day);
+            shop.Get<RegularVisitors>().TryDrawUpper(day);
         if ((shop.SkipIntro || day.Day > 13) && Ready("ulDiscerningShopper") && shop.Player.Properties.GetOrDefault(ShopReputationProperties.LuxuryShopperVisits) &&
             shop.GetGrid(ShopArea.DisplayCase).Placed.Any(p => p.Item.Categories.Contains(StockItem.Category("luxury_item"))) &&
             Roll(1 + (int)rep.ForFaction(FactionRanks.Upper).Amount / 5)) Add("ulDiscerningShopper");
@@ -156,7 +157,7 @@ internal static class FactionVisitors
     }
     private static void SecurityStock(ShopSession shop)
     {
-        FirearmLicensing.OfferSecurityStock(shop);
+        shop.Get<FirearmLicensing>().OfferSecurityStock();
         bool reliable = shop.Player.Properties.GetOrDefault(ShopReputationProperties.GuaranteedSurplusStock);
         if (reliable || Roll(15)) Offer(shop, "stun_gun");
         if (reliable || Roll(15)) Offer(shop, "tazer");
@@ -212,7 +213,7 @@ internal static class FactionVisitors
             }
         }
         From(ShopLoot.PackedFood, 4); From(DumpingGroundLoot.Household, 4); From(DumpingGroundLoot.Medical, 2);
-        if (shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Winemaker))
+        if (shop.Offers(static access => access.Wine.Value))
             for (int i = 0; i < 3; i++) if (Roll(chance)) Offer(shop, "wine_yeast_red", stolen: true);
         From(ShopLoot.PackedFood, 1, true);
     }

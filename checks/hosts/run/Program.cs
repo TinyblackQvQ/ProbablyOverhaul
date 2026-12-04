@@ -39,7 +39,8 @@ sealed class RunLink : IHostStateComponent, IHostComponentLifetime
     internal IGameItem Target { get; set; }
     private readonly Action removed;
     public RunLink(Action removed) => this.removed = removed;
-    public string StateKey => "fixture::component/run_link";
+    private static readonly ResourceId SnapshotId = new("fixture", "component", "run_link");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
     public JObject SaveState(IItemFactory snapshot) => new() { ["target"] = snapshot.WriteReference(Target ?? Link?.Target) };
     public void RestoreState(JObject data, IItemFactory snapshot) => Link = snapshot.ReadReference(data["target"]);
     public void OnRemoved() => removed();

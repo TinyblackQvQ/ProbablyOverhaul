@@ -22,22 +22,13 @@ internal static class WeeklyLotteryContent
         boughtScratchers = new ResourceId("ps", "visit_state", "impulse_scratchers").FullId;
     private static readonly (int CashMultiple, int Chance)[] impulse = { (1,100), (2,50), (5,40), (10,30), (25,20) };
     private static readonly ResourceId Seller = new("ps","customer","lottery_representative");
-    internal static readonly PlayerPropertyKey<int> LuckDays = new("ps::player_property/liquid_luck_days");
     internal static readonly PlayerPropertyKey<bool> EarlyAccess = new("ps::player_property/early_lottery");
     internal static readonly PlayerPropertyKey<int> Scratchers = new("ps::player_property/scratchers_started");
     internal static readonly PlayerPropertyKey<int> FinishedScratchers = new("ps::player_property/scratchers_finished");
     internal static readonly PlayerPropertyKey<decimal> ScratcherWinnings = new("ps::player_property/scratcher_winnings");
     internal static readonly PlayerPropertyKey<bool> CoinGranted = new("ps::player_property/lottery_coin_granted");
-    internal static readonly HeldItemEffect CoinEffect = new();
 
     internal static bool Unlocked(ShopSession shop) => shop.Day > 14 || shop.Player.Properties.GetOrDefault(EarlyAccess);
-    internal static void SetLuckDays(Player p,int days)
-    {
-        p.Properties.Set(LuckDays,days);
-        if (days > 0) p.Properties.SetModifier(ShopPlayerProperties.Luck,LuckDays,75);
-        else p.Properties.RemoveModifier(ShopPlayerProperties.Luck,LuckDays);
-    }
-
     internal static void Register(RegistrationPlan plan)
     {
         TextRef sellerName=null;
@@ -56,7 +47,9 @@ internal static class WeeklyLotteryContent
         }));
         plan.OnRegister(BuiltInFlows.PlayerProperties,w =>
         {
-            w.Define(LuckDays,0); w.Define(EarlyAccess,false); w.Define(Scratchers,0); w.Define(CoinGranted,false);
+            w.Define(LotteryLuck.Days, 0, static (left, right) => (int)Math.Clamp((long)left + right, int.MinValue, int.MaxValue));
+            w.OnPlayerCreated(player => player.Set(new LotteryLuck(player)));
+            w.Define(EarlyAccess,false); w.Define(Scratchers,0); w.Define(CoinGranted,false);
             w.Define(FinishedScratchers,0); w.Define(ScratcherWinnings,0m);
         });
         plan.OnRegister(BuiltInFlows.Items,w =>
@@ -93,23 +86,12 @@ internal static class WeeklyLotteryContent
             w.Register(StoryEventDefinition.Listen(new ResourceId("ps","story","lottery/draw"),ShopSession.StoreScene,scope =>
             {
                 var shop=scope.Scene<ShopSession>(); var player=shop.Player;
-                scope.Track(player.HeldItems.Observe(CoinEffect,held =>
-                {
-                    if (held) player.Properties.SetModifier(ShopPlayerProperties.Luck,CoinEffect,5);
-                    else player.Properties.RemoveModifier(ShopPlayerProperties.Luck,CoinEffect);
-                }));
-                int remaining=player.Properties.Get(LuckDays);
-                SetLuckDays(player,remaining);
                 scope.On(shop.NightCompleted,night =>
                 {
                     if (shop.GetMarket().Lottery.Draw(shop) && shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(winningNews.Id,out var release))
                         shop.GetMarket().Schedule(release,night.Day+1,true,WeeklyLottery.Display(shop.GetMarket().Lottery.WinningNumbers));
-                    int left=player.Properties.Get(LuckDays);
-                    if (left>0)
-                    {
-                        SetLuckDays(player,left-1);
-                        if (left==1) shop.Get<ShopNightServices>().AddNightReportLine(wornOff);
-                    }
+                    if (player.Get<LotteryLuck>().AdvanceNight())
+                        shop.Get<ShopNightServices>().AddNightReportLine(wornOff);
                 });
                 scope.On(shop.ShutterOpened,_=>
                 {
@@ -166,9 +148,9 @@ internal static class WeeklyLotteryContent
     internal sealed class ScratchTicketStack : ItemComponent, IPlayerItemUse, IItemStateComponent
     {
         private readonly IItemFactory factory;
-        internal int? SpawnLuck;
+        internal int? SpawnLuck { get; set; }
         internal ScratchTicketStack(IItemFactory factory) { this.factory = factory; }
-        public DialogueText ActionName => PlayerConsumable.UseLabel;
+        public DialogueText ActionName => ItemActionText.Use;
         public bool CanUse(Player player) => player.Inventory?.Session != null && player.HeldItems.Contains(Owner);
         public bool TryUse(Player player)
         {
@@ -209,7 +191,7 @@ internal static class WeeklyLotteryContent
     {
         private readonly TextRef started,average;
         internal GamblersCoin(TextRef started,TextRef average) { this.started=started; this.average=average; }
-        protected override void OnCreated() => CoinEffect.SetActive(Owner,true);
+        protected override void OnCreated() => LotteryLuck.Coin.SetActive(Owner,true);
         public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output)
         {
             if (item.Components.Possession?.Owner is not Player p) return;

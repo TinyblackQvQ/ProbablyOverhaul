@@ -25,7 +25,7 @@ foreach (bool installInjuries in new[] { false, true })
         continue;
     }
     var use = item.Get<IPlayerItemUse>();
-    ScavengingInjuries.Injure(player, 7);
+    player.Get<IScavengingInjuries>().Injure(7);
     var wound = player.Properties.GetProperty(ScavengingInjuries.Condition);
     Check(wound.Value.Fresh);
     wound.SetModifier(observer, new WoundCondition(7, false, true));
@@ -33,10 +33,10 @@ foreach (bool installInjuries in new[] { false, true })
     wound.SetModifier(observer, new WoundCondition(2, true));
     Check(!use.CanUse(player) && !use.TryUse(player) && item.Lifecycle == ItemLifecycle.Alive);
     using var restored = Player.Restore(content.Perks, player.SaveData());
-    Check(ScavengingInjuries.Read(restored).Severity == 7 && ScavengingInjuries.Read(restored).Fresh);
-    Check(ScavengingInjuries.TryTreat(restored, 0) && !ScavengingInjuries.Read(restored).Fresh);
+    Check(restored.Properties.GetOrDefault(ScavengingInjuries.Condition).Severity == 7 && restored.Properties.GetOrDefault(ScavengingInjuries.Condition).Fresh);
+    Check(restored.Get<IScavengingInjuries>().TryTreat(0) && !restored.Properties.GetOrDefault(ScavengingInjuries.Condition).Fresh);
     using var recovered = Player.Restore(content.Perks, restored.SaveData());
-    var savedWound = ScavengingInjuries.Read(recovered);
+    var savedWound = recovered.Properties.GetOrDefault(ScavengingInjuries.Condition);
     Check(savedWound.Severity == 7 && savedWound.Stable && !savedWound.Fresh);
     wound.RemoveModifier(observer);
     observer.Blocked = true;
@@ -44,13 +44,17 @@ foreach (bool installInjuries in new[] { false, true })
     observer.Blocked = false;
     Check(use.TryUse(player) && observer.Uses == 1 && item.Lifecycle == ItemLifecycle.Destroyed);
     Check(!use.CanUse(player) && !use.TryUse(player));
-    Check(wound.Value.Stable && wound.Value.Severity == 6 && ScavengingInjuries.Read(other).Severity == 0);
+    Check(wound.Value.Stable && wound.Value.Severity == 6 && other.Properties.GetOrDefault(ScavengingInjuries.Condition).Severity == 0);
     foreach (var id in new[] { "shared", "late", "instance", "custom" })
     {
         using var dressing = content.ItemFactory.Create(ResourceId.Parse("observer::item/" + id));
         Check((dressing.Get<IPlayerItemUse>() is CustomUse) == (id == "custom"));
     }
 }
+var rolls = new RollSequence();
+Check(new SearchPreview(false, 1, 5, 1, false, false).RollInjury(rolls) == 0 && rolls.Count == 0);
+Check(new SearchPreview(false, 1, 5, 1, true, false).RollInjury(rolls) == 2 && rolls.Count == 1);
+Check(new SearchPreview(false, 1, 5, 1, true, true).RollInjury(rolls) == 5 && rolls.Count == 3);
 Console.WriteLine("Scavenging PASS independent medical stock, injury ownership, save/restore, modifiers and registration hooks.");
 
 static void Check(bool condition)
@@ -116,4 +120,11 @@ sealed class CustomUse : ItemComponent, IPlayerItemUse
     public ProbablyOverhaul.Dialogue.DialogueText ActionName => ProbablyOverhaul.Dialogue.ItemActionText.Use;
     public bool CanUse(Player player) => false;
     public bool TryUse(Player player) => false;
+}
+
+sealed class RollSequence : Random
+{
+    private readonly double[] draws = { .01, .8, 0 };
+    internal int Count { get; private set; }
+    public override double NextDouble() => draws[Count++];
 }

@@ -22,18 +22,20 @@ internal sealed class Perfume : ItemComponent, ISecondHandItem, IItemInfoProvide
     private readonly bool refill;
     private int uses = 5, nights;
     private Perfume(int kind, bool refill) { this.kind = kind; this.refill = refill; }
-    private I18n.TextRef charges, recharge;
-    private QuantityTooltip chargeHint, rechargeHint;
+    private I18n.TextRef charges, recharge, tomorrow;
+    private QuantityTooltip rechargeHint;
+    private static readonly string[] remainingUses = { "(0/5)", "(1/5)", "(2/5)", "(3/5)", "(4/5)", "(5/5)" };
     internal static void Attach(ItemWriter w, string id, int kind, bool refill)
     {
         var text=w.Texts.ForSource("ps");
         var regular=StockItem.Item("neuroactive_perfume"); var automatic=StockItem.Item("self_refilling_neuroactive_perfume");
-        var charges=text.Bind(regular,"charges","Uses remaining: {0}/5");
-        var recharge=text.Bind(automatic,"recharge","Refills one use in {0} nights.");
+        var charges = text.Bind(regular, "charges", "Uses left:");
+        var recharge = text.Bind(automatic, "recharge", "Next use in {0} days");
+        var tomorrow = text.Bind(automatic, "tomorrow", "Next use tomorrow");
         var secondHand=text.Bind(automatic,"second_hand");
         w.Items.Get(StockItem.Item(id)).Extend(b =>
         {
-            var spray = new Perfume(kind, refill) { secondHand = secondHand, charges=charges, recharge=recharge };
+            var spray = new Perfume(kind, refill) { secondHand = secondHand, charges = charges, recharge = recharge, tomorrow = tomorrow };
             b.Add<IPlayerItemUse>(spray);
             if (refill) { b.Add<ILateNightProcessor>(spray); b.Add<ISecondHandItem>(spray); }
             else b.Add<IItemUnitValue>(spray);
@@ -50,8 +52,13 @@ internal sealed class Perfume : ItemComponent, ISecondHandItem, IItemInfoProvide
     public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
     {
         if (IsSecondHand) output.Add(new ItemInfoEntry(secondHand.Value));
-        output.Add(chargeHint.Get(charges,uses,"0").WithPresentation(Presentation.ItemHintStyle.Progress));
-        if (refill && uses<5) output.Add(rechargeHint.Get(recharge,3-nights,"0").WithPresentation(Presentation.ItemHintStyle.Recovery));
+        output.Add(new ItemInfoEntry(remainingUses[uses], uses, 5, charges.Value, Presentation.ItemHintStyle.Progress));
+        if (refill && uses < 5)
+        {
+            int days = 3 - nights;
+            var nextUse = days == 1 ? new ItemInfoEntry(tomorrow.Value) : rechargeHint.Get(recharge, days, "0");
+            output.Add(nextUse.WithPresentation(Presentation.ItemHintStyle.Recovery));
+        }
     }
     private I18n.TextRef secondHand;
     public long UnitValue => Owner.Definition.DefaultUnitValue * uses / 5;

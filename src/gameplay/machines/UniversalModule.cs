@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using ProbablyOverhaul.Resources;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Shop;
@@ -24,19 +25,38 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
     private readonly IItemFactory factory;
     private readonly ResourceId ruinedProduct;
     private readonly int tier;
-    private ModuleStats? modified;
+    private bool hasCustomStats;
+    private ModuleStats? SavedStats => hasCustomStats ? BaseStats : null;
+    private sealed class StatProperty : ModifiableProperty<ModuleStats, ModuleStatModifier>
+    {
+        private readonly UniversalModule module;
+        internal StatProperty(UniversalModule module) :
+            base(module.OriginalStats, static (basis, current, rule) => current + rule.Evaluate(basis)) => this.module = module;
+        protected override void RequireWrite()
+        {
+            var item = module.Owner ?? throw new ObjectDisposedException(nameof(UniversalModule));
+            item.Runtime?.RequireMainThread();
+        }
+    }
     private long priceAdjustment;
-    private readonly List<(ModuleAffixDefinition Def, JObject Data)> affixes = new(2);
-    private bool layoutDependent;
-    private SlotStorage previousStorage;
-    private int layoutVersion;
-    private ModuleLayout layout;
+    private sealed class Affix
+    {
+        internal ModuleAffixDefinition Def { get; }
+        internal JObject Data { get; }
+        internal ModuleAffixBinding Binding { get; set; }
+        internal Affix(ModuleAffixDefinition def, JObject data) { Def = def; Data = data; }
+    }
+    private List<Affix> affixes = new(2);
+    private readonly ModifiableProperty<ModuleStats, ModuleStatModifier> bonuses;
+    private bool created;
 
     private UniversalModule(ShopSpriteReference[] art, int performance, int efficiency, int quality, bool ruined,
         int tier, ResourceId ruinedProduct, IItemFactory factory, IReadOnlyDictionary<ResourceId,ModuleAffixDefinition> catalog)
     {
         this.art = art; this.performance = performance; this.efficiency = efficiency; this.quality = quality;
         this.ruined = ruined; this.ruinedProduct = ruinedProduct; this.tier = tier; this.factory = factory; this.catalog = catalog;
+        bonuses = new StatProperty(this);
+        bonuses.Changed += (_, _) => MarkDataChanged();
     }
     public IItemFlip Flip => this;
     public bool Flipped { get; set; }
@@ -47,12 +67,30 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
     public int Rotation { get => rotation; set { ShapeGrid.ValidateRotation(value); rotation = value; } }
     public ShopSpriteReference Art => art[form];
     private int Stat(int value) => form == 3 ? (int)(value * .75f) : value;
-    public ModuleStats BaseStats => modified ?? new ModuleStats(Stat(performance),Stat(efficiency),Stat(quality));
-    public void SetBaseStats(ModuleStats stats)
+    public event Action BaseStatsChanged;
+    private ModuleStats OriginalStats => new(Stat(performance),Stat(efficiency),Stat(quality));
+    public ModuleStats BaseStats => bonuses.BaseValue;
+    public ModuleStats Contribution => bonuses.Value;
+    public IModifiableProperty<ModuleStats, ModuleStatModifier> Bonuses => bonuses;
+    public void SetBaseStats(ModuleStats stats) => SetPermanentStats(stats);
+
+    private void SetPermanentStats(ModuleStats? stored)
     {
-        if (affixes.Count != 0) throw new InvalidOperationException("Set base stats before applying affixes.");
-        modified = stats;
-        MarkDataChanged();
+        int before = Owner?.Components.InformationVersion ?? 0;
+        ModuleStats basis = stored ?? OriginalStats;
+        bool changed = !basis.Equals(BaseStats);
+        bool previouslyCustom = hasCustomStats;
+        hasCustomStats = stored.HasValue;
+        bool completed = false;
+        try { bonuses.SetBase(basis); completed = true; }
+        finally
+        {
+            // A value observer can fail after the property has committed its new base.
+            bool baseChanged = changed && basis.Equals(BaseStats);
+            if (!completed && !baseChanged) hasCustomStats = previouslyCustom;
+            if (baseChanged) BaseStatsChanged?.Invoke();
+            if ((completed || baseChanged) && Owner?.Components.InformationVersion == before) MarkDataChanged();
+        }
     }
     private sealed class AffixReadout : IItemInfoProvider, ISharableComponent
     {
@@ -61,38 +99,57 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
         {
             var affixes = item.Get<IModuleAffixes>();
             for (int i = 0; i < affixes.Count; i++)
-                affixes.GetAffix(i).BuildInfo?.Invoke().Write(view, output);
+                affixes.GetAffix(i).BuildInfo.Value().Write(view, output);
         }
     }
     private sealed class ModuleNode : IModuleNode, ISharableComponent
     {
         internal static readonly ModuleNode Instance = new();
     }
-    public ModuleStats Contribution
-    {
-        get
-        {
-            var basis = BaseStats;
-            if (!layoutDependent) return basis;
-            var storage = Owner.Slots();
-            if (storage?.Holder is not IModuleLayoutHost machine || !storage.TryGetPlacement(Owner, out var placed) || !machine.AcceptsLayoutEffect(placed.OriginIndex))
-            {
-                previousStorage = null; layout = default;
-                return basis;
-            }
-            if (!ReferenceEquals(storage,previousStorage) || storage.Version != layoutVersion)
-            {
-                layout = new ModuleLayout(Owner); previousStorage = storage; layoutVersion = storage.Version;
-            }
-            var total = basis;
-            foreach (var affix in affixes)
-                if (affix.Def.LayoutBonus != null) total += affix.Def.LayoutBonus(basis,layout);
-            return total;
-        }
-    }
     private bool stuck;
     public bool Stuck { get => stuck; set { if (stuck != value) { stuck = value; MarkDataChanged(); } } }
-    protected override void OnDestroyed() { previousStorage = null; layout = default; }
+
+    protected override void OnCreated()
+    {
+        created = true;
+        foreach (var effect in affixes) Mount(effect);
+    }
+
+    private void Mount(Affix effect)
+    {
+        if (effect.Def.OnMount.Value == ModuleAffixDefinition.NoBinding && effect.Def.OnUnmount.Value == ModuleAffixDefinition.NoBinding) return;
+        var binding = new ModuleAffixBinding(Owner, effect.Data, bonuses);
+        effect.Binding = binding;
+        try { effect.Def.OnMount.Value(binding); }
+        catch (Exception error)
+        {
+            try { Unmount(effect); }
+            catch (Exception cleanup) { throw new AggregateException(error, cleanup); }
+            throw;
+        }
+    }
+
+    private static void Unmount(Affix effect)
+    {
+        if (effect.Binding is not { } binding) return;
+        effect.Binding = null;
+        try { effect.Def.OnUnmount.Value(binding); }
+        finally { binding.Release(); }
+    }
+
+    private void ReleaseAffixes()
+    {
+        List<Exception> failures = null;
+        for (int i = affixes.Count - 1; i >= 0; i--)
+            try { Unmount(affixes[i]); }
+            catch (Exception error) { (failures ??= new()).Add(error); }
+        if (failures != null) throw new AggregateException(failures);
+    }
+    protected override void OnDestroyed()
+    {
+        try { ReleaseAffixes(); }
+        finally { affixes.Clear(); BaseStatsChanged = null; }
+    }
     public long UnitValue => Math.Max(1,(long)(Owner.Definition.DefaultUnitValue * (form switch { 0 => 1f, 3 => .85f, _ => .92f })) + priceAdjustment);
     public string StateKey => "ps::component/system_module";
     public int SchemaVersion => 2;
@@ -100,45 +157,80 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
     {
         var effects = new JArray();
         foreach (var effect in affixes) effects.Add(new JObject { ["id"] = effect.Def.Id.FullId, ["data"] = effect.Data.DeepClone() });
-        return new JObject { ["form"] = form, ["rotation"] = rotation, ["flipped"] = Flipped, ["stats"] = modified?.Save(),
+        return new JObject { ["form"] = form, ["rotation"] = rotation, ["flipped"] = Flipped, ["stats"] = SavedStats?.Save(),
             ["stuck"] = stuck, ["priceAdjustment"] = priceAdjustment, ["affixes"] = effects };
     }
     public void ReadData(JObject data, int version)
     {
         int index = data.Value<int>("form");
-        if (version != SchemaVersion || (uint)index >= art.Length) throw new ArgumentException("Invalid module form.");
-        Rotation = data.Value<int>("rotation"); Flipped = data.Value<bool>("flipped"); form = index;
-        affixes.Clear(); layoutDependent = false; previousStorage = null; layout = default;
-        modified = data["stats"] is JArray stats ? ModuleStats.Read(stats) : null;
-        stuck = data.Value<bool>("stuck");
-        priceAdjustment = data.Value<long>("priceAdjustment");
-        if (data["affixes"] is JArray rows)
-            foreach (var row in rows)
-            {
-                var def = catalog[ResourceId.Parse(row.Value<string>("id"))];
-                affixes.Add((def,(JObject)row["data"].DeepClone()));
-                layoutDependent |= def.LayoutBonus != null;
-            }
-        MarkDataChanged();
+        if (version != SchemaVersion || (uint)index >= art.Length || data["affixes"] is not JArray rows || rows.Count > 2)
+            throw new ArgumentException("Invalid module snapshot.");
+        int orientation = data.Value<int>("rotation");
+        ShapeGrid.ValidateRotation(orientation);
+        var next = new List<Affix>(2);
+        foreach (var row in rows)
+        {
+            var def = catalog[ResourceId.Parse(row.Value<string>("id"))];
+            if (row["data"] is not JObject state || !CanAdd(def, next)) throw new ArgumentException("Invalid saved affix.");
+            next.Add(new Affix(def, (JObject)state.DeepClone()));
+        }
+        var stored = data["stats"] is JArray stats ? ModuleStats.Read(stats) : (ModuleStats?)null;
+        var previous = (form, rotation, Flipped, SavedStats, stuck, priceAdjustment, affixes);
+        using var transfer = ItemPossession.BeginTransfer();
+        try { Install(index, orientation, data.Value<bool>("flipped"), stored, data.Value<bool>("stuck"), data.Value<long>("priceAdjustment"), next); }
+        catch (Exception error) when (created)
+        {
+            try { Install(previous.form, previous.rotation, previous.Flipped, previous.SavedStats, previous.stuck, previous.priceAdjustment, previous.affixes); }
+            catch (Exception cleanup) { throw new AggregateException(error, cleanup); }
+            throw;
+        }
+    }
+
+    private void Install(int shape, int orientation, bool flipped, ModuleStats? stats, bool jammed, long price, List<Affix> next)
+    {
+        ReleaseAffixes();
+        form = shape; rotation = orientation; Flipped = flipped; stuck = jammed; priceAdjustment = price;
+        affixes = next;
+        SetPermanentStats(stats);
+        if (created) foreach (var effect in affixes) Mount(effect);
     }
     public int Count => affixes.Count;
     public ModuleAffixDefinition GetAffix(int index) => affixes[index].Def;
     public bool TryAddAffix(ResourceId id) => catalog.TryGetValue(id,out var definition) && Add(definition);
-    private bool Add(ModuleAffixDefinition def)
+    private bool CanAdd(ModuleAffixDefinition def, List<Affix> installed)
     {
-        if (ruined || affixes.Count >= 2 || !AcceptsAffix(def)) return false;
-        foreach (var existing in affixes)
+        if (ruined || installed.Count >= 2 || !AcceptsAffix(def)) return false;
+        foreach (var existing in installed)
         {
             if (existing.Def.Id.Equals(def.Id)) return false;
             foreach (var conflict in existing.Def.Excludes) if (conflict.Equals(def.Id)) return false;
             foreach (var conflict in def.Excludes) if (conflict.Equals(existing.Def.Id)) return false;
         }
+        return true;
+    }
+    private bool Add(ModuleAffixDefinition def)
+    {
+        if (!CanAdd(def, affixes)) return false;
         var data = new JObject();
         var state = State(data);
-        def.Initialize?.Invoke(state);
-        modified = state.Stats; priceAdjustment = state.PriceAdjustment;
-        affixes.Add((def,data)); layoutDependent |= def.LayoutBonus != null;
-        MarkDataChanged();
+        def.Initialize.Value(state);
+        var effect = new Affix(def, data);
+        var previous = SavedStats;
+        long previousPrice = priceAdjustment;
+        affixes.Add(effect);
+        priceAdjustment = state.PriceAdjustment;
+        try
+        {
+            SetPermanentStats(state.Stats);
+            if (created) Mount(effect);
+        }
+        catch
+        {
+            affixes.Remove(effect);
+            priceAdjustment = previousPrice;
+            SetPermanentStats(previous);
+            throw;
+        }
         return true;
     }
     private bool AcceptsAffix(ModuleAffixDefinition definition) => definition.Target == ModuleAffixTarget.Both ||
@@ -146,15 +238,16 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
     private ModuleAffixState State(JObject data) => new(tier,data) { Stats = BaseStats, PriceAdjustment = priceAdjustment };
     public void AfterMachineRun(ModuleRunContext run)
     {
+        using var transfer = ItemPossession.BeginTransfer();
         bool ruin = false;
         foreach (var effect in affixes)
         {
-            if (effect.Def.OnUse == null) continue;
+            if (effect.Def.OnUse.Value == ModuleAffixDefinition.NoUse) continue;
             var state = State(effect.Data);
-            effect.Def.OnUse(state,GameplayRandom.Current);
+            effect.Def.OnUse.Value(state,GameplayRandom.Current);
             ruin |= state.Ruined;
-            modified = state.Stats; priceAdjustment = state.PriceAdjustment;
-            MarkDataChanged();
+            priceAdjustment = state.PriceAdjustment;
+            SetPermanentStats(state.Stats);
         }
         if (ruin) run.TryReplaceWith(factory, ruinedProduct);
     }
@@ -172,7 +265,7 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
         if (art.Length <= 1) return;
         int roll = random.Next(101);
         form = roll <= 25 ? 1 : roll <= 50 ? 2 : roll <= 75 ? 3 : 0;
-        MarkDataChanged();
+        SetPermanentStats(SavedStats);
     }
 
     private void DrawAffixes(Random random, int count)

@@ -32,7 +32,7 @@ internal sealed partial class FinisherWindow
         // when another section (or a longer translated header) makes the shared frame taller.
         var socket = Image(Box(mount.Root,"Product socket",0,0,16,16),null,new Color32(40,38,44,255));
         Place(mount,"Product icon",1,1,controls.ItemIcon(new WindowValue<ShopSpriteReference>(() => selected?.Sprite,selection.Listen),14,14));
-        var title = LabelAt(mount,"Product",19,0,1,10,7,TextAlignmentOptions.TopLeft);
+        var title = LabelAt(mount,"Product",19,0,1,10,6,TextAlignmentOptions.TopLeft);
         title.enableWordWrapping = true;
         var categoriesLabel = LabelAt(mount,"Categories",19,10,1,10,5.5f,TextAlignmentOptions.TopLeft,rich:true);
         categoriesLabel.enableWordWrapping = true;
@@ -40,10 +40,10 @@ internal sealed partial class FinisherWindow
         var indicator = Image(Box(mount.Root,"Status lamp",0,0,8,8),mount.Skin.IndicatorFrame,Color.white);
         var lamp = Image(Box(indicator.rectTransform,"Light",1.5f,1.5f,5,5),mount.Skin.IndicatorOff,Color.white);
         var rule = Image(Box(mount.Root,"Separator",0,0,1,1),null,mount.Skin.FillColor);
-        var heading = LabelAt(mount,"Expected product",0,0,1,10,7);
-        var purity = LabelAt(mount,"Purity",0,0,1,10,6,rich:true);
-        var value = LabelAt(mount,"Value",0,0,1,10,6);
-        heading.fontStyle = FontStyles.Bold;
+        var heading = LabelAt(mount,"Expected product",0,0,1,10,6);
+        var purity = LabelAt(mount,"Purity",0,0,1,10,5.5f,rich:true);
+        var value = LabelAt(mount,"Value",0,0,1,10,5.5f,rich:true);
+        purity.color = value.color = status.color = Muted;
 
         var enabled = new WindowValue<bool>(() => preview.Count > 0,data.Listen);
         var matchEnabled = new WindowValue<bool>(() => canMatch,data.Listen);
@@ -56,12 +56,12 @@ internal sealed partial class FinisherWindow
         bool ready = false;
         bottom = mount.Child("Output actions", _ => Arrange());
         Row(2,
-            Button(text.Caption("match"),() => { if (machine.AutoMatch()) reveal.Raise(); },matchEnabled),
-            Button(text.Caption("produce_all"),() => machine.TryFinishBatch(),enabled),
-            Button(ProduceCaption,ProduceRequested,enabled))(bottom);
+            Button(text.Caption("match"),() => { if (machine.AutoMatch()) reveal.Raise(); },matchEnabled,fontSize:5.75f),
+            Button(text.Caption("produce_all"),() => machine.TryFinishBatch(),enabled,fontSize:5.75f),
+            Button(ProduceCaption,ProduceRequested,enabled,fontSize:5.75f))(bottom);
         const int thumbArea = 16, sliderWidth = ControlWidth - 29;
         Place(slider,"Slider",0,0,Slider(scale,RequestedAmount,ChooseQuantity,sliderWidth,sliderEnabled,hitHeight:thumbArea));
-        count = LabelAt(slider,"Selected quantity",sliderWidth,0,29,thumbArea,6,TextAlignmentOptions.MidlineRight);
+        count = LabelAt(slider,"Selected quantity",sliderWidth,0,29,thumbArea,5.5f,TextAlignmentOptions.Center);
         slider.SetSize(new Vector2(ControlWidth,thumbArea));
 
         static void Rect(RectTransform rect, float x, float y, float width, float height)
@@ -118,7 +118,7 @@ internal sealed partial class FinisherWindow
             if (preview.HasUnit)
             {
                 var culture = text["purity"].Culture;
-                detail = preview.GradeName+"  "+preview.PurityPercent.ToString("0.##",culture)+"%";
+                detail = "<color=#CFDEC7>"+preview.GradeName+"</color>  <color=#E4E3D4>"+preview.PurityPercent.ToString("0.##",culture)+"%</color>";
                 if (preview.PurityReduction > 0)
                     detail += "  <color=#F0A097>(-"+preview.PurityReduction.ToString("0.##",culture)+"%)</color>";
             }
@@ -129,7 +129,7 @@ internal sealed partial class FinisherWindow
             count.text = amount+" / "+preview.Count;
             string unit = preview.HasUnit ? Money(preview.UnitValue) : "—";
             string total = preview.HasUnit ? Money(preview.TotalFor(amount)) : "—";
-            string next = text.Get("unit_value")+"  "+unit+"  ("+text["total_value"].Format(total)+")";
+            string next = text.Get("unit_value")+"  <color=#E4E3D4>"+unit+"</color>  ("+text["total_value"].Format(total)+")";
             if (value.text == next) return;
             value.text = next;
             float actualWidth = value.rectTransform.rect.width;

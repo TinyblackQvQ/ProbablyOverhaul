@@ -14,6 +14,7 @@ using ProbablyOverhaul.Nutrition;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Runtime;
+using ProbablyOverhaul.Scavenging;
 using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Story;
 using ProbablyOverhaul.Trading;
@@ -243,23 +244,34 @@ internal static class BaseOpeningChecks
             test.Destroy();
         }
         Check(sawGrowth && sawBreakdown,"late and skip-intro drop callbacks generated module effects");
+        using (var run = Start("apprentice", true))
+        {
+            var owner = run.Player;
+            var days = owner.Properties.GetProperty(LotteryLuck.Days);
+            days.SetModifier(run, 2);
+            var potion = content.ItemFactory.Create(Id("item/liquid_luck"));
+            run.Shop.RestoreItem(potion, ShopArea.Counter);
+            Check(potion.Get<IPlayerItemUse>().TryUse(owner) && days.BaseValue == 3 && days.Value == 5 &&
+                run.Shop.Counter.Placed.Any(entry => entry.Item.Definition.Id.Equals(Id("item/mini_bottle"))),
+                "A potion consumed from the counter returns its bottle and adds only to stored days.");
+        }
         using (var dependence = Start("apprentice",true,"alcohol_addiction"))
         {
             dependence.Mount(runtime); dependence.Shop.Mount(runtime);
             var bottle = dependence.Player.Inventory.Placed.First(p => p.Item.Definition.Id.Id=="nudka").Item;
             var owner = dependence.Player;
-            Check(ShopPlayerProperties.TradePenaltyFor(owner)==8 && bottle.Get<IPlayerItemUse>().TryUse(owner) &&
-                ShopPlayerProperties.TradePenaltyFor(owner)==0,"opening drink relieves only its owner's withdrawal");
+            Check(owner.Get<ITradePriceEffects>().PenaltyPercent==8 && bottle.Get<IPlayerItemUse>().TryUse(owner) &&
+                owner.Get<ITradePriceEffects>().PenaltyPercent==0,"opening drink relieves only its owner's withdrawal");
             for (int i=0;i<7;i++) owner.AdvanceDay();
-            Check(ShopPlayerProperties.TradePenaltyFor(owner)==8,"withdrawal resumes three days after alcohol cover ends");
+            Check(owner.Get<ITradePriceEffects>().PenaltyPercent==8,"withdrawal resumes three days after alcohol cover ends");
             for (int i=0;i<17;i++) owner.AdvanceDay();
-            Check(!owner.Properties.Get(ShopPlayerProperties.AlcoholDependence) && ShopPlayerProperties.TradePenaltyFor(owner)==0,"twenty days clears the perk");
+            Check(!owner.Properties.Get(ShopPlayerProperties.AlcoholDependence) && owner.Get<ITradePriceEffects>().PenaltyPercent==0,"twenty days clears the perk");
         }
         using (var origin = Start("apprentice",true))
         {
             var sample = origin.SaveData();
-            sample["day"] = 9; sample["shop"]["lastOrderDay"] = 8;
-            sample["shop"]["networkUpgrades"][MarketOrders.Access.FullId] = new JObject { ["day"] = 8, ["count"] = 1, ["held"] = true };
+            sample["day"] = 9; sample["shop"]["components"]["probablystolen::component/shop_market_day"]["day"] = 8;
+            sample["shop"]["components"]["probablystolen::component/network_account"]["networkUpgrades"][MarketOrders.Access.FullId] = new JObject { ["day"] = 8, ["count"] = 1, ["held"] = true };
             sample["market"] = new JObject { ["entries"] = new JArray(new JObject {
                 ["id"] = Id("market_event/construction_project").FullId,["start"] = 9,["end"] = 11 }) };
             using var first = GameRun.Restore((JObject)sample.DeepClone(),content);
@@ -364,6 +376,15 @@ internal static class BaseOpeningChecks
             Console.WriteLine($"POST-TUTORIAL SHUTTER: {waterDays}/{samples} with a water buyer; {minimum}–{maximum} total visitors; 250 appeal, 6 L, days 14–20 independently sampled.");
             Check(waterDays == samples, "a full jug consistently attracts the registered showcase buyer");
         }
+        using (var ordinary = Start("apprentice"))
+        using (var arthritis = Start("apprentice", false, "degenerative_osteoarthritis"))
+        {
+            var dressing = content.Items.Get(Id("item/topical_bandage_item"));
+            int startingCount = ordinary.Player.HeldItems.Count(dressing) + 2;
+            Check(arthritis.Player.HeldItems.Count(dressing) == startingCount, "arthritis adds two topical bandages at opening");
+            using var resumed = GameRun.Restore(arthritis.SaveData(), content);
+            Check(resumed.Player.HeldItems.Count(dressing) == startingCount, "restoring the persistent search restriction does not repeat opening supplies");
+        }
         using (var visit = Start("apprentice",true))
         {
             visit.Mount(runtime); var shop = visit.Shop; shop.Mount(runtime);
@@ -371,6 +392,17 @@ internal static class BaseOpeningChecks
             while (shop.TryCallNextCustomer()) { Talk(shop); shop.TryDismissCustomer(); }
             shop.SetShutterOpen(false);
             Check(shop.TryTravelTo(Id("outside_destination/dumping_ground")) && shop.TryDoOutingActivity(),"registered dumping ground action reachable");
+            Check((bool?)visit.Player.Get<PlayerOuting>().VisitData["test::scavenging/found"] == true,
+                "an external tool-drop hook runs through the actual successful search");
+            var materialTools = new[] { "welder", "wire_cutter", "screwdriver", "screwdriver" }
+                .Select(name => content.ItemFactory.Create(Id("item/" + name))).ToArray();
+            foreach (var tool in materialTools) Check(shop.DropOnOutingGround(tool), "admit registered salvage tool");
+            var drops = new List<ResourceId>();
+            ((ScavengingDestination)shop.CurrentDestination).ToolDrops.Value(new SearchFind(shop, new FixedRoll(0d),
+                id => { drops.Add(id); return true; }, () => { }));
+            Check(drops.SequenceEqual(new[] { Id("item/nuts_metal"), Id("item/wire"), Id("item/scrap_metal") }),
+                "tool drops use the registered order and roll once for either screwdriver");
+            foreach (var tool in materialTools) tool.Destroy();
             var keep = content.ItemFactory.Create(Id("item/water_test_strip"));
             var leave = content.ItemFactory.Create(Id("item/water_test_strip"));
             var possession = new List<bool>();
@@ -388,14 +420,49 @@ internal static class BaseOpeningChecks
                 shop.TryMoveOutingItem(keep,OutingPocket.BagContents,0,0),"drag from pack to an exact ground cell and back");
             Check(possession.SequenceEqual(new[] { false, true, false, true, false, true }) && !shop.Player.HeldItems.Contains(leave),
                 "outside title follows ground pickup and drop; moving between hands and backpack is silent");
+            var destination = (ScavengingDestination)shop.CurrentDestination;
+            var rules = visit.Player.Get<ScavengingRisk>();
+            var attempts = visit.Player.Properties.GetProperty(ScavengingRisk.Attempts);
+            var arthritis = Id("perk/degenerative_osteoarthritis");
+            Check(visit.Player.TryAddPerk(arthritis) && rules.AdjustLimit.Value(15, 5) == 3 &&
+                rules.AdjustLimit.Value(22, 5) == 2, "mobility reduces the personal limit once per elapsed week");
+            shop.Get<ScavengingConditions>().ExtraAttempts.SetModifier(runtime, 5);
+            attempts.SetBase(2);
+            Check(!destination.Preview.Value(shop).CanSearch && !shop.TryDoOutingActivity(),
+                "bonus attempts cannot bypass the perk's personal limit");
+            Check(visit.Player.TryRemovePerk(arthritis) && destination.Preview.Value(shop).CanSearch,
+                "removing the perk withdraws its own search veto");
+            attempts.SetBase(5);
+            shop.Get<ScavengingConditions>().ExtraAttempts.RemoveModifier(runtime);
+            decimal unlit = rules.RiskMultiplier.Value;
+            var lamp = content.ItemFactory.Create(Id("item/flashlight"));
+            var spareLamp = content.ItemFactory.Create(Id("item/flashlight"));
+            Check(shop.DropOnOutingGround(lamp) && shop.DropOnOutingGround(spareLamp) && unlit > 0 &&
+                rules.RiskMultiplier.Value == unlit / 2 && lamp.Components.Possession == null && spareLamp.Components.Possession == null && !visit.Player.HeldItems.Contains(lamp),
+                "two ground flashlights halve risk once without becoming carried possessions");
+            Check(shop.TryMoveOutingItem(lamp, OutingPocket.LeftHand), "move a risk tool to the free hand");
+            spareLamp.Destroy();
+            Check(rules.RiskMultiplier.Value == unlit / 2, "removing one light leaves the other active");
+            var lightRule = rules.BindRiskTool(Id("outing_tool/flashlight"), .25m);
+            Check(rules.RiskMultiplier.Value == unlit / 8, "registering an additional rule observes an already present tool");
+            lightRule.Dispose();
+            lightRule.Dispose();
+            spareLamp = content.ItemFactory.Create(Id("item/flashlight"));
+            Check(shop.DropOnOutingGround(spareLamp), "place a spare after removing one rule");
+            spareLamp.Destroy();
+            Check(rules.RiskMultiplier.Value == unlit / 2, "withdrawing one tool rule removes only its modifier");
             var outside = visit.SaveData();
             using var restored = GameRun.Restore(outside,content);
             restored.Mount(runtime); restored.Shop.Mount(runtime);
+            Check(restored.Player.Get<ScavengingRisk>().RiskMultiplier.Value == unlit / 2,
+                "restoring an equipped light rebuilds its risk contribution");
             var restoredBag = restored.Player.Carry[CarrySlot.Backpack];
             Check(restored.Player.HeldItems.Contains(restoredBag) && restored.Player.HeldItems.Contains(restoredBag.Get<IItemContents>().ContainedItems.First()) &&
                 !restored.Player.HeldItems.Contains(keep), "restored carry rebuilds the correct player's index");
             Check(restored.Shop.OutingGround.HasPlacedItems && !restored.Shop.TryReturnFromOutside(),"saved outing retains items and requests confirmation");
-            Check(shop.TryReturnFromOutside(true) && leave.Lifecycle != ItemLifecycle.Alive && keep.Lifecycle == ItemLifecycle.Alive && shop.OutingGround == null && shop.Counter.Contains(pack) && pack.Get<IItemGridStorage>().TryGetPlacement(keep,out _),"leaving destroys the ground and preserves the carried instance");
+            var abandonedGround = shop.OutingGround;
+            Check(shop.TryReturnFromOutside(true) && abandonedGround.OutingTraveller == null && leave.Lifecycle != ItemLifecycle.Alive && keep.Lifecycle == ItemLifecycle.Alive && shop.OutingGround == null && shop.Counter.Contains(pack) && pack.Get<IItemGridStorage>().TryGetPlacement(keep,out _),"leaving destroys the ground and preserves the carried instance");
+            Check(rules.RiskMultiplier.Value == unlit, "returning an equipped light to the shop removes its search benefit");
             Check(possession.Count == 6 && shop.Player.HeldItems.Contains(keep), "unpacking in the shop preserves the existing title");
         }
         using (var dayQueue = Start("apprentice", true))
@@ -411,6 +478,18 @@ internal static class BaseOpeningChecks
                 day.Enqueue(new ShopVisit(guestId), next:true);
             });
             var display = shop.GetGrid(ShopArea.DisplayCase);
+            var channels = shop.Get<DisplaySignals>();
+            var blackLamp = content.ItemFactory.Create(Id("item/black_lamp"));
+            var otherSignal = content.ItemFactory.Create(ResourceId.Parse("test::item/signal"));
+            var channel = blackLamp.Get<IDisplaySignal>().Signal;
+            Check(display.Place(blackLamp, 0, 0) && display.Place(otherSignal, 4, 0) && channels.Count(channel) == 2,
+                "distinct signal providers on the same channel share the display count");
+            ((PlayerPropertyChecks.TestSignal)otherSignal.Get<IDisplaySignal>()).Select(Id("customer/thief"));
+            Check(channels.Count(channel) == 1 && channels.Count(Id("customer/thief")) == 1, "signal changes invalidate the count in place");
+            Check(display.Export(otherSignal) && display.Export(blackLamp) && channels.Count(channel) == 0 &&
+                channels.Count(Id("customer/thief")) == 0, "removing the signal providers clears both channels");
+            otherSignal.Destroy();
+            blackLamp.Destroy();
             var visitors = new ProbablyOverhaul.Story.Content.ShowcaseVisitors(content.Categories);
             var food = content.ItemFactory.Create(Id("item/processed_meat"));
             Check(display.Place(food, 0, 0), "place real merchandise before opening");
@@ -447,8 +526,8 @@ internal static class BaseOpeningChecks
             var a = marked.Player;
             var b = limited.Player;
             var cleaner = content.Shop.Results.Get(BuiltInFlows.NightServices).Single(s => s.Id.Id == "janitorial");
-            Check(cleaner.Available(marked.Shop) && cleaner.Cost(marked.Shop) == 0 &&
-                cleaner.Cost(limited.Shop) > 0, "membership grants free janitorial service to its holder");
+            Check(cleaner.Available.Value(marked.Shop) && cleaner.Cost.Value(marked.Shop) == 0 &&
+                cleaner.Cost.Value(limited.Shop) > 0, "membership grants free janitorial service to its holder");
             Check(a.Properties.Get(ShopPlayerProperties.CanScavenge) && !b.Properties.Get(ShopPlayerProperties.CanScavenge) &&
                 a.Properties.Get(ShopPlayerProperties.CommissaryAccess) && !b.Properties.Get(ShopPlayerProperties.CommissaryAccess),
                 "maimed and banned commissary apply only to the selected player");
@@ -468,7 +547,7 @@ internal static class BaseOpeningChecks
             var trash = marked.Shop.GetGrid(ShopArea.Trash);
             exempt.Categories.Set(content.Categories.Get(Id("category/hazardous_waste")), true);
             Check(trash.Place(waste, 0, 0) && trash.Place(exempt, 2, 0), "prepare ordinary and retained waste");
-            cleaner.Resolve(marked.Shop, true);
+            cleaner.Resolve.Value(marked.Shop, true);
             Check(waste.Lifecycle == ItemLifecycle.Destroyed && trash.Contains(exempt) && marked.Shop.GarbageLevel == 0,
                 "janitorial collection removes only eligible trash");
             Check(a.TryRemovePerk(Id("perk/narcotic_addiction")) && b.TryRemovePerk(Id("perk/maimed")), "detach selected perks");
@@ -573,7 +652,7 @@ internal static class BaseOpeningChecks
                 visitorsAfterOuting = atDump.Shop.WaitingCustomers;
                 Call(atDump.Shop, "wanted4");
             }
-            ProbablyOverhaul.Scavenging.ScavengingInjuries.Injure(debug.Player, 11);
+            debug.Player.Get<ProbablyOverhaul.Scavenging.IScavengingInjuries>().Injure(11);
             using var graft = content.ItemFactory.Create(Id("item/tilapia_skin_graft"));
             Check(graft.Get<ProbablyOverhaul.Gameplay.IPlayerItemUse>().CanUse(debug.Player), "a fish skin graft can dress an open wound");
             using var roe = content.ItemFactory.Create(Id("item/graft_tilapia_roe"));
@@ -582,14 +661,14 @@ internal static class BaseOpeningChecks
             eggs.Fertilized = true;
             Check(!treatment.CanUse(debug.Player) && !treatment.TryUse(debug.Player), "fertilized graft roe remains intact");
             eggs.Fertilized = false;
-            Check(treatment.TryUse(debug.Player) && ProbablyOverhaul.Scavenging.ScavengingInjuries.Read(debug.Player).Severity == 8,
+            Check(treatment.TryUse(debug.Player) && debug.Player.Properties.GetOrDefault(ProbablyOverhaul.Scavenging.ScavengingInjuries.Condition).Severity == 8,
                 "unfertilized graft roe treats this player");
             var wound = debug.Player.Properties.GetProperty(ProbablyOverhaul.Scavenging.ScavengingInjuries.Condition);
             wound.SetModifier(roe, default);
             shop.EndDay();
             Check(wound.Value.Severity == 0 && wound.BaseValue.Severity == 4, "a temporary override leaves underlying overnight recovery active");
             wound.RemoveModifier(roe);
-            Check(ProbablyOverhaul.Scavenging.ScavengingInjuries.Read(debug.Player).Severity == 4 &&
+            Check(debug.Player.Properties.GetOrDefault(ProbablyOverhaul.Scavenging.ScavengingInjuries.Condition).Severity == 4 &&
                 shop.Get<ShopNightServices>().NightReportLines().Contains(shop.Texts.Bind(Id("night_report/wounds"), "mobility_regained").Value),
                 "the registered injury provider heals once and issues the matching night report");
             debug.Shop.GetMarket().Restore(null,debug.Day,shop.Catalog);

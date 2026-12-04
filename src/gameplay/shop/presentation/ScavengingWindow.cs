@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Presentation;
 using ProbablyOverhaul.Scenes;
@@ -14,10 +13,13 @@ internal sealed class ScavengingWindow : IWindow, Runtime.IUpdatable
     private readonly ShopPanelArtwork artwork;
     private RectTransform[] parts;
     private Button search;
-    private readonly List<ItemComponents> containers = new();
+    private Scavenging.ScavengingRisk rules;
+    private Scavenging.ScavengingConditions site;
+    private void SiteChanged<T>(T before, T after) => Dirty();
+    private long languageRevision;
     private bool dirty;
-    private Shop.ShopGrid ground;
-    private int wounds;
+    private Scavenging.IScavengingInjuries injuries;
+    private void WoundChanged(Scavenging.WoundCondition before, Scavenging.WoundCondition after) => Dirty();
     private void Dirty() => dirty = true;
     internal ScavengingWindow(UnityShopScene scene,ShopPanelArtwork artwork) { this.scene = scene; this.artwork = artwork; }
     public void Mount(WindowHost host)
@@ -31,23 +33,22 @@ internal sealed class ScavengingWindow : IWindow, Runtime.IUpdatable
             WindowUI.Button(artwork.Slot(parts,slot).GetComponent<Image>(),action);
         search = Bind("search",() => { scene.Session.TryDoOutingActivity(); Refresh(); });
         Bind("return",scene.RequestReturn);
-        ground = scene.Session.OutingGround;
-        ground.LayoutChanged += Dirty;
-        scene.Session.Player.Carry.Changed += Dirty;
+        rules = scene.Session.Player.Get<Scavenging.ScavengingRisk>();
+        rules.Changed += Dirty;
+        site = scene.Session.Get<Scavenging.ScavengingConditions>();
+        site.ExtraAttempts.Changed += SiteChanged;
+        site.RiskMultiplier.Changed += SiteChanged;
+        if (scene.Session.Player.TryGet(out injuries)) injuries.Wound.Changed += WoundChanged;
         Refresh();
     }
     public void OnUpdate(double seconds)
     {
-        if (dirty || wounds != Scavenging.ScavengingInjuries.Read(scene.Session.Player).Severity) Refresh();
+        if (dirty || languageRevision != scene.Session.Texts.Revision) Refresh();
     }
     private void Refresh()
     {
         dirty = false;
-        wounds = Scavenging.ScavengingInjuries.Read(scene.Session.Player).Severity;
-        foreach (var old in containers) old.InformationChanged -= Dirty;
-        containers.Clear();
-        foreach (var item in scene.Session.OutingItems())
-            if (item.Components.Contents != null) { containers.Add(item.Components); item.Components.InformationChanged += Dirty; }
+        languageRevision = scene.Session.Texts.Revision;
         var activity = scene.Session.CurrentDestination.Activity;
         using var lines = activity.Describe(scene.Session).GetEnumerator();
         foreach (string key in new[] { "attempts","minor","major" })
@@ -57,10 +58,13 @@ internal sealed class ScavengingWindow : IWindow, Runtime.IUpdatable
     public void Unmount()
     {
         if (parts == null) return;
-        ground.LayoutChanged -= Dirty;
-        scene.Session.Player.Carry.Changed -= Dirty;
-        foreach (var old in containers) old.InformationChanged -= Dirty;
-        containers.Clear();
+        if (rules != null) rules.Changed -= Dirty;
+        if (site != null)
+        {
+            site.ExtraAttempts.Changed -= SiteChanged;
+            site.RiskMultiplier.Changed -= SiteChanged;
+        }
+        if (injuries != null) injuries.Wound.Changed -= WoundChanged;
         parts[0].gameObject.SetActive(false);
         Object.Destroy(parts[0].gameObject); parts = null;
     }

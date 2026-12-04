@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Agriculture;
 using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed class OutingEventDefinition : IContentDefinition
+public sealed class OutingEventDefinition : FunctionDefinition
 {
-    public ResourceId Id { get; }
     public ResourceId Destination { get; }
     public DialogueText Title { get; }
     public DialogueText Description { get; set; }
@@ -20,33 +20,60 @@ public sealed class OutingEventDefinition : IContentDefinition
     public DayOfWeek? Weekday { get; }
     public double DailyChance { get; }
     // The world owns the dates. Each visiting shop evaluates its own access and upgrades.
-    public Func<ShopSession, bool> Applies { get; set; }
+    public HandlerSlot<Func<ShopSession, bool>> Applies { get; }
     public bool ClosesDestination { get; set; }
-    public IReadOnlyDictionary<ResourceId, double> Effects { get; set; }
+    public IReadOnlyDictionary<ResourceId, double> Effects { get; private set; }
+    public void SetEffects(DefinitionWriter<OutingEventDefinition> writer, IReadOnlyDictionary<ResourceId, double> values)
+    {
+        if (!ReferenceEquals(writer.Get(Id), this)) throw new InvalidOperationException("Edit the registered outing event.");
+        Effects = CopyEffects(values);
+    }
+    private static IReadOnlyDictionary<ResourceId, double> CopyEffects(IReadOnlyDictionary<ResourceId, double> values)
+    {
+        if (values == null) return null;
+        var copy = new Dictionary<ResourceId, double>();
+        foreach (var entry in values)
+        {
+            if (entry.Key.Kind != "outing_effect" || double.IsNaN(entry.Value) || double.IsInfinity(entry.Value))
+                throw new ArgumentException("Expected an outing effect ID and a finite modifier.", nameof(values));
+            copy.Add(entry.Key, entry.Value);
+        }
+        return new System.Collections.ObjectModel.ReadOnlyDictionary<ResourceId, double>(copy);
+    }
     public OutingEventDefinition(ResourceId id, ResourceId destination, DialogueText title,
-        int duration = 1, DayOfWeek? weekday = null, double dailyChance = 0)
+        int duration = 1, DayOfWeek? weekday = null, double dailyChance = 0, IReadOnlyDictionary<ResourceId, double> effects = null) : base(id)
     {
         if (id.Kind != "outing_event" || destination.Kind != "outside_destination" || duration < 1 ||
             !(dailyChance >= 0 && dailyChance <= 100)) throw new ArgumentException("Invalid outing event.");
-        Id = id; Destination = destination; Title = title ?? throw new ArgumentNullException(nameof(title));
+        Effects = CopyEffects(effects);
+        Applies = DefineFunction<Func<ShopSession, bool>>(static _ => true, nameof(Applies));
+        Destination = destination; Title = title ?? throw new ArgumentNullException(nameof(title));
         Duration = duration; Weekday = weekday; DailyChance = dailyChance;
     }
 }
 
 public sealed partial class WorldMarketCalendar
 {
+    /// <summary>Call after changing an input used by an outing event’s Applies condition.</summary>
+    public event Action OutingConditionsChanged;
+    public void NotifyOutingConditionsChanged() => OutingConditionsChanged?.Invoke();
     private readonly Dictionary<ResourceId, long> outingDates = new();
     public void StartOutingEvent(OutingEventDefinition definition, int? duration = null)
     {
         if (definition == null || day < 1 || duration is < 1) throw new ArgumentException("Invalid outing event start.");
         long until = (long)day + (duration ?? definition.Duration) - 1;
-        if (!outingDates.TryGetValue(definition.Id, out long existing) || until > existing) outingDates[definition.Id] = until;
+        if (!outingDates.TryGetValue(definition.Id, out long existing) || until > existing)
+        {
+            outingDates[definition.Id] = until;
+            NotifyOutingConditionsChanged();
+        }
     }
     private void ScheduleOutings(ShopCatalog catalog)
     {
         var expired = new List<ResourceId>();
         foreach (var e in outingDates) if (e.Value < day) expired.Add(e.Key);
         foreach (var id in expired) outingDates.Remove(id);
+        if (expired.Count != 0) NotifyOutingConditionsChanged();
         var scheduled = new HashSet<ResourceId>();
         foreach (var e in catalog.Results.Get(BuiltInFlows.OutingEvents).Values)
             if (e.Weekday == (DayOfWeek)(day % 7) && !outingDates.ContainsKey(e.Id))
@@ -60,7 +87,7 @@ public sealed partial class WorldMarketCalendar
     {
         foreach (var entry in outingDates)
             if (shop.Catalog.Results.Get(BuiltInFlows.OutingEvents).TryGetValue(entry.Key, out var e) && e.Destination.Equals(destination) &&
-                e.Applies?.Invoke(shop) != false) yield return e;
+                e.Applies.Value(shop)) yield return e;
     }
     public double OutingModifier(ShopSession shop, ResourceId destination, ResourceId effect)
     {
@@ -92,7 +119,7 @@ internal static class OutingEvents
                 foreach (var effect in effects) values.Add(effect.Key, effect.Amount);
                 var key = Key(id);
                 var e = new OutingEventDefinition(key, location, w.Texts.Bind(key, "title"),
-                    weekday: weekday) { Effects = values };
+                    weekday: weekday, effects: values);
                 var lines = new List<(DialogueText,int)>();
                 if (id is "fresh_dump" or "georgio_assistance" or "jackson_closed" or "commissary_burglary") e.Description = w.Texts.Bind(key,"description");
                 if (id == "special_stock") lines.Add((w.Texts.Bind(key,"rare_stock"),1));
@@ -111,14 +138,16 @@ internal static class OutingEvents
             Event("georgio_assistance", Dump, null, (Immune, 1), (Attempts, 5));
             var closed = Event("jackson_closed", Jackson, DayOfWeek.Monday);
             closed.ClosesDestination = true;
-            closed.Applies = s => !s.Get<NetworkAccount>().HasNetworkUpgrade(SpecialAccess);
-            Event("special_stock", Jackson, DayOfWeek.Monday, (Price, 150)).Applies = s => s.Get<NetworkAccount>().HasNetworkUpgrade(SpecialAccess);
+            w.ReplaceMain(closed.Applies, s => !s.Offers(static access => access.JacksonSpecialStock.Value));
+            var special = Event("special_stock", Jackson, DayOfWeek.Monday, (Price, 150));
+            w.ReplaceMain(special.Applies, s => s.Offers(static access => access.JacksonSpecialStock.Value));
             Event("jackson_discount", Jackson, DayOfWeek.Sunday, (Price, -10));
             Event("commissary_burglary", Commissary);
             Event("fresh_restock", Commissary, DayOfWeek.Friday, (Restock, 35));
         });
         plan.OnRegister(BuiltInFlows.NetworkUpgrades, w => w.Register(new NetworkUpgradeDefinition(SpecialAccess,
-            w.Texts.Bind(SpecialAccess, "title"), 1250, null, Agriculture.FarmConnections.Jackson2)));
+            w.Texts.Bind(SpecialAccess, "title"), 1250, prerequisites: new[] { Agriculture.FarmConnections.Jackson2 },
+            whileHeld: binding => binding.Contribute(binding.Shop.Get<SupplierAccess>().JacksonSpecialStock, true))));
     }
     internal static double Modifier(ShopSession shop, ResourceId route, ResourceId key) => shop.GetMarket()?.OutingModifier(shop, route, key) ?? 0;
 }

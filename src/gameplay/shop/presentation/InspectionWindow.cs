@@ -118,7 +118,7 @@ public class InspectionWindow : IWindow, IWindowFocus, IPositionedWindow
             });
         }
         WindowUI.Button(Part("submit").GetComponent<Image>(),()=> {
-            if (!int.TryParse(field.text,out var offered) || !scene.Session.TrySubmitEstimate(target,offered)) return;
+            if (!int.TryParse(field.text,out var offered) || !scene.Session.Get<ShopAppraisal>().TrySubmitEstimate(target,offered)) return;
             if (target.Lifecycle == Items.ItemLifecycle.Destroyed)
                 scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopWindows.CashRegister);
             host.Close(this);

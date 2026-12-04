@@ -32,10 +32,6 @@ var english = locales["en"];
 foreach (var locale in locales.Keys.OrderBy(key => key != "en"))
 {
     var rows = locales[locale];
-    GameDataFiles.ImportUiText(I18n.NormalizeLocale(locale), assets, catalog);
-    if (!catalog.TryGetExact(I18n.NormalizeLocale(locale), "interface/chem_finisher:preview", out var preview) ||
-        string.IsNullOrWhiteSpace(preview))
-        throw new InvalidOperationException(locale + " packaged finisher preview caption");
     // These factory fields use literals and positional arguments. Unity formats the live StringTableEntry.
     string Read(string table, string key, object[] values)
     {
@@ -49,11 +45,22 @@ foreach (var locale in locales.Keys.OrderBy(key => key != "en"))
     catalog.Register(locale, rows.Select(pair => KeyValuePair.Create(
         itemFields.CanonicalKey(pair.Key.Table, pair.Key.Key, itemIds.Contains), pair.Value)));
     catalog.Register(locale, itemFields.Project(Read));
+    GameDataFiles.ImportUiText(I18n.NormalizeLocale(locale), assets, catalog);
+    if (!catalog.TryGetExact(I18n.NormalizeLocale(locale), "interface/chem_finisher:preview", out var preview) ||
+        string.IsNullOrWhiteSpace(preview))
+        throw new InvalidOperationException(locale + " packaged finisher preview caption");
     texts.SetLocale(locale);
     string Expected(string table, string key) => rows.TryGetValue((table, key), out var value)
         ? value : english[(table, key)];
     if (endDay.Value != Expected("UI", "ui_end_day"))
         throw new InvalidOperationException(locale + " end-day caption or default locale");
+    if (rows.TryGetValue(("UI", "book_ribwich_base_value_title"), out var baseValue) &&
+        catalog.Get("interface/chem_finisher:base_value") != baseValue)
+        throw new InvalidOperationException(locale + " finisher recipe base price must use the native caption");
+    if (rows.ContainsKey(("Mechanic", "mech_use_count_refill_next")) &&
+        texts.Bind("ps::item/self_refilling_neuroactive_perfume:recharge").Format(2) !=
+        Read("Mechanic", "mech_use_count_refill_next", new object[] { 2 }))
+        throw new InvalidOperationException(locale + " perfume refill countdown");
     if (english.ContainsKey(("Dialogue", "sec_shoot_wanted_1")) &&
         recognition.Value != Expected("Dialogue", "sec_shoot_wanted_1"))
         throw new InvalidOperationException(locale + " wanted dialogue or default locale");
@@ -85,4 +92,20 @@ foreach (var locale in locales.Keys.OrderBy(key => key != "en"))
         catalog.Get("item/water_test_strip:usedName") != rows[("Item", "item_used_water_testing_strip_name")])
         throw new InvalidOperationException("Localized resource or variant");
     Console.WriteLine($"{locale}: {rows.Count} exported entries, {fields} factory fields matched.");
+}
+
+// This language has a packaged base-price caption. A future nonempty native translation wins;
+// an empty or absent native cell must still receive the shipped translation.
+const string fieldName = "interface/chem_finisher:base_value";
+using var overlay = new I18n();
+var italian = overlay.ForSource("ps");
+GameDataFiles.ImportUiText("it", assets, italian);
+if (!italian.TryGetExact("it", fieldName, out var shipped) || string.IsNullOrWhiteSpace(shipped))
+    throw new InvalidOperationException("Missing Italian base-price supplement");
+foreach (var incoming in new[] { "", "Native price caption" })
+{
+    italian.Register("it", new[] { KeyValuePair.Create(fieldName, incoming) });
+    GameDataFiles.ImportUiText("it", assets, italian);
+    if (!italian.TryGetExact("it", fieldName, out var result) || result != (incoming.Length == 0 ? shipped : incoming))
+        throw new InvalidOperationException("Incorrect native/supplement precedence");
 }

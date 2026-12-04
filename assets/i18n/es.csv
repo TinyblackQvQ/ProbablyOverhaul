@@ -1,10 +1,10 @@
+interface/chem_finisher:purity,Pureza
 interface/chem_finisher:recipes,Recetas
 item/energy_credit_dis:disposable,Desechable: no se puede recargar
 interface/chem_finisher:match,Detectar receta
 interface/chem_finisher:all_categories,Todas las categorías
 interface/chem_finisher:product,Producto
 interface/chem_finisher:volume,mL/unid.
-interface/chem_finisher:base_value,Precio base
 interface/chem_finisher:name,Nombre
 interface/chem_finisher:preview,Resultado previsto
 interface/chem_finisher:unit_value,Precio unitario
@@ -22,3 +22,102 @@ interface/shop:quote_ask,Precio pedido por el cliente
 interface/shop:quote_offer,Oferta del cliente
 interface/shop:quote_player_pct,Ajuste de precio del jugador
 interface/shop:quote_factor_pct,Multiplicador de venta
+interface/shop:prev,Anterior
+interface/shop:next,Siguiente
+interface/shop:customers,Clientes
+interface/shop:rent_due,Hoy vence el alquiler. Toca el timbre para atender al arrendador.
+interface/shop:saved,Tienda guardada
+interface/shop:save_failed,No se pudo guardar
+interface/shop:empty,No hay opciones disponibles
+tooltip/liquid:contents,Contenido
+tooltip/item:charge,Carga
+interface/shop:put_exchange,Cambiar por
+interface/shop:no_return_space,El objeto retirado no cabe en su posición original.
+interface/shop:incompatible_slot,Este objeto no cabe en la casilla.
+interface/shop:transfer_unavailable,No se puede transferir
+interface/shop:return_unavailable,No se puede devolver el objeto retirado.
+interface/shop:no_exchange,No se puede hacer el cambio
+interface/shop:item_not_accepted,Objeto no admitido
+interface/shop:no_space,Espacio insuficiente
+interface/shop:slot_occupied,Casilla ocupada
+interface/shop:order_shortage,No hay suficientes objetos válidos para el pedido.
+interface/shop:setup_error,No se pudo iniciar la partida.
+interface/shop:setup_previous,Página anterior
+interface/shop:setup_page_next,Página siguiente
+interface/shop:turbo_unavailable,El instaturbo no está disponible.
+interface/shop:turbo_ineligible,No se puede aplicar el instaturbo a este objeto.
+interface/shop:turbo_tool_owner,El instaturbo no te pertenece.
+interface/shop:turbo_target_owner,El objeto seleccionado no te pertenece.
+interface/shop:turbo_power,La fuente de energía del objetivo no admite el instaturbo.
+interface/shop:turbo_on_use,Se puede aplicar el instaturbo. Los materiales se comprobarán al usarlo.
+interface/shop:turbo_declined,La máquina seleccionada no se puso en marcha.
+interface/shop:tooltip_machine_blocked,La máquina no puede funcionar.
+interface/shop:printer_busy,La impresora está ocupada.
+interface/shop:printer_printed,Este lote ya está impreso.
+interface/shop:printer_waiting,A la espera de espacio en la bandeja de salida.
+interface/shop:printer_space,Deja espacio en la bandeja de salida.
+interface/shop:printer_chip,Inserta un chip de impresión.
+interface/shop:printer_speed,"Con los módulos instalados, la velocidad de impresión es cero."
+interface/shop:printer_configuration,El chip requiere otra combinación de módulos.
+interface/shop:printer_material,Falta material de impresión: {0}
+interface/shop:printer_progress,Imprimiendo. Trabajo pendiente: {0}.
+interface/shop:printer_output,El chip no tiene un producto asignado.
+interface/shop:printer_draw,La batería no suministró la energía necesaria.
+interface/shop:hydroponic_decrepit,Sistema de hidroponía deteriorado
+interface/shop:hydro_unavailable,El sistema de hidroponía no está disponible.
+interface/shop:hydro_busy,El sistema de hidroponía está ocupado.
+interface/shop:hydro_output_blocked,Deja espacio para la cosecha anterior. Se volverá a intentar la entrega por la noche.
+interface/shop:hydro_no_speed,Los módulos instalados impiden el crecimiento.
+interface/shop:hydro_water_declined,No se pudo extraer agua del recipiente.
+interface/shop:ras_overnight_only,El SAR solo funciona por la noche.
+interface/shop:ras_unavailable,El SAR no está disponible.
+interface/shop:ras_busy,El SAR está ocupado.
+interface/shop:ras_empty,No hay animales ni residuos que procesar.
+interface/shop:cage_overnight_only,La jaula solo funciona por la noche.
+interface/shop:cage_unavailable,La jaula no está disponible.
+interface/shop:cage_damaged,La jaula está dañada. Repárala para restablecer su estado.
+interface/shop:cage_no_wear,La jaula no sufrirá desgaste. Los animales se procesan por separado.
+interface/shop:run_open_failed,No se pudo abrir la partida. Tus partidas guardadas siguen disponibles en «Cargar partida».
+interface/shop:load_run_empty,Aún no hay partidas guardadas.
+interface/shop:load_run_unreadable,No se pudo leer la carpeta de partidas guardadas.
+interface/shop:load_run_partial,No se pudieron leer algunas partidas guardadas.
+interface/item_menu:sort_container,Ordenar contenido…
+interface/item_menu:sort_top,Filas desde arriba
+interface/item_menu:sort_bottom,Filas desde abajo
+interface/item_menu:sort_left,Columnas desde la izquierda
+interface/item_menu:sort_right,Columnas desde la derecha
+interface/item_menu:follow_layout,Seguir la disposición del almacén
+interface/item_menu:follow_on,Seguir la disposición del almacén [Sí]
+interface/item_menu:follow_off,Seguir la disposición del almacén [No]
+interface/item_menu:batch_rename,Renombrar selección…
+interface/item_menu:batch_label,Etiquetar selección…
+interface/item_menu:batch_match,Ajustar etiquetas a las mediciones
+window/trade:wholesale_markup,Recargo mayorista: {0} %
+store_service/current_converter:last_night,Consumo de anoche
+store_service/current_converter:daytime,Consumo de hoy
+store_service/current_converter:past_due,Saldo vencido
+store_service/current_converter:cut_off,Factura impagada: se desconectarán los convertidores.
+store_service/current_converter:arrears,Suministro de los convertidores suspendido. Saldo pendiente: {0} créditos.
+store_service/current_converter:settled,La factura de los convertidores está pagada.
+exchange_offer/filters:description,3 filtros de agua → 1 filtro nuevo
+exchange_offer/modules:description,2 módulos → 1 módulo diferente
+exchange_offer/dream_dust:description,2 paquetes de onírica → mercancía según la pureza
+exchange_offer/command_card:description,1 tarjeta de Comandancia → 2 tarjetas de departamento
+exchange_offer/poison:description,2 dosis de veneno → 1 batería cargada
+exchange_offer/ammunition:description,2 lotes de munición → comida y bebida
+exchange_offer/smuggler:description,Depósito de contrabandista + 8 inyectores rosas → depósito modificado
+exchange_offer/medical_supplies:description,4 paquetes de onírica → suministros médicos según la pureza
+exchange_offer/security:description,3 tarjetas de Seguridad → 1 caja de seguridad
+exchange_offer/medical:description,4 tarjetas de Medicina → 1 caja médica
+exchange_offer/engineering:description,4 tarjetas de Ingeniería → 1 caja de ingeniería
+exchange_offer/seeds:description,5 semillas → 1 batería con carga completa
+exchange_offer/market_favor:description,1 medalla de residuero → reputación en el mercado negro
+exchange_offer/immunivax:description,2 inyectores rosas → Inmunivax auténtico
+item/deal_maker:name,Asistente de regateo
+item/deal_maker:no_customer,No hay ningún cliente en el mostrador.
+item/deal_maker:used,Este cliente ya está bajo el efecto del dispositivo (+{0} %).
+item/deal_maker:ready,Listo. Actívalo para mejorar tus posibilidades de regatear con este cliente.
+item/deal_maker:chance,Probabilidad de éxito al activar el dispositivo: +{0} %
+item/deal_maker:cost,Consumo de energía: {0} kJ
+item/ras:carcasses,Solo quedan cadáveres en el tanque.
+item/xray_scanner:silhouette,Objeto escaneado

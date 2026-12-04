@@ -10,21 +10,23 @@ internal sealed class ShopPanelArtwork
 {
     internal sealed class Layer
     {
-        internal string Name, Text;
+        internal string Name { get; set; }
+        internal string Text { get; set; }
         internal System.Func<string> LocalizedText;
-        internal int Parent;
+        internal int Parent { get; set; }
         internal TradeTabletArtwork.Bounds Bounds;
         internal TradeTabletArtwork.Plate? Image;
         internal TradeTabletArtwork.Caption? Caption;
-        internal bool Visible, Clip;
+        internal bool Visible { get; set; }
+        internal bool Clip { get; set; }
         internal System.Action<RectTransform> BuildLayout;
         internal Vector3 Scale;
         internal Quaternion Rotation;
     }
-    internal float ScrollSensitivity;
+    internal float ScrollSensitivity { get; set; }
     internal ScrollRect.MovementType ScrollMovement;
-    internal bool ScrollInertia;
-    internal float ScrollDeceleration;
+    internal bool ScrollInertia { get; set; }
+    internal float ScrollDeceleration { get; set; }
     internal Scrollbar.Direction BarDirection;
     internal readonly List<Layer> Layers = new();
     internal readonly Dictionary<string,int> Slots = new();

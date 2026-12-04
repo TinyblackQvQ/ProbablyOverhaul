@@ -121,12 +121,6 @@ public sealed class RasDefinition : MachineDefinition, IDeclaresSharedComponents
     public int HeightPowerIncrease { get => heightPowerIncrease; set { RequireEditable(); heightPowerIncrease = value; } }
     public int PowerReduction { get => powerReduction; set { RequireEditable(); powerReduction = value; } }
     private readonly HandlerSlot<Func<IGameItem, bool>>[] inputHandlers = new HandlerSlot<Func<IGameItem, bool>>[6];
-    public Func<IGameItem, bool> AcceptBattery => inputHandlers[(int)RasSlotRole.Battery].Value;
-    public Func<IGameItem, bool> AcceptWaterTank => inputHandlers[(int)RasSlotRole.WaterTank].Value;
-    public Func<IGameItem, bool> AcceptFilter => inputHandlers[(int)RasSlotRole.Filter].Value;
-    public Func<IGameItem, bool> AcceptDispenser => inputHandlers[(int)RasSlotRole.Dispenser].Value;
-    public Func<IGameItem, bool> AcceptButcher => inputHandlers[(int)RasSlotRole.Butcher].Value;
-    public Func<IGameItem, bool> AcceptTankItem => inputHandlers[(int)RasSlotRole.Tank].Value;
     private static readonly Func<IGameItem, bool> RejectInput = _ => false;
     private readonly Func<CategoryRegistry, RasSlotRole, Func<IGameItem, bool>> bindInput;
 
@@ -299,11 +293,7 @@ public sealed partial class RasMachine : ItemMachine, IMachinePowerDraw, IRasMac
         role = default; x = y = 0;
         if (Owner == null || Owner.Lifecycle != ItemLifecycle.Alive || item?.Lifecycle != ItemLifecycle.Alive || ReferenceEquals(item, Owner) || (uint)index >= (uint)SlotCount) return false;
         role = SlotsDefinition.Locate(index, out x, out y);
-        return role switch {
-            RasSlotRole.Battery => Ras.AcceptBattery(item), RasSlotRole.WaterTank => Ras.AcceptWaterTank(item),
-            RasSlotRole.Filter => Ras.AcceptFilter(item), RasSlotRole.Dispenser => Ras.AcceptDispenser(item),
-            RasSlotRole.Butcher => Ras.AcceptButcher(item), _ => Ras.AcceptTankItem(item)
-        };
+        return Ras.GetInputHandler(role).Value(item);
     }
     protected override bool CanExport(int index, string side) => index != 1;
 

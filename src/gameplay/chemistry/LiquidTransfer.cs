@@ -6,6 +6,13 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Chemistry;
 
+/// <summary>A container with an internal process can discard its batch together with its visible liquid.</summary>
+public interface ILiquidDiscardSource : IItemComponent
+{
+    bool CanDiscard { get; }
+    bool TryDiscard();
+}
+
 /// <summary>Optional constraints on player pours. Treatment of an existing sample is independent.</summary>
 public interface ILiquidPourPolicy : IItemComponent
 {

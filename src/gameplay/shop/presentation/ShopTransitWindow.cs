@@ -30,11 +30,11 @@ internal sealed class MerchantStageLayout
     internal TradeTabletArtwork.Control ReturnButton;
     internal TradeTabletArtwork.Caption ReturnCaption, Balance;
     internal Func<string> ReturnLabel;
-    internal float ReferenceWidth;
+    internal float ReferenceWidth { get; set; }
     internal Color BalanceInk;
     internal ColorBlock ReturnInk;
     internal Vector2 BalancePosition;
-    internal string Currency;
+    internal string Currency { get; set; }
     private readonly Func<int,int,Vector2?> front, back;
     internal MerchantStageLayout(Func<int,int,Vector2?> front, Func<int,int,Vector2?> back)
     { this.front = front; this.back = back; }
@@ -103,7 +103,7 @@ internal sealed class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus
         BringToFront();
         routes.Clear();
         foreach (var route in shop.Catalog.OutsideDestinations)
-            if (route.Discovered?.Invoke(shop) != false) routes.Add(route);
+            if (route.Discovered.Value(shop)) routes.Add(route);
         var size = frame.window.rect.size;
         if (size.x > 0 && size.y > 0) frame.transform.localScale = Vector3.one * Mathf.Min(parent.rect.width / size.x, parent.rect.height / size.y, 1f);
         page = 0;

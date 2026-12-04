@@ -94,7 +94,7 @@ internal sealed class Furnace : ProcessingWorkstation
         {
             blast |= module.Blast;
             recycle |= module.RecyclesJunk;
-            stats += new ModuleStats(0, module.EfficiencyPercent, 0);
+            if (universal == null) stats += new ModuleStats(0, module.EfficiencyPercent, 0);
         }
     }
     private static int Cost(ModuleStats stats) => (int)Math.Clamp(8 - 8L * stats.Efficiency / 100, 0, int.MaxValue);
@@ -205,7 +205,13 @@ internal sealed class Furnace : ProcessingWorkstation
         finally { remaining.Clear(); }
     }
 
-    internal static void Register(ItemWriter writer)
+    internal static void Configure(RegistrationPlan plan)
+    {
+        ModuleStatReader.Register<IFurnaceModule>(plan, new("ps", "module_stat_reader", "furnace"),
+            static module => new(0, module.EfficiencyPercent, 0), priority: 40);
+        plan.OnRegister(BuiltInFlows.Items, Register);
+    }
+    private static void Register(ItemWriter writer)
     {
         void Feed(string id, FurnaceFeedKind kind)
         {

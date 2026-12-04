@@ -106,7 +106,7 @@ internal sealed class SecurityAlarm : Workstation, IMachinePowerDraw, IEarlyItem
             if (p.Item.TryGet<IAlarmTransmitter>(out var transmitter))
             {
                 transmits = true;
-                stats += transmitter.Contribution;
+                if (generic == null) stats += transmitter.Contribution;
             }
         }
         return ((int)Math.Clamp(4L - 4L * stats.Efficiency / 100, 0, int.MaxValue), (int)Math.Clamp(50L + stats.Performance, 0, int.MaxValue), transmits);
@@ -164,7 +164,7 @@ public sealed class AlarmWatch : ProbablyOverhaul.Components.IComponent
         }));
 
     internal SecurityAlarm armedAlarm;
-    internal int preventionRate;
+    internal int preventionRate { get; set; }
     internal void ArmAlarm(SecurityAlarm machine, int chance)
     {
         if (armedAlarm != null) return;

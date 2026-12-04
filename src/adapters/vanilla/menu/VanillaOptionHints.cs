@@ -15,7 +15,7 @@ internal static class VanillaOptionHints
         {
             if (!(label.text?.Contains("<link=\"gameopt:") ?? false)) continue;
             if (label.TryGetComponent<TMPIconHover>(out var old)) old.enabled = false;
-            TextLinkHint.Bind(label, window.Rect, Resolve);
+            TextLinkHint.Bind(label, window.Rect, Resolve, null, VanillaTooltipPlacement.Control);
         }
     }
     private static string Resolve(string key) => TMPIconHover.CustomLinks.TryGetValue(key, out var read) ? read?.Invoke() : null;

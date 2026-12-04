@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Gameplay;
@@ -14,12 +15,13 @@ public sealed class AnimalDrug
     public ResourceId Id { get; }
     public int DailyLoss { get; }
     public TextRef Name { get; }
-    internal readonly (ResourceId Gene, float Fraction)[] Effects;
+    public IReadOnlyList<(ResourceId Gene, float Fraction)> Effects { get; }
     public AnimalDrug(ResourceId id, int dailyLoss, TextRef name, params (ResourceId Gene, float Fraction)[] effects)
     {
         if (dailyLoss <= 0) throw new ArgumentOutOfRangeException(nameof(dailyLoss));
         Id = id; DailyLoss = dailyLoss; Name = name;
-        Effects = ((ResourceId, float)[])effects.Clone();
+        Effects = Array.AsReadOnly(effects.GroupBy(e => e.Gene)
+            .Select(group => (group.Key, group.Sum(e => e.Fraction))).ToArray());
     }
 }
 
@@ -34,7 +36,9 @@ public interface IAnimalIngester : IItemComponent
 public sealed class AnimalIngester : ItemComponent, IAnimalIngester, IItemStateComponent, IItemInfoProvider
 {
     private readonly Dictionary<ResourceId, AnimalDrug> drugs = new();
-    private readonly Dictionary<ResourceId, int> amounts = new();
+    // The dose instance is the modifier source, even when two ingesters share the same drug definition.
+    private sealed class Dose { internal int Amount { get; set; } }
+    private readonly Dictionary<ResourceId, Dose> active = new();
     private readonly IAnimalGeneHost genes;
     private readonly TextRef readout;
     public AnimalIngester(IAnimalGeneHost genes, TextRef readout, params AnimalDrug[] drugs)
@@ -48,36 +52,47 @@ public sealed class AnimalIngester : ItemComponent, IAnimalIngester, IItemStateC
         drugs.Add(drug.Id, drug);
     }
     public bool Accepts(AnimalDrug drug) => drug != null && drugs.TryGetValue(drug.Id, out var supported) && supported == drug;
-    public int Amount(AnimalDrug drug) => amounts.TryGetValue(drug.Id, out int value) ? value : 0;
+    public int Amount(AnimalDrug drug) => active.TryGetValue(drug.Id, out var dose) ? dose.Amount : 0;
     public bool Inject(AnimalDrug drug, int microlitres)
     {
         if (!Accepts(drug) || microlitres <= 0) return false;
-        int old = Amount(drug);
-        amounts[drug.Id] = checked(old + microlitres);
-        if (old == 0) Recompute();
+        SetAmount(drug, checked(Amount(drug) + microlitres));
         MarkDataChanged(); return true;
     }
     public void AdvanceDay()
     {
-        if (amounts.Count == 0) return;
-        bool ended = false;
+        if (active.Count == 0) return;
         foreach (var drug in drugs.Values)
-        {
-            int amount = Amount(drug);
-            if (amount == 0) continue;
-            if (amount <= drug.DailyLoss) { amounts.Remove(drug.Id); ended = true; }
-            else amounts[drug.Id] = amount - drug.DailyLoss;
-        }
-        if (ended) Recompute();
+            if (active.TryGetValue(drug.Id, out var dose))
+                SetAmount(drug, Math.Max(0, dose.Amount - drug.DailyLoss));
         MarkDataChanged();
     }
-    private void Recompute()
+    private void SetAmount(AnimalDrug drug, int amount)
     {
-        foreach (var drug in drugs.Values)
-            foreach (var e in drug.Effects) if (genes.TryGetTrait(e.Gene, out var trait)) trait.MetabolicPercent = 0;
-        foreach (var drug in drugs.Values)
-            if (Amount(drug) > 0)
-                foreach (var e in drug.Effects) if (genes.TryGetTrait(e.Gene, out var trait)) trait.MetabolicPercent += e.Fraction;
+        if (active.TryGetValue(drug.Id, out var dose))
+        {
+            dose.Amount = amount;
+            if (amount != 0) return;
+            active.Remove(drug.Id);
+        }
+        else
+        {
+            if (amount == 0) return;
+            dose = new Dose { Amount = amount };
+            active.Add(drug.Id, dose);
+        }
+        for (int i = 0; i < drug.Effects.Count; i++)
+        {
+            var effect = drug.Effects[i];
+            if (!genes.TryGetTrait(effect.Gene, out var trait)) continue;
+            if (amount > 0) trait.TemporaryPercent.SetModifier(dose, effect.Fraction);
+            else trait.TemporaryPercent.RemoveModifier(dose);
+        }
+    }
+    protected override void OnDestroyed()
+    {
+        if (active.Count > 0)
+            foreach (var drug in drugs.Values) SetAmount(drug, 0);
     }
     public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
     {
@@ -90,7 +105,7 @@ public sealed class AnimalIngester : ItemComponent, IAnimalIngester, IItemStateC
     public JObject SaveData()
     {
         var data = new JObject();
-        foreach (var pair in amounts) data[pair.Key.FullId] = pair.Value;
+        foreach (var pair in active) data[pair.Key.FullId] = pair.Value.Amount;
         return data;
     }
     public void ReadData(JObject data, int version)
@@ -103,9 +118,11 @@ public sealed class AnimalIngester : ItemComponent, IAnimalIngester, IItemStateC
             if (!drugs.ContainsKey(id) || field.Value.Type != JTokenType.Integer || (int)field.Value <= 0) throw new ArgumentException("Invalid animal drug.");
             next.Add(id, (int)field.Value);
         }
-        amounts.Clear();
-        foreach (var pair in next) amounts.Add(pair.Key,pair.Value);
-        Recompute();
+        foreach (var drug in drugs.Values)
+        {
+            next.TryGetValue(drug.Id, out int amount);
+            SetAmount(drug, amount);
+        }
     }
 }
 

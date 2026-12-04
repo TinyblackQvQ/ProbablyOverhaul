@@ -165,7 +165,7 @@ internal sealed class NarcoticUse : ItemComponent, IPlayerItemUse
     private readonly int cover;
     private readonly bool relief;
     internal NarcoticUse(Chemistry.Chemical active = null,int cover = 1, bool relief = false) { this.active = active; this.cover = cover; this.relief = relief; }
-    public DialogueText ActionName => PlayerConsumable.UseLabel;
+    public DialogueText ActionName => ItemActionText.Use;
     public bool CanUse(Player player) => player.HeldItems.Contains(Owner) &&
         player.Properties.TryGet(ShopPlayerProperties.NarcoticDependence,out bool dependent) && dependent;
     public bool TryUse(Player player)
@@ -182,7 +182,8 @@ internal sealed class NarcoticUse : ItemComponent, IPlayerItemUse
         {
             int bonus = purity switch { null => 0, >= 99 => 3, >= 90 => 2, >= 80 => 1, >= 60 => 0, >= 45 => -1, _ => -2 };
             var key = relief ? ShopPlayerProperties.DaysSinceNarcoticRelief : ShopPlayerProperties.DaysSinceNarcoticUse;
-            ShopPlayerProperties.SetWithdrawal(player,key, Math.Min(player.Properties.Get(key), -(cover + bonus)));
+            var clock = player.Properties.GetProperty(key);
+            clock.SetBase(Math.Min(clock.BaseValue, -(cover + bonus)));
         }
         Owner.Destroy();
         return true;
@@ -211,10 +212,10 @@ internal static class OpeningGoods
 
         void Bag(string id, string name, string sprite, int value, int width, int height, int columns, int rows)
         {
-            Define(writer, id, name, value, "Items/items_backpack2", sprite, width, height, b =>
+            DefineGrid(writer, id, name, value, new ShopSpriteReference("Items/items_backpack2", sprite), width, height, columns, rows, Accepts, (layout, b) =>
             {
                 if (id == "backpack_small") ShabbyItemCondition.AttachTo(b);
-                var grid = new ItemGridContainer(b.Factory, columns, rows, Accepts);
+                var grid = new ItemGridContainer(b.Factory, layout);
                 b.Add<IItemStorageAccess>(grid);
                 b.Add<IItemGridStorage>(grid);
                 b.Add<IRearrangeableGrid>(grid);
@@ -254,7 +255,7 @@ internal static class OpeningGoods
             var suffix = texts.Bind(mechanic,"mech_suffix_counterfeit","(Counterfeit)");
             var packet = Define(w, "packet_red_cigarette", "Red Cigarettes", 80, "Items/items_amenities", "cig_red", 2, 2, b =>
             {
-                b.Add<IPlayerItemUse>(new PlayerConsumable((p,_) => p.Properties.Get(ShopPlayerProperties.NicotineDependence),PlayerConsumable.Nicotine));
+                b.Add<IPlayerItemUse>(new UseNicotine());
                 var marks = new CigaretteMarkings(luxury,genuine,counterfeit);
                 b.Add<IItemAppraisal>(marks); b.Add<IEditableItemLabel>(marks); b.Add<IAuthenticityLabel>(marks); b.Add<IItemUnitValue>(marks);
                 b.Add<IVisualEvidence>(marks); b.Add<ICigaretteMarkings>(marks); b.Add<IInspectionView>(marks);

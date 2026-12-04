@@ -203,8 +203,8 @@ internal sealed class ShopClienteleWindow : ShopInformationSheet, IShopClientele
     {
         var title = Slot("title").GetComponent<TMP_Text>();
         if (Scene.ViewResources.LinkTooltip != null)
-            TextLinkHint.Bind(title,Scene.WindowRoot,key => Scene.Session.Text("UI",key),BuildHint);
-        else TextLinkHint.Bind(title,Surface,key => Scene.Session.Text("UI",key));
+            TextLinkHint.Bind(title,Scene.WindowRoot,key => Scene.Session.Text("UI",key),BuildHint,Scene.ViewResources.ControlTooltipPosition);
+        else TextLinkHint.Bind(title,Surface,key => Scene.Session.Text("UI",key),null,Scene.ViewResources.ControlTooltipPosition);
         Refresh();
         Scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopWindows.CalendarOpen);
     }
@@ -235,13 +235,14 @@ internal sealed class ShopClienteleWindow : ShopInformationSheet, IShopClientele
     {
         var shop = Scene.Session;
         string T(string key) => shop.Text("UI",key);
-        int count = RegularVisitors.Count(shop);
+        var visitors = shop.Get<RegularVisitors>();
+        int count = visitors.Count();
         var merch = showcase.LeadingCategory(shop,out _);
         Slot("merchandise").GetComponent<TMP_Text>().text = merch == null ? T("ui_clientele_no_merch_detected") :
             "- " + T("ui_clientele_buyer") + " (" + merch.DisplayName + ")";
         Slot("title").GetComponent<TMP_Text>().text = string.Format(T("ui_clientele_random"),count) +
             " <link=\"ui_clientele_normal_tooltip\"><sprite name=\"info\" tint=1></link>";
-        int chance = RegularVisitors.TokenChance(shop);
+        int chance = visitors.TokenChance();
         var arrivals = new StringBuilder();
         if (chance > 0 && shop.Catalog.TryGetCustomer(OpeningSchedule.Customer("scavGeneral"),out var scavenger))
         {
@@ -260,7 +261,7 @@ internal sealed class ShopClienteleWindow : ShopInformationSheet, IShopClientele
             arrivals.Append("- ").Append(sign.DisplayName).Append(": ")
                 .Append(supplier.LocalizedName?.ResolveIn(shop.Texts, shop.Text) ?? supplier.Name).Append(" (75%)");
         }
-        foreach (var display in RegularVisitors.DisplayVisitors(shop))
+        foreach (var display in visitors.DisplayVisitors())
         {
             if (!shop.Catalog.TryGetCustomer(display.Customer,out var guest)) continue;
             if (arrivals.Length > 0) arrivals.AppendLine();

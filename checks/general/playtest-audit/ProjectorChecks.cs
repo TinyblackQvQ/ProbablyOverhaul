@@ -62,9 +62,9 @@ internal static class ProjectorChecks
         Require(origin > 1 && !machine.CanPutItem(module, 1) && machine.TryPutItem(module, origin) &&
             demand.PowerDraw == 12, "masked module placement and efficiency");
         shop.ProcessNightItems();
-        Require(shop.ProjectorAttractiveness == 0 && machine.TryPutItem(battery, 0), "unpowered night and battery installation");
+        Require(shop.Get<ProjectorDisplay>().Bonus == 0 && machine.TryPutItem(battery, 0), "unpowered night and battery installation");
         shop.ProcessNightItems();
-        Require(shop.ProjectorAttractiveness == 108 && shop.Attractiveness == shop.BaseAttractiveness - shop.TrashPenalty + 108 &&
+        Require(shop.Get<ProjectorDisplay>().Bonus == 108 && shop.Attractiveness == shop.AttractionBase.Value - shop.TrashPenalty + 108 &&
             ((StoredItemPower)battery.Get<IItemPower>()).Charge == 88, "nightly draw and calendar attractiveness");
         using var restored = factory.Restore(factory.Save(projector));
         var restoredNote = restored.Storage.GetSlot(36).Item;
@@ -97,9 +97,14 @@ internal static class ProjectorChecks
         var before = module.Get<IMachineModule>().BaseStats;
         shop.ProcessNightItems();
         Require(module.Get<IMachineModule>().BaseStats.Performance == before.Performance - 1, "module acts once per powered night");
+        var independent = new object();
+        shop.AttractionAdjustment.SetModifier(independent, 7);
+        var savedDisplay = shop.SaveData()["components"]?["probablystolen::component/projector_display"];
+        Require((int?)savedDisplay?["bonus"] == shop.Get<ProjectorDisplay>().Bonus, "display owns its earned contribution");
         projector.Destroy();
         shop.ProcessNightItems();
-        Require(shop.ProjectorAttractiveness == 0, "bonus expires even after the machine leaves the shop");
+        Require(shop.Get<ProjectorDisplay>().Bonus == 0 && shop.AttractionAdjustment.Value == 7, "expiry withdraws only the projector contribution");
+        shop.AttractionAdjustment.RemoveModifier(independent);
         Console.WriteLine($"Mirage projector: three window sections, 35 masked cells, manual and tooltip in {languages.Count} locales, night power, affixes, resale and restore.");
     }
 }

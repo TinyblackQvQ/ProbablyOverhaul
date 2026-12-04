@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Agriculture;
 using System;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Dialogue;
@@ -144,7 +145,7 @@ internal static class OpeningVisitors
             if (it.TryGet<IWaterFilterWear>(out var filter)) filter.SetRemaining(GameplayRandom.Current.Next(50, 101));
         });
         Roll("portable_water_purifier", 8, prepare: it => it.Get<IPortablePurifier>().SetRemaining(GameplayRandom.Current.Next(15, 51)));
-        bool farmer = shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Farmer), winemaker = shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Winemaker);
+        bool farmer = shop.Offers(static access => access.Crops.Value), winemaker = shop.Offers(static access => access.Wine.Value);
         if (farmer && GameplayRandom.Current.Next(100) < 15)
         {
             Roll("kotton_seed", 100, 2); Roll("kotton_seed", 50);

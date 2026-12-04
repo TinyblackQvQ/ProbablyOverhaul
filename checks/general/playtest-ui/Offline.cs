@@ -178,6 +178,8 @@ internal static class Offline
         fillers[0].Destroy(); // One home cell fits the small purchase immediately on return.
         var travellingBag = Item("fanny_pack");
         var carried = Item("small_morsel");
+        var material = Item("common_electronic");
+        Check(travellingBag.Storage.TryPutItem(material, 0), "pack a material Jackson buys");
         Check(shop.Player.Carry.TryEquip(CarrySlot.Backpack,travellingBag) &&
             shop.Player.Carry.TryEquip(CarrySlot.LeftHand,carried),"equip supplies for the merchant visit");
         Check(shop.TryTravelTo(Id("outside_destination/dr_jackson"),travellingBag) &&
@@ -185,6 +187,14 @@ internal static class Offline
             shop.Player.Carry[CarrySlot.LeftHand] == carried && shop.Counter.IsEmpty,
             "enter Jackson with the selected bag and pocket item still equipped and an empty weighing counter");
         Check(shop.CanDiscussTrade,"Jackson's wall tablet can trade immediately after arrival");
+        var counterSurface = new InventorySurface(shop, ShopArea.Counter);
+        Check(shop.TryOutingSurface(OutingPocket.BagContents, out var bagSurface) &&
+            shop.TryPlaceSelection(bagSurface, counterSurface, new HashSet<IGameItem>{material}, default, 0, 0),
+            "drag a player-owned material out of the bag onto Jackson's weighing counter");
+        var sale = new ShopTabletQuote(shop, shop.ShowingCustomerOffer());
+        long beforeSale = shop.Player.Credits;
+        Check(!sale.Merchant && sale.Sales.Count == 1 && sale.Sales[0].Item == material && sale.Total > 0 &&
+            sale.Exchange(false) && shop.Player.Credits == beforeSale + sale.Total, "Jackson pays the tablet quote for the material");
         var ids = JacksonInventory(shop);
         var required = new[] { "satchel", "storage_bay", "machine_bay", "furnace", "fridge" }
             .Where(id => shop.Player.HeldItems.Count(content.Items.Get(Id("item/"+id))) == 0).ToList();
@@ -205,9 +215,15 @@ internal static class Offline
         Check(shop.TryShowMerchantStockPage(1) && first.SetEquals(shop.FrontCounter.Placed.Where(p=>shop.IsCustomerStock(p.Item)).Select(p=>p.Item)),
             "return to the first page restores the same lot");
         var offer=shop.FrontCounter.Placed.First(p=>shop.IsCustomerStock(p.Item) && p.Item.Shape.Grid.Width * p.Item.Shape.Grid.Height > 1 && shop.Counter.FindInput(p.Item)>=0);
+        var shelf = new InventorySurface(shop, ShopArea.FrontCounter);
+        Check(shop.TryOutingSurface(OutingPocket.Ground, out var marketGround) &&
+            !shop.MayTransfer(shelf, marketGround, offer.Item) && !shop.MayTransfer(shelf, bagSurface, offer.Item),
+            "unpaid shelf stock cannot move to personal storage or ground");
         int target=shop.Counter.FindInput(offer.Item);
-        Check(shop.TryMove(ShopArea.FrontCounter,offer.MainIndex%shop.FrontCounter.Width,offer.MainIndex/shop.FrontCounter.Width,
-            ShopArea.Counter,target%shop.Counter.Width,target/shop.Counter.Width),"weigh the selected Jackson offer");
+        Check(shop.MayTransfer(shelf, counterSurface, offer.Item) && shop.TryPlaceSelection(shelf, counterSurface,
+            new HashSet<IGameItem>{offer.Item}, default, target%shop.Counter.Width - offer.OriginIndex%shop.FrontCounter.Width,
+            target/shop.Counter.Width - offer.OriginIndex/shop.FrontCounter.Width) && shop.IsCustomerStock(offer.Item),
+            "weigh the selected Jackson offer through the drag path, retaining merchant title");
         var quote=new ShopTabletQuote(shop,shop.ShowingCustomerOffer());
         Check(quote.Merchant && quote.Weighed.Count==1 && quote.Weighed.Price>0,"actual tablet quote recognises the single item");
         long funds=shop.Player.Credits;

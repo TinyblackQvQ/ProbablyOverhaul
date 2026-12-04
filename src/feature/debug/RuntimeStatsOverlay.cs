@@ -128,8 +128,8 @@ internal sealed class RuntimeStatsOverlay : IDisposable
 
         private void DrawLabel(double? actual, double? target)
         {
-            string rate = actual.HasValue ? actual.Value.ToString("0.#") : "—";
-            label.text = target.HasValue ? $"{name}  {rate} / {target.Value:G}" : $"{name}  {rate}";
+            string rate = actual.HasValue ? actual.Value.ToString(target.HasValue ? "0.0" : "0.#") : "—";
+            label.text = target.HasValue ? $"{name}  {rate} / {target.Value:0.0}" : $"{name}  {rate}";
         }
     }
 }

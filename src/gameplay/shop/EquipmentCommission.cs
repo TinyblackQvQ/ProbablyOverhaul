@@ -198,7 +198,7 @@ internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, 
             bool heading = false;
             foreach (var marketEvent in shop.GetMarket().ActivePriceEvents)
             {
-                if (marketEvent.CategoryPricePercent is not { } percent) continue;
+                var percent = marketEvent.CategoryPricePercent.Value;
                 AddAdjustment(percent(weapon));
                 AddAdjustment(percent(firearm));
                 void AddAdjustment(int adjustment)

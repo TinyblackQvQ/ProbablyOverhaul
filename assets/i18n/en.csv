@@ -1,4 +1,3 @@
-interface/shop:save,Save shop
 item/energy_credit_dis:disposable,Disposable: cannot be recharged
 interface/shop:prev,Previous
 interface/shop:next,Next
@@ -8,9 +7,7 @@ interface/shop:saved,Shop saved
 interface/shop:save_failed,Save failed
 interface/shop:empty,No registered options
 tooltip/liquid:contents,Contents
-tooltip/item:durability,Durability
 tooltip/item:charge,Charge
-tooltip/item:action,Action
 interface/shop:put_exchange,Exchange for
 interface/shop:no_return_space,The returned item does not fit at the original position
 interface/shop:incompatible_slot,This slot cannot accept the item
@@ -21,19 +18,14 @@ interface/shop:item_not_accepted,Item not accepted
 interface/shop:no_space,Insufficient space
 interface/shop:slot_occupied,Slot occupied
 interface/shop:order_shortage,Insufficient eligible items.
-interface/shop:setup_back,Back
 interface/shop:setup_error,Could not start the game.
-interface/shop:setup_confirm_title,Confirm choice
 interface/shop:setup_previous,Previous
 interface/shop:setup_page_next,Next
-interface/shop:quote_donation,Donated value
 interface/shop:quote_basis,Base value including contents
 interface/shop:quote_intrinsic,Item value adjustments
 interface/shop:quote_ask,Asking price
 interface/shop:quote_offer,Customer offer
 interface/shop:quote_player_pct,Player adjustment
-interface/shop:quote_market_pct,Market adjustment
-interface/shop:quote_bargain_pct,Negotiated adjustment
 interface/shop:quote_factor_pct,Sale multiplier adjustment
 interface/shop:turbo_unavailable,The booster is unavailable.
 interface/shop:turbo_ineligible,This item cannot be turbo-boosted.
@@ -42,30 +34,23 @@ interface/shop:turbo_target_owner,You do not own the target.
 interface/shop:turbo_power,The target's power source does not allow a boost.
 interface/shop:turbo_on_use,Eligible for a boost. This item checks its inputs on use.
 interface/shop:turbo_declined,The target did not run.
-interface/shop:tooltip_machine_ready,Ready for the overnight cycle.
 interface/shop:tooltip_machine_blocked,The machine cannot run.
-interface/shop:tooltip_machine_status,Status
 interface/shop:printer_busy,The printer is busy.
 interface/shop:printer_printed,The batch is already printed.
 interface/shop:printer_waiting,Waiting for space in the output tray.
 interface/shop:printer_space,Make space in the output tray.
 interface/shop:printer_chip,Insert a print chip.
 interface/shop:printer_speed,The installed modules leave no processing speed.
-interface/shop:printer_power,Supply power to the printer.
 interface/shop:printer_configuration,The chip requires a different module configuration.
 interface/shop:printer_material,Missing print material: {0}
 interface/shop:printer_progress,Printing: {0} work left.
 interface/shop:printer_output,The chip has no registered output.
 interface/shop:printer_draw,The battery declined the draw.
-tooltip/print_chip:work_label,Required work
-tooltip/print_chip:metal_cnc,Metal printing and CNC
-tooltip/liquid:label,Label
 interface/shop:hydroponic_decrepit,Decrepit Hydroponic System
 interface/shop:hydro_unavailable,The hydroponic machine is unavailable.
 interface/shop:hydro_busy,The hydroponic machine is busy.
 interface/shop:hydro_output_blocked,Make space for the previous harvest. Delivery is retried overnight.
 interface/shop:hydro_no_speed,The installed modules leave no growing speed.
-interface/shop:hydro_draw_failed,The power source could not deliver the required charge.
 interface/shop:hydro_water_declined,The container declined the water withdrawal.
 interface/shop:ras_overnight_only,The RAS only runs overnight.
 interface/shop:ras_unavailable,The RAS is unavailable.
@@ -79,12 +64,12 @@ interface/shop:run_open_failed,Could not open this run. Your saved games are sti
 interface/shop:load_run_empty,No saved runs yet.
 interface/shop:load_run_unreadable,Could not read the save folder.
 interface/shop:load_run_partial,Some save slots could not be read.
+interface/chem_finisher:purity,Purity
 interface/chem_finisher:recipes,Product recipes
 interface/chem_finisher:match,Match liquid
 interface/chem_finisher:all_categories,All categories
 interface/chem_finisher:product,Product
 interface/chem_finisher:volume,Liquid per unit
-interface/chem_finisher:base_value,Base price
 interface/chem_finisher:name,Name
 interface/chem_finisher:preview,Expected output
 interface/chem_finisher:unit_value,Unit price
@@ -127,17 +112,12 @@ exchange_offer/seeds:description,5 seeds → fully charged energy credit
 exchange_offer/market_favor:description,1 scavenger token → black-market reputation
 exchange_offer/immunivax:description,2 pink injectors → genuine Immunivax
 item/deal_maker:name,Deal Maker
-item/deal_maker:activate,Activate
 item/deal_maker:no_customer,No customer present.
 item/deal_maker:used,Customer already under effect (+{0}%).
 item/deal_maker:ready,Ready: activate to boost this customer's bargain odds.
 item/deal_maker:chance,Bargain success chance when activated: +{0}%
 item/deal_maker:cost,Power consumption: {0}
 item/ras:carcasses,Only carcasses remain in the tank.
-item/ras:no_water,No water. Tank circulation is stopped.
-item/ras:no_power,Insufficient power for tank circulation.
-item/neuroactive_perfume:charges,Uses remaining: {0}/5
-item/self_refilling_neuroactive_perfume:recharge,Refills one use in {0} nights.
 item/xray_scanner:silhouette,Scanned Item
 item/current_converter:meter,This billing period: {0} kJ
 item/current_converter:suspended,Supply suspended until the outstanding electricity bill is paid.

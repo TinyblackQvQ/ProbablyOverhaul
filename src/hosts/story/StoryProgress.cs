@@ -3,15 +3,27 @@ using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Runtime;
+using ProbablyOverhaul.Components;
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Items;
 
 namespace ProbablyOverhaul.Story;
 
 public enum StoryStatus { Inactive, Active, Finished }
 
 /// <summary>Run-owned progress. An object stores active local data, null stores a completion.</summary>
-public sealed class StoryProgress : Components.IHostComponentLifetime
+public sealed class StoryProgress : IHostComponentLifetime, IHostStateComponent
 {
-    private readonly Dictionary<ResourceId, JObject> records = new();
+    private static readonly ResourceId SnapshotId = ResourceId.Parse("ps::component/story_progress");
+    private readonly GameRun run;
+    internal StoryProgress(GameRun run)
+    {
+        this.run = run;
+        run.CheckingClose += RequireIdle;
+    }
+    ResourceId IHostStateComponent.StateId => SnapshotId;
+    JObject IHostStateComponent.SaveState(IItemFactory factory) => SaveData();
+    private Dictionary<ResourceId, JObject> records = new();
     private StoryEventHost host;
     public StoryStatus Status(ResourceId id) => !records.TryGetValue(id, out var state) ? StoryStatus.Inactive :
         state == null ? StoryStatus.Finished : StoryStatus.Active;
@@ -45,7 +57,11 @@ public sealed class StoryProgress : Components.IHostComponentLifetime
     internal void Detach(ResourceId id) => records[id] = (JObject)State(id).DeepClone();
     internal void Release() => host = null;
     internal void RequireIdle() => host?.RequireIdle();
-    void Components.IHostComponentLifetime.OnRemoved() => Close();
+    void IHostComponentLifetime.OnRemoved()
+    {
+        run.CheckingClose -= RequireIdle;
+        Close();
+    }
     internal void Close() => host?.Dispose();
 
     public JObject SaveData()
@@ -55,15 +71,17 @@ public sealed class StoryProgress : Components.IHostComponentLifetime
         foreach (var pair in records) result[pair.Key.FullId] = pair.Value?.DeepClone() ?? JValue.CreateNull();
         return result;
     }
-    internal void ReadSnapshot(JObject snapshot)
+    void IHostStateComponent.RestoreState(JObject snapshot, IItemFactory factory)
     {
-        if (snapshot == null) return;
+        if (host != null) throw new InvalidOperationException("Unmount the story host before restoring its progress.");
+        var restored = new Dictionary<ResourceId, JObject>();
         foreach (var entry in snapshot.Properties())
         {
             var id = ResourceId.Parse(entry.Name);
             if (id.Kind != "story" || entry.Value.Type != JTokenType.Null && entry.Value.Type != JTokenType.Object)
                 throw new ArgumentException("Invalid saved story event " + entry.Name);
-            records.Add(id, entry.Value is JObject data ? (JObject)data.DeepClone() : null);
+            restored.Add(id, entry.Value is JObject data ? (JObject)data.DeepClone() : null);
         }
+        records = restored;
     }
 }

@@ -17,7 +17,7 @@ internal sealed class TradeTabletWidgets
     internal ScrollRect scroll;
     internal Sprite frame2, dottedLine, infoCream, tagPlate;
     internal TMP_FontAsset Regular, Heading;
-    internal string Currency;
+    internal string Currency { get; set; }
     internal Color Ink, Paper, Hover, Red, Green, Separator;
     internal string Credits(long value) => value + Currency;
     private Button previousPage, nextPage;
@@ -26,17 +26,25 @@ internal sealed class TradeTabletWidgets
     {
         clientSubtitle.alignment = TextAlignmentOptions.Center;
         clientSubtitle.raycastTarget = false;
+        var subtitle = clientSubtitle.rectTransform;
+        var name = clientName.rectTransform;
+        var section = (RectTransform)sectionHeader.transform.parent;
+        float nameBottom = name.anchoredPosition.y - name.pivot.y * name.rect.height;
+        float sectionTop = section.anchoredPosition.y + (1 - section.pivot.y) * section.rect.height;
+        subtitle.anchoredPosition = new Vector2(subtitle.anchoredPosition.x,
+            (nameBottom + sectionTop) * .5f + (subtitle.pivot.y - .5f) * subtitle.rect.height);
         previousPage = Arrow(-1, "◀");
         nextPage = Arrow(1, "▶");
         Button Arrow(int delta, string glyph)
         {
-            var root = Rect(clientSubtitle.rectTransform, "Stock " + glyph, 0, 0, 36, 30);
+            var root = Rect(clientSubtitle.rectTransform, "Stock " + glyph, 0, 0, 28, 26);
             root.anchorMin = root.anchorMax = root.pivot = new Vector2(.5f, .5f);
-            var hit = WindowUI.Image(root, null, Paper);
+            var hit = WindowUI.Image(root, null, Color.clear);
             hit.raycastTarget = true;
-            ImageAt(root, "Frame", 0, 0, 36, 30, Ink, frame2);
-            Text(root, glyph, 0, 0, 36, 30, 17, Ink, TextAlignmentOptions.Center);
-            var button = WindowUI.Button(root, hit, () => turn(delta));
+            var face = ImageAt(root, "Paper", 3, 5, 22, 16, Paper);
+            ImageAt(face.rectTransform, "Frame", 0, 0, 22, 16, Ink, frame2);
+            Text(face.rectTransform, glyph, 0, 0, 22, 16, 11, Ink, TextAlignmentOptions.Center);
+            var button = WindowUI.Button(root, face, () => turn(delta));
             var colors = button.colors;
             colors.highlightedColor = colors.pressedColor = Hover;
             colors.fadeDuration = 0;
@@ -50,7 +58,7 @@ internal sealed class TradeTabletWidgets
         clientSubtitle.gameObject.SetActive(trading && count > 1);
         if (!trading || count <= 1) return;
         clientSubtitle.text = page + " / " + count;
-        float x = clientSubtitle.preferredWidth / 2 + 24;
+        float x = clientSubtitle.preferredWidth / 2 + 16;
         ((RectTransform)previousPage.transform).anchoredPosition = new Vector2(-x, 0);
         ((RectTransform)nextPage.transform).anchoredPosition = new Vector2(x, 0);
         previousPage.interactable = page > 1;

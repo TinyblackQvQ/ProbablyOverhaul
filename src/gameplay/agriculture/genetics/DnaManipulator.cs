@@ -38,11 +38,18 @@ internal sealed class DnaManipulator : ProcessingWorkstation, IPlantDnaManipulat
         internal IPlantDnaDisk Disk;
         internal IPlantGeneHost Genome;
         internal IPlantGene Gene, Precision;
-        internal bool Apply, Stable, Positive, Negative;
+        internal bool Apply { get; set; }
+        internal bool Stable { get; set; }
+        internal bool Positive { get; set; }
+        internal bool Negative { get; set; }
         internal ModuleStats Stats;
-        internal int Slot, Cost, Work, Chance, Speed;
-        internal Message Action;
-        internal Message? Blocked;
+        internal int Slot { get; set; }
+        internal int Cost { get; set; }
+        internal int Work { get; set; }
+        internal int Chance { get; set; }
+        internal int Speed { get; set; }
+        internal Message Action { get; set; }
+        internal Message? Blocked { get; set; }
         internal bool Eligible(IPlantGene g) => PlantEditing.Extractable(g) && (Precision != null ? Precision == g :
             !(Positive && Negative) && (!Positive || !PlantEditing.IsNegative(g)) && (!Negative || PlantEditing.IsNegative(g)));
     }

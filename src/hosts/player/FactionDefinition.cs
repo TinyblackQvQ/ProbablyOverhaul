@@ -1,4 +1,5 @@
 using System;
+using ProbablyOverhaul.Content;
 using System.Collections.Generic;
 using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.I18n;
@@ -6,7 +7,7 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Players;
 
-public sealed class FactionDefinition : IContentDefinition
+public sealed class FactionDefinition : FunctionDefinition
 {
     public sealed class Rank
     {
@@ -17,9 +18,11 @@ public sealed class FactionDefinition : IContentDefinition
         private readonly TextRef description;
         private readonly object[] arguments;
         public string Description => arguments.Length == 0 ? description.Value : description.Format(arguments);
-        public Action<PlayerEffectBinding> BindEffects { get; }
+        private static readonly Action<PlayerEffectBinding> Empty = static _ => { };
+        public HandlerSlot<Action<PlayerEffectBinding>> BindEffects { get; }
+        internal bool HasEffects => !ReferenceEquals(Empty, BindEffects.Value);
 
-        public Rank(ResourceId id, int threshold, TextRef name, TextRef description, TextRef flavor,
+        public Rank(FunctionWriter writer, ResourceId id, int threshold, TextRef name, TextRef description, TextRef flavor,
             Action<PlayerEffectBinding> bindEffects = null, params object[] descriptionArguments)
         {
             if (id.Kind != "faction_rank") throw new ArgumentException("Expected a faction rank id.", nameof(id));
@@ -28,7 +31,7 @@ public sealed class FactionDefinition : IContentDefinition
             Name = name ?? throw new ArgumentNullException(nameof(name));
             this.description = description ?? throw new ArgumentNullException(nameof(description));
             Flavor = flavor ?? throw new ArgumentNullException(nameof(flavor));
-            BindEffects = bindEffects;
+            BindEffects = writer.DeclareFunction(bindEffects ?? Empty, id.FullId + "/bind");
             arguments = descriptionArguments ?? Array.Empty<object>();
         }
         public bool Active(double amount) => Threshold < 0 ? amount <= Threshold : amount >= Threshold;
@@ -46,32 +49,32 @@ public sealed class FactionDefinition : IContentDefinition
             ranks = Array.AsReadOnly(entries);
         }
     }
-    public ResourceId Id { get; }
     public DialogueText Name { get; }
     public string TitleColor { get; }
     /// <summary>Installs the faction-wide effects once per mounted player. Ranks own their threshold effects.</summary>
-    public Action<PlayerEffectBinding, ReputationStanding> BindEffects { get; }
-    internal bool HasEffects => BindEffects != null || Ranks.Count != 0;
+    private static readonly Action<PlayerEffectBinding, ReputationStanding> Empty = static (_, _) => { };
+    public HandlerSlot<Action<PlayerEffectBinding, ReputationStanding>> BindEffects { get; }
+    internal bool HasEffects => !ReferenceEquals(Empty, BindEffects.Value) || Ranks.Count != 0;
 
     internal void Mount(PlayerEffectBinding binding, ReputationStanding standing)
     {
-        BindEffects?.Invoke(binding, standing);
+        BindEffects.Value(binding, standing);
         if (Ranks.Count == 0) return;
         var active = new ActiveRanks(binding.Player, standing, Ranks);
         binding.Own(active);
         active.Refresh(standing, standing.Amount, standing.Amount);
     }
 
-    public Func<Shop.ShopSession, bool> Visible { get; set; }
+    public HandlerSlot<Func<Shop.ShopSession, bool>> Visible { get; }
 
     public FactionDefinition(ResourceId id, DialogueText name, string titleColor = "ffffff",
-        Action<PlayerEffectBinding, ReputationStanding> bindEffects = null)
+        Action<PlayerEffectBinding, ReputationStanding> bindEffects = null) : base(id)
     {
         if (id.Kind != "faction") throw new ArgumentException("Expected a faction id.", nameof(id));
-        Id = id;
         Name = name ?? throw new ArgumentNullException(nameof(name));
         TitleColor = titleColor;
-        BindEffects = bindEffects;
+        BindEffects = DefineFunction(bindEffects ?? Empty, nameof(BindEffects));
+        Visible = DefineFunction<Func<Shop.ShopSession, bool>>(static _ => true, nameof(Visible));
     }
 
     private sealed class ActiveRanks : IDisposable
@@ -113,12 +116,12 @@ public sealed class FactionDefinition : IContentDefinition
             for (int i = 0; i < active.Length && !disposed; i++)
             {
                 var rank = ranks[i];
-                if (rank.BindEffects == null) continue;
+                if (!rank.HasEffects) continue;
                 if (!rank.Active(amount)) Release(i);
                 else if (active[i] == null)
                 {
                     var binding = active[i] = new PlayerEffectBinding(player, player.Runtime);
-                    try { rank.BindEffects(binding); }
+                    try { rank.BindEffects.Value(binding); }
                     catch { Release(i); throw; }
                     finally { binding.Seal(); }
                 }

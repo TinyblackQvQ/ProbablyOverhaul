@@ -86,6 +86,16 @@ static class Program
         NightItemProcessing.RunNormal(new[] { preparedItem });
         Check(prepared.Stage == WineStage.Fermenting && prepared.FermentationRemaining == 2, "advance by yeast power only overnight");
 
+        using (var discard = factory.Restore(factory.SaveToString(preparedItem)))
+        {
+            var source = discard.Get<ILiquidDiscardSource>();
+            Check(source.CanDiscard && source.TryDiscard() && !source.CanDiscard,"discard a fermenting batch held outside the visible liquid");
+            using var cleared = factory.Restore(factory.SaveToString(discard));
+            var empty = cleared.Get<IWineBottle>();
+            empty.AdvanceNight();
+            Check(empty.Stage == WineStage.Preparing && empty.FermentationRemaining == 0 && cleared.Get<ILiquidContainer>().Contents.Volume == 0,
+                "discarded wine remains empty after load and overnight processing");
+        }
         using var restoredItem = factory.Restore(factory.SaveToString(preparedItem));
         var restored = restoredItem.Components.Get<IWineBottle>();
         restored.AdvanceNight();

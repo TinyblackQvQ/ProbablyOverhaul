@@ -48,7 +48,7 @@ public abstract class ItemMachine : ItemComponent, IItemMachine, IItemSlotAdmiss
         ModuleBay = new MachineModuleBay(this, grid);
         builder.Add<IExpandableModuleBay>(ModuleBay);
     }
-    internal void RefreshLayout() { Storage.ContinueRevision(Storage.Version); MarkDataChanged(); }
+    internal void RefreshLayout() => Storage.NotifyHolderChanged();
     public int SlotCount => Storage.Count;
     public IEnumerable<IGameItem> PhysicalChildren => ContainedItems;
     public IEnumerable<IGameItem> ContainedItems => Storage.Items;

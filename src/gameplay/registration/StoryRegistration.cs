@@ -13,7 +13,7 @@ public static class StoryRegistration
     internal static FlowOrdering DefineFlow(this StoryCatalog catalog, RegistrationPlan plan)
     {
         plan.OnRegister(PlayerPropertyRegistration.Flow, w => w.OnPlayerCreated(player => player.Set(new StoryFlags())));
-        plan.OnRegister(BuiltInFlows.StartingScenarios, w => w.OnRunCreated(run => run.Set(new StoryProgress())));
+        plan.OnRegister(BuiltInFlows.StartingScenarios, w => w.OnRunCreated(run => run.Set(new StoryProgress(run))));
         return plan.Define(Flow, c => new DefinitionWriter<StoryEventDefinition>(c, catalog.Register, null), () => catalog, catalog.Publish);
     }
 }

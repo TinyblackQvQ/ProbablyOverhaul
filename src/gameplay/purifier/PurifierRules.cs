@@ -14,7 +14,13 @@ public static class PurifierRules
     public static readonly ResourceId PurifierId = ResourceId.Parse("ps::item/water_purifier");
     private static readonly ResourceId PurifierNote = ResourceId.Parse("ps::item/postit");
 
-    internal static void Register(ItemWriter writer, Func<ResourceId,string,string,string,TextRef> bind = null)
+    internal static void Configure(RegistrationPlan plan, Func<ResourceId,string,string,string,TextRef> bind)
+    {
+        ModuleStatReader.Register<IPurifierModule>(plan, new("ps", "module_stat_reader", "purifier"),
+            static module => new(module.PerformanceBonus, 0, module.QualityBonus), priority: 50);
+        plan.OnRegister(BuiltInFlows.Items, writer => Register(writer, bind));
+    }
+    private static void Register(ItemWriter writer, Func<ResourceId,string,string,string,TextRef> bind)
     {
         Chemical Substance(string name) => writer.Chemicals.Get(new ResourceId(ResourceId.VanillaSource, "chemical", name));
         var definition = new PurifierDefinition(PurifierId, ShapeGrid.Rectangle(3, 4), Substance("water"),

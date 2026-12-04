@@ -21,15 +21,15 @@ internal static class WaterStock
             label.SetLabel(claim ?? Purity(mix), false);
     }
 
-    private static readonly Resources.ResourceId water = new("ps", "chemical", "water");
+    internal static readonly Resources.ResourceId Water = new("ps", "chemical", "water");
     internal static bool Supports(ChemicalCatalog catalog)
     {
-        if (!catalog.TryGet(water, out _)) return false;
+        if (!catalog.TryGet(Water, out _)) return false;
         foreach (var id in contaminants)
             if (!catalog.TryGet(id, out _)) return false;
         return true;
     }
-    internal static int Purity(IItemLiquid sample) => (int)(sample.GetAmount(sample.Catalog.Get(water)) * 10000L / sample.Volume);
+    internal static int Purity(IItemLiquid sample) => (int)(sample.GetAmount(sample.Catalog.Get(Water)) * 10000L / sample.Volume);
 
     internal static GameLiquid Sample(ChemicalCatalog catalog, int capacity, int grade, bool highGhost = false, bool startingRust = false)
     {
@@ -38,9 +38,14 @@ internal static class WaterStock
             5 => GameplayRandom.Current.Next(3500,9000), 2 => NearLowerEdge(9800,9899), 3 when highGhost => GameplayRandom.Current.Next(9700,9800),
             3 => NearLowerEdge(9600,9799), 4 => GameplayRandom.Current.Next(9000, startingRust ? 9201 : 9600),
             _ => throw new ArgumentOutOfRangeException(nameof(grade)) };
+        return SampleAtPurity(catalog, capacity, grade, purity);
+    }
+
+    internal static GameLiquid SampleAtPurity(ChemicalCatalog catalog, int capacity, int grade, int purity)
+    {
         int pure = (int)(((long)capacity * purity + 9999) / 10000);
         var mix = new GameLiquid(catalog);
-        mix.SetAmount(catalog.Get(water), pure);
+        mix.SetAmount(catalog.Get(Water), pure);
         var ratios = grade == 4 ? Rust : grade == 2 ? BaseWater : Ghost;
         for (int i = 1; i < ratios.Length; i++)
             mix.SetAmount(catalog.Get(contaminants[i]), (int)((capacity - pure) * (grade == 5 ? Gutterflow[i] / 100 : ratios[i] / 100f)));

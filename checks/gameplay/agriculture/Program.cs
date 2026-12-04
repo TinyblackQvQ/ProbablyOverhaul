@@ -107,12 +107,21 @@ using (var animal = Item("rat"))
         Check(floor.TryGetPlacement(animal, out var placement) && placement.OriginIndex == 1 &&
             cells[1].Item == animal && !floor.GetSlot(3).IsEmpty && body.Stage == stage && floor.Version > version, "observer sees committed stage and cells");
     }
+    int layoutNotices = 0;
+    void LayoutChanged()
+    {
+        layoutNotices++;
+        Check(floor.TryGetPlacement(animal, out var placement) && placement.OriginIndex == 1 &&
+            body.Stage == stage && !floor.GetSlot(3).IsEmpty, "layout listener sees the committed growth");
+    }
+    floor.LayoutChanged += LayoutChanged;
     animal.Components.InformationChanged += Observe;
     Check(floor.TryChangeFootprint(animal, body.PreviewStage(stage), 0, () => body.CommitStage(stage), true), "grow within a plain slot storage");
-    Check(notices == 1, "nearest in-grid growth relocation notifies the item once");
+    Check(notices == 1 && layoutNotices == 1, "nearest in-grid growth relocation notifies the item once");
     version = floor.Version;
     Check(!floor.TryChangeFootprint(animal, body.PreviewStage(4), 0, () => body.CommitStage(4), true), "reject oversized footprint");
-    Check(notices == 1 && floor.Version == version && body.Stage == stage, "oversize growth neither wanders nor publishes");
+    Check(notices == 1 && layoutNotices == 1 && floor.Version == version && body.Stage == stage, "oversize growth neither wanders nor publishes");
+    floor.LayoutChanged -= LayoutChanged;
     animal.Components.InformationChanged -= Observe;
     floor.DestroyContents();
 }

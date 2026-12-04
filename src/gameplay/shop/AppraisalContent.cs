@@ -117,7 +117,7 @@ internal static class AppraisalContent
                 int count=random?ctx.Random.Next(2,5):2;
                 for(int i=0;i<count;i++)
                 {
-                    var item=type.Create(ctx);
+                    var item=type.Create.Value(ctx);
                     if(item!=null && !shop.PlaceCustomerProperty(item)) item.Destroy();
                 }
             }, trade:new CustomerTrade {AllowsBargaining=false},recurring:true,

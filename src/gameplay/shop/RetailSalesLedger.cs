@@ -49,7 +49,8 @@ internal sealed class RetailSalesLedger : IHostStateComponent,IHostComponentLife
         shop.Get<ShopNightServices>().AddNightReportLine(report,count);
         count=0; fraud=harm=0; goods=upper=lower=0;
     }
-    public string StateKey=>"ps::component/retail_sales";
+    private static readonly ResourceId SnapshotId = new("ps", "component", "retail_sales");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
     public JObject SaveState(IItemFactory factory)=>new(){["count"]=count,["fraud"]=fraud,["harm"]=harm,["goods"]=goods,["upper"]=upper,["lower"]=lower};
     public void RestoreState(JObject data,IItemFactory factory)
     {

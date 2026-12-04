@@ -42,7 +42,7 @@ internal sealed class Immunivax : ItemAppraisal, IImmunivax, IPlayerItemUse, IIt
         if (index < 0) return false;
         claim = (InjectorCondition)index; MarkDataChanged(); return true;
     }
-    public DialogueText ActionName => PlayerConsumable.UseLabel;
+    public DialogueText ActionName => ItemActionText.Use;
     public bool CanUse(Player player) => player.HeldItems.Contains(Owner) && player.Properties.Get(ShopPlayerProperties.Sentinel);
     public bool TryUse(Player player)
     {

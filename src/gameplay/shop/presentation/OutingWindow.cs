@@ -509,8 +509,9 @@ internal sealed class OutingWindow : IOutingWindow, Runtime.IUpdatable
 internal sealed class OutingGridInput : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler, IScrollHandler
 {
     internal OutingWindow Owner;
-    internal OutingPocket Pocket;
-    internal int Width, Height;
+    internal OutingPocket Pocket { get; set; }
+    internal int Width { get; set; }
+    internal int Height { get; set; }
     internal Image[,] Cells;
     internal bool IsGrid => Pocket is OutingPocket.Ground or OutingPocket.BagContents;
     internal RectTransform Rect => (RectTransform)transform;

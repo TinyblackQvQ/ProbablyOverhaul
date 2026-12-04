@@ -377,6 +377,34 @@ using (var shop = new ShopSession(player, factory))
     Check(gun.Shape.Grid.Width == 4 && shop.Storage.GetItem(0, 1) == blocker && shop.Storage.GetItem(2, 1) == gun &&
         shop.Storage.GetItem(0, 0) == null, "losing a mirrored attachment preserves the body's occupied position");
 }
+foreach (bool mirrored in new[] { false, true })
+for (int rotation = 0; rotation < 4; rotation++)
+{
+    using var player = Player.CreateNew(content.Perks);
+    using var shop = new ShopSession(player, factory, storageWidth: 12, storageHeight: 12);
+    using var equipment = Item("smg");
+    var magazine = Item("mag_10mm_smg");
+    var rear = Item("stock");
+    var sockets = equipment.Get<IItemSockets>().Sockets;
+    Check(sockets.Single(s => s.CanInstall(magazine)).TryInstall(magazine) &&
+        sockets.Single(s => s.CanInstall(rear)).TryInstall(rear), "install rear and lower extensions together");
+    equipment.Shape.Flip.Flipped = mirrored;
+    equipment.Shape.Rotation = rotation;
+    Check(shop.Storage.Place(equipment, 1, 1), "place the composed footprint");
+    var before = equipment.Shape.Grid;
+    rear.Destroy();
+    var after = equipment.Shape.Grid;
+    int advance = mirrored ? 0 : 2;
+    var (x, y) = rotation switch { 0 => (advance, 0), 1 => (0, advance), 2 => (2 - advance, 0), _ => (0, 2 - advance) };
+    Check(shop.Storage.TryGetPlacement(equipment, out var placement) &&
+        placement.OriginIndex == (1 + y) * shop.Storage.Width + 1 + x && after.Width == before.Width - 2 &&
+        sockets.Any(s => ReferenceEquals(s.Installed, magazine)), "destroying the rear extension preserves the position of the remaining assembly");
+    bool gridMatches = true;
+    for (int row = 0; row < before.GetHeight(rotation); row++)
+        for (int col = 0; col < before.GetWidth(rotation); col++)
+            gridMatches &= (shop.Storage.GetItem(1 + col, 1 + row) == equipment) == after.Contains(col - x, row - y, rotation);
+    Check(gridMatches, $"only the lost attachment cells are freed (rotation {rotation}, mirrored {mirrored})");
+}
 using (var frame = Item("handmade_pistol_frame"))
 using (var part = Item("gun_part"))
 using (var holder = factory.Create("example::item/frame_bin"))
@@ -438,6 +466,24 @@ using (var shop = new ShopSession(player,factory))
         "full bottle printer rejects another material and leaves it available");
     content.Texts.SetLocale("en");
 }
+using (var equipment = Item("handmade_pistol"))
+using (var part = factory.Create("example::item/rating_part"))
+{
+    var ratings = equipment.Get<IEquipmentRatings>();
+    int initial = ratings.Rating(EquipmentRating.Style);
+    var socket = equipment.Get<IItemSockets>().Sockets.First(s => s.CanInstall(part));
+    Check(socket.TryInstall(part), "install a part with a mutable rating");
+    var contribution = (ProbeAttachment)part.Get<IEquipmentAttachment>();
+    int baseline = ratings.Rating(EquipmentRating.Style);
+    int calls = contribution.Reads;
+    for (int i = 0; i < 100; i++) _ = ratings.Rating(EquipmentRating.Accuracy);
+    Check(baseline == initial + 3 && calls >= 6 && contribution.Reads == calls, "repeated ratings read the cached slot aggregate");
+    contribution.SetBonus(7);
+    Check(ratings.Rating(EquipmentRating.Style) == initial + 7 && contribution.Reads == calls + 6,
+        "an installed part invalidates all six ratings on change");
+    Check(socket.TryRemove(out var removed) && removed == part && ratings.Rating(EquipmentRating.Style) == initial,
+        "uninstalling a part removes its rating");
+}
 StockDirectoryChecks.Run(content, Check);
 Console.WriteLine($"Production chains passed ({checks} assertions).");
 
@@ -453,11 +499,17 @@ sealed class PrintExtension : ContentMod
     {
         plan.OnRegister(ModuleAffixes.Definitions, w =>
         {
-            w.Register(new ModuleAffixDefinition(Break) { OnUse = (s, _) => s.Ruined = true });
-            w.Register(new ModuleAffixDefinition(Observe) { OnUse = (_, _) => Observed++ });
+            var breakdown = new ModuleAffixDefinition(Break);
+            var observe = new ModuleAffixDefinition(Observe);
+            w.Register(breakdown);
+            w.Register(observe);
+            w.ReplaceMain(breakdown.OnUse, (s, _) => s.Ruined = true);
+            w.ReplaceMain(observe.OnUse, (_, _) => Observed++);
         });
         plan.OnRegister(BuiltInFlows.Items, (w, results) =>
         {
+            w.Register(new ItemDefinition(ResourceId.Parse("example::item/rating_part"), ShapeGrid.SingleCell,
+                b => b.Add<IEquipmentAttachment>(new ProbeAttachment())));
             w.SetWindowBuilder(ResourceId.Parse("ps::item/plant_analyser"), item =>
                 item.Get<IPlantAnalyser>().Sample != null ? new ItemDocumentWindow(ProbablyOverhaul.Resources.ResourceId.Parse("example::document/analysis")) : null);
             w.Register(new ItemDefinition(ResourceId.Parse("example::item/parts_case"), ShapeGrid.SingleCell,
@@ -511,4 +563,16 @@ sealed class PrintExtension : ContentMod
             return new PrintBatch(ResourceId.Parse("example::item/crate"), 2);
         }
     }
+}
+
+sealed class ProbeAttachment : ItemComponent, IEquipmentAttachment
+{
+    internal int Reads { get; private set; }
+    private int bonus = 3;
+    public EquipmentSocketKind Socket => EquipmentSocketKind.Special;
+    public ResourceId? ExclusiveGroup => null;
+    public bool Fits(IGameItem equipment) => true;
+    public int Percent(EquipmentRating stat) => 0;
+    public int Flat(EquipmentRating stat) { Reads++; return bonus; }
+    internal void SetBonus(int value) { bonus = value; MarkDataChanged(); }
 }

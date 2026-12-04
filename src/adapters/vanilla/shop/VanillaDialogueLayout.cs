@@ -55,7 +55,9 @@ internal static class VanillaDialogueLayout
             clientBubble = Bubble(art.clientBubble), playerBubble = Bubble(art.playerBubble), secBubble = Bubble(art.secBubble),
             clientNameBubble = art.clientNameBubble, secNameBubble = art.secNameBubble, clientNameTMP = art.clientNameTMP,
             dialogChoiceBubbles = art.dialogChoiceBubbles.Select(Choice).ToList(), AdvancePressed = () => KeyBindHelper.GetKeyDown("advance_dialogue"),
-            Scale = () => EmporiumOption.DialogBubbleScale
+            Scale = () => EmporiumOption.DialogBubbleScale,
+            AutoAdvance = () => EmporiumOption.Instance.autoNextDialog,
+            LineDelay = () => DialogUIManager.ScaleByDialogSpeed(1f) + DialogUIManager.GetTypewriterDelay()
         };
         if (art.dialogChoiceBubbles.Count > 0)
         {

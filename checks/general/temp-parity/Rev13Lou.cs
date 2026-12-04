@@ -91,7 +91,7 @@ internal static partial class Rev13ReviewChecks
         }
         var trapSnapshot = (JObject)snapshot.DeepClone();
         trapSnapshot["shop"]["waiting"] = new JArray(); // All mandatory visits are finished before the shutter attempt.
-        trapSnapshot["shop"]["lease"]["dueDay"] = 21; // Day 16 also has no outstanding rent.
+        trapSnapshot["shop"]["components"]["probablystolen::component/tenancy"]["dueDay"] = 21; // Day 16 also has no outstanding rent.
         using (var trap = GameRun.Restore(trapSnapshot, content))
         {
             trap.Mount(runtime);
@@ -159,12 +159,12 @@ internal static partial class Rev13ReviewChecks
         shot.Shop.QueueCustomer(suspect, next: true);
         Check(shot.Shop.TryCallNextCustomer(), "First Lou visit at counter");
         var interrupted = shot.Shop.Conversation.Current;
-        Check(CounterSecuritySystem.TryAct(shot.Shop, shot.Player, suspect, CounterAction.Draw) &&
-            suspect.Get<CounterAimReaction>().Line.Text.Key.EndsWith(":lou_gun_drawn") &&
-            CounterSecuritySystem.TryAct(shot.Shop, shot.Player, suspect, CounterAction.Holster) &&
+        Check(shot.Shop.Get<CounterSecuritySession>().TryAct(shot.Player, suspect, CounterAction.Draw) &&
+            suspect.Get<CounterAimReaction>().Open(shot.Shop).Single().Text.Key.EndsWith(":lou_gun_drawn") &&
+            shot.Shop.Get<CounterSecuritySession>().TryAct(shot.Player, suspect, CounterAction.Holster) &&
             ReferenceEquals(interrupted, shot.Shop.Conversation.Current), "Holster resumes the same line");
-        Check(CounterSecuritySystem.TryAct(shot.Shop, shot.Player, suspect, CounterAction.Draw) &&
-            CounterSecuritySystem.TryAct(shot.Shop, shot.Player, suspect, CounterAction.Shoot), "Lou survives the actual counter encounter");
+        Check(shot.Shop.Get<CounterSecuritySession>().TryAct(shot.Player, suspect, CounterAction.Draw) &&
+            shot.Shop.Get<CounterSecuritySession>().TryAct(shot.Player, suspect, CounterAction.Shoot), "Lou survives the actual counter encounter");
         Speak(shot.Shop);
         Check(shot.Shop.CurrentVisit == null && shot.Player.Get<StoryFlags>().Get<int>("probablystolen::story_flag/lou/shot") == 1,
             "Departure starts the shot route");

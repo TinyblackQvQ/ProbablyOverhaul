@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using ProbablyOverhaul.Chemistry;
 using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
@@ -14,6 +15,29 @@ using static ProbablyOverhaul.Gameplay.StockItem;
 
 namespace ProbablyOverhaul.Agriculture;
 
+/// <summary>Merchandise and services accessible to this shop. Suppliers may grant these independently of a network purchase.</summary>
+public sealed class SupplierAccess : IComponent
+{
+    private static IWritableBaseProperty<bool> Access() => new ModifiableProperty<bool>(false, static (a, b) => a || b);
+    public IWritableBaseProperty<bool> Wine { get; } = Access();
+    public IWritableBaseProperty<bool> Crops { get; } = Access();
+    public IWritableBaseProperty<bool> Livestock { get; } = Access();
+    public IWritableBaseProperty<bool> Water { get; } = Access();
+    public IWritableBaseProperty<bool> Fish { get; } = Access();
+    public IWritableBaseProperty<bool> AdvancedFish { get; } = Access();
+    public IWritableBaseProperty<bool> Genetics { get; } = Access();
+    public IWritableBaseProperty<bool> Reagents { get; } = Access();
+    public IWritableBaseProperty<bool> JacksonExpanded { get; } = Access();
+    public IWritableBaseProperty<bool> JacksonSpecialStock { get; } = Access();
+    public IWritableBaseProperty<bool> JacksonAdvanced { get; } = Access();
+}
+
+public static class SupplierAccessQueries
+{
+    public static bool Offers(this ShopSession shop, Func<SupplierAccess, bool> eligible) =>
+        shop != null && shop.TryGet<SupplierAccess>(out var access) && eligible(access);
+}
+
 internal static class FarmConnections
 {
     private static ResourceId Upgrade(string name) => new("ps","network_upgrade",name);
@@ -25,9 +49,11 @@ internal static class FarmConnections
     {
         plan.OnRegister(BuiltInFlows.NetworkUpgrades,w =>
         {
-            void Add(ResourceId id, int cost, Action<NetworkUpgradeRewards> grant = null, params ResourceId[] required) =>
-                w.Register(new NetworkUpgradeDefinition(id,new DialogueText("NetworkUpgrade","network_"+id.Id.ToUpperInvariant()+"_title"),cost,grant,required));
-            Add(Winemaker,200,r =>
+            w.OnShopCreated(shop => shop.Set(new SupplierAccess()));
+            void Add(ResourceId id, Func<SupplierAccess, IModifiableProperty<bool>> access, int cost, Action<NetworkUpgradeRewards> grant = null, params ResourceId[] required) =>
+                w.Register(new NetworkUpgradeDefinition(id,new DialogueText("NetworkUpgrade","network_"+id.Id.ToUpperInvariant()+"_title"),cost, grant, required,
+                    whileHeld: binding => binding.Contribute(access(binding.Shop.Get<SupplierAccess>()), true)));
+            Add(Winemaker, static access => access.Wine,200,r =>
             {
                 r.Add(Item("wine_yeast"),count:3);
                 r.Add(Item("wine_bottle"),count:3);
@@ -35,18 +61,18 @@ internal static class FarmConnections
                 r.Add(Item("wine_berry"),berry => berry.Get<IBloomberryFruit>().SetGrade(-1,2));
                 r.Add(Item("water_ration")); r.Add(Item("magnifier")); r.Add(Item("wine_book"));
             });
-            Add(Farmer,350,r =>
+            Add(Farmer, static access => access.Crops,350,r =>
             {
                 r.Add(Item("hydroponic"), it => OldHydroponic(r.Factory, it, r.Text));
                 r.Add(Item("hydroponic_guide")); r.Add(Item("fillerweed_seed"),count:2); r.Add(Item("nutrifruit_seed"),count:3);
                 r.Add(Item("nutrient_tablet"),count:2); r.Add(Item("water_ration_small"),count:2);
             });
-            Add(Rancher,750,r =>
+            Add(Rancher, static access => access.Livestock,750,r =>
             {
                 RanchStock(r.Factory,(id,prep) => r.Add(Item(id),prep),false);
                 r.Add(Item("processed_meat"),count:3);
             });
-            Add(Water,300,r =>
+            Add(Water, static access => access.Water,300,r =>
             {
                 r.Add(Item("water_guide"));
                 r.Add(Item("water_test_container"),it => Fill(r.Factory,it.Get<IItemStorageAccess>(),"water_test_strip",10));
@@ -54,14 +80,14 @@ internal static class FarmConnections
                 r.Add(Item("water_pitcher")); r.Add(Item("water_filter")); r.Add(Item("sign_water"));
                 r.Add(Item("portable_water_purifier"),it => it.Get<IPortablePurifier>().SetRemaining(75));
             });
-            Add(Aqua,400,r =>
+            Add(Aqua, static access => access.Fish,400,r =>
             {
                 r.Add(Item("ras"),it => Install(r.Factory,it,"ras_water_tank"));
                 r.Add(Item("tilapia_roe"),Fertilize); r.Add(Item("energy_credit"),HalfCharge);
                 r.Add(Item("water_jug"),it => WaterStock.Fill(it,4,startingRust:true));
                 r.Add(Item("industrial_fish_feed"),count:2); r.Add(Item("kitchen_knife")); r.Add(Item("marking_pen"));
             },Water);
-            Add(AquaII,1200,r =>
+            Add(AquaII, static access => access.AdvancedFish,1200,r =>
             {
                 foreach (bool female in new[] { false,true })
                     r.Add(Item("eel"), it =>
@@ -71,23 +97,23 @@ internal static class FarmConnections
                         ((IItemValueOverride)it).CustomUnitValue = 100;
                     });
             },Aqua);
-            Add(Dna,1250,r =>
+            Add(Dna, static access => access.Genetics,1250,r =>
             {
-                r.Add(Item("plant_dna_manipulator"),it => InstallManual(r.Factory,it,"dna_manipulator",r.Text));
+                r.Add(Item("plant_dna_manipulator"),it => MachineInstructions.Install(r.Factory,it));
                 r.Add(Item("plant_dna_disk"),count:4); r.Add(Item("gene_scanner"));
             },Farmer);
-            Add(Chemist, 1000, rewards => ChemistryStock((id, prepare) => rewards.Add(Item(id), prepare), false));
-            Add(Jackson1,400); Add(Jackson2,650,null,Jackson1);
+            Add(Chemist, static access => access.Reagents, 1000, rewards => ChemistryStock(rewards.Factory, (id, prepare) => rewards.Add(Item(id), prepare), false));
+            Add(Jackson1, static access => access.JacksonExpanded,400); Add(Jackson2, static access => access.JacksonAdvanced,650,null,Jackson1);
         });
 
-        Supplier(Winemaker,"retired_winemaker","Retired Winemaker",5,shop =>
+        Supplier(Winemaker, static access => access.Wine.Value,"retired_winemaker","Retired Winemaker",5,shop =>
         {
             Stock(shop,"wine_bottle",4); Stock(shop,"wine_yeast",2);
             for (int i = 0; i < 2; i++) Stock(shop, GameplayRandom.Current.Next(100) < 25 ? "wine_superyeast" : "wine_yeast");
             if (GameplayRandom.Current.Next(100) < 5) Stock(shop,"wine_yeast_infinite");
             Stock(shop,"water_ration",2); Stock(shop,"wine_berry",8);
         }, nextDay:false);
-        Supplier(Chemist, "retired_chemist", "Retired Chemist", 2, shop =>
+        Supplier(Chemist, static access => access.Reagents.Value, "retired_chemist", "Retired Chemist", 2, shop =>
         {
             Stock(shop, "blender", "heating_plate", "evaporator", "chem_finisher", "common_chemical", "chem_module");
             foreach (var id in new[] { "storage_bay_chem", "restricted_chemical", "chem_scanner", "1ml_dropper", "5ml_dropper", "25ml_cylinder",
@@ -96,32 +122,33 @@ internal static class FarmConnections
             foreach (var id in new[] { "evaporator_module_solvent_recovery", "kotton_fabric", "water_filter" })
                 if (GameplayRandom.Current.Next(4) != 0) Stock(shop, id);
         });
-        Supplier(Farmer,"retired_farmer","Retired Farmer",5,shop =>
+        Supplier(Farmer, static access => access.Crops.Value,"retired_farmer","Retired Farmer",5,shop =>
         {
-            Stock(shop,"hydroponic","hydroponic_guide","plant_analyser","aquascan","water_filter");
+            shop.OfferCounterItem(Item("hydroponic"),item => MachineInstructions.Install(shop.ItemFactory,item));
+            Stock(shop,"hydroponic_guide","plant_analyser","aquascan","water_filter");
             Stock(shop,"dream_cap_seed",3); Stock(shop,"kotton_seed",3); Stock(shop,"coffee_bean",2);
             Stock(shop,"nutrient_tablet",3); Stock(shop,"fillerweed_seed",2); Stock(shop,"hydroreed_seed",2); Stock(shop,"bloomberry_seed",2);
         });
-        Supplier(Rancher,"retired_rancher","Retired Rancher",5,shop =>
+        Supplier(Rancher, static access => access.Livestock.Value,"retired_rancher","Retired Rancher",5,shop =>
         {
             Stock(shop,"animal_cage","livestock_feed_dispenser","auto_butcher","marking_pen","kitchen_cleaver","labeler_blue","vacuum_robot","serum_red","serum_green","gene_scanner");
             foreach (var sex in new[] { false,true }) shop.OfferCounterItem(Item("rat"),it => { it.Get<Rat>().PrepareStock(5,sex,false); ((IItemValueOverride)it).CustomUnitValue = 120; });
         });
-        Supplier(Aqua,"retired_aquafarmer","Retired Aquafarmer",2,shop =>
+        Supplier(Aqua, static access => access.Fish.Value,"retired_aquafarmer","Retired Aquafarmer",2,shop =>
         {
-            bool StockEquipment() => !shop.Get<NetworkAccount>().HasNetworkUpgrade(AquaII) || GameplayRandom.Current.Next(100) < 25;
+            bool StockEquipment() => !shop.Offers(static access => access.AdvancedFish.Value) || GameplayRandom.Current.Next(100) < 25;
             if (StockEquipment()) shop.OfferCounterItem(Item("ras"),it => Install(shop.ItemFactory,it,"ras_water_tank"));
             foreach (var id in new[] { "livestock_feed_dispenser","auto_butcher","marking_pen" })
                 if (StockEquipment()) Stock(shop,id);
             Stock(shop,"water_filter","industrial_fish_feed");
             shop.OfferCounterItem(Item("tilapia_roe"),Fertilize);
         });
-        void Supplier(ResourceId upgrade,string id,string title,int weekday,Action<ShopSession> stock,bool nextDay = true)
+        void Supplier(ResourceId upgrade, Func<SupplierAccess, bool> available, string id,string title,int weekday,Action<ShopSession> stock,bool nextDay = true)
         {
-            new StoryVisit("supplier/"+id,id,title,(shop,_) => shop.Get<NetworkAccount>().HasNetworkUpgrade(upgrade) &&
+            new StoryVisit("supplier/"+id,id,title,(shop,_) => available(shop.Get<SupplierAccess>()) &&
                 (nextDay && shop.Get<NetworkAccount>().PurchasedYesterday(upgrade) || shop.Day > 0 && shop.Day%7 == weekday),
                 (shop,_,_) => new DialogueLine(StoryVisit.Name("name_"+id),StoryVisit.Text("dialog_retired_generic_1"),null,() => stock(shop)),
-                trade:new CustomerTrade { SupplierMarkupPercent = s => s.Difficulty?.RetiredSupplierMarkup ?? 15 },dismissable:true,recurring:true,
+                trade:new CustomerTrade(supplierMarkupPercent: s => s.Difficulty?.RetiredSupplierMarkup ?? 15),dismissable:true,recurring:true,
                 assemble:visit => visit.Set<IWholesaleOffer>(new WholesaleOffer(15)))
                 .Register(plan,id is "retired_rancher" or "retired_winemaker" ? CustomerPortraits.Farmer : CustomerPortraits.Fixed(id));
         }
@@ -163,12 +190,12 @@ internal static class FarmConnections
     }
 
     internal static void OfferManipulator(ShopSession shop) =>
-        shop.OfferCounterItem(Item("plant_dna_manipulator"),it => InstallManual(shop.ItemFactory,it,"dna_manipulator",shop.Text));
+        shop.OfferCounterItem(Item("plant_dna_manipulator"),it => MachineInstructions.Install(shop.ItemFactory,it));
 
     private static void OldHydroponic(IItemFactory factory, IGameItem it, Func<string,string,string> text)
     {
         it.CustomName = text("Mechanic","mech_item_old_hydroponic");
-        InstallManual(factory,it,"hydroponic",text);
+        MachineInstructions.Install(factory,it);
         Install(factory,it,"energy_credit");
         Install(factory,it,"large_bottled_water",b => WaterStock.Fill(b,3));
         Fill(factory,it.Get<IWorkstationAccess>(),"system_module_corrupt",3,module =>
@@ -195,7 +222,7 @@ internal static class FarmConnections
         {
             it.Get<IItemCondition>().SetShabby(true);
             it.CustomName = run.Shop.Text("Mod", "hydroponic_decrepit");
-            InstallManual(factory, it, "hydroponic", run.Shop.Text);
+            MachineInstructions.Install(factory,it);
             Install(factory, it, "energy_credit");
             Install(factory, it, "large_bottled_water", water => WaterStock.Fill(water, 3));
             foreach (var id in new[] { "system_module_eco", "system_module_eco", "system_module_ruined", "system_module_ruined" })
@@ -207,10 +234,19 @@ internal static class FarmConnections
     }
 
     internal static readonly ResourceId Chemist = Upgrade("retired_chemist");
-    internal static void ChemistryStock(Action<string,Action<IGameItem>> give, bool opening)
+    internal static void ChemistryStock(IItemFactory factory, Action<string,Action<IGameItem>> give, bool opening)
     {
         void Shabby(IGameItem item) => item.Get<IItemCondition>().SetShabby(true);
-        foreach (var machine in new[] { "blender", "heating_plate", "evaporator", "chem_finisher", "chem_scanner" }) give(machine, Shabby);
+        give("blender", Shabby);
+        give("heating_plate", Shabby);
+        give("evaporator", item =>
+        {
+            Shabby(item);
+            MachineInstructions.Install(factory,item);
+            Install(factory,item,"energy_credit",cell => cell.Get<IItemPower>().TrySupply(60));
+        });
+        give("chem_finisher", Shabby);
+        give("chem_scanner", Shabby);
         if (opening) { give("smuggler_bay_mini", Shabby); give("50ml_cylinder", null); }
         else give("common_chemical", null);
         foreach (var id in new[] { "1ml_dropper", "5ml_dropper", "25ml_cylinder", "100ml_cylinder", "bottled_water", "bottled_water",
@@ -261,13 +297,6 @@ internal static class FarmConnections
     }
     private static void Install(IItemFactory factory,IGameItem machine,string id,Action<IGameItem> prepare = null) =>
         Fill(factory,machine.Get<IWorkstationAccess>(),id,1,prepare);
-    internal static void InstallManual(IItemFactory factory,IGameItem machine,string type,Func<string,string,string> text) =>
-        Install(factory,machine,"postit",note =>
-        {
-            string key = "item_"+type+"_instruction_";
-            note.CustomName = text("Item",key+"name");
-            note.CustomDescription = text("Item",key+"short")+"\n"+text("Item",key+"flavor");
-        });
     private static void Fertilize(IGameItem item) => item.Get<FishStock>().State.Fertilized = true;
     private static void HalfCharge(IGameItem cell) => cell.Get<IItemPower>().TrySupply(50);
     private static void Stock(ShopSession shop, params string[] ids) { foreach (var id in ids) shop.OfferCounterItem(Item(id)); }

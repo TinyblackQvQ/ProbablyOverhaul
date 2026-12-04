@@ -59,7 +59,7 @@ internal static class Program
         {
             for (int i=0;i<128;i++)
             {
-                using var item=type.Create(ctx);
+                using var item=type.Create.Value(ctx);
                 var quote=item.Get<IAppraisalValue>();
                 int native=Reference(item.Definition.Id.Id,((IItemStateComponent)quote).SaveData());
                 if (quote.TrueValue!=native) throw new Exception(item.Definition.Id+" framework "+quote.TrueValue+" native "+native);

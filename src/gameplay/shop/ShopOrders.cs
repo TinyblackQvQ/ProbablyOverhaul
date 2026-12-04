@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Components;
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
@@ -9,34 +10,36 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed class ShopOrderDefinition : IContentDefinition
+public sealed class ShopOrderDefinition : FunctionDefinition
 {
-    public ResourceId Id { get; }
     public ResourceId Faction { get; }
     public TextRef Title { get; }
     public TextRef Description { get; }
     public int Quantity { get; }
     public int Duration { get; }
     public long Credits { get; }
-    public Func<ShopSession,long> QuoteCredits { get; set; }
+    public HandlerSlot<Func<ShopSession,long>> QuoteCredits { get; }
     public double Reputation { get; }
-    public Predicate<IGameItem> Accepts { get; }
+    public HandlerSlot<Func<IGameItem, bool>> Accepts { get; }
     public TextRef RequestedGoods { get; set; }
     public TextRef Requester { get; set; }
     /// <summary>Optional named senders, keyed by stable identifiers within this definition.</summary>
     public IReadOnlyDictionary<ResourceId, TextRef> Requesters { get; set; }
-    public Predicate<ShopSession> Available { get; set; }
+    public HandlerSlot<Func<ShopSession, bool>> Available { get; }
 
     public ShopOrderDefinition(ResourceId id, ResourceId faction, TextRef title,
-        TextRef description, int quantity, int duration, long credits, double reputation, Predicate<IGameItem> accepts)
+        TextRef description, int quantity, int duration, long credits, double reputation, Func<IGameItem, bool> accepts,
+        Func<ShopSession, bool> available = null, Func<ShopSession, long> quoteCredits = null) : base(id)
     {
         if (id.Kind != "shop_order" || faction.Kind != "faction")
             throw new ArgumentException("Invalid order or faction ID.");
         if (quantity < 1 || duration < 1 || credits < 0 || !double.IsFinite(reputation)) throw new ArgumentOutOfRangeException();
-        Id = id; Faction = faction;
+        Faction = faction;
         Title = title ?? throw new ArgumentNullException(nameof(title)); Description = description;
         Quantity = quantity; Duration = duration; Credits = credits; Reputation = reputation;
-        Accepts = accepts ?? throw new ArgumentNullException(nameof(accepts));
+        Accepts = DefineFunction(accepts ?? throw new ArgumentNullException(nameof(accepts)), nameof(Accepts));
+        Available = DefineFunction<Func<ShopSession, bool>>(available ?? (static _ => true), nameof(Available));
+        QuoteCredits = DefineFunction<Func<ShopSession, long>>(quoteCredits ?? (_ => Credits), nameof(QuoteCredits));
     }
 }
 
@@ -65,14 +68,17 @@ public readonly struct ShopOrderDayStarted
     internal ShopOrderDayStarted(int day) => Day = day;
 }
 
-public sealed class ShopOrderBoard : ProbablyOverhaul.Components.IComponent
+public sealed class ShopOrderBoard : IHostStateComponent
 {
+    private static readonly ResourceId SnapshotId = new("probablystolen", "component", "order_board");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
+
+    public IWritableBaseProperty<bool> AcceptingRequests { get; } = new ModifiableProperty<bool>(false, static (a,b) => a || b);
     private readonly ShopSession ownerShop;
     internal ShopOrderBoard(ShopSession shop) => ownerShop = shop;
     internal static FlowOrdering DefineFlow(RegistrationPlan plan)
     {
-        plan.OnRegister(BuiltInFlows.ShopOrders, writer => writer.RegisterShopState(
-            static shop => new ShopOrderBoard(shop), static (state, data) => state.WriteOrders(data), static (state, data) => state.ReadOrders(data)));
+        plan.OnRegister(BuiltInFlows.ShopOrders, writer => writer.OnShopCreated(static shop => shop.Set(new ShopOrderBoard(shop))));
         plan.OnRegister(BuiltInFlows.ShopOrders, writer => writer.OnShopCreated(shop =>
             shop.Events.Subscribe<OpenedMarketDay>(day => shop.Get<ShopOrderBoard>().ReceiveMarketOrders(day.Calendar))));
         return plan.DefineDefinitions(BuiltInFlows.ShopOrders);
@@ -98,10 +104,10 @@ public sealed class ShopOrderBoard : ProbablyOverhaul.Components.IComponent
     public bool TryIssueOrder(ResourceId id, ResourceId? senderId = null)
     {
         ownerShop.RequireAccess();
-        if (!ownerShop.Catalog.Results.Get(BuiltInFlows.ShopOrders).TryGet(id,out var definition) || definition.Available?.Invoke(ownerShop) == false ||
+        if (!ownerShop.Catalog.Results.Get(BuiltInFlows.ShopOrders).TryGet(id,out var definition) || !definition.Available.Value(ownerShop) ||
             senderId != null && definition.Requesters?.ContainsKey(senderId.Value) != true ||
             orders.Exists(order => order.Definition.Id.Equals(id) && (order.Issued == ownerShop.Day || !order.Delivered && order.LastDay >= ownerShop.Day))) return false;
-        orders.Add(new ShopOrder(definition,ownerShop.Day,senderId,definition.QuoteCredits?.Invoke(ownerShop) ?? definition.Credits));
+        orders.Add(new ShopOrder(definition,ownerShop.Day,senderId,definition.QuoteCredits.Value(ownerShop)));
         UnreadOrders = true;
         OrdersChanged?.Invoke();
         return true;
@@ -130,7 +136,7 @@ public sealed class ShopOrderBoard : ProbablyOverhaul.Components.IComponent
         for (int i = goods.Count - 1; i >= 0; i--)
         {
             var item = goods[i];
-            if (item.Storage is ILockableStorage { IsLocked: true } || !order.Definition.Accepts(item)) continue;
+            if (item.Storage is ILockableStorage { IsLocked: true } || !order.Definition.Accepts.Value(item)) continue;
             selected.Add(item);
             if (selected.Count == order.Definition.Quantity) return selected;
         }
@@ -162,8 +168,9 @@ public sealed class ShopOrderBoard : ProbablyOverhaul.Components.IComponent
         return true;
     }
 
-    internal void WriteOrders(JObject data)
+    JObject IHostStateComponent.SaveState(IItemFactory factory)
     {
+        var data = new JObject();
         var rows = new JArray();
         foreach (var order in orders)
         {
@@ -176,8 +183,9 @@ public sealed class ShopOrderBoard : ProbablyOverhaul.Components.IComponent
         data["orderDeliveries"] = counts;
         data["unreadOrders"] = UnreadOrders;
         data["orders"] = rows;
+        return data;
     }
-    internal void ReadOrders(JObject data)
+    void IHostStateComponent.RestoreState(JObject data, IItemFactory factory)
     {
         orders.Clear(); deliveries.Clear(); UnreadOrders = data.Value<bool>("unreadOrders");
         if (data["orderDeliveries"] is JObject counts)
@@ -201,7 +209,7 @@ internal static class MarketOrders
     {
         RevolutionOrders.Register(plan);
         plan.OnRegister(BuiltInFlows.NetworkUpgrades, writer => writer.Register(new NetworkUpgradeDefinition(Access,
-            writer.Texts.Bind(Access, "title"), 250)));
+            writer.Texts.Bind(Access, "title"), 250, whileHeld: binding => binding.Contribute(binding.Shop.Get<ShopOrderBoard>().AcceptingRequests, true))));
         plan.OnRegister(BuiltInFlows.ShopOrders, writer =>
         {
             void Add(string id, string faction, string item, int units, int duration, int credits, int reputation)
@@ -211,8 +219,8 @@ internal static class MarketOrders
                 writer.Register(new ShopOrderDefinition(resource,
                     new ResourceId("ps","faction",faction),
                     writer.Texts.Bind(resource, "title"), writer.Texts.Bind(resource, "description"),
-                    units,duration,credits,reputation, candidate => candidate.Definition.Id.Equals(wanted))
-                    { Available = shop => shop.Get<NetworkAccount>().HasNetworkUpgrade(Access),
+                    units,duration,credits,reputation, candidate => candidate.Definition.Id.Equals(wanted), available: shop => shop.Get<ShopOrderBoard>().AcceptingRequests.Value)
+                    {
                       RequestedGoods = writer.Texts.Bind(wanted, "name"),
                       Requester = writer.Texts.Bind(resource, "requester") });
             }

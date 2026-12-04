@@ -33,10 +33,10 @@ internal sealed class CustomerBargaining : IBargaining, IBargainForecast, IVisit
         bool officer = visit.TryGet<ICustomerIdentity>(out var identity) && identity.IsSecurityOfficer;
         return offer switch
         {
-            BargainOffer.Discount or BargainOffer.Markup => terms.Bid != null && !Used(BargainOffer.Discount) && !Used(BargainOffer.Markup) && (offer == BargainOffer.Markup || !pressured),
+            BargainOffer.Discount or BargainOffer.Markup => terms.BuysItems && !Used(BargainOffer.Discount) && !Used(BargainOffer.Markup) && (offer == BargainOffer.Markup || !pressured),
             BargainOffer.BuyingDiscount or BargainOffer.BuyingMarkup => shop.HasCustomerGoods && !Used(BargainOffer.BuyingDiscount) && !Used(BargainOffer.BuyingMarkup) && (offer == BargainOffer.BuyingDiscount || !pressured),
-            BargainOffer.Blackmail => (terms.Bid != null || shop.HasCustomerGoods) && !officer && !Used(offer),
-            BargainOffer.Threaten => (terms.Bid != null || shop.HasCustomerGoods) && !officer && !Used(offer) && shop.Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.AugIntroduced),
+            BargainOffer.Blackmail => (terms.BuysItems || shop.HasCustomerGoods) && !officer && !Used(offer),
+            BargainOffer.Threaten => (terms.BuysItems || shop.HasCustomerGoods) && !officer && !Used(offer) && shop.Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.AugIntroduced),
             _ => false
         };
     }

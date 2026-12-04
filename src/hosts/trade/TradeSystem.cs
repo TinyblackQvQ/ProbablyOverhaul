@@ -69,7 +69,7 @@ public abstract class TradeAbility : ITradeAbility
 }
 
 /// <summary>One interaction. The venue supplies physical delivery and can reject stale or inaccessible goods.</summary>
-public sealed class TradeSession
+public sealed partial class TradeSession
 {
     public IComponentHost First { get; private set; }
     public IComponentHost Second { get; private set; }
@@ -77,9 +77,9 @@ public sealed class TradeSession
     public event Action<IComponentHost, IGameItem> ItemChanged;
     public event Action<TradeReceipt> Completed;
     public event Action Closed;
-    internal bool Busy;
-    internal Func<TradeReceipt, bool> Deliver { get; private set; }
-    internal Func<IComponentHost, IGameItem, bool> PreparePurchase { get; private set; }
+    internal bool Busy { get; private set; }
+    private Func<TradeReceipt, bool> Deliver { get; set; }
+    private Func<IComponentHost, IGameItem, bool> PreparePurchase { get; set; }
     /// <param name="preparePurchase">Optional venue check at the point of purchase, before anyone is charged. Returning false interrupts this attempt.</param>
     public TradeSession(IComponentHost first, IComponentHost second, Func<TradeReceipt, bool> deliver, Func<IComponentHost, IGameItem, bool> preparePurchase = null)
     {
@@ -95,7 +95,7 @@ public sealed class TradeSession
         if (!ReferenceEquals(actor, First) && !ReferenceEquals(actor, Second)) throw new ArgumentException("Expected a participant.", nameof(actor));
         ItemChanged?.Invoke(actor, item);
     }
-    internal void Finish(TradeReceipt trade) => Completed?.Invoke(trade);
+    private void Finish(TradeReceipt trade) => Completed?.Invoke(trade);
     public void Close()
     {
         if (IsClosed) return;
@@ -107,33 +107,30 @@ public sealed class TradeSession
             First = null; Second = null; Deliver = null; PreparePurchase = null;
         }
     }
-}
 
-public static partial class TradeSystem
-{
     // A single bill for several physical items. The venue transfers all titles together, after both participants accept.
-    internal static bool TryBuyLot(TradeSession session, IReadOnlyList<TradeReceipt> receipts, Func<bool> deliver)
+    internal bool TryBuyLot(IReadOnlyList<TradeReceipt> receipts, Func<bool> deliver)
     {
-        if (session == null || session.IsClosed || session.Busy || receipts.Count == 0) return false;
+        if (IsClosed || Busy || receipts.Count == 0) return false;
         var changes = new List<TradeChange>(receipts.Count * 2);
         bool delivered = false;
-        session.Busy = true;
+        Busy = true;
         try
         {
             foreach (var line in receipts)
             {
-                if (session.PreparePurchase?.Invoke(line.Buyer,line.Item) == false ||
-                    !Quote(session, line.Buyer, line.Item, line.Price, false, out var checkedLine, out var buyer, out var seller) ||
+                if (PreparePurchase?.Invoke(line.Buyer,line.Item) == false ||
+                    !Quote(line.Buyer, line.Item, line.Price, false, out var checkedLine, out var buyer, out var seller) ||
                     !ReferenceEquals(checkedLine.Seller, line.Seller)) return false;
                 changes.Add(buyer.Buy(line));
                 changes.Add(seller.Sell(line));
             }
-            delivered = !session.IsClosed && deliver();
+            delivered = !IsClosed && deliver();
             if (!delivered) return false;
             List<Exception> errors = null;
             for (int i = 0; i < receipts.Count; i++)
             {
-                try { session.Finish(receipts[i]); } catch (Exception e) { (errors ??= new()).Add(e); }
+                try { Finish(receipts[i]); } catch (Exception e) { (errors ??= new()).Add(e); }
                 try { changes[2 * i].Notify?.Invoke(); } catch (Exception e) { (errors ??= new()).Add(e); }
                 try { changes[2 * i + 1].Notify?.Invoke(); } catch (Exception e) { (errors ??= new()).Add(e); }
             }
@@ -147,26 +144,26 @@ public static partial class TradeSystem
                 if (!delivered)
                     for (int i = changes.Count - 1; i >= 0; i--) changes[i].Undo?.Invoke();
             }
-            finally { session.Busy = false; }
+            finally { Busy = false; }
         }
     }
 
-    public static bool TryQuote(TradeSession session, IComponentHost buyer, IGameItem item, long? ask,
+    public bool TryQuote(IComponentHost buyer, IGameItem item, long? ask,
         bool acceptRemainingFunds, out TradeReceipt trade) =>
-        TryQuote(session,buyer,item,ask,acceptRemainingFunds,out trade,null);
+        TryQuote(buyer,item,ask,acceptRemainingFunds,out trade,null);
 
-    public static bool TryQuote(TradeSession session, IComponentHost buyer, IGameItem item, long? ask,
+    public bool TryQuote(IComponentHost buyer, IGameItem item, long? ask,
         bool acceptRemainingFunds, out TradeReceipt trade, Action<TradePriceLine> explain) =>
-        Quote(session, buyer, item, ask, acceptRemainingFunds, out trade, out _, out _, explain);
+        Quote(buyer, item, ask, acceptRemainingFunds, out trade, out _, out _, explain);
 
-    private static bool Quote(TradeSession session, IComponentHost buyer, IGameItem item, long? ask,
+    private bool Quote(IComponentHost buyer, IGameItem item, long? ask,
         bool acceptRemainingFunds, out TradeReceipt trade, out ITradeAbility purchasing, out ITradeAbility selling, Action<TradePriceLine> explain = null)
     {
         trade = default;
         purchasing = selling = null;
-        if (session == null || session.IsClosed || item?.Lifecycle != ItemLifecycle.Alive) return false;
-        var seller = ReferenceEquals(buyer, session.First) ? session.Second :
-            ReferenceEquals(buyer, session.Second) ? session.First : null;
+        if (IsClosed || item?.Lifecycle != ItemLifecycle.Alive) return false;
+        var seller = ReferenceEquals(buyer, First) ? Second :
+            ReferenceEquals(buyer, Second) ? First : null;
         if (seller == null || !buyer.TryGet(out purchasing) || !seller.TryGet(out selling)) return false;
         var bid = explain != null && purchasing is IExplainedBid detailed ? detailed.Bid(seller,item,ask,explain) : purchasing.Bid(seller,item,ask);
         if (ask < 0 || !bid.HasValue || bid < 0 || ask.HasValue && bid < ask) return false;
@@ -177,18 +174,18 @@ public static partial class TradeSystem
             price = available;
         }
         trade = new TradeReceipt(buyer, seller, item, price, ask ?? bid.Value);
-        return selling.CanSell(trade) && !session.IsClosed;
+        return selling.CanSell(trade) && !IsClosed;
     }
 
-    public static bool TryTrade(TradeSession session, IComponentHost buyer, IGameItem item, long? ask,
+    public bool TryTrade(IComponentHost buyer, IGameItem item, long? ask,
         bool acceptRemainingFunds = false, long? expectedPrice = null)
     {
-        if (session == null || session.Busy || session.IsClosed) return false;
-        session.Busy = true;
+        if (Busy || IsClosed) return false;
+        Busy = true;
         try
         {
-            if (session.PreparePurchase?.Invoke(buyer,item) == false ||
-                !Quote(session, buyer, item, ask, acceptRemainingFunds, out var trade, out var buying, out var selling) ||
+            if (PreparePurchase?.Invoke(buyer,item) == false ||
+                !Quote(buyer, item, ask, acceptRemainingFunds, out var trade, out var buying, out var selling) ||
                 expectedPrice.HasValue && expectedPrice != trade.Price) return false;
             var purchase = buying.Buy(trade);
             TradeChange sale = default;
@@ -196,7 +193,7 @@ public static partial class TradeSystem
             try
             {
                 sale = selling.Sell(trade);
-                delivered = !session.IsClosed && session.Deliver(trade);
+                delivered = !IsClosed && Deliver(trade);
             }
             finally
             {
@@ -204,13 +201,13 @@ public static partial class TradeSystem
                     try { sale.Undo?.Invoke(); } finally { purchase.Undo?.Invoke(); }
             }
             if (!delivered) return false;
-            try { session.Finish(trade); }
+            try { Finish(trade); }
             finally
             {
                 try { purchase.Notify?.Invoke(); } finally { sale.Notify?.Invoke(); }
             }
             return true;
         }
-        finally { session.Busy = false; }
+        finally { Busy = false; }
     }
 }

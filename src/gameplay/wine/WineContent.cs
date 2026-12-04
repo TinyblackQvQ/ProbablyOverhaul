@@ -35,16 +35,16 @@ internal static class WineContent
         var substance = Category("substance");
         var alcohol = Category("alcohol");
         var luxury = Category("luxury_item");
-        var bottle = WineRecipes.CreateBottle(Bottle, shape, writer);
+        var bottle = WineRecipes.CreateBottle(Bottle, shape, writer, ApplyCategories);
         bottle.AddCategory(household);
-        bottle.UpdateStageCategories = (item, wine) =>
+        void ApplyCategories(IGameItem item, IWineBottle wine)
         {
             bool drinkable = wine.Stage == WineStage.Finished && wine.AlcoholStrength > 0;
             item.Categories.Set(household, wine.Stage == WineStage.Preparing);
             item.Categories.Set(substance, drinkable);
             item.Categories.Set(alcohol, drinkable);
             item.Categories.Set(luxury, drinkable && !wine.IsCounterfeit && wine.QualityTier >= 4);
-        };
+        }
         return bottle;
     }
 
@@ -66,7 +66,7 @@ internal static class WineContent
             wine.Stage != WineStage.Finished ? original.Value : wine.IsCounterfeit ? counterfeit.Value : genuine.Value;
         bottle.NameSource = item => Select(item.Get<IWineBottle>(), empty, bloom, gloom);
         bottle.DescriptionSource = item => Select(item.Get<IWineBottle>(), emptyDescription, bloomDescription, gloomDescription);
-        bottle.UpdateStageCategories += (item, wine) => item.Categories.Set(restriction, wine.Stage == WineStage.Finished && wine.IsCounterfeit);
+
         bottle.Extend(b => b.Add<IContraband>(new Contraband(restriction, 2)));
         var label = new ResourceId(writer.Source, "machine", "wine");
         TextRef Hint(string field, string key, string fallback) => bind?.Invoke(label, field, key, fallback) ?? texts.Bind(label, field, fallback);
@@ -74,6 +74,11 @@ internal static class WineContent
         bottle.AgeText = Hint("age", "mech_wine_age", "Aged {0} days");
         WineArtwork.BindBottle(bottle, sprites);
         writer.Register(bottle);
+        writer.Edit(bottle.UpdateStageCategories).RegAfter((ref FunctionCall<(IGameItem Item, IWineBottle Wine), ValueTuple> call) =>
+        {
+            var (item, wine) = call.Arguments;
+            item.Categories.Set(restriction, wine.Stage == WineStage.Finished && wine.IsCounterfeit);
+        });
         writer.SetContentWindowBuilder(Bottle, item =>
         {
             var wine = item.Get<IWineBottle>();

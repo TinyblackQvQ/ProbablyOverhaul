@@ -55,11 +55,12 @@ internal enum PrintKind { Standard, Melee, Frame, Parts }
 
 internal sealed class StockPrintProgram : IPrintProgram, ISharableComponent, IItemInfoProvider
 {
-    private readonly I18n.TextRef workTitle, materialTitle, modulesTitle, moduleText;
+    private readonly I18n.TextRef workTitle, materialTitle, modulesTitle, metalText, cncText;
     private readonly string workText;
     private sealed class MaterialLine
     {
-        public readonly string Name, Text;
+        public string Name { get; }
+        public string Text { get; }
         public MaterialLine(string name, int count) { Name = name; Text = $"{count} × {name}"; }
     }
     private readonly MaterialLine[] materialRows;
@@ -78,7 +79,8 @@ internal sealed class StockPrintProgram : IPrintProgram, ISharableComponent, IIt
         workTitle = text("work_label", "Required work");
         materialTitle = text("material_label", "Material");
         modulesTitle = text("modules_label", "Modules");
-        moduleText = cnc ? text("metal_cnc", "Metal printing and CNC") : text("metal", "Metal printing");
+        if (metal) metalText = text("metal", "Metal printing");
+        if (cnc) cncText = text("cnc", "Computer Numerical Control");
         workText = work.ToString();
         materialRows = new MaterialLine[materials.Length];
     }
@@ -93,7 +95,8 @@ internal sealed class StockPrintProgram : IPrintProgram, ISharableComponent, IIt
             if (row?.Name != name) materialRows[i] = row = new MaterialLine(name, material.Count);
             output.Add(new ItemInfoEntry(row.Text, materialTitle.Value));
         }
-        if (metal) output.Add(new ItemInfoEntry(moduleText.Value, modulesTitle.Value));
+        if (metal) output.Add(new ItemInfoEntry(metalText.Value, modulesTitle.Value));
+        if (cnc) output.Add(new ItemInfoEntry(cncText.Value, modulesTitle.Value));
     }
     public bool AcceptsModules(IReadOnlyList<IPrinterModule> modules)
     {

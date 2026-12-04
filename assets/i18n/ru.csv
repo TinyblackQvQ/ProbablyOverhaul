@@ -1,10 +1,10 @@
+interface/chem_finisher:purity,Чистота
 interface/chem_finisher:recipes,Рецепты
 item/energy_credit_dis:disposable,Одноразовая батарея: зарядка невозможна
 interface/chem_finisher:match,Подобрать рецепт
 interface/chem_finisher:all_categories,Все категории
 interface/chem_finisher:product,Продукт
 interface/chem_finisher:volume,мл/шт.
-interface/chem_finisher:base_value,Баз. цена
 interface/chem_finisher:name,Название
 interface/chem_finisher:preview,Ожидаемый результат
 interface/chem_finisher:unit_value,Цена за шт.
@@ -22,3 +22,102 @@ interface/shop:quote_ask,Цена продавца
 interface/shop:quote_offer,Предложение покупателя
 interface/shop:quote_player_pct,Поправка игрока к цене
 interface/shop:quote_factor_pct,Множитель цены продажи
+interface/shop:prev,Назад
+interface/shop:next,Далее
+interface/shop:customers,Покупатели
+interface/shop:rent_due,"Сегодня пора платить за аренду. Позвоните в звонок, чтобы принять арендодателя."
+interface/shop:saved,Магазин сохранён
+interface/shop:save_failed,Не удалось сохранить игру
+interface/shop:empty,Нет доступных вариантов
+tooltip/liquid:contents,Содержимое
+tooltip/item:charge,Заряд
+interface/shop:put_exchange,Обменять на
+interface/shop:no_return_space,Снятый предмет не помещается на прежнее место.
+interface/shop:incompatible_slot,Этот предмет не подходит для ячейки.
+interface/shop:transfer_unavailable,Перемещение недоступно
+interface/shop:return_unavailable,Не удаётся вернуть снятый предмет.
+interface/shop:no_exchange,Замена недоступна
+interface/shop:item_not_accepted,Предмет не подходит
+interface/shop:no_space,Недостаточно места
+interface/shop:slot_occupied,Ячейка занята
+interface/shop:order_shortage,"Недостаточно предметов, подходящих для заказа."
+interface/shop:setup_error,Не удалось начать игру.
+interface/shop:setup_previous,Предыдущая страница
+interface/shop:setup_page_next,Следующая страница
+interface/shop:turbo_unavailable,Турбоусилитель недоступен.
+interface/shop:turbo_ineligible,Этот предмет нельзя ускорить.
+interface/shop:turbo_tool_owner,Турбоусилитель вам не принадлежит.
+interface/shop:turbo_target_owner,Выбранный предмет вам не принадлежит.
+interface/shop:turbo_power,Источник питания устройства не позволяет включить ускорение.
+interface/shop:turbo_on_use,Ускорение доступно. Наличие материалов будет проверено при включении.
+interface/shop:turbo_declined,Устройство не запустилось.
+interface/shop:tooltip_machine_blocked,Машина не может работать.
+interface/shop:printer_busy,Принтер занят.
+interface/shop:printer_printed,Эта партия уже напечатана.
+interface/shop:printer_waiting,"Принтер ждёт, пока освободится выходной лоток."
+interface/shop:printer_space,Освободите место в выходном лотке.
+interface/shop:printer_chip,Вставьте чип печати.
+interface/shop:printer_speed,С установленными модулями скорость печати равна нулю.
+interface/shop:printer_configuration,Для этого чипа нужен другой набор модулей.
+interface/shop:printer_material,Не хватает материала для печати: {0}
+interface/shop:printer_progress,Идёт печать. Осталось работы: {0}.
+interface/shop:printer_output,Для этого чипа не задано изделие.
+interface/shop:printer_draw,Батарея не смогла отдать нужное количество энергии.
+interface/shop:hydroponic_decrepit,Ветхая гидропонная система
+interface/shop:hydro_unavailable,Гидропонная система недоступна.
+interface/shop:hydro_busy,Гидропонная система занята.
+interface/shop:hydro_output_blocked,Освободите место для предыдущего урожая. Следующая попытка выгрузки — ночью.
+interface/shop:hydro_no_speed,С установленными модулями растения не растут.
+interface/shop:hydro_water_declined,Не удалось забрать воду из ёмкости.
+interface/shop:ras_overnight_only,Установка аквакультуры работает только ночью.
+interface/shop:ras_unavailable,Установка аквакультуры недоступна.
+interface/shop:ras_busy,Установка аквакультуры занята.
+interface/shop:ras_empty,"Нет ни живности, ни отходов для обработки."
+interface/shop:cage_overnight_only,Клетка работает только ночью.
+interface/shop:cage_unavailable,Клетка недоступна.
+interface/shop:cage_damaged,Клетка повреждена. Отремонтируйте её.
+interface/shop:cage_no_wear,Клетка не износится. Состояние животных рассчитывается отдельно.
+interface/shop:run_open_failed,Не удалось открыть игру. Ваши сохранения доступны в меню загрузки.
+interface/shop:load_run_empty,Сохранённых игр пока нет.
+interface/shop:load_run_unreadable,Не удалось прочитать папку сохранений.
+interface/shop:load_run_partial,Некоторые сохранения не удалось прочитать.
+interface/item_menu:sort_container,Упорядочить содержимое…
+interface/item_menu:sort_top,Рядами сверху
+interface/item_menu:sort_bottom,Рядами снизу
+interface/item_menu:sort_left,Столбцами слева
+interface/item_menu:sort_right,Столбцами справа
+interface/item_menu:follow_layout,Учитывать порядок укладки при переносе
+interface/item_menu:follow_on,Учитывать порядок укладки [Вкл.]
+interface/item_menu:follow_off,Учитывать порядок укладки [Выкл.]
+interface/item_menu:batch_rename,Переименовать выбранные предметы…
+interface/item_menu:batch_label,Наклеить этикетки на выбранные предметы…
+interface/item_menu:batch_match,Привести этикетки в соответствие с замерами
+window/trade:wholesale_markup,Оптовая наценка: {0}%
+store_service/current_converter:last_night,Расход за прошлую ночь
+store_service/current_converter:daytime,Расход за сегодня
+store_service/current_converter:past_due,Просроченный долг
+store_service/current_converter:cut_off,Счёт не оплачен. Преобразователи будут отключены.
+store_service/current_converter:arrears,Питание преобразователей отключено. К оплате: {0} кр.
+store_service/current_converter:settled,Счёт за питание преобразователей оплачен.
+exchange_offer/filters:description,3 фильтра для воды → 1 новый фильтр
+exchange_offer/modules:description,2 модуля → 1 другой модуль
+exchange_offer/dream_dust:description,2 пакета пыли сновидений → товары в зависимости от чистоты
+exchange_offer/command_card:description,1 ключ-карта руководства → 2 ключ-карты отделов
+exchange_offer/poison:description,2 дозы яда → заряженный энергоэлемент
+exchange_offer/ammunition:description,2 комплекта боеприпасов → еда и напитки
+exchange_offer/smuggler:description,Тайник и 8 розовых инъекторов → улучшенный тайник
+exchange_offer/medical_supplies:description,4 пакета пыли сновидений → медицинские припасы в зависимости от чистоты
+exchange_offer/security:description,3 ключ-карты Службы безопасности → ящик службы безопасности
+exchange_offer/medical:description,4 ключ-карты медработника → медицинский ящик
+exchange_offer/engineering:description,4 ключ-карты инженера → инженерный ящик
+exchange_offer/seeds:description,5 семян → полностью заряженный энергоэлемент
+exchange_offer/market_favor:description,1 значок мусорщика → репутация на чёрном рынке
+exchange_offer/immunivax:description,2 розовых инъектора → подлинный «Иммунивакс»
+item/deal_maker:name,Помощник переговорщика
+item/deal_maker:no_customer,У прилавка нет покупателя.
+item/deal_maker:used,Устройство уже действует на этого покупателя (+{0}%).
+item/deal_maker:ready,"Готово. Включите устройство, чтобы повысить шансы сторговаться с этим покупателем."
+item/deal_maker:chance,Бонус к шансу успешного торга при включении: +{0}%
+item/deal_maker:cost,Расход энергии: {0} кДж
+item/ras:carcasses,В резервуаре остались только тушки.
+item/xray_scanner:silhouette,Отсканированный предмет

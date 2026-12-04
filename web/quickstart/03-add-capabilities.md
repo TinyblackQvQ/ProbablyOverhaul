@@ -86,14 +86,14 @@ public sealed class InstantBandage : ItemComponent, IPlayerItemUse
     public bool CanUse(Player player)
     {
         // 仅当物品位于玩家持有物中且玩家存在伤势时可执行
-        return player.HeldItems.Contains(Owner) && ScavengingInjuries.CanTreat(player);
+        return player.HeldItems.Contains(Owner) && player.TryGet<IScavengingInjuries>(out var injuries) && injuries.CanTreat;
     }
 
     public bool TryUse(Player player)
     {
         if (!CanUse(player)) return false;
 
-        if (!ScavengingInjuries.TryTreat(player, 1)) return false;
+        if (!player.Get<IScavengingInjuries>().TryTreat(1)) return false;
         Owner.Destroy();
         return true;
     }

@@ -5,7 +5,7 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Players;
 
-public sealed class PlayerReputation : Components.IComponent
+public sealed class PlayerReputation : Components.IHostStateComponent
 {
     private readonly List<ReputationStanding> standings = new List<ReputationStanding>();
     private DifficultyMultipliers difficulty;
@@ -89,7 +89,9 @@ public sealed class PlayerReputation : Components.IComponent
         }
     }
 
-    internal JObject SaveData()
+    private static readonly ResourceId SnapshotId = new("ps", "component", "reputation");
+    ResourceId Components.IHostStateComponent.StateId => SnapshotId;
+    JObject Components.IHostStateComponent.SaveState(Items.IItemFactory factory)
     {
         var data = new JObject();
         foreach (var standing in standings)
@@ -97,13 +99,25 @@ public sealed class PlayerReputation : Components.IComponent
         return data;
     }
 
-    internal void ReadData(JObject data)
+    void Components.IHostStateComponent.RestoreState(JObject data, Items.IItemFactory factory)
     {
+        Owner.RequireAccess();
+        var saved = new Dictionary<ResourceId, double>();
         foreach (var entry in data.Properties())
         {
-            if (entry.Value.Type != JTokenType.Integer && entry.Value.Type != JTokenType.Float)
-                throw new ArgumentException("Expected a numeric faction standing.", nameof(data));
-            ForFaction(ResourceId.Parse(entry.Name)).ChangeRaw(entry.Value.Value<double>());
+            var id = ResourceId.Parse(entry.Name);
+            if (id.Kind != "faction" || entry.Value.Type != JTokenType.Integer && entry.Value.Type != JTokenType.Float)
+                throw new ArgumentException("Expected a faction and a numeric standing.", nameof(data));
+            double amount = entry.Value.Value<double>();
+            if (!double.IsFinite(amount) || amount < -200 || amount > 200 || !saved.TryAdd(id, amount))
+                throw new ArgumentException("Invalid saved standing for " + id, nameof(data));
+        }
+        foreach (var id in saved.Keys) ForFaction(id);
+        for (int i = 0, count = standings.Count; i < count; ++i)
+        {
+            var standing = standings[i];
+            saved.TryGetValue(standing.Faction, out double amount);
+            standing.SetAmount(amount);
         }
     }
 }
@@ -142,8 +156,13 @@ public sealed class ReputationStanding
     private void ApplyChange(double delta)
     {
         if (!double.IsFinite(delta)) throw new ArgumentOutOfRangeException(nameof(delta));
+        SetAmount(Math.Clamp(Amount + delta, -200, 200));
+    }
+
+    internal void SetAmount(double value)
+    {
         double before = Amount;
-        Amount = Math.Clamp(before + delta, -200, 200);
+        Amount = value;
         if (Amount != before) Changed?.Invoke(this, before, Amount);
     }
 

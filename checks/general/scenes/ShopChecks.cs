@@ -31,7 +31,7 @@ static class ShopChecks
             shop.AddStartingItem(Item);
             shop.Mount(runtime);
             var item = shop.Storage.GetItem(0, 0);
-            Check(ReferenceEquals(player.ShopStorage, shop.Storage) && item?.IsMounted == true, "place the start item in mounted player storage");
+            Check(ReferenceEquals(player.Inventory, shop.Storage) && item?.IsMounted == true, "place the start item in mounted player storage");
             Check(!shop.TryMove(ShopArea.Storage, 0, 0, ShopArea.Counter, 17, 3) &&
                 ReferenceEquals(shop.Storage.GetItem(0, 0), item), "reject a partial fit without changing ownership");
             Func<ShopPlacementRequest, bool> refuseCounter = request =>

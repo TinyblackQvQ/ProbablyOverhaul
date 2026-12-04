@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Components;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,8 +15,11 @@ using ProbablyOverhaul.Trading;
 namespace ProbablyOverhaul.Shop;
 
 /// <summary>Evidence from shop transactions. Each incident contributes to one crime's outstanding value.</summary>
-public sealed class ShopInvestigation : Components.IComponent
+public sealed class ShopInvestigation : IHostStateComponent
 {
+    private static readonly ResourceId SnapshotId = new("probablystolen", "component", "shop_investigation");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
+
     private static ResourceId Crime(string id) => new("ps", "crime", id);
     private static readonly ResourceId Fencing = Crime("fencing"), Drugs = Crime("drug"), Arms = Crime("weapon"),
         Cards = Crime("card"), Contraband = Crime("contraband"), Other = Crime("other");
@@ -158,13 +162,13 @@ public sealed class ShopInvestigation : Components.IComponent
         return string.Join(", ", crimes.Where(pair => pair.Value > 0).OrderByDescending(pair => pair.Value)
             .Take(3).Select(pair => shop.Texts.Bind(pair.Key,"name").Value).DefaultIfEmpty(shop.Texts.Bind(Other,"name").Value));
     }
-    internal JObject Save()
+    JObject IHostStateComponent.SaveState(IItemFactory factory)
     {
         var values = new JObject();
         foreach (var entry in crimes) values[entry.Key.FullId] = entry.Value;
         return new JObject { ["evidence"] = Evidence, ["inspectionCountdown"] = inspectionCountdown, ["bribe_tracker"] = BribeTracker, ["values"] = values };
     }
-    internal void Read(JObject data)
+    void IHostStateComponent.RestoreState(JObject data, IItemFactory factory)
     {
         inspectionCountdown = data?.Value<int>("inspectionCountdown") ?? 0;
         BribeTracker = data?.Value<long>("bribe_tracker") ?? 0;
@@ -181,11 +185,13 @@ public sealed class ShopInvestigation : Components.IComponent
     }
     internal static void Register(RegistrationPlan plan)
     {
+        var removal = new ResourceId("ps","network_upgrade","evidence_removal");
+        plan.OnRegister(BuiltInFlows.NetworkUpgrades, w => w.Register(new NetworkUpgradeDefinition(removal,
+            w.Texts.Bind(removal,"title"),500,applyToShop:shop => shop.Get<ShopInvestigation>().Evidence = 0)
+            { RenewalDays = 14, RenewalCostIncrease = 100, ConsumedOnPurchase = true }));
         plan.OnRegister(BuiltInFlows.Customers, w =>
         {
-            w.RegisterShopState(static _ => new ShopInvestigation(),
-                static (state, data) => data["investigation"] = state.Save(),
-                static (state, data) => state.Read(data["investigation"] as JObject));
+            w.OnShopCreated(static shop => shop.Set(new ShopInvestigation()));
             w.OnShopCreated(shop =>
             {
                 shop.NightEnding += s => s.Get<ShopInvestigation>().Advance(s);

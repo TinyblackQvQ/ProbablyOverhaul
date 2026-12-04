@@ -1,3 +1,5 @@
+using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Components;
 using System;
 using System.Linq;
 using ProbablyOverhaul.Items;
@@ -8,14 +10,15 @@ namespace ProbablyOverhaul.Shop;
 public enum CassettePlayback { Stopped, Playing, Paused }
 
 /// <summary>Playback belongs to the shop's cassette deck. A mounted audio presenter plays the requested track.</summary>
-public sealed class ShopCassettePlayer : Components.IComponent
+public sealed class ShopCassettePlayer : IHostStateComponent
 {
+    private static readonly ResourceId SnapshotId = new("probablystolen", "component", "cassette_playback");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
+
     internal static void Register(Content.RegistrationPlan plan)
     {
         plan.OnRegister(Content.BuiltInFlows.Audio, writer =>
-            writer.RegisterShopState(static shop => new ShopCassettePlayer(shop.GetGrid(ShopArea.CassetteDeck)),
-                static (deck, data) => { if (deck.Save() is JObject playback) data["tapePlayback"] = playback; },
-                static (deck, data) => deck.Restore((JObject)data["tapePlayback"])));
+            writer.OnShopCreated(static shop => shop.Set(new ShopCassettePlayer(shop.GetGrid(ShopArea.CassetteDeck)))));
         plan.OnRegister(Content.BuiltInFlows.Items, writer =>
         {
             writer.Edit(writer.Shop.AreaAdmission(ShopArea.CassetteDeck)).Replace(static item => item.TryGet<IMusicCassette>(out _));
@@ -72,13 +75,13 @@ public sealed class ShopCassettePlayer : Components.IComponent
         PlayRequest++;
     }
 
-    internal JObject Save()
+    JObject IHostStateComponent.SaveState(IItemFactory factory)
     {
         Refresh();
         return State == CassettePlayback.Stopped ? null : new JObject { ["track"] = Track.FullId, ["index"] = index, ["playing"] = State == CassettePlayback.Playing };
     }
 
-    internal void Restore(JObject data)
+    void IHostStateComponent.RestoreState(JObject data, IItemFactory factory)
     {
         State = CassettePlayback.Stopped;
         Track = default;

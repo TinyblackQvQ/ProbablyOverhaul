@@ -50,7 +50,7 @@ internal sealed class Evaporator : LaboratoryStation, IMachinePowerDraw, IItemPr
         {
             if (!Modules.ContainsIndex(p.OriginIndex)) continue;
             if (p.Item.TryGet<IMachineModule>(out var universal)) stats += universal.Contribution;
-            if (p.Item.TryGet<ISolventRecovery>(out var filter)) stats += filter.Contribution;
+            else if (p.Item.TryGet<ISolventRecovery>(out var filter)) stats += filter.Contribution;
         }
         return stats;
     }

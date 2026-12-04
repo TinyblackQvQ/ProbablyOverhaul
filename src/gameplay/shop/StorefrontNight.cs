@@ -1,3 +1,5 @@
+using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Components;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,14 +12,16 @@ using ProbablyOverhaul.Story.Content;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed class StorefrontSecurity : ProbablyOverhaul.Components.IComponent
+public sealed class StorefrontSecurity : IHostStateComponent
 {
+    private static readonly ResourceId SnapshotId = new("probablystolen", "component", "storefront_security");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
+
     private readonly ShopSession ownerShop;
     internal StorefrontSecurity(ShopSession shop) => ownerShop = shop;
     internal static void Configure(RegistrationPlan plan) => plan.OnRegister(BuiltInFlows.NightServices, w =>
     {
-        w.RegisterShopState(static shop => new StorefrontSecurity(shop),
-            static (state, data) => state.WriteStorefront(data), static (state, data) => state.ReadStorefront(data));
+        w.OnShopCreated(static shop => shop.Set(new StorefrontSecurity(shop)));
         w.OnShopCreated(shop => shop.NightItemsCompleted += s => s.Get<StorefrontSecurity>().ResolveStorefrontNight());
     });
 
@@ -34,8 +38,9 @@ public sealed class StorefrontSecurity : ProbablyOverhaul.Components.IComponent
         if (day < ownerShop.Day || string.IsNullOrEmpty(cause.Id)) throw new ArgumentOutOfRangeException(nameof(day));
         scheduledVandalism[cause] = day;
     }
-    internal void WriteStorefront(JObject data)
+    JObject IHostStateComponent.SaveState(IItemFactory factory)
     {
+        var data = new JObject();
         var schedule = new JObject();
         foreach (var pair in scheduledVandalism) schedule[pair.Key.FullId] = pair.Value;
         data["storefront"] = new JObject
@@ -47,8 +52,9 @@ public sealed class StorefrontSecurity : ProbablyOverhaul.Components.IComponent
             ["huntOffered"] = butcherOffered,
             ["huntDone"] = ButcherHuntCompleted
         };
+        return data;
     }
-    internal void ReadStorefront(JObject data)
+    void IHostStateComponent.RestoreState(JObject data, IItemFactory factory)
     {
         scheduledVandalism.Clear();
         if (data["storefront"] is not JObject state) return;
@@ -74,9 +80,7 @@ public sealed class StorefrontSecurity : ProbablyOverhaul.Components.IComponent
         Add("seller_referral", s => 10, s => s.Get<StorefrontSecurity>().supplierDay = s.Day + 1, s => Unlocked(s, "seller_referral"));
         Add("criminal_network", s => 45, s => { s.Get<StorefrontSecurity>().criminalDay = s.Day + 1; s.Get<ShopNightServices>().criminalNextNight = s.Day + 4; },
             s => Unlocked(s, "criminal_network") && s.Day >= s.Get<ShopNightServices>().criminalNextNight);
-        var fixer2 = new ResourceId("ps", "network_upgrade", "wild_fixer2");
-        var fixer3 = new ResourceId("ps", "network_upgrade", "wild_fixer3");
-        int Tier(ShopSession s) => s.Get<NetworkAccount>().HasNetworkUpgrade(fixer3) ? 3 : s.Get<NetworkAccount>().HasNetworkUpgrade(fixer2) ? 2 : 1;
+        int Tier(ShopSession s) => s.Get<ShopPromotion>().FixerLevel.Value;
         Add("wild_fixer", s => Tier(s) switch { 3 => 70, 2 => 45, _ => 25 }, s =>
         {
             int tier = Tier(s);

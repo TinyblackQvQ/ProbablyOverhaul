@@ -10,11 +10,22 @@ internal static class CustomerReception
     // Resolved when building the customer definition. Each visit gets its own security and dialogue state.
     private sealed class Profile
     {
-        internal bool Officer, ImmuneToArrest, NonShootable, ForceShootable, ReportDuringDialogue;
-        internal bool Required, FixedPrices, ProtectFactionOnReport;
-        internal int ReportFactionChange = -6;
-        internal string Speaker, AcceptLine;
-        internal bool Sells, Buys, BasicDialogue;
+        internal bool Officer { get; set; }
+        internal bool ImmuneToArrest { get; set; }
+        internal bool NonShootable { get; set; }
+        internal bool ForceShootable { get; set; }
+        internal bool HolsterResumesDialogue { get; set; }
+        internal bool ReportDuringDialogue { get; set; }
+        internal bool Required { get; set; }
+        internal bool FixedPrices { get; set; }
+        internal bool ProtectFactionOnReport { get; set; }
+        internal int ReportFactionChange { get; set; } = -6;
+        internal string Speaker { get; set; }
+        internal string AcceptLine { get; set; }
+        internal CounterAimReaction AimReaction { get; set; } = ordinaryAim;
+        internal bool Sells { get; set; }
+        internal bool Buys { get; set; }
+        internal bool BasicDialogue { get; set; }
 
         internal void Assemble(ShopVisit visit)
         {
@@ -22,16 +33,20 @@ internal static class CustomerReception
             {
                 IsSecurityOfficer = Officer, Arrestable = !ImmuneToArrest, NonShootable = NonShootable,
                 ForceShootable = ForceShootable, ReportDuringDialogue = ReportDuringDialogue, DegradeFactionOnGoodsReport = !ProtectFactionOnReport,
+                HolsterResumesDialogue = HolsterResumesDialogue,
                 ReportFactionChange = ProtectFactionOnReport ? 0 : ReportFactionChange
             };
             visit.Set<ICounterSecuritySubject>(subject);
+            visit.Set<IArrestConversation>(subject);
             visit.Set<ICustomerIdentity>(subject);
+            visit.Set(AimReaction);
             if (Speaker != null)
                 visit.Set<ITradeConversation>(new TradeReplies(visit, Speaker, Sells, Buys, basicDialogue: BasicDialogue, acceptLine: AcceptLine));
         }
     }
 
     private static readonly ResourceId Arthur = OpeningSchedule.Customer("wanted3"), ArthurNotice = new("ps","wanted_notice","wanted3");
+    private static readonly CounterAimReaction ordinaryAim = CounterAimReaction.RandomLines(false);
     private static readonly Profile ordinary = new();
     private static readonly Dictionary<ResourceId, Profile> profiles = Define();
 
@@ -60,6 +75,14 @@ internal static class CustomerReception
             Set(p => { p.Speaker = speaker; p.Sells = sells; p.Buys = buys; p.BasicDialogue = true; }, customers);
         void ScriptedBuyer(string speaker, string acceptLine, params string[] customers) =>
             Set(p => { p.Speaker = speaker; p.Buys = true; p.AcceptLine = acceptLine; }, customers);
+        void PausedConversation(string field,bool forceShootable,params string[] customers)
+        {
+            var reaction = new CounterAimReaction(shop => new[] { new Dialogue.DialogueLine(null,shop.Texts.Bind(CounterAimReaction.TextId,field)) });
+            Set(p => { p.AimReaction = reaction; p.HolsterResumesDialogue = true; p.ForceShootable = forceShootable; },customers);
+        }
+        PausedConversation("eleanor",true,"eleanorIntro","eleanor2","eleanor3","eleanor4","eleanor5","eleanor6","eleanorScav",
+            "eleanor7","eleanor8","eleanor9","eleanorWarned","eleanorFreed");
+        PausedConversation("serpico",false,"serpico6","serpico7");
 
         Set(p => p.Officer = true, "securityInspector", "secSurplusMerchant", "secRequisitionOfficer",
             "patrolOfficer", "securityOfficer", "securityOfficerRevokePermit", "aug_all_clear",

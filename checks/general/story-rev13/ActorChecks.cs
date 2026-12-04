@@ -46,18 +46,18 @@ internal static partial class Program
                 buying.Funds == 2 && selling.Funds == 12, "actor receipt carries final state and both real hosts");
             sold++;
         });
-        Check(!TradeSystem.TryTrade(session, buyer, item, 12) && buying.Funds == 14 && selling.Funds == 0 &&
+        Check(!session.TryTrade(buyer, item, 12) && buying.Funds == 14 && selling.Funds == 0 &&
             completed == 0 && sold == 0, "rejected delivery restores both parties without publishing");
         deliver = true;
-        Check(!TradeSystem.TryTrade(session, buyer, item, 12, expectedPrice: 13) &&
-            TradeSystem.TryTrade(session, buyer, item, 12) && completed == 1 && sold == 1, "two non-item hosts settle independently of a shop");
+        Check(!session.TryTrade(buyer, item, 12, expectedPrice: 13) &&
+            session.TryTrade(buyer, item, 12) && completed == 1 && sold == 1, "two non-item hosts settle independently of a shop");
         session.Close();
-        Check(!TradeSystem.TryTrade(session, seller, item, 1), "closed interaction rejects further settlement");
+        Check(!session.TryTrade(seller, item, 1), "closed interaction rejects further settlement");
 
         var flags = initial.Player.Get<StoryFlags>();
         flags.Set("stage", DayOfWeek.Tuesday);
         var snapshot = initial.SaveData();
-        Check((string)snapshot["player"]["components"]["flags"]["stage"] == "Tuesday", "one flat player flag table with a plain key");
+        Check((string)snapshot["player"]["components"]["probablystolen::component/flags"]["stage"] == "Tuesday", "one flat player flag table with a plain key");
         using var restored = GameRun.Restore(snapshot, content);
         Check(restored.Player.Get<StoryFlags>().Get<DayOfWeek>("stage") == DayOfWeek.Tuesday, "another reader can retrieve the same typed flag after loading");
     }

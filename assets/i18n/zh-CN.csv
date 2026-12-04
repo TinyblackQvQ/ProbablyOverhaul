@@ -1,4 +1,3 @@
-interface/shop:save,保存店铺
 item/energy_credit_dis:disposable,一次性电池，无法充电
 interface/shop:prev,上一页
 interface/shop:next,下一页
@@ -8,9 +7,7 @@ interface/shop:saved,店铺已保存
 interface/shop:save_failed,保存失败
 interface/shop:empty,没有可用选项
 tooltip/liquid:contents,内容物
-tooltip/item:durability,耐久
 tooltip/item:charge,充能
-tooltip/item:action,操作
 interface/shop:put_exchange,换出
 interface/shop:no_return_space,原位置无法容纳换出的物品
 interface/shop:incompatible_slot,此槽位无法接收该物品
@@ -21,19 +18,14 @@ interface/shop:item_not_accepted,此处无法接收该物品
 interface/shop:no_space,空间不足
 interface/shop:slot_occupied,槽位已占用
 interface/shop:order_shortage,可交付的物品数量不足。
-interface/shop:setup_back,返回
 interface/shop:setup_error,无法开始游戏。
-interface/shop:setup_confirm_title,确认选择
 interface/shop:setup_previous,上一页
 interface/shop:setup_page_next,下一页
-interface/shop:quote_donation,捐赠价值
 interface/shop:quote_basis,含内容物的基础价值
 interface/shop:quote_intrinsic,物品自身价值调整
 interface/shop:quote_ask,顾客要价
 interface/shop:quote_offer,顾客基础出价
 interface/shop:quote_player_pct,玩家调价
-interface/shop:quote_market_pct,市场调价
-interface/shop:quote_bargain_pct,议价调整
 interface/shop:quote_factor_pct,售价倍率调整
 interface/shop:turbo_unavailable,增压器当前不可用。
 interface/shop:turbo_ineligible,此物品不支持增压。
@@ -42,30 +34,23 @@ interface/shop:turbo_target_owner,目标物品不属于你。
 interface/shop:turbo_power,目标的电源不允许增压。
 interface/shop:turbo_on_use,可以增压，使用时将检查所需材料。
 interface/shop:turbo_declined,目标未能运行。
-interface/shop:tooltip_machine_ready,可在夜间运行。
 interface/shop:tooltip_machine_blocked,机器无法运行。
-interface/shop:tooltip_machine_status,状态
 interface/shop:printer_busy,打印机正忙。
 interface/shop:printer_printed,这批物品已打印完成。
 interface/shop:printer_waiting,正在等待输出托盘腾出空间。
 interface/shop:printer_space,请腾出输出托盘空间。
 interface/shop:printer_chip,请插入打印芯片。
 interface/shop:printer_speed,已安装的模块使打印速度降至零。
-interface/shop:printer_power,请为打印机供电。
 interface/shop:printer_configuration,这枚芯片需要不同的模块配置。
 interface/shop:printer_material,缺少打印材料：{0}
 interface/shop:printer_progress,打印中，剩余工作量 {0}。
 interface/shop:printer_output,芯片指定的产物尚未注册。
 interface/shop:printer_draw,电池无法提供所需电量。
-tooltip/print_chip:work_label,所需工作量
-tooltip/print_chip:metal_cnc,金属打印与数控加工
-tooltip/liquid:label,标签
 interface/shop:hydroponic_decrepit,破旧的水培系统
 interface/shop:hydro_unavailable,水培设备当前不可用。
 interface/shop:hydro_busy,水培设备正忙。
 interface/shop:hydro_output_blocked,请为上一次的收获腾出空间，将在夜间重试输出。
 interface/shop:hydro_no_speed,已安装的模块使生长速度降至零。
-interface/shop:hydro_draw_failed,电源无法提供所需电量。
 interface/shop:hydro_water_declined,水容器拒绝取水。
 interface/shop:ras_overnight_only,循环水养殖系统仅在夜间运行。
 interface/shop:ras_unavailable,循环水养殖系统当前不可用。
@@ -79,12 +64,12 @@ interface/shop:run_open_failed,未能进入游戏。你可以在载入游戏界�
 interface/shop:load_run_empty,暂无存档。
 interface/shop:load_run_unreadable,无法读取存档目录。
 interface/shop:load_run_partial,部分存档槽无法读取。
+interface/chem_finisher:purity,纯度
 interface/chem_finisher:recipes,成品配方
 interface/chem_finisher:match,匹配液体
 interface/chem_finisher:all_categories,全部分类
 interface/chem_finisher:product,成品
 interface/chem_finisher:volume,每份耗液
-interface/chem_finisher:base_value,基础价
 interface/chem_finisher:name,名称
 interface/chem_finisher:preview,预计成品
 interface/chem_finisher:unit_value,单价
@@ -127,17 +112,12 @@ exchange_offer/seeds:description,5 粒种子 → 满电的能量币
 exchange_offer/market_favor:description,1 个拾荒者代币 → 黑市声望
 exchange_offer/immunivax:description,2 支粉色注射剂 → 正品免疫疫苗
 item/deal_maker:name,议价促成器
-item/deal_maker:activate,启动
 item/deal_maker:no_customer,柜台前没有顾客。
 item/deal_maker:used,已分析这位顾客（议价成功率 +{0}%）。
 item/deal_maker:ready,可以启动以分析当前顾客。
 item/deal_maker:chance,启动后议价成功率 +{0}%
 item/deal_maker:cost,每次消耗 {0} kJ
 item/ras:carcasses,水池中只剩下尸体。
-item/ras:no_water,水箱已空，循环已停止。
-item/ras:no_power,电力不足，无法维持循环。
-item/neuroactive_perfume:charges,剩余使用次数：{0}/5
-item/self_refilling_neuroactive_perfume:recharge,再过 {0} 晚恢复一次使用次数。
 item/xray_scanner:silhouette,扫描到的物品
 item/current_converter:meter,本期用电：{0} 千焦
 item/current_converter:suspended,电费欠缴，供电已暂停。

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Content;
 using System;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.I18n;
@@ -21,17 +22,17 @@ internal static class FactionRanks
         Add(properties.GetOrDefault(VendorBudgetPercent));
         if (visit.TryGet<ICustomerFaction>(out var faction) && faction.Faction.Equals(Upper) &&
             shop.Player.Properties.TryGet(ShopPlayerProperties.UpperBudgetBonus, out int bonus)) Add(bonus);
-        Add(25 * ShopImprovements.EndorsementTier(shop));
+        if (shop.TryGet<ShopPromotion>(out var promotion)) Add(promotion.EndorsementBudgetPercent.Value);
         Add(shop.Attractiveness switch { >= 900 => 100, >= 750 => 75, >= 600 => 50, >= 450 => 25, >= 300 => 10, _ => 0 });
         return (long)Math.Clamp(total, 0, long.MaxValue);
     }
 
-    internal static FactionDefinition.Rank[] For(string faction, TextCatalog texts)
+    internal static FactionDefinition.Rank[] For(FunctionWriter writer, string faction, TextCatalog texts)
     {
         FactionDefinition.Rank Rank(string name, int threshold, Action<PlayerEffectBinding> bind = null, params object[] args)
         {
             var id = new ResourceId(ResourceId.VanillaSource, "faction_rank", name);
-            return new FactionDefinition.Rank(id, threshold, texts.Bind(id, "name"), texts.Bind(id, "description"),
+            return new FactionDefinition.Rank(writer, id, threshold, texts.Bind(id, "name"), texts.Bind(id, "description"),
                 texts.Bind(id, "flavor"), bind, args);
         }
         return faction switch

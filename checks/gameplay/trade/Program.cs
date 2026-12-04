@@ -21,6 +21,10 @@ var snapshot = shop.SaveData();
 using var other = Player.CreateNew(content);
 using var restored = new ShopSession(other, content.ItemFactory, content.Shop);
 restored.ReadData(snapshot);
+var waiting = restored.SaveData()["waiting"]?[0]?["components"];
+if ((int?)waiting?["probablystolen::component/perfume_influence"]?["strength"] != 2 ||
+    (int?)waiting?["probablystolen::component/bargain_analysis"]?["bonus"] != 0)
+    throw new Exception("Resaving before admission lost an optional visit component.");
 restored.SetShutterOpen(true);
 if (!restored.TryCallNextCustomer() || !restored.OfferCounterItem(TradeTools.Stock))
     throw new Exception("The saved merchant could not offer its stock.");
@@ -31,7 +35,9 @@ if (current.GetBargainBonus() != 0 || current.TryApplyBargainAnalysis(8) ||
     !restored.TryGetCustomerAsk(goods, out var price) || price != 75)
     throw new Exception("Reload lost a queued visit effect or applied the supplier discount twice.");
 var live = restored.SaveData();
-if ((int?)live["visit"]?["bargain_analysis"] != 0 || (int?)live["visit"]?["perfume"] != 2)
+var effects = live["visit"]?["components"];
+if ((int?)effects?["probablystolen::component/bargain_analysis"]?["bonus"] != 0 ||
+    (int?)effects?["probablystolen::component/perfume_influence"]?["strength"] != 2)
     throw new Exception("Active and queued visits must use the same snapshot fields.");
 Console.WriteLine("Trade gameplay PASS perfume, zero bonus, failed charge, queued restore and supplier price.");
 

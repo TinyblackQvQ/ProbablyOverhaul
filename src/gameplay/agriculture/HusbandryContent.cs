@@ -19,6 +19,7 @@ internal static class HusbandryContent
     internal static ResourceId Item(string name) => new(ResourceId.VanillaSource, "item", name);
     internal static void Configure(RegistrationPlan plan)
     {
+        FishSpeciesContent.Configure(plan);
         HarvestLedger.Register(plan);
         plan.OnRegister(BuiltInFlows.Items, writer =>
             writer.OnShopCreated(shop => shop.Set<IAnimalRoamingArea>(new ShopAnimalAreas(shop))));

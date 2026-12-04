@@ -96,6 +96,7 @@ internal static partial class LouVisits
                     subject.ReportDuringDialogue = key == "wanted5";
                     subject.NonShootable = agent;
                     subject.ForceShootable = subject.SurvivesShot = !agent;
+                    subject.HolsterResumesDialogue = !agent;
                     subject.ReportFactionChange = 0;
                     v.Set<ICustomerFaction>(new FactionTradeReputation(agent ? FactionRanks.Security : FactionRanks.Market));
                     if (agent) return;

@@ -18,24 +18,28 @@ internal sealed class NetworkArtwork
     internal Sprite Card, Header, Slot, Inset, Border, HoverBorder, Owned, Cost, Unavailable, Connector, DefaultIcon;
     internal Color IconBackground, HeadingInk, Recommended, RecommendedInk, TabInk, HoverTabInk;
     internal Color UseInk, UnavailableUseInk, UseBorder, UnavailableUseBorder;
-    internal float EmptyAlpha;
+    internal float EmptyAlpha { get; set; }
     internal Color CostInk, UnavailableInk;
+    internal Color WarningInk, CooldownInk;
     internal readonly HashSet<ResourceId> Hidden = new();
     internal Func<ISet<ResourceId>,List<CardGroup>> Build;
     internal sealed class CardGroup
     {
-        internal string Tab, Title;
-        internal bool Wide;
-        internal int Rows, Columns;
+        internal string Tab { get; set; }
+        internal string Title { get; set; }
+        internal bool Wide { get; set; }
+        internal int Rows { get; set; }
+        internal int Columns { get; set; }
         internal readonly List<Cell> Cells = new();
     }
     internal sealed class Cell
     {
         internal ResourceId Id;
-        internal int X,Y;
-        internal bool Link;
+        internal int X { get; set; }
+        internal int Y { get; set; }
+        internal bool Link { get; set; }
         internal Sprite Icon;
-        internal Func<string> Description, Subtitle;
+        internal Func<string> Description, Subtitle, HeldMessage;
     }
 }
 
@@ -45,7 +49,7 @@ internal sealed class NetworkWindow : ShopInformationSheet
     private readonly Dictionary<ResourceId,Entry> entries = new();
     private sealed class Entry
     {
-        internal string Name;
+        internal string Name { get; set; }
         internal Func<string> Description, Missing;
         internal Func<long> Price;
         internal Func<int> Cooldown;
@@ -83,7 +87,9 @@ internal sealed class NetworkWindow : ShopInformationSheet
                 HasPrerequisites=() => upgrade.Prerequisites.All(Shop.Get<NetworkAccount>().HasNetworkUpgrade),
                 Missing=() => string.Join(", ",upgrade.Prerequisites
                     .Where(id => !Shop.Get<NetworkAccount>().HasNetworkUpgrade(id)).Select(id => entries[id].Name)) };
-        groups = art.Build(new HashSet<ResourceId>(entries.Keys));
+        var offered = new HashSet<ResourceId>(Shop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades)
+            .Where(upgrade => upgrade.IsVisible.Value(Shop)).Select(upgrade => upgrade.Id));
+        groups = art.Build(offered);
         var placed = new HashSet<ResourceId>(groups.SelectMany(group => group.Cells).Select(cell => cell.Id));
         var others = new Dictionary<string,NetworkArtwork.CardGroup>();
         void Place(ResourceId id,string title)
@@ -98,7 +104,7 @@ internal sealed class NetworkWindow : ShopInformationSheet
             group.Cells.Add(new NetworkArtwork.Cell { Id=id,X=index%3,Y=index/3 });
         }
         foreach (var upgrade in Shop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades))
-            if (!placed.Contains(upgrade.Id) && !art.Hidden.Contains(upgrade.Id)) Place(upgrade.Id,Text("title"));
+            if (offered.Contains(upgrade.Id) && !placed.Contains(upgrade.Id) && !art.Hidden.Contains(upgrade.Id)) Place(upgrade.Id,Text("title"));
         foreach (var service in Shop.Catalog.PhoneServices)
         {
             entries[service.Id] = new Entry { Name=service.LocalizedName?.Resolve(Shop.Text) ?? service.Name,
@@ -261,12 +267,22 @@ internal sealed class NetworkWindow : ShopInformationSheet
         Line("favor",Shop.Get<NetworkAccount>().NetworkFavor.ToString());
         Line("title",entry?.Name); Line("subtitle",cell == null ? "" : cell.Subtitle?.Invoke() ?? groups.First(g => g.Cells.Contains(cell)).Title);
         Line("description",cell?.Description?.Invoke() ?? entry?.Description?.Invoke());
-        var missing=entry?.Missing?.Invoke();
-        Line("message",string.IsNullOrEmpty(missing) ? "" : Format("prerequisite",missing));
+        void Optional(string key, string value)
+        {
+            Line(key,value);
+            Slot(key).gameObject.SetActive(!string.IsNullOrEmpty(value));
+        }
+        bool purchased = entry?.Purchased() == true;
+        var missing = purchased ? null : entry?.Missing?.Invoke();
+        string message = purchased ? cell.HeldMessage?.Invoke() ?? Text("active")
+            : string.IsNullOrEmpty(missing) ? "" : Format("prerequisite",missing);
+        Optional("message",message);
+        Slot("message").GetComponent<TMP_Text>().color = purchased ? art.CooldownInk : art.WarningInk;
         int days = entry?.Cooldown?.Invoke() ?? 0;
-        Line("cooldown",days == 0 ? "" : Format("cooldown",days));
-        use.gameObject.SetActive(entry!=null && !entry.Purchased() && string.IsNullOrEmpty(missing));
-        if (entry==null) return;
+        Optional("cooldown",days == 0 ? "" : Format("cooldown",days));
+        bool showPurchase = entry != null && !purchased && string.IsNullOrEmpty(missing);
+        use.gameObject.SetActive(showPurchase);
+        if (!showPurchase) return;
         use.interactable=entry.CanBuy();
         Slot("useBorder").GetComponent<Image>().color=use.interactable ? art.UseBorder : art.UnavailableUseBorder;
         Slot("useLabel").GetComponent<TMP_Text>().color=use.interactable ? art.UseInk : new Color(art.UseInk.r,art.UseInk.g,art.UseInk.b,.3f);

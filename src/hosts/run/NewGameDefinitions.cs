@@ -1,4 +1,5 @@
 using System;
+using ProbablyOverhaul.Content;
 using System.Collections.Generic;
 using ProbablyOverhaul.I18n;
 using ProbablyOverhaul.Players;
@@ -7,9 +8,8 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.NewGame;
 
-public sealed class StartingScenarioDefinition : IContentDefinition
+public sealed class StartingScenarioDefinition : FunctionDefinition
 {
-    public ResourceId Id { get; }
     public TextRef Title { get; }
     public TextRef Description { get; }
     public bool IsAvailable { get; }
@@ -18,31 +18,29 @@ public sealed class StartingScenarioDefinition : IContentDefinition
     public IReadOnlyList<TextRef> StartingDetails { get; set; }
     public bool ForceSkipIntro { get; }
     public bool ConfirmOnFirstRun { get; }
-    internal Action<GameRun> InitializeNew { get; }
-    internal Action<Player> AssemblePlayer { get; }
+    public HandlerSlot<Action<GameRun>> InitializeNew { get; }
+    public HandlerSlot<Action<Player>> AssemblePlayer { get; }
 
     public StartingScenarioDefinition(ResourceId id, TextRef title = null, TextRef description = null,
         bool isAvailable = true, bool forceSkipIntro = false, bool confirmOnFirstRun = false,
-        Action<GameRun> initializeNew = null, Action<Player> assemblePlayer = null)
+        Action<GameRun> initializeNew = null, Action<Player> assemblePlayer = null) : base(id)
     {
         if (id.Kind != "scenario") throw new ArgumentException("A starting scenario ID is required.", nameof(id));
-        Id = id;
         Title = title;
         Description = description;
         IsAvailable = isAvailable;
         ForceSkipIntro = forceSkipIntro;
         ConfirmOnFirstRun = confirmOnFirstRun;
-        InitializeNew = initializeNew;
-        AssemblePlayer = assemblePlayer;
+        InitializeNew = DefineFunction(initializeNew ?? (static _ => { }), nameof(InitializeNew));
+        AssemblePlayer = DefineFunction(assemblePlayer ?? (static _ => { }), nameof(AssemblePlayer));
     }
 }
 
 /// <summary>Effects selected for the entire run and installed at runtime mount.</summary>
-public sealed class DifficultyDefinition : IContentDefinition
+public sealed class DifficultyDefinition : FunctionDefinition
 {
-    internal Action<RunEffectBinding> BindEffects { get; }
-    internal Action<GameRun> InitializeNew { get; }
-    public ResourceId Id { get; }
+    public HandlerSlot<Action<RunEffectBinding>> BindEffects { get; }
+    public HandlerSlot<Action<GameRun>> InitializeNew { get; }
     public TextRef Title { get; }
     public TextRef Description { get; }
 
@@ -80,16 +78,15 @@ public sealed class DifficultyDefinition : IContentDefinition
     public int RetailMarkupPercent { get; }
 
     public DifficultyDefinition(ResourceId id, Action<RunEffectBinding> bindEffects = null,
-        TextRef title = null, TextRef description = null, Action<GameRun> initializeNew = null, int retailMarkupPercent = 0)
+        TextRef title = null, TextRef description = null, Action<GameRun> initializeNew = null, int retailMarkupPercent = 0) : base(id)
     {
         if (retailMarkupPercent < 0) throw new ArgumentOutOfRangeException(nameof(retailMarkupPercent));
         RetailMarkupPercent = retailMarkupPercent;
         if (id.Kind != "difficulty") throw new ArgumentException("A difficulty ID is required.", nameof(id));
-        Id = id;
         Title = title;
         Description = description;
-        BindEffects = bindEffects;
-        InitializeNew = initializeNew;
+        BindEffects = DefineFunction(bindEffects ?? (static _ => { }), nameof(BindEffects));
+        InitializeNew = DefineFunction(initializeNew ?? (static _ => { }), nameof(InitializeNew));
     }
 }
 

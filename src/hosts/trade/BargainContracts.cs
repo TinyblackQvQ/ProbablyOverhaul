@@ -29,15 +29,15 @@ public interface IBargaining : IComponent
     double ReputationFactor(TradeDirection direction, double initial);
 }
 
-public static partial class TradeSystem
+public sealed partial class TradeSession
 {
-    public static bool TryBargain(TradeSession session, IComponentHost participant, BargainOffer offer, int percent)
+    public bool TryBargain(IComponentHost participant, BargainOffer offer, int percent)
     {
-        if (session == null || session.IsClosed || session.Busy ||
-            !(ReferenceEquals(session.First,participant) || ReferenceEquals(session.Second,participant)) ||
+        if (IsClosed || Busy ||
+            !(ReferenceEquals(First,participant) || ReferenceEquals(Second,participant)) ||
             !participant.TryGet<IBargaining>(out var ability)) return false;
-        session.Busy = true;
+        Busy = true;
         try { return ability.Propose(offer,percent); }
-        finally { session.Busy = false; }
+        finally { Busy = false; }
     }
 }

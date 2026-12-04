@@ -18,6 +18,7 @@ internal sealed class ShopItemTooltip
     private bool invalidate = true;
     private readonly Image plate, border;
     private readonly ShopViewResources visuals;
+    private readonly Canvas canvas;
 
     private readonly ItemPossession viewer;
     internal ShopItemTooltip(RectTransform layer, ShopViewResources visuals, ItemPossession viewer)
@@ -25,6 +26,7 @@ internal sealed class ShopItemTooltip
         this.viewer = viewer;
         this.layer = layer;
         this.visuals = visuals;
+        canvas = visuals.OverlayCanvas ?? visuals.Canvas;
         panel = WindowUI.Stretch(layer, "Hovered item information");
         panel.anchorMin = panel.anchorMax = new Vector2(.5f, .5f);
         panel.pivot = new Vector2(0, 1);
@@ -116,16 +118,28 @@ internal sealed class ShopItemTooltip
             lastViewport = bounds.size;
             invalidate = false;
         }
-        Position(point, bounds);
+        Position(point, bounds, visuals.ItemTooltipOffset);
     }
 
     // Measure in this canvas and font. Screen-pixel settings grow twice when the canvas itself is scaled.
     private float MaxWidth(Rect bounds) => Mathf.Max(24, Mathf.Min(16 + 40 * label.GetPreferredValues("0").x, bounds.width * .5f));
 
     private string fixtureText;
-    internal void ShowHint(string text, Vector2 point)
+    internal void ShowHint(string text, Vector2 point, Vector2 offset)
     {
-        var bounds = layer.rect;
+        LayoutHint(text, layer.rect);
+        Position(point, layer.rect, offset);
+    }
+
+    internal void ShowControlHint(string text)
+    {
+        LayoutHint(text, layer.rect);
+        WindowPlacement.PlaceTooltip(panel, canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera,
+            visuals.ControlTooltipPosition);
+    }
+
+    private void LayoutHint(string text, Rect bounds)
+    {
         if (invalidate || fixtureText != text || lastViewport != bounds.size)
         {
             rows.Read(null, rows.View);
@@ -139,16 +153,16 @@ internal sealed class ShopItemTooltip
             lastViewport = bounds.size;
             invalidate = false;
         }
-        Position(point, bounds);
     }
 
-    private void Position(Vector2 point, Rect bounds)
+    private void Position(Vector2 point, Rect bounds, Vector2 offset)
     {
         var size = panel.sizeDelta;
-        float x = point.x + 32;
-        if (x + size.x > bounds.xMax - 3) x = point.x - 32 - size.x;
-        var position = new Vector2(Mathf.Clamp(x, bounds.xMin + 3, bounds.xMax - size.x - 3),
-            Mathf.Clamp(point.y - size.y < bounds.yMin ? point.y + size.y : point.y, bounds.yMin + size.y, bounds.yMax));
+        var position = point + offset;
+        if (position.x + size.x > bounds.xMax) position.x = point.x - offset.x - size.x;
+        if (position.y - size.y < bounds.yMin) position.y += size.y + 2 * offset.y;
+        position.x = Mathf.Clamp(position.x, bounds.xMin, bounds.xMax - size.x);
+        position.y = Mathf.Clamp(position.y, bounds.yMin + size.y, bounds.yMax);
         if (panel.anchoredPosition != position) panel.anchoredPosition = position;
     }
 

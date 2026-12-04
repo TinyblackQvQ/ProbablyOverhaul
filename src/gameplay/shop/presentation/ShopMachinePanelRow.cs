@@ -12,8 +12,18 @@ internal sealed class MachinePanelSkin
 {
     internal Sprite LabelPlate, Vent, Flat;
     internal Color LabelTint, LabelText, DisabledTint, DisabledText, SocketColor;
-    internal int PanelPadding, IntakePadding, ContentTop, LabelHeight, LabelSize, LabelMinimumWidth;
-    internal int IconMinimumWidth, LabelPadding, ButtonHeight, ButtonSize, ButtonPadding, StackGap;
+    internal int PanelPadding { get; set; }
+    internal int IntakePadding { get; set; }
+    internal int ContentTop { get; set; }
+    internal int LabelHeight { get; set; }
+    internal int LabelSize { get; set; }
+    internal int LabelMinimumWidth { get; set; }
+    internal int IconMinimumWidth { get; set; }
+    internal int LabelPadding { get; set; }
+    internal int ButtonHeight { get; set; }
+    internal int ButtonSize { get; set; }
+    internal int ButtonPadding { get; set; }
+    internal int StackGap { get; set; }
 
     internal Vector2Int MeasureSection(int labelWidth, int contentTop, bool inset, int width, int height)
     {
@@ -29,8 +39,12 @@ internal sealed class ShopMachinePanelRow
     {
         internal RectTransform Frame, Label, Intake, Content, Separator, Rule;
         internal TMP_Text Title;
-        internal int LabelWidth, Width, Height, FrameWidth, ContentTop;
-        internal bool FillHeight;
+        internal int LabelWidth { get; set; }
+        internal int Width { get; set; }
+        internal int Height { get; set; }
+        internal int FrameWidth { get; set; }
+        internal int ContentTop { get; set; }
+        internal bool FillHeight { get; set; }
         internal readonly List<Image> Vents = new();
     }
 

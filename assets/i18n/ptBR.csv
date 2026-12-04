@@ -1,4 +1,25 @@
 interface/chem_finisher:recipes,Receitas
+window/wild_network:active,[Ativo]
+window/reputation:gained,Sua loja ganhou reputação com a facção {0}.
+window/reputation:lost,Sua loja perdeu reputação com a facção {0}.
+item/drain:name,Ralo
+item/drain:description,Você pode despejar aqui a água que não quiser.
+interaction/counter_aim:first_0,"Opa, o que está acontecendo?!"
+interaction/counter_aim:first_1,"ESPERA, ESPERA, ESPERA! NÃO, NÃO, NÃO!"
+interaction/counter_aim:first_2,"Ei, guarda isso!"
+interaction/counter_aim:first_3,"Opa, opa, calma aí!"
+interaction/counter_aim:first_4,"Por favor, não quero confusão!"
+interaction/counter_aim:second_0,Você acha que eu sou um Aug??
+interaction/counter_aim:second_1,Eu sou humano! Não sou a porcaria de um Aug!
+interaction/counter_aim:second_2,Não atire!
+interaction/counter_aim:overt_first_0,"Estou… com muito medo. Por favor, não atire."
+interaction/counter_aim:overt_first_1,Estou sentindo… medo. Sim. Medo.
+interaction/counter_aim:overt_first_2,Levei um susto. Como um humano.
+interaction/counter_aim:overt_second_0,Meu coração está… batendo. Como o dos humanos.
+interaction/counter_aim:overt_second_1,Não quero levar um tiro. Por motivos humanos.
+interaction/counter_aim:overt_second_2,"Por favor, abaixe a arma. Isto… não é ideal."
+interaction/counter_aim:eleanor,"Ei, você está me assustando…"
+interaction/counter_aim:serpico,"Ei, o que está acontecendo? Guarda isso!"
 item/energy_credit_dis:disposable,Descartável: não pode ser recarregada
 interface/chem_finisher:match,Detectar receita
 interface/chem_finisher:all_categories,Todas as categorias
@@ -14,7 +35,7 @@ interface/chem_finisher:produce_all,Produzir tudo
 interface/chem_finisher:no_bottle,Insira um recipiente
 interface/chem_finisher:empty,Recipiente vazio
 interface/chem_finisher:output_full,Bandeja de saída cheia
-interface/chem_finisher:purity,Pureza química
+interface/chem_finisher:purity,Pureza
 item/chem_finisher:name,Moldadora química
 item/chem_finisher:container,Recipiente
 item/chem_finisher:modules,Módulos químicos
@@ -54,3 +75,123 @@ interface/shop:quote_ask,Preço pedido pelo cliente
 interface/shop:quote_offer,Oferta do cliente
 interface/shop:quote_player_pct,Ajuste de preço do jogador
 interface/shop:quote_factor_pct,Multiplicador de venda
+interface/shop:prev,Anterior
+interface/shop:next,Próximo
+interface/shop:customers,Clientes
+interface/shop:rent_due,O aluguel vence hoje. Toque a campainha para atender o proprietário.
+interface/shop:saved,Loja salva
+interface/shop:save_failed,Falha ao salvar
+interface/shop:empty,Nenhuma opção disponível
+tooltip/liquid:contents,Conteúdo
+tooltip/item:charge,Carga
+interface/shop:put_exchange,Trocar por
+interface/shop:no_return_space,O item retirado não cabe na posição original.
+interface/shop:incompatible_slot,Este espaço não comporta o item.
+interface/shop:transfer_unavailable,Não é possível transferir
+interface/shop:return_unavailable,Não foi possível devolver o item retirado.
+interface/shop:no_exchange,Troca indisponível
+interface/shop:item_not_accepted,Item não aceito
+interface/shop:no_space,Espaço insuficiente
+interface/shop:slot_occupied,Espaço ocupado
+interface/shop:order_shortage,Não há itens suficientes que atendam ao pedido.
+interface/shop:setup_error,Não foi possível iniciar o jogo.
+interface/shop:setup_previous,Página anterior
+interface/shop:setup_page_next,Próxima página
+interface/shop:turbo_unavailable,O acelerador está indisponível.
+interface/shop:turbo_ineligible,Este item não pode ser acelerado.
+interface/shop:turbo_tool_owner,O acelerador não pertence a você.
+interface/shop:turbo_target_owner,O item selecionado não pertence a você.
+interface/shop:turbo_power,A fonte de energia do aparelho não permite aceleração.
+interface/shop:turbo_on_use,É possível acelerar. Os materiais serão verificados na hora do uso.
+interface/shop:turbo_declined,O aparelho selecionado não entrou em funcionamento.
+interface/shop:tooltip_machine_blocked,A máquina não pode funcionar.
+interface/shop:printer_busy,A impressora está ocupada.
+interface/shop:printer_printed,O lote já foi impresso.
+interface/shop:printer_waiting,Aguardando espaço na bandeja de saída.
+interface/shop:printer_space,Libere espaço na bandeja de saída.
+interface/shop:printer_chip,Insira um chip de impressão.
+interface/shop:printer_speed,Os módulos instalados reduzem a velocidade de impressão a zero.
+interface/shop:printer_configuration,O chip requer outra combinação de módulos.
+interface/shop:printer_material,Falta material de impressão: {0}
+interface/shop:printer_progress,Impressão em andamento. Trabalho restante: {0}.
+interface/shop:printer_output,O chip não tem um produto definido.
+interface/shop:printer_draw,A bateria não forneceu a energia necessária.
+interface/shop:hydroponic_decrepit,Sistema hidropônico em mau estado
+interface/shop:hydro_unavailable,O sistema hidropônico está indisponível.
+interface/shop:hydro_busy,O sistema hidropônico está ocupado.
+interface/shop:hydro_output_blocked,Libere espaço para a colheita anterior. Uma nova tentativa de entrega será feita à noite.
+interface/shop:hydro_no_speed,"Com os módulos instalados, as plantas não crescem."
+interface/shop:hydro_water_declined,Não foi possível retirar água do recipiente.
+interface/shop:ras_overnight_only,O sistema de aquicultura só funciona à noite.
+interface/shop:ras_unavailable,O sistema de aquicultura está indisponível.
+interface/shop:ras_busy,O sistema de aquicultura está ocupado.
+interface/shop:ras_empty,Não há animais nem resíduos para processar.
+interface/shop:cage_overnight_only,A gaiola só funciona à noite.
+interface/shop:cage_unavailable,A gaiola está indisponível.
+interface/shop:cage_damaged,A gaiola está danificada e precisa de reparos.
+interface/shop:cage_no_wear,A gaiola não sofrerá desgaste. Os animais são avaliados separadamente.
+interface/shop:run_open_failed,Não foi possível abrir a partida. Seus jogos salvos continuam disponíveis em Carregar jogo.
+interface/shop:load_run_empty,Ainda não há jogos salvos.
+interface/shop:load_run_unreadable,Não foi possível ler a pasta de jogos salvos.
+interface/shop:load_run_partial,Alguns jogos salvos não puderam ser lidos.
+interface/item_menu:sort_container,Organizar conteúdo…
+interface/item_menu:sort_top,Linhas de cima para baixo
+interface/item_menu:sort_bottom,Linhas de baixo para cima
+interface/item_menu:sort_left,Colunas da esquerda para a direita
+interface/item_menu:sort_right,Colunas da direita para a esquerda
+interface/item_menu:follow_layout,Seguir a organização ao guardar
+interface/item_menu:follow_on,Seguir a organização ao guardar [Sim]
+interface/item_menu:follow_off,Seguir a organização ao guardar [Não]
+interface/item_menu:batch_rename,Renomear itens selecionados…
+interface/item_menu:batch_label,Etiquetar itens selecionados…
+interface/item_menu:batch_match,Ajustar etiquetas às medições
+window/trade:wholesale_markup,Acréscimo de atacado: {0}%
+store_service/current_converter:last_night,Consumo da noite passada
+store_service/current_converter:daytime,Consumo de hoje
+store_service/current_converter:past_due,Valor em atraso
+store_service/current_converter:cut_off,Conta em aberto: os conversores serão desligados.
+store_service/current_converter:arrears,Energia dos conversores suspensa. Saldo devedor: {0} créditos.
+store_service/current_converter:settled,A conta de energia dos conversores foi paga.
+exchange_offer/filters:description,3 filtros de água → 1 filtro novo
+exchange_offer/modules:description,2 módulos → 1 módulo diferente
+exchange_offer/dream_dust:description,2 pacotes de pó dos sonhos → mercadorias conforme a pureza
+exchange_offer/command_card:description,1 cartão de comando → 2 cartões de departamento
+exchange_offer/poison:description,2 doses de veneno → 1 célula de energia carregada
+exchange_offer/ammunition:description,2 lotes de munição → alimentos e bebidas
+exchange_offer/smuggler:description,Compartimento de contrabandista + 8 injetores cor-de-rosa → compartimento modificado
+exchange_offer/medical_supplies:description,4 pacotes de pó dos sonhos → suprimentos médicos conforme a pureza
+exchange_offer/security:description,3 cartões de segurança → 1 caixa da segurança
+exchange_offer/medical:description,4 cartões médicos → 1 caixa médica
+exchange_offer/engineering:description,4 cartões de engenharia → 1 caixa de engenharia
+exchange_offer/seeds:description,5 sementes → 1 célula de energia com carga completa
+exchange_offer/market_favor:description,1 ficha de sucateiro → reputação no mercado negro
+exchange_offer/immunivax:description,2 injetores cor-de-rosa → Immunivax autêntico
+item/deal_maker:name,Assistente de negociação
+item/deal_maker:no_customer,Não há clientes no balcão.
+item/deal_maker:used,O aparelho já está fazendo efeito neste cliente (+{0}%).
+item/deal_maker:ready,Pronto. Ative para melhorar suas chances de negociar com este cliente.
+item/deal_maker:chance,Chance de sucesso na negociação ao ativar: +{0}%
+item/deal_maker:cost,Consumo de energia: {0} kJ
+item/ras:carcasses,Só restam carcaças no tanque.
+item/xray_scanner:silhouette,Item escaneado
+interface/shop:setup_back,Voltar
+interface/shop:setup_confirm_title,Confirmar
+interface/shop:tooltip_machine_status,Estado
+interface/shop:tooltip_machine_ready,Pronto
+interface/shop:printer_power,ENERGIA INSUFICIENTE
+interface/shop:hydro_draw_failed,Energia insuficiente
+tooltip/print_chip:work_label,Trabalho necessário:
+tooltip/print_chip:cnc,Controle numérico computadorizado
+tooltip/item:durability,Durabilidade:
+tooltip/liquid:label,[Etiqueta]
+item/deal_maker:activate,Ativar
+item/ras:no_water,Sem água
+item/ras:no_power,Energia insuficiente
+item/neuroactive_perfume:charges,Usos restantes:
+item/self_refilling_neuroactive_perfume:recharge,Próxima recarga em {0} dias
+item/self_refilling_neuroactive_perfume:tomorrow,Próxima recarga amanhã
+tooltip/print_chip:metal,Impressão em metal
+item/heavy_pistol_ammo:name,Munição de 10 mm
+item/lou_etched_round:name,Munição de 10 mm
+perk/colorful_character:title,Figura singular
+perk/colorful_character:description,Você ganha mais {0} espaços para características iniciais.

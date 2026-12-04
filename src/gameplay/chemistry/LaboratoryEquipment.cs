@@ -101,6 +101,14 @@ internal static class LaboratoryEquipment
     }
     internal static void Configure(RegistrationPlan plan, Func<ResourceId, string, string, string, TextRef> bind = null)
     {
+        plan.OnRegister(BuiltInFlows.Assets, w =>
+        {
+            if (!w.Assets.HasHost) return;
+            w.RegisterSprite(FinisherWindow.SortAscending.Id, "assets/drawable/sort-ascending.png");
+            w.RegisterSprite(FinisherWindow.SortDescending.Id, "assets/drawable/sort-descending.png");
+        });
+        ModuleStatReader.Register<ISolventRecovery>(plan, new("ps", "module_stat_reader", "solvent_recovery"),
+            static module => module.Contribution, priority: 20);
         plan.OnRegister(BuiltInFlows.Items,(w,results) =>
         {
             var recovery = new Recovery(w.Chemicals.Get(new ResourceId(w.Source,"chemical","alcohol")));

@@ -12,8 +12,7 @@ internal sealed class CounterVisitorActor : MonoBehaviour
     private MaterialPropertyBlock tint;
     private SpriteRenderer face;
     private Func<Transform, bool, Tween> walk;
-    internal bool ReverseNormalDeparture;
-    internal bool LeaveByEntrance;
+    internal bool ReverseNormalDeparture { get; set; }
     private Tween tween;
     private Vector3 entrance, counter, idleAxis;
     private float amplitude, frequency, idleTime, solidPhase;
@@ -26,6 +25,15 @@ internal sealed class CounterVisitorActor : MonoBehaviour
     private float poseAmplitude, poseFrequency;
     internal bool CanAdvance(object visit) => !leaving && currentVisit == visit && requestedVisit == visit && (current == null || idle);
     internal bool AtCounter => idle && currentVisit == requestedVisit;
+    internal bool IdlePaused { get; set; }
+    internal void Tint(Color color) => face.color = color;
+    internal void HideImmediately()
+    {
+        if (current == null && requested == null) return;
+        requestedVisit = null;
+        requested = null;
+        Enter();
+    }
     internal void ArriveAtCounter()
     {
         if (!leaving && !idle) tween?.Complete();
@@ -41,16 +49,20 @@ internal sealed class CounterVisitorActor : MonoBehaviour
         face.enabled = enabled = false;
     }
 
-    internal void Show(object visit, Sprite sprite)
+    internal void Show(object visit, Sprite sprite, bool leaveByEntrance = false)
     {
         if (requestedVisit == visit && requested == sprite) return;
         requestedVisit = visit; requested = sprite;
         if (leaving) return;
         if (current == null) { Enter(); return; }
+        bool reverse = leaveByEntrance || ReverseNormalDeparture;
+        if (!reverse)
+        {
+            ArriveAtCounter();
+            transform.position = counter;
+        }
         leaving = true;
         idle = false;
-        bool reverse = LeaveByEntrance || ReverseNormalDeparture;
-        LeaveByEntrance = false;
         if (reverse)
         {
             if (tween.Elapsed() <= 0) { Enter(); return; }
@@ -96,7 +108,7 @@ internal sealed class CounterVisitorActor : MonoBehaviour
 
     private void Update()
     {
-        if (!idle || poseAmplitude == 0) return;
+        if (!idle || IdlePaused || poseAmplitude == 0) return;
         idleTime += unscaledIdle ? Time.unscaledDeltaTime : Time.deltaTime;
         transform.position = counter + poseAxis * (Mathf.Sin(idleTime * poseFrequency * 2 * Mathf.PI) * poseAmplitude);
     }

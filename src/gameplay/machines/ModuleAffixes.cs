@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
 
@@ -10,9 +11,11 @@ namespace ProbablyOverhaul.Machines;
 /// <summary>Randomize the shape and optional affixes of a freshly generated module.</summary>
 public interface IModuleLootRoll : IItemComponent { void Roll(Random random, bool withAffixes); }
 
-/// <summary>Optional capability for setting a generated module's base stats before applying affixes.</summary>
+/// <summary>Optional capability for setting a generated module's base stats.</summary>
 public interface IConfigurableModuleStats : IItemComponent
 {
+    IModifiableProperty<ModuleStats, ModuleStatModifier> Bonuses { get; }
+    event Action BaseStatsChanged;
     void SetBaseStats(ModuleStats stats);
 }
 
@@ -70,16 +73,19 @@ public readonly struct ModuleLayout
 {
     public bool Top { get; }
     public bool Left { get; }
-    public IReadOnlyList<IGameItem> Neighbours { get; }
-    internal ModuleLayout(IGameItem item)
+    public bool Installed { get; }
+    private readonly List<IGameItem> neighbours;
+    public IReadOnlyList<IGameItem> Neighbours => (IReadOnlyList<IGameItem>)neighbours ?? Array.Empty<IGameItem>();
+    internal ModuleLayout(IGameItem item, bool includeNeighbours)
     {
-        Top = Left = false;
-        Neighbours = Array.Empty<IGameItem>();
+        Top = Left = Installed = false;
+        neighbours = null;
         var storage = item.Slots();
-        if (storage?.GridOf(item) is not SlotGrid grid || !storage.TryGetPlacement(item,out var position)) return;
+        if (storage?.GridOf(item) is not SlotGrid grid || !storage.TryGetPlacement(item, out var position)) return;
+        Installed = true;
         var shape = item.Shape;
         int origin = position.OriginIndex - grid.Start;
-        var neighbours = new List<IGameItem>();
+        var adjacent = includeNeighbours ? new List<IGameItem>() : null;
         for (int y = 0; y < shape.Grid.GetHeight(shape.Rotation); y++)
             for (int x = 0; x < shape.Grid.GetWidth(shape.Rotation); x++)
             {
@@ -87,15 +93,15 @@ public readonly struct ModuleLayout
                 int cx = origin % grid.Width + x, cy = origin / grid.Width + y;
                 if (cx == 0) Left = true;
                 if (cy == 0) Top = true;
-                Visit(cx-1,cy); Visit(cx+1,cy); Visit(cx,cy-1); Visit(cx,cy+1);
+                if (includeNeighbours) { Visit(cx-1,cy); Visit(cx+1,cy); Visit(cx,cy-1); Visit(cx,cy+1); }
             }
-        Neighbours = neighbours;
+        neighbours = adjacent;
         void Visit(int x,int y)
         {
             if (!grid.Contains(x,y)) return;
             var slot = storage.GetSlot(grid.Index(x,y));
             var other = slot is ModuleOccupy marker ? marker.MainSlot.Item : slot?.Item;
-            if (other != null && !ReferenceEquals(other,item) && !neighbours.Contains(other)) neighbours.Add(other);
+            if (other != null && !ReferenceEquals(other,item) && !adjacent.Contains(other)) adjacent.Add(other);
         }
     }
 }
@@ -120,19 +126,29 @@ public sealed class ModuleAffixText : IItemInfoPresentation
 
 public enum ModuleAffixTarget { Module, Node, Both }
 
-public sealed class ModuleAffixDefinition : IContentDefinition
+public sealed class ModuleAffixDefinition : FunctionDefinition
 {
-    public ResourceId Id { get; }
-    public ModuleAffixTarget Target { get; set; }
-    public Func<ItemInfo> BuildInfo { get; set; }
-    public Action<ModuleAffixState> Initialize { get; set; }
-    public Func<ModuleStats,ModuleLayout,ModuleStats> LayoutBonus { get; set; }
-    public Action<ModuleAffixState,Random> OnUse { get; set; }
+    internal static readonly Action<ModuleAffixBinding> NoBinding = static _ => { };
+    internal static readonly Action<ModuleAffixState, Random> NoUse = static (_, _) => { };
+    public ModuleAffixTarget Target { get; }
+    public HandlerSlot<Func<ItemInfo>> BuildInfo { get; }
+    public HandlerSlot<Action<ModuleAffixState>> Initialize { get; }
+    public HandlerSlot<Action<ModuleAffixBinding>> OnMount { get; }
+    public HandlerSlot<Action<ModuleAffixBinding>> OnUnmount { get; }
+    public HandlerSlot<Action<ModuleAffixState, Random>> OnUse { get; }
     public IReadOnlyList<ResourceId> Excludes { get; }
-    public ModuleAffixDefinition(ResourceId id, params ResourceId[] excludes)
+
+    public ModuleAffixDefinition(ResourceId id, params ResourceId[] excludes) : this(id, ModuleAffixTarget.Module, excludes) { }
+    public ModuleAffixDefinition(ResourceId id, ModuleAffixTarget target, params ResourceId[] excludes) : base(id)
     {
         if (id.Kind != "module_affix") throw new ArgumentException("Expected module_affix.");
-        Id = id; Excludes = Array.AsReadOnly((ResourceId[])excludes.Clone());
+        Target = target;
+        Excludes = Array.AsReadOnly((ResourceId[])excludes.Clone());
+        BuildInfo = DefineFunction<Func<ItemInfo>>(static () => default, nameof(BuildInfo));
+        Initialize = DefineFunction<Action<ModuleAffixState>>(static _ => { }, nameof(Initialize));
+        OnMount = DefineFunction(NoBinding, nameof(OnMount));
+        OnUnmount = DefineFunction(NoBinding, nameof(OnUnmount));
+        OnUse = DefineFunction(NoUse, nameof(OnUse));
     }
 }
 
@@ -144,11 +160,15 @@ public static class ModuleAffixes
 
     internal static void Register(RegistrationPlan plan, Func<ResourceId,string,string,string,I18n.TextRef> bind) => plan.OnRegister(Definitions,w =>
     {
+        var readers = w.Results.Get(ModuleStatReader.Definitions);
         ResourceId Id(string id) => new("ps","module_affix",id);
         ModuleAffixDefinition Add(string id,float multiplier,int price,params string[] conflicts)
+            => AddFor(ModuleAffixTarget.Module, id, multiplier, price, conflicts);
+        ModuleAffixDefinition AddFor(ModuleAffixTarget target, string id, float multiplier, int price, params string[] conflicts)
         {
-            var def = new ModuleAffixDefinition(Id(id),Array.ConvertAll(conflicts, Id));
-            def.Initialize = m => { m.Stats = m.Stats.Scale(multiplier); m.PriceAdjustment += price*m.Tier; };
+            var def = new ModuleAffixDefinition(Id(id),target,Array.ConvertAll(conflicts, Id));
+            w.Register(def);
+            w.ReplaceMain(def.Initialize, m => { m.Stats = m.Stats.Scale(multiplier); m.PriceAdjustment += price*m.Tier; });
             if (bind != null)
             {
                 var title = bind(def.Id,"name","mech_module_effect_"+id+"_name",id.Replace('_',' '));
@@ -164,7 +184,7 @@ public static class ModuleAffixes
                 };
                 string lastTitle = null, lastBody = null;
                 ItemInfo rows = default;
-                def.BuildInfo = () =>
+                w.ReplaceMain(def.BuildInfo, () =>
                 {
                     string name = title.Value, description = body.Value;
                     if (!ReferenceEquals(lastTitle,name) || !ReferenceEquals(lastBody,description))
@@ -174,63 +194,70 @@ public static class ModuleAffixes
                         lastTitle = name; lastBody = description;
                     }
                     return rows;
-                };
+                });
             }
-            w.Register(def); return def;
+            return def;
         }
         Add("premium",1.2f,40,"inferior","learning_algorithm");
         Add("inferior",.8f,-40,"premium","learning_algorithm");
-        Add("receiver",1,15).LayoutBonus = (stats,layout) =>
-        {
-            int nodes = 0;
-            for (int i = 0; i < layout.Neighbours.Count; i++)
-                if (layout.Neighbours[i].TryGet<IModuleNode>(out _)) nodes++;
-            return stats.Scale(nodes / 10f);
-        };
-        Add("top_mount",1,15).LayoutBonus = (stats,layout) => layout.Top ? stats.Scale(.2f) : default;
-        Add("side_mount",1,15).LayoutBonus = (stats,layout) => layout.Left ? stats.Scale(.2f) : default;
-        Add("overvolted",2,0,"learning_algorithm").OnUse = (state,random) => state.Ruined = random.Next(100) < 10;
-        Add("degrading",2,0,"learning_algorithm").OnUse = (state,_) =>
+        w.ReplaceMain(Add("receiver",1,15).OnMount, effect =>
+            effect.WatchLayout(ModuleLayoutInput.Neighbours, layout =>
+            {
+                int nodes = 0;
+                foreach (var neighbour in layout.Neighbours) if (neighbour.TryGet<IModuleNode>(out _)) nodes++;
+                if (nodes == 0) effect.ClearModifier();
+                else effect.SetModifier(new ModuleStatModifier(fraction: nodes / 10f));
+            }));
+        void Edge(string id, Func<ModuleLayout, bool> touches) =>
+            w.ReplaceMain(Add(id,1,15).OnMount, effect =>
+                effect.WatchLayout(ModuleLayoutInput.Edges, layout =>
+                {
+                    if (touches(layout)) effect.SetModifier(new ModuleStatModifier(fraction: .2f));
+                    else effect.ClearModifier();
+                }));
+        Edge("top_mount", static layout => layout.Top);
+        Edge("side_mount", static layout => layout.Left);
+        w.ReplaceMain(Add("overvolted",2,0,"learning_algorithm").OnUse, (state,random) => state.Ruined = random.Next(100) < 10);
+        w.ReplaceMain(Add("degrading",2,0,"learning_algorithm").OnUse, (state,_) =>
         {
             var s = state.Stats;
             static int Degrade(int value) => value > 0 ? value-1 : value;
             state.Stats = new(Degrade(s.Performance),Degrade(s.Efficiency),Degrade(s.Quality));
-        };
+        });
         var learning = Add("learning_algorithm",1,0,"premium","inferior","negative_feedback","overvolted","degrading");
-        learning.Initialize = state =>
+        w.ReplaceMain(learning.Initialize, state =>
         {
             var s = state.Stats;
             state.Data["limits"] = new ModuleStats(Math.Max(0,s.Performance),Math.Max(0,s.Efficiency),Math.Max(0,s.Quality)).Scale(2).Save();
             state.Stats = new(Math.Min(s.Performance,0),Math.Min(s.Efficiency,0),Math.Min(s.Quality,0));
-        };
-        learning.OnUse = (state,_) =>
+        });
+        w.ReplaceMain(learning.OnUse, (state,_) =>
         {
             var s = state.Stats; var max = ModuleStats.Read(state.Data["limits"]);
             static int Grow(int n,int limit) => n < limit ? n+1 : n;
             state.Stats = new(Grow(s.Performance,max.Performance),Grow(s.Efficiency,max.Efficiency),Grow(s.Quality,max.Quality));
-        };
-        Add("negative_feedback",1.25f,0,"learning_algorithm").LayoutBonus = (stats,layout) =>
-        {
-            ModuleStats sum = default;
-            for (int i = 0; i < layout.Neighbours.Count; i++)
+        });
+        w.ReplaceMain(Add("negative_feedback",1.25f,0,"learning_algorithm").OnMount, effect =>
+            effect.WatchLayout(ModuleLayoutInput.NeighbourStats, layout =>
             {
-                var s = ModuleStatReader.Permanent(layout.Neighbours[i]);
-                sum += new ModuleStats(Math.Min(s.Performance,0),Math.Min(s.Efficiency,0),Math.Min(s.Quality,0));
-            }
-            return new ModuleStats(sum.Performance / 4, sum.Efficiency / 4, sum.Quality / 4);
-        };
-        var support = Add("support_node", 1, 0);
-        support.Target = ModuleAffixTarget.Node;
-        support.LayoutBonus = (basis, layout) =>
-        {
-            ModuleStats sum = default;
-            for (int i = 0; i < layout.Neighbours.Count; i++)
+                ModuleStats sum = default;
+                foreach (var neighbour in layout.Neighbours)
+                {
+                    var s = ModuleStatReader.Permanent(readers, neighbour);
+                    sum += new ModuleStats(Math.Min(s.Performance,0),Math.Min(s.Efficiency,0),Math.Min(s.Quality,0));
+                }
+                if (sum.Equals(default)) effect.ClearModifier();
+                else effect.SetModifier(new ModuleStatModifier(new ModuleStats(sum.Performance / 4, sum.Efficiency / 4, sum.Quality / 4)));
+            }));
+        w.ReplaceMain(AddFor(ModuleAffixTarget.Node,"support_node",1,0).OnMount, effect =>
+            effect.WatchLayout(ModuleLayoutInput.NeighbourStats, layout =>
             {
-                var neighbour = layout.Neighbours[i];
-                if (!neighbour.TryGet<IModuleNode>(out _)) sum += ModuleStatReader.Permanent(neighbour);
-            }
-            return new ModuleStats(sum.Performance / 5, sum.Efficiency / 5, sum.Quality / 5);
-        };
+                ModuleStats sum = default;
+                foreach (var neighbour in layout.Neighbours)
+                    if (!neighbour.TryGet<IModuleNode>(out _)) sum += ModuleStatReader.Permanent(readers, neighbour);
+                if (sum.Equals(default)) effect.ClearModifier();
+                else effect.SetModifier(new ModuleStatModifier(new ModuleStats(sum.Performance / 5, sum.Efficiency / 5, sum.Quality / 5)));
+            }));
     });
 
     public static void AfterRun(SlotStorage storage, SlotGrid grid)

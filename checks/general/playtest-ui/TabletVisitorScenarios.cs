@@ -42,6 +42,6 @@ internal sealed partial class InputScenarios
         Check(shop.CanDiscussTrade && !order.Pending && label.text == Name(), "regular trade shows the REV13 client name");
         Scene.Windows.Close(ShopWindows.Trade);
         yield return EquipAtCounter();
-        Check(shop.TryDismissCustomer(), "dismiss workshop customer after declining their commission");
+        Check(shop.CurrentVisit == null, "holstering dismisses the workshop customer after their commission was declined");
     }
 }

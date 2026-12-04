@@ -12,7 +12,8 @@ internal sealed class MachineStatusRow : IItemInfoPresentation
     private readonly string messageKey;
     private sealed class KeyedContent
     {
-        internal readonly string Fallback, Argument;
+        internal string Fallback { get; }
+        internal string Argument { get; }
         internal KeyedContent(string fallback, string argument) { Fallback = fallback; Argument = argument; }
     }
     private MachineStatusRow(string messageKey) => this.messageKey = messageKey;

@@ -42,17 +42,22 @@ public sealed class ContentRegistration : IRunContent, IRegistrationDomain<Conte
     private ItemDefinitions draftItems;
     internal FunctionBatch Functions { get; } = new();
 
-    private readonly Dictionary<(ContentFlow, ResourceId), FunctionDefinition> functionDefinitions = new();
+    private Dictionary<(ContentFlow, ResourceId), IContentDefinition> registeredDefinitions = new();
 
     internal void RegisterDefinition(IContentDefinition definition)
     {
-        var key = (CurrentFlow, definition.Id);
         if (definition is FunctionDefinition editable)
-        {
             editable.BindRegistration(CurrentFlow, Functions.Identity);
-            functionDefinitions[key] = editable;
-        }
-        else if (functionDefinitions.Count != 0) functionDefinitions.Remove(key);
+        registeredDefinitions[(CurrentFlow, definition.Id)] = definition;
+    }
+
+    internal void RemoveDefinition(ResourceId id) => registeredDefinitions.Remove((CurrentFlow, id));
+
+    internal bool TryGetDefinition<T>(ResourceId id, out T definition) where T : class, IContentDefinition
+    {
+        registeredDefinitions.TryGetValue((CurrentFlow, id), out var entry);
+        definition = entry as T;
+        return definition != null;
     }
 
     internal bool IsCurrentFunction(HandlerSlot slot) => slot.Batch != null ? ReferenceEquals(slot.Batch, Functions.Identity) : slot.Owner switch
@@ -60,7 +65,7 @@ public sealed class ContentRegistration : IRunContent, IRegistrationDomain<Conte
         ItemDefinition item => draftItems != null && draftItems.TryGet(item.Id, out var current) && ReferenceEquals(current, item)
             && (slot.BindingOwner == null || ReferenceEquals(slot.BindingOwner, draftItems.AssemblyFor(item)) && slot.IsBound()),
         FunctionDefinition d => ReferenceEquals(d.RegistrationBatch, Functions.Identity) &&
-            functionDefinitions.TryGetValue((d.OwningFlow, d.Id), out var registered) && ReferenceEquals(d, registered),
+            registeredDefinitions.TryGetValue((d.OwningFlow, d.Id), out var registered) && ReferenceEquals(d, registered),
         SceneDefinition scene => Scenes.TryGet(scene.Id, out var current) && ReferenceEquals(current, scene),
         _ => false
     };
@@ -72,8 +77,8 @@ public sealed class ContentRegistration : IRunContent, IRegistrationDomain<Conte
     private readonly List<RegistrationConflict> conflicts = new List<RegistrationConflict>();
     private readonly struct Origin
     {
-        internal readonly string Source;
-        internal readonly bool Overridden;
+        internal string Source { get; }
+        internal bool Overridden { get; }
         internal Origin(string source, bool overridden) { Source = source; Overridden = overridden; }
     }
     public AssetCatalog Assets { get; }
@@ -161,7 +166,7 @@ public sealed class ContentRegistration : IRunContent, IRegistrationDomain<Conte
     void IRegistrationDomain<ContentMod, ContentContext>.Publish()
     {
         Functions.Publish(IsCurrentFunction);
-        functionDefinitions.Clear();
+        registeredDefinitions = null;
         items.Publish(draftItems);
         draftItems = null;
         origins.Clear();
@@ -178,7 +183,7 @@ public sealed class ContentRegistration : IRunContent, IRegistrationDomain<Conte
     {
         ItemEdits = null;
         draftItems = null;
-        origins.Clear(); conflicts.Clear(); Functions.Clear(); functionDefinitions.Clear();
+        origins.Clear(); conflicts.Clear(); Functions.Clear(); registeredDefinitions = null;
         try { Assets.Dispose(); }
         finally { Texts.Dispose(); }
     }

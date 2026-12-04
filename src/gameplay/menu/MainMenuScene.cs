@@ -172,14 +172,14 @@ public interface IMenuBack { void Back(); }
 
 public sealed class MenuCancel : MonoBehaviour, ICancelHandler
 {
-    public Action Callback;
+    public Action Callback { get; set; }
     public void OnCancel(BaseEventData eventData) { Callback?.Invoke(); eventData.Use(); }
 }
 
 /// <summary>Backdrop clicks restore a local selection after Unity's pointer module deselects it. No frame polling.</summary>
 public sealed class MenuFocus : MonoBehaviour, IPointerDownHandler
 {
-    public Selectable Preferred;
+    public Selectable Preferred { get; set; }
     public void OnPointerDown(PointerEventData eventData)
     {
         if (Preferred != null && Preferred.IsActive() && Preferred.IsInteractable())

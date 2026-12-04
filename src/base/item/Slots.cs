@@ -165,11 +165,11 @@ public static class ItemPlacement
             (storage?.GridOf(item) == null || storage.CanRefreshFootprint(item, shape, rotation, vacating));
     }
 
-    /// <summary>Release occupied cells when a constituent is destroyed, preserving the rotated attachment origin.</summary>
-    public static bool TryShrinkShape(this IGameItem item, ShapeGrid shape, Action commit)
+    /// <summary>Release occupied cells. Offset locates the new origin in the old unrotated, unmirrored footprint.</summary>
+    public static bool TryShrinkShape(this IGameItem item, ShapeGrid shape, Action commit, (int X, int Y) offset = default)
     {
         var storage = item.Slots();
-        if (storage?.GridOf(item) != null) return storage.TryShrinkFootprint(item, shape, commit);
+        if (storage?.GridOf(item) != null) return storage.TryShrinkFootprint(item, shape, commit, offset);
         return TryChangeShape(item, shape, item.Shape.Rotation, commit);
     }
 
@@ -226,7 +226,11 @@ public sealed partial class SlotStorage : IFixedUpdatable
             using var transfer = ItemPossession.BeginTransfer();
             holder = value;
             RefreshTemperatures();
-            foreach (var child in placements.Keys) UpdatePossession(child);
+            foreach (var child in placements.Keys)
+            {
+                UpdatePossession(child);
+                child.Components.NotifyHolderChanged();
+            }
         }
     }
     // Resolve the session only on a physical handoff. Children receive the resolved root while
@@ -491,6 +495,7 @@ public sealed partial class SlotStorage : IFixedUpdatable
     /// The callback only assigns the previewed shape and rotation. Storage publishes the change after both agree.</summary>
     public bool TryChangeFootprint(IGameItem item, ShapeGrid footprint, int rotation, Action commit, bool allowRelocation = false)
     {
+        using var transfer = ItemPossession.BeginTransfer();
         RequireMutationThread(item);
         if (footprint == null || commit == null) throw new ArgumentNullException(footprint == null ? nameof(footprint) : nameof(commit));
         if (!IsLive(item) || !placements.TryGetValue(item, out var p) || !p.IsGrid) return false;
@@ -530,6 +535,7 @@ public sealed partial class SlotStorage : IFixedUpdatable
     /// Rejection leaves every cell unchanged. The coordinating operation owns any changes made to the item itself.</summary>
     public bool TryRefreshFootprint(IGameItem item)
     {
+        using var transfer = ItemPossession.BeginTransfer();
         RequireMutationThread(item);
         if (!IsLive(item) || !placements.TryGetValue(item, out var placement) || !placement.IsGrid) return false;
         var shape = item.Shape;
@@ -543,21 +549,23 @@ public sealed partial class SlotStorage : IFixedUpdatable
 
     // After an installed part disappears the enclosing holder can be locked. Release only cells
     // already owned by the item, keeping its unrotated body in the same world-grid cells.
-    public bool TryShrinkFootprint(IGameItem item, ShapeGrid footprint, Action commit)
+    public bool TryShrinkFootprint(IGameItem item, ShapeGrid footprint, Action commit, (int X, int Y) offset = default)
     {
+        using var transfer = ItemPossession.BeginTransfer();
         RequireMutationThread(item);
         if (footprint == null || commit == null) throw new ArgumentNullException(footprint == null ? nameof(footprint) : nameof(commit));
         if (!IsLive(item) || !placements.TryGetValue(item, out var placement) || !placement.IsGrid) return false;
         var shape = item.Shape;
         int dx = placement.Footprint.Width - footprint.Width, dy = placement.Footprint.Height - footprint.Height;
-        if (dx < 0 || dy < 0 || placement.Rotation != shape.Rotation) return false;
+        if (offset.X < 0 || offset.X > dx || offset.Y < 0 || offset.Y > dy || placement.Rotation != shape.Rotation) return false;
         if (ReferenceEquals(footprint, placement.Footprint)) { commit(); return true; }
-        bool flipped = shape.Flip?.Flipped == true;
+        int x = shape.Flip?.Flipped == true ? dx - offset.X : offset.X;
+        int y = offset.Y;
         var (shiftX, shiftY) = placement.Rotation switch {
-            0 => (flipped ? dx : 0, 0),
-            1 => (dy, flipped ? dx : 0),
-            2 => (flipped ? 0 : dx, dy),
-            _ => (0, flipped ? 0 : dx)
+            0 => (x, y),
+            1 => (dy - y, x),
+            2 => (dx - x, dy - y),
+            _ => (y, dx - x)
         };
         int origin = placement.Origin + shiftY * placement.Grid.Width + shiftX;
         var indices = GridIndices(footprint, placement.Rotation, placement.Grid, origin);
@@ -577,13 +585,18 @@ public sealed partial class SlotStorage : IFixedUpdatable
         placement.Indices = indices;
         placement.Footprint = footprint;
         placement.Rotation = rotation;
-        if (origin != placement.Origin) UpdateTemperature(item, origin, sameStorage: true);
+        bool relocated = origin != placement.Origin;
         placement.Origin = origin;
+        if (relocated) UpdateTemperature(item, origin, sameStorage: true);
         Version = unchecked(Version + 1);
         var holder = (Holder as IItemOwnedComponent)?.Owner?.Components;
         int previous = holder?.InformationVersion ?? 0;
         try { item.Components.NotifyInformationChanged(); }
-        finally { if (holder != null && holder.InformationVersion == previous) holder.NotifyInformationChanged(); }
+        finally
+        {
+            if (holder != null && holder.InformationVersion == previous) holder.NotifyInformationChanged();
+            LayoutChanged?.Invoke();
+        }
     }
 
     /// <summary>Replace at the same origin and rotation using the installed cell policy.
@@ -666,6 +679,7 @@ public sealed partial class SlotStorage : IFixedUpdatable
     public bool Reconfigure(IReadOnlyList<ISlotBase> newSlots, int[] oldToNew, Func<int, SlotGrid?> gridAt = null)
     {
         RequireMutationThread();
+        using var transfer = ItemPossession.BeginTransfer();
         if (newSlots == null || oldToNew == null || oldToNew.Length != slots.Count) throw new ArgumentException("Invalid slot mapping.");
         var next = new List<ISlotBase>(newSlots.Count);
         for (int i = 0; i < newSlots.Count; i++) next.Add(newSlots[i]);
@@ -814,7 +828,7 @@ public sealed partial class SlotStorage : IFixedUpdatable
         if (childInformationChanged != null) item.Components.InformationChanged += childInformationChanged;
     }
 
-    private void NotifyHolderChanged()
+    internal void NotifyHolderChanged()
     {
         Version = unchecked(Version + 1);
         if (Holder is IItemOwnedComponent holder) holder.Owner?.Components.NotifyInformationChanged();

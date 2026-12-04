@@ -23,14 +23,13 @@ public sealed class Player : StatefulComponentHost
     public ItemPossession HeldItems { get; }
     /// <summary>Personal storage. Viewing another shop leaves this holder attached to its player.</summary>
     public ShopGrid Inventory { get; private set; }
-    public ShopGrid ShopStorage => Inventory;
     public PlayerCarryInventory Carry => Get<PlayerCarryInventory>();
     public long Credits { get; private set; } = 600;
     public event Action<Player> DayAdvanced;
     internal void AdvanceDay() => DayAdvanced?.Invoke(this);
 
     private bool preparingPerks = true;
-    private bool changing, faulted, disposed;
+    private bool changing, faulted, disposed, disposingComponents;
     public IReadOnlyList<PerkDefinition> Perks { get; }
     public PlayerProperties Properties => Get<PlayerProperties>();
     public PlayerReputation Reputation => Get<PlayerReputation>();
@@ -68,7 +67,7 @@ public sealed class Player : StatefulComponentHost
         int index = 0;
         try
         {
-            for (; index < perks.Count; index++) perks[index].Attach(this);
+            for (; index < perks.Count; index++) perks[index].Attach.Value(this);
         }
         catch
         {
@@ -85,7 +84,7 @@ public sealed class Player : StatefulComponentHost
         try
         {
             player.changing = true;
-            try { foreach (var perk in player.perks) perk.InitializeNew(player); }
+            try { foreach (var perk in player.perks) perk.InitializeNew.Value(player); }
             finally { player.changing = false; }
             return player;
         }
@@ -96,7 +95,7 @@ public sealed class Player : StatefulComponentHost
     {
         if (content == null) throw new ArgumentNullException(nameof(content));
         var player = CreateNew(content.Perks);
-        player.GetShopStorage(inventoryWidth, inventoryHeight, content.ItemFactory);
+        player.GetOrCreateInventory(inventoryWidth, inventoryHeight, content.ItemFactory);
         return player;
     }
 
@@ -113,8 +112,8 @@ public sealed class Player : StatefulComponentHost
     internal static Player Restore(PerkRegistry catalog, JObject data, IItemFactory factory, Action<Player> assemble, IItemFactory snapshot)
     {
         if (data == null) throw new ArgumentNullException(nameof(data));
-        if (!(data["perks"] is JArray ids) || !(data["reputation"] is JObject reputation))
-            throw new ArgumentException("A player snapshot requires perks and reputation.", nameof(data));
+        if (data["perks"] is not JArray ids || data["credits"]?.Type != JTokenType.Integer)
+            throw new ArgumentException("A player snapshot requires perks and credits.", nameof(data));
         IEnumerable<ResourceId> ReadIds()
         {
             foreach (var id in ids)
@@ -130,12 +129,11 @@ public sealed class Player : StatefulComponentHost
             assemble?.Invoke(player);
             if (player.perks.Count != 0) alreadyRead = new(StringComparer.Ordinal);
             player.ReadComponentState(data["components"], snapshot, alreadyRead);
-            player.Reputation.ReadData(reputation);
-            player.SetCredits(data.Value<long?>("credits") ?? 600);
+            player.SetCredits((long)data["credits"]);
             if (data["inventory"] != null)
             {
                 if (data["inventory"] is not JObject inventory) throw new ArgumentException("Invalid player inventory.");
-                player.GetShopStorage(inventory.Value<int>("width"), inventory.Value<int>("height"), factory).Restore(snapshot, inventory);
+                player.GetOrCreateInventory(inventory.Value<int>("width"), inventory.Value<int>("height"), factory).Restore(snapshot, inventory);
             }
         });
         // Perk Attach can install additional permanent state during assembly.
@@ -153,13 +151,13 @@ public sealed class Player : StatefulComponentHost
         RequireChange();
         var ids = new JArray();
         foreach (var perk in perks) ids.Add(perk.Id.FullId);
-        var data = new JObject { ["perks"] = ids, ["reputation"] = Reputation.SaveData(), ["credits"] = Credits };
+        var data = new JObject { ["perks"] = ids, ["credits"] = Credits };
         WriteComponentState(data, snapshot);
-        if (ShopStorage != null)
+        if (Inventory != null)
         {
-            var inventory = ShopStorage.Save(snapshot);
-            inventory["width"] = ShopStorage.Width;
-            inventory["height"] = ShopStorage.Height;
+            var inventory = Inventory.Save(snapshot);
+            inventory["width"] = Inventory.Width;
+            inventory["height"] = Inventory.Height;
             data["inventory"] = inventory;
         }
         return data;
@@ -186,7 +184,7 @@ public sealed class Player : StatefulComponentHost
         changing = true;
         try
         {
-            perk.Attach(this);
+            perk.Attach.Value(this);
             Bind(perk);
         }
         catch (Exception bindError)
@@ -194,7 +192,7 @@ public sealed class Player : StatefulComponentHost
             try
             {
                 if (bindings.Count > firstBinding) ReleaseAt(firstBinding);
-                perk.Detach(this);
+                perk.Detach.Value(this);
                 perks.RemoveAt(perks.Count - 1);
             }
             catch (Exception cleanupError) { faulted = true; throw new AggregateException(bindError, cleanupError); }
@@ -215,7 +213,7 @@ public sealed class Player : StatefulComponentHost
         {
             for (int i = 0; i < bindings.Count; i++)
                 if (ReferenceEquals(bindings[i].Definition, perk)) { ReleaseAt(i); break; }
-            if (!preparingPerks) perk.Detach(this);
+            if (!preparingPerks) perk.Detach.Value(this);
             perks.RemoveAt(ownedIndex);
         }
         catch { faulted = true; throw; }
@@ -270,7 +268,7 @@ public sealed class Player : StatefulComponentHost
         if (Runtime == null || !perk.HasRuntimeEffects) return;
         var binding = new PerkBinding(perk, this, Runtime);
         bindings.Add(binding);
-        try { perk.BindEffects(binding); }
+        try { perk.BindEffects.Value(binding); }
         finally { binding.Seal(); }
     }
 
@@ -317,7 +315,7 @@ public sealed class Player : StatefulComponentHost
 
     internal bool HasItemFactory => inventoryFactory != null;
 
-    internal ShopGrid GetShopStorage(int width, int height, IItemFactory factory)
+    internal ShopGrid GetOrCreateInventory(int width, int height, IItemFactory factory)
     {
         RequireChange();
         if (factory == null) throw new ArgumentNullException(nameof(factory));
@@ -325,15 +323,15 @@ public sealed class Player : StatefulComponentHost
             throw new InvalidOperationException("Player inventory belongs to a different content registry.");
         inventoryFactory = factory;
         Inventory ??= new ShopGrid(width, height, HeldItems);
-        if (ShopStorage.Width != width || ShopStorage.Height != height)
+        if (Inventory.Width != width || Inventory.Height != height)
             throw new InvalidOperationException("The player's storage already has a different layout.");
-        return ShopStorage;
+        return Inventory;
     }
 
     public override void Dispose()
     {
         using var possessionTransfer = ItemPossession.BeginTransfer();
-        if (disposed) return;
+        if (disposed || disposingComponents) return;
         Unmount();
         changing = true;
         try
@@ -341,15 +339,20 @@ public sealed class Player : StatefulComponentHost
             while (perks.Count != 0)
             {
                 int index = perks.Count - 1;
-                if (!preparingPerks) perks[index].Detach(this);
+                if (!preparingPerks) perks[index].Detach.Value(this);
                 perks.RemoveAt(index);
             }
         }
         catch { faulted = true; throw; }
         finally { changing = false; }
-        ShopStorage?.DestroyContents();
-        disposed = true;
+        Inventory?.DestroyContents();
+        disposingComponents = changing = true;
         try { base.Dispose(); }
-        finally { HeldItems.Close(); }
+        finally
+        {
+            disposed = true;
+            disposingComponents = changing = false;
+            HeldItems.Close();
+        }
     }
 }

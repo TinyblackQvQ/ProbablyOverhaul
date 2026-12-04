@@ -53,10 +53,6 @@ internal static class MarketTradeGuests
                 def.Trade = new CustomerTrade(Offer,
                     s => high == 0 ? null : high < 0 ? 0L : GameplayRandom.Current.Next(low, high + 1) + (dayDivisor == 0 ? 0 : s.Day / dayDivisor) + dailyBonus * (long)s.Day,
                     variety, conversion, acceptsRetailMarkup: key is not ("merchant" or "shadyMerchant"));
-                if (key == "merchant")
-                    def.Trade.BidAdjustmentPercent = (visit, _) => -(int)visit.Data["purchaseDiscount"];
-                else if (key == "shadyMerchant")
-                    def.Trade.BidAdjustmentPercent = (_, item) => -TradeRestrictions.ContrabandMarkup(item.HeldRestriction()) / 2;
                 CustomerReception.Configure(def);
                 def.LocalizedName = speaker;
                 def.Extend(portrait);
@@ -105,6 +101,10 @@ internal static class MarketTradeGuests
                     }, true));
                 });
                 w.Register(def);
+                if (key == "merchant")
+                    w.ReplaceMain(def.BidAdjustmentPercent, (visit, _) => -(int)visit.Data["purchaseDiscount"]);
+                else if (key == "shadyMerchant")
+                    w.ReplaceMain(def.BidAdjustmentPercent, (_, item) => -TradeRestrictions.ContrabandMarkup(item.HeldRestriction()) / 2);
             }
             foreach (string type in new[] { "Food","Material","Med","Household" })
                 foreach (bool thief in new[] { false,true })

@@ -27,7 +27,7 @@ internal sealed class WindowButtonDrag : MonoBehaviour, IInitializePotentialDrag
 
 public static partial class WindowUI
 {
-    internal static Button BindInput(WindowMount mount, Image face, Action action, WindowValue<bool> enabled = null)
+    public static Button BindInput(WindowMount mount, Image face, Action action, WindowValue<bool> enabled = null)
     {
         if (action == null) throw new ArgumentNullException(nameof(action));
         var button = Button(face, () =>
@@ -55,13 +55,26 @@ public static partial class WindowUI
         return label;
     }
 
-    public static WindowElement Button(WindowCaption caption, Action onClick, WindowValue<bool> enabled = null, int minWidth = 16) => mount =>
+    /// <summary>A standard skinned button with centered artwork and a fixed hit area.</summary>
+    public static WindowElement IconButton(WindowElement artwork, Action onClick, int width, int height) => mount =>
+    {
+        var skin = mount.Skin;
+        var face = Image(mount.Root, skin.Button, Color.white);
+        var button = BindInput(mount, face, onClick);
+        SpriteStates(button, skin.ButtonHover, skin.ButtonPressed);
+        var icon = mount.Child("Icon");
+        artwork(icon);
+        icon.Place((width - icon.Size.x)/2, (height - icon.Size.y)/2);
+        mount.SetSize(new Vector2(width,height));
+    };
+
+    public static WindowElement Button(WindowCaption caption, Action onClick, WindowValue<bool> enabled = null, int minWidth = 16, float fontSize = 7) => mount =>
     {
         var skin = mount.Skin;
         var face = Image(mount.Root, skin.Button, Color.white);
         var control = BindInput(mount, face, onClick, enabled);
         SpriteStates(control, skin.ButtonHover, skin.ButtonPressed);
-        var label = ControlLabel(mount, mount.Root, 7, skin.ButtonText, TextAlignmentOptions.Center);
+        var label = ControlLabel(mount, mount.Root, fontSize, skin.ButtonText, TextAlignmentOptions.Center);
         caption.Watch(mount, text =>
         {
             label.text = text;

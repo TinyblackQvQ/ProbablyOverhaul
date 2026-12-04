@@ -140,6 +140,7 @@ internal sealed class VanillaInventoryPresentation : IDisposable
             };
             Visuals.Assets = assets;
             Visuals.TooltipFill = renderer.tan;
+            Visuals.ControlTooltipPosition = VanillaTooltipPlacement.Control;
             Visuals.TooltipInk = renderer.textColorWhite;
             Visuals.TooltipFontSize = renderer.renderNodeTextPrefab.GetComponent<TMP_Text>().fontSize;
             Visuals.CharacterWidth = () => UISettings.current.effectiveFontWidth;
@@ -218,10 +219,12 @@ internal sealed class VanillaInventoryPresentation : IDisposable
                 foreach (var script in root.GetComponentsInChildren<MonoBehaviour>(true))
                 {
                     if (script == null) continue;
+                    if (script is ItemTooltipHandler itemHints) Visuals.ItemTooltipOffset = itemHints.tooltipTranslation;
                     if (script is ItemMouseDragHandler dragKeys)
                     {
                         ignoreDragScroll = dragKeys.scrollIgnoreKey;
                         Visuals.DragSnapSpeed = dragKeys.dragSnapAnimationSpeed;
+                        Visuals.DragTooltipOffset = dragKeys.tooltipTranslation;
                     }
                     if (script is PlantAnalyserUIManager plant && plant.UIPanel)
                         Visuals.PlantAnalyser = VanillaPanelArtwork.ReadSheet((RectTransform)plant.UIPanel.transform, null,
@@ -287,6 +290,8 @@ internal sealed class VanillaInventoryPresentation : IDisposable
                         Visuals.SidearmControl = VanillaShopControl.Style(shotgun.gameObject);
                         Visuals.ShowSidearm = visible => { if (shotgun.gameObject.activeSelf != visible) shotgun.gameObject.SetActive(visible); };
                     }
+                    if (script is StoreMagnifyingGlass viewport)
+                        Visuals.CustomerViewportControl = VanillaShopControl.Style(viewport.gameObject);
                     if (script is StoreBell storeBell) bell = storeBell;
                     if (script is StoreDismissButton dismissButton) dismiss = dismissButton;
                     if (script is StorePhoneObject storePhone) phone = storePhone;
@@ -387,6 +392,12 @@ internal sealed class VanillaInventoryPresentation : IDisposable
                 }
                 else if (root.GetComponent<Canvas>() != null) root.SetActive(false);
             }
+            if (storeLayout != null)
+                Visuals.DrawPlumbing = unlocked =>
+                {
+                    if (storeLayout.wallRenderer) storeLayout.wallRenderer.sprite = unlocked ? storeLayout.wall1 : storeLayout.wall2;
+                    if (storeLayout.wireRenderer) storeLayout.wireRenderer.sprite = unlocked ? storeLayout.wire1 : storeLayout.wire2;
+                };
             if (storeLayout != null && storeLayout.darknessPanel != null && storeLayout.darknessPanel.TryGetComponent<Image>(out var shade))
             {
                 Visuals.PowerShadeTint = shade.color;
@@ -426,21 +437,29 @@ internal sealed class VanillaInventoryPresentation : IDisposable
             };
             if (storeLayout && storeLayout.mainCamera && storeLayout.shootingCamera && storeLayout.arm && storeLayout.shootingUI)
             {
-                Visuals.ShowEquippedView = equipped =>
+                var hand = storeLayout.arm.GetComponent<Arm>();
+                var flash = storeLayout.arm.transform.Find("_MuzzleFlash");
+                if (hand && flash && storeLayout.shootingWoundRenderer && storeLayout.shootingBodyRenderer && storeLayout.body)
                 {
-                    storeLayout.mainCamera.SetActive(!equipped);
-                    storeLayout.shootingCamera.SetActive(equipped);
-                    storeLayout.arm.SetActive(equipped);
-                    if (equipped) VanillaShopSurface.Reveal(storeLayout.shootingUI);
-                    else storeLayout.shootingUI.SetActive(false);
-                };
+                    Visuals.ShotView = new CounterShotView(hand.transform,flash.gameObject,hand.TriggerMuzzleFlash,storeLayout.shootingUI,
+                        storeLayout.shootingWoundRenderer,storeLayout.shootingWoundSprites,storeLayout.woundFrameDuration,
+                        storeLayout.shootingBodyRenderer,storeLayout.shootingBodySprites,storeLayout.bodyFrameDuration,storeLayout.body,storeLayout.shotDarkenColor);
+                    Visuals.ShotView.Reset();
+                    Visuals.ShotView.ShowBody(false);
+                }
+                var closeup = new VanillaCounterView(storeLayout, Visuals, wallCash?.gameObject, wallDay?.gameObject);
+                Visuals.CounterCamera = storeLayout.mainCamera.GetComponent<Camera>();
+                Visuals.CloseupCamera = storeLayout.shootingCamera.GetComponent<Camera>();
+                Visuals.ShowCounterView = closeup.Show;
+                Visuals.UpdateViewportCamera = closeup.UpdateCamera;
+                Visuals.ToggleViewportZoom = closeup.ToggleZoom;
+                Visuals.ViewportBackKey = () => KeyBindHelper.Get("secondary_click");
             }
             if (actor != null) Visuals.Actor = CreateVisitor(actor, scene);
             if (storeLayout && storeLayout.secGameObject && storeLayout.secGameObject2)
             {
-                var first = storeLayout.secGameObject; var second = storeLayout.secGameObject2;
-                if (second.id == "SEC") (first,second) = (second,first);
-                var lead = CreateOfficer(first,scene); var partner = CreateOfficer(second,scene);
+                var lead = CreateOfficer(storeLayout.secGameObject,scene);
+                var partner = CreateOfficer(storeLayout.secGameObject2,scene);
                 var glass = storeLayout.StoreGlass;
                 if (lead && partner && glass && glass.gameObject)
                     Visuals.ArrestArtwork = (lead,partner,glass.gameObject.transform,

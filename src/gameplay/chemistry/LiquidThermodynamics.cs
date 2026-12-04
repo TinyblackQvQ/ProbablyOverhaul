@@ -5,7 +5,8 @@ namespace ProbablyOverhaul.Chemistry;
 /// <summary>Neumaier compensation retains small heat capacities when large components are later removed.</summary>
 internal readonly struct HeatCapacitySum
 {
-    internal readonly double Sum, Compensation;
+    internal double Sum { get; }
+    internal double Compensation { get; }
     internal double Total => Sum + Compensation;
     internal HeatCapacitySum(double sum, double compensation = 0) { Sum = sum; Compensation = compensation; }
     internal HeatCapacitySum Add(double value)
@@ -18,10 +19,10 @@ internal readonly struct HeatCapacitySum
 
 internal readonly struct LiquidThermalState
 {
-    internal readonly double Temperature;
+    internal double Temperature { get; }
     internal readonly HeatCapacitySum HeatCapacity;
     internal double Capacity => HeatCapacity.Total;
-    internal readonly long EnergyMillijoules;
+    internal long EnergyMillijoules { get; }
     internal LiquidThermalState(double temperature, HeatCapacitySum capacity, long energy)
     { Temperature = temperature; HeatCapacity = capacity; EnergyMillijoules = energy; }
     internal bool SameAs(LiquidThermalState other) => Temperature == other.Temperature &&

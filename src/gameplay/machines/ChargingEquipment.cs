@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Agriculture;
 using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
@@ -27,13 +28,25 @@ internal static class ChargingEquipment
     {
         plan.OnRegister(BuiltInFlows.NetworkUpgrades, w =>
         {
-            void Add(ResourceId id, int cost, params ResourceId[] prerequisites) =>
+            void Add(ResourceId id, int cost, Action<NetworkBenefitBinding> benefit, params ResourceId[] prerequisites) =>
                 w.Register(new NetworkUpgradeDefinition(id, new DialogueText("NetworkUpgrade",
-                    "network_" + id.Id.ToUpperInvariant() + "_title"), cost, null, prerequisites));
-            Add(Commercial, 350);
-            Add(Hijack, 300);
-            Add(Hijack2, 600, Hijack);
-            Add(Hijack3, 1000, Hijack2);
+                    "network_" + id.Id.ToUpperInvariant() + "_title"), cost, prerequisites: prerequisites, whileHeld: benefit,
+                    isVisible: shop => !shop.Player.Properties.GetOrDefault(LocalPower.OffGrid)));
+            static void GridAccess(NetworkBenefitBinding binding, decimal tariff)
+            {
+                binding.Contribute(binding.Shop.Get<ShopNightServices>().IncludedGridPower, true);
+                binding.Contribute(binding.Shop.Get<ChargingRules>().GridTariff, tariff);
+            }
+            Add(Commercial, 350, binding =>
+            {
+                var rules = binding.Shop.Get<ChargingRules>();
+                binding.Contribute(rules.AdjacentCharge, 2);
+                binding.Contribute(rules.TrayCharge, 2);
+            });
+            Add(Hijack, 300, binding => GridAccess(binding, .85m));
+            Add(Hijack2, 600, binding => GridAccess(binding, .75m), Hijack);
+            Add(Hijack3, 1000, binding => GridAccess(binding, .5m), Hijack2);
+            w.OnShopCreated(shop => shop.Set(new ChargingRules(shop)));
         });
         plan.OnRegister(BuiltInFlows.Items, w =>
         {
@@ -52,6 +65,37 @@ internal static class ChargingEquipment
     }
 }
 
+/// <summary>Charging amounts belong to each shop. Network benefits are derived from its entitlements.</summary>
+public sealed class ChargingRules : IComponent, IHostComponentLifetime
+{
+    private readonly IShopElectricityAccount bill;
+    public IWritableBaseProperty<decimal> GridTariff { get; } = new ModifiableProperty<decimal>(1m, Math.Min,
+        static value => { if (value < 0) throw new ArgumentOutOfRangeException(nameof(value)); });
+    public IWritableBaseProperty<int> AdjacentCharge { get; } = Charge(2);
+    public IWritableBaseProperty<int> TrayCharge { get; } = Charge(3);
+
+    private static ModifiableProperty<int> Charge(int amount) => new(amount, static (a, b) => checked(a * b),
+        static value => { if (value < 0) throw new ArgumentOutOfRangeException(nameof(value)); });
+
+    internal ChargingRules(ShopSession shop)
+    {
+        bill = shop.Get<IShopElectricityAccount>();
+        GridTariff.Changed += RateChanged;
+    }
+
+    private void RateChanged(decimal previous, decimal rate)
+    {
+        if (rate == 1m) bill.RateMultiplier.RemoveModifier(this);
+        else bill.RateMultiplier.SetModifier(this, rate);
+    }
+
+    public void OnRemoved()
+    {
+        GridTariff.Changed -= RateChanged;
+        bill.RateMultiplier.RemoveModifier(this);
+    }
+}
+
 internal sealed class PowerBlock : ItemComponent, IEarlyItemProcessor, IItemStateComponent
 {
     internal bool Powered { get; private set; }
@@ -63,7 +107,7 @@ internal sealed class PowerBlock : ItemComponent, IEarlyItemProcessor, IItemStat
         var shop = ChargingEquipment.ShopOf(Owner);
         SetPowered(shop?.Get<ShopNightServices>().PowerOn == true);
         if (Powered)
-            PowerCharging.ChargeAdjacent(Owner, shop.Get<NetworkAccount>().HasNetworkUpgrade(ChargingEquipment.Commercial) ? 4 : 2);
+            PowerCharging.ChargeAdjacent(Owner, shop.Get<ChargingRules>().AdjacentCharge.Value);
     }
     private void SetPowered(bool value)
     {
@@ -156,7 +200,7 @@ internal sealed class Recharger : Workstation, IItemProcessor, IRechargerDisplay
         bool charged = false;
         if (shop?.Get<ShopNightServices>().PowerOn == true)
         {
-            int amount = shop.Get<NetworkAccount>().HasNetworkUpgrade(ChargingEquipment.Commercial) ? 6 : 3;
+            int amount = shop.Get<ChargingRules>().TrayCharge.Value;
             // A third-party recharge callback can move another battery out of the tray.
             foreach (var cell in new List<IGameItem>(Storage.Items))
                 if (Storage.ContainsItem(cell) && cell.TryGet<IRechargeablePower>(out var battery))

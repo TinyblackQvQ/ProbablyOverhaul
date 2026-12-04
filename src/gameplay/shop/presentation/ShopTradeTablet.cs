@@ -13,12 +13,13 @@ internal sealed class ShopTabletQuote
     internal readonly List<(IGameItem Item, long Price)> Sales = new();
     internal readonly List<TradePriceLine> Details = new();
     internal readonly ShopVisit Customer;
-    internal readonly bool Merchant;
-    internal readonly long Funds;
-    internal readonly long? Budget;
+    internal bool Merchant { get; }
+    internal long Funds { get; }
+    internal long? Budget { get; }
     internal readonly WholesaleQuote Lot, Weighed;
-    internal decimal Total, DonationCredit;
-    internal readonly bool Donation;
+    internal decimal Total { get; set; }
+    internal decimal DonationCredit { get; set; }
+    internal bool Donation { get; }
     internal bool RequiresBudgetConfirmation => !Merchant && Budget.HasValue && Total > Budget;
     private readonly ShopSession shop;
 
@@ -79,11 +80,18 @@ public sealed partial class UnityShopScene
     {
         weighedVersion = shop.Counter.PlacementVersion; offerVersion = shop.FrontCounter.PlacementVersion;
         tabletTrading = shop.CanDiscussTrade; tabletVisitor = shop.CurrentVisit;
-        tabletTradePenalty = ShopPlayerProperties.TradePenaltyFor(shop.Player);
-        tabletSaleMultiplier = ShopPlayerProperties.SaleMultiplierFor(shop.Player);
+        shop.Player.TryGet<ITradePriceEffects>(out var terms);
+        tabletTradePenalty = terms?.PenaltyPercent ?? 0;
+        tabletSaleMultiplier = terms?.SaleMultiplier ?? 1m;
         tabletCredits = shop.Player.Credits; tabletBudget = shop.CustomerBudget;
         tabletBargainBonus = shop.CurrentVisit?.GetBargainBonus();
     }
+    private bool PriceEffectsChanged()
+    {
+        shop.Player.TryGet<ITradePriceEffects>(out var terms);
+        return tabletTradePenalty != (terms?.PenaltyPercent ?? 0) || tabletSaleMultiplier != (terms?.SaleMultiplier ?? 1m);
+    }
+
     internal void RefreshTablet()
     {
         RememberQuote();

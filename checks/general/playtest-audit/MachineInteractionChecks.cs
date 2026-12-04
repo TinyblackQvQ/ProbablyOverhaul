@@ -164,6 +164,18 @@ internal static class MachineInteractionChecks
         run.Player.SetCredits(10000);
         Require(run.Shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(ChargingEquipment.Commercial) && processor.ProcessOnce(ItemProcessTrigger.Overnight) &&
                 restoredCell.Charge == 29, "commercial power delivers six units");
+        run.Shop.Get<NetworkAccount>().GrantNetworkAccess(ChargingEquipment.Hijack2);
+        var powerService = run.Shop.Get<ShopNightServices>();
+        var tariff = run.Shop.Get<IShopElectricityAccount>().RateMultiplier;
+        Require(powerService.IncludedGridPower.Value && tariff.Value == .75m, "scenario network access updates the shop tariff immediately");
+        using (var replayPlayer = ProbablyOverhaul.Players.Player.Restore(content.Perks, run.Player.SaveData(), content.ItemFactory))
+        using (var replay = new ShopSession(replayPlayer, content.ItemFactory, content.Shop))
+        {
+            replay.ReadData(run.Shop.SaveData());
+            Require(replay.Get<ChargingRules>().TrayCharge.Value == 6 && replay.Get<IShopElectricityAccount>().RateMultiplier.Value == .75m,
+                "restoring purchased and granted connections rebinds their effects to the new shop");
+            Require(replay.Get<ShopNightServices>().IncludedGridPower.Value, "restored bypass supplies grid power");
+        }
         run.Player.Properties.Set(LocalPower.OffGrid, true);
         int before = repaints;
         face.OnFixedUpdate(.02);

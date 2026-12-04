@@ -28,9 +28,9 @@ public readonly struct ShopItemCommandContext
 /// <summary>The slot chain a player used to open a view. Recheck it before acting on a nested item.</summary>
 internal sealed class ShopWindowTarget
 {
-    internal readonly ShopArea Area;
+    internal ShopArea Area { get; }
     internal readonly IGameItem Item, Root;
-    internal readonly OutingPocket? Pocket;
+    internal OutingPocket? Pocket { get; }
     private readonly ShopGrid boundHome;
     internal bool IsBoundHome => boundHome != null;
     internal ShopGrid RootGrid(ShopSession shop) => boundHome ?? (Pocket == OutingPocket.Ground ? shop.OutingGround : Pocket.HasValue ? null : shop.GetGrid(Area));

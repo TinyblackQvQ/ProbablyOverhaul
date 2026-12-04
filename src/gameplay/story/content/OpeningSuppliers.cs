@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Agriculture;
 using System;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Dialogue;
@@ -51,7 +52,7 @@ internal static class OpeningSuppliers
         Register("farmer_standard", "Hydroponic Farmer", "name_hydroponic_farmer", new[] { "dialog_farmer_greet_*", "dialog_farmer_harvest_*", "dialog_farmer_seed" },
             "seed", 80, 150, false, CustomerPortraits.Farmer, shop =>
             {
-                if (shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Winemaker))
+                if (shop.Offers(static access => access.Wine.Value))
                 {
                     Offer(shop, "wine_berry", Range(5, 6)); Offer(shop, "nutrifruit", Range(4, 5));
                 }

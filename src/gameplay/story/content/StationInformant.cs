@@ -17,8 +17,12 @@ internal static class StationInformant
     private sealed class Lead
     {
         internal readonly ResourceId Event;
-        internal readonly int Weight, MinDelay, MaxDelay, MinDuration, MaxDuration;
-        internal readonly string Prefix;
+        internal int Weight { get; }
+        internal int MinDelay { get; }
+        internal int MaxDelay { get; }
+        internal int MinDuration { get; }
+        internal int MaxDuration { get; }
+        internal string Prefix { get; }
         internal readonly string[] Lines;
         internal Lead(string id,string prefix,int weight,int minDelay,int maxDelay,int minDuration,int maxDuration,string lines)
         {

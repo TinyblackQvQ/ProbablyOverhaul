@@ -1,3 +1,6 @@
+using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Items;
+using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Components;
 
 namespace ProbablyOverhaul.Shop;
@@ -16,12 +19,16 @@ public readonly struct OpenedMarketDay
 }
 
 /// <summary>Tracks delivery of a shared world's daily market to this particular shop.</summary>
-public sealed class ShopMarketDay : IComponent
+public sealed class ShopMarketDay : IHostStateComponent
 {
+    private static readonly ResourceId SnapshotId = new("probablystolen", "component", "shop_market_day");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
+
     private readonly ShopSession owner;
     public int Day { get; private set; }
     internal ShopMarketDay(ShopSession owner) => this.owner = owner;
-    internal void Restore(int? day) => Day = day ?? owner.Day;
+    JObject IHostStateComponent.SaveState(IItemFactory factory) => new JObject { ["day"] = Day };
+    void IHostStateComponent.RestoreState(JObject data, IItemFactory factory) => Day = (int)data["day"];
     internal void Begin(WorldMarketCalendar calendar)
     {
         if (Day >= owner.Day) return;

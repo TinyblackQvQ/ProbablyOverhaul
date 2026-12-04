@@ -62,8 +62,9 @@ public sealed class FactionTradeReputation : ITradeStandingForecast, ITradeReput
             void Refuse(string members, Func<ShopSession,int> chance)
             {
                 foreach (var key in members.Split(' '))
-                    if (w.Shop.TryGetCustomer(new ResourceId("ps", "customer", key), out var customer) && customer.Trade?.Bid != null)
-                        customer.Trade.RefuseContrabandChance ??= chance;
+                    if (w.Shop.TryGetCustomer(new ResourceId("ps", "customer", key), out var customer) && customer.Trade?.BuysItems == true)
+                        w.Edit(customer.RefuseContrabandChance).RegAfter((ref FunctionCall<ShopSession, int?> call) =>
+                            call.Result ??= chance(call.Arguments));
             }
             Refuse("OldScav1 addictBarter addictBarterBlood addictGeneralBarter brokenMachineIntro foodBuyer food_scav_story food_scav_story2 food_scav_story3 georgio1 georgio1_1 georgio2 georgio3 georgio4 georgioLoan georgioLoanPayback georgioSerpicoLetter georgio_assistance georgio_backpack georgio_luck_intro georgio_luck_sale georgio_nuclear_waste greytide junker lover luckyScavStory machine_scrapper normalFoodBarter peatMinorClient retired_junker retired_junker_intro scavAppraisal scavBarter scavBlood scavCrate scavGeneral scavHaul scavInspectable scavStamp scavWaterMinor scavWaterShopper scavenger scavengerHousehold scrap_byer sickChildCaretaker storyFoodBarter story_cigarette_vendor story_cigarette_vendor2 story_scrap_seller story_water_buyer story_water_buyer2 waterHishonestSellerScav waterScavenger waterSellerScav",
                 shop => 25 - (int)shop.Player.Reputation.ForFaction(FactionRanks.Lower).Amount / 4);
@@ -98,7 +99,7 @@ public sealed class FactionTradeReputation : ITradeStandingForecast, ITradeReput
                 if (w.Shop.TryGetCustomer(new ResourceId("ps","customer",key),out var customer))
                 {
                     customer.Extend(v => v.Set<ICustomerFaction>(tourist));
-                    customer.Trade.BidAdjustmentPercent = (_, _) => 15;
+                    w.ReplaceMain(customer.BidAdjustmentPercent, (_, _) => 15);
                     customer.Trade.BidAdjustmentLabel = Trading.TradePriceReasons.Tourist;
                 }
             Group("security", 1, "patrolOfficer");

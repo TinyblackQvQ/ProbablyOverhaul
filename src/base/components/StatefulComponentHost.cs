@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Components;
 
 /// <summary>State of a permanent binding, stored by key in the host components object.</summary>
 public interface IHostStateComponent : IComponent
 {
-    string StateKey { get; }
+    ResourceId StateId { get; }
     JObject SaveState(IItemFactory factory);
     void RestoreState(JObject state, IItemFactory factory);
 }
@@ -24,8 +25,9 @@ public class StatefulComponentHost : LayeredComponentHost
         foreach (var component in PermanentComponents)
         {
             if (component is not IHostStateComponent state) continue;
-            string key = state.StateKey;
-            if (string.IsNullOrWhiteSpace(key)) throw new InvalidOperationException("Missing component state key.");
+            var id = state.StateId;
+            if (id.Kind != "component") throw new InvalidOperationException("Expected a component resource ID for host state.");
+            string key = id.FullId;
             states ??= new(StringComparer.Ordinal);
             if (!states.TryAdd(key, state) && !ReferenceEquals(states[key], state))
                 throw new InvalidOperationException("Duplicate component state key: " + key);

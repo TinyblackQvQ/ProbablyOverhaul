@@ -34,18 +34,17 @@ internal static class AdditionalShopOrders
                 var name=w.Texts.Bind(target,"name");
                 var definition=new ShopOrderDefinition(key,new ResourceId("ps","faction",faction),
                     series is "upper_rare" or "upper_charity" ? name : w.Texts.Bind(type,"title"),
-                    w.Texts.Bind(type,"description"),count,duration,credits,reputation,i=>i.Definition.Id.Equals(target))
+                    w.Texts.Bind(type,"description"),count,duration,credits,reputation,i=>i.Definition.Id.Equals(target),
+                    available: s => s.Get<ShopOrderBoard>().AcceptingRequests.Value, quoteCredits: series == null ? null : Quote)
                 {
-                    Available=s=>s.Get<NetworkAccount>().HasNetworkUpgrade(MarketOrders.Access),
                     Requester=w.Texts.Bind(type,"requester"),RequestedGoods=name
                 };
-                if (series!=null)
-                    definition.QuoteCredits=s=>
-                    {
-                        var sample=s.ItemFactory.Create(target);
-                        try { return (long)(sample.UnitValue*count*(minimum+(maximum-minimum)*GameplayRandom.Current.NextDouble())); }
-                        finally { sample.Destroy(); }
-                    };
+                long Quote(ShopSession s)
+                {
+                    var sample=s.ItemFactory.Create(target);
+                    try { return (long)(sample.UnitValue*count*(minimum+(maximum-minimum)*GameplayRandom.Current.NextDouble())); }
+                    finally { sample.Destroy(); }
+                }
                 w.Register(definition);
             }
             Add("meteor_ll","lower_level","eng_box",1,3,350,10);

@@ -10,7 +10,7 @@ namespace ProbablyOverhaul.Shop;
 
 internal sealed class NightDebris : ItemComponent, IShopFixture, IItemStateComponent, IItemInfoProvider
 {
-    internal readonly bool RequiresCrew;
+    internal bool RequiresCrew { get; }
     private readonly TextRef progress, fixedHint;
     private int nights;
     public bool CanRelocate => false;

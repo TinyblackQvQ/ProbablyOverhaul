@@ -15,7 +15,7 @@ namespace ProbablyOverhaul.Unity;
 internal sealed class PhoneLayout
 {
     internal GameObject Panel, Book, NamePlate;
-    internal bool? DragClampIgnored;
+    internal bool? DragClampIgnored { get; set; }
     internal TMP_Text Number, Status, Name;
     internal (GameObject Root, TMP_Text Label) Caller, Player;
     internal readonly List<(Button Button, int Digit)> Keys = new();

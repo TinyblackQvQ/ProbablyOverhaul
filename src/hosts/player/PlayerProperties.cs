@@ -10,7 +10,8 @@ namespace ProbablyOverhaul.Players;
 /// <summary>Per-player base values and derived effects. Reads use prebound keys and cached effective values.</summary>
 public sealed class PlayerProperties : IHostStateComponent
 {
-    string IHostStateComponent.StateKey => "properties";
+    private static readonly ResourceId SnapshotId = new("ps", "component", "properties");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
     JObject IHostStateComponent.SaveState(IItemFactory factory)
     {
         var data = Save();
@@ -107,7 +108,7 @@ internal sealed class PropertyValue<T> : ModifiableProperty<T>, IPlayerPropertyV
     private readonly Player owner;
     private readonly PropertyDefinition<T> definition;
     internal PropertyValue(Player owner, PropertyDefinition<T> definition, T initial)
-        : base(initial, definition.Combine, definition.Validate)
+        : base(initial, definition.Combine, definition.Validate, definition.Validate)
     { this.owner = owner; this.definition = definition; }
     protected override void RequireWrite() => owner.RequireAccess();
     public JToken SaveBase() => EqualityComparer<T>.Default.Equals(BaseValue, definition.Default)

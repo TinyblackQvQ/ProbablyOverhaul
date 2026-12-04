@@ -9,11 +9,20 @@ namespace ProbablyOverhaul.Adapters.Vanilla;
 
 internal static class VanillaNetworkArtwork
 {
+    internal static ResourceId UpgradeId(string nativeId) => new("ps", "network_upgrade", nativeId switch
+    {
+        "SEC_GRACE" => "security_grace",
+        "BUY_REFERAL" => "buyer_referral",
+        "SELL_REFERAL" => "seller_referral",
+        "CRIMINEL_NETWORK" => "criminal_network",
+        _ => nativeId.ToLowerInvariant()
+    });
+
     internal static NetworkArtwork Read(WildNetworkFrame native)
     {
         var frame = (RectTransform)native.transform;
         var window = native.GetComponent<CustomUIWindowFrame>();
-        var layout = VanillaPanelArtwork.Read(frame,native.gridContent,("tabs",native.tabBar),("scroll",native.scroll),
+        var layout = VanillaPanelArtwork.ReadWithLayout(frame,native.gridContent,("tabs",native.tabBar),("scroll",native.scroll),
             ("viewport",native.scroll.viewport),("grid",native.gridContent),("windowTitle",window.titleText),
             ("title",native.infoTitle),("subtitle",native.infoSubtitle),
             ("description",native.infoDescription),("cooldown",native.infoCooldown),("message",native.infoMessage),
@@ -28,17 +37,16 @@ internal static class VanillaNetworkArtwork
             UseInk=WildNetworkStyle.BUTTON_TEXT,UnavailableUseInk=WildNetworkStyle.BUTTON_TEXT_UNAVAILABLE,
             UseBorder=WildNetworkStyle.BUTTON_INNER,UnavailableUseBorder=WildNetworkStyle.BUTTON_INNER_UNAVAILABLE,
             Cost=native.priceTagNormal,Unavailable=native.priceTagUnavailable,Connector=native.connector,
-            CostInk=WildNetworkStyle.PRICE_TAG_NORMAL_TEXT,UnavailableInk=WildNetworkStyle.PRICE_TAG_UNAVAILABLE_TEXT };
+            CostInk=WildNetworkStyle.PRICE_TAG_NORMAL_TEXT,UnavailableInk=WildNetworkStyle.PRICE_TAG_UNAVAILABLE_TEXT,
+            WarningInk=WildNetworkStyle.INFO_WARNING,CooldownInk=WildNetworkStyle.INFO_COOLDOWN };
         art.Build = registered =>
         {
             var result = new List<NetworkArtwork.CardGroup>();
             var all = NetworkUpgrade.GetDefinitionsInOrder();
             art.Hidden.Clear();
             foreach (var definition in all)
-                if (definition.hidden) art.Hidden.Add(new ResourceId("ps","network_upgrade",definition.id.ToLowerInvariant()));
-            var definitions = all.FindAll(d => !d.hidden &&
-                registered.Contains(new ResourceId("ps","network_upgrade",d.id.ToLowerInvariant())));
-            foreach (var tab in NetworkUpgradeLayout.Build(definitions))
+                if (definition.hidden) art.Hidden.Add(UpgradeId(definition.id));
+            foreach (var tab in Layout(all,registered))
                 foreach (var group in tab.cards)
                 {
                     var card = new NetworkArtwork.CardGroup { Tab=NetworkUpgrade.GetTabLabel(tab.tab),Title=group.recommended ?
@@ -47,9 +55,9 @@ internal static class VanillaNetworkArtwork
                     foreach (var cell in group.cells)
                     {
                         var def = NetworkUpgrade.GetDefinition(cell.id);
-                        card.Cells.Add(new NetworkArtwork.Cell { Id=new ResourceId("ps","network_upgrade",cell.id.ToLowerInvariant()),
+                        card.Cells.Add(new NetworkArtwork.Cell { Id=UpgradeId(cell.id),
                             X=cell.column,Y=cell.row,Link=cell.connectorToNext,Icon=ResolveIcon(native,def,art.DefaultIcon), Subtitle=def.GetLocalizedSubtitle,
-                            Description=def.GetLocalizedDescription });
+                            Description=def.GetLocalizedDescription, HeldMessage=def.isRepeatable ? def.GetLocalizedAlreadyBought : null });
                     }
                     result.Add(card);
                 }
@@ -57,6 +65,9 @@ internal static class VanillaNetworkArtwork
         };
         return art;
     }
+
+    internal static List<NetworkUpgradeLayout.Tab> Layout(List<NetworkUpgrade> all, ISet<ResourceId> offered) =>
+        NetworkUpgradeLayout.Build(all.FindAll(d => !d.hidden && offered.Contains(UpgradeId(d.id))));
 
     private static Sprite ResolveIcon(WildNetworkFrame frame, NetworkUpgrade upgrade, Sprite defaultIcon)
     {

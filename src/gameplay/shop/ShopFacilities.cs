@@ -53,15 +53,24 @@ internal static class FacilityTransfers
         shop.RequireAccess();
         if (selected.Count == 0 || facilityId.FullId == null || !shop.CanAccess(ShopArea.Facilities) ||
             !shop.TryGet<ShopFacilities>(out var facilities) || !facilities.TryGet(facilityId, out var facility) ||
-            facility.Lifecycle != ItemLifecycle.Alive ||
-            !facility.TryGet<Machines.IWorkstationAccess>(out var access) ||
-            !facility.TryGet<IItemInventoryPanel>(out var panel)) return 0;
+            facility.Lifecycle != ItemLifecycle.Alive) return 0;
 
         var order = new List<SlotPlacement>(selected.Count);
         foreach (var item in selected)
             if (from.Locate(item, out var p)) order.Add(p);
         order.Sort((a, b) => a.MainIndex.CompareTo(b.MainIndex));
         var targetWindow = new ShopWindowTarget(ShopArea.Facilities, facility);
+        if (!facility.TryGet<Machines.IWorkstationAccess>(out var access) || !facility.TryGet<IItemInventoryPanel>(out var panel))
+        {
+            int applied = 0;
+            foreach (var placement in order)
+            {
+                var source = from.Window == null ? new ShopWindowTarget(from.Area,placement.Item) :
+                    new ShopWindowTarget(from.Window,from.Storage,placement.MainIndex,placement.Item);
+                if (shop.DropOn(source,targetWindow) == Gameplay.ItemDropResult.Accept) applied++;
+            }
+            return applied;
+        }
         var single = new HashSet<IGameItem>(ItemReferenceComparer.Instance);
         int count = 0;
         foreach (var placement in order)

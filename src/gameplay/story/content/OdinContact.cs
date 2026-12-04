@@ -14,20 +14,15 @@ internal static class OdinContact
         key => new ResourceId("ps", "category", key));
     internal static void Configure(RegistrationPlan plan)
     {
-        plan.OnRegister(BuiltInFlows.PhoneContacts, w => w.Register(new PhoneContactDefinition(new ResourceId("ps", "phone_contact", "odin"), 51189, (shop, _) => Answer(shop))
-        {
-            DirectoryName = StoryVisit.Name("name_odin"), DirectoryCooldown = shop =>
+        plan.OnRegister(BuiltInFlows.PhoneContacts, w => w.Register(new PhoneContactDefinition(new ResourceId("ps", "phone_contact", "odin"), 51189, (shop, _) => Answer(shop), directoryCooldown: shop =>
             {
                 var flags = shop.Player.Get<StoryFlags>();
                 return flags.Get<bool>("odin.available") && !flags.Get<bool>("odin.unavailable")
                     ? Math.Max(0, flags.Get<int>("odin.nextCall") - shop.Day) : null;
-            }
-        }));
+            }) { DirectoryName = StoryVisit.Name("name_odin") }));
         var terms = new CustomerTrade((_, item) => Array.Exists(buys, key => item.Categories.Contains(key)) ? TradeValue.Of(item) : null,
-            shop => shop.Player.Get<StoryFlags>().Get("odin.budget", 350), acceptsRetailMarkup: true)
-        {
-            BidAdjustmentPercent = (_, item) => item.HeldRestriction() switch { 1 => -17, 2 => -35, 3 => -50, 4 => -75, _ => 0 }
-        };
+            shop => shop.Player.Get<StoryFlags>().Get("odin.budget", 350), acceptsRetailMarkup: true,
+            bidAdjustmentPercent: (_, item) => item.HeldRestriction() switch { 1 => -17, 2 => -35, 3 => -50, 4 => -75, _ => 0 });
         new StoryVisit("odin/requested_visit", "wanted4Normal", "Odin",
             (shop, _) => shop.Player.Properties.Get(ShopPlayerProperties.PostedFugitivesVisit) &&
                 shop.Player.Get<StoryFlags>().Get<int>("odin.visitDay") == shop.Day && !shop.Player.Get<StoryFlags>().Get<bool>("odin.unavailable"),

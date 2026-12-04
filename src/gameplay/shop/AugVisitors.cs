@@ -40,6 +40,7 @@ internal static class AugVisitors
     private static readonly string profile = Flag("aug_profile"), face = Flag("aug_portrait"), motion = Flag("aug_motion");
     private static readonly Idle[] idle = { new(CustomerIdleMotion.Normal), new(CustomerIdleMotion.Still), new(CustomerIdleMotion.Shake) };
     private static readonly AugIdentity identity = new();
+    private static readonly CounterAimReaction overtReaction = CounterAimReaction.RandomLines(true);
     private static string Flag(string key) => new ResourceId("ps","story_flag",key).FullId;
     private static int Pick(int count) => GameplayRandom.Current.Next(count);
     private static readonly ResourceId permit = new("ps","item","business_permit");
@@ -76,6 +77,7 @@ internal static class AugVisitors
                         data[motion] = Pick(100)<25 ? 1 : Pick(100)<5 ? 2 : 0;
                     }
                     ApplyLook(visit);
+                    if (tier == 4) visit.Set(overtReaction);
                     var standing = new FactionTradeReputation(factions[faction]);
                     visit.Set<ICustomerFaction>(standing);
                     visit.Set<ITradeReputation>(standing);

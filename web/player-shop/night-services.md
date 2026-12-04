@@ -27,7 +27,7 @@ plan.OnRegister(BuiltInFlows.NightServices, services =>
         cost: shop => 30 + shop.Day / 10,
         resolve: (shop, selected) =>
         {
-            if (selected) shop.AddNightReportLine(log);
+            if (selected) shop.Get<ShopNightServices>().AddNightReportLine(log);
         },
         available: shop => shop.IsServiceUnlocked(serviceId),
         selectedByDefault: false));
@@ -73,19 +73,19 @@ sealed class CustomSeizureRules : IShopSeizureRules
 ### 1. `NightServiceDefinition`（`NightServices.cs`）
 
 ```csharp
-public sealed class NightServiceDefinition : IContentDefinition
+public sealed class NightServiceDefinition : FunctionDefinition
 {
     public ResourceId Id { get; }
     public DialogueText Name { get; }
-    public Func<ShopSession, long> Cost { get; }
-    public Func<ShopSession, bool> Available { get; }
+    public HandlerSlot<Func<ShopSession, long>> Cost { get; }
+    public HandlerSlot<Func<ShopSession, bool>> Available { get; }
     public bool SelectedByDefault { get; }
     public bool Mandatory { get; set; }
     public bool EarnsNetworkFavor { get; set; }
     public bool AllowArrears { get; set; }
-    public Action<ShopSession, bool, Action<DialogueText, string>> DescribeBill { get; set; }
-    public Action<ShopSession, bool> SettleAccount { get; set; }
-    public Action<ShopSession, bool> Resolve { get; }
+    public HandlerSlot<Action<ShopSession, bool, Action<DialogueText, string>>> DescribeBill { get; }
+    public HandlerSlot<Action<ShopSession, bool>> SettleAccount { get; }
+    public HandlerSlot<Action<ShopSession, bool>> Resolve { get; }
 
     public NightServiceDefinition(
         ResourceId id,
@@ -93,7 +93,9 @@ public sealed class NightServiceDefinition : IContentDefinition
         Func<ShopSession, long> cost,
         Action<ShopSession, bool> resolve,
         Func<ShopSession, bool> available = null,
-        bool selectedByDefault = false);
+        bool selectedByDefault = false,
+        Action<ShopSession, bool> settleAccount = null,
+        Action<ShopSession, bool, Action<DialogueText, string>> describeBill = null);
 }
 ```
 

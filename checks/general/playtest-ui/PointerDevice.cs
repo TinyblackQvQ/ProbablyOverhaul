@@ -58,8 +58,14 @@ internal sealed class PointerDevice : BaseInput
     {
         Canvas.ForceUpdateCanvases();
         var rect=(RectTransform)target.transform;
-        point=Screen(rect,rect.rect.center);
-        RequireHit(target,point); yield return null;
+        var position=Screen(rect,rect.rect.center);
+        RequireHit(target,position);
+        return ClickAt(position,button);
+    }
+    internal IEnumerator ClickAt(Vector2 position,int button=0)
+    {
+        point=position;
+        yield return null;
         held=down=button; yield return null;
         held=down=-1; up=button; yield return null;
         up=-1; yield return null;

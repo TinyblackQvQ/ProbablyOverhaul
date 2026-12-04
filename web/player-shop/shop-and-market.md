@@ -56,7 +56,7 @@ plan.OnRegister(BuiltInFlows.MarketEvents, events =>
     var texts = events.Texts.ForSource(Source);
     var toolCategory = new ResourceId("ps", "category", "tool");
 
-    events.Register(new MarketEventDefinition(
+    var issue = new MarketEventDefinition(
         id: id,
         title: texts.Bind(id, "title", "工具需求激增"),
         description: texts.Bind(id, "desc", "工具类物品市场价格上涨 25%"),
@@ -64,9 +64,10 @@ plan.OnRegister(BuiltInFlows.MarketEvents, events =>
         weight: 10,
         cooldown: 5)
     {
-        PriceDirection = 1,
-        CategoryPricePercent = cat => cat == toolCategory ? 25 : 0
-    });
+        PriceDirection = 1
+    };
+    events.Register(issue);
+    events.ReplaceMain(issue.CategoryPricePercent, cat => cat.Equals(toolCategory) ? 25 : 0);
 });
 ```
 
@@ -110,7 +111,7 @@ public readonly struct ShopPlacementRequest
 
 **按所有者查询玩法。** 房价由 `shop.Get<ShopTenancy>().PropertyPrice` 计算，租约可用 `shop.GetLease()` 查询。调查、订单、网络升级和发放文书分别通过 `ShopInvestigation`、`ShopOrderBoard`、`NetworkAccount` 和 `ShopDocuments` 组件访问。可选提供者用 `TryGet<T>` 查询。市场玩法提供 `shop.GetMarket()`，同一世界中的店铺共享这一实例。
 
-**注册和存读。** 在内容流中调用 `writer.RegisterShopState(create, write, read)`。每个店铺独立执行一次 `create`，随后才读取该店快照。来访者自己的状态可以在顾客流的 `OnVisitSnapshot` 回调中写入和恢复。等候队列和当前来访者走同一入口。
+**注册和存读。** 在内容流中用 `writer.OnShopCreated(shop => shop.Set(new MyComponent()))` 装配每店实例。需要存档的组件实现 `IHostStateComponent`，以自己的规范资源 ID 标识状态段。店铺在装配后把对应段交给该组件读取。在顾客流用 `RegisterVisitState` 提供可选组件的构造函数。加载时只有快照内存在该组件的数据段才会构造它。等候队列和当前来访者走同一入口。
 
 店铺一天的营业与来访流程：
 
@@ -185,7 +186,7 @@ public sealed class PlayerCarryInventory : ISocketStorage, IItemSlotAdmission, I
 ### `MarketEventDefinition` & `WorldMarketCalendar`（`ProbablyOverhaul.Shop`，`WorldMarketCalendar.cs`）
 
 ```csharp
-public sealed class MarketEventDefinition : IContentDefinition
+public sealed class MarketEventDefinition : FunctionDefinition
 {
     public ResourceId Id { get; }
     public TextRef Title { get; }
@@ -195,19 +196,19 @@ public sealed class MarketEventDefinition : IContentDefinition
     public int Weight { get; }
     public bool Cosmetic { get; }
     public bool DrawRandomly { get; set; } = true;
-    public Func<int, bool, bool> StartsOnDay { get; set; }
+    public HandlerSlot<Func<int, bool, bool>> StartsOnDay { get; }
     public bool ClosesTransit { get; set; }
-    public Func<ShopSession, bool> RetiresWhen { get; set; }
+    public HandlerSlot<Func<ShopSession, bool>> RetiresWhen { get; }
     public bool StartsLockdown { get; set; }
     public bool BlockedDuringLockdown { get; set; }
     public bool InterruptsGridPower { get; set; }
-    public FactionOperation Operation { get; set; }
+    public FactionOperation Operation { get; }
     public IReadOnlyList<ResourceId> OfferedOrders { get; set; }
     public int PriceDirection { get; set; }
     public bool PublishInNewspaper { get; set; } = true;
-    public Func<ResourceId, int> CategoryPricePercent { get; set; }
-    public Func<IGameItem, int> PricePercent { get; set; }
-    public Action<ShopSession, GenerateShopCustomers> GenerateVisitors { get; set; }
+    public HandlerSlot<Func<ResourceId, int>> CategoryPricePercent { get; }
+    public HandlerSlot<Func<IGameItem, int>> PricePercent { get; }
+    public HandlerSlot<Action<ShopSession, GenerateShopCustomers>> GenerateVisitors { get; }
 
     public MarketEventDefinition(ResourceId id, TextRef title, TextRef description,
         int duration, int weight, int cooldown = 3, bool cosmetic = false);
@@ -228,3 +229,7 @@ public sealed partial class WorldMarketCalendar
     public int CategoryPricePercent(ResourceId category);
 }
 ```
+
+### 网络升级的持续权益
+
+在 `BuiltInFlows.NetworkUpgrades` 中注册或编辑 `NetworkUpgradeDefinition.WhileHeld`。该回调取得本店的 `NetworkBenefitBinding`，可用 `Contribute(property, modifier)` 挂载独立修饰，用 `OnRelease` 登记清理。消费升级、移除账户或读回另一组权益时自动撤回。开局授予与读档都能重建持有期间的效果。一笔购买才发放的物品放在 `Rewards`，一次性店铺变更放在 `ApplyToShop`。回调若自行操作其他对象，应自行保证异常时能撤回其写入。

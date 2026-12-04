@@ -105,6 +105,6 @@ public sealed partial class UnityShopScene
 
 internal sealed class ShopFixtureDrop : MonoBehaviour
 {
-    internal ShopArea Area;
+    internal ShopArea Area { get; set; }
     internal Resources.ResourceId Facility;
 }

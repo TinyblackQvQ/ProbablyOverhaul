@@ -18,12 +18,12 @@ internal static class VisitTradeRegistration
         var visit = assembly.Visit;
         var trade = assembly.Customer.Trade;
         if (trade == null) return;
-        if (assembly.Fresh) visit.InitializeBudget(trade.StartingBudget?.Invoke(shop), trade.RequireVariety);
+        if (assembly.Fresh) visit.InitializeBudget(assembly.Customer.StartingBudget.Value(shop), trade.RequireVariety);
         var bargaining = new CustomerBargaining(shop, visit, trade);
         visit.Set<IBargaining>(bargaining);
         visit.Set<IBargainForecast>(bargaining);
         visit.Set<IVisitPressure>(bargaining);
-        var buyer = new CustomerTradeAbility(visit, shop.Day, trade, shop.RetailMarkupPercent, shop.GetMarket());
+        var buyer = new CustomerTradeAbility(visit, shop.Day, assembly.Customer, shop.RetailMarkupPercent, shop.GetMarket());
         visit.Set<ITradeAbility>(buyer);
         if (trade.AcceptsDonations) visit.Set<IDonationOffer>(buyer);
     }
@@ -33,9 +33,9 @@ internal static class VisitTradeRegistration
         if (!assembly.Fresh) return;
         var visit = assembly.Visit;
         var trade = assembly.Customer.Trade;
-        if (trade?.Bid != null)
+        if (trade?.BuysItems == true)
         {
-            int chance = trade.RefuseContrabandChance?.Invoke(assembly.Shop) ??
+            int chance = assembly.Customer.RefuseContrabandChance.Value(assembly.Shop) ??
                 (visit.TryGet<ICustomerIdentity>(out var identity) && identity.IsSecurityOfficer ? 100 : 0);
             visit.RefusesContraband |= chance >= 100 || chance > 0 && GameplayRandom.Current.Next(100) < chance;
         }

@@ -36,9 +36,9 @@ internal static class StorageBayExpansion
         int columns,int rows,Predicate<IGameItem> accepts,int addition,int initialPages=1)
     {
         var tab=w.Texts.Bind(Kit,"page"); var count=w.Texts.Bind(Kit,"count");
-        StockItem.Define(w,id,label,price,StockItem.Art(id),width,height,b =>
+        StockItem.DefineGrid(w,id,label,price,StockItem.Art(id),width,height,columns,rows,accepts,(layout,b) =>
         {
-            var bay = new PagedStorage(b.Factory,columns,rows,accepts ?? (_=>true),addition,tab,count,initialPages);
+            var bay = new PagedStorage(b.Factory,layout,addition,tab,count,initialPages);
             bay.BindInventory(b,bay); b.Add<IExpandableStorageBay>(bay); b.Add<IItemContentTabs>(bay); b.Add<IItemWindow>(bay); b.Add<IItemInfoProvider>(bay);
             ShabbyItemCondition.AttachTo(b,()=>checked((long)price+bay.UpgradeValue));
         },"storage");
@@ -52,12 +52,12 @@ internal static class StorageBayExpansion
         private int page, layoutRevision;
         private event Action Changed;
         internal long UpgradeValue { get; private set; }
-        internal PagedStorage(IItemFactory factory,int width,int height,Predicate<IGameItem> accepts,int step,TextRef tab,TextRef count,int initialPages)
-            : base(factory,width,height,accepts)
-        { this.initialPages=initialPages; this.step=step; size=width*height; this.tab=tab; this.count=count; if(initialPages>1) AddPages(initialPages); }
+        internal PagedStorage(IItemFactory factory,GridContainerDefinition layout,int step,TextRef tab,TextRef count,int initialPages)
+            : base(factory,layout)
+        { this.initialPages=initialPages; this.step=step; size=Grid.Width*Grid.Height; this.tab=tab; this.count=count; if(initialPages>1) AddPages(initialPages); }
         public int CurrentPage => page;
         public SlotGrid PageRegion(int index) => (uint)index < (uint)PageCount ? RegionAt(index * size) : throw new ArgumentOutOfRangeException(nameof(index));
-        public int PageCount => slots.Count / size;
+        public int PageCount => Slots.Count / size;
         public int MaximumPages => step==0?2:names.Length;
         public string PageName(int index) => (uint)index < (uint)PageCount ? names[index] ?? tab.Format(index+1) : throw new ArgumentOutOfRangeException(nameof(index));
         public void RenamePage(int index,string name)
@@ -72,10 +72,10 @@ internal static class StorageBayExpansion
         private void AddPages(int pages)
         {
             int length=checked(pages*size);
-            var cells=new ISlotBase[length]; var map=new int[slots.Count];
+            var cells=new ISlotBase[length]; var map=new int[Slots.Count];
             for (int i=0;i<length;i++) cells[i]=new BasicSlot();
             for (int i=0;i<map.Length;i++) map[i]=i < length ? i : -1;
-            if (!slots.Reconfigure(cells,map,i=>RegionAt(i))) throw new InvalidOperationException("Could not expand storage bay.");
+            if (!Slots.Reconfigure(cells,map,i=>RegionAt(i))) throw new InvalidOperationException("Could not expand storage bay.");
         }
         public bool TryExpand(IGameItem kit)
         {
@@ -131,7 +131,7 @@ internal static class StorageBayExpansion
         }
         public override void ReadData(JObject data,int version,IItemFactory factory)
         {
-            if (version != 1 || slots.ItemCount != 0 || data?["items"] is not JArray ||
+            if (version != 1 || Slots.ItemCount != 0 || data?["items"] is not JArray ||
                 data["names"] is not JArray rows || rows.Count < initialPages || rows.Count > MaximumPages ||
                 data["upgradeValue"]?.Type != JTokenType.Integer || data["selectedPage"]?.Type != JTokenType.Integer ||
                 rows.Any(n => n.Type != JTokenType.Null && (n.Type != JTokenType.String || ((string)n).Length > 12)))

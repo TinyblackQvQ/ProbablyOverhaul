@@ -15,6 +15,7 @@ internal static class LiquidContainerContent
 
     internal static void Configure(RegistrationPlan plan, Func<ResourceId, string, string, string, I18n.TextRef> bind, ProbablyOverhaul.Unity.Visuals.ISpriteLayerSource sprites)
     {
+        ShopWaterSupply.Register(plan);
         plan.OnRegister(BuiltInFlows.Categories, categories => categories.RegisterCategory("water"));
         plan.OnRegister(BuiltInFlows.Categories, categories =>
         {

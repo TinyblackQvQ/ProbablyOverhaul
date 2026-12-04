@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Content;
 using System;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Players;
@@ -31,12 +32,15 @@ public sealed class FactionActivity
 public sealed class FactionOperation
 {
     public ResourceId Faction { get; }
-    public Func<FactionActivity, int, bool> Eligible { get; }
-    public Action<FactionActivity> Apply { get; }
-    public Func<Player, bool> CanDisclose { get; }
-    public FactionOperation(ResourceId faction, Func<FactionActivity, int, bool> eligible, Action<FactionActivity> apply, Func<Player, bool> canDisclose)
+    public HandlerSlot<Func<FactionActivity, int, bool>> Eligible { get; }
+    public HandlerSlot<Action<FactionActivity>> Apply { get; }
+    public HandlerSlot<Func<Player, bool>> CanDisclose { get; }
+    internal FactionOperation(ResourceId faction, HandlerSlot<Func<FactionActivity, int, bool>> eligible,
+        HandlerSlot<Action<FactionActivity>> apply, HandlerSlot<Func<Player, bool>> canDisclose)
     {
-        Faction = faction; Eligible = eligible ?? throw new ArgumentNullException(nameof(eligible));
-        Apply = apply ?? throw new ArgumentNullException(nameof(apply)); CanDisclose = canDisclose ?? throw new ArgumentNullException(nameof(canDisclose));
+        Faction = faction;
+        Eligible = eligible;
+        Apply = apply;
+        CanDisclose = canDisclose;
     }
 }

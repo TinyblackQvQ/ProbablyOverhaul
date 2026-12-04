@@ -40,10 +40,10 @@ public sealed class EquipmentMounts : IEquipmentMounts, ISharableComponent
     }
 }
 
-/// <summary>Add this part’s occupied cells to the unrotated, unmirrored footprint, retaining the body at (0, 0).</summary>
+/// <summary>Expand the unrotated, unmirrored grid and report where its previous origin lies in the result.</summary>
 public interface IEquipmentFootprint : IItemComponent
 {
-    ShapeGrid Apply(IGameItem equipment, IGameItem part, ShapeGrid body);
+    ShapeGrid Apply(IGameItem equipment, IGameItem part, ShapeGrid body, out (int X, int Y) inputOffset);
 }
 
 /// <summary>Optional sound suppression contributed by an installed attachment.</summary>
@@ -87,34 +87,39 @@ internal sealed class EquipmentSockets : ItemComponent, IItemSockets, Trading.IT
     private readonly IItemFactory factory;
     private SlotStorage storage;
     private readonly ShapeGrid body;
-    private ShapeGrid assembled;
+    private (ShapeGrid Grid, int BodyX, int BodyY) assembled;
     private int rotation;
     public int Rotation { get => rotation; set { ShapeGrid.ValidateRotation(value); rotation = value; } }
     public bool Flipped { get; set; }
     public IItemFlip Flip => this;
-    public ShapeGrid Grid => Flipped ? assembled.Mirrored() : assembled;
-    internal SuppressionLevel Suppression
-    {
-        get
-        {
-            var level = SuppressionLevel.None;
-            foreach (var part in storage.Items)
-            {
-                if (part.TryGet<EquipmentSuppressor>(out var suppressor) && suppressor.Level > level) level = suppressor.Level;
-            }
-            return level;
-        }
-    }
+    public ShapeGrid Grid => Flipped ? assembled.Grid.Mirrored() : assembled.Grid;
+    private readonly long[] percentages = new long[(int)EquipmentRating.Accuracy + 1];
+    private readonly long[] flatBonuses = new long[(int)EquipmentRating.Accuracy + 1];
+    private int ratedVersion;
+    private bool ratingsDirty = true;
+    private SuppressionLevel suppression;
+    internal SuppressionLevel Suppression { get { RefreshRatings(); return suppression; } }
     public IReadOnlyList<IItemSocket> Sockets { get; }
     public IEnumerable<IGameItem> PhysicalChildren => ContainedItems;
     public IEnumerable<IGameItem> ContainedItems => storage.Items;
     internal EquipmentSockets(IItemFactory factory, ShapeGrid body)
     {
         this.factory = factory;
-        this.body = assembled = body;
-        storage = new SlotStorage(Layout.Select(_ => new BasicSlot()), this);
+        this.body = body;
+        assembled = (body, 0, 0);
+        storage = CreateStorage(this);
         Sockets = Array.AsReadOnly<IItemSocket>(Enumerable.Range(0, Layout.Length).Select(i => new Socket(this, i)).ToArray());
     }
+    private SlotStorage CreateStorage(ISlotStorageOwner holder)
+    {
+        SlotStorage created = null;
+        created = new SlotStorage(Layout.Select(_ => new BasicSlot()), holder, () =>
+        {
+            if (ReferenceEquals(storage, created)) PartChanged();
+        });
+        return created;
+    }
+
     private sealed class Socket : IItemSocket
     {
         private readonly EquipmentSockets host;
@@ -122,23 +127,31 @@ internal sealed class EquipmentSockets : ItemComponent, IItemSockets, Trading.IT
         internal Socket(EquipmentSockets host, int index) { this.host = host; this.index = index; }
         public IGameItem Installed => host.storage.GetSlot(index).Item;
         public bool CanInstall(IGameItem item) => Installed == null && EquipmentWork.IsAllowed(host.Owner, item) && host.Fits(host.storage, index, item) &&
-            host.CanResize(host.Project(host.storage, index, item), item);
+            host.CanResize(host.Project(host.storage, index, item).Grid, item);
         public bool TryInstall(IGameItem item) => item != null && host.Change(index, item, out _);
         public bool TryRemove(out IGameItem item) => host.Change(index, null, out item);
     }
 
-    private ShapeGrid Project(SlotStorage layout, int changedIndex = -1, IGameItem replacement = null)
+    private (ShapeGrid Grid, int BodyX, int BodyY) Project(SlotStorage layout, int changedIndex = -1, IGameItem replacement = null)
     {
         var shape = body;
+        int bodyX = 0, bodyY = 0;
         // Compose the rear mount last, since it can move the body to the right.
         for (int step = 1; step <= Layout.Length; step++)
         {
             int i = step == Layout.Length ? 0 : step;
             var part = i == changedIndex ? replacement : layout.GetSlot(i).Item;
             if (part?.Lifecycle == ItemLifecycle.Alive && part.TryGet<IEquipmentFootprint>(out var modifier))
-                shape = modifier.Apply(Owner, part, shape) ?? throw new InvalidOperationException("Missing equipment footprint.");
+            {
+                var next = modifier.Apply(Owner, part, shape, out var offset) ?? throw new InvalidOperationException("Missing equipment footprint.");
+                if (offset.X < 0 || offset.X > next.Width - shape.Width || offset.Y < 0 || offset.Y > next.Height - shape.Height)
+                    throw new InvalidOperationException("The attachment footprint must contain its input at the declared offset.");
+                bodyX += offset.X;
+                bodyY += offset.Y;
+                shape = next;
+            }
         }
-        return shape;
+        return (shape, bodyX, bodyY);
     }
 
     private bool CanResize(ShapeGrid shape, IGameItem vacating = null) =>
@@ -151,14 +164,14 @@ internal sealed class EquipmentSockets : ItemComponent, IItemSockets, Trading.IT
         if (!EquipmentWork.IsAllowed(Owner, next, next == null ? previous : null)) return false;
         if (next == null ? previous == null : previous != null || !Fits(storage, index, next)) return false;
         var shape = Project(storage, index, next);
-        if (!CanResize(shape)) return false;
+        if (!CanResize(shape.Grid)) return false;
         var original = assembled;
         var previousPossession = previous?.Components.Possession;
         bool committed = false;
         try
         {
             if (next != null ? !storage.TryPutSingle(next, index) : !storage.TryExport(index, out _)) return false;
-            if (!Owner.TryChangeShape(Flipped ? shape.Mirrored() : shape, Rotation, () => assembled = shape)) return false;
+            if (!Owner.TryChangeShape(Flipped ? shape.Grid.Mirrored() : shape.Grid, Rotation, () => assembled = shape)) return false;
             if (next != null) next.Destroyed += OnPartDestroyed;
             else previous.Destroyed -= OnPartDestroyed;
             removed = previous;
@@ -183,7 +196,8 @@ internal sealed class EquipmentSockets : ItemComponent, IItemSockets, Trading.IT
     {
         if (Owner?.Lifecycle != ItemLifecycle.Alive) return;
         var shape = Project(storage);
-        if (!Owner.TryShrinkShape(Flipped ? shape.Mirrored() : shape, () => assembled = shape))
+        var offset = (assembled.BodyX - shape.BodyX, assembled.BodyY - shape.BodyY);
+        if (!Owner.TryShrinkShape(Flipped ? shape.Grid.Mirrored() : shape.Grid, () => assembled = shape, offset))
             throw new InvalidOperationException("Removing this attachment produced an incompatible footprint.");
     }
 
@@ -202,15 +216,35 @@ internal sealed class EquipmentSockets : ItemComponent, IItemSockets, Trading.IT
         (item.Components.Contents?.PhysicalChildren is { } held && held.Any(ContainsOwner));
     internal void Modifiers(EquipmentRating rating, out long percent, out long flat)
     {
-        percent = flat = 0;
-        for (int i = 0; i < Layout.Length; i++)
+        RefreshRatings();
+        percent = percentages[(int)rating];
+        flat = flatBonuses[(int)rating];
+    }
+    private void PartChanged()
+    {
+        ratingsDirty = true;
+        MarkDataChanged();
+    }
+    private void RefreshRatings()
+    {
+        if (!ratingsDirty && ratedVersion == storage.Version) return;
+        Array.Clear(percentages, 0, percentages.Length);
+        Array.Clear(flatBonuses, 0, flatBonuses.Length);
+        suppression = SuppressionLevel.None;
+        for (int slot = 0; slot < Layout.Length; slot++)
         {
-            var item = storage.GetSlot(i).Item;
-            if (item == null) continue;
-            var mod = item.Get<IEquipmentAttachment>();
-            percent += mod.Percent(rating);
-            flat += mod.Flat(rating);
+            var item = storage.GetSlot(slot).Item;
+            if (item == null || item.Lifecycle != ItemLifecycle.Alive) continue;
+            if (item.TryGet<EquipmentSuppressor>(out var sound) && sound.Level > suppression) suppression = sound.Level;
+            var part = item.Get<IEquipmentAttachment>();
+            for (int i = 0; i < percentages.Length; i++)
+            {
+                percentages[i] += part.Percent((EquipmentRating)i);
+                flatBonuses[i] += part.Flat((EquipmentRating)i);
+            }
         }
+        ratedVersion = storage.Version;
+        ratingsDirty = false;
     }
     protected override void OnCreated() => storage.Start();
     protected override void OnDestroyed() => storage.DestroyContents();
@@ -231,7 +265,7 @@ internal sealed class EquipmentSockets : ItemComponent, IItemSockets, Trading.IT
         int nextRotation = (int)data["rotation"];
         ShapeGrid.ValidateRotation(nextRotation);
         bool nextFlip = (bool)data["flipped"];
-        var incoming = new SlotStorage(Layout.Select(_ => new BasicSlot()));
+        var incoming = CreateStorage(null);
         try
         {
             foreach (var entry in parts)
@@ -245,15 +279,16 @@ internal sealed class EquipmentSockets : ItemComponent, IItemSockets, Trading.IT
                 if (!installed) throw new ArgumentException("Incompatible saved attachment.");
             }
             var shape = Project(incoming);
-            if (!Owner.CanChangeShape(nextFlip ? shape.Mirrored() : shape, nextRotation))
+            if (!Owner.CanChangeShape(nextFlip ? shape.Grid.Mirrored() : shape.Grid, nextRotation))
                 throw new ArgumentException("Restored attachments do not fit the enclosing grid.");
             incoming.Holder = this;
             if (Owner.Lifecycle == ItemLifecycle.Alive) incoming.Start();
             if (Owner.Runtime != null) incoming.Mount(Owner.Runtime);
             var previous = storage;
-            if (!Owner.TryChangeShape(nextFlip ? shape.Mirrored() : shape, nextRotation, () =>
+            if (!Owner.TryChangeShape(nextFlip ? shape.Grid.Mirrored() : shape.Grid, nextRotation, () =>
                 { assembled = shape; Rotation = nextRotation; Flipped = nextFlip; }))
                 throw new ArgumentException("The enclosing grid rejected restored attachments.");
+            ratingsDirty = true;
             storage = incoming;
             incoming = null;
             foreach (var part in previous.Items) part.Destroyed -= OnPartDestroyed;

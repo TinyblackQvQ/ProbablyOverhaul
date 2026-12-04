@@ -164,14 +164,15 @@ internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWi
         art.calendarButton.image.color = tab == 0 ? art.selectedColor : art.normalColor;
         art.nightlyReportButton.image.color = tab == 1 ? art.selectedColor : art.normalColor;
         art.statusButton.image.color = tab == 2 ? art.selectedColor : art.normalColor;
-        if (tab == 1) { SetAttractiveness(shop.Attractiveness, shop.ProjectorAttractiveness, shop.TrashPenalty); ShowLog(); }
+        if (tab == 1) { SetAttractiveness(shop.Attractiveness, shop.TryGet<Machines.ProjectorDisplay>(out var display) ? display.Bonus : 0, shop.TrashPenalty); ShowLog(); }
         if (tab == 2) { UpdateStatus(); ShowPerks(); }
     }
 
     private sealed class CalendarEntry
     {
-        internal long Start, End;
-        internal string Title;
+        internal long Start { get; set; }
+        internal long End { get; set; }
+        internal string Title { get; set; }
         internal MarketEventDefinition Market;
         internal Color Color;
     }

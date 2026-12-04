@@ -19,7 +19,7 @@ internal sealed class AppraisalCertificateWindow : IWindow, IWindowFocus, IPosit
         internal TMP_Text Name, Allowed;
         internal RectTransform Info;
         internal Toggle Toggle;
-        internal string Reason;
+        internal string Reason { get; set; }
     }
     private UnityShopScene scene;
     private ShopSession shop;

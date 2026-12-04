@@ -119,7 +119,7 @@ internal sealed class InstalledRunMenu : MonoBehaviour
             ShopSession CreateShop(GameRun created)
             {
                 var shop = ShopSession.ForRun(created, content, ShopSession.StoreScene,
-                    storageWidth: created.Player.ShopStorage?.Width ?? 0, storageHeight: created.Player.ShopStorage?.Height ?? 10);
+                    storageWidth: created.Player.Inventory?.Width ?? 0, storageHeight: created.Player.Inventory?.Height ?? 10);
                 shop.Localize = inventory.TranslateVanillaOrMod;
                 return shop;
             }

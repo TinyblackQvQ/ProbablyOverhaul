@@ -10,7 +10,7 @@ internal enum FixturePrompt { Caption, Bell, Dismiss, Shutter, Door, Bed, Calend
 
 internal sealed class ShopFixtureHint : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 {
-    internal FixturePrompt Prompt;
+    internal FixturePrompt Prompt { get; set; }
     internal Func<string> Caption;
     internal Action<ShopFixtureHint, bool> Hover;
 
@@ -41,7 +41,7 @@ internal sealed class ShopFixtureHint : MonoBehaviour, IPointerEnterHandler, IPo
         if (Prompt == FixturePrompt.Magnifier) return ("Interactable", "magnifying_screen", 0);
         if (Prompt == FixturePrompt.Door)
         {
-            if (Scavenging.ScavengingInjuries.Read(shop.Player).Severity > 5) return ("Interactable","door_wounded",0);
+            if (shop.Player.TryGet<Scavenging.IScavengingInjuries>(out var injuries) && injuries.Wound.Value.Severity > 5) return ("Interactable","door_wounded",0);
             if (shop.ClosedForDay && shop.Player.Get<Players.PlayerOuting>().LastOutingDay == shop.Day) return ("Interactable","door_too_late",0);
             int nights = shop.OutingRestNightsLeft;
             if (nights > 0) return ("Interactable",nights == 1 ? "door_agoraphobia_rest_last" : "door_agoraphobia_rest",nights);

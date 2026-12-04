@@ -9,8 +9,8 @@ namespace ProbablyOverhaul.Items;
 public sealed class ItemCategoryDefinition
 {
     public ResourceId Id { get; }
-    public I18n.TextRef Name { get; set; }
-    public string DisplayName => Name?.Value ?? Id.Id;
+    public Func<string> NameSource { get; set; }
+    public string DisplayName => NameSource?.Invoke() ?? Id.Id;
     public string TooltipColor { get; set; } = "#42A2AA";
     public bool ShowInTooltip { get; set; } = true;
     internal CategoryRegistry Registry { get; }

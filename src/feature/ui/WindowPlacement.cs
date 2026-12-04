@@ -12,6 +12,17 @@ public readonly struct WindowPlacement
     public static WindowPlacement AtScreenPoint(Vector2 point) => AtScreenPoint(point, default);
     public static WindowPlacement AtScreenPoint(Vector2 point, Vector2 offset) => new(point, offset, null);
     public static WindowPlacement Beside(RectTransform anchor) => new(null, default, anchor);
+    /// <summary>Place a tooltip by its visible top-left corner. The placement rule receives its size in screen pixels.</summary>
+    public static void PlaceTooltip(RectTransform panel, Camera canvasCamera, System.Func<Vector2, Vector2> topLeftForSize)
+    {
+        var bounds = panel.rect;
+        var corner = panel.TransformPoint(new Vector2(bounds.xMin, bounds.yMax));
+        var topLeft = RectTransformUtility.WorldToScreenPoint(canvasCamera, corner);
+        var opposite = RectTransformUtility.WorldToScreenPoint(canvasCamera, panel.TransformPoint(new Vector2(bounds.xMax, bounds.yMin)));
+        var target = topLeftForSize(new Vector2(opposite.x - topLeft.x, topLeft.y - opposite.y));
+        if (target != topLeft && RectTransformUtility.ScreenPointToWorldPointInRectangle((RectTransform)panel.parent, target, canvasCamera, out var world))
+            panel.position += world - corner;
+    }
     public void Apply(RectTransform panel) => Apply(panel, null);
 
     public void Apply(RectTransform panel, Scenes.WindowHost windows)

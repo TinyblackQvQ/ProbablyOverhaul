@@ -17,7 +17,23 @@ host.Dispose();
 upper.Dispose();
 if (basis.Releases != 1 || temporary.Releases != 1 || host.TryGet<IPrimary>(out _) || host.TryGet<IAlias>(out _))
     throw new Exception("Disposal must release each component exactly once and invalidate its handles.");
-Console.WriteLine("Core component lifecycle passed.");
+IWritableBaseProperty<int, decimal> property = new ModifiableProperty<int, decimal>(10,
+    static (basis, current, fraction) => checked(current + (int)(basis * fraction)));
+var left = new object();
+var right = new object();
+int publications = 0;
+property.Changed += (old, current) => publications++;
+property.SetModifier(left, .2m);
+property.SetModifier(right, .2m);
+property.SetBase(50);
+if (property.BaseValue != 50 || property.Value != 70 || publications != 3)
+    throw new Exception("Each attached modifier must see the same updated base.");
+try { property.SetModifier(left, decimal.MaxValue); throw new Exception("Expected overflowing source replacement to fail."); }
+catch (OverflowException) { }
+property.RemoveModifier(right);
+if (property.Value != 60 || property.ModifierCount != 1 || publications != 4)
+    throw new Exception("A rejected modifier leaked into the next committed value.");
+Console.WriteLine("Core component lifecycle and independent modifiers passed.");
 
 interface IPrimary : IComponent { }
 interface IAlias : IComponent { }

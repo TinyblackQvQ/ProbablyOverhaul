@@ -29,6 +29,9 @@ internal static class VanillaPanelArtwork
     internal static ShopPanelArtwork ReadForm(RectTransform root, params (string Key, Component View)[] slots) =>
         CaptureTree(root, null, true, true, slots);
 
+    internal static ShopPanelArtwork ReadWithLayout(RectTransform root, Transform dynamicContents, params (string Key, Component View)[] slots) =>
+        CaptureTree(root, dynamicContents, false, true, slots);
+
     private static ShopPanelArtwork CaptureTree(RectTransform root, Transform dynamicContents, bool form, bool layout, (string Key, Component View)[] slots)
     {
         var art = new ShopPanelArtwork();

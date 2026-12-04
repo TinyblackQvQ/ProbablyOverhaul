@@ -24,9 +24,8 @@ internal sealed class BaseGameContent : ContentMod
 
     public override void ConfigureRegistration(RegistrationPlan plan)
     {
-        plan.OnRegister(BuiltInFlows.PlayerProperties, w => w.Define(ShopPlayerProperties.SaleMultiplier, 1m,
-            (a, b) => checked(a * b), new Settings.SettingCodec<decimal>(Settings.SettingCodecs.Decimal.Write,
-                Settings.SettingCodecs.Decimal.TryRead, value => value >= 0)));
+        plan.OnRegister(BuiltInFlows.PlayerProperties, writer =>
+            writer.Define(ShopPlayerProperties.Luck, 0, static (left, right) => checked(left + right)));
         plan.OnRegister(BuiltInFlows.Settings, context=>
         {
             var inventory=context.RegisterSettingGroup("inventory");
@@ -44,16 +43,17 @@ internal sealed class BaseGameContent : ContentMod
         MarketContent.Register(plan);
         TradeRestrictions.Register(plan);
         PerfumeInfluence.Configure(plan);
-        ShopPlayerProperties.RegisterTradePenalty(plan);
+        PlayerTradeTerms.Register(plan);
         DefaultCounterSecurityRules.Register(plan);
         CounterSecuritySession.Register(plan);
         CounterMerchants.Register(plan);
         FirearmLicensing.Register(plan);
         ArmorStock.Register(plan);
         Medical.DressingMaterials.Configure(plan);
+        Scavenging.ScavengingContent.Configure(plan);
         Scavenging.ScavengingInjuries.Configure(plan);
         OutingNightReport.Configure(plan);
-        SubstanceNightReport.Configure(plan);
+        Nutrition.TreatableAddictions.Configure(plan);
         SentinelIllness.Configure(plan);
         SalvageContent.Register(plan);
         WeeklyLotteryContent.Register(plan);
@@ -86,13 +86,13 @@ internal sealed class BaseGameContent : ContentMod
         AugmentationContent.Configure(plan);
         PrintingContent.Configure(plan, openingText, liquidSprites);
         plan.OnRegister(BuiltInFlows.Categories, w => { w.RegisterCategory("standard_machine").ShowInTooltip = false; w.RegisterCategory("manufacture").ShowInTooltip = false; });
-        plan.OnRegister(BuiltInFlows.Items, w => PurifierRules.Register(w, openingText));
+        PurifierRules.Configure(plan, openingText);
         WineContent.Configure(plan, openingText, liquidSprites);
         Nutrition.FridgeDefinition.Configure(plan);
         DepartmentStock.Configure(plan);
         Machines.HeavyEquipment.Configure(plan);
         Trading.ItemAcquisition.Register(plan);
-        plan.OnRegister(BuiltInFlows.Items, Manufacturing.Furnace.Register);
+        Manufacturing.Furnace.Configure(plan);
         ItemTooltipText.Configure(plan, openingText);
         configurePresentation?.Invoke(plan);
     }

@@ -6,8 +6,11 @@ namespace ProbablyOverhaul.Shop;
 /// <summary>Projects the occupied cells of a selection about the grabbed cell without editing any mounted shape.</summary>
 internal readonly struct ShopFormation
 {
-    internal readonly int PivotX, PivotY, Turns;
-    internal readonly bool Flip, Centered;
+    internal int PivotX { get; }
+    internal int PivotY { get; }
+    internal int Turns { get; }
+    internal bool Flip { get; }
+    internal bool Centered { get; }
     internal bool Changed => Flip || Turns != 0;
     internal ShopFormation(int x, int y, int turns, bool flip, bool centered = false)
     { PivotX = x; PivotY = y; Turns = turns & 3; Flip = flip; Centered = centered; }

@@ -120,8 +120,7 @@ internal static class RetailFacilityContent
             foreach (bool fountain in new[]{false,true})
             {
                 var id=fountain?FountainAccess:VendorAccess;
-                w.Register(new NetworkUpgradeDefinition(id,w.Texts.Bind(id,"title"),1200)
-                    {ApplyToShop=s=>Install(s,fountain)});
+                w.Register(new NetworkUpgradeDefinition(id,w.Texts.Bind(id,"title"),1200, applyToShop: s => Install(s, fountain)));
             }
         });
         RegisterLandlord(plan);

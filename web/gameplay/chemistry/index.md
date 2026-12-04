@@ -161,7 +161,7 @@ public sealed class ChemicalScheduler
 }
 ```
 
-- 通过 `ContentEdits.ReplaceHandler(recipe, newHandler)` 可以安全替换任意已注册配方的反应算式。
+- 注册期可用 `writer.ReplaceMain(recipe.Handler, newHandler)` 替换反应算式。用 `writer.Edit(recipe.Handler).RegBefore(...)` 或 `RegAfter(...)` 为同一算式添加钩子。
 - 调整 `ChemicalScheduler.Speed`、`BaseDuration` 与 `MaximumRoundsPerUpdate` 可以整体调节反应节拍和追赶上限，默认按原配置运行。
 
 ### 3. 液体容器、倾倒、温度与成品工具（`LiquidContainer.cs`、`LiquidTransfer.cs`、`ItemTemperature.cs`）

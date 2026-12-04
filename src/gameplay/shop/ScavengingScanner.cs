@@ -22,6 +22,27 @@ internal sealed class ScavengingScannerDefinition : ItemDefinition, IDeclaresSha
     private static readonly ShapeGrid Shape = ShapeGrid.Rectangle(4, 3);
     private readonly TextRef upgradeText, chanceText;
 
+    internal static void Configure(RegistrationPlan plan)
+    {
+        plan.OnRegister(BuiltInFlows.Items, writer => writer.Register(new ScavengingScannerDefinition(writer)));
+        plan.OnPostRegister(BuiltInFlows.OutsideDestinations, writer =>
+        {
+            if (!writer.TryGet(OutingEvents.Dump, out var route) || route is not Scavenging.ScavengingDestination dump) return;
+            writer.Edit(dump.ToolDrops).RegAfter((ref FunctionCall<Scavenging.SearchFind, ValueTuple> call) =>
+            {
+                var find = call.Arguments;
+                foreach (var item in find.Shop.OutingItems())
+                {
+                    if (!item.TryGet<IScavengingScanner>(out var scanner)) continue;
+                    int chance = scanner.ExtraDropPercent;
+                    if (chance <= 0) continue;
+                    if (find.Random.NextDouble() * 100 < chance) find.RollItem();
+                    break;
+                }
+            }, 400);
+        });
+    }
+
     internal ScavengingScannerDefinition(ItemWriter writer) : base(StockItem.Item("metal_scanner"))
     {
         DefaultName = "Metal Scanner";

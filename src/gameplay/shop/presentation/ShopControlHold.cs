@@ -41,7 +41,8 @@ public sealed partial class UnityShopScene
                     float coverage = Mathf.Clamp01(Mathf.Min(31 - radius, radius - 31 * .62f));
                     pixels[y * size + x] = new Color32(255, 255, 255, (byte)(255 * coverage));
                 }
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+                { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             texture.SetPixels32(pixels);
             texture.Apply(false, true);
             holdSprite = Sprite.Create(texture, new Rect(0, 0, size, size), Vector2.one * .5f);
@@ -49,7 +50,6 @@ public sealed partial class UnityShopScene
             holdRing = background.rectTransform;
             holdRing.anchorMin = holdRing.anchorMax = pointerLayer.pivot;
             holdRing.pivot = Vector2.one * .5f;
-            holdRing.sizeDelta = Vector2.one * 40;
             background.sprite = holdSprite;
             background.color = visuals.HoldBackground;
             background.raycastTarget = false;
@@ -65,6 +65,10 @@ public sealed partial class UnityShopScene
             holdRing.gameObject.SetActive(true);
             holdRing.SetAsLastSibling();
         }
+        // REV13's cursor overlay matches screen width at 1920. Our pointer canvas also carries
+        // inventory windows and follows the independently adjustable inventory pixel scale.
+        float diameter = 40f * (Screen.width / 1920f) / pointerCanvas.rootCanvas.scaleFactor;
+        if (holdRing.sizeDelta.x != diameter) holdRing.sizeDelta = Vector2.one * diameter;
         holdFill.fillAmount = progress.Value;
         var input = UnityEngine.EventSystems.EventSystem.current?.currentInputModule?.input;
         holdRing.anchoredPosition = PointerPoint(input ? input.mousePosition : (Vector2)Input.mousePosition);

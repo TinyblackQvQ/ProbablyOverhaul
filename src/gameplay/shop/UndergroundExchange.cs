@@ -142,7 +142,8 @@ internal sealed class UndergroundExchange : IHostStateComponent, IHostComponentL
         }
         return deliveries;
     }
-    public string StateKey => "ps::component/underground_exchange";
+    private static readonly ResourceId SnapshotId = new("ps", "component", "underground_exchange");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
     public JObject SaveState(IItemFactory _) => new()
         { ["unlocked"] = Unlocked, ["settled"] = lastNight, ["featured"] = new JArray(featured.Select(id => id.FullId)) };
     public void RestoreState(JObject data, IItemFactory _)

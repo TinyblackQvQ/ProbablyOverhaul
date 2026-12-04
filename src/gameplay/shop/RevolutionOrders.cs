@@ -22,7 +22,7 @@ internal static class RevolutionOrders
     private static (ResourceId, ResourceId, int, int, int, bool) Request(string id, string item, int quantity, int credits, int reputation, bool alias) =>
         (new ResourceId("ps", "shop_order", id), StockItem.Item(item), quantity, credits, reputation, alias);
 
-    private static bool HasAccess(ShopSession shop) => shop.Get<NetworkAccount>().HasNetworkUpgrade(MarketOrders.Access) &&
+    private static bool HasAccess(ShopSession shop) => shop.Get<ShopOrderBoard>().AcceptingRequests.Value &&
         shop.Player.Properties.GetOrDefault(ShopReputationProperties.RevolutionRequests);
 
     internal static void Register(RegistrationPlan plan)
@@ -36,9 +36,9 @@ internal static class RevolutionOrders
             {
                 writer.Register(new ShopOrderDefinition(request.Id, FactionRanks.Revolution, writer.Texts.Bind(request.Id, "title"),
                     writer.Texts.Bind(request.Id, "description"), request.Quantity, 5, request.Credits, request.Reputation,
-                    item => item.Definition.Id.Equals(request.Item))
+                    item => item.Definition.Id.Equals(request.Item), available: HasAccess)
                 {
-                    Available = HasAccess, Requesters = requesters,
+                    Requesters = requesters,
                     RequestedGoods = request.Alias ? writer.Texts.Bind(request.Id, "requested_goods") :
                         writer.Texts.Bind(request.Item, "name")
                 });

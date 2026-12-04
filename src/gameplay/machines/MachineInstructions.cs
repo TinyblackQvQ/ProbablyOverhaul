@@ -11,15 +11,16 @@ namespace ProbablyOverhaul.Machines;
 // A printed post-it keeps its template with the paper when removed, sold, saved or renamed.
 internal sealed class MachineInstructions : ItemComponent, IItemFlavorText, IOptionalItemStateComponent
 {
-    private sealed class Template
+    private sealed class Template : ISharableComponent
     {
         internal readonly ResourceId Id;
-        internal readonly TextRef Title, Flavor;
-        internal Template(ResourceId id, I18n.I18n texts)
+        internal readonly TextRef Title, Flavor, Description;
+        internal Template(ResourceId id, I18n.I18n texts, bool hasDescription)
         {
             Id = id;
             Title = texts.Bind(id, "title");
             Flavor = texts.Bind(id, "flavor");
+            if (hasDescription) Description = texts.Bind(id, "description");
         }
     }
     private readonly Template[] templates;
@@ -30,12 +31,25 @@ internal sealed class MachineInstructions : ItemComponent, IItemFlavorText, IOpt
         this.templates = templates;
         this.blank = blank;
     }
-    internal static void Register(ItemWriter writer, params ResourceId[] ids)
+    internal static void Register(ItemWriter writer)
     {
-        var templates = Array.ConvertAll(ids, id => new Template(id, writer.Texts));
+        Template For(string machine, string name, bool description = false)
+        {
+            var template = new Template(new ResourceId("ps","machine_manual",name), writer.Texts, description);
+            writer.Items.Get(StockItem.Item(machine)).Extend(b => b.Add<Template>(template));
+            return template;
+        }
+        var templates = new[] {
+            For("printer","printer",true), For("evaporator","evaporator"), For("hydroponic","hydroponic",true),
+            For("water_purifier","water_purifier",true), For("moisture_farm","moisture_farm",true),
+            For("furnace","furnace",true), For("plant_dna_manipulator","dna_manipulator",true),
+            For("security_alarm","alarm"), For("wine_rack","age_well"), For("mirage_projector","projector")
+        };
         var note = writer.Items.Get(StockItem.Item("postit"));
         var oldName = note.NameSource;
+        var oldDescription = note.DescriptionSource;
         note.NameSource = item => item.Get<MachineInstructions>().printed?.Title.Value ?? oldName?.Invoke(item);
+        note.DescriptionSource = item => item.Get<MachineInstructions>().printed?.Description?.Value ?? oldDescription?.Invoke(item);
         note.Extend(builder =>
         {
             builder.TryGet<IItemFlavorText>(out var original);
@@ -45,7 +59,17 @@ internal sealed class MachineInstructions : ItemComponent, IItemFlavorText, IOpt
             builder.Add<IItemFlavorText>(manual);
         });
     }
-    internal void Print(ResourceId id)
+    internal static void Install(IItemFactory factory, IGameItem machine)
+    {
+        var template = machine.Get<Template>();
+        StockItem.Fill(factory, machine.Get<IWorkstationAccess>(), "postit", 1, item =>
+        {
+            var note = item.Get<MachineInstructions>();
+            note.printed = template;
+            note.MarkDataChanged();
+        });
+    }
+    private void Print(ResourceId id)
     {
         foreach (var template in templates)
             if (template.Id.Equals(id))

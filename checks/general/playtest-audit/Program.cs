@@ -68,7 +68,6 @@ internal static class Program
             languages.Add(locale, table);
             supplements.Add(locale, (JObject)source["po"]);
             catalog.Texts.SetLocale(locale);
-            GameDataFiles.ImportUiText(locale, catalog.Assets, catalogText);
             foreach (var group in table.Properties().GroupBy(entry => entry.Name.Split(':', 2)[0]))
             {
                 var rows = group.Select(entry => KeyValuePair.Create(entry.Name.Substring(group.Key.Length + 1), (string)entry.Value));
@@ -86,13 +85,18 @@ internal static class Program
                     ? UnityEngine.Localization.SmartFormat.Smart.Format(catalog.Texts.Culture,value,args)
                     : string.Format(catalog.Texts.Culture,value,args);
             });
+            GameDataFiles.ImportUiText(locale, catalog.Assets, catalogText);
         }
         if (!languages.ContainsKey("en")) throw new ArgumentException("The REV13 English reference table is required.");
         var failures = new List<string>();
+        CatalogChecks.VerifyStartingChoices(catalog, failures);
         foreach (var (locale, table) in languages)
         {
             catalog.Texts.SetLocale(locale);
-            CatalogChecks.Verify(catalog, locale, table, languages["en"], native, failures);
+            foreach (var field in supplements[locale].Properties())
+                if (!catalogText.TryGetExact(locale, field.Name, out var actual) || actual != (string)field.Value)
+                    failures.Add($"{locale} {field.Name}: shipped supplement differs from the loaded text");
+            CatalogChecks.Verify(catalog, locale, table, languages["en"], supplements[locale], native, failures);
             PanelInputChecks.VerifyCalendar(catalog, table, languages["en"], supplements[locale]);
         }
         if (failures.Count > 0)

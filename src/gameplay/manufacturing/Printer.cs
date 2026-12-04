@@ -61,6 +61,7 @@ internal sealed class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemC
     }
     private void SetPending(IGameItem item)
     {
+        using var transfer = ItemPossession.BeginTransfer();
         if (awaitingSpace != null)
         {
             awaitingSpace.Destroyed -= PendingDestroyed;

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Agriculture;
 using System;
 using System.Linq;
 using ProbablyOverhaul.Chemistry;
@@ -78,7 +79,7 @@ internal static class CartelVisits
                 dismissable: true, recurring: true, assemble: visit => { visit.Set<ICustomerInterests>(tastes);
                     visit.Set<ITradeConversation>(new TradeReplies(visit, StoryVisit.Name(speaker), false, true)); }).Register(plan, CustomerPortraits.BlackMarket);
         }
-        bool Chemist(ShopSession shop) => shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Chemist);
+        bool Chemist(ShopSession shop) => shop.Offers(static access => access.Reagents.Value);
         CustomerInterests dealer = null;
         var farmer = new CustomerInterests(null);
         plan.OnRegister(BuiltInFlows.Customers, (_, r) => dealer = new CustomerInterests(

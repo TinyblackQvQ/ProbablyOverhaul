@@ -12,6 +12,7 @@ namespace Orchard;
 // Compiled as an ordinary contributor with access only to the public API.
 public sealed class CounterPanels : ContentMod
 {
+    private static readonly ResourceId Note = ResourceId.Parse("ps::item/handnote");
     public CounterPanels() : base("counterpanels", "ps") { }
 
     public override void ConfigureRegistration(RegistrationPlan plan)
@@ -31,6 +32,12 @@ public sealed class CounterPanels : ContentMod
         });
         plan.OnPostRegister(BuiltInFlows.Items, items =>
         {
+            var bag = items.Items.Get<GridContainerDefinition>(ResourceId.Parse("ps::item/fanny_pack"));
+            bag.SetInterior(4, 3);
+            items.Edit(bag.AcceptsItem).RegBefore(static (ref FunctionCall<IGameItem, bool> call) =>
+            {
+                if (call.Arguments.Definition.Id.Equals(Note)) call.Return(false);
+            });
             var printer = ResourceId.Parse("ps::item/bottle_printer");
             var previous = items.Items.GetShared<IItemWindow>(printer);
             items.SetWindowBuilder(printer, item => new ItemInventoryWindow(

@@ -20,6 +20,13 @@ public sealed partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, II
     internal Gameplay.InventoryRegion InventoryRegion => new(slots, grid);
     bool IItemOverflowDestination.TryPlaceOverflow(IGameItem item) => Session?.TryPlaceProductionOverflow(this, item) == true;
     internal ShopSession Session { get; set; }
+    /// <summary>Traveller visiting this ground grid. Ground contents have no owner until collected.</summary>
+    public Players.Player OutingTraveller { get; private set; }
+    internal void LeaveOuting()
+    {
+        OutingTraveller = null;
+        GroundAdmission = null;
+    }
     internal ShopArea Area { get; set; }
     internal Func<IGameItem,bool> GroundAdmission { get; set; }
     private ItemTemperatureScope temperatureScope;
@@ -54,8 +61,9 @@ public sealed partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, II
     ItemPossession IItemPossessionSource.GetPossession(IGameItem item) => OwnerOf(item);
     private ItemPossession OwnerOf(IGameItem item) => Session?.IsCustomerStock(item) == true ? null : personalOwner ?? Session?.Player.HeldItems;
 
-    internal ShopGrid(int width, int height, ItemPossession personalOwner = null)
+    internal ShopGrid(int width, int height, ItemPossession personalOwner = null, Players.Player outingTraveller = null)
     {
+        OutingTraveller = outingTraveller;
         this.personalOwner = personalOwner;
         grid = new SlotGrid(0, width, height);
         var cells = new ISlotBase[checked(width * height)];
@@ -210,6 +218,7 @@ public sealed partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, II
     internal void KeepPending(IGameItem item, int x, int y) => AddPending(item, x, y, false);
     private void AddPending(IGameItem item, int x, int y, bool anywhere, int page = 0)
     {
+        using var transfer = ItemPossession.BeginTransfer();
         pending.Add((x, y, item, anywhere, page));
         if (page == 0 || page == StockPage) eligiblePending++;
         item.Components.InventoryHolder = this;
@@ -223,6 +232,7 @@ public sealed partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, II
     }
     private void RemovePending(int index)
     {
+        using var transfer = ItemPossession.BeginTransfer();
         var entry = pending[index];
         var item = entry.Item;
         if (entry.Page == 0 || entry.Page == StockPage) eligiblePending--;
@@ -271,6 +281,7 @@ public sealed partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, II
     internal void RetryPending()
     {
         if (retrying || eligiblePending == 0) return;
+        using var transfer = ItemPossession.BeginTransfer();
         retrying = true;
         try
         {

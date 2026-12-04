@@ -234,12 +234,14 @@ internal static class CharacterConclusions
                     new[] { "market_client_1", "market_officer_1", "dispatch_1", "dispatch_2", "dispatch_3", "market_officer_2" });
                 visit.Set<IArrestConversation>(script);
                 visit.Set<IShotConversation>(new StoryShot(5));
+                visit.Set(new CounterAimReaction(s => new[] { new DialogueLine(null,s.Texts.Bind(CounterAimReaction.TextId,"serpico")) }));
             }
             if (visit.TryGet<ICounterSecuritySubject>(out var behavior) && behavior.Profile is { } subject)
             {
                 subject.Arrestable = choice != 3;
                 subject.NonShootable = choice == 3;
                 subject.ShotCountsAsCapture = choice != 3;
+                subject.HolsterResumesDialogue = choice != 3;
                 subject.Respond = c =>
                 {
                     if (c.Outcome != SecurityOutcome.WantedCapture) return;

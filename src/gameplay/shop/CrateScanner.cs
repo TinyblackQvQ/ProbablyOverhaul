@@ -15,7 +15,10 @@ internal sealed class CrateScanner : IItemInspectionTool, IItemTargetTool, ITarg
     private readonly struct Silhouette
     {
         internal readonly ShopSpriteReference Art;
-        internal readonly int X, Y, Width, Height;
+        internal int X { get; }
+        internal int Y { get; }
+        internal int Width { get; }
+        internal int Height { get; }
         internal Silhouette(ShopSpriteReference art, int x, int y, int width, int height)
         { Art = art; X = x; Y = y; Width = width; Height = height; }
     }

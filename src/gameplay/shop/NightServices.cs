@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Components;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,35 +12,48 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed class NightServiceDefinition : IContentDefinition
+public sealed class NightServiceDefinition : FunctionDefinition
 {
-    public ResourceId Id { get; }
     public DialogueText Name { get; }
-    public Func<ShopSession, long> Cost { get; }
-    public Func<ShopSession, bool> Available { get; }
+    public HandlerSlot<Func<ShopSession, long>> Cost { get; }
+    public HandlerSlot<Func<ShopSession, bool>> Available { get; }
     public bool SelectedByDefault { get; }
     public bool Mandatory { get; set; }
     public bool EarnsNetworkFavor { get; set; }
     /// <summary>Reserve the other selected services first. Carry this whole bill forward if the remaining credits cannot pay it.</summary>
     public bool AllowArrears { get; set; }
-    public Action<ShopSession, bool, Action<DialogueText, string>> DescribeBill { get; set; }
+    public HandlerSlot<Action<ShopSession, bool, Action<DialogueText, string>>> DescribeBill { get; }
     /// <summary>Post payment or arrears to this service's account after the debit, before overnight gameplay callbacks.</summary>
-    public Action<ShopSession, bool> SettleAccount { get; set; }
-    public Action<ShopSession, bool> Resolve { get; }
+    public HandlerSlot<Action<ShopSession, bool>> SettleAccount { get; }
+    public HandlerSlot<Action<ShopSession, bool>> Resolve { get; }
     public NightServiceDefinition(ResourceId id, DialogueText name, Func<ShopSession,long> cost, Action<ShopSession,bool> resolve,
-        Func<ShopSession,bool> available = null, bool selectedByDefault = false)
+        Func<ShopSession,bool> available = null, bool selectedByDefault = false, Action<ShopSession, bool> settleAccount = null,
+        Action<ShopSession, bool, Action<DialogueText, string>> describeBill = null) : base(id)
     {
         if (id.Kind != "store_service") throw new ArgumentException("Expected a store service.");
-        Id = id; Name = name ?? throw new ArgumentNullException(nameof(name));
-        Cost = cost ?? throw new ArgumentNullException(nameof(cost)); Resolve = resolve ?? throw new ArgumentNullException(nameof(resolve));
-        Available = available ?? (_ => true); SelectedByDefault = selectedByDefault;
+        Name = name ?? throw new ArgumentNullException(nameof(name));
+        SelectedByDefault = selectedByDefault;
+        Cost = DefineFunction<Func<ShopSession, long>>(cost ?? throw new ArgumentNullException(nameof(cost)), nameof(Cost));
+        Available = DefineFunction<Func<ShopSession, bool>>(available ?? (static _ => true), nameof(Available));
+        DescribeBill = DefineFunction<Action<ShopSession, bool, Action<DialogueText, string>>>(describeBill ?? (static (_, _, _) => { }), nameof(DescribeBill));
+        SettleAccount = DefineFunction<Action<ShopSession, bool>>(settleAccount ?? (static (_, _) => { }), nameof(SettleAccount));
+        Resolve = DefineFunction<Action<ShopSession, bool>>(resolve ?? throw new ArgumentNullException(nameof(resolve)), nameof(Resolve));
     }
 }
 
-public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
+public sealed class ShopNightServices : IHostStateComponent
 {
+    private static readonly ResourceId SnapshotId = new("probablystolen", "component", "night_services");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
+
     private readonly ShopSession ownerShop;
-    internal ShopNightServices(ShopSession shop) => ownerShop = shop;
+    internal ShopNightServices(ShopSession shop)
+    {
+        ownerShop = shop;
+        var included = new ModifiableProperty<bool>(false, static (a, b) => a || b);
+        included.Changed += (_, _) => NightServiceQuoteRevision++;
+        IncludedGridPower = included;
+    }
 
     private readonly Dictionary<ResourceId,bool> nightSelection = new();
     private int serviceSettlementDay;
@@ -70,22 +84,8 @@ public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
                     yield return child;
         }
     }
-    private long tariffRevision = -1;
-    private int gridTier;
-    internal int GridTier
-    {
-        get
-        {
-            var account = ownerShop.Get<NetworkAccount>();
-            if (tariffRevision != account.Revision)
-            {
-                gridTier = account.HasNetworkUpgrade(Machines.ChargingEquipment.Hijack3) ? 3 : account.HasNetworkUpgrade(Machines.ChargingEquipment.Hijack2) ? 2 :
-                    account.HasNetworkUpgrade(Machines.ChargingEquipment.Hijack) ? 1 : 0;
-                tariffRevision = account.Revision;
-            }
-            return gridTier;
-        }
-    }
+    /// <summary>Include grid power without a nightly fee and maintain supply during a grid outage.</summary>
+    public IModifiableProperty<bool> IncludedGridPower { get; }
     public long NightServiceBillingDay => (long)ownerShop.Day + (serviceSettlementDay == ownerShop.Day ? 1 : 0);
     public bool IsOvernightProcessing => ownerShop.IsProcessingNight || ownerShop.IsSettlingDay && serviceSettlementDay == ownerShop.Day;
     internal long NightServiceQuoteRevision { get; private set; }
@@ -95,17 +95,17 @@ public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
         ownerShop.RequireSessionThread();
         NightServiceQuoteRevision++;
     }
-    internal bool GridBlackedOut => ownerShop.GetMarket()?.GridPowerInterrupted == true && GridTier == 0;
+    internal bool GridBlackedOut => ownerShop.GetMarket()?.GridPowerInterrupted == true && !IncludedGridPower.Value;
     private bool paidPower = true;
     internal bool UsesLocalPower => ownerShop.Player.Properties.GetOrDefault(Machines.LocalPower.OffGrid);
     public bool PowerOn => UsesLocalPower ? ownerShop.Player.HeldItems.Count(Machines.LocalPower.Supplying) > 0 :
-        !GridBlackedOut && (paidPower || GridTier > 0);
+        !GridBlackedOut && (paidPower || IncludedGridPower.Value);
     public int UninsuredNights { get; private set; }
     public bool NightServiceSelected(NightServiceDefinition service) => nightSelection.TryGetValue(service.Id,out bool value) ? value : service.SelectedByDefault;
     public bool SelectNightService(NightServiceDefinition service, bool value)
     {
         ownerShop.RequireAccess();
-        if (service == null || service.Mandatory || !ownerShop.ClosedForDay || ownerShop.IsSettlingDay || serviceSettlementDay == ownerShop.Day || !ownerShop.Catalog.Results.Get(BuiltInFlows.NightServices).Contains(service) || !service.Available(ownerShop)) return false;
+        if (service == null || service.Mandatory || !ownerShop.ClosedForDay || ownerShop.IsSettlingDay || serviceSettlementDay == ownerShop.Day || !ownerShop.Catalog.Results.Get(BuiltInFlows.NightServices).Contains(service) || !service.Available.Value(ownerShop)) return false;
         nightSelection[service.Id] = value;
         return true;
     }
@@ -141,9 +141,9 @@ public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
     internal sealed class ServiceQuote
     {
         internal readonly NightServiceDefinition Service;
-        internal readonly long Cost;
-        internal readonly bool Selected;
-        internal bool Paid;
+        internal long Cost { get; }
+        internal bool Selected { get; }
+        internal bool Paid { get; set; }
         internal ServiceQuote(NightServiceDefinition service, bool selected, long cost)
         { Service = service; Selected = selected; Paid = selected; Cost = cost; }
     }
@@ -153,9 +153,9 @@ public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
         total = 0;
         foreach (var service in ownerShop.Catalog.Results.Get(BuiltInFlows.NightServices))
         {
-            if (!service.Available(ownerShop)) continue;
+            if (!service.Available.Value(ownerShop)) continue;
             bool selected = NightServiceSelected(service);
-            long cost = selected || showUnselectedPrices ? service.Cost(ownerShop) : 0;
+            long cost = selected || showUnselectedPrices ? service.Cost.Value(ownerShop) : 0;
             if (cost < 0) throw new InvalidOperationException("Negative service cost: " + service.Id);
             if (selected && !service.AllowArrears) total += cost;
             lines.Add(new ServiceQuote(service, selected, cost));
@@ -169,8 +169,10 @@ public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
         return lines;
     }
     internal static ResourceId Service(string id) => new("ps","store_service",id);
-    internal bool insuredTonight, hiredCrew;
-    internal int lastVandalism, criminalNextNight;
+    internal bool insuredTonight { get; set; }
+    internal bool hiredCrew { get; set; }
+    internal int lastVandalism { get; set; }
+    internal int criminalNextNight { get; set; }
     public bool Vandalized { get; internal set; }
     internal void SettleServices()
     {
@@ -187,18 +189,19 @@ public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
         {
             if (line.Paid && line.Service.EarnsNetworkFavor && ownerShop.Difficulty?.ServiceFavorRefund is > 0m)
                 ownerShop.Get<NetworkAccount>().AddNetworkFavor((long)decimal.Truncate(line.Cost * ownerShop.Difficulty.ServiceFavorRefund));
-            try { line.Service.SettleAccount?.Invoke(ownerShop, line.Paid); }
+            try { line.Service.SettleAccount.Value(ownerShop, line.Paid); }
             catch (Exception ex) { (failures ??= new()).Add(new InvalidOperationException(line.Service.Id.FullId, ex)); }
         }
         foreach (var line in lines)
         {
-            try { line.Service.Resolve(ownerShop, line.Paid); }
+            try { line.Service.Resolve.Value(ownerShop, line.Paid); }
             catch (Exception ex) { (failures ??= new()).Add(new InvalidOperationException(line.Service.Id.FullId,ex)); }
         }
         if (failures != null) throw new AggregateException(failures);
     }
-    internal void WriteNightServices(JObject data)
+    JObject IHostStateComponent.SaveState(IItemFactory factory)
     {
+        var data = new JObject();
         var choices = new JObject();
         foreach (var selection in nightSelection) choices[selection.Key.FullId] = selection.Value;
         var log = new JArray();
@@ -217,8 +220,9 @@ public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
         data["vandalism"] = Vandalized; data["lastVandalism"]=lastVandalism; data["criminalNextNight"]=criminalNextNight;
         data["powerOn"] = paidPower;
         data["uninsuredNights"] = UninsuredNights;
+        return data;
     }
-    internal void ReadNightServices(JObject data)
+    void IHostStateComponent.RestoreState(JObject data, IItemFactory factory)
     {
         overnightLog.Clear();
         if (data["overnightLog"] is JArray log)
@@ -247,8 +251,7 @@ public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
     {
         plan.OnRegister(BuiltInFlows.NightServices, w =>
         {
-            w.RegisterShopState(static shop => new ShopNightServices(shop),
-                static (account, data) => account.WriteNightServices(data), static (account, data) => account.ReadNightServices(data));
+            w.OnShopCreated(static shop => shop.Set(new ShopNightServices(shop)));
             w.OnShopCreated(shop =>
             {
                 shop.ShutterClosing += s => s.Get<ShopNightServices>().QuoteInsuranceAtClose();
@@ -288,7 +291,7 @@ public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
             var power = new ResourceId("ps", "store_service", "power");
             var powered = w.Texts.Bind(power, "on");
             var unpowered = w.Texts.Bind(power, "off");
-            Add("power", s => s.GetMarket()?.GridPowerInterrupted == true || s.Get<ShopNightServices>().GridTier > 0 ? 0 : s.Get<ShopNightServices>().UsesOpeningPrices ? 5 + (s.Difficulty?.InitialPowerBonus ?? 0) : (5 + s.Day / 10) * (s.Difficulty?.PowerMultiplier ?? 1),
+            Add("power", s => s.GetMarket()?.GridPowerInterrupted == true || s.Get<ShopNightServices>().IncludedGridPower.Value ? 0 : s.Get<ShopNightServices>().UsesOpeningPrices ? 5 + (s.Difficulty?.InitialPowerBonus ?? 0) : (5 + s.Day / 10) * (s.Difficulty?.PowerMultiplier ?? 1),
                 (s, on) => { s.Get<ShopNightServices>().paidPower = on; s.Get<ShopNightServices>().AddNightReportLine(s.Get<ShopNightServices>().PowerOn ? powered : unpowered); }, true, eligible: s => !s.Get<ShopNightServices>().UsesLocalPower);
             var seizureRules = new StockSeizureRules(w.Categories);
             w.OnShopCreated(shop => shop.Set<IShopSeizureRules>(seizureRules));
@@ -309,19 +312,15 @@ public sealed class ShopNightServices : ProbablyOverhaul.Components.IComponent
                     else s.Get<ShopNightServices>().AddNightReportLine(settled);
                 },
                 s => s.TryGet<IShopElectricityAccount>(out var account) && (account.DayUnits > 0 || account.NightUnits > 0 || account.AmountDue > 0),
-                selectedByDefault: true)
-            {
-                AllowArrears = true,
-                SettleAccount = (s, paid) => s.Get<IShopElectricityAccount>().Settle(paid),
-                DescribeBill = (s, paying, row) =>
+                selectedByDefault: true, settleAccount: (s, paid) => s.Get<IShopElectricityAccount>().Settle(paid),
+                describeBill: (s, paying, row) =>
                 {
                     var account = s.Get<IShopElectricityAccount>();
                     row(lastNight, account.NightUnits + " kJ");
                     row(daytime, account.DayUnits + " kJ");
                     if (account.Suspended) row(overdue, account.OverdueCredits.ToString());
                     if (!paying && account.AmountDue > 0) row(cutOff, "");
-                }
-            });
+                }) { AllowArrears = true });
             var janitorial = new ResourceId("ps", "store_service", "janitorial");
             var cleaned = w.Texts.Bind(janitorial, "cleaned");
             var neglected = w.Texts.Bind(janitorial, "neglected");

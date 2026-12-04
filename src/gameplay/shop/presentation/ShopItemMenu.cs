@@ -27,7 +27,7 @@ internal sealed class ShopItemMenu : IShopItemMenu
     private sealed class MenuRowHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     {
         internal TMP_Text Label;
-        internal bool Enabled;
+        internal bool Enabled { get; set; }
         public void OnPointerEnter(PointerEventData eventData) => Label.color = Enabled ? HoverColor : HoverDisabledColor;
         public void OnPointerExit(PointerEventData eventData) => Label.color = Enabled ? NormalColor : DisabledColor;
     }
@@ -132,7 +132,8 @@ public sealed partial class UnityShopScene
     }
 
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<IItemStorageAccess, SortUndo> sortHistory = new();
-    private sealed class SortUndo { internal IReadOnlyList<GridMove> Moves; internal int Revision, Page; }
+    private sealed class SortUndo { internal IReadOnlyList<GridMove> Moves; internal int Revision { get; set; }
+    internal int Page { get; set; } }
 
     private void ShowOrganization(IItemStorageAccess grid, SlotGrid region, Vector2 position, Func<bool> allowed,
         IItemInventoryPanel layout = null, int section = 0)

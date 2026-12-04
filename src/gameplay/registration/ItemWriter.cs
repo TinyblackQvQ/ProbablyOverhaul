@@ -30,7 +30,11 @@ public sealed class CategoryWriter : ContentContext
     {
         RequireActive();
         var category = Categories.RegisterDefinition(id);
-        category.Name ??= Texts.ForSource(id.Source).Bind(id, "name", id.Id.Replace('_', ' '));
+        if (category.NameSource == null)
+        {
+            var name = Texts.ForSource(id.Source).Bind(id, "name", id.Id.Replace('_', ' '));
+            category.NameSource = () => name.Value;
+        }
         return category;
     }
 }

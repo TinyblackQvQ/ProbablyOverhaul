@@ -23,14 +23,15 @@ public readonly struct SupplierQuote
 /// <summary>Prices from the customer's perspective. A null bid declines the item. A null budget is unlimited.</summary>
 public sealed class CustomerTrade
 {
-    public Func<ShopVisit, IGameItem, long?> Bid { get; }
+    internal Func<ShopVisit, IGameItem, long?> Bid { get; }
+    public bool BuysItems { get; set; }
     /// <summary>A final, itemized contractual payment. Ordinary bids use the customer's retail and market terms.</summary>
-    public Func<ShopVisit, IGameItem, long?> AgreedPayment { get; set; }
-    public Func<ShopSession, long?> StartingBudget { get; }
+    internal Func<ShopVisit, IGameItem, long?> AgreedPayment { get; }
+    internal Func<ShopSession, long?> StartingBudget { get; }
     public bool AllowsBargaining { get; set; } = true;
-    public Func<ShopSession, int> SupplierMarkupPercent { get; set; }
+    internal Func<ShopSession, int> SupplierMarkupPercent { get; }
     /// <summary>Item-specific adjustment in percentage points in the ordinary market price calculation.</summary>
-    public Func<ShopVisit, IGameItem, int> BidAdjustmentPercent { get; set; }
+    internal Func<ShopVisit, IGameItem, int> BidAdjustmentPercent { get; }
     public Dialogue.DialogueText BidAdjustmentLabel { get; set; }
     public Dialogue.DialogueText SupplierMarkupLabel { get; set; }
     /// <summary>Accepted goods are valued at ordinary buying terms and transferred for zero credits.</summary>
@@ -40,16 +41,23 @@ public sealed class CustomerTrade
     public bool AlwaysRejectBadBargain { get; set; }
     public bool StaysAfterFailedBargain { get; set; }
     /// <summary>Percentage chance rolled once for each buying visitor. Officers refuse by default.</summary>
-    public Func<ShopSession, int> RefuseContrabandChance { get; set; }
+    internal Func<ShopSession, int> RefuseContrabandChance { get; }
     public bool RequireVariety { get; }
     public bool AcceptsRetailMarkup { get; }
     public int BudgetConversionPercent { get; }
     public CustomerTrade(Func<ShopVisit, IGameItem, long?> bid = null, Func<ShopSession, long?> startingBudget = null,
-        bool requireVariety = false, int budgetConversionPercent = 50, bool acceptsRetailMarkup = false)
+        bool requireVariety = false, int budgetConversionPercent = 50, bool acceptsRetailMarkup = false,
+        Func<ShopVisit, IGameItem, long?> agreedPayment = null, Func<ShopSession, int> supplierMarkupPercent = null,
+        Func<ShopVisit, IGameItem, int> bidAdjustmentPercent = null, Func<ShopSession, int> refuseContrabandChance = null)
     {
         if (budgetConversionPercent < 0) throw new ArgumentOutOfRangeException(nameof(budgetConversionPercent));
         AcceptsRetailMarkup = acceptsRetailMarkup;
+        AgreedPayment = agreedPayment;
+        SupplierMarkupPercent = supplierMarkupPercent;
+        BidAdjustmentPercent = bidAdjustmentPercent;
+        RefuseContrabandChance = refuseContrabandChance;
         Bid = bid;
+        BuysItems = bid != null;
         StartingBudget = startingBudget;
         RequireVariety = requireVariety;
         BudgetConversionPercent = budgetConversionPercent;
@@ -97,10 +105,10 @@ public sealed partial class ShopSession
     // Only the current visitor's outstanding offers need records. Moving an item between counters keeps its title.
     private readonly struct StockPrice
     {
-        internal readonly long? Basis;
-        internal readonly bool Market;
+        internal long? Basis { get; }
+        internal bool Market { get; }
         internal bool HasValue => Basis.HasValue;
-        internal readonly int Adjustment;
+        internal int Adjustment { get; }
         internal readonly ResourceId? Reason;
         internal StockPrice(long? basis, bool market, int adjustment, ResourceId? reason) { Basis = basis; Market = market; Adjustment = adjustment; Reason = reason; }
     }
@@ -148,7 +156,7 @@ public sealed partial class ShopSession
             long expected = lower && CustomerBudget.HasValue ? Math.Min(line.Price, CustomerBudget.Value) : line.Price;
             if (expected == 0 && line.Price != 0) continue;
             accepted |= GetOffer(line.Item, out var direction, out var buyer, out var ask) && direction == TradeDirection.PlayerSells &&
-                TradeSystem.TryTrade(ActiveTrade, buyer, line.Item, ask, lower, expected);
+                ActiveTrade?.TryTrade(buyer, line.Item, ask, lower, expected) == true;
         }
         return FinishDeal(visit, TradeDirection.PlayerSells, accepted);
     }
@@ -174,7 +182,7 @@ public sealed partial class ShopSession
 
     internal bool ShowingCustomerOffer()
     {
-        if (CurrentCustomer?.Trade?.Bid == null) return true;
+        if (CurrentCustomer?.Trade?.BuysItems != true) return true;
         if (!HasCustomerGoods) return false;
         bool wholesale = CurrentVisit.TryGet<IWholesaleOffer>(out _);
         bool Accepted(IGameItem item) => !wholesale || CurrentVisit.Get<ITradeAbility>().Bid(Player, item, null).HasValue;
@@ -263,7 +271,7 @@ public sealed partial class ShopSession
             {
                 market = Catalog.SupplierMarketAdjustment.Value(new SupplierQuote(this, item, explain));
                 var terms = CurrentCustomer?.Trade;
-                int supplier = terms?.SupplierMarkupPercent?.Invoke(this) ?? 0;
+                int supplier = CurrentCustomer?.SupplierMarkupPercent.Value(this) ?? 0;
                 TradeQuoteText.Percent(explain, terms?.SupplierMarkupLabel ?? (supplier > 0 ? TradeQuoteText.Supplier : TradeQuoteText.Discount), supplier);
                 market += supplier;
             }
@@ -441,7 +449,7 @@ public sealed partial class ShopSession
         RequireAccess();
         price = 0;
         if (!GetOffer(item, out direction, out var buyer, out var ask) ||
-            !TradeSystem.TryQuote(ActiveTrade, buyer, item, ask, acceptRemainingBudget, out var trade)) return false;
+            ActiveTrade is not { } session || !session.TryQuote(buyer, item, ask, acceptRemainingBudget, out var trade)) return false;
         price = trade.Price;
         return true;
     }
@@ -450,7 +458,7 @@ public sealed partial class ShopSession
     {
         RequireAccess();
         if (!GetOffer(item,out var direction,out var buyer,out var ask,explain)) return null;
-        if (TradeSystem.TryQuote(ActiveTrade,buyer,item,ask,true,out var trade,explain)) return trade.QuotedPrice;
+        if (ActiveTrade is { } session && session.TryQuote(buyer,item,ask,true,out var trade,explain)) return trade.QuotedPrice;
         return direction == TradeDirection.PlayerBuys ? ask : null;
     }
 
@@ -481,7 +489,7 @@ public sealed partial class ShopSession
         using var possessionTransfer = ItemPossession.BeginTransfer();
         RequireServiceAccess();
         if (!GetOffer(item, out var direction, out var buyer, out var ask) || expectedDirection.HasValue && expectedDirection != direction) return false;
-        return FinishDeal(CurrentVisit, direction, TradeSystem.TryTrade(ActiveTrade, buyer, item, ask, acceptRemainingBudget, expectedPrice));
+        return FinishDeal(CurrentVisit, direction, ActiveTrade?.TryTrade(buyer, item, ask, acceptRemainingBudget, expectedPrice) == true);
     }
 
     private bool DeliverTrade(TradeReceipt trade)

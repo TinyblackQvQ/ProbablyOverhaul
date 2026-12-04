@@ -113,7 +113,8 @@ internal static class Program
         {
             public int Counter { get; set; }
             public int Restores { get; private set; }
-            public string StateKey => "resilience::component/player_state";
+            private static readonly ResourceId SnapshotId = new("resilience", "component", "player_state");
+            ResourceId IHostStateComponent.StateId => SnapshotId;
             public JObject SaveState(IItemFactory factory) => new() { ["counter"] = Counter };
             public void RestoreState(JObject state, IItemFactory factory) { Counter = (int)state["counter"]; Restores++; }
         }
@@ -122,7 +123,8 @@ internal static class Program
         {
             public int Tag { get; set; }
             public int Restores { get; private set; }
-            public string StateKey => "resilience::component/shop_state";
+            private static readonly ResourceId SnapshotId = new("resilience", "component", "shop_state");
+            ResourceId IHostStateComponent.StateId => SnapshotId;
             public JObject SaveState(IItemFactory factory) => new() { ["tag"] = Tag };
             public void RestoreState(JObject state, IItemFactory factory) { Tag = (int)state["tag"]; Restores++; }
         }
@@ -201,7 +203,7 @@ internal static class Program
                 {
                     Ranks = new[]
                     {
-                        new FactionDefinition.Rank(
+                        new FactionDefinition.Rank(w,
                             ModFactionRankId, 25,
                             texts.Bind(ModFactionRankId, "name"),
                             texts.Bind(ModFactionRankId, "description"),
@@ -520,6 +522,18 @@ internal static class Program
               shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/showcase_ii")) &&
               ReferenceEquals(display.GetItem(1, 1), sign),
             "Showcase upgrades expand grid while preserving placed item coordinates");
+        var account = shop.Get<NetworkAccount>();
+        var advanced = new[] { "endorsement1","endorsement2","endorsement3","hypertech_smuggler" }
+            .Select(name => content.Results.Get(BuiltInFlows.NetworkUpgrades)[Id("network_upgrade/"+name)]).ToArray();
+        Check(advanced.All(upgrade => !upgrade.IsVisible.Value(shop) && !account.TryPurchaseNetworkUpgrade(upgrade.Id)),
+            "renting hides all advanced offers and prevents direct purchase");
+        var lease = shop.GetLease();
+        long price = shop.Get<ShopTenancy>().PropertyPrice;
+        run.Player.AddCredits(price);
+        Check(lease.TakeMortgage(run.Player,shop.Day,price,.25m,0,2) && lease.TryPay(run.Player,lease.DueDay) &&
+            advanced.All(upgrade => !upgrade.IsVisible.Value(shop)), "advanced offers stay hidden during the mortgage");
+        Check(lease.TryPay(run.Player,lease.DueDay) && advanced.All(upgrade => upgrade.IsVisible.Value(shop)),
+            "paying the final installment reveals the advanced offers");
         Check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/renovation1")) &&
               shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/renovation2")) &&
               shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/renovation3")) &&
@@ -589,7 +603,7 @@ internal static class Program
         shop.Mount(runtime);
         var insurance = shop.Catalog.Results.Get(BuiltInFlows.NightServices).Single(s => s.Id.Equals(Id("store_service/insurance")));
         shop.IntroduceService(insurance.Id);
-        Check(!insurance.Available(shop), "Cartel protection precludes buying a second insurance policy");
+        Check(!insurance.Available.Value(shop), "Cartel protection precludes buying a second insurance policy");
 
         var factory = content.ItemFactory;
         IGameItem Valuable()
@@ -790,7 +804,6 @@ internal static class Program
             tutorial.Mount(runtime);
             var shop = tutorial.Shop;
             shop.Mount(runtime);
-            // Ordinary fugitive customer triggers CounterSecurity.OpenArrest via ICounterSecuritySubject without explicit IArrestConversation.
             shop.SetShutterOpen(true);
             var fugitive = new ShopVisit(Id("customer/lower_level_flexi_buyer"));
             fugitive.Data["carryContraband"] = true;
@@ -799,8 +812,8 @@ internal static class Program
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
             var contraband = content.ItemFactory.Create(Id("item/dream_dust"));
             Check(shop.OfferCounterItem(contraband, queueWhenFull: false), "offer contraband for arrest trigger");
-            Check(CounterSecuritySystem.TryAct(shop, tutorial.Player, fugitive, CounterAction.Report) && shop.Conversation.IsActive,
-                "Ordinary customer OpenArrest falls back to ICounterSecuritySubject script");
+            Check(fugitive.TryGet<IArrestConversation>(out _) && shop.Get<CounterSecuritySession>().TryAct(tutorial.Player, fugitive, CounterAction.Report) && shop.Conversation.IsActive,
+                "Ordinary customer uses the explicitly installed arrest conversation");
         }
 
         // 4. Core: ShapeGrid.Mirrored(), TryShrinkFootprint(), and ReplaceThroughHolder rollback via Holder.
@@ -916,7 +929,7 @@ internal static class Program
         var modGun = content.ItemFactory.Create(ResilienceMod.ModGunItem);
         var silencer = content.ItemFactory.Create(Id("item/silencer"));
         var mag10 = content.ItemFactory.Create(Id("item/mag_10mm"));
-        var expanded = silencer.Get<IEquipmentFootprint>().Apply(modGun, silencer, modGun.Shape.Grid);
+        var expanded = silencer.Get<IEquipmentFootprint>().Apply(modGun, silencer, modGun.Shape.Grid, out _);
         Check(silencer.Get<IEquipmentAttachment>().Fits(modGun) && expanded.Contains(2, 0, 0) &&
               !mag10.Get<IEquipmentAttachment>().Fits(modGun),
             "External IEquipmentMounts accepts vanilla silencer at custom BarrelAnchor and rejects mismatched 10mm mag");
@@ -1423,7 +1436,7 @@ internal static class Program
                 var credits = restored.Player.Credits;
                 var unusedSpareCount = restored.Player.HeldItems.Count(spare.Definition);
                 Check(restoredEvidence.Reward == expectedReward && restoredEvidence.Severity == Math.Max(2, cardLevel) &&
-                      CounterSecuritySystem.TryAct(restoredShop, restored.Player, restoredVisit, CounterAction.Report),
+                      restoredShop.Get<CounterSecuritySession>().TryAct(restored.Player, restoredVisit, CounterAction.Report),
                     "Actual report on restored customer work uses the same evidence");
                 for (int line = 0; line < 16 && restoredShop.Conversation.IsActive; line++) restoredShop.Conversation.Advance();
                 Check(restored.Player.Credits == credits + expectedReward && restored.Player.HeldItems.Contains(ownPart) &&

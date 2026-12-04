@@ -64,7 +64,7 @@ public class ComponentHost : IComponentHost
 ```csharp
 public interface IHostStateComponent : IComponent
 {
-    string StateKey { get; }
+    ResourceId StateId { get; }
     JObject SaveState(IItemFactory factory);
     void RestoreState(JObject state, IItemFactory factory);
 }
@@ -90,7 +90,7 @@ public class StatefulComponentHost : ComponentHost, IDisposable
 
 - `Set<T>` 写入永久组件绑定；若被替换的旧实例不再被该宿主上的任何接口或覆盖层引用，触发 `IHostComponentLifetime.OnRemoved()`。
 - `Override<T>(component)` 压入一个临时效果层并返回一个 `IDisposable` 句柄；多个覆盖层可以以任意顺序 `Dispose()` 释放，栈顶生效且**不会被序列化**。
-- `WriteComponentState` / `ReadComponentState` 只读写 `IHostStateComponent` 的永久绑定，遇到未识别的 `StateKey`（例如已卸载模组写入的字段）会原样保留在内存中，下次保存时原样写回。
+- `WriteComponentState` / `ReadComponentState` 只读写 `IHostStateComponent` 的永久绑定，遇到未识别的 `StateId.FullId`（例如已卸载模组写入的字段）会原样保留在内存中，下次保存时原样写回。
 
 ```mermaid
 flowchart TD
@@ -194,7 +194,7 @@ public abstract class ItemComponent : IItemOwnedComponent, IItemComponentLifecyc
 
 在 Items 注册阶段声明共享敷料能力即可自动接入。按实例装配敷料时，可在定义上声明 `ps::category/wound_dressing`。在拾荒后处理完成后才新增敷料时，用 `DressingUseRules.Attach(writer, definition)` 显式接入。已有的物品使用行为优先。能力发现只在注册阶段遍历目录一次。
 
-伤势由严重程度、是否稳定及是否刚受伤组成。拾荒读取生效的刚受伤标志。外部治疗可调用 `ScavengingInjuries.TryTreat(player, healing)`。临时伤势修饰会覆盖整个状态，覆盖期间敷料不可使用。每晚结算基础伤势，撤销修饰后即可看到恢复结果。
+伤势由严重程度、是否稳定及是否刚受伤组成。拾荒读取生效的刚受伤标志。外部治疗可调用 `player.Get<IScavengingInjuries>().TryTreat(healing)`。临时伤势修饰会覆盖整个状态，覆盖期间敷料不可使用。每晚结算基础伤势，撤销修饰后即可看到恢复结果。
 
 #### PO 固定时钟
 

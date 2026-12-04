@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Items;
 using System;
 using System.Collections.Generic;
@@ -11,7 +12,8 @@ namespace ProbablyOverhaul.Story;
 /// <summary>Saved player flags. Any contributor can read or write the same key.</summary>
 public sealed class StoryFlags : IHostStateComponent
 {
-    string IHostStateComponent.StateKey => "flags";
+    private static readonly ResourceId SnapshotId = new("ps", "component", "flags");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
     JObject IHostStateComponent.SaveState(IItemFactory factory) => Save();
     void IHostStateComponent.RestoreState(JObject state, IItemFactory factory) => Read(state);
 

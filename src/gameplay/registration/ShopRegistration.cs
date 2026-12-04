@@ -1,5 +1,5 @@
 using System;
-using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Content;
 
@@ -34,27 +34,21 @@ public static class ShopRegistration
         });
     }
 
-    /// <summary>Assemble a per-shop component and serialize its named shop snapshot fields.
-    /// Assembly runs before restoration. Both callbacks resolve the component currently installed on that shop.</summary>
-    public static void RegisterShopState<T>(this ContentContext writer, Func<ShopSession, T> create,
-        Action<T, JObject> write, Action<T, JObject> read) where T : class, IComponent
+    /// <summary>Restore an optional component from its own section as soon as a queued or active visit is loaded.</summary>
+    public static void RegisterVisitState<T>(this DefinitionWriter<CustomerDefinition> writer, ResourceId id,
+        Func<ShopVisit, T> create) where T : class, IHostStateComponent
     {
         writer.RequireActive();
-        if (create == null || write == null || read == null) throw new ArgumentNullException(
-            create == null ? nameof(create) : write == null ? nameof(write) : nameof(read));
-        var catalog = writer.Shop;
-        catalog.OnShopCreated(shop => shop.Set<T>(create(shop)));
-        catalog.OnSnapshot((shop, data) => { if (shop.TryGet<T>(out var state)) write(state, data); },
-            (shop, data) => { if (shop.TryGet<T>(out var state)) read(state, data); });
-    }
-
-    /// <summary>Persist provider-owned visit fields, including while a visitor is still queued. The cursor is supplied for the active dialogue.</summary>
-    public static void OnVisitSnapshot(this DefinitionWriter<CustomerDefinition> writer,
-        Action<ShopVisit, JObject, string> write, Action<ShopVisit, JObject> read = null)
-    {
-        writer.RequireActive();
-        writer.Shop.WriteVisitSnapshot += write ?? throw new ArgumentNullException(nameof(write));
-        writer.Shop.ReadVisitSnapshot += read;
+        if (id.Kind != "component") throw new ArgumentException("Expected a component ID.", nameof(id));
+        if (create == null) throw new ArgumentNullException(nameof(create));
+        writer.Record(id, id, nameof(RegisterVisitState));
+        writer.Shop.VisitStateReaders[id.FullId] = (visit, data, factory) =>
+        {
+            var component = create(visit);
+            if (component == null || !component.StateId.Equals(id)) throw new InvalidOperationException("Mismatched visit component: " + id);
+            visit.Set(component);
+            component.RestoreState(data, factory);
+        };
     }
 
     /// <summary>Install shared abilities before each customer's own assembly, on creation and restoration.</summary>

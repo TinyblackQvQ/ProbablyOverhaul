@@ -59,7 +59,8 @@ internal sealed class TradePermits : ITradePermits, IHostStateComponent, IHostCo
         if (category.Kind != "category" || level <= 0) throw new ArgumentException("Invalid trade permit.");
     }
     public void OnRemoved() => events.Dispose();
-    public string StateKey => "probablystolen::component/trade_permits";
+    private static readonly ResourceId SnapshotId = new("probablystolen", "component", "trade_permits");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
     public JObject SaveState(IItemFactory factory)
     {
         var rows = new JArray();

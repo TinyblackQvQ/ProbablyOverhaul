@@ -92,7 +92,9 @@ internal sealed class ShopInventoryControls : IInventoryWindowControls
     public WindowElement ItemIcon(WindowValue<ShopSpriteReference> sprite, int width, int height) => mount =>
     {
         if (sprite == null || width <= 0 || height <= 0) throw new ArgumentException("An item icon needs a source and a positive size.");
-        var image = WindowUI.Image(mount.Root, null, Color.white);
+        // Size/layout mounts use a top-left pivot; Image aligns its aspect-fitted quad to its own pivot.
+        var icon = WindowUI.Stretch(mount.Root, "Artwork");
+        var image = WindowUI.Image(icon, null, Color.white);
         image.preserveAspect = true;
         sprite.Watch(mount, reference =>
         {

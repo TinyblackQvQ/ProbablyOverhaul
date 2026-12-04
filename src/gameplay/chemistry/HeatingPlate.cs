@@ -1,13 +1,9 @@
 using System;
 using Newtonsoft.Json.Linq;
-using ProbablyOverhaul.Agriculture;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Machines;
-using ProbablyOverhaul.Presentation;
-using ProbablyOverhaul.Shop;
-using static ProbablyOverhaul.Presentation.WindowUI;
 
 namespace ProbablyOverhaul.Chemistry;
 
@@ -16,19 +12,26 @@ public interface IHeatingPlate : IItemComponent
 {
     HeatingMode Mode { get; }
     int Target { get; }
+    int MaximumTarget { get; }
+    bool CanAdjustTarget { get; }
+    double? BottleTemperature { get; }
     void SetMode(HeatingMode mode);
     bool SetTarget(int celsius);
 }
 
-internal sealed class HeatingPlate : LaboratoryStation, IHeatingPlate, IEnvironmentTemperature, IItemInfoProvider
+internal sealed partial class HeatingPlate : LaboratoryStation, IHeatingPlate, IEnvironmentTemperature, IItemInfoProvider
 {
-    private int selectedTemperature = 99;
+    private const int BasicTarget = 99, UpgradedTarget = 160;
+    private int selectedTemperature = BasicTarget;
     public HeatingMode Mode { get; private set; }
-    public int Target => ModuleCount switch { 0 => 99, 1 => 160, _ => selectedTemperature };
+    public int MaximumTarget => ModuleCount == 0 ? BasicTarget : UpgradedTarget;
+    public bool CanAdjustTarget => ModuleCount >= 2;
+    public int Target => CanAdjustTarget ? selectedTemperature : MaximumTarget;
+    public double? BottleTemperature => Liquid?.Contents.Temperature;
     internal static void Register(ItemWriter w)
     {
         var texts = new LaboratoryText(w,StockItem.Item("heating_plate"),("container","Container"),("modules","Modules"),
-            ("control","Control"),("off","Off"),("low","Low"),("high","High"),("target","Target"),("maximum","Maximum {0} °C"),
+            ("control","Control"),("off","Off"),("low","Low"),("high","High"),("current","Container temperature"),("target","Target"),("maximum","Maximum {0} °C"),
             ("slow","Slow heating"),("fast","Fast heating"),("very_fast","Very fast heating"));
         LaboratoryEquipment.Register(w,"heating_plate",250,texts,(d,b) =>
         {
@@ -48,7 +51,7 @@ internal sealed class HeatingPlate : LaboratoryStation, IHeatingPlate, IEnvironm
     public bool SetTarget(int celsius)
     {
         RequireRuntimeMutation();
-        if (ModuleCount < 2 || celsius < 26 || celsius > 160 || selectedTemperature == celsius) return false;
+        if (!CanAdjustTarget || celsius < 0 || celsius > MaximumTarget || selectedTemperature == celsius) return false;
         selectedTemperature = celsius;
         MarkDataChanged();
         return true;
@@ -63,23 +66,9 @@ internal sealed class HeatingPlate : LaboratoryStation, IHeatingPlate, IEnvironm
         double speed = 1 + difference * (Mode == HeatingMode.High ? 30 : 10) * multiplier / 350.0;
         return new TemperatureConditions(target,speed);
     }
-    public override ItemWindowContent Build(IGameItem item)
-    {
-        var change = HusbandryWindows.ItemChanges(item);
-        var adjustable = new WindowValue<bool>(() => ModuleCount >= 2, change);
-        return new ItemInventoryWindow(Panel,null,Texts.Get,c => c.SectionRow(Inventory(0),Inventory(1),
-            new MachineSection(_ => Column(4,RadioGroup(new[]{Texts.Caption("off"),Texts.Caption("low"),Texts.Caption("high")},
-                new WindowValue<int>(() => (int)Mode,change), n => SetMode((HeatingMode)n)),
-                ReactiveText(new WindowValue<double?>(() => Liquid?.Contents.Temperature,change),
-                    (_,value) => value.HasValue ? $"{value.Value:F1} °C" : "—")), "control"),
-            new MachineSection(_ => Row(3,
-                ShowWhen(adjustable, Button("−5",() => SetTarget(Math.Max(26,Target-5)),new WindowValue<bool>(() => ModuleCount>=2 && Target>26,change))),
-                ReactiveText(new WindowValue<int>(() => Target,change),(_,v) => $"{v} °C"),
-                ShowWhen(adjustable, Button("+5",() => SetTarget(Math.Min(160,Target+5)),new WindowValue<bool>(() => ModuleCount>=2 && Target<160,change)))), "target")));
-    }
     public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output)
     {
-        output.Add(new ItemInfoEntry(Texts["maximum"].Format(ModuleCount==0 ? 99 : 160)));
+        output.Add(new ItemInfoEntry(Texts["maximum"].Format(MaximumTarget)));
         output.Add(new ItemInfoEntry(Texts.Get(ModuleCount < 3 ? "slow" : ModuleCount == 3 ? "fast" : "very_fast")));
     }
     public override JObject SaveData(IItemFactory operation)
@@ -90,7 +79,7 @@ internal sealed class HeatingPlate : LaboratoryStation, IHeatingPlate, IEnvironm
     }
     public override void ReadData(JObject data,int version,IItemFactory operation)
     {
-        if ((int?)data?["mode"] is not int mode || mode is < 0 or > 2 || (int?)data["target"] is not int target || target is < 26 or > 160)
+        if ((int?)data?["mode"] is not int mode || mode is < 0 or > 2 || (int?)data["target"] is not int target || target is < 0 or > UpgradedTarget)
             throw new ArgumentException("Invalid heating plate settings.");
         base.ReadData(data,version,operation); Mode = (HeatingMode)mode; selectedTemperature = target;
     }

@@ -17,8 +17,17 @@ internal static partial class PrintingContent
     private sealed class Footprint : IEquipmentFootprint, ISharableComponent
     {
         private readonly Func<IGameItem, IGameItem, ShapeGrid, ShapeGrid> modify;
-        internal Footprint(Func<IGameItem, IGameItem, ShapeGrid, ShapeGrid> modify) => this.modify = modify;
-        public ShapeGrid Apply(IGameItem equipment, IGameItem part, ShapeGrid body) => modify(equipment, part, body);
+        private readonly (int X, int Y) offset;
+        internal Footprint(Func<IGameItem, IGameItem, ShapeGrid, ShapeGrid> modify, (int X, int Y) offset = default)
+        {
+            this.modify = modify;
+            this.offset = offset;
+        }
+        public ShapeGrid Apply(IGameItem equipment, IGameItem part, ShapeGrid body, out (int X, int Y) inputOffset)
+        {
+            inputOffset = offset;
+            return modify(equipment, part, body);
+        }
     }
 
     private sealed class Attachment : IEquipmentAttachment, ISharableComponent, IItemInfoProvider
@@ -137,7 +146,7 @@ internal static partial class PrintingContent
                     if ((x < part.Shape.Grid.Width && y <= part.Shape.Grid.Height) || body.Contains(x - offset, y))
                         cells[y * width + x] = 1;
             return new ShapeGrid(width, height, cells);
-        });
+        }, (offset, 0));
         void Part(string id, string name, int price, string shape, EquipmentSocketKind kind,
             int[] percent, int[] flat, ResourceId? magazineType = null, ResourceId? group = null, bool makeshift = false, Footprint footprint = null, SuppressionLevel suppression = SuppressionLevel.None, Func<IEquipmentMounts, bool> accepts = null)
         {

@@ -2,6 +2,7 @@ using System;
 using ProbablyOverhaul.Content;
 using System.Collections.Generic;
 using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Items;
 
 namespace ProbablyOverhaul.Shop;
 
@@ -27,15 +28,36 @@ public sealed class CustomerDefinition : FunctionDefinition
     public bool IsMinorVisitor { get; set; }
     /// <summary>Eligibility for the random warrant pool, keyed to the notice used for arrest records.</summary>
     public ResourceId? RandomWarrant { get; set; }
-    public CustomerTrade Trade { get; set; }
+    private CustomerTrade trade;
+    private bool published;
+    public CustomerTrade Trade
+    {
+        get => trade;
+        set
+        {
+            if (published) throw new InvalidOperationException("Assign trade terms during customer registration.");
+            trade = value;
+        }
+    }
+    internal void Seal() => published = true;
+    public HandlerSlot<Func<ShopVisit, IGameItem, long?>> Bid { get; }
+    public HandlerSlot<Func<ShopVisit, IGameItem, long?>> AgreedPayment { get; }
+    public HandlerSlot<Func<ShopSession, long?>> StartingBudget { get; }
+    public HandlerSlot<Func<ShopSession, int>> SupplierMarkupPercent { get; }
+    public HandlerSlot<Func<ShopVisit, IGameItem, int>> BidAdjustmentPercent { get; }
+    public HandlerSlot<Func<ShopSession, int?>> RefuseContrabandChance { get; }
     private Action<ShopSession, ShopVisit> assemble;
     public void Extend(Action<ShopVisit> configure)
     {
         if (configure == null) throw new ArgumentNullException(nameof(configure));
-        assemble += (_, visit) => configure(visit);
+        Extend((_, visit) => configure(visit));
     }
-    public void Extend(Action<ShopSession, ShopVisit> configure) => assemble += configure ?? throw new ArgumentNullException(nameof(configure));
-    internal void Assemble(ShopSession shop, ShopVisit visit) => assemble?.Invoke(shop, visit);
+    public void Extend(Action<ShopSession, ShopVisit> configure)
+    {
+        if (published) throw new InvalidOperationException("Extend visits during customer registration.");
+        assemble += configure ?? throw new ArgumentNullException(nameof(configure));
+    }
+    public HandlerSlot<Action<ShopSession, ShopVisit>> Assemble { get; }
 
     public static CustomerDefinition Invited(ResourceId id, string name, Action<ShopSession> arrive,
         Action<ShopSession> depart = null, Func<ShopSession, bool> available = null) =>
@@ -46,6 +68,13 @@ public sealed class CustomerDefinition : FunctionDefinition
     {
         if (id.Kind != "customer" || string.IsNullOrEmpty(id.Id)) throw new ArgumentException("A customer resource ID is required.", nameof(id));
         Name = name ?? throw new ArgumentNullException(nameof(name));
+        Assemble = DefineFunction<Action<ShopSession, ShopVisit>>((shop, visit) => assemble?.Invoke(shop, visit), nameof(Assemble));
+        Bid = DefineFunction<Func<ShopVisit, IGameItem, long?>>((visit, item) => Trade?.Bid?.Invoke(visit, item), nameof(Bid));
+        AgreedPayment = DefineFunction<Func<ShopVisit, IGameItem, long?>>((visit, item) => Trade?.AgreedPayment?.Invoke(visit, item), nameof(AgreedPayment));
+        StartingBudget = DefineFunction<Func<ShopSession, long?>>(shop => Trade?.StartingBudget?.Invoke(shop), nameof(StartingBudget));
+        SupplierMarkupPercent = DefineFunction<Func<ShopSession, int>>(shop => Trade?.SupplierMarkupPercent?.Invoke(shop) ?? 0, nameof(SupplierMarkupPercent));
+        BidAdjustmentPercent = DefineFunction<Func<ShopVisit, IGameItem, int>>((visit, item) => Trade?.BidAdjustmentPercent?.Invoke(visit, item) ?? 0, nameof(BidAdjustmentPercent));
+        RefuseContrabandChance = DefineFunction<Func<ShopSession, int?>>(shop => Trade?.RefuseContrabandChance?.Invoke(shop), nameof(RefuseContrabandChance));
         Arrive = DefineFunction<Action<ShopSession>>(arrive ?? throw new ArgumentNullException(nameof(arrive)), nameof(Arrive));
         Depart = DefineFunction<Action<ShopSession>>(depart ?? (static _ => { }), nameof(Depart));
         Available = DefineFunction<Func<ShopSession, bool>>(available ?? (static _ => true), nameof(Available));
@@ -84,16 +113,16 @@ public sealed class PhoneServiceDefinition : FunctionDefinition
     }
 }
 
-public sealed class OutsideDestinationDefinition : FunctionDefinition
+public class OutsideDestinationDefinition : FunctionDefinition
 {
     public string Name { get; }
     public HandlerSlot<Func<ShopSession, bool>> Available { get; }
     public Dialogue.DialogueText Title { get; set; }
     public Dialogue.DialogueText LeaveWarning { get; set; }
-    public Func<ShopSession, bool> Discovered { get; set; }
+    public HandlerSlot<Func<ShopSession, bool>> Discovered { get; }
     public ResourceId? SceneId { get; set; }
     /// <summary>Supply the travelling player to this particular scene instance before it mounts, including after loading a save.</summary>
-    public Action<Scenes.IScene, Players.Player> PrepareScene { get; set; }
+    public HandlerSlot<Action<Scenes.IScene, Players.Player>> PrepareScene { get; }
     public ResourceId? Ambience { get; set; }
     public string ImageKey { get; set; }
     /// <summary>Optional backdrop from the scene's transit artwork. A registered SceneId supplies its own scene.</summary>
@@ -108,10 +137,13 @@ public sealed class OutsideDestinationDefinition : FunctionDefinition
     public HandlerSlot<Action<ShopSession>> Return { get; }
 
     public OutsideDestinationDefinition(ResourceId id, string name, Action<ShopSession> enter,
-        Action<ShopSession> onReturn = null, Func<ShopSession, bool> available = null) : base(id)
+        Action<ShopSession> onReturn = null, Func<ShopSession, bool> available = null, Func<ShopSession, bool> discovered = null,
+        Action<Scenes.IScene, Players.Player> prepareScene = null) : base(id)
     {
         if (id.Kind != "outside_destination" || string.IsNullOrEmpty(id.Id)) throw new ArgumentException("An outside destination resource ID is required.", nameof(id));
         Name = name ?? throw new ArgumentNullException(nameof(name));
+        Discovered = DefineFunction<Func<ShopSession, bool>>(discovered ?? (static _ => true), nameof(Discovered));
+        PrepareScene = DefineFunction<Action<Scenes.IScene, Players.Player>>(prepareScene ?? (static (_, _) => { }), nameof(PrepareScene));
         Enter = DefineFunction<Action<ShopSession>>(enter ?? throw new ArgumentNullException(nameof(enter)), nameof(Enter));
         Return = DefineFunction<Action<ShopSession>>(onReturn ?? (static _ => { }), nameof(Return));
         Available = DefineFunction<Func<ShopSession, bool>>(available ?? (static _ => true), nameof(Available));
@@ -157,13 +189,7 @@ public sealed class ShopCatalog : ProbablyOverhaul.Components.IComponent
     internal Action<VisitAssembly> PreparingVisit { get; set; }
     internal Action<VisitAssembly> PreparedVisit { get; set; }
 
-    internal Action<ShopVisit, Newtonsoft.Json.Linq.JObject, string> WriteVisitSnapshot { get; set; }
-    internal Action<ShopVisit, Newtonsoft.Json.Linq.JObject> ReadVisitSnapshot { get; set; }
-    private Action<ShopSession, Newtonsoft.Json.Linq.JObject> writeState, readState;
-    internal void OnSnapshot(Action<ShopSession, Newtonsoft.Json.Linq.JObject> write, Action<ShopSession, Newtonsoft.Json.Linq.JObject> read)
-    { writeState += write; readState += read; }
-    internal void WriteState(ShopSession shop, Newtonsoft.Json.Linq.JObject data) => writeState?.Invoke(shop, data);
-    internal void ReadState(ShopSession shop, Newtonsoft.Json.Linq.JObject data) => readState?.Invoke(shop, data);
+    internal Dictionary<string, Action<ShopVisit, Newtonsoft.Json.Linq.JObject, Items.IItemFactory>> VisitStateReaders { get; } = new(StringComparer.Ordinal);
 
     private Action<ShopSession> assembleShop;
     internal void OnShopCreated(Action<ShopSession> assemble) => assembleShop += assemble;
@@ -207,6 +233,7 @@ public sealed class ShopCatalog : ProbablyOverhaul.Components.IComponent
     internal IReadOnlyList<CustomerDefinition> CloseCustomers()
     {
         var all = new List<CustomerDefinition>(customers.Values);
+        foreach (var entry in all) entry.Seal();
         Customers = all.AsReadOnly();
         RegularCustomers = all.Exists(entry => entry.RequiresInvitation)
             ? all.FindAll(entry => !entry.RequiresInvitation).AsReadOnly() : Customers;

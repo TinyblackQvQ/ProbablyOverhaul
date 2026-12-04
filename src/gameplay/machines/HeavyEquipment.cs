@@ -34,7 +34,7 @@ internal static class HeavyEquipment
     }
     internal static void Configure(RegistrationPlan plan)
     {
-        plan.OnPostRegister(BuiltInFlows.Items, w => MachineInstructions.Register(w, MirageProjector.InstructionsId));
+        plan.OnPostRegister(BuiltInFlows.Items, MachineInstructions.Register);
         plan.OnRegister(BuiltInFlows.NightServices, w =>
         {
             w.Edit(w.Shop.TryRouteOverflow).RegBefore(static (ref FunctionCall<(ShopGrid Grid, IGameItem Item), bool> call) =>
@@ -43,9 +43,10 @@ internal static class HeavyEquipment
                 if (HopperRoutes.Of(grid.Session)?.TryOverflow(grid.InventoryRegion, item) == true) call.Return(true);
             });
             w.Edit(w.Shop.Night.Early).RegBefore(static (ref FunctionCall<(ShopSession Shop, IReadOnlyList<IGameItem> Items), ValueTuple> call) =>
-                call.Arguments.Shop.ProjectorAttractiveness = 0);
+                call.Arguments.Shop.Get<ProjectorDisplay>().SetBonus(0));
             w.OnShopCreated(shop =>
             {
+                shop.Set(new ProjectorDisplay(shop));
                 shop.Set(new HopperRoutes(shop));
                 shop.Events.Subscribe<CompletedNightPhase>(step =>
                 {

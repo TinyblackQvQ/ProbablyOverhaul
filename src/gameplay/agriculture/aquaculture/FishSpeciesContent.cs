@@ -18,7 +18,7 @@ public static class FishItems
         var id = form == FishForm.Roe ? species.Roe.Value : form == FishForm.Fry ? species.Fry.Value : species.Fish;
         var definition = new ItemDefinition(id, b =>
         {
-            var fish = species.CreateStock(species, form);
+            var fish = species.CreateStock.Value(species, form);
             b.Add<IDynamicItemShape>(new AnimalShape(species.FishShapes, (int)form));
             b.Add<FishStock>(fish);
             b.Add<IAquaticStock>(fish);
@@ -28,7 +28,7 @@ public static class FishItems
             if (species.Roe.HasValue) b.Add<IAquaticReproduction>(fish);
             if (form == FishForm.Fish)
             {
-                if (species.CreateHarvest?.Invoke(fish) is IHarvestableStock harvest)
+                if (species.CreateHarvest.Value(fish) is IHarvestableStock harvest)
                 {
                     b.Add<IHarvestableStock>(harvest);
                     if (harvest is IEggLayer layer) b.Add<IEggLayer>(layer);
@@ -61,11 +61,11 @@ internal static class FishSpeciesContent
 
     private static FishSpeciesDefinition Tilapia(string name, bool gutter = false, bool graft = false) =>
         new(Id(name), Id(name + "_roe"), Id(name + "_fry"), new[] { 0, 1, 3, gutter ? 6 : 5, gutter ? 10 : 8, gutter ? 16 : 13 },
-            new[] { 0, 0, 50, 200, 450, 600 }, new[] { 100, 100, 100, 350, 750, 1000 })
+            new[] { 0, 0, 50, 200, 450, 600 }, new[] { 100, 100, 100, 350, 750, 1000 },
+            harvest: fish => new FishHarvest(fish, pelletProof: gutter, gramsPerGraft: graft ? 200 : 0))
         {
             BreedChance = 15,
             MeatGrowthBonus = .25f,
-            CreateHarvest = fish => new FishHarvest(fish, pelletProof: gutter, gramsPerGraft: graft ? 200 : 0),
             OldAge = gutter ? 33 : 27,
             Efficiency = gutter ? .85f : graft ? .7f : .9f,
             Waste = graft ? 1 : .5f,
@@ -77,9 +77,8 @@ internal static class FishSpeciesContent
 
     private static FishSpeciesDefinition Eel(bool electric) =>
         new(Id(electric ? "electric_eel" : "eel"), null, null, new[] { 0, 0, 0, 5, 10, 18 },
-            new[] { 0, 0, 150, 600, 1400, 2400 }, new[] { 0, 0, 200, 600, 1200, 2000 })
+            new[] { 0, 0, 150, 600, 1400, 2400 }, new[] { 0, 0, 200, 600, 1200, 2000 }, harvest: fish => new FishHarvest(fish, eelCuts: true))
         {
-            CreateHarvest = fish => new FishHarvest(fish, eelCuts: true),
             OldAge = 36,
             Upkeep = electric ? 5.25f : 3,
             MaxHealth = 120,
@@ -108,8 +107,19 @@ internal static class FishSpeciesContent
             FishShapes = new[] { null, null, Rect(7, 2), Rect(7, 2), Rect(7, 2), Rect(7, 2) }
         };
 
+    internal static void Configure(RegistrationPlan plan) => plan.OnRegister(AgricultureFlows.FishSpecies, writer =>
+    {
+        writer.Register(Tilapia("tilapia"));
+        writer.Register(Tilapia("gutter_tilapia", gutter: true));
+        writer.Register(Tilapia("graft_tilapia", graft: true));
+        writer.Register(Eel(false));
+        writer.Register(Eel(true));
+        writer.Register(Sturgeon());
+    });
+
     internal static void Register(ItemWriter writer, ItemCategoryDefinition fish, ItemCategoryDefinition group)
     {
+        var definitions = writer.Results.Get(AgricultureFlows.FishSpecies);
         void Species(FishSpeciesDefinition species, string name, string[] stages, int eggPrice = 0, string fertilized = null, bool medical = false)
         {
             var sprites = System.Array.ConvertAll(stages, key => key == null ? null : new ShopSpriteReference("Items/items_aquaculture", key));
@@ -142,14 +152,14 @@ internal static class FishSpeciesContent
                         item => !item.Get<IAquaticReproduction>().Fertilized));
             }
         }
-        void TilapiaStock(string id, string name, string variant, int price, string roe, bool gutter = false, bool graft = false) =>
-            Species(Tilapia(id, gutter, graft), name, new[] { "roe" + roe, "fries", "tilapia_small" + variant,
+        void TilapiaStock(string id, string name, string variant, int price, string roe, bool graft = false) =>
+            Species(definitions[Id(id)], name, new[] { "roe" + roe, "fries", "tilapia_small" + variant,
                 "tilapia" + variant, "tilapia_large" + variant, "tilapia_large" + variant }, price, "roe_fertilized" + roe, graft);
         TilapiaStock("tilapia", "Tilapia", "1", 30, "");
-        TilapiaStock("gutter_tilapia", "Gutter Tilapia", "3", 15, "3", gutter: true);
+        TilapiaStock("gutter_tilapia", "Gutter Tilapia", "3", 15, "3");
         TilapiaStock("graft_tilapia", "Graft Tilapia", "2", 60, "2", graft: true);
-        Species(Eel(false), "Eel", new[] { null, null, "eel_small1", "eel1", "eel_large1", "eel_large1" });
-        Species(Eel(true), "Electric Eel", new[] { null, null, "eel_small2", "eel2", "eel_large2", "eel_large2" });
-        Species(Sturgeon(), "Sturgeon", new[] { null, null, "sturgeon", "sturgeon", "sturgeon", "sturgeon" });
+        Species(definitions[Id("eel")], "Eel", new[] { null, null, "eel_small1", "eel1", "eel_large1", "eel_large1" });
+        Species(definitions[Id("electric_eel")], "Electric Eel", new[] { null, null, "eel_small2", "eel2", "eel_large2", "eel_large2" });
+        Species(definitions[Id("sturgeon")], "Sturgeon", new[] { null, null, "sturgeon", "sturgeon", "sturgeon", "sturgeon" });
     }
 }

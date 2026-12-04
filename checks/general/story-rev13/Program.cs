@@ -96,7 +96,9 @@ internal static partial class Program
                 visitor.Extend(v => {
                     v.Set<IWantedCustomer>(new WantedCustomer(v,50));
                     if ((bool?)v.Data["ownBudget"] == true) v.Set<ITradeAbility>(new VisitingBudget());
-                    v.Set<ICounterSecuritySubject>(new CounterSecuritySubject());
+                    var subject = new CounterSecuritySubject { HolsterResumesDialogue = true };
+                    v.Set<ICounterSecuritySubject>(subject);
+                    v.Set<IArrestConversation>(subject);
                     v.Set<ITradeReputation>(new FactionTradeReputation(Id("faction/lower_level")));
                 });
                 w.Register(visitor);
@@ -138,15 +140,15 @@ internal static partial class Program
         CheckActorContracts(content, initial);
         string jacksonFlag = ProbablyOverhaul.Story.Content.ShopStoryContent.JacksonIntroduced;
         Check(content.Shop.TryGetOutsideDestination(Id("outside_destination/dr_jackson"), out var jackson) &&
-            !jackson.Discovered(initial.Shop), "The tutorial starts before the Jackson introduction");
+            !jackson.Discovered.Value(initial.Shop), "The tutorial starts before the Jackson introduction");
         setup.TrySetSkipIntro(true);
         using (var customSkip = GameRun.Create(setup.CreateRequest(), content))
         {
             var flags = customSkip.Player.Get<StoryFlags>();
-            Check(flags.Get<bool>(jacksonFlag) && jackson.Discovered(customSkip.Shop), "A custom scenario inherits skipped introductions");
+            Check(flags.Get<bool>(jacksonFlag) && jackson.Discovered.Value(customSkip.Shop), "A custom scenario inherits skipped introductions");
             flags.Set(jacksonFlag, false);
             using var resumed = GameRun.Restore(customSkip.SaveData(), content);
-            Check(!jackson.Discovered(resumed.Shop), "Jackson discovery follows the saved story state");
+            Check(!jackson.Discovered.Value(resumed.Shop), "Jackson discovery follows the saved story state");
         }
         JObject Fresh(int day)
         {
@@ -262,24 +264,24 @@ internal static partial class Program
             var warrant = (WantedCustomer)guest.Get<IWantedCustomer>();
             warrant.Bounty = 812;
             long cash = run.Player.Credits;
-            Check(!CounterSecuritySystem.TryAct(shop,run.Player,guest,CounterAction.Draw),"locked sidearm");
-            Check(CounterSecuritySystem.TryAct(shop,run.Player,guest,CounterAction.Report) && run.Player.Credits==cash,"bounty awaits escort");
-            Check(!CounterSecuritySystem.TryAct(shop,run.Player,guest,CounterAction.Report),"resolved report cannot pay twice");
+            Check(!shop.Get<CounterSecuritySession>().TryAct(run.Player,guest,CounterAction.Draw),"locked sidearm");
+            Check(shop.Get<CounterSecuritySession>().TryAct(run.Player,guest,CounterAction.Report) && run.Player.Credits==cash,"bounty awaits escort");
+            Check(!shop.Get<CounterSecuritySession>().TryAct(run.Player,guest,CounterAction.Report),"resolved report cannot pay twice");
             Check(shop.CurrentVisit == guest && !shop.TryDismissCustomer(),"reported visitor waits for the patrol");
             Check(shop.Conversation.Advance() && shop.Conversation.Advance() && shop.Conversation.Current.Position == ProbablyOverhaul.Dialogue.DialogueSpeakerPosition.Security &&
                 shop.Conversation.Advance() && shop.CurrentVisit == null && run.Player.Credits == cash+812,"patrol takes the visitor away before the reward");
             Welcome();
             ((WantedCustomer)shop.CurrentVisit.Get<IWantedCustomer>()).IsWanted = false;
             cash = run.Player.Credits;
-            Check(CounterSecuritySystem.TryAct(shop,run.Player,shop.CurrentVisit,CounterAction.Report) && run.Player.Credits==cash,"false report awaits escort");
+            Check(shop.Get<CounterSecuritySession>().TryAct(run.Player,shop.CurrentVisit,CounterAction.Report) && run.Player.Credits==cash,"false report awaits escort");
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
             Check(run.Player.Credits==cash-50,"revoked warrant follows false report rules");
             Welcome(); guest = shop.CurrentVisit;
             flags.Set(ProbablyOverhaul.Story.Content.ShopStoryContent.SidearmUnlocked,true);
-            Check(CounterSecuritySystem.TryAct(shop,run.Player,guest,CounterAction.Draw) && shop.Get<CounterSecuritySession>().IsAiming,"draw for this visit");
+            Check(shop.Get<CounterSecuritySession>().TryAct(run.Player,guest,CounterAction.Draw) && shop.Get<CounterSecuritySession>().IsAiming,"draw for this visit");
             Check(shop.TryQuoteTrade(kit,out _,out var afterDraw) && afterDraw==price,"drawing preserves prices");
-            Check(CounterSecuritySystem.TryAct(shop,run.Player,guest,CounterAction.Holster) && !shop.Get<CounterSecuritySession>().IsAiming,"holster without shooting");
-            Check(TradeSystem.TryBargain(shop.ActiveTrade,guest,BargainOffer.Discount,25),"offer customer a discount");
+            Check(shop.Get<CounterSecuritySession>().TryAct(run.Player,guest,CounterAction.Holster) && !shop.Get<CounterSecuritySession>().IsAiming,"holster without shooting");
+            Check(shop.ActiveTrade.TryBargain(guest,BargainOffer.Discount,25),"offer customer a discount");
             Check(shop.Conversation.IsActive && shop.CanDiscussTrade && shop.TryQuoteTrade(kit,out direction,out price) && price == 3,
                 "discount is in the active quote while the customer is still speaking");
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
@@ -287,15 +289,15 @@ internal static partial class Program
             double before = run.Player.Reputation.ForFaction(Id("faction/lower_level")).Amount;
             Check(shop.TryTradeAt(kit,direction,price) && run.Player.Reputation.ForFaction(Id("faction/lower_level")).Amount>before,"receipt applies the buyer's faction standing");
             long priorEvidence = shop.Get<ShopInvestigation>().Outstanding;
-            Check(CounterSecuritySystem.TryAct(shop,run.Player,guest,CounterAction.Draw) &&
-                CounterSecuritySystem.TryAct(shop,run.Player,guest,CounterAction.Shoot) &&
+            Check(shop.Get<CounterSecuritySession>().TryAct(run.Player,guest,CounterAction.Draw) &&
+                shop.Get<CounterSecuritySession>().TryAct(run.Player,guest,CounterAction.Shoot) &&
                 shop.Conversation.IsActive && !shop.Get<CounterSecuritySession>().IsAiming && shop.Get<ShopInvestigation>().Outstanding == priorEvidence,
                 "civilian shooting starts the inspection before settlement");
             while (shop.Conversation.IsActive) Check(shop.Conversation.Advance(), "complete the shooting investigation");
             Check(shop.Get<ShopInvestigation>().Outstanding == priorEvidence + 250 && shop.CurrentVisit != guest, "officers settle the manslaughter charge");
             Welcome(ownBudget:true);
             var visitor = shop.CurrentVisit;
-            Check(shop.CustomerBudget == 200 && TradeSystem.TryBargain(shop.ActiveTrade, visitor, BargainOffer.Discount,25) &&
+            Check(shop.CustomerBudget == 200 && shop.ActiveTrade.TryBargain(visitor, BargainOffer.Discount,25) &&
                 shop.CustomerBudget == 300 && visitor.Budget == 1000, "bargaining adjusts the active mod participant's budget");
         });
         Play(Fresh(1),null,(run,shop) =>
@@ -308,19 +310,19 @@ internal static partial class Program
             }
             Check(Penalty()==1 && run.Player.TryAddPerk(sleeper) && Penalty()==0 &&
                 run.Player.TryRemovePerk(sleeper) && Penalty()==1,"install and remove Short Sleeper attendance behavior");
-            Check(shop.Catalog.TryGetPhoneContact(51189,out var contact) && contact.Answer(shop)==null,"Odin's number before introduction");
+            Check(shop.Catalog.TryGetPhoneContact(51189,out var contact) && contact.Answer.Value(shop, false)==null,"Odin's number before introduction");
             var flags = run.Player.Get<StoryFlags>();
             flags.Set("odin.available", true);
             var phone = new DialogueSession();
-            phone.Open(contact.Answer(shop));
+            phone.Open(contact.Answer.Value(shop, false));
             Check(phone.Current.Text.Key=="odin_regular1" && phone.Choose(0) &&
-                flags.Get<int>("odin.visitDay")==shop.Day+2 && contact.Answer(shop)==null,"51189 appointment enters conversation and sets cooldown");
+                flags.Get<int>("odin.visitDay")==shop.Day+2 && contact.Answer.Value(shop, false)==null,"51189 appointment enters conversation and sets cooldown");
             phone.Close();
             flags.Set("test.service",true);
             CloseBusiness(shop);
             var extra = shop.Catalog.Results.Get(BuiltInFlows.NightServices).Single(s => s.Id.Source=="test");
             foreach (var service in shop.Catalog.Results.Get(BuiltInFlows.NightServices))
-                if (service.Available(shop)) shop.Get<ShopNightServices>().SelectNightService(service,ReferenceEquals(service,extra));
+                if (service.Available.Value(shop)) shop.Get<ShopNightServices>().SelectNightService(service,ReferenceEquals(service,extra));
             long cash = run.Player.Credits;
             shop.EndDay();
             Check(flags.Get<int>("test.settlements")==1 && flags.Get<bool>("test.selected") && cash-run.Player.Credits==7,"selected external service charged and resolved once");
@@ -363,7 +365,7 @@ internal static partial class Program
             CloseBusiness(shop);
             // These story assertions isolate dialogue payments from optional service charges.
             foreach (var service in shop.Catalog.Results.Get(BuiltInFlows.NightServices))
-                if (service.Available(shop)) shop.Get<ShopNightServices>().SelectNightService(service, false);
+                if (service.Available.Value(shop)) shop.Get<ShopNightServices>().SelectNightService(service, false);
             shop.EndDay();
             // This fixture asserts the fixed story queue. Market visits are exercised in the calendar fixture.
             shop.GetMarket().Restore(null,shop.Day,shop.Catalog);
@@ -460,7 +462,7 @@ internal static partial class Program
         Play(saved, counter, (run, shop) => {
             Check(shop.Conversation.Current.Text.Key == "dialog_mentor_intro_5" && shop.FrontCounter.Placed.Count() == 2, "resume mentor cursor without granting pages again");
             Finish(shop);
-            Check(run.Stories.Status(Id("story/mentor/opening")) == StoryStatus.Finished, "mentor completed");
+            Check(run.Get<StoryProgress>().Status(Id("story/mentor/opening")) == StoryStatus.Finished, "mentor completed");
         });
         Play(Fresh(6), null, (run, shop) => {
             var queue = (JArray)shop.SaveData()["waiting"];

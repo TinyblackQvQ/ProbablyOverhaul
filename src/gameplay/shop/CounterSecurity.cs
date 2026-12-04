@@ -50,11 +50,21 @@ public interface ICounterSecuritySubject : IComponent
     void OnResolved(CounterInteraction interaction);
 }
 
-/// <summary>A visitor's line shown while the player aims. Holstering resumes the interrupted counter view.</summary>
+/// <summary>Creates the visitor's reaction once when the equipped view opens.</summary>
 public sealed class CounterAimReaction : IComponent
 {
-    public Dialogue.DialogueLine Line { get; }
-    public CounterAimReaction(Dialogue.DialogueLine line) => Line = line ?? throw new ArgumentNullException(nameof(line));
+    public Func<ShopSession,Dialogue.DialogueLine[]> Open { get; }
+    public CounterAimReaction(Func<ShopSession,Dialogue.DialogueLine[]> open) => Open = open ?? throw new ArgumentNullException(nameof(open));
+    public CounterAimReaction(Dialogue.DialogueLine line) : this(_ => new[] { line }) {}
+
+    internal static readonly ResourceId TextId = new("ps","interaction","counter_aim");
+    internal static CounterAimReaction RandomLines(bool obvious) => new(shop =>
+    {
+        var random = Gameplay.GameplayRandom.Current;
+        var first = (obvious ? "overt_first_" : "first_") + random.Next(obvious ? 3 : 5);
+        var second = (obvious ? "overt_second_" : "second_") + random.Next(3);
+        return new[] { new Dialogue.DialogueLine(null,shop.Texts.Bind(TextId,first)), new Dialogue.DialogueLine(null,shop.Texts.Bind(TextId,second)) };
+    });
 }
 
 /// <summary>Optional dialogue following a shot that resolves a counter encounter.</summary>
@@ -81,6 +91,8 @@ public class CounterSecurityProfile
     public bool Arrestable { get; set; } = true;
     public bool ReportDuringDialogue { get; set; }
     public bool ForceShootable { get; set; }
+    /// <summary>Keep this visit and its interrupted conversation when the player puts the sidearm away.</summary>
+    public bool HolsterResumesDialogue { get; set; }
     public bool NonShootable { get; set; }
     public bool IsSecurityOfficer { get; set; }
     public bool DegradeFactionOnGoodsReport { get; set; } = true;
@@ -183,6 +195,7 @@ internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
 
     internal static readonly DefaultCounterSecurityRules Instance = new();
     private static readonly ResourceId manslaughter = new("ps", "crime", "manslaughter");
+    private static readonly ResourceId reputationNotice = new("ps","window","reputation");
     public CounterReportEvidence EvaluateEvidence(ShopSession shop, ShopVisit visit)
     {
         int highest = 0;
@@ -228,18 +241,20 @@ internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
         var flags = c.Player.Get<StoryFlags>();
         var visit = c.Customer;
         long oldBalance = c.Player.Credits;
-        var changes = new System.Collections.Generic.List<string>();
         var factionNames = c.Shop.Catalog.Factions;
         string degradedFaction = null;
         int securityGain = 0;
         void TrackChange(ResourceId id,int delta)
         {
-            var standing = c.Player.Reputation.ForFaction(id);
-            double before = standing.Amount;
-            standing.Change(delta);
+            if (delta == 0) return;
+            c.Player.Reputation.ForFaction(id).Change(delta);
             foreach (var faction in factionNames)
-                if (id.Equals(faction.Id) && before != standing.Amount)
-                    changes.Add(faction.Name.Resolve(c.Shop.Text)+" "+(standing.Amount-before).ToString("+0.##;-0.##;0"));
+                if (id.Equals(faction.Id))
+                {
+                    var message = c.Shop.Texts.Bind(reputationNotice,delta > 0 ? "gained" : "lost");
+                    c.Shop.Announce(message.Format(faction.Name.ResolveIn(c.Shop.Texts,c.Shop.Text)));
+                    break;
+                }
         }
         switch (c.Outcome)
         {
@@ -275,14 +290,14 @@ internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
                 break;
             case SecurityOutcome.Aug when c.Action == CounterAction.Shoot:
                 c.Player.AddCredits(Math.Clamp(100 + c.Shop.Day - flags.Get(ShopStoryContent.AugIntroducedDay,c.Shop.Day),100,250));
-                TrackChange(FactionRanks.Security,8); TrackChange(FactionRanks.Lower,2); TrackChange(FactionRanks.Market,2); TrackChange(FactionRanks.Revolution,2);
+                TrackChange(FactionRanks.Revolution,2); TrackChange(FactionRanks.Market,2); TrackChange(FactionRanks.Lower,2); TrackChange(FactionRanks.Security,8);
                 break;
             case SecurityOutcome.Innocent:
                 if (visit.TryGet<IWantedCustomer>(out var victim) && victim.IsWanted &&
                     visit.TryGet<WantedNoticeReference>(out var notice)) flags.Set("arrested/" + notice.NoticeId.FullId,true);
                 int fine = c.Shop.Day >= 50 ? 750 : c.Shop.Day >= 25 ? 500 : 250;
                 c.Shop.Get<ShopInvestigation>().Record(c.Player, manslaughter, fine);
-                TrackChange(FactionRanks.Security,-15); TrackChange(FactionRanks.Lower,-15); TrackChange(FactionRanks.Market,-10); TrackChange(FactionRanks.Revolution,-10);
+                TrackChange(FactionRanks.Revolution,-10); TrackChange(FactionRanks.Market,-10); TrackChange(FactionRanks.Lower,-15); TrackChange(FactionRanks.Security,-15);
                 break;
         }
         string T(string key,params object[] args) => string.Format(c.Shop.Text("Mechanic",key),args);
@@ -302,22 +317,6 @@ internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
             _ => null
         };
         if (body != null) c.Shop.Get<ShopDocuments>().IssueDocument(IssuedDocuments.Slip,T("mech_report_title"),body);
-        if (changes.Count > 0) c.Shop.Announce(string.Join("  ",changes));
-    }
-}
-
-/// <summary>Dispatch a counter interaction to the current participant, then publish the observed result.</summary>
-public static class CounterSecuritySystem
-{
-    /// <summary>A visit can supply its own arrest script over the security subject's ordinary response.</summary>
-    public static IArrestConversation GetArrestConversation(this ShopVisit visit) => visit.TryGet<IArrestConversation>(out var script) ? script :
-        visit.TryGet<ICounterSecuritySubject>(out var subject) ? subject as IArrestConversation : null;
-
-    public static bool TryAct(ShopSession shop, Player player, ShopVisit customer, CounterAction action)
-    {
-        if (shop == null || customer == null || !ReferenceEquals(shop.Player,player) || !ReferenceEquals(shop.CurrentVisit,customer) ||
-            !shop.IsShutterOpen || shop.IsOutside || shop.Ending != null || !customer.TryGet<ICounterSecuritySubject>(out var subject)) return false;
-        return shop.Get<CounterSecuritySession>().DispatchSecurity(subject, new CounterInteraction(shop,customer,action));
     }
 }
 
@@ -333,14 +332,15 @@ public sealed class CounterSecuritySession : ProbablyOverhaul.Components.ICompon
 {
     private readonly ShopSession ownerShop;
     internal CounterSecuritySession(ShopSession shop) => ownerShop = shop;
+    public bool TryAct(Player player, ShopVisit customer, CounterAction action)
+    {
+        if (customer == null || !ReferenceEquals(ownerShop.Player,player) || !ReferenceEquals(ownerShop.CurrentVisit,customer) ||
+            !ownerShop.IsShutterOpen || ownerShop.IsOutside || ownerShop.Ending != null || !customer.TryGet<ICounterSecuritySubject>(out var subject)) return false;
+        return DispatchSecurity(subject, new CounterInteraction(ownerShop,customer,action));
+    }
+
     internal static void Register(Content.RegistrationPlan plan) => plan.OnRegister(Content.BuiltInFlows.Customers, writer =>
     {
-        writer.OnVisitSnapshot(static (_, snapshot, cursor) =>
-        {
-            var data = (JObject)snapshot["data"];
-            if (cursor != null && data.Value<bool>("arrest.shot") && data.ContainsKey("arrest.line"))
-                data["arrest.line"] = cursor;
-        });
         writer.OnShopCreated(shop =>
         {
             shop.Set(new CounterSecuritySession(shop));
@@ -356,10 +356,10 @@ public sealed class CounterSecuritySession : ProbablyOverhaul.Components.ICompon
         });
     });
 
-    
     private ShopVisit aimingAt;
     private bool handlingSecurity;
     internal event Action<ShopVisit> ReportEscortRequested;
+    internal event Action<SecurityOutcome> ShotStarted;
     internal static bool Escorting(ShopVisit visit) => (bool?)visit?.Data["arrest.departing"] == true;
     private void RequestReportEscort(ShopVisit visit)
     {
@@ -413,7 +413,7 @@ public sealed class CounterSecuritySession : ProbablyOverhaul.Components.ICompon
         return DispatchSecurity(subject, interaction);
     }
 
-    internal bool DispatchSecurity(ICounterSecuritySubject subject, CounterInteraction c)
+    private bool DispatchSecurity(ICounterSecuritySubject subject, CounterInteraction c)
     {
         ownerShop.RequireServiceAccess();
         if (handlingSecurity || (bool?)c.Customer.Data["security.resolved"] == true) return false;
@@ -428,7 +428,10 @@ public sealed class CounterSecuritySession : ProbablyOverhaul.Components.ICompon
             if (c.Outcome == SecurityOutcome.None) subject.Handle(c);
             if (c.Outcome == SecurityOutcome.None)
             {
+                if (c.Action == CounterAction.Shoot) ShotStarted?.Invoke(c.Outcome);
                 ownerShop.Events.Publish(c);
+                if (c.Action == CounterAction.Holster && c.Customer == ownerShop.CurrentVisit && subject.Profile?.HolsterResumesDialogue != true)
+                    ownerShop.Depart();
                 return true;
             }
             var visit = c.Customer;
@@ -456,6 +459,7 @@ public sealed class CounterSecuritySession : ProbablyOverhaul.Components.ICompon
                 ownerShop.Conversation.Close();
                 if (!ResumeArrest()) ownerShop.Depart();
             }
+            if (shot) ShotStarted?.Invoke(c.Outcome);
             return true;
         }
         finally { handlingSecurity = false; }
@@ -467,7 +471,8 @@ public sealed class CounterSecuritySession : ProbablyOverhaul.Components.ICompon
         var outcome = (SecurityOutcome)visit.Data.Value<int>("arrest.outcome");
         if (!visit.Data.Value<bool>("arrest.shot"))
         {
-            var response = Escorting(visit) ? null : visit.GetArrestConversation()?.OpenArrest(ownerShop, visit, outcome, first);
+            var response = !Escorting(visit) && visit.TryGet<IArrestConversation>(out var script)
+                ? script.OpenArrest(ownerShop, visit, outcome, first) : null;
             if (response == null) RequestReportEscort(visit);
             else ownerShop.Conversation.Open(response, () => RequestReportEscort(visit));
             return true;
@@ -486,7 +491,7 @@ public sealed class CounterSecuritySession : ProbablyOverhaul.Components.ICompon
         {
             if (model == null) { completed(); return; }
             if (restoring) model.Cursor = first;
-            ownerShop.Conversation.Open(model, completed);
+            ownerShop.Conversation.Open(model, completed, cursor => visit.Data["arrest.line"] = cursor);
         }
 
         void OpenVerdict()

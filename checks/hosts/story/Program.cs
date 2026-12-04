@@ -45,18 +45,18 @@ static class Program
             shop.Mount(runtime);
             Check(run.Day == 1 && !Offered(shop), "initial day");
             run.Player.SetCredits(0);
-            Check(!shop.TryUsePhoneService(Permit) && run.Stories.Status(PermitStory.Visit) == StoryStatus.Inactive, "failed payment");
+            Check(!shop.TryUsePhoneService(Permit) && run.Get<StoryProgress>().Status(PermitStory.Visit) == StoryStatus.Inactive, "failed payment");
             run.Player.SetCredits(75);
             Check(shop.TryUsePhoneService(Permit) && observer.Purchases == 1 && listenerErrors == 1 && run.Player.Credits == 0,
                 "successful purchase reaches the other mod even after a failing listener");
-            Check(run.Stories.Status(PermitStory.Visit) == StoryStatus.Active && !Offered(shop), "queued for a future day");
-            Check(run.Stories.Status(OutsideEvent) == StoryStatus.Active && observer.OutsideMounts == 0, "deferred across scenes");
+            Check(run.Get<StoryProgress>().Status(PermitStory.Visit) == StoryStatus.Active && !Offered(shop), "queued for a future day");
+            Check(run.Get<StoryProgress>().Status(OutsideEvent) == StoryStatus.Active && observer.OutsideMounts == 0, "deferred across scenes");
             shop.ProcessNightItems();
             Check(run.Day == 1, "machine processing is independent of day advancement");
             savedRun = run.SaveData();
 
             shop.Dispose();
-            using (run.Stories.Mount(content.Stories, Street, new object(), runtime))
+            using (run.Get<StoryProgress>().Mount(content.Stories, Street, new object(), runtime))
             {
                 bus.Publish(1);
                 Check(observer.OutsideMounts == 1 && observer.Pulses == 1, "destination mounts its pending event");
@@ -82,7 +82,7 @@ static class Program
             shop.SetShutterOpen(true);
             Check(generations == 2 && Offered(shop), "opening composes today's invitations");
             Check(shop.TryWelcomeCustomer(Visitor) && shop.TryDismissCustomer(), "another guest can visit");
-            Check(run.Stories.Status(PermitStory.Visit) == StoryStatus.Active && Offered(shop), "arrival matched by customer ID");
+            Check(run.Get<StoryProgress>().Status(PermitStory.Visit) == StoryStatus.Active && Offered(shop), "arrival matched by customer ID");
             invitedRun = run.SaveData();
         }
 
@@ -95,12 +95,13 @@ static class Program
             shop.Mount(runtime);
             Check(generations == 0 && Offered(shop), "same-day resume restores the original invitation list");
             Check(shop.TryWelcomeCustomer(PermitStory.Inspector) && !Offered(shop), "success consumes the invitation");
-            Check(run.Stories.Status(PermitStory.Visit) == StoryStatus.Finished, "completion on actual arrival");
+            Check(run.Get<StoryProgress>().Status(PermitStory.Visit) == StoryStatus.Finished, "completion on actual arrival");
             shop.TryDismissCustomer(); shop.SetShutterOpen(false); shop.EndDay();
             Check(!Offered(shop) && !shop.TryWelcomeCustomer(PermitStory.Inspector), "completed visit does not recur");
         }
 
-        savedRun.Remove("day"); savedRun.Remove("story");
+        savedRun.Remove("day");
+        ((JObject)savedRun["components"]).Remove(ResourceId.Parse("ps::component/story_progress").FullId);
         var savedShop = (JObject)savedRun["shop"];
         savedShop.Remove("customersDay"); savedShop.Remove("invitedCustomers");
         using (var run = GameRun.Restore(savedRun, content, r => ShopSession.ForRun(r, content, Shop)))
@@ -110,14 +111,14 @@ static class Program
             observer.FailOnEntry = true;
             try { shop.Mount(runtime); throw new InvalidOperationException("broken mount unexpectedly succeeded"); }
             catch (ApplicationException) { }
-            Check(run.Stories.Status(PermitStory.Purchase) == StoryStatus.Active && observer.Purchases == 1,
+            Check(run.Get<StoryProgress>().Status(PermitStory.Purchase) == StoryStatus.Active && observer.Purchases == 1,
                 "failed scene entry does not consume a recovered completion");
             shop.Mount(runtime);
-            Check(run.Day == 1 && run.Stories.Status(PermitStory.Visit) == StoryStatus.Active && observer.Purchases == 2,
+            Check(run.Day == 1 && run.Get<StoryProgress>().Status(PermitStory.Visit) == StoryStatus.Active && observer.Purchases == 2,
                 "existing permit reconciled during mount before later observers subscribed");
         }
         using var freshRun = GameRun.Create(request, content);
-        Check(freshRun.Stories.Status(PermitStory.Purchase) == StoryStatus.Inactive, "progress isolated per run");
+        Check(freshRun.Get<StoryProgress>().Status(PermitStory.Purchase) == StoryStatus.Inactive, "progress isolated per run");
         Console.WriteLine("STORY PASS registration, typed completion across Mods, purchases, daily invitations, arrival, scene lifetime and run/shop restore.");
     }
 

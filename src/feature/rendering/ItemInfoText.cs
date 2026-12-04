@@ -32,7 +32,13 @@ public sealed class ItemInfoText : IItemInfoWriter
         if (lines.Length != 0) lines.AppendLine();
         if (view == ItemInfoView.Details)
         {
-            if (!string.IsNullOrEmpty(entry.Title)) lines.Append('[').Append(entry.Title).Append("] ");
+            if (!string.IsNullOrEmpty(entry.Title))
+            {
+                string title = entry.Title;
+                if (title[0] == '[' && title[title.Length - 1] == ']') lines.Append(title);
+                else lines.Append('[').Append(title).Append(']');
+                lines.Append(' ');
+            }
             if (entry.Gauge is { } gauge)
             {
                 const int width = 8;

@@ -1,10 +1,10 @@
+interface/chem_finisher:purity,Czystość
 interface/chem_finisher:recipes,Receptury
 item/energy_credit_dis:disposable,Bateria jednorazowa: nie można jej ładować
 interface/chem_finisher:match,Dobierz recepturę
 interface/chem_finisher:all_categories,Wszystkie kategorie
 interface/chem_finisher:product,Produkt
 interface/chem_finisher:volume,ml/szt.
-interface/chem_finisher:base_value,Cena baz.
 interface/chem_finisher:name,Nazwa
 interface/chem_finisher:preview,Przewidywany wynik
 interface/chem_finisher:unit_value,Cena za szt.
@@ -22,3 +22,102 @@ interface/shop:quote_ask,Cena żądana przez klienta
 interface/shop:quote_offer,Oferta klienta
 interface/shop:quote_player_pct,Korekta ceny gracza
 interface/shop:quote_factor_pct,Mnożnik ceny sprzedaży
+interface/shop:prev,Wstecz
+interface/shop:next,Dalej
+interface/shop:customers,Klienci
+interface/shop:rent_due,"Dziś przypada termin zapłaty czynszu. Zadzwoń, żeby przyjąć właściciela."
+interface/shop:saved,Zapisano sklep
+interface/shop:save_failed,Zapis się nie powiódł
+interface/shop:empty,Brak dostępnych opcji
+tooltip/liquid:contents,Zawartość
+tooltip/item:charge,Poziom naładowania
+interface/shop:put_exchange,Wymień na
+interface/shop:no_return_space,Wyjęty przedmiot nie mieści się na poprzednim miejscu.
+interface/shop:incompatible_slot,Ten przedmiot nie pasuje do tego pola.
+interface/shop:transfer_unavailable,Nie można przenieść przedmiotu
+interface/shop:return_unavailable,Nie można odłożyć wyjętego przedmiotu.
+interface/shop:no_exchange,Wymiana niedostępna
+interface/shop:item_not_accepted,Nie można tu włożyć tego przedmiotu
+interface/shop:no_space,Za mało miejsca
+interface/shop:slot_occupied,Pole zajęte
+interface/shop:order_shortage,Za mało przedmiotów spełnia warunki zamówienia.
+interface/shop:setup_error,Nie udało się rozpocząć gry.
+interface/shop:setup_previous,Poprzednia strona
+interface/shop:setup_page_next,Następna strona
+interface/shop:turbo_unavailable,Turbowzmacniacz jest niedostępny.
+interface/shop:turbo_ineligible,Tego przedmiotu nie można przyspieszyć.
+interface/shop:turbo_tool_owner,Ten turbowzmacniacz nie należy do ciebie.
+interface/shop:turbo_target_owner,Wybrany przedmiot nie należy do ciebie.
+interface/shop:turbo_power,Źródło zasilania urządzenia nie pozwala na przyspieszenie.
+interface/shop:turbo_on_use,Można przyspieszyć. Urządzenie sprawdzi materiały przy użyciu.
+interface/shop:turbo_declined,Wybrane urządzenie nie uruchomiło się.
+interface/shop:tooltip_machine_blocked,Maszyna nie może pracować.
+interface/shop:printer_busy,Drukarka jest zajęta.
+interface/shop:printer_printed,Ta partia została już wydrukowana.
+interface/shop:printer_waiting,Oczekiwanie na miejsce w zasobniku wyjściowym.
+interface/shop:printer_space,Zwolnij miejsce w zasobniku wyjściowym.
+interface/shop:printer_chip,Włóż chip drukowania.
+interface/shop:printer_speed,Zainstalowane moduły obniżają prędkość druku do zera.
+interface/shop:printer_configuration,Chip wymaga innego zestawu modułów.
+interface/shop:printer_material,Brak materiału do druku: {0}
+interface/shop:printer_progress,Trwa drukowanie. Pozostała praca: {0}.
+interface/shop:printer_output,Do tego chipa nie przypisano produktu.
+interface/shop:printer_draw,Bateria nie dostarczyła wymaganej energii.
+interface/shop:hydroponic_decrepit,Zniszczony system hydroponiczny
+interface/shop:hydro_unavailable,System hydroponiczny jest niedostępny.
+interface/shop:hydro_busy,System hydroponiczny jest zajęty.
+interface/shop:hydro_output_blocked,Zwolnij miejsce na poprzednie zbiory. Kolejna próba wydania nastąpi w nocy.
+interface/shop:hydro_no_speed,Przy zainstalowanych modułach rośliny nie rosną.
+interface/shop:hydro_water_declined,Nie udało się pobrać wody z pojemnika.
+interface/shop:ras_overnight_only,System RAS działa tylko w nocy.
+interface/shop:ras_unavailable,System RAS jest niedostępny.
+interface/shop:ras_busy,System RAS jest zajęty.
+interface/shop:ras_empty,Nie ma zwierząt ani odpadów do przetworzenia.
+interface/shop:cage_overnight_only,Klatka działa tylko w nocy.
+interface/shop:cage_unavailable,Klatka jest niedostępna.
+interface/shop:cage_damaged,Klatka jest uszkodzona i wymaga naprawy.
+interface/shop:cage_no_wear,Klatka się nie zużyje. Stan zwierząt jest rozliczany osobno.
+interface/shop:run_open_failed,Nie udało się otworzyć zapisu. Zapisane rozgrywki znajdziesz w menu „Wczytaj grę”.
+interface/shop:load_run_empty,Brak zapisanych gier.
+interface/shop:load_run_unreadable,Nie można odczytać katalogu zapisów.
+interface/shop:load_run_partial,Nie udało się odczytać części zapisów.
+interface/item_menu:sort_container,Uporządkuj zawartość…
+interface/item_menu:sort_top,Rzędami od góry
+interface/item_menu:sort_bottom,Rzędami od dołu
+interface/item_menu:sort_left,Kolumnami od lewej
+interface/item_menu:sort_right,Kolumnami od prawej
+interface/item_menu:follow_layout,Zachowaj układ schowka przy wkładaniu
+interface/item_menu:follow_on,Zachowaj układ schowka przy wkładaniu [Wł.]
+interface/item_menu:follow_off,Zachowaj układ schowka przy wkładaniu [Wył.]
+interface/item_menu:batch_rename,Zmień nazwy zaznaczonych…
+interface/item_menu:batch_label,Oznacz zaznaczone etykietą…
+interface/item_menu:batch_match,Dopasuj etykiety do pomiarów
+window/trade:wholesale_markup,Narzut hurtowy: {0}%
+store_service/current_converter:last_night,Zużycie zeszłej nocy
+store_service/current_converter:daytime,Dzisiejsze zużycie
+store_service/current_converter:past_due,Zaległość
+store_service/current_converter:cut_off,Brak zapłaty: konwertery zostaną odłączone.
+store_service/current_converter:arrears,Odcięto zasilanie konwerterów. Zaległość: {0} kredytów.
+store_service/current_converter:settled,Rachunek za prąd dla konwerterów został opłacony.
+exchange_offer/filters:description,3 filtry do wody → 1 nowy filtr
+exchange_offer/modules:description,2 moduły → 1 inny moduł
+exchange_offer/dream_dust:description,2 paczki Proszku Snów → towary zależne od czystości
+exchange_offer/command_card:description,1 karta dowództwa → 2 karty wydziałowe
+exchange_offer/poison:description,2 porcje trucizny → naładowane ogniwo energetyczne
+exchange_offer/ammunition:description,2 porcje amunicji → jedzenie i napoje
+exchange_offer/smuggler:description,Skrytka na kontrabandę + 8 różowych wstrzykiwaczy → zmodyfikowana skrytka
+exchange_offer/medical_supplies:description,4 paczki Proszku Snów → zapasy medyczne zależne od czystości
+exchange_offer/security:description,3 karty ochrony → skrzynia ochrony
+exchange_offer/medical:description,4 karty medyczne → skrzynia medyczna
+exchange_offer/engineering:description,4 karty inżynieryjne → skrzynia inżynieryjna
+exchange_offer/seeds:description,5 nasion → w pełni naładowane ogniwo energetyczne
+exchange_offer/market_favor:description,1 żeton złomiarza → reputacja na czarnym rynku
+exchange_offer/immunivax:description,2 różowe wstrzykiwacze → oryginalny Immunivax
+item/deal_maker:name,Asystent negocjacji
+item/deal_maker:no_customer,Przy ladzie nie ma klienta.
+item/deal_maker:used,Urządzenie już działa na tego klienta (+{0}%).
+item/deal_maker:ready,"Gotowe. Włącz urządzenie, aby zwiększyć szansę na udane targowanie się z tym klientem."
+item/deal_maker:chance,Szansa na udane targowanie po włączeniu: +{0}%
+item/deal_maker:cost,Zużycie energii: {0} kJ
+item/ras:carcasses,W zbiorniku pozostały tylko martwe zwierzęta.
+item/xray_scanner:silhouette,Zeskanowany przedmiot

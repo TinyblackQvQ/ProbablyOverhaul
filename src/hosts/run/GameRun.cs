@@ -6,14 +6,13 @@ using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Runtime;
-using ProbablyOverhaul.Story;
 
 namespace ProbablyOverhaul.NewGame;
 
 /// <summary>Owns the opening choices and one player across scene changes.</summary>
 public sealed class GameRun : Components.StatefulComponentHost
 {
-    private const int SnapshotVersion = 2;
+    private const int SnapshotVersion = 3;
 
     public StartingScenarioDefinition Scenario { get; }
     public DifficultyDefinition Difficulty { get; }
@@ -42,7 +41,8 @@ public sealed class GameRun : Components.StatefulComponentHost
         Calendar?.BeginDay(this);
         DayReady?.Invoke(this);
     }
-    public StoryProgress Stories => Get<StoryProgress>();
+    /// <summary>Validate that this run can close before any scene or player is torn down.</summary>
+    public event Action CheckingClose;
     internal void SetDay(int day)
     {
         if (day < 1 || day > int.MaxValue - 14) throw new ArgumentOutOfRangeException(nameof(day));
@@ -79,22 +79,22 @@ public sealed class GameRun : Components.StatefulComponentHost
             throw new ArgumentException("Opening choices must come from this content registry.", nameof(request));
         if (sharedCalendar != null && sharedCalendar.Day != 1) throw new ArgumentException("A new store starts on day one.", nameof(sharedCalendar));
         var calendar = sharedCalendar ?? content.NewGame.CreateCalendar?.Invoke();
-        var player = Player.Assemble(content.Perks, request.Perks, scenario.AssemblePlayer);
+        var player = Player.Assemble(content.Perks, request.Perks, scenario.AssemblePlayer.Value);
         var run = new GameRun(scenario, difficulty, request.SkipIntro, request.Endless, player, calendar);
         try
         {
             content.NewGame.Assemble(run);
             run.CreateShop(content, createShop);
-            difficulty.InitializeNew?.Invoke(run);
+            difficulty.InitializeNew.Value(run);
             // Apply the confirmed perks even if an initializer grants another perk.
-            foreach (var id in request.Perks) content.Perks.Get(id).BeforeStartingItems?.Invoke(run);
+            foreach (var id in request.Perks) content.Perks.Get(id).BeforeStartingItems.Value(run);
             content.NewGame.Start(run);
-            scenario.InitializeNew?.Invoke(run);
+            scenario.InitializeNew.Value(run);
             foreach (var id in request.Perks)
             {
                 var perk = content.Perks.Get(id);
-                perk.InitializeNew(player);
-                perk.AfterStartingItems?.Invoke(run);
+                perk.InitializeNew.Value(player);
+                perk.AfterStartingItems.Value(run);
             }
             run.BeginDay();
             return run;
@@ -105,7 +105,7 @@ public sealed class GameRun : Components.StatefulComponentHost
     private void CreateShop(IRunContent content, Func<GameRun, ShopSession> create)
     {
         var shop = create == null ? ShopSession.ForRun(this, content, ShopSession.StoreScene,
-            storageWidth: Player.ShopStorage?.Width ?? 0, storageHeight: Player.ShopStorage?.Height ?? 10) : create(this);
+            storageWidth: Player.Inventory?.Width ?? 0, storageHeight: Player.Inventory?.Height ?? 10) : create(this);
         if (shop == null || !shop.BelongsTo(this)) throw new InvalidOperationException("Expected a shop created for this run.");
         Shop = shop;
     }
@@ -136,21 +136,18 @@ public sealed class GameRun : Components.StatefulComponentHost
 
         var scenario = catalog.GetScenario(ResourceId.Parse(data.Value<string>("scenario")));
         var difficulty = catalog.GetDifficulty(ResourceId.Parse(data.Value<string>("difficulty")));
-        if (data["day"] != null && (data["day"].Type != JTokenType.Integer || data.Value<int>("day") < 1) ||
-            data["story"] != null && !(data["story"] is JObject))
-            throw new ArgumentException("Invalid run day or story progress.", nameof(data));
+        if (data["day"] != null && (data["day"].Type != JTokenType.Integer || data.Value<int>("day") < 1))
+            throw new ArgumentException("Invalid run day.", nameof(data));
         if (sharedCalendar != null && sharedCalendar.Day != (data.Value<int?>("day") ?? 1))
             throw new ArgumentException("Store and world must be on the same day.", nameof(sharedCalendar));
         var world = sharedCalendar ?? catalog.CreateCalendar?.Invoke();
-        var restoredPlayer = Player.Restore(content.Perks, player, content.ItemFactory, scenario.AssemblePlayer, snapshot);
+        var restoredPlayer = Player.Restore(content.Perks, player, content.ItemFactory, scenario.AssemblePlayer.Value, snapshot);
         var run = new GameRun(scenario, difficulty, data.Value<bool>("skipIntro"), data.Value<bool>("endless"), restoredPlayer, world)
         { Day = data.Value<int?>("day") ?? 1, Ending = data.Value<string>("ending") };
         try
         {
             if (sharedCalendar == null && run.Calendar is { } calendar) calendar.Restore((JObject)data[calendar.SnapshotKey], run.Day);
             catalog.Assemble(run);
-            if (run.TryGet<StoryProgress>(out var progress)) progress.ReadSnapshot((JObject)data["story"]);
-            else if (data["story"] is JObject { HasValues: true }) throw new InvalidOperationException("This run requires its registered story progress.");
             run.ReadComponentState(data["components"], snapshot);
             run.CreateShop(content, createShop);
             run.Shop.ReadData(shop, snapshot);
@@ -175,7 +172,7 @@ public sealed class GameRun : Components.StatefulComponentHost
         {
             Player.Mount(runtime);
             effects = new RunEffectBinding(this, runtime);
-            try { Difficulty.BindEffects?.Invoke(effects); }
+            try { Difficulty.BindEffects.Value(effects); }
             finally { effects.Seal(); }
         }
         catch { ReleaseEffects(); throw; }
@@ -210,7 +207,6 @@ public sealed class GameRun : Components.StatefulComponentHost
             ["day"] = Day,
             ["ending"] = Ending
         };
-        if (TryGet<StoryProgress>(out var progress)) data["story"] = progress.SaveData();
         if (Calendar != null) data.Add(Calendar.SnapshotKey, Calendar.Save());
         WriteComponentState(data, snapshot);
         data["player"] = Player.SaveData(snapshot);
@@ -228,10 +224,8 @@ public sealed class GameRun : Components.StatefulComponentHost
     public override void Dispose()
     {
         if (disposed) return;
-        TryGet<StoryProgress>(out var stories);
-        stories?.RequireIdle();
+        CheckingClose?.Invoke();
         Shop?.Dispose();
-        stories?.Close();
         Unmount();
         try { base.Dispose(); }
         finally { Player.Dispose(); disposed = true; }

@@ -66,16 +66,17 @@ internal static partial class Rev13ReviewChecks
             run.Shop.GetMarket().Restore(null, run.Day, shop.Catalog);
             var power = shop.Catalog.Results.Get(BuiltInFlows.NightServices).Single(s => s.Id.Equals(Id("store_service/power")));
             var janitor = shop.Catalog.Results.Get(BuiltInFlows.NightServices).Single(s => s.Id.Equals(Id("store_service/janitorial")));
-            Check(power.Cost(shop) == 8 && janitor.Cost(shop) == 6, "REV13 initial hard-mode fees");
+            Check(power.Cost.Value(shop) == 8 && janitor.Cost.Value(shop) == 6, "REV13 initial hard-mode fees");
             shop.SetShutterOpen(true);
             CloseForDay(shop);
-            Check(power.Cost(shop) == 10 && janitor.Cost(shop) == 3, "First closing statement uses recalculated rates");
+            Check(power.Cost.Value(shop) == 10 && janitor.Cost.Value(shop) == 3, "First closing statement uses recalculated rates");
         }
 
         CheckDumpingGround(content, runtime);
         CheckAlarmDuty(content, runtime);
         CheckOccasionalWholesale(content, runtime);
         CheckLiAndBailey(content, runtime);
+        CheckOrdinaryVisitorShot(content, runtime);
         CheckCapturedVisitorShot(content, runtime);
         CheckShopSecurityOverrides(content, runtime);
         CheckMarketGuests(content, runtime);
@@ -137,6 +138,44 @@ internal static partial class Rev13ReviewChecks
             RunCartelPurityDelivery(54) == 21, "Weekly cartel standing retains the first ten points at the high-purity boundary");
     }
 
+    private static void CheckOrdinaryVisitorShot(ContentRegistration content, ItemRuntimeContext runtime)
+    {
+        using var run = NewRun(content, "apprentice", "normal", true);
+        run.Mount(runtime);
+        var shop = run.Shop;
+        shop.Mount(runtime);
+        shop.SetShutterOpen(true);
+        run.Player.Get<ProbablyOverhaul.Story.StoryFlags>().Set(ProbablyOverhaul.Story.Content.ShopStoryContent.SidearmUnlocked, true);
+        var visitor = new ShopVisit(Id("customer/pharmacist"));
+        shop.QueueCustomer(visitor, next: true);
+        Check(shop.TryCallNextCustomer() && shop.CurrentVisit == visitor, "Ordinary pharmacist reached the counter");
+        var security = shop.Get<CounterSecuritySession>();
+        bool Act(CounterAction action) => security.TryAct(run.Player, visitor, action);
+        Check(Act(CounterAction.Draw) && security.IsAiming && Act(CounterAction.Holster) && !security.IsAiming &&
+            shop.CurrentVisit == null, "An ordinary visitor leaves when the player holsters");
+        var flags = run.Player.Get<ProbablyOverhaul.Story.StoryFlags>();
+        var presence = Id("story_flag/aug_presence").FullId;
+        int beforeEscape = flags.Get(presence,15);
+        visitor = new ShopVisit(Id("customer/aug_med"));
+        shop.QueueCustomer(visitor,next:true);
+        Check(shop.TryCallNextCustomer() && Act(CounterAction.Draw) && Act(CounterAction.Holster) &&
+            shop.CurrentVisit == null && flags.Get(presence,15) == beforeEscape + shop.Difficulty.AugEscapePresenceRise,
+            "Holstering lets a live aug leave and applies its ordinary escape consequence once");
+        visitor = new ShopVisit(Id("customer/pharmacist"));
+        shop.QueueCustomer(visitor,next:true);
+        Check(shop.TryCallNextCustomer() && shop.CurrentVisit == visitor, "New ordinary visitor for the inspection");
+        Check(Act(CounterAction.Draw) && Act(CounterAction.Shoot) && !security.IsAiming && !Act(CounterAction.Shoot),
+            "Redrawing and shooting begins one officer inspection");
+        foreach (var line in new[] { "arrival", "check", "pause", "pause", "no_aug", "innocent", "arrest", "sentence", "departure" })
+        {
+            var dialogue = shop.Conversation.Current;
+            Check(dialogue?.Position == ProbablyOverhaul.Dialogue.DialogueSpeakerPosition.Security &&
+                dialogue.Text.Key.EndsWith(":" + line, StringComparison.Ordinal), "Ordinary visitor inspection reached " + line);
+            Check(shop.Conversation.Advance(), "Advanced the officer inspection at " + line);
+        }
+        Check(shop.CurrentVisit == null, "Finishing the ordinary visitor inspection clears the counter");
+    }
+
     private static void CheckCapturedVisitorShot(ContentRegistration content, ItemRuntimeContext runtime)
     {
         using var run = NewRun(content, "apprentice", "normal", true);
@@ -150,8 +189,8 @@ internal static partial class Rev13ReviewChecks
         Check(shop.TryCallNextCustomer() && visitor == shop.CurrentVisit, "Li arrived");
         long before = run.Player.Credits;
         int bounty = visitor.Get<IWantedCustomer>().Bounty;
-        Check(CounterSecuritySystem.TryAct(shop, run.Player, visitor, CounterAction.Draw) &&
-            CounterSecuritySystem.TryAct(shop, run.Player, visitor, CounterAction.Shoot) &&
+        Check(shop.Get<CounterSecuritySession>().TryAct(run.Player, visitor, CounterAction.Draw) &&
+            shop.Get<CounterSecuritySession>().TryAct(run.Player, visitor, CounterAction.Shoot) &&
             shop.Conversation.Current.Position == ProbablyOverhaul.Dialogue.DialogueSpeakerPosition.Security &&
             shop.Conversation.Current.Text.Key.EndsWith(":arrival", StringComparison.Ordinal) && !shop.Get<CounterSecuritySession>().IsAiming, "Officers arrived at the shot");
         for (int i = 0; i < 3; i++) Check(shop.Conversation.Advance(), "Reached the end of the officers' examination");
@@ -202,8 +241,8 @@ internal static partial class Rev13ReviewChecks
         Check(shop.TryCallNextCustomer() && shop.CurrentVisit == customer, "Called the ordinary counter customer");
         var action = new CounterInteraction(shop, customer, CounterAction.Report);
         Check(action.Evidence.Reward == 60 && action.Evidence.Illegal && storeRules.Evaluations == 1, "Store rule evaluates evidence once");
-        Check(CounterSecuritySystem.TryAct(shop, run.Player, customer, CounterAction.Draw) &&
-            CounterSecuritySystem.TryAct(shop, run.Player, customer, CounterAction.Shoot) &&
+        Check(shop.Get<CounterSecuritySession>().TryAct(run.Player, customer, CounterAction.Draw) &&
+            shop.Get<CounterSecuritySession>().TryAct(run.Player, customer, CounterAction.Shoot) &&
             shop.Conversation.Advance() && shop.Conversation.Current.Text.Key == "examine" && officer.Entered == 2,
             "Store officer conversation used its own line keys");
 

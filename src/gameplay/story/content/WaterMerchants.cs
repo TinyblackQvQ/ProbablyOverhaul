@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Agriculture;
 using System;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Dialogue;
@@ -11,7 +12,7 @@ namespace ProbablyOverhaul.Story.Content;
 internal static partial class WaterMerchants
 {
     internal static readonly Resources.ResourceId OutingMerchant = OpeningSchedule.Customer("jackson_outside");
-    internal static bool HasNetwork(ShopSession shop) => shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Water);
+    internal static bool HasNetwork(ShopSession shop) => shop.Offers(static access => access.Water.Value);
     internal static IGameItem Sign(ShopSession shop)
     {
         foreach (var place in shop.GetGrid(ShopArea.DisplayCase).Placed)
@@ -90,16 +91,16 @@ internal static partial class WaterMerchants
 
         CustomerTrade JacksonTrade(bool away) => new CustomerTrade((_,item)=> item.Categories.Contains(StockItem.Category("material")) || item.Definition.Id.Equals(StockItem.Item("system_module_corrupt")) ||
             item.Definition.Id.Equals(StockItem.Item("system_module_ruined")) ? Trading.TradeValue.Of(item) : (long?)null,
-            shop => 50 + 2L*shop.Day + (shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Jackson1) ? 100 : 0) +
-                (shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Jackson2) ? 200 : 0), budgetConversionPercent:100) { AllowsBargaining = false, SupplierMarkupPercent = s => (s.Difficulty?.InventorMarkup ?? 15) -
+            shop => 50 + 2L*shop.Day + (shop.Offers(static access => access.JacksonExpanded.Value) ? 100 : 0) +
+                (shop.Offers(static access => access.JacksonAdvanced.Value) ? 200 : 0), budgetConversionPercent:100, supplierMarkupPercent: s => (s.Difficulty?.InventorMarkup ?? 15) -
                     s.Player.Properties.GetOrDefault(ShopReputationProperties.InventorMarkupDiscount) +
-                    (away ? (int)OutingEvents.Modifier(s, OutingEvents.Jackson, OutingEvents.Price) : 0) };
+                    (away ? (int)OutingEvents.Modifier(s, OutingEvents.Jackson, OutingEvents.Price) : 0)) { AllowsBargaining = false };
         void NormalStock(ShopSession shop, bool away)
         {
             var owned = shop.Player.HeldItems;
             void Stock(ItemDefinition item) { if (item != null && owned.Count(item) == 0) shop.OfferCounterItem(item.Id); }
-            bool first = shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Jackson1);
-            bool second = shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Jackson2);
+            bool first = shop.Offers(static access => access.JacksonExpanded.Value);
+            bool second = shop.Offers(static access => access.JacksonAdvanced.Value);
             Machines.HeavyEquipment.OfferReactor(shop, reactor);
             if (away)
             {
@@ -114,7 +115,7 @@ internal static partial class WaterMerchants
                 shop.OfferCounterItem(projector.Id, item => Machines.MirageProjector.InstallInstructions(shop.ItemFactory, item));
             var alarm = catalog.Get(StockItem.Item("security_alarm"));
             if (owned.Count(alarm) == 0 && Roll(66))
-                shop.OfferCounterItem(alarm.Id, item => Agriculture.FarmConnections.InstallManual(shop.ItemFactory,item,"alarm",shop.Text));
+                shop.OfferCounterItem(alarm.Id, item => Machines.MachineInstructions.Install(shop.ItemFactory,item));
             if (owned.Count(storageBay) == 0 || Roll(25)) shop.OfferCounterItem(storageBay.Id);
             if (owned.Count(machineBay) == 0 || Roll(25)) shop.OfferCounterItem(machineBay.Id);
             if (Roll(owned.Count(recharger) > 0 ? 25 : 66)) shop.OfferCounterItem(recharger.Id);
@@ -162,8 +163,8 @@ internal static partial class WaterMerchants
             if (story.Get<bool>(ShopStoryContent.AugIntroduced) && !story.Get<bool>(AugmentationContent.Ended) && Roll(50)) Stock(augScanner);
             if (Roll(5)) shop.OfferCounterItem(StockItem.Item("mouse_trap"));
             foreach (var id in jacksonSigns) Stock(catalog.Get(StockItem.Item(id)));
-            if (shop.Get<NetworkAccount>().HasNetworkUpgrade(FirearmLicensing.FirstPermit)) Stock(firearmSign);
-            if (shop.Get<NetworkAccount>().HasNetworkUpgrade(FirearmLicensing.HeavyPermit)) Stock(heavySign);
+            if (shop.Get<EquipmentSupplierAccess>().Application(1).Value) Stock(firearmSign);
+            if (shop.Get<EquipmentSupplierAccess>().Application(3).Value) Stock(heavySign);
             Stock(catalog.Get(StockItem.Item("black_lamp")));
             if (Roll(15 + (int)shop.Player.Reputation.ForFaction(FactionRanks.Market).Amount / 2)) shop.OfferCounterItem(StockItem.Item("black_lamp"));
             Stock(catalog.Get(StockItem.Item("cigarette_guide"))); Stock(catalog.Get(StockItem.Item("cigarette_color")));
@@ -196,14 +197,15 @@ internal static partial class WaterMerchants
         }
 
         void OfferFurnace(ShopSession shop, bool nearCenter = false) =>
-            shop.OfferCounterItem(furnace.Id, item => Agriculture.FarmConnections.InstallManual(shop.ItemFactory, item, "furnace", shop.Text), nearCenter);
+            shop.OfferCounterItem(furnace.Id, item => Machines.MachineInstructions.Install(shop.ItemFactory,item), nearCenter);
 
         new StoryVisit("supplier/inventor_intro", "inventorIntro", "Dr. Jackson", null,
             StoryVisit.Lines("name_dr._jackson", "dialog_inventor_intro_", 11), onEnd: (shop, _) =>
             {
                 shop.Player.Get<StoryFlags>().Set(ShopStoryContent.JacksonIntroduced, true);
                 OfferFurnace(shop, nearCenter: true);
-            }, trade: new CustomerTrade { AllowsBargaining = false, SupplierMarkupLabel = Trading.TradePriceReasons.FirstPurchase, SupplierMarkupPercent = shop => -(shop.Difficulty?.FirstPurchaseDiscountPercent ?? 75) },
+            }, trade: new CustomerTrade(supplierMarkupPercent: shop => -(shop.Difficulty?.FirstPurchaseDiscountPercent ?? 75))
+                { AllowsBargaining = false, SupplierMarkupLabel = Trading.TradePriceReasons.FirstPurchase },
             assemble: visit => visit.Set<ITradeConversation>(new FurnacePurchase(visit, furnace))).Register(plan, CustomerPortraits.Fixed("inventor"));
 
         plan.OnRegister(BuiltInFlows.Customers, w =>
@@ -235,8 +237,8 @@ internal static partial class WaterMerchants
             if (line != 3) return;
             if (BayAvailable(shop, largeStorage, 12, 40, 70)) shop.OfferCounterItem(largeStorage.Id);
             if (BayAvailable(shop, extendedBay, 30, 55, 85)) shop.OfferCounterItem(extendedBay.Id);
-        }), trade: new CustomerTrade { AllowsBargaining = false,
-            SupplierMarkupPercent = shop => -shop.Player.Properties.GetOrDefault(ShopReputationProperties.InventorMarkupDiscount) },
+        }), trade: new CustomerTrade(supplierMarkupPercent: shop => -shop.Player.Properties.GetOrDefault(ShopReputationProperties.InventorMarkupDiscount))
+            { AllowsBargaining = false },
             dismissable: true, recurring: true).Register(plan, CustomerPortraits.Fixed("inventor"));
 
         new StoryVisit("supplier/inventor","inventor","Dr. Jackson",null,(shop,_,key) =>
@@ -317,8 +319,8 @@ internal static partial class WaterMerchants
     }
     private static void OfferConverters(ShopSession shop)
     {
-        int count = 1 + (shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Jackson1) ? 1 : 0)
-            + (shop.Get<NetworkAccount>().HasNetworkUpgrade(Agriculture.FarmConnections.Jackson2) ? 1 : 0);
+        int count = 1 + (shop.Offers(static access => access.JacksonExpanded.Value) ? 1 : 0)
+            + (shop.Offers(static access => access.JacksonAdvanced.Value) ? 1 : 0);
         for (int i = 0; i < count; i++) shop.OfferCounterItem(StockItem.Item("current_converter"));
     }
 

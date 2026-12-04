@@ -1,18 +1,60 @@
+using System;
+using System.Collections.Generic;
+using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Machines;
 
-internal static class ModuleStatReader
+/// <summary>How a dedicated module contract contributes permanent stats. Higher priority wins
+/// when the same item explicitly binds several dedicated contracts. A universal binding takes precedence.
+/// Mutable dedicated modules publish item information changes when their permanent stats change.</summary>
+public abstract class ModuleStatReader : FunctionDefinition
 {
-    internal static ModuleStats Permanent(IGameItem item)
+    public static ContentFlow<DefinitionWriter<ModuleStatReader>, IReadOnlyList<ModuleStatReader>> Definitions { get; } =
+        new(new ResourceId("ps", "flow", "module_stat_readers"));
+    public int Priority { get; }
+    private protected ModuleStatReader(ResourceId id, int priority) : base(id)
+    {
+        if (id.Kind != "module_stat_reader") throw new ArgumentException("Expected module_stat_reader.", nameof(id));
+        Priority = priority;
+    }
+
+    public static void Register<T>(RegistrationPlan plan, ResourceId id, Func<T, ModuleStats> read, int priority = 0)
+        where T : class, IItemComponent =>
+        plan.OnRegister(Definitions, writer => writer.Register(new ModuleStatReader<T>(id, read, priority)));
+
+    internal abstract IItemComponent Find(IGameItem item);
+    internal abstract ModuleStats ReadBound(IItemComponent source);
+    internal abstract void RegisterInfo(ItemWriter writer, Func<IGameItem, IItemComponent, ItemInfo> build);
+
+    internal static ModuleStatReader Resolve(IReadOnlyList<ModuleStatReader> readers, IGameItem item, out IItemComponent source)
+    {
+        for (int i = 0; i < readers.Count; i++)
+        {
+            var reader = readers[i];
+            source = reader.Find(item);
+            if (source != null) return reader;
+        }
+        source = null;
+        return null;
+    }
+
+    internal static ModuleStats Permanent(IReadOnlyList<ModuleStatReader> readers, IGameItem item)
     {
         if (item.TryGet<IMachineModule>(out var generic)) return generic.BaseStats;
-        if (item.TryGet<IHydroponicModule>(out var crop))
-            return new((crop as IHydroponicPerformanceModule)?.PerformancePercent ?? 0, crop.EfficiencyPercent, 0);
-        if (item.TryGet<Manufacturing.IPrinterModule>(out var printer)) return new(printer.SpeedPercent, printer.EfficiencyPercent, printer.QualityPercent);
-        if (item.TryGet<Manufacturing.IFurnaceModule>(out var furnace)) return new(0, furnace.EfficiencyPercent, 0);
-        if (item.TryGet<Agriculture.IPlantDnaModule>(out var dna)) return dna.Contribution;
-        if (item.TryGet<Chemistry.ISolventRecovery>(out var solvent)) return solvent.Contribution;
-        return item.TryGet<Shop.IAlarmTransmitter>(out var alarm) ? alarm.Contribution : default;
+        var reader = Resolve(readers, item, out var source);
+        return reader?.ReadBound(source) ?? default;
     }
+}
+
+public sealed class ModuleStatReader<T> : ModuleStatReader where T : class, IItemComponent
+{
+    public HandlerSlot<Func<T, ModuleStats>> Read { get; }
+    public ModuleStatReader(ResourceId id, Func<T, ModuleStats> read, int priority = 0) : base(id, priority) =>
+        Read = DefineFunction(read ?? throw new ArgumentNullException(nameof(read)), nameof(Read));
+    internal override IItemComponent Find(IGameItem item) => item.TryGet<T>(out var source) ? source : null;
+    internal override ModuleStats ReadBound(IItemComponent source) => Read.Value((T)source);
+    internal override void RegisterInfo(ItemWriter writer, Func<IGameItem, IItemComponent, ItemInfo> build) =>
+        writer.ReplaceInfoBuilder<T>(build);
 }

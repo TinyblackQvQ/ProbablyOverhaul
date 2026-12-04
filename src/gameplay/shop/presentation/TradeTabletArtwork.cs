@@ -117,9 +117,14 @@ internal sealed class TradeTabletArtwork
     internal Bounds Section, Info, Footer, Buttons, Viewport, Rows, Scrollbar, SlidingArea, ConfirmButtons;
     internal Caption Name, Subtitle, SectionTitle, ConfirmText;
     internal Control Close, Resize, Bargain;
-    internal int Left, Right, TopPadding, BottomPadding;
-    internal float Spacing, ScrollSensitivity, Deceleration;
-    internal bool Inertia;
+    internal int Left { get; set; }
+    internal int Right { get; set; }
+    internal int TopPadding { get; set; }
+    internal int BottomPadding { get; set; }
+    internal float Spacing { get; set; }
+    internal float ScrollSensitivity { get; set; }
+    internal float Deceleration { get; set; }
+    internal bool Inertia { get; set; }
     internal ContentSizeFitter.FitMode RowHeightFit, RowWidthFit;
     internal UnityEngine.UI.Scrollbar.Direction ScrollDirection;
     internal Selectable.Transition ScrollTransition;
@@ -127,11 +132,14 @@ internal sealed class TradeTabletArtwork
     internal SpriteState ScrollSprites;
     internal ScrollRect.MovementType Movement;
     internal TextAnchor RowAlignment;
-    internal bool ControlHeight, ControlWidth, ExpandHeight, ExpandWidth;
+    internal bool ControlHeight { get; set; }
+    internal bool ControlWidth { get; set; }
+    internal bool ExpandHeight { get; set; }
+    internal bool ExpandWidth { get; set; }
     internal Sprite Outline, Dots, InfoIcon, TagPlate;
     internal Func<TMP_FontAsset> Regular, Heading;
     internal Color Ink, Paper, Hover, Red, Green, Separator;
-    internal string Currency;
+    internal string Currency { get; set; }
 
     internal TradeTabletWidgets Build(RectTransform parent)
     {

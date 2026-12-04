@@ -84,7 +84,7 @@ internal sealed class ShopBargainingWindow : IShopTradeWindow
             var button = WindowUI.Button(face,() =>
             {
                 if (Shop.CurrentVisit == visitor && Shop.CanDiscussTrade &&
-                    TradeSystem.TryBargain(Shop.ActiveTrade,visitor,kind,percent)) scene.RefreshTablet();
+                    Shop.ActiveTrade?.TryBargain(visitor,kind,percent) == true) scene.RefreshTablet();
             });
             var hover = rect.gameObject.AddComponent<ShopControlHover>();
             hover.Enter = () => Hover(kind,percent);
@@ -95,7 +95,7 @@ internal sealed class ShopBargainingWindow : IShopTradeWindow
     public void Refresh()
     {
         if (visitor != Shop.CurrentVisit) { host.Close(this); return; }
-        buyer = Shop.CurrentCustomer?.Trade?.Bid != null;
+        buyer = Shop.CurrentCustomer?.Trade?.BuysItems == true;
         seller = Shop.HasCustomerGoods;
         int index = 0;
         foreach (var (offer,row) in rows)

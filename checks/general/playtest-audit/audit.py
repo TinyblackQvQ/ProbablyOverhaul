@@ -90,20 +90,26 @@ def check_locales(tables, csv_tables, output, content):
     fallbacks = []
     with (directory / 'vanilla-map.tsv').open(encoding='utf-8-sig') as source:
         mappings = list(csv.DictReader(source, delimiter='\t'))
+    argument_sources = {}
     for mapping in mappings:
         key = RAW.fullmatch(mapping['nativeRID']).groups()
         target = mapping['resourceRID']
         args = mapping['formatArguments']
+        if args and not args.startswith('['):
+            argument_sources[target, key] = RAW.fullmatch(args).groups()
         for locale, native in tables.items():
             counts[locale] += 1
             value = native.get(key)
             reason = None
             if not value:
                 value = tables['en'].get(key)
-                if value:
-                    fallbacks.append((locale,target,'native English'))
-                else:
+                local = target.split('::', 1)[1]
+                if not value:
                     reason = 'native key has no value'
+                elif csv_tables.get(locale, {}).get(local):
+                    fallbacks.append((locale,target,'PO locale'))
+                else:
+                    fallbacks.append((locale,target,'native English'))
             if value and args:
                 if args.startswith('['):
                     n = len(json.loads(args))
@@ -117,12 +123,6 @@ def check_locales(tables, csv_tables, output, content):
                 reason = 'native translation requires additional argument'
             if reason:
                 findings.append((locale, target, mapping['nativeRID'], reason))
-    for locale, entries in csv_tables.items():
-        for key, original in csv_tables['en'].items():
-            if not entries.get(key):
-                fallbacks.append((locale,key,'PO English'))
-            elif placeholders(original) != placeholders(entries[key]):
-                findings.append((locale, key, 'assets/i18n/en.csv', 'argument indices differ from PO English'))
     assigned = defaultdict(set)
     for mapping in mappings:
         assigned[mapping['resourceRID']].add(RAW.fullmatch(mapping['nativeRID']).groups())
@@ -132,6 +132,53 @@ def check_locales(tables, csv_tables, output, content):
         assigned['probablystolen::localization/' + key].add(native_key)
     for target, key in content['native'].items():
         assigned[target].add(tuple(key.split(':',1)))
+
+    def native_source(target, native):
+        for field in sorted(assigned.get(target, ())):
+            argument = argument_sources.get((target, field))
+            if native.get(field) and (argument is None or native.get(argument)):
+                return field
+        return None
+
+    # A supplement in any shipped language makes this a supported caption in every language.
+    # Fully native finisher controls also belong to the panel's existing coverage contract.
+    required = set().union(*csv_tables.values())
+    required.update(target.split('::', 1)[1] for target in assigned
+                    if target.startswith('probablystolen::interface/chem_finisher:'))
+    static_arguments = {row['resourceRID'] for row in mappings if row['formatArguments']}
+    for locale, native in tables.items():
+        entries = csv_tables.get(locale, {})
+        for key in sorted(required):
+            target = 'probablystolen::' + key
+            source = native_source(target, native)
+            value = entries.get(key)
+            if value and source:
+                findings.append((locale, target, ':'.join(source), 'supplement duplicates a native translation'))
+            elif not (value or source):
+                findings.append((locale, target, 'language coverage', 'missing local caption in both sources'))
+            elif value:
+                reference = csv_tables['en'].get(key)
+                if reference is None:
+                    field = native_source(target, tables['en'])
+                    if field is None:
+                        continue  # The missing English caption is reported in its own pass.
+                    reference = '' if target in static_arguments else tables['en'][field]
+                if placeholders(value) != placeholders(reference):
+                    findings.append((locale, target, 'English caption', 'supplement requires different arguments'))
+
+    # Identical wording on an unrelated screen is a lead for review, not a binding.
+    by_text = defaultdict(list)
+    for field, value in tables['en'].items():
+        if value:
+            by_text[value.strip().casefold()].append(field)
+    candidates = []
+    for key, value in csv_tables['en'].items():
+        if not assigned.get('probablystolen::' + key):
+            for field in by_text.get(value.strip().casefold(), ()):
+                candidates.append((key, ':'.join(field), value, csv_tables.get('zh', {}).get(key),
+                                   tables.get('zh', {}).get(field)))
+    rows(output/'localization-native-candidates.tsv',
+         ['supplement','native_source','English','PO Chinese','native Chinese'], candidates)
     bound_rows = []
     for target, default in content['keys'].items():
         local = target.split('::',1)[1]
@@ -142,7 +189,7 @@ def check_locales(tables, csv_tables, output, content):
             else:
                 findings.append(('en',target,'PO registration','bound key resolves to raw resource ID'))
         for locale,native in tables.items():
-            key = next((key for key in sorted(assigned[target]) if native.get(key)),None)
+            key = native_source(target, native)
             if key:
                 resolved = ':'.join(key)
                 if set(placeholders(native[key])) - set(placeholders(tables['en'].get(key,''))):

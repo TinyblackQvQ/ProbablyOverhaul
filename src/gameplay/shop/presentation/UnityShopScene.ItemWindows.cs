@@ -59,8 +59,10 @@ public sealed partial class UnityShopScene
         internal readonly Dictionary<int, ShopInnerSlot> CellsByIndex = new();
         internal readonly Dictionary<IGameItem, Image> ContentsIcons = new(ItemReferenceComparer.Instance);
         internal readonly List<Button> Commands = new();
-        internal int Revision, CommandRevision;
-        internal bool HasLayout, HasCommands;
+        internal int Revision { get; set; }
+        internal int CommandRevision { get; set; }
+        internal bool HasLayout { get; set; }
+        internal bool HasCommands { get; set; }
     }
 
     private static RectTransform RegionAt(Transform parent, string name, int x, int y, int width, int height)
@@ -795,7 +797,10 @@ internal sealed class ShopInnerSlot : MonoBehaviour, IBeginDragHandler, IDragHan
     internal IGameItem Item;
     internal Image Icon, Backdrop, Background, Preview;
     internal ShopArea Area => Target.Area;
-    internal int Index, MainIndex, Column, Section;
+    internal int Index { get; set; }
+    internal int MainIndex { get; set; }
+    internal int Column { get; set; }
+    internal int Section { get; set; }
     internal Action<ShopInnerSlot,Vector2> Read;
     public void OnPointerClick(PointerEventData data)
     {

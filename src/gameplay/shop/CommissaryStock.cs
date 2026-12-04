@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Components;
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
@@ -35,14 +36,16 @@ public interface ICommissaryStamp : IPlayerItemUse
     void Issue(int amount, bool genuine);
 }
 
-public sealed class CommissaryInventory : ProbablyOverhaul.Components.IComponent
+public sealed class CommissaryInventory : IHostStateComponent
 {
+    private static readonly ResourceId SnapshotId = new("probablystolen", "component", "commissary_inventory");
+    ResourceId IHostStateComponent.StateId => SnapshotId;
+
     private readonly ShopSession ownerShop;
     internal CommissaryInventory(ShopSession shop) => ownerShop = shop;
     internal static FlowOrdering DefineFlow(RegistrationPlan plan)
     {
-        plan.OnRegister(BuiltInFlows.CommissaryProducts, writer => writer.RegisterShopState(
-            static shop => new CommissaryInventory(shop), static (state, data) => state.WriteProvisions(data), static (state, data) => state.ReadProvisions(data)));
+        plan.OnRegister(BuiltInFlows.CommissaryProducts, writer => writer.OnShopCreated(static shop => shop.Set(new CommissaryInventory(shop))));
         plan.OnRegister(BuiltInFlows.CommissaryProducts, writer => writer.OnShopCreated(shop =>
             shop.Events.Subscribe<OpeningMarketDay>(day => shop.Get<CommissaryInventory>().RestockProvisions(day.FirstDay))));
         return plan.DefineDefinitions(BuiltInFlows.CommissaryProducts);
@@ -110,13 +113,15 @@ public sealed class CommissaryInventory : ProbablyOverhaul.Components.IComponent
         foreach (var item in RedemptionItems())
             if (item.TryGet<ICommissaryStamp>(out var stamp)) stamp.TryUse(ownerShop.Player);
     }
-    private void WriteProvisions(JObject data)
+    JObject IHostStateComponent.SaveState(IItemFactory factory)
     {
+        var data = new JObject();
         var values = new JObject();
         foreach (var entry in provisions) values.Add(entry.Key.FullId, entry.Value);
         data["provisions"] = values;
+        return data;
     }
-    private void ReadProvisions(JObject data)
+    void IHostStateComponent.RestoreState(JObject data, IItemFactory factory)
     {
         provisions.Clear();
         if (data["provisions"] is not JObject rows) return;

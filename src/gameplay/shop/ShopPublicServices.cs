@@ -35,9 +35,9 @@ internal static class ShopPublicServices
                 var key = new ResourceId("ps", "faction", id);
                 var faction = new FactionDefinition(key, w.Texts.Bind(key, "name"), color,
                     id == "black_market" ? (binding, standing) => binding.Own(standing.AddLossMultiplier(2)) : null);
-                faction.Ranks = FactionRanks.For(id, w.Texts.ForSource(w.Source));
-                if (id == "cartel") faction.Visible = shop => shop.Player.Properties.TryGet(ShopPlayerProperties.CartelAccess, out bool access) && access;
+                faction.Ranks = FactionRanks.For(w, id, w.Texts.ForSource(w.Source));
                 w.Register(faction);
+                if (id == "cartel") w.ReplaceMain(faction.Visible, shop => shop.Player.Properties.TryGet(ShopPlayerProperties.CartelAccess, out bool access) && access);
             }
             Faction("lower_level", "645355"); Faction("upper_level", "743d70"); Faction("security", "853737");
             Faction("black_market", "44464c"); Faction("revolution", "413f2d"); Faction("cartel", "44464c");
@@ -61,10 +61,10 @@ internal static class ShopPublicServices
                         new DialogueChoice(browse, "services"), new DialogueChoice(endCall, "end")),
                     "services" => new DialogueLine(name, services) { Enter = shop.OpenNetworkServices },
                     _ => new DialogueLine(name, goodbye)
-                })) { DirectoryName = name, DirectoryCooldown = _ => 0 });
+                }), directoryCooldown: _ => 0) { DirectoryName = name });
         });
         plan.OnRegister(BuiltInFlows.Categories, writer => writer.RegisterCategory("protected_property").ShowInTooltip = false);
-        plan.OnRegister(BuiltInFlows.Items, writer => writer.Register(new ScavengingScannerDefinition(writer)));
+        ScavengingScannerDefinition.Configure(plan);
         DumpingGroundLoot.Register(plan);
         DumpingGroundActivity.RegisterNews(plan);
         ShopImprovements.Register(plan);
@@ -76,10 +76,15 @@ internal static class ShopPublicServices
             void Route(string id, System.Func<ShopSession, bool> discovered, OutingActivity activity = null, ResourceId? window = null, DestinationMerchant merchant = null, System.Action<ShopSession> leave = null, bool allowsWaste = false, Dialogue.DialogueText warning = null)
             {
                 var key = new ResourceId("ps", "outside_destination", id);
-                w.Register(new OutsideDestinationDefinition(key, id, _ => { }, leave)
-                { AllowsHazardousWaste = allowsWaste, LeaveWarning = warning, Title = w.Texts.Bind(key, "title"), StageArtwork = id, Activity = activity, ActivityWindow = window, Merchant = merchant, Discovered = discovered, Ambience = new ResourceId("ps", "sound", "shop/ambient/" + id) });
+                w.Register(new OutsideDestinationDefinition(key, id, _ => { }, leave, discovered: discovered)
+                { AllowsHazardousWaste = allowsWaste, LeaveWarning = warning, Title = w.Texts.Bind(key, "title"), StageArtwork = id, Activity = activity, ActivityWindow = window, Merchant = merchant, Ambience = new ResourceId("ps", "sound", "shop/ambient/" + id) });
             }
-            Route("dumping_ground", shop => shop.Player.Properties.Get(ShopPlayerProperties.CanScavenge), new DumpingGroundActivity(results.Get(ShopLoot.Tables)[DumpingGroundLoot.Key], results.Get(BuiltInFlows.Items), w.Texts.ForSource(w.Source)), Unity.ShopWindows.Scavenging, leave: DumpingGroundActivity.Leave, allowsWaste: true);
+            w.Register(new Scavenging.ScavengingDestination(results.Get(ShopLoot.Tables)[DumpingGroundLoot.Key],
+                results.Get(BuiltInFlows.Items), w.Texts.ForSource(w.Source))
+            {
+                AllowsHazardousWaste = true, Title = w.Texts.Bind(OutingEvents.Dump, "title"), StageArtwork = "dumping_ground",
+                ActivityWindow = Unity.ShopWindows.Scavenging, Ambience = new ResourceId("ps", "sound", "shop/ambient/dumping_ground")
+            });
             Route("commissary", shop => shop.Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.StampsIntroduced) && shop.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess), window: Unity.ShopWindows.Commissary);
             Route("dr_jackson", shop => shop.Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.JacksonIntroduced) &&
                 !shop.Player.Properties.GetOrDefault(ShopReputationProperties.SupplierBoycott), merchant: new DestinationMerchant(WaterMerchants.OutingMerchant, 14, 21),

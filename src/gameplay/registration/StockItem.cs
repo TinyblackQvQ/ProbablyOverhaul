@@ -27,10 +27,31 @@ internal static class StockItem
         {
             b.Add<ShopSpriteReference>(art);
             assemble?.Invoke(b);
-        }) { DefaultName = name, DefaultUnitValue = value };
+        });
+        Configure(writer, definition, name, value, categories);
+        return definition;
+    }
+
+    internal static GridContainerDefinition DefineGrid(ItemWriter writer, string id, string name, int value, ShopSpriteReference art,
+        int width, int height, int columns, int rows, Predicate<IGameItem> accepts,
+        Action<GridContainerDefinition, ItemBuilder> assemble, params string[] categories)
+    {
+        var definition = new GridContainerDefinition(Item(id), ShapeGrid.Rectangle(width, height), columns, rows,
+            accepts == null ? null : item => accepts(item) || item.TryGet<Machines.IGridAccessory>(out _), (layout, builder) =>
+            {
+                builder.Add<ShopSpriteReference>(art);
+                assemble(layout, builder);
+            });
+        Configure(writer, definition, name, value, categories);
+        return definition;
+    }
+
+    private static void Configure(ItemWriter writer, ItemDefinition definition, string name, int value, string[] categories)
+    {
+        definition.DefaultName = name;
+        definition.DefaultUnitValue = value;
         foreach (var category in categories) definition.AddCategory(writer.Categories.Get(Category(category)));
         writer.Register(definition);
-        return definition;
     }
 
     internal static void BindText(ItemDefinition item, I18n.TextCatalog texts)

@@ -53,6 +53,8 @@ internal sealed class CounterDialogueLayout
     internal List<DialogueChoiceView> dialogChoiceBubbles;
     internal Func<DialogueChoiceView> AddChoice;
     internal Func<bool> AdvancePressed;
+    internal Func<bool> AutoAdvance;
+    internal Func<float> LineDelay;
     internal Func<float> Scale;
 }
 internal sealed class ShopDialogueHud : ICounterDialogueView
@@ -78,11 +80,20 @@ internal sealed class ShopDialogueHud : ICounterDialogueView
     private readonly List<(RectTransform Rect, Vector3 Scale, Vector2 Position, RectTransform Leader, Vector2 LeaderStart)> geometry = new();
     private readonly List<WindowPanel> panels = new();
     private readonly RectTransform layer;
-    private void Register(GameObject part, GameObject leader = null)
+    private readonly CounterDialogueContext context;
+    private readonly List<(RectTransform Group, SceneUIAnchor Anchor)> speakers = new();
+    private void Register(GameObject part, GameObject leader = null, RectTransform parent = null)
     {
-        var panel = new WindowPanel(part); panel.Mount(layer, null); panels.Add(panel);
+        var panel = new WindowPanel(part); panel.Mount(parent ?? layer, null); panels.Add(panel);
         var rect = (RectTransform)part.transform; var anchor = leader == null ? null : (RectTransform)leader.transform;
         geometry.Add((rect, rect.localScale, rect.anchoredPosition, anchor, anchor == null ? Vector2.zero : anchor.anchoredPosition));
+    }
+    private void RegisterSpeaker(GameObject bubble, GameObject name)
+    {
+        var group = WindowUI.Stretch(layer, bubble.name + " anchor");
+        Register(bubble, parent: group);
+        Register(name, bubble, group);
+        speakers.Add((group, context.TrackSceneAnchor(group, (RectTransform)bubble.transform)));
     }
     private void Scale()
     {
@@ -98,6 +109,7 @@ internal sealed class ShopDialogueHud : ICounterDialogueView
     private DialogueLine showing;
     private DialogueBubbleView bubble;
     private TextPlayback playback;
+    public bool Revealing => playback != null && playback.IsPlaying;
     private Action advance;
     private Action<int> choose;
     private int shownChoices;
@@ -105,17 +117,16 @@ internal sealed class ShopDialogueHud : ICounterDialogueView
     internal ShopDialogueHud(CounterDialogueLayout layout, CounterDialogueContext context, ShopViewResources visuals, Audio.AudioSystem audio)
     {
         this.visuals = visuals; this.audio = audio;
-        this.layout = layout; layer = context.Root;
+        this.layout = layout; this.context = context; layer = context.Root;
         advance = context.Next; choose = context.Choose;
         choices = new List<DialogueChoiceView>(layout.dialogChoiceBubbles);
-        Register(layout.clientBubble.gameObject);
-        Register(layout.clientNameBubble, layout.clientBubble.gameObject);
-        Register(layout.secBubble.gameObject);
-        Register(layout.secNameBubble, layout.secBubble.gameObject);
+        RegisterSpeaker(layout.clientBubble.gameObject, layout.clientNameBubble);
+        RegisterSpeaker(layout.secBubble.gameObject, layout.secNameBubble);
         Register(layout.playerBubble.gameObject);
         foreach (var part in new[] { layout.clientBubble.gameObject, layout.playerBubble.gameObject, layout.secBubble.gameObject,
             layout.clientNameBubble, layout.secNameBubble })
         {
+            WindowUI.ReceivePointer((RectTransform)part.transform);
             var button = part.GetComponent<Button>() ?? part.AddComponent<Button>();
             button.transition = Selectable.Transition.None;
             WindowControls.Bind(button, AdvanceFromBubble);
@@ -202,6 +213,11 @@ internal sealed class ShopDialogueHud : ICounterDialogueView
     {
         Hide();
         for (int i = panels.Count - 1; i >= 0; i--) panels[i].Unmount();
+        foreach (var speaker in speakers)
+        {
+            context.RemoveSceneAnchor(speaker.Anchor);
+            UnityEngine.Object.Destroy(speaker.Group.gameObject);
+        }
         for (int i = layout.dialogChoiceBubbles.Count; i < choices.Count; i++) UnityEngine.Object.Destroy(choices[i].gameObject);
         foreach (var button in choiceButtons) if (button != null) button.onClick.RemoveAllListeners();
         foreach (var part in new[] { layout.clientBubble.gameObject, layout.playerBubble.gameObject, layout.secBubble.gameObject, layout.clientNameBubble, layout.secNameBubble })
