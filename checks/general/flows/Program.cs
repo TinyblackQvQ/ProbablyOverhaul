@@ -169,6 +169,8 @@ Expect<ArgumentException>(() => new ContentRegistration(new ItemRegistry(), bus)
 }));
 if (ran) throw new Exception("An invalid plan opened a writer.");
 CheckItemEdits(bus);
+CheckLootTableExtensions(bus);
+CheckFinisherExtensions(bus);
 CheckFailedPublication(bus);
 CheckItemWindows(bus);
 CheckDefinitionCatalogue(bus);
@@ -299,6 +301,7 @@ static void CheckItemEdits(EventBus events)
     var original = new ItemDefinition(id, ShapeGrid.SingleCell);
     var final = new ItemDefinition(id, ShapeGrid.SingleCell);
     var extra = new ItemDefinition(ResourceId.Parse("addon::item/spare"), ShapeGrid.SingleCell);
+    var uncategorized = new ItemDefinition(ResourceId.Parse("addon::item/uncategorized"), ShapeGrid.SingleCell);
     var destination = ResourceId.Parse("ps::outside_destination/yard");
     ItemWriter expired = null;
     Setting<int> setting = null;
@@ -320,6 +323,7 @@ static void CheckItemEdits(EventBus events)
             Expect<InvalidOperationException>(() => items.Remove(id));
             Expect<InvalidOperationException>(() => items.Register(final));
             Expect<InvalidOperationException>(() => items.Clear());
+            Expect<InvalidOperationException>(() => w.ForAllItems(_ => { }));
         });
         plan.OnRegister(BuiltInFlows.OutsideDestinations, w => w.Register(new OutsideDestinationDefinition(destination, "first", _ => { })));
     });
@@ -346,6 +350,14 @@ static void CheckItemEdits(EventBus events)
             int current = 0;
             w.ForCategories(d => { if (ReferenceEquals(d, final)) current++; }, b.Id);
             if (current != 1) throw new Exception("Final membership missing.");
+            w.Register(uncategorized);
+            var visitedAll = new List<ItemDefinition>();
+            w.ForAllItems(d => {
+                if (ReferenceEquals(d, original)) throw new Exception("Replaced item is still enumerated.");
+                visitedAll.Add(d);
+            });
+            if (visitedAll.Count != 2 || !visitedAll.Contains(final) || !visitedAll.Contains(uncategorized))
+                throw new Exception("ForAllItems failed to visit uncategorized or current definitions.");
         });
         plan.OnRegister(BuiltInFlows.OutsideDestinations, w => w.Register(new OutsideDestinationDefinition(destination, "second", _ => { })));
         plan.OnPostRegister(BuiltInFlows.OutsideDestinations, w => {
@@ -360,6 +372,185 @@ static void CheckItemEdits(EventBus events)
         items.TryGet(extra.Id, out _) || value != 4 || registration.Results.Get(BuiltInFlows.OutsideDestinations)[0].Name != "final" ||
         registration.Conflicts.Count != 1 || !registration.Conflicts[0].TargetId.Equals(destination))
         throw new Exception("Published namespace, store, shop override or late edit is wrong.");
+}
+
+static void CheckLootTableExtensions(EventBus events)
+{
+    var extraMaterialId = ResourceId.Parse("lootmod::item/extra_scrap");
+    var extraMedicalId = ResourceId.Parse("lootmod::item/auto_pipette");
+    var customEntryKey = ResourceId.Parse("lootmod::loot_entry/auto_pipette");
+    DefinitionWriter<IItemLootTable> expiredWriter = null;
+    WeightedItemLootTable materialPool = null;
+    CrateLootTable medicalCrate = null;
+    double originalMaterialTotal = 0;
+    int originalMedicalCount = 0;
+
+    var lootMod = new Mod("lootmod", plan =>
+    {
+        plan.OnRegister(BuiltInFlows.Items, w =>
+        {
+            w.Register(new ItemDefinition(extraMaterialId, ShapeGrid.SingleCell));
+            w.Register(new ItemDefinition(extraMedicalId, ShapeGrid.SingleCell));
+        });
+        plan.OnPostRegister(ShopLoot.Tables, (writer, results) =>
+        {
+            expiredWriter = writer;
+            var items = results.Get(BuiltInFlows.Items);
+            writer.Edit<WeightedItemLootTable>(ShopLoot.Material, pool =>
+            {
+                materialPool = pool;
+                originalMaterialTotal = pool.TotalWeight;
+                pool.AddRelative(0.25, WeightedItemLootTable.Item(items.Get(extraMaterialId)));
+            });
+            writer.Edit<CrateLootTable>(ShopLoot.CrateMedical, crate =>
+            {
+                medicalCrate = crate;
+                originalMedicalCount = crate.Entries.Count;
+                var surgeryKey = ResourceId.Parse("ps::item/surgery_tool");
+                if (!crate.InsertAfter(surgeryKey, new CrateLootEntry(-1, WeightedItemLootTable.Item(items.Get(extraMedicalId)), key: customEntryKey)))
+                    throw new Exception("Expected surgery_tool anchor in medical crate.");
+            });
+        });
+        plan.OnRegister(BuiltInFlows.OutsideDestinations, _ =>
+        {
+            Expect<InvalidOperationException>(() => expiredWriter.Edit<WeightedItemLootTable>(ShopLoot.Material, _ => { }));
+            Expect<InvalidOperationException>(() => materialPool.Add(1, (f, _) => f.Create(extraMaterialId)));
+            Expect<InvalidOperationException>(() => medicalCrate.Add(CrateLootEntry.Guaranteed((f, _) => f.Create(extraMedicalId))));
+        });
+    });
+
+    var registration = new ContentRegistration(new ItemRegistry(), events);
+    registration.Load(new ContentMod[] { new BaseGameContent(), lootMod });
+
+    var tables = registration.Results.Get(ShopLoot.Tables);
+    foreach (var id in new[] {
+        ShopLoot.DumpingGround, ShopLoot.DumpingGroundNonJunk, ShopLoot.Junk, ShopLoot.Material,
+        ShopLoot.T1Module, ShopLoot.T2Module, ShopLoot.Tool, ShopLoot.Household,
+        ShopLoot.MakeshiftWeapon, ShopLoot.PackedFood, ShopLoot.MedicalSupplies,
+        ShopLoot.CrateEvidence, ShopLoot.CrateMedical, ShopLoot.CrateSecurity,
+        ShopLoot.CrateService, ShopLoot.CrateEngineering })
+    {
+        if (!tables.ContainsKey(id)) throw new Exception("Missing registered loot table: " + id);
+    }
+
+    if (System.Math.Abs(materialPool.TotalWeight - originalMaterialTotal * 1.25) > 1e-9)
+        throw new Exception("AddRelative did not scale against original pool weight.");
+
+    // 0.66 picks material from dumping_ground (junk=0.65, material=0.15); 0.90 picks the +25% appended entry.
+    using (var dumpDrop = tables[ShopLoot.DumpingGround].Roll(registration.ItemFactory, new SequenceRandom(0.66, 0.90)))
+    {
+        if (dumpDrop == null || !dumpDrop.Definition.Id.Equals(extraMaterialId))
+            throw new Exception("Extended material pool did not propagate into dumping_ground.");
+    }
+
+    int surgeryIndex = medicalCrate.FindIndex(ResourceId.Parse("ps::item/surgery_tool"));
+    int insertedIndex = medicalCrate.FindIndex(customEntryKey);
+    int chemIndex = medicalCrate.FindIndex(ResourceId.Parse("ps::item/common_chemical"));
+    if (medicalCrate.Entries.Count != originalMedicalCount + 1 || surgeryIndex < 0 ||
+        insertedIndex != surgeryIndex + 1 || chemIndex != insertedIndex + 1)
+        throw new Exception("CrateLootTable.InsertAfter did not place entry in exact sequence.");
+
+    using (var box = tables[ShopLoot.CrateMedical].Roll(registration.ItemFactory, new SequenceRandom(0.5)))
+    {
+        bool hasAutoPipette = false;
+        foreach (var child in box.Components.Contents.PhysicalChildren)
+            if (child.Definition.Id.Equals(extraMedicalId)) { hasAutoPipette = true; break; }
+        if (!hasAutoPipette) throw new Exception("Inserted medical crate entry did not spawn inside crate.");
+    }
+
+    Expect<InvalidOperationException>(() => materialPool.SetWeight(0, 1));
+    Expect<InvalidOperationException>(() => medicalCrate.RemoveAt(0));
+
+    var stock = new ContentRegistration(new ItemRegistry(), events);
+    stock.Load(new ContentMod[] { new BaseGameContent() });
+    var stockMaterial = (WeightedItemLootTable)stock.Results.Get(ShopLoot.Tables)[ShopLoot.Material];
+    var stockCrate = (CrateLootTable)stock.Results.Get(ShopLoot.Tables)[ShopLoot.CrateMedical];
+    if (stockMaterial.Entries.Count != materialPool.Entries.Count - 1 || stockCrate.FindIndex(customEntryKey) >= 0)
+        throw new Exception("Loot table edits leaked into an independent batch.");
+    Console.WriteLine("Loot table registration and pre-freeze extension checks passed.");
+}
+
+static void CheckFinisherExtensions(EventBus events)
+{
+    var zeroLossId = ResourceId.Parse("finisher::finishing_recipe/zero_loss");
+    var defaultWrapId = ResourceId.Parse("finisher::finishing_recipe/wrapped_loss");
+    var multiId = ResourceId.Parse("finisher::finishing_recipe/multi_tablet");
+    var zeroLossProduct = ResourceId.Parse("finisher::item/pure_pill");
+    var tabletProduct = ResourceId.Parse("finisher::item/chlorine_tablet");
+    int commits = 0, createdCount = 0;
+    ProbablyOverhaul.Chemistry.FinishingRecipe publishedZero = null;
+    var registration = new ContentRegistration(new ItemRegistry(), events);
+    var customMod = new FinisherExtensionMod(zeroLossId, defaultWrapId, multiId, zeroLossProduct, tabletProduct,
+        r => publishedZero = r, itemsCreated => { commits++; createdCount = itemsCreated.Count; });
+    registration.Load(new ContentMod[] { new BaseGameContent(), customMod });
+
+    Expect<InvalidOperationException>(() => publishedZero.ApplyExportMachineLoss = null);
+    Expect<InvalidOperationException>(() => publishedZero.PrepareBatch = null);
+
+    using var finisherItem = registration.ItemFactory.Create(ResourceId.Parse("ps::item/chem_finisher"));
+    var exportMachine = finisherItem.Get<ProbablyOverhaul.Chemistry.IChemicalExportMachine>();
+    var finisher = finisherItem.Get<ProbablyOverhaul.Chemistry.IChemicalFinisher>();
+    if (!ReferenceEquals(exportMachine, finisher) || exportMachine.Loss != 12)
+        throw new Exception("ChemicalFinisher did not expose both IChemicalExportMachine and IChemicalFinisher.");
+
+    var catalog = registration.Chemicals;
+    var extract = catalog.Get(ResourceId.Parse("ps::chemical/dream_cap_extract"));
+    var water = catalog.Get(ResourceId.Parse("ps::chemical/water"));
+    var contaminant = catalog.Get(ResourceId.Parse("ps::chemical/physical_contaminant"));
+
+    using var bottle = registration.ItemFactory.Create(ResourceId.Parse("ps::item/med_bottle_red"));
+    var input = bottle.Get<ProbablyOverhaul.Chemistry.ILiquidContainer>();
+    var liquid = new ProbablyOverhaul.Chemistry.GameLiquid(catalog, 20, new[] {
+        new ProbablyOverhaul.Chemistry.ChemicalAmount(extract, 4000) });
+    if (!input.SetContents(liquid) || !finisherItem.Storage.TryPutItem(bottle, 0))
+        throw new Exception("Could not load finisher bottle.");
+
+    if (!finisher.Select(zeroLossId) || finisher.Preview.PurityPercent != 100 || finisher.Preview.PurityReduction != 0 ||
+        !finisher.TryFinish() || input.Contents.Volume != 2000)
+        throw new Exception("Zero-loss ApplyExportMachineLoss failed in preview or finish.");
+    var zeroItem = new List<IGameItem>(finisherItem.Get<IItemContents>().PhysicalChildren)
+        .Find(it => it.Definition.Id.Equals(zeroLossProduct));
+    if (zeroItem == null || zeroItem.Get<ProbablyOverhaul.Chemistry.IFinishedChemical>().Composition.GetAmount(contaminant) != 0 ||
+        zeroItem.Get<ProbablyOverhaul.Chemistry.IFinishedChemical>().Composition.GetAmount(extract) != 2000)
+        throw new Exception("Zero-loss output did not retain full purity without contaminant.");
+
+    if (!finisher.Select(defaultWrapId) || System.Math.Abs(finisher.Preview.PurityReduction - 12d) >= 0.01 ||
+        !finisher.TryFinish() || input.Contents.Volume != 0)
+        throw new Exception("Custom ApplyExportMachineLoss could not delegate to IChemicalExportMachine.ApplyMachineLoss.");
+    var wrappedItem = new List<IGameItem>(finisherItem.Get<IItemContents>().PhysicalChildren)
+        .FindAll(it => it.Definition.Id.Equals(zeroLossProduct)).Find(it => !ReferenceEquals(it, zeroItem));
+    if (wrappedItem == null || wrappedItem.Get<ProbablyOverhaul.Chemistry.IFinishedChemical>().Composition.GetAmount(contaminant) != 240)
+        throw new Exception("Delegated ApplyMachineLoss did not apply 12% impurity policy.");
+
+    for (int s = 17; s < 41; s++)
+        if (finisherItem.Storage.TryExportItem(s, out var exported)) exported.Destroy();
+
+    var noWater = new ProbablyOverhaul.Chemistry.GameLiquid(catalog, 20, new[] {
+        new ProbablyOverhaul.Chemistry.ChemicalAmount(extract, 1000) });
+    if (!input.SetContents(noWater) || !finisher.Select(multiId) ||
+        finisher.Preview.Count != 0 || finisher.Preview.StatusText != "needs_water" ||
+        finisher.TryFinish() || commits != 0 || input.Contents.Volume != 1000)
+        throw new Exception("Custom PrepareBatch decline leaked side effects or ignored custom reason.");
+
+    var twoBatches = new ProbablyOverhaul.Chemistry.GameLiquid(catalog, 20, new[] {
+        new ProbablyOverhaul.Chemistry.ChemicalAmount(extract, 1000),
+        new ProbablyOverhaul.Chemistry.ChemicalAmount(water, 1000) });
+    if (!input.SetContents(twoBatches)) throw new Exception("Could not refill finisher bottle.");
+    for (int i = 0; i < 22; i++)
+        if (!finisherItem.Storage.TryPutItem(registration.ItemFactory.Create(tabletProduct), 17 + i))
+            throw new Exception("Could not fill tray blocker.");
+    if (finisher.Preview.Count != 0 || finisher.Preview.Status != "output_full" ||
+        finisher.TryFinish() || commits != 0 || input.Contents.Volume != 2000)
+        throw new Exception("Multi-output batch accepted partial output space.");
+
+    if (!finisherItem.Storage.TryExportItem(17 + 21, out var removed)) throw new Exception("Could not free tray slot.");
+    removed.Destroy();
+    if (finisher.AvailableBatches() != 1 || finisher.Preview.Count != 1 || commits != 0 || input.Contents.Volume != 2000)
+        throw new Exception("Preview triggered commit or liquid consumption.");
+
+    if (!finisher.TryFinish() || input.Contents.Volume != 1000 || commits != 1 || createdCount != 3)
+        throw new Exception("TryFinish did not atomically produce 3 outputs and run OnCommit once.");
+    Console.WriteLine("Chemical finisher export loss, multi-output preview, and atomic commit checks passed.");
 }
 
 static void CheckFailedPublication(EventBus events)
@@ -423,4 +614,108 @@ sealed class ProbeHandler : IContentFlowHandler<ContentContext, int>, IContentFl
     public int Complete() => 7;
     public void Publish(FlowResults results) => publish(results);
     public void Dispose() => release();
+}
+sealed class SequenceRandom : Random
+{
+    private readonly double[] samples;
+    private int index;
+    public SequenceRandom(params double[] samples) => this.samples = samples;
+    public override double NextDouble() => index < samples.Length ? samples[index++] : samples[samples.Length - 1];
+}
+sealed class FinisherExtensionMod : ContentMod
+{
+    private readonly ResourceId zeroLossId, defaultWrapId, multiId, zeroLossProduct, tabletProduct;
+    private readonly Action<ProbablyOverhaul.Chemistry.FinishingRecipe> capture;
+    private readonly Action<IReadOnlyList<IGameItem>> onCommit;
+    internal FinisherExtensionMod(ResourceId zeroLossId, ResourceId defaultWrapId, ResourceId multiId,
+        ResourceId zeroLossProduct, ResourceId tabletProduct,
+        Action<ProbablyOverhaul.Chemistry.FinishingRecipe> capture, Action<IReadOnlyList<IGameItem>> onCommit)
+        : base("finisher")
+    {
+        this.zeroLossId = zeroLossId; this.defaultWrapId = defaultWrapId; this.multiId = multiId;
+        this.zeroLossProduct = zeroLossProduct; this.tabletProduct = tabletProduct;
+        this.capture = capture; this.onCommit = onCommit;
+    }
+    public override void ConfigureRegistration(RegistrationPlan plan)
+    {
+        IReadOnlyList<ItemLabelChoice> grades = null;
+        ProbablyOverhaul.I18n.TextRef purityTitle = null;
+        ProbablyOverhaul.Chemistry.Chemical extract = null, water = null;
+        plan.OnRegister(ProbablyOverhaul.Chemistry.FinishingRecipe.Definitions, writer =>
+        {
+            var texts = writer.Texts.ForSource(Source);
+            grades = Array.AsReadOnly(new[] { new ItemLabelChoice("standard", texts.Bind(zeroLossProduct, "grade", "Standard"), 0) });
+            purityTitle = texts.Bind(zeroLossProduct, "title", "Purity");
+            extract = writer.Chemicals.Get(ResourceId.Parse("ps::chemical/dream_cap_extract"));
+            water = writer.Chemicals.Get(ResourceId.Parse("ps::chemical/water"));
+            var art = new ShopSpriteReference("Items/itematlas", "dream_dust");
+            ProbablyOverhaul.Chemistry.FinishingQuote Quote(ProbablyOverhaul.Chemistry.IItemLiquid _, long value) => new(grades[0].Caption, value);
+
+            var zero = new ProbablyOverhaul.Chemistry.FinishingRecipe(zeroLossId, zeroLossProduct,
+                texts.Bind(zeroLossId, "name", "Pure"), 2000, true, extract, art, ShapeGrid.SingleCell, Quote)
+            { ApplyExportMachineLoss = static (_, _) => { } };
+            var wrap = new ProbablyOverhaul.Chemistry.FinishingRecipe(defaultWrapId, zeroLossProduct,
+                texts.Bind(defaultWrapId, "name", "Wrapped"), 2000, true, extract, art, ShapeGrid.SingleCell, Quote)
+            {
+                ApplyExportMachineLoss = static (dose, machine) =>
+                    machine.Get<ProbablyOverhaul.Chemistry.IChemicalExportMachine>().ApplyMachineLoss(dose)
+            };
+            var needWater = texts.Bind(multiId, "needs_water", "needs_water");
+            var multi = new ProbablyOverhaul.Chemistry.FinishingRecipe(multiId, tabletProduct,
+                texts.Bind(multiId, "name", "Tablets"), 1000, false, extract, art, ShapeGrid.SingleCell, Quote)
+            {
+                PrepareBatch = ctx =>
+                {
+                    if (ctx.Remaining.GetAmount(extract) < 500 || ctx.Remaining.GetAmount(water) < 500)
+                        return ProbablyOverhaul.Chemistry.FinishingBatch.Decline(needWater);
+                    var dose = ctx.WithdrawDose(1000);
+                    return ProbablyOverhaul.Chemistry.FinishingBatch.Produce(Quote(dose.Contents, ctx.BaseValue),
+                        dose.Contents, extract, onCommit, ctx.Output(), ctx.Output(), ctx.Output());
+                }
+            };
+            writer.Register(zero);
+            writer.Register(wrap);
+            writer.Register(multi);
+            capture(zero);
+        });
+        plan.OnRegister(BuiltInFlows.Items, writer =>
+        {
+            writer.Register(new ItemDefinition(zeroLossProduct, ShapeGrid.SingleCell, b =>
+                b.Add<ProbablyOverhaul.Chemistry.IFinishedChemical>(
+                    new TestFinishedProduct(writer.Chemicals, extract, 2000, grades, purityTitle))) { DefaultUnitValue = 50 });
+            writer.Register(new ItemDefinition(tabletProduct, ShapeGrid.SingleCell) { DefaultUnitValue = 15 });
+        });
+    }
+}
+sealed class TestFinishedProduct : ItemComponent, ProbablyOverhaul.Chemistry.IFinishedChemical
+{
+    private readonly ProbablyOverhaul.Chemistry.GameLiquid sample;
+    private readonly int expectedVolume;
+    public TestFinishedProduct(ProbablyOverhaul.Chemistry.ChemicalCatalog catalog, ProbablyOverhaul.Chemistry.Chemical active,
+        int volume, IReadOnlyList<ItemLabelChoice> choices, ProbablyOverhaul.I18n.TextRef title)
+    {
+        sample = new ProbablyOverhaul.Chemistry.GameLiquid(catalog);
+        ActiveIngredient = active;
+        expectedVolume = volume;
+        Choices = choices;
+        Title = title;
+    }
+    public ProbablyOverhaul.Chemistry.IComposableMatter Composition => sample;
+    public ProbablyOverhaul.Chemistry.Chemical ActiveIngredient { get; }
+    public int ActualGrade => 0;
+    public int LabelGrade => 0;
+    public int EffectiveGrade => 0;
+    public bool PurityExposed => false;
+    public ResourceId LabelId => new("finisher", "label", "grade");
+    public ProbablyOverhaul.Dialogue.DialogueText Title { get; }
+    public IReadOnlyList<ItemLabelChoice> Choices { get; }
+    public string SelectedId => "standard";
+    public bool TrySelect(string id) => id == SelectedId;
+    public bool TryExposePurity() => false;
+    public void SetBatch(ProbablyOverhaul.Chemistry.IItemLiquid batch)
+    {
+        if (batch.Volume != expectedVolume) throw new ArgumentException("Unexpected batch volume.");
+        sample.CopyFrom(batch);
+    }
+    public bool MatchLabel() => false;
 }

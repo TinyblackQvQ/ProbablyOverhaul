@@ -13,7 +13,7 @@ using ProbablyOverhaul.Shop;
 namespace ProbablyOverhaul.Machines;
 
 public enum WineStage { Preparing, Fermenting, Finished }
-public enum WineStartResult { Started, AlreadyStarted, MissingIngredients, InsufficientLiquid, UnplacedIngredients, ContainerDeclined }
+public enum WineStartResult { Started, AlreadyStarted, MissingIngredients, InsufficientLiquid, UnplacedIngredients, ContainerDeclined, RecipeDeclined }
 
 public interface IWineBottle : IItemComponent
 {
@@ -317,6 +317,9 @@ public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPour
                 try { items[i].Destroy(); }
                 catch (Exception error) { (errors ??= new List<Exception>()).Add(error); }
         }
+        if (outcome.Batch.OnCommit != null)
+            try { outcome.Batch.OnCommit(this); }
+            catch (Exception error) { (errors ??= new List<Exception>()).Add(error); }
         if (errors != null) throw new AggregateException("A fermentation start callback failed.", errors);
         return WineStartResult.Started;
     }

@@ -36,6 +36,15 @@ public static class WineRecipes
 
     private static (WineStartResult, WineBatch) Resolve(WineRecipeInput input, bool counterfeit)
     {
+        var result = TryEvaluateVanilla(input, counterfeit, out var rules);
+        if (result != WineStartResult.Started) return (result, null);
+        return (WineStartResult.Started, new WineBatch(counterfeit ? Gloomberry : Bloomberry, rules, DefaultIngredientUse));
+    }
+
+    public static WineStartResult TryEvaluateVanilla(WineRecipeInput input, bool counterfeit, out WineFermentation fermentation)
+    {
+        if (input == null) throw new ArgumentNullException(nameof(input));
+        fermentation = null;
         int berries = 0, power = 1;
         long score = 0;
         bool hasYeast = false, hasIllegalYeast = false;
@@ -54,28 +63,28 @@ public static class WineRecipes
                 hasIllegalYeast |= yeast.Counterfeit;
             }
         }
-        if (counterfeit ? !hasIllegalYeast : berries == 0) return (WineStartResult.MissingIngredients, null);
-        if (input.Volume < 749_000) return (WineStartResult.InsufficientLiquid, null);
+        if (counterfeit ? !hasIllegalYeast : berries == 0) return WineStartResult.MissingIngredients;
+        if (input.Volume < 749_000) return WineStartResult.InsufficientLiquid;
         if (!input.Chemicals.TryGet(Water, out var water))
             throw new InvalidOperationException("Fermentation requires " + Water.FullId);
 
         int purity = (int)(10_000L * input.GetAmount(water) / input.Volume);
-        score += (berries >= 2 ? 1 : 0) + (hasYeast ? 1 : 0) + WaterScore(purity);
-        var rules = MakeFermentation(counterfeit, checked((int)score), power);
-        return (WineStartResult.Started, new WineBatch(counterfeit ? Gloomberry : Bloomberry, rules, UseIngredient));
+        score += (berries >= 2 ? 1 : 0) + (hasYeast ? 1 : 0) + EvaluateWaterScore(purity);
+        fermentation = CreateVanillaFermentation(counterfeit, checked((int)score), power);
+        return WineStartResult.Started;
     }
 
-    private static WineIngredientUse UseIngredient(IGameItem item)
+    public static WineIngredientUse DefaultIngredientUse(IGameItem item)
     {
         if (item.TryGet<IWineYeast>(out var yeast))
             return yeast.Reusable ? WineIngredientUse.Return : WineIngredientUse.Consume;
         return item.TryGet<IWineIngredient>(out _) ? WineIngredientUse.Consume : WineIngredientUse.Keep;
     }
 
-    private static int WaterScore(int purity) =>
-        purity >= 9900 ? 1 : purity >= 9800 ? 0 : purity >= 9600 ? -1 : purity >= 9000 ? -2 : -3;
+    public static int EvaluateWaterScore(int purityPerTenThousand) =>
+        purityPerTenThousand >= 9900 ? 1 : purityPerTenThousand >= 9800 ? 0 : purityPerTenThousand >= 9600 ? -1 : purityPerTenThousand >= 9000 ? -2 : -3;
 
-    private static WineFermentation MakeFermentation(bool counterfeit, int score, int power)
+    public static WineFermentation CreateVanillaFermentation(bool counterfeit, int score, int power)
     {
         int finishedScore = counterfeit ? 3 : score;
         int tier = finishedScore >= 6 ? 5 : finishedScore == 5 ? 4 : finishedScore >= 3 ? 3 : Math.Max(0, finishedScore);

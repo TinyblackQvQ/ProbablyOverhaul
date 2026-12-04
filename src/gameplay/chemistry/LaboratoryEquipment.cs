@@ -17,7 +17,19 @@ public sealed class FinishingRecipe : IContentDefinition
 {
     public static readonly ContentFlow<DefinitionWriter<FinishingRecipe>, IReadOnlyDictionary<ResourceId,FinishingRecipe>> Definitions =
         new(new ResourceId("ps","flow","chemical_finishing"));
-    internal static FlowOrdering DefineFlow(RegistrationPlan plan) => plan.DefineDefinitions(Definitions);
+    internal static FlowOrdering DefineFlow(RegistrationPlan plan) =>
+        plan.Define(Definitions, static () => new Handler());
+    private volatile bool frozen;
+    private Action<LiquidReaction, IGameItem> applyExportMachineLoss;
+    private Func<FinishingContext, FinishingBatch> prepareBatch;
+
+    private void RequireEditable()
+    {
+        if (frozen) throw new InvalidOperationException("Finishing recipe has been published: " + Id);
+    }
+
+    internal void Freeze() => frozen = true;
+
     public ResourceId Id { get; }
     public ResourceId Product { get; }
     public TextRef Name { get; }
@@ -29,6 +41,21 @@ public sealed class FinishingRecipe : IContentDefinition
     public ShapeGrid Footprint { get; }
     /// <summary>Grade and sale value of a newly dispensed dose. Uses the product's published base price.</summary>
     public Func<IItemLiquid, long, FinishingQuote> Quote { get; }
+
+    /// <summary>Optional machine loss policy override for each withdrawn dose. Null uses the machine's default IChemicalExportMachine.ApplyMachineLoss policy.</summary>
+    public Action<LiquidReaction, IGameItem> ApplyExportMachineLoss
+    {
+        get => applyExportMachineLoss;
+        set { RequireEditable(); applyExportMachineLoss = value; }
+    }
+
+    /// <summary>Optional pure-calculation batch planner driving both Preview and TryFinishSingle. External side effects belong in FinishingBatch.OnCommit.</summary>
+    public Func<FinishingContext, FinishingBatch> PrepareBatch
+    {
+        get => prepareBatch;
+        set { RequireEditable(); prepareBatch = value; }
+    }
+
     public FinishingRecipe(ResourceId id, ResourceId product, TextRef name, int microlitres, bool requiresDry,
         Chemical activeIngredient, ShopSpriteReference sprite, ShapeGrid footprint, Func<IItemLiquid, long, FinishingQuote> quote)
     {
@@ -40,6 +67,137 @@ public sealed class FinishingRecipe : IContentDefinition
         Sprite = sprite ?? throw new ArgumentNullException(nameof(sprite));
         Footprint = footprint ?? throw new ArgumentNullException(nameof(footprint));
         Quote = quote ?? throw new ArgumentNullException(nameof(quote));
+    }
+
+    private sealed class Handler : IContentFlowHandler<DefinitionWriter<FinishingRecipe>, IReadOnlyDictionary<ResourceId, FinishingRecipe>>
+    {
+        private readonly Dictionary<ResourceId, FinishingRecipe> entries = new();
+        public DefinitionWriter<FinishingRecipe> OpenWriter(ContentContext context) =>
+            new(context, recipe => entries[recipe.Id] = recipe, null);
+        public IReadOnlyDictionary<ResourceId, FinishingRecipe> Complete()
+        {
+            foreach (var recipe in entries.Values) recipe.Freeze();
+            return new System.Collections.ObjectModel.ReadOnlyDictionary<ResourceId, FinishingRecipe>(entries);
+        }
+    }
+}
+
+public readonly struct FinishingOutput
+{
+    public ItemDefinition Item { get; }
+    public ShapeGrid Footprint { get; }
+    public Action<IGameItem> Initialize { get; }
+
+    public FinishingOutput(ItemDefinition item, ShapeGrid footprint, Action<IGameItem> initialize = null)
+    {
+        Item = item ?? throw new ArgumentNullException(nameof(item));
+        Footprint = footprint ?? throw new ArgumentNullException(nameof(footprint));
+        if (footprint.OccupiedCount <= 0) throw new ArgumentException("Output footprint must occupy at least one cell.", nameof(footprint));
+        Initialize = initialize;
+    }
+}
+
+public sealed class FinishingContext
+{
+    public IGameItem Machine { get; }
+    public IChemicalExportMachine Finisher { get; }
+    public FinishingRecipe Recipe { get; }
+    /// <summary>Working copy of remaining bottle liquid. Safe to mutate during both preview and commit preparation.</summary>
+    public LiquidReaction Remaining { get; }
+    public ItemDefinition Product { get; }
+    public long BaseValue => Product?.DefaultUnitValue ?? 0;
+    public bool IsPreview { get; }
+
+    internal FinishingContext(IGameItem machine, IChemicalExportMachine finisher, FinishingRecipe recipe,
+        LiquidReaction remaining, ItemDefinition product, bool isPreview)
+    {
+        Machine = machine;
+        Finisher = finisher;
+        Recipe = recipe;
+        Remaining = remaining;
+        Product = product;
+        IsPreview = isPreview;
+    }
+
+    public LiquidReaction WithdrawDose(int microlitres)
+    {
+        if (microlitres < 0) throw new ArgumentOutOfRangeException(nameof(microlitres));
+        var dose = new GameLiquid(Remaining.Contents.Catalog, Remaining.Temperature);
+        LiquidPortion.Withdraw(Remaining.Contents, microlitres, dose);
+        return new LiquidReaction(dose);
+    }
+
+    public void ApplyDefaultLoss(LiquidReaction dose)
+    {
+        if (dose == null) throw new ArgumentNullException(nameof(dose));
+        if (Recipe.ApplyExportMachineLoss != null) Recipe.ApplyExportMachineLoss(dose, Machine);
+        else Finisher.ApplyMachineLoss(dose);
+    }
+
+    public FinishingOutput Output(Action<IGameItem> initialize = null)
+    {
+        if (Product == null) throw new InvalidOperationException("Recipe product is not registered: " + Recipe.Product);
+        return new(Product, Recipe.Footprint, initialize);
+    }
+
+    public FinishingOutput DefaultOutput(LiquidReaction dose)
+    {
+        if (dose == null) throw new ArgumentNullException(nameof(dose));
+        return Output(item => item.Get<IFinishedChemical>().SetBatch(dose.Contents));
+    }
+}
+
+public sealed class FinishingBatch
+{
+    internal bool Accepted { get; }
+    internal string DeclineKey { get; }
+    internal string DeclineReason { get; }
+    internal FinishingQuote Quote { get; }
+    internal double PurityPercent { get; }
+    internal double PurityReduction { get; }
+    internal FinishingOutput[] Outputs { get; }
+    internal Action<IReadOnlyList<IGameItem>> OnCommit { get; }
+
+    private FinishingBatch(bool accepted, string declineKey, string declineReason, FinishingQuote quote,
+        double purityPercent, double purityReduction, FinishingOutput[] outputs, Action<IReadOnlyList<IGameItem>> onCommit)
+    {
+        Accepted = accepted;
+        DeclineKey = declineKey;
+        DeclineReason = declineReason;
+        Quote = quote;
+        PurityPercent = purityPercent;
+        PurityReduction = purityReduction;
+        Outputs = outputs;
+        OnCommit = onCommit;
+    }
+
+    internal static FinishingBatch DeclineKeyed(string key, string reason = null) =>
+        new(false, key, reason, default, 0, 0, null, null);
+
+    public static FinishingBatch Decline(Dialogue.DialogueText reason = null) =>
+        new(false, "insufficient", reason?.Resolve(null), default, 0, 0, null, null);
+
+    public static FinishingBatch Produce(FinishingQuote quote, IItemLiquid dose, Chemical activeIngredient,
+        params FinishingOutput[] outputs) =>
+        Produce(quote, dose, activeIngredient, null, outputs);
+
+    public static FinishingBatch Produce(FinishingQuote quote, IItemLiquid dose, Chemical activeIngredient,
+        Action<IReadOnlyList<IGameItem>> onCommit, params FinishingOutput[] outputs)
+    {
+        double purity = dose != null && dose.Volume > 0 && activeIngredient != null && dose.Catalog.Contains(activeIngredient)
+            ? dose.GetAmount(activeIngredient) * 100d / dose.Volume : 0;
+        return Produce(quote, purity, 0, onCommit, outputs);
+    }
+
+    public static FinishingBatch Produce(FinishingQuote quote, double purityPercent, double purityReduction,
+        Action<IReadOnlyList<IGameItem>> onCommit, params FinishingOutput[] outputs)
+    {
+        if (outputs == null || outputs.Length == 0) throw new ArgumentException("At least one output is required.", nameof(outputs));
+        var copy = (FinishingOutput[])outputs.Clone();
+        for (int i = 0; i < copy.Length; i++)
+            if (copy[i].Item == null || copy[i].Footprint == null)
+                throw new ArgumentException("Invalid finishing output entry.", nameof(outputs));
+        return new(true, null, null, quote, purityPercent, purityReduction, copy, onCommit);
     }
 }
 

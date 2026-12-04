@@ -146,6 +146,7 @@ public static class ContentEdits
     public static void ReplaceHandler<T>(this ContentContext context, SceneDefinition definition, HandlerSlot<T> slot, T handler) where T : Delegate;
     public static void ForItems(this ContentContext context, Action<ItemDefinition> edit, params ResourceId[] targets);
     public static void ForCategories(this ContentContext context, Action<ItemDefinition> edit, params ResourceId[] targets);
+    public static void ForAllItems(this ContentContext context, Action<ItemDefinition> edit);
     public static void ReplaceHandler<T>(this ContentContext context, Setting<T> setting, Action<T> handler);
 }
 ```

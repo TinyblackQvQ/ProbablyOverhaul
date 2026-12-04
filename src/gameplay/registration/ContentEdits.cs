@@ -47,6 +47,12 @@ public static class ContentEdits
         context.Registration.RequireItemSetup();
         context.Registration.ItemEdits.Select(edit, targets);
     }
+    public static void ForAllItems(this ContentContext context, Action<ItemDefinition> edit)
+    {
+        context.RequireActive();
+        context.Registration.RequireItemSetup();
+        context.Registration.ItemEdits.SelectAll(edit);
+    }
 
     public static void ReplaceHandler<T>(this ContentContext context, Setting<T> setting, Action<T> handler)
     {

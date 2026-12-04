@@ -13,14 +13,19 @@ using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Chemistry;
 
-public interface IChemicalFinisher : IItemComponent
+public interface IChemicalExportMachine : IItemComponent
+{
+    /// <summary>Percentage of each dose replaced with physical contaminant by this machine.</summary>
+    int Loss { get; }
+    void ApplyMachineLoss(LiquidReaction dose);
+}
+
+public interface IChemicalFinisher : IChemicalExportMachine
 {
     IReadOnlyList<FinishingRecipe> Choices { get; }
     FinishingRecipe Selected { get; }
     FinishingRecipe Match { get; }
     FinishingPreview Preview { get; }
-    /// <summary>Percentage of each dose replaced with physical contaminant by this machine.</summary>
-    int Loss { get; }
     ItemDefinition ProductDefinition(FinishingRecipe recipe);
     bool HasIngredient(FinishingRecipe recipe);
     bool Select(ResourceId recipe);
@@ -36,6 +41,7 @@ public sealed class FinishingPreview
     private readonly decimal[] totals;
     private readonly FinishingQuote first;
     public string Status { get; }
+    public string StatusText { get; }
     public int Count => totals?.Length ?? 0;
     public bool HasUnit => first.Grade != null;
     public string GradeName => first.Grade?.Resolve(null);
@@ -46,9 +52,10 @@ public sealed class FinishingPreview
     public decimal TotalFor(int count) => count <= 0 || Count == 0 ? 0 : totals[Math.Min(count, Count) - 1];
 
     internal FinishingPreview(string status, FinishingQuote first = default, double purity = 0,
-        double reduction = 0, decimal[] totals = null)
+        double reduction = 0, decimal[] totals = null, string statusText = null)
     {
         Status = status;
+        StatusText = statusText;
         this.first = first;
         PurityPercent = purity;
         PurityReduction = reduction;
@@ -65,7 +72,7 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
     private readonly IItemFactory factory;
     private FinishingPreview preview;
     private FinishingRecipe matchingRecipe;
-    private int previewLayout, previewComposition, matchLayout, matchComposition;
+    private int previewLayout, previewComposition, previewInfo, matchLayout, matchComposition, matchInfo;
     private Chemical[] previewVolatiles, matchVolatiles;
     private FinishingRecipe previewRecipe;
     public IReadOnlyList<FinishingRecipe> Choices { get; }
@@ -84,6 +91,7 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
         LaboratoryEquipment.Register(w,"chem_finisher",300,texts,(d,b) =>
         {
             var machine = new ChemicalFinisher(d,b,texts,recipes,choices,contaminant,products);
+            b.Add<IChemicalExportMachine>(machine);
             b.Add<IChemicalFinisher>(machine);
             return machine;
         });
@@ -113,10 +121,13 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
             var source = Liquid;
             var sample = source?.Contents;
             int revision = CompositionRevision(source);
+            int info = Owner?.Components.InformationVersion ?? 0;
             var volatiles = sample?.Catalog.VolatileChemicals;
-            if (matchLayout == Storage.Version && matchComposition == revision && matchVolatiles == volatiles) return matchingRecipe;
+            if (matchLayout == Storage.Version && matchComposition == revision && matchInfo == info && matchVolatiles == volatiles)
+                return matchingRecipe;
             matchLayout = Storage.Version;
             matchComposition = revision;
+            matchInfo = info;
             matchVolatiles = volatiles;
             matchingRecipe = null;
             if (sample == null || sample.Volume == 0) return null;
@@ -130,8 +141,19 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
                 int amount = sample.GetAmount(candidate.ActiveIngredient);
                 if (amount == 0) continue;
                 uint tray = occupied;
-                bool canFinish = sample.Volume >= candidate.Volume && !(wet && candidate.RequiresDry) &&
-                    ReserveSpace(ref tray, candidate.Footprint) >= 0;
+                bool canFinish;
+                if (candidate.PrepareBatch == null)
+                {
+                    canFinish = sample.Volume >= candidate.Volume && !(wet && candidate.RequiresDry) &&
+                        ReserveSpace(ref tray, candidate.Footprint) >= 0;
+                }
+                else
+                {
+                    var probe = new GameLiquid(sample.Catalog);
+                    probe.CopyFrom(sample);
+                    var batch = Prepare(candidate, probe, isPreview: true);
+                    canFinish = batch.Accepted && TryReserveOutputs(ref tray, batch.Outputs, null);
+                }
                 if (bestCanFinish && !canFinish || bestCanFinish == canFinish && amount <= bestAmount) continue;
                 bestCanFinish = canFinish;
                 bestAmount = amount;
@@ -154,14 +176,6 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
         return true;
     }
 
-    private string InputStatus(IItemLiquid sample)
-    {
-        if (Selected == null) return "no_target";
-        if (sample == null) return "no_bottle";
-        if (sample.Volume == 0) return "empty";
-        if (Selected.RequiresDry && IsWet(sample)) return "wet";
-        return sample.Volume < Selected.Volume ? "insufficient" : "ready";
-    }
     private static bool IsWet(IItemLiquid sample)
     {
         long volatileVolume = 0;
@@ -176,13 +190,15 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
             var source = Liquid;
             var sample = source?.Contents;
             int revision = CompositionRevision(source);
+            int info = Owner?.Components.InformationVersion ?? 0;
             var volatiles = sample?.Catalog.VolatileChemicals;
             if (preview != null && previewRecipe == Selected && previewLayout == Storage.Version &&
-                previewComposition == revision && previewVolatiles == volatiles) return preview;
+                previewComposition == revision && previewInfo == info && previewVolatiles == volatiles) return preview;
             preview = CalculatePreview(sample);
             previewRecipe = Selected;
             previewLayout = Storage.Version;
             previewComposition = revision;
+            previewInfo = info;
             previewVolatiles = volatiles;
             return preview;
         }
@@ -191,33 +207,50 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
 
     private FinishingPreview CalculatePreview(IItemLiquid sample)
     {
-        string status = InputStatus(sample);
-        if (status != "ready") return new FinishingPreview(status);
-        uint occupied = OccupiedCells();
-        int count = 0;
-        long byVolume = sample.Volume / Selected.Volume;
-        while (count < byVolume && ReserveSpace(ref occupied, Selected.Footprint) >= 0) count++;
+        if (Selected == null) return new FinishingPreview("no_target");
+        if (sample == null) return new FinishingPreview("no_bottle");
+        if (sample.Volume == 0) return new FinishingPreview("empty");
         var remaining = new GameLiquid(sample.Catalog);
         remaining.CopyFrom(sample);
-        var totals = count == 0 ? null : new decimal[count];
+        uint occupied = OccupiedCells();
+        List<decimal> totals = null;
         decimal runningTotal = 0;
-        long baseValue = ProductDefinition(Selected).DefaultUnitValue;
         FinishingQuote first = default;
         double purity = 0, reduction = 0;
-        for (int i = 0; i < Math.Max(count, 1); i++)
+        for (int i = 0; ; i++)
         {
-            var dose = TakeDose(remaining, out int originalActive);
-            var quote = Selected.Quote(dose, baseValue);
+            var batch = Prepare(Selected, remaining, isPreview: true);
+            if (!batch.Accepted)
+                return i == 0
+                    ? new FinishingPreview(batch.DeclineKey, statusText: batch.DeclineReason)
+                    : new FinishingPreview("ready", first, purity, reduction, totals.ToArray());
             if (i == 0)
             {
-                first = quote;
-                int finishedActive = dose.GetAmount(Selected.ActiveIngredient);
-                purity = finishedActive * 100d / dose.Volume;
-                reduction = (originalActive - finishedActive) * 100d / dose.Volume;
+                first = batch.Quote;
+                purity = batch.PurityPercent;
+                reduction = batch.PurityReduction;
             }
-            if (totals != null) totals[i] = runningTotal += quote.UnitValue;
+            uint nextOccupied = occupied;
+            if (!TryReserveOutputs(ref nextOccupied, batch.Outputs, null))
+                return i == 0
+                    ? new FinishingPreview("output_full", first, purity, reduction)
+                    : new FinishingPreview("ready", first, purity, reduction, totals.ToArray());
+            occupied = nextOccupied;
+            (totals ??= new()).Add(runningTotal += batch.Quote.UnitValue);
         }
-        return new FinishingPreview(count > 0 ? "ready" : "output_full", first, purity, reduction, totals);
+    }
+
+    private static bool TryReserveOutputs(ref uint occupied, FinishingOutput[] outputs, int[] placements)
+    {
+        uint next = occupied;
+        for (int i = 0; i < outputs.Length; i++)
+        {
+            int slot = ReserveSpace(ref next, outputs[i].Footprint);
+            if (slot < 0) return false;
+            if (placements != null) placements[i] = slot;
+        }
+        occupied = next;
+        return true;
     }
 
     private uint OccupiedCells()
@@ -248,18 +281,33 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
         return -1;
     }
 
-    private GameLiquid TakeDose(GameLiquid remaining, out int originalActive)
+    public void ApplyMachineLoss(LiquidReaction dose)
     {
-        var dose = new GameLiquid(remaining.Catalog, remaining.Temperature);
-        LiquidPortion.Withdraw(remaining, Selected.Volume, dose);
-        originalActive = dose.GetAmount(Selected.ActiveIngredient);
+        if (dose == null) throw new ArgumentNullException(nameof(dose));
         int lost = (int)(dose.Volume * Loss / 100);
-        if (lost > 0)
-        {
-            LiquidPortion.Withdraw(dose, lost);
-            dose.SetAmount(impurity, checked(dose.GetAmount(impurity) + lost));
-        }
-        return dose;
+        if (lost <= 0) return;
+        LiquidPortion.Withdraw(dose.Contents, lost);
+        dose.AddAmount(impurity, lost);
+    }
+
+    private FinishingBatch Prepare(FinishingRecipe recipe, GameLiquid remaining, bool isPreview)
+    {
+        products.TryGet(recipe.Product, out var product);
+        var working = new LiquidReaction(remaining);
+        var context = new FinishingContext(Owner, this, recipe, working, product, isPreview);
+        if (recipe.PrepareBatch != null)
+            return recipe.PrepareBatch(context) ?? FinishingBatch.DeclineKeyed("insufficient");
+        if (remaining.Volume == 0) return FinishingBatch.DeclineKeyed("empty");
+        if (recipe.RequiresDry && IsWet(remaining)) return FinishingBatch.DeclineKeyed("wet");
+        if (remaining.Volume < recipe.Volume) return FinishingBatch.DeclineKeyed("insufficient");
+        var dose = context.WithdrawDose(recipe.Volume);
+        int originalActive = dose.GetAmount(recipe.ActiveIngredient);
+        context.ApplyDefaultLoss(dose);
+        var quote = recipe.Quote(dose.Contents, context.BaseValue);
+        int finishedActive = dose.GetAmount(recipe.ActiveIngredient);
+        double purity = dose.Volume > 0 ? finishedActive * 100d / dose.Volume : 0;
+        double reduction = dose.Volume > 0 ? (originalActive - finishedActive) * 100d / dose.Volume : 0;
+        return FinishingBatch.Produce(quote, purity, reduction, null, context.DefaultOutput(dose));
     }
 
     public bool TryFinish() => TryFinishBatch(1);
@@ -267,40 +315,69 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
     {
         RequireRuntimeMutation();
         if (maxCount <= 0) throw new ArgumentOutOfRangeException(nameof(maxCount));
-        if (Busy || Liquid is not { } source) return false;
+        if (Busy || Selected == null || Liquid is not { } source) return false;
         Busy = true;
         int count = 0;
+        List<Exception> errors = null;
         try
         {
-            while (count < maxCount && InputStatus(source.Contents) == "ready")
-            {
-                uint occupied = OccupiedCells();
-                int index = ReserveSpace(ref occupied, Selected.Footprint);
-                if (index < 0 || !TryFinishSingle(source, index)) break;
-                count++;
-            }
-            return count > 0;
+            while (count < maxCount && TryFinishSingle(source, ref errors)) count++;
         }
         finally
         {
             Busy = false;
             if (count > 0) MarkDataChanged();
         }
+        if (errors != null) throw new AggregateException("Finishing commit reported errors.", errors);
+        return count > 0;
     }
 
-    private bool TryFinishSingle(ILiquidContainer source, int index)
+    private bool TryFinishSingle(ILiquidContainer source, ref List<Exception> errors)
     {
+        if (source.Contents.Volume == 0) return false;
         var remaining = new GameLiquid(source.Contents.Catalog);
         remaining.CopyFrom(source.Contents);
-        var dose = TakeDose(remaining, out _);
-        var product = factory.Create(ProductDefinition(Selected), item => item.Get<IFinishedChemical>().SetBatch(dose));
+        var batch = Prepare(Selected, remaining, isPreview: false);
+        if (!batch.Accepted) return false;
+        uint occupied = OccupiedCells();
+        var placements = new int[batch.Outputs.Length];
+        if (!TryReserveOutputs(ref occupied, batch.Outputs, placements)) return false;
+        var created = new IGameItem[batch.Outputs.Length];
         try
         {
-            return source.SetContents(remaining,() => Storage.TryPutGrid(product,Output,index % Output.Width,index / Output.Width,0));
+            for (int i = 0; i < batch.Outputs.Length; i++)
+                created[i] = factory.Create(batch.Outputs[i].Item, batch.Outputs[i].Initialize);
+            var placedSlots = new List<int>(created.Length);
+            bool committed = source.SetContents(remaining, () =>
+            {
+                for (int i = 0; i < created.Length; i++)
+                {
+                    int index = placements[i];
+                    if (!Storage.TryPutGrid(created[i], Output, index % Output.Width, index / Output.Width, 0))
+                    {
+                        for (int j = placedSlots.Count - 1; j >= 0; j--)
+                            Storage.TryExport(placedSlots[j], out _);
+                        return false;
+                    }
+                    int slot = Storage.TryGetPlacement(created[i], out var placed)
+                        ? placed.MainIndex : Output.Start + index;
+                    placedSlots.Add(slot);
+                }
+                return true;
+            });
+            if (!committed) return false;
+            if (batch.OnCommit != null)
+            {
+                try { batch.OnCommit(Array.AsReadOnly(created)); }
+                catch (Exception error) { (errors ??= new()).Add(error); }
+            }
+            return true;
         }
         finally
         {
-            if (product.Lifecycle == ItemLifecycle.Alive && !product.IsHeld()) product.Destroy();
+            for (int i = 0; i < created.Length; i++)
+                if (created[i] != null && created[i].Lifecycle == ItemLifecycle.Alive && !created[i].IsHeld())
+                    created[i].Destroy();
         }
     }
 

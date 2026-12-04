@@ -77,48 +77,139 @@ public interface ICrateLootTable : IContextualItemLootTable
     void Fill(IItemStorageAccess storage, ItemLootContext context, bool replace);
 }
 
-internal sealed class CrateLoot : ICrateLootTable
+public readonly struct CrateLootEntry
 {
-    private readonly struct Entry
+    public ResourceId? Key { get; }
+    /// <summary>Base percentage chance modified by Luck; values &lt; 0 are guaranteed.</summary>
+    public double Chance { get; }
+    public int Count { get; }
+    public ContextSpawn Spawn { get; }
+
+    public CrateLootEntry(double chance, ContextSpawn spawn, int count = 1, ResourceId? key = null)
     {
-        internal int Chance { get; }
-        internal int Count { get; }
-        internal readonly ContextSpawn Spawn;
-        internal Entry(int chance, ContextSpawn spawn, int count = 1) { Chance = chance; Spawn = spawn; Count = count; }
+        if (!double.IsFinite(chance) || chance == 0) throw new ArgumentException("Invalid crate loot chance.", nameof(chance));
+        if (count <= 0) throw new ArgumentOutOfRangeException(nameof(count));
+        Chance = chance;
+        Spawn = spawn ?? throw new ArgumentNullException(nameof(spawn));
+        Count = count;
+        Key = key;
     }
+
+    public CrateLootEntry(double chance, WeightedItemLootTable.Spawn spawn, int count = 1, ResourceId? key = null)
+        : this(chance, WeightedItemLootTable.Adapt(spawn), count, key) { }
+
+    public static CrateLootEntry Guaranteed(ContextSpawn spawn, int count = 1, ResourceId? key = null) =>
+        new(-1, spawn, count, key);
+
+    public static CrateLootEntry Guaranteed(WeightedItemLootTable.Spawn spawn, int count = 1, ResourceId? key = null) =>
+        new(-1, spawn, count, key);
+}
+
+/// <summary>Ordered crate loot table editable during ShopLoot.Tables registration before publication.</summary>
+public sealed class CrateLootTable : ICrateLootTable, IFreezableLootTable
+{
+    private readonly List<CrateLootEntry> entries = new();
+    private volatile bool frozen;
+
     public ResourceId Id { get; }
-    private readonly ItemDefinition crate;
-    private readonly Entry[] entries;
-    private CrateLoot(string name, ItemDefinition crate, Entry[] entries)
-    { Id = Key(name); this.crate = crate; this.entries = entries; }
-    private static ResourceId Key(string name) => new("ps", "loot_table", "loot_crate_" + name);
-    internal static ItemLootContext Context(ShopSession shop) =>
-        new(shop.ItemFactory, GameplayRandom.Current, shop.Day, shop.SkipIntro, shop.Player.Properties.Get(ShopPlayerProperties.Luck), shop);
-    internal static void Offer(ShopSession shop, string name, bool stolen = true)
+    public ItemDefinition Crate { get; }
+    public IReadOnlyList<CrateLootEntry> Entries { get; }
+
+    public CrateLootTable(ResourceId id, ItemDefinition crate, params CrateLootEntry[] entries)
     {
-        var item = shop.Catalog.Results.Get(ShopLoot.Tables)[Key(name)].Roll(Context(shop));
-        if (item == null) return;
-        try
-        {
-            if (stolen) item.Get<IStolenGoods>().SetStolen(true);
-            shop.OfferCounterItem(item, queueWhenFull: true);
-        }
-        finally { if (item.Lifecycle == ItemLifecycle.Alive && !item.IsHeld()) item.Destroy(); }
+        if (id.Kind != "loot_table") throw new ArgumentException("Expected a loot table ID.", nameof(id));
+        Id = id;
+        Crate = crate ?? throw new ArgumentNullException(nameof(crate));
+        Entries = this.entries.AsReadOnly();
+        if (entries != null)
+            foreach (var entry in entries)
+                Add(entry);
     }
+
+    private static CrateLootEntry Validate(CrateLootEntry entry)
+    {
+        if (entry.Spawn == null || entry.Count <= 0 || !double.IsFinite(entry.Chance) || entry.Chance == 0)
+            throw new ArgumentException("Invalid crate loot entry.", nameof(entry));
+        return entry;
+    }
+
+    private void RequireEditable()
+    {
+        if (frozen) throw new InvalidOperationException("Loot table has been published: " + Id);
+    }
+
+    void IFreezableLootTable.Freeze() => frozen = true;
+
+    public void Add(CrateLootEntry entry)
+    {
+        RequireEditable();
+        entries.Add(Validate(entry));
+    }
+
+    public void Insert(int index, CrateLootEntry entry)
+    {
+        RequireEditable();
+        entries.Insert(index, Validate(entry));
+    }
+
+    public int FindIndex(ResourceId key) => FindIndex(entry => entry.Key.HasValue && entry.Key.Value.Equals(key));
+
+    public int FindIndex(Predicate<CrateLootEntry> match)
+    {
+        if (match == null) throw new ArgumentNullException(nameof(match));
+        return entries.FindIndex(match);
+    }
+
+    public bool InsertBefore(ResourceId key, CrateLootEntry entry) =>
+        InsertAtMatch(FindIndex(key), 0, entry);
+
+    public bool InsertAfter(ResourceId key, CrateLootEntry entry) =>
+        InsertAtMatch(FindIndex(key), 1, entry);
+
+    public bool InsertBefore(Predicate<CrateLootEntry> match, CrateLootEntry entry) =>
+        InsertAtMatch(FindIndex(match), 0, entry);
+
+    public bool InsertAfter(Predicate<CrateLootEntry> match, CrateLootEntry entry) =>
+        InsertAtMatch(FindIndex(match), 1, entry);
+
+    private bool InsertAtMatch(int index, int offset, CrateLootEntry entry)
+    {
+        RequireEditable();
+        var valid = Validate(entry);
+        if (index < 0) return false;
+        entries.Insert(index + offset, valid);
+        return true;
+    }
+
+    public void Replace(int index, CrateLootEntry entry)
+    {
+        RequireEditable();
+        entries[index] = Validate(entry);
+    }
+
+    public void RemoveAt(int index)
+    {
+        RequireEditable();
+        entries.RemoveAt(index);
+    }
+
     public IGameItem Roll(IItemFactory factory, Random random) => Roll(new ItemLootContext(factory, random));
-    public IGameItem Roll(ItemLootContext context) => context.Factory.Create(crate, box =>
+
+    public IGameItem Roll(ItemLootContext context) => context.Factory.Create(Crate, box =>
     {
         box.Get<ICrateManifest>().Stamp(Id, context.Luck);
         Fill(box.Storage, context, false);
     });
+
     public void Fill(IItemStorageAccess storage, ItemLootContext context, bool replace)
     {
+        if (storage == null) throw new ArgumentNullException(nameof(storage));
         var batch = new List<IGameItem>();
         try
         {
             foreach (var entry in entries)
                 for (int i = 0; i < entry.Count; i++)
-                    if ((entry.Chance < 0 || context.Random.NextDouble() * 100 < entry.Chance * (1 + context.Luck / 100f)) && entry.Spawn(context) is {} item)
+                    if ((entry.Chance < 0 || context.Random.NextDouble() * 100 < entry.Chance * (1 + context.Luck / 100f)) && entry.Spawn(context) is { } item)
                         batch.Add(item);
             var previous = new List<(int Slot, IGameItem Item, int Rotation)>();
             var inserted = new List<int>();
@@ -156,18 +247,45 @@ internal sealed class CrateLoot : ICrateLootTable
         }
         finally { foreach (var item in batch) if (!item.IsHeld()) item.Destroy(); }
     }
+}
+
+internal static class CrateLoot
+{
+    private static ResourceId Key(string name) => new("ps", "loot_table", "loot_crate_" + name);
+    internal static ItemLootContext Context(ShopSession shop) =>
+        new(shop.ItemFactory, GameplayRandom.Current, shop.Day, shop.SkipIntro, shop.Player.Properties.Get(ShopPlayerProperties.Luck), shop);
+    internal static void Offer(ShopSession shop, string name, bool stolen = true)
+    {
+        var item = shop.Catalog.Results.Get(ShopLoot.Tables)[Key(name)].Roll(Context(shop));
+        if (item == null) return;
+        try
+        {
+            if (stolen) item.Get<IStolenGoods>().SetStolen(true);
+            shop.OfferCounterItem(item, queueWhenFull: true);
+        }
+        finally { if (item.Lifecycle == ItemLifecycle.Alive && !item.IsHeld()) item.Destroy(); }
+    }
 
     internal static void Register(DefinitionWriter<IItemLootTable> writer, IItemRegistry items, Func<IItemLootTable> food)
     {
-        ContextSpawn Item(string name, Action<IGameItem, ItemLootContext> init = null) =>
-            ContextItem(items.Get(StockItem.Item(name)), init);
-        ContextSpawn Box(string name, string contents, int count) => Item(name, (box, ctx) => StockItem.Fill(ctx.Factory, box.Storage, contents, count));
-        ContextSpawn Cell(string name, int min, int max) => Item(name, (cell, ctx) =>
+        CrateLootEntry Item(int chance, string name, int count = 1, Action<IGameItem, ItemLootContext> init = null)
+        {
+            var id = StockItem.Item(name);
+            return new(chance, ContextItem(items.Get(id), init), count, id);
+        }
+        CrateLootEntry Box(int chance, string name, string contents, int count) =>
+            Item(chance, name, 1, (box, ctx) => StockItem.Fill(ctx.Factory, box.Storage, contents, count));
+        CrateLootEntry Cell(int chance, string name, int min, int max) => Item(chance, name, 1, (cell, ctx) =>
         {
             int capacity = name == "energy_credit" ? 100 : 250;
             cell.Get<IItemPower>().TrySupply(capacity - ctx.Random.Next(min, max + 1));
         });
-        ContextSpawn Wine(ContextSpawn spawn) => ctx => ctx.Shop.Offers(static access => access.Wine.Value) ? spawn(ctx) : null;
+        CrateLootEntry Wine(int chance, string name, int count = 1)
+        {
+            var id = StockItem.Item(name);
+            var spawn = ContextItem(items.Get(id));
+            return new(chance, ctx => ctx.Shop.Offers(static access => access.Wine.Value) ? spawn(ctx) : null, count, id);
+        }
         void RollModule(IGameItem module, ItemLootContext ctx) => module.Get<IModuleLootRoll>().Roll(ctx.Random, ctx.SkipIntro || ctx.Day >= 21);
         void Poor(IGameItem item, ItemLootContext ctx) { item.Get<Manufacturing.IEquipmentGrade>().Grade = Manufacturing.EquipmentGrade.Poor; }
         var tapes = new ItemDefinition[14];
@@ -180,166 +298,165 @@ internal sealed class CrateLoot : ICrateLootTable
                 if (held == null || held.Count(tape) == 0) pool.Add(tape);
             return ctx.Factory.Create(pool.Count == 0 ? tapes[ctx.Random.Next(tapes.Length)] : pool[ctx.Random.Next(pool.Count)]);
         }
-        void Register(string name, string box, params Entry[] entries)
-        {
-            var table = new CrateLoot(name, items.Get(StockItem.Item(box)), entries);
-            writer.Register(table);
-        }
+        var tapeKey = new ResourceId("ps", "loot_entry", "cassette");
+        void Register(string name, string box, params CrateLootEntry[] entries) =>
+            writer.Register(new CrateLootTable(Key(name), items.Get(StockItem.Item(box)), entries));
+
         Register("evidence", "evidence_box",
-            new(20, Item("current_converter")),
-            new(4, Item("skincare_cream")),
-            new(6, Item("bottled_water_premium")),
-            new(4, Item("neuroactive_perfume")),
-            new(6, Item("pheromone_perfume")),
-            new(6, Item("turbo_booster_adv")),
-            new(6, Item("blue_blood_bag")),
-            new(15, Item("scav_token")),
-            new(6, Item("water_filter_adv")),
-            new(3, Item("portable_water_purifier")),
-            new(25, Item("large_purple_injector", (item, _) => item.Get<IImmunivax>().SetCondition(InjectorCondition.Counterfeit))),
-            new(35, Item("pink_alt_injector"), 2),
-            new(5, Item("bottled_water_premium")),
-            new(12, Item("heavy_handmade_pistol", Poor)),
-            new(12, Item("handmade_pistol", Poor)),
-            new(15, Tape),
-            new(15, Item("kitchen_knife")),
-            new(12, Item("combat_knife")),
-            new(15, Item("glass_shard_shiv")),
-            new(15, Item("kitchen_cleaver")),
-            new(12, Item("hatchet")),
-            new(15, Item("pipe_weapon")),
-            new(25, Item("pink_injector")),
-            new(25, Item("raw_meat")),
-            new(15, Item("sec_keycard")),
-            new(20, Item("med_keycard")),
-            new(20, Item("eng_keycard")),
-            new(10, Item("cmd_keycard")),
-            new(75, Item("common_chemical"), 2),
-            new(50, Item("restricted_chemical")),
-            new(33, Item("common_electronic")),
-            new(33, Item("scratcher")),
-            new(25, Item("processed_cheese")),
-            new(33, Item("unlicensed_phagimycin_pill"), 4),
-            new(50, Item("dream_dust"), 4),
-            new(33, Item("zyanide_pill"), 2),
-            new(50, Item("fanta_pill"), 4),
-            new(33, Item("small_pistol_ammo")),
-            new(33, Item("small_pistol_ammo_p")),
-            new(33, Item("small_pistol_ammo_nl")),
-            new(33, Item("heavy_pistol_ammo")),
-            new(33, Item("heavy_pistol_ammo_p")),
-            new(33, Item("heavy_pistol_ammo_nl")),
-            new(25, Item("nudka")),
-            new(50, Wine(Item("wine_yeast_red")), 2));
+            Item(20, "current_converter"),
+            Item(4, "skincare_cream"),
+            Item(6, "bottled_water_premium"),
+            Item(4, "neuroactive_perfume"),
+            Item(6, "pheromone_perfume"),
+            Item(6, "turbo_booster_adv"),
+            Item(6, "blue_blood_bag"),
+            Item(15, "scav_token"),
+            Item(6, "water_filter_adv"),
+            Item(3, "portable_water_purifier"),
+            Item(25, "large_purple_injector", 1, (item, _) => item.Get<IImmunivax>().SetCondition(InjectorCondition.Counterfeit)),
+            Item(35, "pink_alt_injector", 2),
+            Item(5, "bottled_water_premium"),
+            Item(12, "heavy_handmade_pistol", 1, Poor),
+            Item(12, "handmade_pistol", 1, Poor),
+            new(15, Tape, 1, tapeKey),
+            Item(15, "kitchen_knife"),
+            Item(12, "combat_knife"),
+            Item(15, "glass_shard_shiv"),
+            Item(15, "kitchen_cleaver"),
+            Item(12, "hatchet"),
+            Item(15, "pipe_weapon"),
+            Item(25, "pink_injector"),
+            Item(25, "raw_meat"),
+            Item(15, "sec_keycard"),
+            Item(20, "med_keycard"),
+            Item(20, "eng_keycard"),
+            Item(10, "cmd_keycard"),
+            Item(75, "common_chemical", 2),
+            Item(50, "restricted_chemical"),
+            Item(33, "common_electronic"),
+            Item(33, "scratcher"),
+            Item(25, "processed_cheese"),
+            Item(33, "unlicensed_phagimycin_pill", 4),
+            Item(50, "dream_dust", 4),
+            Item(33, "zyanide_pill", 2),
+            Item(50, "fanta_pill", 4),
+            Item(33, "small_pistol_ammo"),
+            Item(33, "small_pistol_ammo_p"),
+            Item(33, "small_pistol_ammo_nl"),
+            Item(33, "heavy_pistol_ammo"),
+            Item(33, "heavy_pistol_ammo_p"),
+            Item(33, "heavy_pistol_ammo_nl"),
+            Item(25, "nudka"),
+            Wine(50, "wine_yeast_red", 2));
         Register("medical", "med_box",
-            new(50, Item("med_keycard"), 2),
-            new(33, Item("black_injector"), 2),
-            new(-1, Item("large_purple_injector", (it, _) => it.Get<IImmunivax>().SetCondition(InjectorCondition.Genuine))),
-            new(25, Item("surgery_tool")),
-            new(75, Item("common_chemical"), 3),
-            new(50, Item("restricted_chemical")),
-            new(50, Item("common_medical")),
-            new(75, Item("salve")),
-            new(75, Item("rubbing_alcohol")),
-            new(-1, Cell("energy_credit", 25, 50)),
-            new(75, Item("bandage_item"), 2),
-            new(50, Item("bandage_item"), 2),
-            new(50, Item("blood_bag")),
-            new(25, Item("blue_blood_bag")),
-            new(33, Item("galaxy_blend"), 2),
-            new(75, Item("hemostatic_bandage_item"), 2),
-            new(50, Item("pink_injector")),
-            new(33, Item("pink_injector"), 2),
-            new(50, Item("phagimycin_pill"), 5),
-            new(50, Item("fanta_pill"), 3),
-            new(50, Item("smelling_salt"), 3),
-            new(50, Item("birth_control_pill"), 3),
-            new(50, Item("caffeine_pill"), 3));
+            Item(50, "med_keycard", 2),
+            Item(33, "black_injector", 2),
+            Item(-1, "large_purple_injector", 1, (it, _) => it.Get<IImmunivax>().SetCondition(InjectorCondition.Genuine)),
+            Item(25, "surgery_tool"),
+            Item(75, "common_chemical", 3),
+            Item(50, "restricted_chemical"),
+            Item(50, "common_medical"),
+            Item(75, "salve"),
+            Item(75, "rubbing_alcohol"),
+            Cell(-1, "energy_credit", 25, 50),
+            Item(75, "bandage_item", 2),
+            Item(50, "bandage_item", 2),
+            Item(50, "blood_bag"),
+            Item(25, "blue_blood_bag"),
+            Item(33, "galaxy_blend", 2),
+            Item(75, "hemostatic_bandage_item", 2),
+            Item(50, "pink_injector"),
+            Item(33, "pink_injector", 2),
+            Item(50, "phagimycin_pill", 5),
+            Item(50, "fanta_pill", 3),
+            Item(50, "smelling_salt", 3),
+            Item(50, "birth_control_pill", 3),
+            Item(50, "caffeine_pill", 3));
         Register("security", "sec_box",
-            new(20, Item("glock_receiver")),
-            new(20, Item("stun_gun")),
-            new(33, Item("tazer")),
-            new(20, Item("current_converter")),
-            new(-1, Cell("energy_credit", 50, 100)),
-            new(35, Item("stun_baton"), 2),
-            new(35, Item("combat_knife"), 2),
-            new(50, Item("pink_injector"), 3),
-            new(50, Item("sec_keycard"), 2),
-            new(50, Item("flashbang_grenade"), 2),
-            new(33, Item("flashlight")),
-            new(50, Item("smoke_grenade"), 2),
-            new(55, Item("heavy_pistol_ammo")),
-            new(55, Item("heavy_pistol_ammo_p")),
-            new(55, Item("heavy_pistol_ammo_nl")),
-            new(55, Item("heavy_pistol_ammo")),
-            new(55, Item("heavy_pistol_ammo_p")),
-            new(55, Item("heavy_pistol_ammo_nl")),
-            new(55, Item("topical_bandage_item"), 2));
+            Item(20, "glock_receiver"),
+            Item(20, "stun_gun"),
+            Item(33, "tazer"),
+            Item(20, "current_converter"),
+            Cell(-1, "energy_credit", 50, 100),
+            Item(35, "stun_baton", 2),
+            Item(35, "combat_knife", 2),
+            Item(50, "pink_injector", 3),
+            Item(50, "sec_keycard", 2),
+            Item(50, "flashbang_grenade", 2),
+            Item(33, "flashlight"),
+            Item(50, "smoke_grenade", 2),
+            Item(55, "heavy_pistol_ammo"),
+            Item(55, "heavy_pistol_ammo_p"),
+            Item(55, "heavy_pistol_ammo_nl"),
+            Item(55, "heavy_pistol_ammo"),
+            Item(55, "heavy_pistol_ammo_p"),
+            Item(55, "heavy_pistol_ammo_nl"),
+            Item(55, "topical_bandage_item", 2));
         Register("service", "service_box",
-            new(20, Tape),
-            new(33, Item("current_converter")),
-            new(8, Item("neuroactive_perfume")),
-            new(66, Item("ser_keycard")),
-            new(33, Item("ser_keycard")),
-            new(15, Item("aquascan")),
-            new(15, Item("uv_filter")),
-            new(12, Item("water_filter_adv")),
-            new(8, Item("portable_water_purifier")),
-            new(50, Item("toilet_paper")),
-            new(33, Item("toilet_paper")),
-            new(15, Item("toilet_paper")),
-            new(33, Item("processed_cheese")),
-            new(75, Item("toothpaste")),
-            new(75, Item("water_filter")),
-            new(50, Item("water_filter")),
-            new(33, Item("water_filter")),
-            new(33, Box("nutrifruit_seed_packet", "nutrifruit_seed", 9)),
-            new(50, Box("water_test_container", "water_test_strip", 10)),
-            new(50, Box("water_tablet_container", "water_tablet", 9)),
-            new(75, Cell("energy_credit", 100, 100)),
-            new(25, Cell("energy_credit", 33, 33)),
-            new(33, Item("box_cutter")),
-            new(33, Item("kitchen_knife")),
-            new(25, Item("hatchet")),
-            new(33, Item("paper_towel"), 2),
-            new(33, Item("shampoo"), 2),
-            new(33, Item("caffeine_pill"), 3),
-            new(75, Item("kotton_seed")),
-            new(50, Item("kotton_seed")),
-            new(33, Item("kotton_seed")),
-            new(75, Item("hydroreed_seed")),
-            new(50, Item("hydroreed_seed")),
-            new(25, Item("module_bay_expansion_kit")),
-            new(50, Item("nutrient_tablet"), 3),
-            new(-1, ctx => food().Roll(ctx), 2));
+            new(20, Tape, 1, tapeKey),
+            Item(33, "current_converter"),
+            Item(8, "neuroactive_perfume"),
+            Item(66, "ser_keycard"),
+            Item(33, "ser_keycard"),
+            Item(15, "aquascan"),
+            Item(15, "uv_filter"),
+            Item(12, "water_filter_adv"),
+            Item(8, "portable_water_purifier"),
+            Item(50, "toilet_paper"),
+            Item(33, "toilet_paper"),
+            Item(15, "toilet_paper"),
+            Item(33, "processed_cheese"),
+            Item(75, "toothpaste"),
+            Item(75, "water_filter"),
+            Item(50, "water_filter"),
+            Item(33, "water_filter"),
+            Box(33, "nutrifruit_seed_packet", "nutrifruit_seed", 9),
+            Box(50, "water_test_container", "water_test_strip", 10),
+            Box(50, "water_tablet_container", "water_tablet", 9),
+            Cell(75, "energy_credit", 100, 100),
+            Cell(25, "energy_credit", 33, 33),
+            Item(33, "box_cutter"),
+            Item(33, "kitchen_knife"),
+            Item(25, "hatchet"),
+            Item(33, "paper_towel", 2),
+            Item(33, "shampoo", 2),
+            Item(33, "caffeine_pill", 3),
+            Item(75, "kotton_seed"),
+            Item(50, "kotton_seed"),
+            Item(33, "kotton_seed"),
+            Item(75, "hydroreed_seed"),
+            Item(50, "hydroreed_seed"),
+            Item(25, "module_bay_expansion_kit"),
+            Item(50, "nutrient_tablet", 3),
+            new(-1, ctx => food().Roll(ctx), 2, ShopLoot.PackedFood));
         Register("engineering", "eng_box",
-            new(12, Item("energy_credit_breeder")),
-            new(4, Item("system_capped_neural_core")),
-            new(25, Item("module_bay_expansion_kit"), 2),
-            new(50, Item("current_converter")),
-            new(-1, Cell("energy_credit", 100, 100)),
-            new(50, Cell("energy_credit", 0, 100)),
-            new(-1, Cell("energy_credit_ext", 0, 125)),
-            new(50, Item("screwdriver")),
-            new(50, Item("wire_cutter")),
-            new(50, Item("crowbar")),
-            new(50, Item("welder")),
-            new(25, Item("module_extractor"), 2),
-            new(12, Item("module_extractor_advanced")),
-            new(25, Item("turbo_booster"), 2),
-            new(8, Item("turbo_booster_adv")),
-            new(12, Item("advanced_flux_agent")),
-            new(15, Item("furnace_module_blast")),
-            new(50, Item("eng_keycard"), 2),
-            new(50, Item("system_module_performance", RollModule)),
-            new(50, Item("system_module_efficiancy", RollModule)),
-            new(50, Item("system_module_quality", RollModule)),
-            new(50, Item("node_medium", RollModule), 2),
-            new(33, Item("system_module_overclock")),
-            new(33, Item("system_module_eco")),
-            new(33, Item("system_module_fineness")),
-            new(33, Item("common_electronic"), 3),
-            new(33, Item("nuts_metal"), 2),
-            new(50, Item("flux_agent"), 3));
+            Item(12, "energy_credit_breeder"),
+            Item(4, "system_capped_neural_core"),
+            Item(25, "module_bay_expansion_kit", 2),
+            Item(50, "current_converter"),
+            Cell(-1, "energy_credit", 100, 100),
+            Cell(50, "energy_credit", 0, 100),
+            Cell(-1, "energy_credit_ext", 0, 125),
+            Item(50, "screwdriver"),
+            Item(50, "wire_cutter"),
+            Item(50, "crowbar"),
+            Item(50, "welder"),
+            Item(25, "module_extractor", 2),
+            Item(12, "module_extractor_advanced"),
+            Item(25, "turbo_booster", 2),
+            Item(8, "turbo_booster_adv"),
+            Item(12, "advanced_flux_agent"),
+            Item(15, "furnace_module_blast"),
+            Item(50, "eng_keycard", 2),
+            Item(50, "system_module_performance", 1, RollModule),
+            Item(50, "system_module_efficiancy", 1, RollModule),
+            Item(50, "system_module_quality", 1, RollModule),
+            Item(50, "node_medium", 2, RollModule),
+            Item(33, "system_module_overclock"),
+            Item(33, "system_module_eco"),
+            Item(33, "system_module_fineness"),
+            Item(33, "common_electronic", 3),
+            Item(33, "nuts_metal", 2),
+            Item(50, "flux_agent", 3));
     }
 }

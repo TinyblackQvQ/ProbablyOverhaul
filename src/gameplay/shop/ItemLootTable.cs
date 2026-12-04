@@ -56,11 +56,44 @@ public sealed class MissingLootContent
     }
 }
 
+internal interface IFreezableLootTable
+{
+    void Freeze();
+}
+
 public static class ShopLoot
 {
     public static readonly ContentFlow<DefinitionWriter<IItemLootTable>, IReadOnlyDictionary<ResourceId, IItemLootTable>> Tables =
         new(ResourceId.Parse("ps::flow/item_loot_tables"));
-    internal static readonly ResourceId PackedFood = ResourceId.Parse("ps::loot_table/packed_food");
+
+    public static readonly ResourceId DumpingGround = ResourceId.Parse("ps::loot_table/dumping_ground");
+    public static readonly ResourceId DumpingGroundNonJunk = ResourceId.Parse("ps::loot_table/dumping_ground_non_junk");
+    public static readonly ResourceId Junk = ResourceId.Parse("ps::loot_table/junk");
+    public static readonly ResourceId Material = ResourceId.Parse("ps::loot_table/material");
+    public static readonly ResourceId T1Module = ResourceId.Parse("ps::loot_table/t1_module");
+    public static readonly ResourceId T2Module = ResourceId.Parse("ps::loot_table/t2_module");
+    public static readonly ResourceId Tool = ResourceId.Parse("ps::loot_table/tool");
+    public static readonly ResourceId Household = ResourceId.Parse("ps::loot_table/household");
+    public static readonly ResourceId MakeshiftWeapon = ResourceId.Parse("ps::loot_table/makeshift_weapon");
+    public static readonly ResourceId PackedFood = ResourceId.Parse("ps::loot_table/packed_food");
+    public static readonly ResourceId MedicalSupplies = ResourceId.Parse("ps::loot_table/medical_supplies");
+    public static readonly ResourceId CrateEvidence = ResourceId.Parse("ps::loot_table/loot_crate_evidence");
+    public static readonly ResourceId CrateMedical = ResourceId.Parse("ps::loot_table/loot_crate_medical");
+    public static readonly ResourceId CrateSecurity = ResourceId.Parse("ps::loot_table/loot_crate_security");
+    public static readonly ResourceId CrateService = ResourceId.Parse("ps::loot_table/loot_crate_service");
+    public static readonly ResourceId CrateEngineering = ResourceId.Parse("ps::loot_table/loot_crate_engineering");
+
+    public static void Edit<T>(this DefinitionWriter<IItemLootTable> writer, ResourceId id, Action<T> edit)
+        where T : class, IItemLootTable
+    {
+        if (writer == null) throw new ArgumentNullException(nameof(writer));
+        writer.RequireActive();
+        if (edit == null) throw new ArgumentNullException(nameof(edit));
+        var table = writer.Get(id);
+        if (table is not T typed)
+            throw new InvalidOperationException($"Loot table {id} is {table.GetType().Name}, expected {typeof(T).Name}.");
+        edit(typed);
+    }
 
     internal static void Define(RegistrationPlan plan)
     {
@@ -78,8 +111,12 @@ public static class ShopLoot
                 tables[table.Id] = table;
             }, null);
         }
-        public IReadOnlyDictionary<ResourceId, IItemLootTable> Complete() =>
-            new ReadOnlyDictionary<ResourceId, IItemLootTable>(tables);
+        public IReadOnlyDictionary<ResourceId, IItemLootTable> Complete()
+        {
+            foreach (var table in tables.Values)
+                if (table is IFreezableLootTable freezable) freezable.Freeze();
+            return new ReadOnlyDictionary<ResourceId, IItemLootTable>(tables);
+        }
     }
 
 }

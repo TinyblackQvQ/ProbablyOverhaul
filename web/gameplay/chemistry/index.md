@@ -206,7 +206,7 @@ public interface IEnvironmentTemperature : IComponent
 ```
 
 - **干料混溶与加热板**：可溶原料实现 `IBlendableIngredient`（`IComposableMatter Composition { get; }`）；加热设备实现 `IHeatingPlate`（`HeatingMode`：`Off`/`Low`/`High`、`Target`、`SetMode`、`SetTarget`）。
-- **成品成型机（`ChemicalFinisher` / `FinishingRecipe`）**：可通过 `FinishingRecipe.Definitions`（`ps::flow/chemical_finishing`）注册新成型配方，`IChemicalFinisher` 公开 `AutoMatch()`、`Select(id)`、`TryFinish()`、`TryFinishBatch(maxCount)` 与 `FinishingPreview`。
+- **成品成型机（`ChemicalFinisher` / `FinishingRecipe`）**：可通过 `FinishingRecipe.Definitions`（`ps::flow/chemical_finishing`）注册或扩展成型配方。`IChemicalFinisher` 继承 `IChemicalExportMachine`（公开机器默认损耗率 `Loss` 与默认策略 `ApplyMachineLoss(LiquidReaction)`）；配方可通过可选 `ApplyExportMachineLoss(LiquidReaction, IGameItem)` 回调覆写单方损耗（`null` 时回退机器默认政策），或通过 `PrepareBatch(FinishingContext)` 返回纯计算蓝图 `FinishingBatch`（支持自定义准入拒绝文本 `Decline(...)`、多产物占格预览 `FinishingOutput[]` 与仅在真实扣除并入盘成功后执行一次的 `OnCommit`）。`IChemicalFinisher` 另公开 `AutoMatch()`、`Select(id)`、`TryFinish()`、`TryFinishBatch(maxCount)` 与 `FinishingPreview`。
 
 ---
 

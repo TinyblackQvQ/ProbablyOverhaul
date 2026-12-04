@@ -73,19 +73,21 @@ public sealed class WineBatch
     public WineFermentation Fermentation { get; }
     public IItemLiquid Product { get; }
     internal Func<IGameItem, WineIngredientUse> IngredientUse { get; }
+    internal Action<IWineBottle> OnCommit { get; }
 
     public WineBatch(ResourceId wineId, WineFermentation fermentation, Func<IGameItem, WineIngredientUse> ingredientUse,
-        IItemLiquid product = null)
+        IItemLiquid product = null, Action<IWineBottle> onCommit = null)
     {
         if (wineId.Kind != "wine") throw new ArgumentException("A result wine ID is required.", nameof(wineId));
         WineId = wineId;
         Product = product;
         Fermentation = fermentation ?? throw new ArgumentNullException(nameof(fermentation));
         IngredientUse = ingredientUse ?? throw new ArgumentNullException(nameof(ingredientUse));
+        OnCommit = onCommit;
     }
 }
 
-/// <summary>All required item IDs must be present before Resolve is called. Resolve can decline and let later recipes try.</summary>
+/// <summary>All required item IDs must be present before Resolve is called. Return MissingIngredients or InsufficientLiquid to let later recipes try, or RecipeDeclined to veto the start.</summary>
 public sealed class WineRecipe
 {
     private readonly ResourceId[] matches;
@@ -126,7 +128,7 @@ public sealed class WineRecipe
         var result = resolve(input);
         if ((result.Result == WineStartResult.Started) != (result.Batch != null) ||
             (result.Result != WineStartResult.Started && result.Result != WineStartResult.MissingIngredients &&
-             result.Result != WineStartResult.InsufficientLiquid))
+             result.Result != WineStartResult.InsufficientLiquid && result.Result != WineStartResult.RecipeDeclined))
             throw new InvalidOperationException("Invalid wine recipe resolution: " + Id);
         return result;
     }
@@ -225,6 +227,7 @@ public sealed class WineRecipeCatalog
         {
             var resolution = recipe.TryResolve(input);
             if (resolution.Batch != null) return (resolution.Result, recipe.Id, resolution.Batch);
+            if (resolution.Result == WineStartResult.RecipeDeclined) return (WineStartResult.RecipeDeclined, recipe.Id, null);
             if (resolution.Result == WineStartResult.InsufficientLiquid) failure = resolution.Result;
         }
         return (failure, default, null);

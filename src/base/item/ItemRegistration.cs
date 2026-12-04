@@ -113,6 +113,13 @@ internal sealed class ItemRegistration : IDisposable
         Detach(entry);
         return items.RemoveDefinition(id);
     }
+    internal void SelectAll(Action<ItemDefinition> edit)
+    {
+        if (edit == null) throw new ArgumentNullException(nameof(edit));
+        var selected = new List<ItemDefinition>(items.Definitions);
+        foreach (var definition in selected)
+            if (items.TryGet(definition.Id, out var current) && ReferenceEquals(current, definition)) edit(definition);
+    }
     internal void SelectShared<T>(Action<ItemDefinition> edit) where T : class, IItemComponent
     {
         if (edit == null) throw new ArgumentNullException(nameof(edit));

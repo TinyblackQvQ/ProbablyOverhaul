@@ -116,7 +116,8 @@ public sealed class WineBatch
     public WineFermentation Fermentation { get; }
     public IItemLiquid Product { get; }
     public WineBatch(ResourceId wineId, WineFermentation fermentation,
-        Func<IGameItem, WineIngredientUse> ingredientUse, IItemLiquid product = null);
+        Func<IGameItem, WineIngredientUse> ingredientUse, IItemLiquid product = null,
+        Action<IWineBottle> onCommit = null);
 }
 ```
 
@@ -136,7 +137,7 @@ public interface IWineYeast : IItemComponent
 }
 
 public enum WineStage { Preparing, Fermenting, Finished }
-public enum WineStartResult { Started, AlreadyStarted, MissingIngredients, InsufficientLiquid, UnplacedIngredients, ContainerDeclined }
+public enum WineStartResult { Started, AlreadyStarted, MissingIngredients, InsufficientLiquid, UnplacedIngredients, ContainerDeclined, RecipeDeclined }
 
 public interface IWineBottle : IItemComponent
 {

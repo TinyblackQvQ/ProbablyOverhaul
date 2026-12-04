@@ -111,7 +111,7 @@ internal sealed partial class FinisherWindow
         }
         void State()
         {
-            status.text = text.Get(preview.Status);
+            status.text = preview.StatusText ?? text.Get(preview.Status);
             lamp.sprite = preview.Count > 0 ? mount.Skin.IndicatorOn : mount.Skin.IndicatorOff;
             heading.text = text.Get("preview");
             string detail = "—";

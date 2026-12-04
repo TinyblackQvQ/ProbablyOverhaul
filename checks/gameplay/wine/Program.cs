@@ -153,6 +153,7 @@ static class Program
             mixed.GetIngredient(0, 0).Components.Get<IWineIngredient>().Condition == -1, "retry a saved ingredient once its cell is free");
         taken.Dispose();
         CheckRecipeExtension(factory);
+        CheckVetoAndCommitHooks();
         StockWineChecks.Run(Check);
         Console.WriteLine("WINE PASS preparation, overnight progress, recipes, persistence, yeast return, aging and collision recovery.");
     }
@@ -319,5 +320,119 @@ static class Program
             new WineBatch(result, new WineFermentation(2, 2, 0, 3, 1, 17, 22),
                 item => (result.Equals(LightWine) ? item.Definition.Id.Equals(Spice) : item.Definition.Id.Equals(Honey))
                     ? WineIngredientUse.Consume : WineIngredientUse.Keep);
+    }
+
+    private static void CheckVetoAndCommitHooks()
+    {
+        var altBerry = ResourceId.Parse("veto::item/alt_berry");
+        var specialYeast = ResourceId.Parse("veto::item/special_yeast");
+        var declineTrigger = ResourceId.Parse("veto::item/decline_trigger");
+        var specialRecipe = ResourceId.Parse("veto::wine_recipe/special");
+        var vetoRecipe = ResourceId.Parse("veto::wine_recipe/mixed_veto");
+        var containerFailRecipe = ResourceId.Parse("veto::wine_recipe/container_fail");
+        var specialWine = ResourceId.Parse("veto::wine/special");
+        int commits = 0;
+
+        using var events = new EventBus(error => throw error);
+        var content = new ContentRegistration(new ItemRegistry(), events);
+        var stock = new TestStock();
+        var vetoMod = new VetoMod(altBerry, specialYeast, declineTrigger, specialRecipe, vetoRecipe, containerFailRecipe, specialWine,
+            bottle =>
+            {
+                Check(bottle.Stage == WineStage.Fermenting && bottle.RecipeId.Equals(specialRecipe), "OnCommit sees committed batch");
+                commits++;
+            },
+            () => throw new InvalidOperationException("OnCommit ran after ContainerDeclined."));
+        content.Load(new ContentMod[] { stock, vetoMod });
+
+        var factory = content.ItemFactory;
+        using var mixedBottle = factory.Create(Bottle);
+        var mixed = mixedBottle.Get<IWineBottle>();
+        var first = factory.Create(GoodBerry);
+        var second = factory.Create(altBerry);
+        Check(mixed.TryPutIngredient(first, 0, 0) && mixed.TryPutIngredient(second, 1, 0) &&
+            mixedBottle.Get<ILiquidContainer>().SetContents(stock.Mix(750_000, 0)), "prepare mixed fruit bottle");
+        Check(mixed.TryStartFermentation(new List<IGameItem>()) == WineStartResult.RecipeDeclined &&
+            mixed.Stage == WineStage.Preparing && first.Lifecycle == ItemLifecycle.Alive && second.Lifecycle == ItemLifecycle.Alive &&
+            ReferenceEquals(mixed.GetIngredient(0, 0), first) && ReferenceEquals(mixed.GetIngredient(1, 0), second) &&
+            mixedBottle.Get<ILiquidContainer>().Contents.Volume == 750_000,
+            "RecipeDeclined vetoes startup before vanilla fallback and preserves ingredients and liquid");
+
+        Check(mixed.TryTakeIngredient(1, 0, out var removed) && ReferenceEquals(removed, second) &&
+            mixed.TryStartFermentation(new List<IGameItem>()) == WineStartResult.Started &&
+            mixed.RecipeId.Equals(WineRecipes.OrdinaryRecipe) && commits == 0,
+            "single fruit falls through to vanilla recipe after mixed fruit removal");
+        removed.Dispose();
+
+        using var specialBottle = factory.Create(Bottle);
+        var special = specialBottle.Get<IWineBottle>();
+        Check(special.TryPutIngredient(factory.Create(altBerry), 0, 0) &&
+            special.TryPutIngredient(factory.Create(specialYeast), 1, 0) &&
+            specialBottle.Get<ILiquidContainer>().SetContents(stock.Mix(750_000, 0)) &&
+            special.TryStartFermentation(new List<IGameItem>()) == WineStartResult.Started &&
+            special.RecipeId.Equals(specialRecipe) && special.ResultWineId.Equals(specialWine) &&
+            special.FermentationPower == 3 && commits == 1,
+            "custom recipe reuses vanilla scoring and triggers OnCommit once on start");
+
+        using var failBottle = factory.Create(Bottle);
+        var fail = failBottle.Get<IWineBottle>();
+        var kept = factory.Create(altBerry);
+        var trigger = factory.Create(declineTrigger);
+        Check(fail.TryPutIngredient(kept, 0, 0) && fail.TryPutIngredient(trigger, 1, 0) &&
+            failBottle.Get<ILiquidContainer>().SetContents(stock.Mix(750_000, 0)) &&
+            fail.TryStartFermentation(new List<IGameItem>()) == WineStartResult.ContainerDeclined &&
+            fail.Stage == WineStage.Preparing && kept.Lifecycle == ItemLifecycle.Alive && trigger.Lifecycle == ItemLifecycle.Alive &&
+            commits == 1,
+            "ContainerDeclined does not invoke OnCommit and leaves ingredients intact");
+    }
+
+    private sealed class VetoMod : ContentMod
+    {
+        private readonly ResourceId altBerry, specialYeast, declineTrigger, specialRecipe, vetoRecipe, containerFailRecipe, specialWine;
+        private readonly Action<IWineBottle> onSpecialCommit;
+        private readonly Action onFailCommit;
+
+        internal VetoMod(ResourceId altBerry, ResourceId specialYeast, ResourceId declineTrigger,
+            ResourceId specialRecipe, ResourceId vetoRecipe, ResourceId containerFailRecipe, ResourceId specialWine,
+            Action<IWineBottle> onSpecialCommit, Action onFailCommit) : base("veto", "ps")
+        {
+            this.altBerry = altBerry; this.specialYeast = specialYeast; this.declineTrigger = declineTrigger;
+            this.specialRecipe = specialRecipe; this.vetoRecipe = vetoRecipe; this.containerFailRecipe = containerFailRecipe;
+            this.specialWine = specialWine; this.onSpecialCommit = onSpecialCommit; this.onFailCommit = onFailCommit;
+        }
+
+        public override void ConfigureRegistration(RegistrationPlan plan)
+        {
+            plan.OnRegister(BuiltInFlows.Items, items =>
+            {
+                var cell = ShapeGrid.Rectangle(1, 1);
+                items.Register(new ItemDefinition(altBerry, b => { b.Add<IItemShape>(new ItemShape(cell)); b.Add<IWineIngredient>(new WineIngredient(2)); }));
+                items.Register(new ItemDefinition(specialYeast, b => { b.Add<IItemShape>(new ItemShape(cell)); b.Add<IWineYeast>(new WineYeast(3)); }));
+                items.Register(new ItemDefinition(declineTrigger, b => b.Add<IItemShape>(new ItemShape(cell))));
+            });
+            plan.OnRegister(BuiltInFlows.WineRecipes, recipes =>
+            {
+                recipes.Register(new WineRecipe(specialRecipe, 50, new[] { specialYeast }, input =>
+                {
+                    var result = WineRecipes.TryEvaluateVanilla(input, counterfeit: false, out var rules);
+                    if (result != WineStartResult.Started) return (result, null);
+                    return (WineStartResult.Started, new WineBatch(specialWine, rules, WineRecipes.DefaultIngredientUse, onCommit: onSpecialCommit));
+                }));
+                recipes.Register(new WineRecipe(vetoRecipe, 100, Array.Empty<ResourceId>(), input =>
+                {
+                    ResourceId? firstFruit = null;
+                    foreach (var item in input.Ingredients)
+                    {
+                        if (!item.TryGet<IWineIngredient>(out _)) continue;
+                        if (firstFruit == null) firstFruit = item.Definition.Id;
+                        else if (!firstFruit.Value.Equals(item.Definition.Id)) return (WineStartResult.RecipeDeclined, null);
+                    }
+                    return (WineStartResult.MissingIngredients, null);
+                }));
+                recipes.Register(new WineRecipe(containerFailRecipe, 200, new[] { altBerry, declineTrigger }, input =>
+                    (WineStartResult.Started, new WineBatch(specialWine, WineRecipes.CreateVanillaFermentation(false, 3, 1),
+                        WineRecipes.DefaultIngredientUse, new GameLiquid(input.Chemicals, input.Temperature), _ => onFailCommit()))));
+            });
+        }
     }
 }

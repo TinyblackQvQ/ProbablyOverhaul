@@ -233,3 +233,14 @@ public sealed partial class WorldMarketCalendar
 ### 网络升级的持续权益
 
 在 `BuiltInFlows.NetworkUpgrades` 中注册或编辑 `NetworkUpgradeDefinition.WhileHeld`。该回调取得本店的 `NetworkBenefitBinding`，可用 `Contribute(property, modifier)` 挂载独立修饰，用 `OnRelease` 登记清理。消费升级、移除账户或读回另一组权益时自动撤回。开局授予与读档都能重建持有期间的效果。一笔购买才发放的物品放在 `Rewards`，一次性店铺变更放在 `ApplyToShop`。回调若自行操作其他对象，应自行保证异常时能撤回其写入。
+
+---
+
+## 四、掉落表注册与扩展（`ShopLoot.Tables`）
+
+`ShopLoot.Tables`（`src/gameplay/shop/ItemLootTable.cs`）在 `BuiltInFlows.Items` 之后、`BuiltInFlows.OutsideDestinations` 之前执行，向外部模组公开原版加权掉落池与货箱有序掉落表。
+
+- **新增掉落表**：在 `plan.OnRegister(ShopLoot.Tables, writer => writer.Register(...))` 中注册自定义的 `WeightedItemLootTable`、`CrateLootTable` 或 `IItemLootTable`。
+- **扩展已有加权池（`WeightedItemLootTable`）**：在 `plan.OnPostRegister(ShopLoot.Tables, writer => writer.Edit<WeightedItemLootTable>(ShopLoot.Material, pool => ...))` 中读取 `Entries` 与 `TotalWeight`，并调用 `Add`、`AddRelative`、`Replace`、`SetWeight` 或 `RemoveAt`。修改会直接反映到引用该子池的父级掉落表（如 `ShopLoot.DumpingGround` 与 `ShopLoot.DumpingGroundNonJunk`）。
+- **扩展已有货箱表（`CrateLootTable`）**：使用 `writer.Edit<CrateLootTable>(ShopLoot.CrateMedical, crate => ...)` 读取 `Entries`，并用 `InsertBefore` / `InsertAfter` / `Insert` / `Add` / `Replace` / `RemoveAt` 按锚点键（如 `ps::item/surgery_tool`）定序调整条目，同时保留原有随机顺序、幸运加成与开启重掷行为。
+- **冻结约束**：`ShopLoot.Tables` 完成发布后，所有已注册的 `WeightedItemLootTable` 与 `CrateLootTable` 自动冻结，之后修改会抛出 `InvalidOperationException`。

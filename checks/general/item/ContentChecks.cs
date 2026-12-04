@@ -71,12 +71,13 @@ static class ContentChecks
         });
         var categoryUpgradeId = ResourceId.Parse("a::machine_upgrade/category_only");
         int seen = 0;
+        var seenAll = new HashSet<ResourceId>();
         var vanilla = new Mod("ps") {
             Categories = c => {
                 order.Add("base categories");
                 foreach (string id in new[] { "power_source", "water_filter", "feed_dispenser", "auto_butcher", "container", "fish", "fish_group", "food" }) c.RegisterCategory(id);
             },
-            Items = c => { order.Add("base items"); c.Register(machine); },
+            Items = c => { order.Add("base items"); c.Register(machine); Expect<InvalidOperationException>(() => c.ForAllItems(_ => { })); },
             Setup = c => { order.Add("base setup"); Expect<InvalidOperationException>(() => factory.Create(machine.Id)); }
         };
         var a = new Mod("a") {
@@ -109,6 +110,7 @@ static class ContentChecks
                 order.Add("b setup"); Check(c.Items.Get<RasDefinition>(machine.Id).TankBaseWidth == 11, "immediate setup visibility");
                 c.ForCategories(_ => seen++, tools.Id, special.Id);
                 c.ForItems(item => Check(ReferenceEquals(item, tool), "direct item selection"), tool.Id);
+                c.ForAllItems(item => { seenAll.Add(item.Id); item.Extend(builder => builder.Add<IItemInfoProvider>(new AllItemsMarker())); });
                 c.ReplaceHandler(machine, RasSlotRole.Tank, _ => true);
                 c.Items.GetShared<IUpgradable>(machine.Id).ReplaceHandler(c, RasRules.HeightUpgrade, (_, _, _) => true);
                 c.Items.GetShared<IUpgradable>(machine.Id).ReplaceHandler(c, RasRules.HeightUpgrade, (_, _, _) => true);
@@ -118,6 +120,7 @@ static class ContentChecks
         registration.Load(new ContentMod[] { b, a, vanilla });
         Check(string.Join("|", order) == "base categories|a categories|b categories|base items|a items|b items|base setup|a setup|b setup", "phases and dependency order");
         Check(seen == 3, "overlapping category targets edit each definition once");
+        Check(seenAll.Count == 5 && seenAll.Contains(machine.Id) && seenAll.Contains(batchDefinition.Id), "ForAllItems visits uncategorized and cross-mod definitions");
         Check(registration.Conflicts.Count == 3 && registration.Conflicts[2].PreviousSource == "b" && registration.Conflicts[2].WinningSource == "b", "second and same-source subsequent overrides warn");
         var pending = factory.PrepareCreateManyAsync(new[] { batchDefinition, batchDefinition }, 2);
         try
@@ -176,7 +179,10 @@ static class ContentChecks
         Check(customItem.Categories.Set(tools, true) && rule.Matches(customItem), "adding membership makes the item eligible");
         Expect<InvalidOperationException>(() => categoryWriter.RegisterCategory("late"));
         Expect<InvalidOperationException>(() => retained.ReplaceHandler(machine, RasSlotRole.Tank, _ => false));
+        Expect<InvalidOperationException>(() => retained.ForAllItems(_ => { }));
         Expect<InvalidOperationException>(() => itemWriter.Register(tool));
+        using (var uncategorizedBatchItem = factory.Create(batchDefinition.Id))
+            Check(uncategorizedBatchItem.TryGet<IItemInfoProvider>(out _), "ForAllItems extends uncategorized items before publish");
 
         for (int i = 0; i < 10000; i++) _ = bareItem.Categories.Contains(special);
         var timer = new Stopwatch(); long bytes = GC.GetAllocatedBytesForCurrentThread(); timer.Start();
@@ -285,6 +291,11 @@ static class ContentChecks
                 "document restore distributes the shared versions to roots and nested items");
         }
         finally { foreach (var root in roots) root.Destroy(); }
+    }
+    private sealed class AllItemsMarker : ItemComponent, IItemInfoProvider
+    {
+        public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output) =>
+            output.Add(new ItemInfoEntry("all-items-marker"));
     }
     private readonly struct Notice { }
     private static void CheckEvents()
