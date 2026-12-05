@@ -68,7 +68,7 @@ foreach (var syntax in trees)
                 MemberAccessExpressionSyntax access => (access.Name.Identifier.ValueText, access.Expression),
                 MemberBindingExpressionSyntax binding when use.Ancestors().OfType<ConditionalAccessExpressionSyntax>().FirstOrDefault() is { } conditional =>
                     (binding.Name.Identifier.ValueText, conditional.Expression),
-                _ => (null, null)
+                _ => ((string)null, (ExpressionSyntax)null)
             };
             if (name is not ("Set" or "SetBase" or "SetModifier" or "RemoveModifier" or "Subscribe" or "Observe" or
                 "Publish" or "Transfer" or "RestoreItem" or "TryEnqueue" or "TryEnqueueRegular" or "Buy" or "Sell" or "Destroy")) continue;
