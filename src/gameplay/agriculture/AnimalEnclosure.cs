@@ -37,7 +37,7 @@ public readonly struct AnimalEnclosure
         return Storage?.Holder is IItemOwnedComponent holder && holder.Owner != null && holder.Owner.TryGet(out capability);
     }
 
-    internal void GrowOrMove(IGameItem item, int stage, int wanderChance)
+    public void GrowOrMove(IGameItem item, int stage, int wanderChance)
     {
         if (!Contains(item) || item.Shape is not IAnimalGrowthShape shape) return;
         if (shape.Stage != stage)
@@ -56,7 +56,7 @@ public readonly struct AnimalEnclosure
             if (Grid.Index(x, y) != current.OriginIndex && TryPlaceAt(item, x, y, shape.Rotation)) return;
         }
     }
-    internal void Wander(IGameItem item)
+    public void Wander(IGameItem item)
     {
         var shape = item.Shape;
         int width = Grid.Width - shape.Grid.GetWidth(shape.Rotation) + 1;
@@ -73,16 +73,16 @@ public readonly struct AnimalEnclosure
     }
 
     public bool TryPlace(IGameItem item) => Region.TryPlace(item);
-    internal bool TryPlaceAt(IGameItem item, int x, int y, int rotation) => Region.TryPlaceAt(item, x, y, rotation);
-    internal bool TryTransfer(IGameItem item, AnimalEnclosure destination) => Region.TryTransfer(item, destination.Region);
+    public bool TryPlaceAt(IGameItem item, int x, int y, int rotation) => Region.TryPlaceAt(item, x, y, rotation);
+    public bool TryTransfer(IGameItem item, AnimalEnclosure destination) => Region.TryTransfer(item, destination.Region);
 
-    internal IAnimalRoamingArea RoamingWorld()
+    public IAnimalRoamingArea RoamingWorld()
     {
         var holder = Storage?.Holder;
         if (holder is IItemOwnedComponent parent && parent.Owner != null) holder = Of(parent.Owner).Storage?.Holder;
         return ShopAnimalAreas.For(holder);
     }
-    internal bool PlaceWithOverflow(IGameItem item)
+    public bool PlaceWithOverflow(IGameItem item)
     {
         if (TryPlace(item)) return true;
         var alternatives = RoamingWorld()?.OverflowAreas;

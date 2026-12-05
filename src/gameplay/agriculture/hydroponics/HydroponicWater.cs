@@ -3,10 +3,29 @@ using ProbablyOverhaul.Chemistry;
 
 namespace ProbablyOverhaul.Machines;
 
-internal static class HydroponicWater
+public sealed class HydroponicWaterCycleContext
 {
+    public HydroponicDefinition Machine { get; }
+    public IItemHydroponicSeed Seed { get; }
+    public GameLiquid Sample { get; }
+    public int Steps { get; }
+
+    public HydroponicWaterCycleContext(HydroponicDefinition machine, IItemHydroponicSeed seed, GameLiquid sample, int steps)
+    {
+        Machine = machine;
+        Seed = seed;
+        Sample = sample;
+        Steps = steps;
+    }
+}
+
+public static class HydroponicWater
+{
+    public static int PrepareCycle(HydroponicWaterCycleContext context) =>
+        PrepareCycle(context.Machine, context.Seed, context.Sample, context.Steps);
+
     // Progress steps consume minerals. Only the whole night draws the proportional liquid amount.
-    internal static int PrepareCycle(HydroponicDefinition machine, IItemHydroponicSeed seed, GameLiquid sample, int steps)
+    public static int PrepareCycle(HydroponicDefinition machine, IItemHydroponicSeed seed, GameLiquid sample, int steps)
     {
         var crop = seed.Crop;
         int pureWater = sample.GetAmount(machine.Water);
@@ -56,7 +75,7 @@ internal static class HydroponicWater
     private static int Concentration(int pureWater, int part) =>
         part <= 0 ? 0 : pureWater == 0 ? 1000000 : (int)Math.Min(1000000, part * 10000L / pureWater);
 
-    private static int Damage(int value)
+    public static int Damage(int value)
     {
         if (value <= 10) return 0;
         if (value <= 15) return 15;

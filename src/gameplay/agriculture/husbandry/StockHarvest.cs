@@ -158,10 +158,10 @@ internal sealed class LandMeatCut : MeatCut, ILivestockMeat
     internal LandMeatCut(int calories) : base(calories, false) { }
 }
 
-internal sealed class RatHarvest : IHarvestableStock, ILandHarvestTraits
+public class RatHarvest : IHarvestableStock, ILandHarvestTraits
 {
     private readonly Rat rat;
-    internal RatHarvest(Rat rat) { this.rat = rat; }
+    public RatHarvest(Rat rat) { this.rat = rat; }
     public StockHabitat Habitat => StockHabitat.Land;
     public ResourceId Species => rat.Species;
     public float Weight => rat.State.Weight;
@@ -177,7 +177,7 @@ internal sealed class RatHarvest : IHarvestableStock, ILandHarvestTraits
     public void Kill() => rat.Die();
 
     private static readonly (ResourceId Id, int Grams)[] Cuts = { (Item("raw_meat"), 400), (Item("small_raw_meat"), 200), (Item("morsel"), 100), (Item("small_morsel"), 50) };
-    public IEnumerable<IGameItem> CreateCuts(IItemFactory factory)
+    public virtual IEnumerable<IGameItem> CreateCuts(IItemFactory factory)
     {
         int weight = Math.Max(0, AnimalChance.Round(Weight));
         if (Sick) weight = AnimalChance.Round(weight * .75f);
@@ -192,13 +192,13 @@ internal sealed class RatHarvest : IHarvestableStock, ILandHarvestTraits
     }
 }
 
-internal sealed class FishHarvest : IHarvestableStock, IEggLayer
+public class FishHarvest : IHarvestableStock, IEggLayer
 {
     private readonly FishStock fish;
     private readonly bool pelletProof;
     private readonly int gramsPerGraft;
     private readonly (ResourceId Id, int Kcal)[] portions;
-    internal FishHarvest(FishStock fish, bool pelletProof = false, int gramsPerGraft = 0, bool eelCuts = false)
+    public FishHarvest(FishStock fish, bool pelletProof = false, int gramsPerGraft = 0, bool eelCuts = false)
     {
         this.fish = fish;
         this.pelletProof = pelletProof;
@@ -218,7 +218,7 @@ internal sealed class FishHarvest : IHarvestableStock, IEggLayer
     private static readonly (ResourceId Id, int Kcal)[] EelFillets = { (Item("eel_fillet"), 500), (Item("small_eel_fillet"), 250), (Item("tiny_fish_fillet"), 100) };
     private static readonly ResourceId Caviar = Item("caviar"), Graft = Item("tilapia_skin_graft"), Scrap = Item("fish_scrap");
 
-    public IEnumerable<IGameItem> CreateCuts(IItemFactory factory)
+    public virtual IEnumerable<IGameItem> CreateCuts(IItemFactory factory)
     {
         bool tainted = !pelletProof && fish.State.Eaten > 0 && fish.State.PelletKcal / fish.State.Eaten > .25f;
         IGameItem Cut(ResourceId id, int? kcal = null) => MeatCut.Create(factory, id, Species, false, tainted, kcal);

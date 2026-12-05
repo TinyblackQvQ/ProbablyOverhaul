@@ -125,11 +125,12 @@ internal static class HusbandrySupplies
         public bool RouteToFishFeed => false;
     }
 
-    private sealed class FishFeed : ItemComponent, IItemCalories, IPortionedFishFeed, IItemUnitValue, IItemStateComponent
+    public sealed class FishFeed : ItemComponent, IItemCalories, IPortionedFishFeed, IItemUnitValue, IItemStateComponent
     {
         private readonly bool industrial;
         private int left;
-        internal FishFeed(bool industrial, int kcal) { this.industrial = industrial; left = kcal; }
+        public FishFeed(bool industrial, int kcal) { this.industrial = industrial; left = kcal; }
+        public bool IsIndustrial => industrial;
         public int? Calories => left;
         public long UnitValue => left / (industrial ? 50 : 100);
         public FeedPortion Draw(int requested)

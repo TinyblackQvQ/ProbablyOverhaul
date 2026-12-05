@@ -7,14 +7,14 @@ namespace ProbablyOverhaul.Agriculture;
 
 public partial class FishStock
 {
-    internal int Stage => Form == FishForm.Fish ? Species.Stage(State.Age) : (int)Form;
+    public int Stage => Form == FishForm.Fish ? Species.Stage(State.Age) : (int)Form;
     public int WeightGrams => Form != FishForm.Fish ? Species.Weights[Stage] :
         Species.BodyWeight(Math.Max(0, State.Grown - State.EggGrams * 2.5f));
 
-    internal int MeatCalories =>
+    public int MeatCalories =>
         (int)Math.Clamp((double)(Math.Max(0, State.Eaten - State.EggGrams * 2.5f) * Species.Efficiency), 0, int.MaxValue);
 
-    internal void Die()
+    public virtual void Die()
     {
         if (Form != FishForm.Fish) { Owner.Destroy(); return; }
         if (Dead) return;
@@ -27,9 +27,12 @@ public partial class FishStock
 
     private bool FedAdult => Form == FishForm.Fish && !Dead && Stage >= 4 && State.Hunger >= Species.MaxHunger * Species.BreedHungerRatio;
     public bool Fertilized => State.Fertilized;
-    public bool CanFertilize(ResourceId species) => !State.Female && FedAdult && Species.Fish.Equals(species);
+    public virtual bool CanFertilize(ResourceId species) => !State.Female && FedAdult && Species.Fish.Equals(species);
 
-    public void TryLayEggs(AnimalEnclosure tank, IItemFactory factory)
+    public virtual void TryLayEggs(AnimalEnclosure tank, IItemFactory factory) =>
+        Species.LayEggsHandler.Value(new FishLayEggsContext(this, tank, factory));
+
+    internal void TryLayEggsCore(AnimalEnclosure tank, IItemFactory factory)
     {
         if (!FedAdult || !State.Female || !Species.Roe.HasValue || !AnimalChance.Roll(Species.BreedChance)) return;
         var eggs = factory.Create(Species.Roe.Value);
@@ -37,7 +40,10 @@ public partial class FishStock
         catch { if (!tank.Contains(eggs)) eggs.Destroy(); throw; }
     }
 
-    public void Move(AnimalEnclosure tank)
+    public virtual void Move(AnimalEnclosure tank) =>
+        Species.MoveHandler.Value(new FishMoveContext(this, tank));
+
+    internal void MoveCore(AnimalEnclosure tank)
     {
         if (Form != FishForm.Roe && !Dead) tank.GrowOrMove(Owner, Stage, 40);
     }
@@ -51,7 +57,10 @@ public partial class FishStock
         State.PelletKcal = pelletKcal;
     }
 
-    public void Grow(AnimalEnclosure tank, IItemFactory factory, Action<IGameItem, float> reportGain)
+    public virtual void Grow(AnimalEnclosure tank, IItemFactory factory, Action<IGameItem, float> reportGain) =>
+        Species.GrowHandler.Value(new FishGrowContext(this, tank, factory, reportGain));
+
+    internal void GrowCore(AnimalEnclosure tank, IItemFactory factory, Action<IGameItem, float> reportGain)
     {
         var item = Owner;
         var state = State;
@@ -127,7 +136,10 @@ public partial class FishStock
         if (days > 0) reportGain(item, gain);
     }
 
-    public void Feed(AnimalEnclosure tank, IFeedDispenser dispenser, float? growth)
+    public virtual void Feed(AnimalEnclosure tank, IFeedDispenser dispenser, float? growth) =>
+        Species.FeedHandler.Value(new FishFeedContext(this, tank, dispenser, growth));
+
+    internal void FeedCore(AnimalEnclosure tank, IFeedDispenser dispenser, float? growth)
     {
         if (Form == FishForm.Roe) return;
         var species = Species;
@@ -141,20 +153,33 @@ public partial class FishStock
         if (state.Hunger < threshold)
         {
             bool meat = species.Diet != FishDiet.Herbivore, plants = species.Diet != FishDiet.Carnivore;
-            if (dispenser != null)
+            if (dispenser != null && species.AllowsFeedDispenser)
             {
                 float cap = species.MaxHunger * dispenser.TargetRatio;
                 int need = (int)Math.Ceiling(cap - state.Hunger);
-                if (need > 0) Eat(state, cap, dispenser.Draw(need, meat, plants, plants));
+                bool fishFeed = plants && (species.AllowsPelletFeed || species.AllowsIndustrialFeed);
+                if (need > 0) Eat(state, cap, dispenser.Draw(need, meat, plants, fishFeed));
             }
-            if (state.Hunger < threshold) Forage(tank, meat, plants, threshold);
+            if (state.Hunger < threshold && species.AllowsTankForage) Forage(tank, meat, plants, threshold);
         }
         if (state.Hunger > 0) state.Starving = false;
         else if (state.Starving) Die();
         else state.Starving = true;
     }
 
-    private void Forage(AnimalEnclosure tank, bool meat, bool plants, float threshold)
+    public static bool DefaultAcceptsFeedItem(FishForageFilterContext context)
+    {
+        var species = context.Stock.Species;
+        if (!species.AllowsTankForage) return false;
+        if (context.Candidate.TryGet<IPortionedFishFeed>(out var feed))
+        {
+            if (feed.IsIndustrial && !species.AllowsIndustrialFeed) return false;
+            if (!feed.IsIndustrial && !species.AllowsPelletFeed) return false;
+        }
+        return true;
+    }
+
+    protected virtual void Forage(AnimalEnclosure tank, bool meat, bool plants, float threshold)
     {
         var items = tank.Residents();
         var state = State;
@@ -164,7 +189,8 @@ public partial class FishStock
             {
                 int requested = (int)Math.Ceiling(cap - state.Hunger);
                 if (requested <= 0) break;
-                if (item.TryGet<IAquaticPrey>(out var body))
+                if (item.TryGet<IAquaticPrey>(out var body) &&
+                    Species.AcceptsFeedItemHandler.Value(new FishForageFilterContext(this, tank, item)))
                 {
                     int drawn = body.DrawCarcass(requested);
                     Eat(state, cap, new FeedPortion(drawn, meat: drawn));
@@ -177,9 +203,12 @@ public partial class FishStock
                 food.Calories is not int calories) continue;
             item.TryGet<IAnimalFood>(out var kind);
             if (kind?.Canned == true || (kind?.Meat == true ? !meat : !plants)) continue;
+            if (!Species.AcceptsFeedItemHandler.Value(new FishForageFilterContext(this, tank, item))) continue;
             if (item.TryGet<IPortionedFishFeed>(out var portions))
             {
-                Eat(state, cap, portions.Draw((int)Math.Ceiling(cap - state.Hunger)));
+                var drawn = portions.Draw((int)Math.Ceiling(cap - state.Hunger));
+                if (!Species.AllowsIndustrialFeed && drawn.Industrial > 0) continue;
+                Eat(state, cap, drawn);
                 if (state.Hunger >= threshold) return;
             }
             else
@@ -195,7 +224,9 @@ public partial class FishStock
         float preyLimit = WeightGrams * .2f;
         foreach (var item in items)
         {
-            if (item == Owner || !item.TryGet<IAquaticStock>(out var resident) || resident.Dead || !item.TryGet<IAquaticPrey>(out var candidate)) continue;
+            if (item == Owner || !item.TryGet<IAquaticStock>(out var resident) || resident.Dead ||
+                !item.TryGet<IAquaticPrey>(out var candidate) ||
+                !Species.AcceptsFeedItemHandler.Value(new FishForageFilterContext(this, tank, item))) continue;
             int grams = candidate.WeightGrams;
             if (grams < smallest && grams <= preyLimit) { prey = candidate; smallest = grams; }
         }
@@ -220,7 +251,7 @@ public partial class FishStock
         return new FeedPortion(kcal, meat: roe ? 0 : kcal);
     }
 
-    private static void Eat(FishState state, float cap, FeedPortion food)
+    protected static void Eat(FishState state, float cap, FeedPortion food)
     {
         if (food.Calories <= 0) return;
         float absorbed = Math.Max(0, Math.Min(cap - state.Hunger, food.Calories));
@@ -241,5 +272,6 @@ public interface IAnimalFood : IItemComponent
 }
 public interface IPortionedFishFeed : IItemComponent
 {
+    bool IsIndustrial => false;
     FeedPortion Draw(int requested);
 }

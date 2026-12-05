@@ -7,11 +7,13 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Agriculture;
 
-internal sealed class HusbandryEquipmentDefinition : MachineDefinition
+public class HusbandryEquipmentDefinition : MachineDefinition
 {
     private readonly Action<ItemBuilder, HusbandryEquipmentDefinition> build;
-    internal HusbandryEquipmentDefinition(ResourceId id, Action<ItemBuilder, HusbandryEquipmentDefinition> build)
-        : base(id, ShapeGrid.Rectangle(3, 3)) { this.build = build; }
+    public HusbandryEquipmentDefinition(ResourceId id, Action<ItemBuilder, HusbandryEquipmentDefinition> build)
+        : this(id, ShapeGrid.Rectangle(3, 3), build) { }
+    public HusbandryEquipmentDefinition(ResourceId id, ShapeGrid bodyShape, Action<ItemBuilder, HusbandryEquipmentDefinition> build)
+        : base(id, bodyShape) { this.build = build ?? throw new ArgumentNullException(nameof(build)); }
     protected override void AssembleComponents(ItemBuilder builder)
     {
         builder.Add<IItemShape>(new ItemShape(BodyShape));
@@ -20,15 +22,15 @@ internal sealed class HusbandryEquipmentDefinition : MachineDefinition
 }
 
 /// <summary>The physical intake or output grid. A successful player insertion can schedule work on its owner.</summary>
-internal sealed class EquipmentGrid : ItemMachine, IWorkstationAccess, IItemDocumentStateComponent
+public class EquipmentGrid : ItemMachine, IWorkstationAccess, IItemDocumentStateComponent
 {
     public int FindInput(IGameItem item) => WorkstationSlots.FindInput(this, item);
     public int NextExport() => WorkstationSlots.NextExport(Storage, Area.Grid);
     private readonly IItemFactory factory;
     private readonly Func<IGameItem, bool> accepts;
-    internal AnimalEnclosure Area { get; }
-    internal Action<IGameItem> Inserted;
-    internal EquipmentGrid(MachineDefinition definition, IItemFactory factory, int width, int height, Func<IGameItem, bool> accepts)
+    public AnimalEnclosure Area { get; }
+    public Action<IGameItem> Inserted;
+    public EquipmentGrid(MachineDefinition definition, IItemFactory factory, int width, int height, Func<IGameItem, bool> accepts)
         : base(definition, Cells(width * height), observeContents: true)
     {
         this.factory = factory; this.accepts = accepts;

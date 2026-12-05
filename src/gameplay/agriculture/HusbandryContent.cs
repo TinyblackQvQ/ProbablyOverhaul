@@ -48,6 +48,7 @@ internal static class HusbandryContent
                 writer.Register(def);
             }
             var ras = RasRules.CreateRas(ShapeGrid.Rectangle(4, 3));
+            ras.SetRemediationRules(results.Get(AgricultureFlows.RasRemediations));
             ras.BindTexts(writer.Texts.ForSource(writer.Source));
             FarmArtwork.Stock(ras, "Recirculating Aquaculture System", 300, "Items/items_aquaculture", "ras_empty");
             var rasSprites = new[] { new ShopSpriteReference("Items/items_aquaculture", "ras_empty"),

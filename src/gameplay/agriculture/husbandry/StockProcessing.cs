@@ -5,9 +5,9 @@ using ProbablyOverhaul.Nutrition;
 
 namespace ProbablyOverhaul.Agriculture;
 
-internal static class StockProcessing
+public static class StockProcessing
 {
-    internal static ISlotStorageOwner OuterHolder(IGameItem item)
+    public static ISlotStorageOwner OuterHolder(IGameItem item)
     {
         var holder = item.ImmediateHolder();
         while (holder is IItemOwnedComponent parent) holder = parent.Owner.ImmediateHolder();
@@ -16,7 +16,7 @@ internal static class StockProcessing
 
     // Reserve actual shapes and whole portions before consuming the source. Generated cuts are lazy, so even
     // an exceptionally large animal stops at the first piece that cannot fit in the available destinations.
-    internal static bool Cut(IGameItem source, IHarvestableStock stock, IItemFactory factory, AnimalEnclosure tray,
+    public static bool Cut(IGameItem source, IHarvestableStock stock, IItemFactory factory, AnimalEnclosure tray,
         IFeedReceiver receiver, bool feedAll, IReadOnlyList<AnimalEnclosure> overflow, IAnimalHarvestLedger ledger)
     {
         var pendingFeed = new List<IGameItem>();

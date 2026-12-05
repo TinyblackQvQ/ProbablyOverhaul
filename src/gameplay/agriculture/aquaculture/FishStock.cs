@@ -11,6 +11,113 @@ namespace ProbablyOverhaul.Agriculture;
 public enum FishForm { Roe, Fry, Fish }
 public enum FishDiet { Omnivore, Carnivore, Herbivore }
 
+public sealed class FishGrowContext
+{
+    public FishStock Stock { get; }
+    public AnimalEnclosure Tank { get; }
+    public IItemFactory Factory { get; }
+    public Action<IGameItem, float> ReportGain { get; }
+
+    public FishGrowContext(FishStock stock, AnimalEnclosure tank, IItemFactory factory, Action<IGameItem, float> reportGain)
+    {
+        Stock = stock;
+        Tank = tank;
+        Factory = factory;
+        ReportGain = reportGain;
+    }
+}
+
+public sealed class FishFeedContext
+{
+    public FishStock Stock { get; }
+    public AnimalEnclosure Tank { get; }
+    public IFeedDispenser Dispenser { get; }
+    public float? GrowthGain { get; }
+
+    public FishFeedContext(FishStock stock, AnimalEnclosure tank, IFeedDispenser dispenser, float? growthGain)
+    {
+        Stock = stock;
+        Tank = tank;
+        Dispenser = dispenser;
+        GrowthGain = growthGain;
+    }
+}
+
+public sealed class FishForageFilterContext
+{
+    public FishStock Stock { get; }
+    public AnimalEnclosure Tank { get; }
+    public IGameItem Candidate { get; }
+
+    public FishForageFilterContext(FishStock stock, AnimalEnclosure tank, IGameItem candidate)
+    {
+        Stock = stock;
+        Tank = tank;
+        Candidate = candidate;
+    }
+}
+
+public sealed class FishLayEggsContext
+{
+    public FishStock Stock { get; }
+    public AnimalEnclosure Tank { get; }
+    public IItemFactory Factory { get; }
+
+    public FishLayEggsContext(FishStock stock, AnimalEnclosure tank, IItemFactory factory)
+    {
+        Stock = stock;
+        Tank = tank;
+        Factory = factory;
+    }
+}
+
+public sealed class FishMoveContext
+{
+    public FishStock Stock { get; }
+    public AnimalEnclosure Tank { get; }
+
+    public FishMoveContext(FishStock stock, AnimalEnclosure tank)
+    {
+        Stock = stock;
+        Tank = tank;
+    }
+}
+
+public sealed class FishWaterConditionContext
+{
+    public FishStock Stock { get; }
+    public float WaterRatio { get; }
+    public float WastePercent { get; }
+    public bool Powered { get; }
+
+    public FishWaterConditionContext(FishStock stock, float waterRatio, float wastePercent, bool powered)
+    {
+        Stock = stock;
+        WaterRatio = waterRatio;
+        WastePercent = wastePercent;
+        Powered = powered;
+    }
+}
+
+public sealed class FishTankTreatmentContext
+{
+    public FishStock Stock { get; }
+    public Chemistry.GameLiquid Sample { get; }
+    public Func<Chemistry.Chemical, Chemistry.Chemical, int, int> Convert { get; }
+    public bool Powered { get; }
+    public int TankCapacityMicrolitres { get; }
+
+    public FishTankTreatmentContext(FishStock stock, Chemistry.GameLiquid sample,
+        Func<Chemistry.Chemical, Chemistry.Chemical, int, int> convert, bool powered, int tankCapacityMicrolitres)
+    {
+        Stock = stock;
+        Sample = sample;
+        Convert = convert;
+        Powered = powered;
+        TankCapacityMicrolitres = tankCapacityMicrolitres;
+    }
+}
+
 public sealed class FishSpeciesDefinition : FunctionDefinition
 {
     public ResourceId Fish => Id;
@@ -30,8 +137,20 @@ public sealed class FishSpeciesDefinition : FunctionDefinition
     public float WasteSensitivity { get; set; } = 1;
     public float Remediation { get; set; }
     public bool IgnoresWaste { get; set; }
+    public bool AllowsFeedDispenser { get; set; } = true;
+    public bool AllowsPelletFeed { get; set; } = true;
+    public bool AllowsIndustrialFeed { get; set; } = true;
+    public bool AllowsTankForage { get; set; } = true;
+    public bool UsesStandardRemediation { get; set; } = true;
     public HandlerSlot<Func<FishSpeciesDefinition, FishForm, FishStock>> CreateStock { get; }
     public HandlerSlot<Func<FishStock, IHarvestableStock>> CreateHarvest { get; }
+    public HandlerSlot<Action<FishGrowContext>> GrowHandler { get; }
+    public HandlerSlot<Action<FishFeedContext>> FeedHandler { get; }
+    public HandlerSlot<Func<FishForageFilterContext, bool>> AcceptsFeedItemHandler { get; }
+    public HandlerSlot<Action<FishLayEggsContext>> LayEggsHandler { get; }
+    public HandlerSlot<Action<FishMoveContext>> MoveHandler { get; }
+    public HandlerSlot<Action<FishWaterConditionContext>> WaterConditionHandler { get; }
+    public HandlerSlot<Action<FishTankTreatmentContext>> TankTreatHandler { get; }
     public FishDiet Diet { get; set; }
     public float MeatGrowthBonus { get; set; }
     public int BreedChance { get; set; }
@@ -52,27 +171,34 @@ public sealed class FishSpeciesDefinition : FunctionDefinition
         Roe = roe; Fry = fry;
         CreateStock = DefineFunction<Func<FishSpeciesDefinition, FishForm, FishStock>>(createStock ?? (static (species, form) => new FishStock(species, form)), nameof(CreateStock));
         CreateHarvest = DefineFunction<Func<FishStock, IHarvestableStock>>(harvest ?? (static stock => new FishHarvest(stock)), nameof(CreateHarvest));
+        GrowHandler = DefineFunction<Action<FishGrowContext>>(static ctx => ctx.Stock.GrowCore(ctx.Tank, ctx.Factory, ctx.ReportGain), nameof(GrowHandler));
+        FeedHandler = DefineFunction<Action<FishFeedContext>>(static ctx => ctx.Stock.FeedCore(ctx.Tank, ctx.Dispenser, ctx.GrowthGain), nameof(FeedHandler));
+        AcceptsFeedItemHandler = DefineFunction<Func<FishForageFilterContext, bool>>(FishStock.DefaultAcceptsFeedItem, nameof(AcceptsFeedItemHandler));
+        LayEggsHandler = DefineFunction<Action<FishLayEggsContext>>(static ctx => ctx.Stock.TryLayEggsCore(ctx.Tank, ctx.Factory), nameof(LayEggsHandler));
+        MoveHandler = DefineFunction<Action<FishMoveContext>>(static ctx => ctx.Stock.MoveCore(ctx.Tank), nameof(MoveHandler));
+        WaterConditionHandler = DefineFunction<Action<FishWaterConditionContext>>(static ctx => ctx.Stock.ApplyWaterConditionsCore(ctx.WaterRatio, ctx.WastePercent, ctx.Powered), nameof(WaterConditionHandler));
+        TankTreatHandler = DefineFunction<Action<FishTankTreatmentContext>>(static _ => { }, nameof(TankTreatHandler));
         Days = Array.AsReadOnly((int[])days.Clone());
         Weights = Array.AsReadOnly((int[])weights.Clone());
         WaterNeeds = Array.AsReadOnly((int[])water.Clone());
     }
 
-    internal int Stage(int age)
+    public int Stage(int age)
     {
         for (int stage = 5; stage > 0; stage--) if (age >= Days[stage]) return stage;
         return 0;
     }
-    internal int WeightAt(int age)
+    public int WeightAt(int age)
     {
         int s = Stage(age);
         if (s == 5) return Weights[s];
         return AnimalChance.Round(Weights[s] + (Weights[s + 1] - Weights[s]) * ((float)(age - Days[s]) / (Days[s + 1] - Days[s])));
     }
-    internal float Drain(int age, float gain) => WeightAt(age) / 100f * Upkeep * (Stage(age) == 5 ? .5f : 1) +
+    public float Drain(int age, float gain) => WeightAt(age) / 100f * Upkeep * (Stage(age) == 5 ? .5f : 1) +
         Math.Max(0, gain) * GrowthCost;
 
-    internal float InitialKcal => Roe.HasValue ? Weights[2] * GrowthCost : 0;
-    internal int BodyWeight(float kcal)
+    public float InitialKcal => Roe.HasValue ? Weights[2] * GrowthCost : 0;
+    public int BodyWeight(float kcal)
     {
         float before = InitialKcal;
         int weight = Weights[2];
@@ -204,7 +330,10 @@ public partial class FishStock : ItemComponent, IAquaticStock, IAquaticGrowth, I
 
     public virtual void OnPowerLoss() => State.Health = Math.Max(0, State.Health - .34f * Species.MaxHealth);
 
-    public virtual void ApplyWaterConditions(float waterRatio, float wastePercent, bool powered)
+    public virtual void ApplyWaterConditions(float waterRatio, float wastePercent, bool powered) =>
+        Species.WaterConditionHandler.Value(new FishWaterConditionContext(this, waterRatio, wastePercent, powered));
+
+    internal void ApplyWaterConditionsCore(float waterRatio, float wastePercent, bool powered)
     {
         float sensitivity = Math.Max(.01f, Species.WasteSensitivity);
         float harmful = 3f / sensitivity, lethal = 8f / sensitivity;

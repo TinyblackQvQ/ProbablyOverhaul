@@ -69,12 +69,12 @@ public sealed class AnimalGenome : ItemComponent, IAnimalGeneHost, IItemStateCom
         foreach (var gene in genes) traits.Add(gene.Id, new AnimalTrait(notify) { A = gene.BaseValue, B = gene.BaseValue, BaseValue = gene.BaseValue });
     }
     public bool TryGetTrait(ResourceId id, out AnimalTrait trait) => traits.TryGetValue(id, out trait);
-    internal AnimalTrait this[ResourceId id] => traits[id];
-    internal void ResetToSpecies()
+    public AnimalTrait this[ResourceId id] => traits[id];
+    public void ResetToSpecies()
     {
         foreach (var gene in genes) traits[gene.Id].A = traits[gene.Id].B = gene.BaseValue;
     }
-    internal void Initialize()
+    public void Initialize()
     {
         foreach (var gene in genes)
         {
@@ -83,7 +83,7 @@ public sealed class AnimalGenome : ItemComponent, IAnimalGeneHost, IItemStateCom
             t.A = Allele(); t.B = Allele();
         }
     }
-    internal Dictionary<string, AnimalAlleles> CopyPartnerAlleles(IAnimalGeneHost donor)
+    public Dictionary<string, AnimalAlleles> CopyPartnerAlleles(IAnimalGeneHost donor)
     {
         var result = new Dictionary<string, AnimalAlleles>();
         if (donor != null)
@@ -91,7 +91,7 @@ public sealed class AnimalGenome : ItemComponent, IAnimalGeneHost, IItemStateCom
                 if (donor.TryGetTrait(gene.Id, out var trait)) result[gene.Id.FullId] = new AnimalAlleles { A = trait.A, B = trait.B };
         return result;
     }
-    internal void Inherit(IAnimalGeneHost mother, IReadOnlyDictionary<string, AnimalAlleles> father)
+    public void Inherit(IAnimalGeneHost mother, IReadOnlyDictionary<string, AnimalAlleles> father)
     {
         foreach (var gene in genes)
         {
@@ -101,7 +101,7 @@ public sealed class AnimalGenome : ItemComponent, IAnimalGeneHost, IItemStateCom
             t.B = Mutate(AnimalChance.Roll(50) ? p.A : p.B, gene.BaseValue);
         }
     }
-    private static float Mutate(float value, float baseline)
+    public static float Mutate(float value, float baseline)
     {
         if (!AnimalChance.Roll(15)) return value;
         float resistance = 1 - 1 / (1 + 2 * Math.Abs(value - baseline) / baseline);

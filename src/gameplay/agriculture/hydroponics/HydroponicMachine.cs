@@ -18,17 +18,19 @@ public sealed class HydroponicDefinition : MachineDefinition
     public HandlerSlot<Func<IGameItem, bool>> AcceptManual { get; }
     public static readonly SlotGrid Output = new SlotGrid(3, 9, 6);
     public static readonly SlotGrid Modules = new SlotGrid(57, 7, 5);
-    internal Matter Water { get; }
-    internal Matter Mineral { get; }
-    internal IReadOnlyList<Matter> Contaminants { get; }
+    public Matter Water { get; }
+    public Matter Mineral { get; }
+    public IReadOnlyList<Matter> Contaminants { get; }
     public int PowerUse { get; }
     public int ProcessingSpeed { get; }
     public int HarvestQualityBonus { get; }
     public HandlerSlot<Func<HydroponicCrop, int, int>> HarvestCountHandler { get; }
+    public HandlerSlot<Func<HydroponicWaterCycleContext, int>> PrepareWaterCycleHandler { get; }
 
     public HydroponicDefinition(ResourceId id, ShapeGrid bodyShape, Matter water, Matter mineral,
         IReadOnlyList<Matter> contaminants = null, int powerUse = 8, int processingSpeed = 8, int harvestQualityBonus = 0,
-        Func<HydroponicCrop, int, int> harvestCount = null, Func<IGameItem, bool> acceptManual = null)
+        Func<HydroponicCrop, int, int> harvestCount = null, Func<IGameItem, bool> acceptManual = null,
+        Func<HydroponicWaterCycleContext, int> prepareWaterCycle = null)
         : base(id, bodyShape)
     {
         if (water == null) throw new ArgumentNullException(nameof(water));
@@ -50,6 +52,8 @@ public sealed class HydroponicDefinition : MachineDefinition
         ProcessingSpeed = processingSpeed;
         HarvestQualityBonus = harvestQualityBonus;
         HarvestCountHandler = CreateHandler<Func<HydroponicCrop, int, int>>("harvest/count", harvestCount ?? ((crop, _) => crop.HarvestCount));
+        PrepareWaterCycleHandler = CreateHandler<Func<HydroponicWaterCycleContext, int>>(
+            "cycle/prepare_water", prepareWaterCycle ?? HydroponicWater.PrepareCycle);
     }
 
     protected override void AssembleComponents(ItemBuilder builder)
@@ -315,7 +319,7 @@ public sealed class HydroponicMachine : ItemMachine, IMachinePowerDraw, IModuleB
         bool perennial = seed.Crop.Perennial;
         var prepared = new GameLiquid(water.Contents.Catalog);
         prepared.CopyFrom(water.Contents);
-        int health = HydroponicWater.PrepareCycle(Hydroponic, seed, prepared, steps);
+        int health = Hydroponic.PrepareWaterCycleHandler.Value(new HydroponicWaterCycleContext(Hydroponic, seed, prepared, steps));
         if (seedItem.TryGet<IPlantWaterTreatment>(out var treatment)) treatment.Treat(new LiquidReaction(prepared));
         List<ItemCategoryDefinition> categoriesToRemove = null;
         foreach (var slot in Storage.Contents)

@@ -22,6 +22,7 @@ internal static class AgricultureContent
         ModuleStatReader.Register<IHydroponicModule>(plan, new("ps", "module_stat_reader", "hydroponic"),
             static module => new((module as IHydroponicPerformanceModule)?.PerformancePercent ?? 0, module.EfficiencyPercent, 0), priority: 70);
         HusbandryContent.Configure(plan);
+        Machines.RasWaterCycle.Configure(plan);
         HydroponicRules.Configure(plan, liquidSprites);
         BloomberryContent.Configure(plan);
         CoffeeContent.Configure(plan);

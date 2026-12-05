@@ -21,17 +21,17 @@ public interface IAutoButcher : IItemComponent
     int ButcherContents();
 }
 
-internal sealed class AutoButcher : ItemComponent, IAutoButcher, IItemDropTarget, IManualMachineAction, ILateNightProcessor, IItemStateComponent, IItemInfoProvider
+public class AutoButcher : ItemComponent, IAutoButcher, IItemDropTarget, IManualMachineAction, ILateNightProcessor, IItemStateComponent, IItemInfoProvider
 {
     public ItemDropHandlers OnDropItem { get; }
-    public bool Activate() => ButcherContents() != 0;
-    private readonly IItemFactory factory;
+    public virtual bool Activate() => ButcherContents() != 0;
+    protected readonly IItemFactory factory;
     private ButcherSettings settings = new();
     private bool busy;
     private readonly I18n.TextRef lastRun, lastRunRoe;
     private (int Count,int Roe,long Revision)? shown;
     private ItemInfoEntry info;
-    internal AutoButcher(IItemFactory factory, AnimalEnclosure tray,I18n.TextRef lastRun,I18n.TextRef lastRunRoe)
+    public AutoButcher(IItemFactory factory, AnimalEnclosure tray,I18n.TextRef lastRun,I18n.TextRef lastRunRoe)
     {
         this.factory = factory;
         Tray = tray;
@@ -41,7 +41,7 @@ internal sealed class AutoButcher : ItemComponent, IAutoButcher, IItemDropTarget
     public AnimalEnclosure Tray { get; }
     public int LastCount { get; private set; }
     public int LastRoe { get; private set; }
-    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
+    public virtual void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         var key = (LastCount,LastRoe,lastRun.Revision);
         if (shown != key)
@@ -61,13 +61,13 @@ internal sealed class AutoButcher : ItemComponent, IAutoButcher, IItemDropTarget
         SettingsChanged?.Invoke();
         MarkDataChanged();
     }
-    internal static bool Accepts(IGameItem item) => item.TryGet<IHarvestProduct>(out _) ||
+    public static bool Accepts(IGameItem item) => item.TryGet<IHarvestProduct>(out _) ||
         item.TryGet<IAnimalFood>(out var food) && food.Meat ||
         item.TryGet<IHarvestableStock>(out var stock) && stock.Dead ||
         item.TryGet<IAquaticStock>(out var roe) && roe.Form == FishForm.Roe;
 
     public void ProcessLateNight() => Run(false);
-    public void Run() => Run(true);
+    public virtual void Run() => Run(true);
     private void Run(bool manual)
     {
         Owner.Runtime?.RequireMainThread();

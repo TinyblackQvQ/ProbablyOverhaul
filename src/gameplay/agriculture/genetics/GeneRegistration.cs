@@ -20,11 +20,14 @@ public static class AgricultureFlows
 
     public static readonly ContentFlow<DefinitionWriter<FishSpeciesDefinition>, PublishedDefinitions<FishSpeciesDefinition>> FishSpecies =
         new(new ResourceId(ResourceId.VanillaSource, "flow", "fish_species"));
+    public static readonly ContentFlow<DefinitionWriter<RasRemediationRule>, PublishedDefinitions<RasRemediationRule>> RasRemediations =
+        new(new ResourceId(ResourceId.VanillaSource, "flow", "ras_remediations"));
 
     internal const string PlantKind = "plant_gene", AnimalKind = "animal_gene";
 
     internal static void Define(RegistrationPlan plan)
     {
+        plan.DefineDefinitions(RasRemediations).After(BuiltInFlows.Chemicals).Before(BuiltInFlows.Items);
         plan.DefineDefinitions(FishSpecies).Before(BuiltInFlows.Items);
         plan.Define(PlantGenes, () => new Genes<IPlantGene>(PlantKind)).After(BuiltInFlows.Categories).Before(BuiltInFlows.Items);
         plan.Define(AnimalGenes, () => new Genes<IAnimalGene>(AnimalKind)).Before(BuiltInFlows.Items);

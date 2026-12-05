@@ -6,20 +6,20 @@ using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Agriculture;
 
-internal sealed class ShopAnimalAreas : IAnimalRoamingArea, IHostComponentLifetime
+public sealed class ShopAnimalAreas : IAnimalRoamingArea, IHostComponentLifetime
 {
     private readonly ShopGrid[] holders;
     public IReadOnlyList<AnimalEnclosure> RoamingAreas { get; private set; }
     public IReadOnlyList<AnimalEnclosure> OverflowAreas { get; private set; }
 
-    internal ShopAnimalAreas(ShopSession shop)
+    public ShopAnimalAreas(ShopSession shop)
     {
         holders = new[] { shop.Storage, shop.HomeGrid(ShopArea.Counter), shop.HomeGrid(ShopArea.DisplayCase), shop.HomeGrid(ShopArea.FrontCounter) };
         foreach (var grid in holders) grid.Resized += Refresh;
         Refresh();
     }
 
-    internal static IAnimalRoamingArea For(ISlotStorageOwner holder) => holder is ShopGrid grid &&
+    public static IAnimalRoamingArea For(ISlotStorageOwner holder) => holder is ShopGrid grid &&
         grid.Session?.TryGet<IAnimalRoamingArea>(out var areas) == true ? areas : holder as IAnimalRoamingArea;
 
     private void Refresh()

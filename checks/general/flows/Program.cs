@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Orchard;
 using ProbablyOverhaul.Scenes;
@@ -178,6 +179,7 @@ CheckEquipmentSocketExtensions(bus);
 CheckInteractionAndEquippableFlows(bus);
 CheckTooltipContextAppraisalAndAssets(bus);
 CheckWaterTreatmentBottlesRefrigerationAndWorkstations(bus);
+CheckAquacultureAndAgricultureHooks(bus);
 CheckFailedPublication(bus);
 CheckItemWindows(bus);
 CheckDefinitionCatalogue(bus);
@@ -1621,6 +1623,143 @@ partial class Program
             throw new InvalidOperationException("Public ProcessingWorkstation/WorkstationDefinition/AcceptsInputHandler check failed.");
 
         Console.WriteLine("Open WaterTreatments, custom WaterBottle/Filter hooks, RefrigeratedGoods flow, and public ProcessingWorkstation checks passed.");
+    }
+
+    private static void CheckAquacultureAndAgricultureHooks(EventBus bus)
+    {
+        var registry = new ItemRegistry();
+        var reg = new ContentRegistration(registry, bus);
+        var speciesId = new ResourceId("testmod", "item", "sea_cucumber");
+        var ammoniaChemId = new ResourceId("testmod", "chemical", "ammonia");
+        var ammoniaRuleId = new ResourceId("testmod", "ras_remediation", "ammonia");
+        var batteryId = new ResourceId("testmod", "item", "ras_battery");
+
+        int tankTreatCalls = 0, feedHooks = 0, growHooks = 0, rasProcessHooks = 0, rasTreatHooks = 0, hydroWaterHooks = 0;
+
+        var mod = new Mod("testmod", plan =>
+        {
+            plan.OnRegister(BuiltInFlows.Chemicals, w => w.RegisterChemical(ammoniaChemId));
+            plan.OnRegister(AgricultureFlows.RasRemediations, w =>
+                w.Register(new RasRemediationRule(ammoniaRuleId, ammoniaChemId, floorBasisPoints: 10, priority: 20)));
+            plan.OnRegister(AgricultureFlows.FishSpecies, w =>
+            {
+                var species = new FishSpeciesDefinition(speciesId, null, null,
+                    new[] { 0, 0, 0, 4, 8, 15 },
+                    new[] { 0, 0, 80, 200, 400, 700 },
+                    new[] { 0, 0, 100, 200, 300, 400 })
+                {
+                    OldAge = 30,
+                    GroupCount = 0,
+                    MaxHunger = 600,
+                    Waste = 0f,
+                    Remediation = 2f,
+                    IgnoresWaste = true,
+                    UsesStandardRemediation = false,
+                    AllowsFeedDispenser = false,
+                    AllowsPelletFeed = false,
+                    AllowsIndustrialFeed = false,
+                    AllowsTankForage = true,
+                    Diet = FishDiet.Herbivore,
+                    FishShapes = new[] { null, null, ShapeGrid.SingleCell, ShapeGrid.SingleCell, ShapeGrid.Rectangle(2, 1), ShapeGrid.Rectangle(2, 1) }
+                };
+                w.Register(species);
+                w.Edit(species.FeedHandler).RegAfter((ref FunctionCall<FishFeedContext, ValueTuple> call) => feedHooks++);
+                w.Edit(species.GrowHandler).RegAfter((ref FunctionCall<FishGrowContext, ValueTuple> call) => growHooks++);
+                w.Edit(species.TankTreatHandler).RegAfter((ref FunctionCall<FishTankTreatmentContext, ValueTuple> call) =>
+                {
+                    tankTreatCalls++;
+                    var ctx = call.Arguments;
+                    if (!ctx.Powered || !ctx.Sample.Catalog.TryGet(RasWaterCycle.WasteId, out var wasteChem) ||
+                        !ctx.Sample.Catalog.TryGet(RasWaterCycle.WaterId, out var waterChem))
+                        return;
+                    ctx.Convert(wasteChem, waterChem, 3_000);
+                });
+            });
+            plan.OnRegister(BuiltInFlows.Items, (w, results) =>
+            {
+                var fishCategory = w.Categories.Get(new ResourceId(ResourceId.VanillaSource, "category", "fish"));
+                var species = results.Get(AgricultureFlows.FishSpecies)[speciesId];
+                var def = FishItems.Define(species, FishForm.Fish, fishCategory);
+                def.DefaultName = "Sea Cucumber";
+                def.DefaultUnitValue = 60;
+                w.Register(def);
+                var batDef = new ItemDefinition(batteryId, ShapeGrid.SingleCell, b => b.Add<IItemPower>(new StoredItemPower(100, 100)));
+                batDef.AddCategory(w.Categories.Get(new ResourceId(ResourceId.VanillaSource, "category", "power_source")));
+                w.Register(batDef);
+            });
+            plan.OnPostRegister(BuiltInFlows.Items, w =>
+            {
+                var ras = (RasDefinition)w.Items.Get(RasRules.RasId);
+                w.Edit(ras.ProcessTankHandler).RegAfter((ref FunctionCall<RasProcessContext, ProcessCheck> call) => rasProcessHooks++);
+                w.Edit(ras.TreatWaterHandler).RegAfter((ref FunctionCall<RasTreatmentContext, float> call) => rasTreatHooks++);
+                var hydro = (HydroponicDefinition)w.Items.Get(HydroponicRules.HydroponicId);
+                w.Edit(hydro.PrepareWaterCycleHandler).RegAfter((ref FunctionCall<HydroponicWaterCycleContext, int> call) => hydroWaterHooks++);
+            });
+        });
+
+        reg.Load(new ContentMod[] { new BaseGameContent(), mod });
+
+        using var rasItem = reg.ItemFactory.Create(RasRules.RasId);
+        using var battery = reg.ItemFactory.Create(batteryId);
+        using var tank = reg.ItemFactory.Create(ResourceId.Parse("ps::item/ras_water_tank"));
+        using var dispenserItem = reg.ItemFactory.Create(ResourceId.Parse("ps::item/livestock_feed_dispenser"));
+        using var loadedFeed = reg.ItemFactory.Create(ResourceId.Parse("ps::item/industrial_fish_feed"));
+        using var pellet = reg.ItemFactory.Create(ResourceId.Parse("ps::item/gutterflow_pellet"));
+        using var cucumber = reg.ItemFactory.Create(speciesId);
+
+        var waterChem = reg.Chemicals.Get(RasWaterCycle.WaterId);
+        var wasteChem = reg.Chemicals.Get(RasWaterCycle.WasteId);
+        var sample = new GameLiquid(reg.Chemicals, 20, new[]
+        {
+            new ChemicalAmount(waterChem, 980_000),
+            new ChemicalAmount(wasteChem, 20_000)
+        });
+        tank.Get<ILiquidContainer>().SetContents(sample);
+        if (!dispenserItem.Get<LivestockFeedDispenser>().TryLoad(loadedFeed))
+            throw new InvalidOperationException("Failed to load test dispenser with industrial feed.");
+        int storedBefore = dispenserItem.Get<IFeedDispenser>().StoredCalories;
+
+        var rasAccess = rasItem.Get<IRasMachine>();
+        int dispenserSlot = rasAccess.SlotsDefinition.DispenserIndex;
+        int tankStart = rasAccess.SlotsDefinition.Tank.Start;
+        var cucumberStock = cucumber.Get<FishStock>();
+        cucumberStock.State.Hunger = 100f;
+
+        if (!rasAccess.TryPutItem(battery, 0) ||
+            !rasAccess.TryPutItem(tank, 1) ||
+            !rasAccess.TryPutItem(dispenserItem, dispenserSlot) ||
+            !rasAccess.TryPutItem(pellet, tankStart) ||
+            !rasAccess.TryPutItem(cucumber, tankStart + 2))
+            throw new InvalidOperationException("Failed to stock RAS tank for aquaculture hook check.");
+
+        var check = rasItem.Get<ICheckedItemProcessor>().TryProcess(ItemProcessTrigger.Overnight);
+        if (!check.CanRun || rasProcessHooks == 0 || rasTreatHooks == 0 || tankTreatCalls == 0 || feedHooks == 0 || growHooks == 0)
+            throw new InvalidOperationException("RAS or FishSpeciesDefinition lifecycle hooks did not fire.");
+        if (dispenserItem.Get<IFeedDispenser>().StoredCalories != storedBefore ||
+            pellet.Lifecycle != ItemLifecycle.Alive || cucumberStock.State.Hunger >= 100f)
+            throw new InvalidOperationException("Anti-feed rules failed to block dispenser/pellet consumption for sea cucumber.");
+        if (tank.Get<ILiquidContainer>().Contents.GetAmount(wasteChem) != 17_000)
+            throw new InvalidOperationException("Per-species TankTreatHandler did not remediate organic waste cleanly.");
+
+        // Check HydroponicDefinition.PrepareWaterCycleHandler & RasRemediationRule flow presence
+        if (!((RasDefinition)rasItem.Definition).RemediationRules.Any(r => r.Id.Equals(ammoniaRuleId)))
+            throw new InvalidOperationException("Modded RasRemediationRule missing from published RasDefinition.");
+        using var hydroItem = reg.ItemFactory.Create(HydroponicRules.HydroponicId);
+        using var hydroBattery = reg.ItemFactory.Create(batteryId);
+        using var hydroWater = reg.ItemFactory.Create(ResourceId.Parse("ps::item/bottled_water"));
+        using var hydroSeed = reg.ItemFactory.Create(ResourceId.Parse("ps::item/bloomberry_seed"));
+        hydroWater.Get<ILiquidContainer>().SetContents(new GameLiquid(reg.Chemicals, 20, new[] { new ChemicalAmount(waterChem, 750_000) }));
+        var hydroAccess = hydroItem.Get<IItemMachine>();
+        if (!hydroAccess.TryPutItem(hydroBattery, HydroponicDefinition.BatterySlot) ||
+            !hydroAccess.TryPutItem(hydroWater, HydroponicDefinition.WaterSlot) ||
+            !hydroAccess.TryPutItem(hydroSeed, HydroponicDefinition.SeedSlot) ||
+            hydroItem.Get<IHydroponicMachine>().AdvanceNight() == HydroponicNightResult.NoSeed ||
+            hydroWaterHooks == 0)
+            throw new InvalidOperationException("HydroponicDefinition.PrepareWaterCycleHandler hook did not fire.");
+
+        _ = HydroponicWater.Damage(50);
+        _ = AnimalGenome.Mutate(10f, 10f);
+        Console.WriteLine("Aquaculture species treatment/anti-feed hooks, open RasRemediations, and hydroponic/husbandry extensibility checks passed.");
     }
 }
 

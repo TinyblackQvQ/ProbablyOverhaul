@@ -123,8 +123,13 @@ public sealed class RasDefinition : MachineDefinition, IDeclaresSharedComponents
     private readonly HandlerSlot<Func<IGameItem, bool>>[] inputHandlers = new HandlerSlot<Func<IGameItem, bool>>[6];
     private static readonly Func<IGameItem, bool> RejectInput = _ => false;
     private readonly Func<CategoryRegistry, RasSlotRole, Func<IGameItem, bool>> bindInput;
+    private IReadOnlyList<RasRemediationRule> remediationRules;
 
     private readonly Func<SharedItemComponents, IUpgradable> createUpgrades;
+
+    public IReadOnlyList<RasRemediationRule> RemediationRules => remediationRules ?? Machines.RasWaterCycle.DefaultRules;
+    public HandlerSlot<Func<RasProcessContext, ProcessCheck>> ProcessTankHandler { get; }
+    public HandlerSlot<Func<RasTreatmentContext, float>> TreatWaterHandler { get; }
 
     public RasDefinition(ResourceId id, ShapeGrid bodyShape,
         Func<CategoryRegistry, RasSlotRole, Func<IGameItem, bool>> bindInput = null,
@@ -138,6 +143,19 @@ public sealed class RasDefinition : MachineDefinition, IDeclaresSharedComponents
         inputHandlers[(int)RasSlotRole.Dispenser] = CreateHandler("input/dispenser", RejectInput);
         inputHandlers[(int)RasSlotRole.Butcher] = CreateHandler("input/butcher", RejectInput);
         inputHandlers[(int)RasSlotRole.Tank] = CreateHandler("input/tank", RejectInput);
+        ProcessTankHandler = CreateHandler<Func<RasProcessContext, ProcessCheck>>(
+            "process/tank", static ctx => ((RasMachine)ctx.Machine).ProcessTank(ctx.Execute));
+        TreatWaterHandler = CreateHandler<Func<RasTreatmentContext, float>>(
+            "process/treat_water", Machines.RasWaterCycle.Treat);
+    }
+
+    public void SetRemediationRules(IEnumerable<RasRemediationRule> rules)
+    {
+        RequireEditable();
+        if (rules == null) throw new ArgumentNullException(nameof(rules));
+        var ordered = new List<RasRemediationRule>(rules);
+        ordered.Sort(static (left, right) => right.Priority.CompareTo(left.Priority));
+        remediationRules = ordered.AsReadOnly();
     }
 
     public void DeclareComponents(SharedItemComponents components) =>
