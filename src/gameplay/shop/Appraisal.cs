@@ -171,18 +171,82 @@ public sealed class ShopAppraisal : IComponent
         client.Submit(shop, item, estimate);
 }
 
+public readonly struct AppraisalPreviewContext
+{
+    public ShopSession Shop { get; }
+    public IGameItem Item { get; }
+    public int Estimate { get; }
+    public AppraisalEstimatePreview DefaultPreview { get; }
+
+    public AppraisalPreviewContext(ShopSession shop, IGameItem item, int estimate, AppraisalEstimatePreview defaultPreview)
+    {
+        Shop = shop;
+        Item = item;
+        Estimate = estimate;
+        DefaultPreview = defaultPreview;
+    }
+}
+
+public readonly struct AppraisalSubmittedContext
+{
+    public ShopSession Shop { get; }
+    public ShopVisit Visit { get; }
+    public IGameItem Item { get; }
+    public AppraisalEstimatePreview Evaluation { get; }
+
+    public AppraisalSubmittedContext(ShopSession shop, ShopVisit visit, IGameItem item, AppraisalEstimatePreview evaluation)
+    {
+        Shop = shop;
+        Visit = visit;
+        Item = item;
+        Evaluation = evaluation;
+    }
+}
+
+public sealed class AppraisalPolicyDefinition : FunctionDefinition
+{
+    public static readonly ResourceId DefaultId = ResourceId.Parse("ps::appraisal_policy/default");
+
+    public int[][] FeeRates { get; } = {
+        new[] {15,12,10,8,5}, new[] {18,15,12,10,0}, new[] {21,18,15,0,0}, new[] {25,21,0,0,0}
+    };
+    public int[][] ProgressDeltas { get; } = {
+        new[] {10,7,5,4,3}, new[] {10,7,5,4,-3}, new[] {10,7,5,-3,-4}, new int[5]
+    };
+    public int[] BaseFees { get; } = { 20, 40, 60, 100 };
+    public string[] QualityGrades { get; } = { "perfect", "excellent", "good", "mediocre", "awful" };
+    public int[] RankThresholds { get; } = { 100, 150, 250 };
+
+    public HandlerSlot<Func<AppraisalPreviewContext, AppraisalEstimatePreview>> PreviewHandler { get; }
+    public HandlerSlot<Action<AppraisalSubmittedContext>> SubmittedHandler { get; }
+
+    public AppraisalPolicyDefinition(ResourceId id) : base(id)
+    {
+        PreviewHandler = DefineFunction<Func<AppraisalPreviewContext, AppraisalEstimatePreview>>(
+            static ctx => ctx.DefaultPreview, "appraisal/preview");
+        SubmittedHandler = DefineFunction<Action<AppraisalSubmittedContext>>(
+            static _ => { }, "appraisal/submitted");
+    }
+}
+
 public sealed class AppraisalClient : IAppraisalClient
 {
     private readonly ShopVisit owner;
     public AppraisalClient(ShopVisit owner) { this.owner = owner; }
-    private static readonly int[][] fees = {
+    private static readonly int[][] defaultFees = {
         new[] {15,12,10,8,5},new[] {18,15,12,10,0},new[] {21,18,15,0,0},new[] {25,21,0,0,0}
     };
-    private static readonly int[][] progress = {
+    private static readonly int[][] defaultProgress = {
         new[] {10,7,5,4,3},new[] {10,7,5,4,-3},new[] {10,7,5,-3,-4},new int[5]
     };
-    private static readonly int[] baseFees = {20,40,60,100};
-    private static readonly string[] quality = {"perfect","excellent","good","mediocre","awful"};
+    private static readonly int[] defaultBaseFees = {20,40,60,100};
+    private static readonly string[] defaultQuality = {"perfect","excellent","good","mediocre","awful"};
+    private static AppraisalPolicyDefinition PolicyOf(ShopSession shop)
+    {
+        var results = shop?.Catalog?.Results;
+        if (results == null) return null;
+        return results.Get(BuiltInFlows.AppraisalPolicies).TryGet(AppraisalPolicyDefinition.DefaultId, out var policy) ? policy : null;
+    }
     internal static int Rank(ShopSession shop) => Math.Clamp(shop.Player.Get<StoryFlags>().Get<int>("appraisal.rank"),0,3);
 
     internal bool TryPreview(ShopSession shop, IGameItem item, int estimate, out AppraisalEstimatePreview preview)
@@ -192,6 +256,10 @@ public sealed class AppraisalClient : IAppraisalClient
             !item.TryGet<IAppraisalValue>(out var evidence)) return false;
         int trueValue = evidence.TrueValue;
         if (trueValue <= 0) return false;
+        var policy = PolicyOf(shop);
+        var fees = policy?.FeeRates ?? defaultFees;
+        var progress = policy?.ProgressDeltas ?? defaultProgress;
+        var baseFees = policy?.BaseFees ?? defaultBaseFees;
         int rank = Rank(shop);
         int patience = (int?)owner.Data["appraisal.impatience"] ?? 0;
         bool willLeave = patience + 49 >= 100;
@@ -214,12 +282,15 @@ public sealed class AppraisalClient : IAppraisalClient
         else if (highestAcceptGrade == 3) { minAccept = Math.Max(minAccept, P(75) + 1); maxAccept = Math.Min(maxAccept, P(125) - 1); }
         preview = new AppraisalEstimatePreview(rank, trueValue, estimate, grade, accepted, rate, baseFees[rank], variableFee,
             minAccept, maxAccept, P(95), P(105), delta);
+        if (policy != null) preview = policy.PreviewHandler.Value(new AppraisalPreviewContext(shop, item, estimate, preview));
         return true;
     }
 
     public bool Submit(ShopSession shop,IGameItem item,int estimate)
     {
         if (!TryPreview(shop, item, estimate, out var evaluation) || !item.TryGet<IAppraisalValue>(out var evidence)) return false;
+        var policy = PolicyOf(shop);
+        var quality = policy?.QualityGrades ?? defaultQuality;
         int trueValue = evaluation.TrueValue;
         int rank = evaluation.Rank;
         int grade = evaluation.Grade;
@@ -259,10 +330,14 @@ public sealed class AppraisalClient : IAppraisalClient
         }
         if (rank < 3 && !flags.Get<bool>("appraisal.declined") && flags.Get<int>("appraisal.promotionDay")==0)
         {
-            int next=Math.Clamp(flags.Get<int>("appraisal.progress")+evaluation.ProgressDelta,0,rank==0?100:rank==1?150:250);
+            int cap = policy != null && (uint)rank < (uint)policy.RankThresholds.Length
+                ? policy.RankThresholds[rank]
+                : (rank == 0 ? 100 : rank == 1 ? 150 : 250);
+            int next=Math.Clamp(flags.Get<int>("appraisal.progress")+evaluation.ProgressDelta,0,cap);
             flags.Set("appraisal.progress",next);
-            if (next==(rank==0?100:rank==1?150:250)) flags.Set("appraisal.promotionDay",shop.Day+1);
+            if (next==cap) flags.Set("appraisal.promotionDay",shop.Day+1);
         }
+        policy?.SubmittedHandler.Value(new AppraisalSubmittedContext(shop, owner, item, evaluation));
         var replies = (JArray)(owner.Data["appraisal.replies"] ??= new JArray());
         replies.Add(new JObject { ["lines"]=new JArray(response), ["leaving"]=leaving });
         ResumeReply(shop);

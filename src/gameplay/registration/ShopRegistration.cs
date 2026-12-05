@@ -15,6 +15,8 @@ public static class ShopRegistration
             catalog.AllowsNewOffer = writer.DeclareFunction<Func<ShopSession, Items.IGameItem, bool>>(static (_, _) => true, nameof(catalog.AllowsNewOffer));
             catalog.SupplierMarketAdjustment = writer.DeclareFunction<Func<SupplierQuote, decimal>>(static _ => 0m, nameof(catalog.SupplierMarketAdjustment));
             catalog.SupplierPlayerAdjustment = writer.DeclareFunction<Func<SupplierQuote, int>>(static _ => 0, nameof(catalog.SupplierPlayerAdjustment));
+            catalog.CustomerBudgetAdjustment = writer.DeclareFunction<Func<CustomerBudgetContext, long>>(
+                static ctx => FactionRanks.Budget(ctx.Shop, ctx.Visit, ctx.Basis), nameof(catalog.CustomerBudgetAdjustment));
             catalog.CanSettleDay = writer.DeclareFunction<Func<ShopSession, bool>>(static _ => true, nameof(catalog.CanSettleDay));
             catalog.VisitInteractive = writer.DeclareFunction<Func<ShopSession, bool>>(static _ => true, nameof(catalog.VisitInteractive));
             catalog.ResumeVisit = writer.DeclareFunction<Func<ShopSession, bool>>(static _ => false, nameof(catalog.ResumeVisit));

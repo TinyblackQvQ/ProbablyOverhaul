@@ -154,6 +154,20 @@ public class OutsideDestinationDefinition : FunctionDefinition
     }
 }
 
+public readonly struct CustomerBudgetContext
+{
+    public ShopSession Shop { get; }
+    public ShopVisit Visit { get; }
+    public long Basis { get; }
+
+    public CustomerBudgetContext(ShopSession shop, ShopVisit visit, long basis)
+    {
+        Shop = shop;
+        Visit = visit;
+        Basis = basis;
+    }
+}
+
 /// <summary>Published definitions shared by shop sessions in the same content registration.</summary>
 public sealed class ShopCatalog : ProbablyOverhaul.Components.IComponent
 {
@@ -187,6 +201,7 @@ public sealed class ShopCatalog : ProbablyOverhaul.Components.IComponent
     public HandlerSlot<Func<ShopSession, Items.IGameItem, bool>> AllowsNewOffer { get; internal set; }
     public HandlerSlot<Func<SupplierQuote, decimal>> SupplierMarketAdjustment { get; internal set; }
     public HandlerSlot<Func<SupplierQuote, int>> SupplierPlayerAdjustment { get; internal set; }
+    public HandlerSlot<Func<CustomerBudgetContext, long>> CustomerBudgetAdjustment { get; internal set; }
     public HandlerSlot<Func<ShopSession, bool>> ResumeVisit { get; internal set; }
     public HandlerSlot<Func<ShopSession, bool>> OpenTransit { get; internal set; }
     public HandlerSlot<Func<ShopSession, OutsideDestinationDefinition, bool>> EnterDestination { get; internal set; }

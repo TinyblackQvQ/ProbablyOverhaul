@@ -8,9 +8,12 @@ using UnityEngine.UI;
 namespace ProbablyOverhaul.Unity;
 
 /// <summary>Connects the authored button, mask and sounds to the active shop session.</summary>
-internal sealed class ShopShutter : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler,
+public sealed class ShopShutter : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler,
     IPointerDownHandler, IPointerUpHandler
 {
+    public bool IsOpen => open;
+    public event Action<bool> Shown;
+    public event Action ClosedAnimationCompleted;
     private const float Travel = 241f;
     private const float Duration = 2.75f;
     private SpriteRenderer buttonRenderer;
@@ -57,6 +60,7 @@ internal sealed class ShopShutter : MonoBehaviour, IPointerClickHandler, IPointe
             blocker.localPosition = target;
             elapsed = Duration;
             mask.gameObject.SetActive(!open);
+            Shown?.Invoke(open);
             return;
         }
         playback.Play(Click);
@@ -64,6 +68,7 @@ internal sealed class ShopShutter : MonoBehaviour, IPointerClickHandler, IPointe
         mask.gameObject.SetActive(true);
         start = blocker.localPosition;
         elapsed = 0;
+        Shown?.Invoke(open);
     }
 
     private void Update()
@@ -77,6 +82,7 @@ internal sealed class ShopShutter : MonoBehaviour, IPointerClickHandler, IPointe
         {
             playback.Play(Finished);
             onClosed?.Invoke();
+            ClosedAnimationCompleted?.Invoke();
         }
     }
 

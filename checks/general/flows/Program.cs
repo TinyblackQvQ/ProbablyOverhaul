@@ -18,6 +18,11 @@ using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Machines;
 using ProbablyOverhaul.Manufacturing;
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Players;
+using ProbablyOverhaul.Story;
+using ProbablyOverhaul.Story.Content;
+using ProbablyOverhaul.Trading;
 
 using var bus = new EventBus(error => throw error);
 {
@@ -43,12 +48,14 @@ using var bus = new EventBus(error => throw error);
     var scene = registration.Scenes.Get(WindowExtension.SceneId);
     host.Open(scene);
     var windows = ((WindowExtension.WindowScene)host.Active).Windows;
+    int windowsOpened = 0;
+    windows.Opened += _ => windowsOpened++;
     var phone = (WindowExtension.Reader)windows.Open(WindowExtension.Phone);
     var item = registration.ItemFactory.Create(WindowExtension.Item);
     var window = (WindowExtension.Reader)((ItemHostedWindow)ItemWindows.Build(item)).Window;
     windows.Mount(window);
     windows.Update(.01);
-    if (window.Item != item || !ReferenceEquals(windows.Top, window) || window.Frames != 1 || phone.Frames != 1)
+    if (window.Item != item || !ReferenceEquals(windows.Top, window) || window.Frames != 1 || phone.Frames != 1 || windowsOpened != 2)
         throw new Exception("Item builder, window order or dispatch");
     if (windows.Open(WindowExtension.Phone) != phone || phone.Mounted != 1 || phone.Focused != 1 || !windows.CloseTop() || phone.Closed != 1)
         throw new Exception("Focus and close through the same host");
@@ -181,6 +188,7 @@ CheckTooltipContextAppraisalAndAssets(bus);
 CheckWaterTreatmentBottlesRefrigerationAndWorkstations(bus);
 CheckAquacultureAndAgricultureHooks(bus);
 CheckManufacturingAndMachineHooks(bus);
+CheckStoryTradeSecurityAndUiHooks(bus);
 CheckFailedPublication(bus);
 CheckItemWindows(bus);
 CheckDefinitionCatalogue(bus);
@@ -1960,6 +1968,189 @@ partial class Program
             throw new InvalidOperationException("ToolboxDefinition.AcceptedItems failed to admit custom widget.");
 
         Console.WriteLine("Open MachineManuals, KeycardPrograms, PrintPrograms, BottlePrinterRecipes, FurnaceDefinition, and ToolboxDefinition checks passed.");
+    }
+
+    private static void CheckStoryTradeSecurityAndUiHooks(EventBus bus)
+    {
+        var reg = new ContentRegistration(new ItemRegistry(), bus);
+
+        var makerId = new ResourceId("testmod", "manufacturer", "acme");
+        var acmeItemId = new ResourceId("testmod", "item", "acme_gadget");
+        var customCustomerId = new ResourceId("testmod", "customer", "mod_visitor");
+        var customArcId = new ResourceId("testmod", "character_calendar", "mod_arc");
+        var customStoryId = new ResourceId("testmod", "story", "mod_listener");
+
+        int storyMountHooks = 0, calendarResolveHooks = 0, profileAssembleHooks = 0;
+        int budgetHooks = 0, bargainOddsHooks = 0, securityEvaluateHooks = 0, securitySettleHooks = 0;
+        int appraisalPreviewHooks = 0, appraisalSubmittedHooks = 0;
+
+        var mod = new Mod("testmod", plan =>
+        {
+            plan.OnRegister(BuiltInFlows.Manufacturers, w =>
+                w.Register(new ManufacturerDefinition(makerId, "#123456", acmeItemId)));
+
+            plan.OnRegister(BuiltInFlows.Items, w =>
+                w.Register(new ItemDefinition(acmeItemId, ShapeGrid.SingleCell) { DefaultName = "Acme Gadget", DefaultUnitValue = 50 }));
+
+            plan.OnRegister(BuiltInFlows.StoryCalendar, w =>
+            {
+                var georgio = w.Get(ResourceId.Parse("ps::character_calendar/georgio"));
+                w.Edit(georgio.ResolveDayHandler).RegAfter((ref FunctionCall<CharacterCalendarContext, int> call) =>
+                {
+                    calendarResolveHooks++;
+                    call.Result = 9;
+                });
+                w.Register(new CharacterCalendarEntry(customArcId, "mod_arc", 14));
+            });
+
+            plan.OnPostRegister(BuiltInFlows.CustomerProfiles, w =>
+            {
+                var lun = w.Get(OpeningSchedule.Customer("officerLunVisit"));
+                w.Edit(lun.AssembleHandler).RegAfter((ref FunctionCall<CustomerReceptionAssembleContext, ValueTuple> call) =>
+                    profileAssembleHooks++);
+                w.Register(new CustomerReceptionProfileDefinition(customCustomerId, new CustomerReceptionProfile
+                {
+                    Buys = true,
+                    Required = false,
+                    ReportFactionChange = -12
+                }));
+            });
+
+            plan.OnRegister(BuiltInFlows.BargainingRules, w =>
+            {
+                var rules = w.Get(BargainingRulesDefinition.DefaultId);
+                w.Edit(rules.OddsHandler).RegAfter((ref FunctionCall<BargainOddsContext, (int Accept, int Leave)> call) =>
+                {
+                    bargainOddsHooks++;
+                    call.Result = (100, 0);
+                });
+            });
+
+            plan.OnRegister(BuiltInFlows.CounterSecurityPolicies, w =>
+            {
+                var sec = w.Get(CounterSecurityPolicyDefinition.DefaultId);
+                w.Edit(sec.EvaluateEvidenceHandler).RegAfter((ref FunctionCall<CounterEvidenceContext, CounterReportEvidence> call) =>
+                {
+                    securityEvaluateHooks++;
+                    call.Result = new CounterReportEvidence(true, call.Result.Reward + 25, call.Result.Severity);
+                });
+                w.Edit(sec.SettleHandler).RegAfter((ref FunctionCall<CounterInteraction, ValueTuple> call) =>
+                    securitySettleHooks++);
+            });
+
+            plan.OnRegister(BuiltInFlows.AppraisalPolicies, w =>
+            {
+                var policy = w.Get(AppraisalPolicyDefinition.DefaultId);
+                w.Edit(policy.PreviewHandler).RegAfter((ref FunctionCall<AppraisalPreviewContext, AppraisalEstimatePreview> call) =>
+                {
+                    appraisalPreviewHooks++;
+                    return;
+                });
+                w.Edit(policy.SubmittedHandler).RegAfter((ref FunctionCall<AppraisalSubmittedContext, ValueTuple> call) =>
+                    appraisalSubmittedHooks++);
+            });
+
+            plan.OnRegister(BuiltInFlows.StoryEvents, w =>
+            {
+                var story = StoryEventDefinition.Listen(customStoryId, ShopSession.StoreScene,
+                    _ => { }, initiallyActive: true);
+                w.Register(story);
+                w.Edit(story.MountHandler).RegAfter((ref FunctionCall<StoryMountContext, ValueTuple> call) =>
+                    storyMountHooks++);
+            });
+
+            plan.OnRegister(BuiltInFlows.Customers, w =>
+            {
+                w.Edit(w.Shop.CustomerBudgetAdjustment).RegAfter((ref FunctionCall<CustomerBudgetContext, long> call) =>
+                {
+                    budgetHooks++;
+                    call.Result *= 2;
+                });
+
+                var visitor = new CustomerDefinition(customCustomerId, "Mod Visitor", _ => { })
+                {
+                    Trade = new CustomerTrade((_, item) => TradeValue.Of(item), _ => 100)
+                };
+                CustomerReception.Configure(visitor);
+                w.Register(visitor);
+            });
+        });
+
+        reg.Load(new ContentMod[] { new BaseGameContent(), mod });
+
+        // 1. Open Manufacturers flow
+        using var acmeItem = reg.ItemFactory.Create(acmeItemId);
+        if (!acmeItem.TryGet<IItemManufacturer>(out var maker) || !maker.Id.Equals(makerId) || maker.DisplayColor != "#123456")
+            throw new InvalidOperationException("BuiltInFlows.Manufacturers failed to bind modded manufacturer.");
+
+        // 2. StoryEventDefinition.MountHandler + StoryCalendar + CharacterCalendar
+        var runtime = new ItemRuntimeContext(bus);
+        var setup = new NewGameSetup(reg.NewGame, reg.Perks, false);
+        if (!setup.TrySelectScenario(ResourceId.Parse("ps::scenario/gunsmith")))
+            throw new InvalidOperationException("Failed to select gunsmith scenario.");
+        setup.SelectDifficulty(ResourceId.Parse("ps::difficulty/normal"));
+        using var run = GameRun.Create(setup.CreateRequest(), reg);
+        var shop = run.Shop;
+        run.Mount(runtime);
+        shop.Mount(runtime);
+        try
+        {
+            if (storyMountHooks != 1 || calendarResolveHooks == 0 ||
+                shop.Player.Get<StoryFlags>().Get<int>("character_calendar.georgio") != 9 ||
+                shop.Player.Get<StoryFlags>().Get<int>("character_calendar.mod_arc") != 14)
+                throw new InvalidOperationException("Open StoryCalendar or StoryEventDefinition.MountHandler check failed.");
+
+            // 3. CustomerProfiles + CustomerBudgetAdjustment + BargainingRules + CounterSecurityPolicies
+            shop.SetShutterOpen(true);
+            shop.Player.Get<StoryFlags>().Set("tutorial.bargainingIntroduced", true);
+            shop.QueueCustomer(new ShopVisit(customCustomerId), next: true);
+            if (!shop.TryCallNextCustomer() || shop.CurrentVisit == null || budgetHooks == 0 || shop.CurrentVisit.Budget < 200)
+                throw new InvalidOperationException("CustomerBudgetAdjustment or custom CustomerReception profile failed.");
+            var visit = shop.CurrentVisit;
+            if (visit.Get<ICounterSecuritySubject>().Profile.ReportFactionChange != -12)
+                throw new InvalidOperationException("CustomerReceptionProfileDefinition failed to configure ReportFactionChange.");
+
+            if (!shop.ActiveTrade.TryBargain(visit, BargainOffer.Markup, 25) || bargainOddsHooks == 0)
+                throw new InvalidOperationException("BargainingRulesDefinition.OddsHandler check failed.");
+            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+
+            var evidence = shop.Get<CounterSecuritySession>().SecurityRulesFor(visit).EvaluateEvidence(shop, visit);
+            if (securityEvaluateHooks == 0 || !evidence.Illegal || evidence.Reward < 75)
+                throw new InvalidOperationException("CounterSecurityPolicyDefinition.EvaluateEvidenceHandler check failed.");
+
+            if (!shop.Get<CounterSecuritySession>().TryAct(shop.Player, visit, CounterAction.Report))
+                throw new InvalidOperationException("Failed to trigger counter security report.");
+            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            if (securitySettleHooks != 1)
+                throw new InvalidOperationException("CounterSecurityPolicyDefinition.SettleHandler check failed.");
+
+            // 4. CustomerProfiles AssembleHandler hook on vanilla visitor (officerLunVisit)
+            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("officerLunVisit")), next: true);
+            if (!shop.TryCallNextCustomer() || profileAssembleHooks != 1)
+                throw new InvalidOperationException("CustomerReceptionProfileDefinition.AssembleHandler check failed.");
+            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            shop.TryDismissCustomer();
+
+            // 5. AppraisalPolicies
+            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("scavAppraisal")), next: true);
+            if (!shop.TryCallNextCustomer() || shop.CurrentVisit == null)
+                throw new InvalidOperationException("Failed to admit scavAppraisal for AppraisalPolicy check.");
+            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            using var hand = reg.ItemFactory.Create(StockItem.Item("hand"));
+            if (!shop.PlaceCustomerProperty(hand))
+                throw new InvalidOperationException("Failed to place hand on counter for AppraisalPolicy check.");
+            int trueVal = hand.Get<IAppraisalValue>().TrueValue;
+            if (!shop.CurrentVisit.Get<IAppraisalClient>().Submit(shop, hand, trueVal) ||
+                appraisalPreviewHooks == 0 || appraisalSubmittedHooks != 1)
+                throw new InvalidOperationException("AppraisalPolicyDefinition Preview/Submitted handlers check failed.");
+        }
+        finally
+        {
+            run.Unmount();
+        }
+
+        _ = FactionRanks.Security;
+        Console.WriteLine("Open Manufacturers, StoryCalendar, StoryEventDefinition, CustomerProfiles, BargainingRules, CounterSecurityPolicies, and AppraisalPolicies checks passed.");
     }
 
     private sealed class CapturePrintedQuality : IPrintedProduct, ISharableComponent

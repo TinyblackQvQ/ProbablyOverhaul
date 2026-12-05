@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Gameplay;
@@ -15,7 +16,51 @@ public interface IItemManufacturer : IItemComponent
     string DisplayColor { get; }
 }
 
-internal sealed class ItemAcquisition : ItemComponent, IItemAcquisition, IOptionalItemStateComponent
+public readonly struct ManufacturerMatchContext
+{
+    public ManufacturerDefinition Definition { get; }
+    public ItemDefinition Item { get; }
+    public bool Listed { get; }
+
+    public ManufacturerMatchContext(ManufacturerDefinition definition, ItemDefinition item, bool listed)
+    {
+        Definition = definition;
+        Item = item;
+        Listed = listed;
+    }
+}
+
+public sealed class ManufacturerDefinition : FunctionDefinition
+{
+    public string DisplayColor { get; set; }
+    public HashSet<ResourceId> Items { get; } = new();
+    public HandlerSlot<Func<ManufacturerMatchContext, bool>> MatchesHandler { get; }
+
+    public ManufacturerDefinition(ResourceId id, string displayColor, params ResourceId[] items) : base(id)
+    {
+        DisplayColor = displayColor ?? "#ffffff";
+        if (items != null)
+            foreach (var item in items) Items.Add(item);
+        MatchesHandler = DefineFunction<Func<ManufacturerMatchContext, bool>>(
+            static ctx => ctx.Listed, "manufacturer/matches");
+    }
+}
+
+public sealed class ItemManufacturer : IItemManufacturer, ISharableComponent
+{
+    public ResourceId Id { get; }
+    public TextRef Name { get; }
+    public string DisplayColor { get; }
+
+    public ItemManufacturer(ResourceId id, TextRef name, string color)
+    {
+        Id = id;
+        Name = name;
+        DisplayColor = color;
+    }
+}
+
+public sealed class ItemAcquisition : ItemComponent, IItemAcquisition, IOptionalItemStateComponent
 {
     public long? LastPurchasePrice { get; private set; }
     public void RecordPurchase(long price)
@@ -35,18 +80,24 @@ internal sealed class ItemAcquisition : ItemComponent, IItemAcquisition, IOption
         RecordPurchase((long)data["price"]);
     }
     public void ResetState() { if (HasStoredState) { LastPurchasePrice=null; MarkDataChanged(); } }
-    internal static void Register(RegistrationPlan plan) => plan.OnPostRegister(BuiltInFlows.Items,w =>
+
+    internal static void Register(RegistrationPlan plan)
     {
-        foreach (var item in ((ItemDefinitions)w.Items).Definitions)
-            item.Extend(b => { if (!b.TryGet<IItemAcquisition>(out _)) b.Add<IItemAcquisition>(new ItemAcquisition()); });
-        void Make(string maker,string color,string ids)
+        plan.OnRegister(BuiltInFlows.Manufacturers, RegisterVanillaManufacturers);
+        plan.OnPostRegister(BuiltInFlows.Items, ApplyCatalog);
+    }
+
+    private static void RegisterVanillaManufacturers(DefinitionWriter<ManufacturerDefinition> writer)
+    {
+        void Make(string maker, string color, string ids)
         {
-            var id = new ResourceId("ps","manufacturer",maker);
-            var label = new Manufacturer(id,w.Texts.Bind(id,"name"),color);
-            foreach (var key in ids.Split(' '))
-                if (w.Items.TryGet(StockItem.Item(key),out var definition))
-                    definition.Extend(b => { if (!b.TryGet<IItemManufacturer>(out _)) b.Add<IItemManufacturer>(label); });
+            var id = new ResourceId(writer.Source, "manufacturer", maker);
+            var def = new ManufacturerDefinition(id, color);
+            foreach (var key in ids.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                def.Items.Add(StockItem.Item(key));
+            writer.Register(def);
         }
+
         Make("ashvins","#548100","blue_blood_bag"); Make("blueshield","#007cb7","tazer");
         Make("carmicheal","#42a28b","bicarsole_pill_bottle chem_scanner fixalin_pill_bottle large_purple_injector ocutol_pill_bottle organ_transport_container oxycodone_pill_bottle phagimycin_pill phagimycin_pill_bottle smelling_salt zerochew pure_white_injector white_injector blood_red_injector pink_injector pink_alt_injector");
         Make("davre","#548100","aquascan cup_noodle processed_meat uv_filter water_tablet water_tablet_container water_test_container water_test_strip");
@@ -61,18 +112,34 @@ internal sealed class ItemAcquisition : ItemComponent, IItemAcquisition, IOption
         Make("spacer","#8397bb","beerCase caffeine_pill fanta_pill handmade_pistol handmade_pistol_frame heavy_handmade_pistol heavy_handmade_pistol_frame heavy_handmade_pistol_s heavy_pistol_ammo heavy_pistol_ammo_nl heavy_pistol_ammo_p printed_gun red_beer salve small_pistol_ammo small_pistol_ammo_nl small_pistol_ammo_p unlicensed_phagimycin_pill unlicensed_phagimycin_pill_bottle");
         static string Cassettes(int first,int last)
         {
-            var ids = new System.Collections.Generic.List<string>();
+            var ids = new List<string>();
             for (int track = first; track <= last; track++)
                 foreach (var condition in new[] { "", "l", "d" }) ids.Add("cassette" + track + condition);
             return string.Join(" ",ids);
         }
         Make("alison","#429cbd",Cassettes(1,7)); Make("harvey_bee","#429cbd",Cassettes(8,14));
-    });
-    private sealed class Manufacturer : IItemManufacturer, ISharableComponent
+    }
+
+    private static void ApplyCatalog(ItemWriter w)
     {
-        public ResourceId Id { get; }
-        public TextRef Name { get; }
-        public string DisplayColor { get; }
-        internal Manufacturer(ResourceId id,TextRef name,string color) { Id=id; Name=name; DisplayColor=color; }
+        var manufacturers = w.Results.Get(BuiltInFlows.Manufacturers);
+        var entries = new List<(ManufacturerDefinition Definition, ItemManufacturer Component)>(manufacturers.Count);
+        foreach (var def in manufacturers)
+        {
+            var label = new ItemManufacturer(def.Id, w.Texts.ForSource(def.Id.Source).Bind(def.Id, "name"), def.DisplayColor);
+            entries.Add((def, label));
+        }
+
+        foreach (var item in ((ItemDefinitions)w.Items).Definitions)
+        {
+            item.Extend(b => { if (!b.TryGet<IItemAcquisition>(out _)) b.Add<IItemAcquisition>(new ItemAcquisition()); });
+            foreach (var (def, component) in entries)
+            {
+                bool listed = def.Items.Contains(item.Id);
+                if (!def.MatchesHandler.Value(new ManufacturerMatchContext(def, item, listed))) continue;
+                item.Extend(b => { if (!b.TryGet<IItemManufacturer>(out _)) b.Add<IItemManufacturer>(component); });
+                break;
+            }
+        }
     }
 }

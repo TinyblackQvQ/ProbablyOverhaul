@@ -23,22 +23,39 @@ public sealed class StoryLink
     { Source = source; Target = target; Contract = contract; }
 }
 
-public sealed class StoryEventDefinition : IContentDefinition
+public readonly struct StoryMountContext
 {
-    public ResourceId Id { get; }
+    public StoryEventDefinition Definition { get; }
+    public IStoryEvent Instance { get; }
+    public StoryEventScope Scope { get; }
+
+    public StoryMountContext(StoryEventDefinition definition, IStoryEvent instance, StoryEventScope scope)
+    {
+        Definition = definition;
+        Instance = instance;
+        Scope = scope;
+    }
+}
+
+public sealed class StoryEventDefinition : FunctionDefinition
+{
     public ResourceId Scene { get; }
     public bool InitiallyActive { get; }
     public bool Repeatable { get; }
     public StoryLink Link { get; }
     internal Type Contract { get; }
-    private readonly Func<IStoryEvent> create;
+    public HandlerSlot<Func<StoryEventDefinition, IStoryEvent>> CreateHandler { get; }
+    public HandlerSlot<Action<StoryMountContext>> MountHandler { get; }
 
     private StoryEventDefinition(ResourceId id, ResourceId scene, Type contract, Func<IStoryEvent> create,
-        bool initiallyActive, bool repeatable, StoryLink link = null)
+        bool initiallyActive, bool repeatable, StoryLink link = null) : base(id)
     {
         if (id.Kind != "story" || scene.Kind != "scene") throw new ArgumentException("Expected a story ID and a scene ID.");
-        Id = id; Scene = scene; Contract = contract; this.create = create;
+        if (create == null) throw new ArgumentNullException(nameof(create));
+        Scene = scene; Contract = contract;
         InitiallyActive = initiallyActive; Repeatable = repeatable; Link = link;
+        CreateHandler = DefineFunction<Func<StoryEventDefinition, IStoryEvent>>(_ => create(), "story/create");
+        MountHandler = DefineFunction<Action<StoryMountContext>>(static ctx => ctx.Instance.Mount(ctx.Scope), "story/mount");
     }
 
     public static StoryEventDefinition Create<T>(ResourceId id, ResourceId scene, Func<T> create,
@@ -69,7 +86,7 @@ public sealed class StoryEventDefinition : IContentDefinition
         public void Mount(StoryEventScope scope) => mount(scope);
     }
 
-    internal IStoryEvent Instantiate() => create() ?? throw new InvalidOperationException("No event instance for " + Id);
+    internal IStoryEvent Instantiate() => CreateHandler.Value(this) ?? throw new InvalidOperationException("No event instance for " + Id);
 }
 
 public sealed class StoryCatalog
@@ -81,7 +98,7 @@ public sealed class StoryCatalog
     internal void Register(StoryEventDefinition definition) => definitions[definition.Id] = definition;
     public StoryEventDefinition Get(ResourceId id) => definitions.TryGetValue(id, out var value) ? value :
         throw new KeyNotFoundException("Unknown story event " + id);
-    internal IReadOnlyList<StoryEventDefinition> InScene(ResourceId scene) =>
+    public IReadOnlyList<StoryEventDefinition> InScene(ResourceId scene) =>
         byScene.TryGetValue(scene, out var entries) ? entries : Array.Empty<StoryEventDefinition>();
 
     internal void Publish()

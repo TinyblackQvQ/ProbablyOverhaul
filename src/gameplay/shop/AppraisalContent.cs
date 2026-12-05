@@ -73,6 +73,8 @@ internal static class AppraisalContent
     internal static readonly ResourceId HandType = new("ps","appraisal_type","prosthetic_hand");
     internal static void Register(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.AppraisalPolicies, writer =>
+            writer.Register(new AppraisalPolicyDefinition(AppraisalPolicyDefinition.DefaultId)));
         plan.OnRegister(BuiltInFlows.Customers, writer => writer.OnShopCreated(shop =>
             shop.ResumingTradeDialogue += static current =>
             {

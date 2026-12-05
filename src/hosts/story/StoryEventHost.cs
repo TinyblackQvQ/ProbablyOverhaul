@@ -141,7 +141,7 @@ public sealed class StoryEventHost : IDisposable
         mounted.Add(definition.Id, scope);
         try
         {
-            instance.Mount(scope);
+            definition.MountHandler.Value(new StoryMountContext(definition, instance, scope));
             scope.Mounted();
         }
         catch

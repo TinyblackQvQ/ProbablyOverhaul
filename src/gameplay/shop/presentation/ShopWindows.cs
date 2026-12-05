@@ -26,7 +26,8 @@ public static class ShopWindows
     internal static readonly ResourceId CashRegister = new("ps", "sound", "cash_register");
     public static readonly ResourceId Recorder = new("ps", "window", "shop_recorder");
     public static readonly ResourceId Clientele = new("ps", "window", "shop_clientele");
-    internal static void RegisterDefaults(UnityShopScene scene, Items.CategoryRegistry categories)
+    public static event System.Action<UnityShopScene> DefaultsRegistered;
+    public static void RegisterDefaults(UnityShopScene scene, Items.CategoryRegistry categories)
     {
         var visuals = scene.ViewResources;
         var windows = scene.Windows;
@@ -50,6 +51,7 @@ public static class ShopWindows
         if (visuals.Phone != null) windows.Register(Phone, () => new ShopPhoneWindow(visuals.Phone, scene.WindowRoot, scene.Session, scene.Audio.Channel<Audio.EffectsChannel>()));
         if (visuals.PaperForm != null) windows.Register(AppraisalTypes, () => new AppraisalCertificateWindow());
         if (visuals.Network != null) windows.Register(Network, () => new NetworkWindow(scene,visuals.Network));
+        DefaultsRegistered?.Invoke(scene);
     }
 }
 

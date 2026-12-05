@@ -187,22 +187,71 @@ public interface ICounterSecurityRules : IComponent
     void Settle(CounterInteraction action);
 }
 
-internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
+public readonly struct CounterEvidenceContext
 {
-    internal static void Register(ProbablyOverhaul.Content.RegistrationPlan plan) =>
-        plan.OnRegister(ProbablyOverhaul.Content.BuiltInFlows.Customers, writer =>
-            writer.OnShopCreated(shop => shop.Set<ICounterSecurityRules>(Instance)));
+    public ShopSession Shop { get; }
+    public ShopVisit Visit { get; }
+    public CounterReportEvidence DefaultEvidence { get; }
 
-    internal static readonly DefaultCounterSecurityRules Instance = new();
+    public CounterEvidenceContext(ShopSession shop, ShopVisit visit, CounterReportEvidence defaultEvidence)
+    {
+        Shop = shop;
+        Visit = visit;
+        DefaultEvidence = defaultEvidence;
+    }
+}
+
+public sealed class CounterSecurityPolicyDefinition : FunctionDefinition
+{
+    public static readonly ResourceId DefaultId = ResourceId.Parse("ps::counter_security_policy/default");
+
+    public ResourceId ReportFactionId { get; set; } = FactionRanks.Security;
+    public long BaseReportReward { get; set; } = 50;
+    public decimal StolenGoodsRewardRate { get; set; } = .04m;
+    public HandlerSlot<Func<CounterEvidenceContext, CounterReportEvidence>> EvaluateEvidenceHandler { get; }
+    public HandlerSlot<Action<CounterInteraction>> SettleHandler { get; }
+
+    public CounterSecurityPolicyDefinition(ResourceId id) : base(id)
+    {
+        EvaluateEvidenceHandler = DefineFunction<Func<CounterEvidenceContext, CounterReportEvidence>>(
+            static ctx => ctx.DefaultEvidence, "counter_security/evaluate_evidence");
+        SettleHandler = DefineFunction<Action<CounterInteraction>>(
+            static interaction => DefaultCounterSecurityRules.ApplyDefaultSettle(interaction), "counter_security/settle");
+    }
+}
+
+public class DefaultCounterSecurityRules : ICounterSecurityRules
+{
+    internal static void Register(ProbablyOverhaul.Content.RegistrationPlan plan)
+    {
+        plan.OnRegister(ProbablyOverhaul.Content.BuiltInFlows.CounterSecurityPolicies, writer =>
+            writer.Register(new CounterSecurityPolicyDefinition(CounterSecurityPolicyDefinition.DefaultId)));
+        plan.OnRegister(ProbablyOverhaul.Content.BuiltInFlows.Customers, writer =>
+            writer.OnShopCreated(shop =>
+            {
+                shop.Catalog.Results.Get(BuiltInFlows.CounterSecurityPolicies).TryGet(CounterSecurityPolicyDefinition.DefaultId, out var policy);
+                shop.Set<ICounterSecurityRules>(policy == null ? Instance : new DefaultCounterSecurityRules(policy));
+            }));
+    }
+
+    internal static readonly DefaultCounterSecurityRules Instance = new(null);
+    private readonly CounterSecurityPolicyDefinition policy;
+    public DefaultCounterSecurityRules(CounterSecurityPolicyDefinition policy = null) => this.policy = policy;
+
     private static readonly ResourceId manslaughter = new("ps", "crime", "manslaughter");
     private static readonly ResourceId reputationNotice = new("ps","window","reputation");
+
     public CounterReportEvidence EvaluateEvidence(ShopSession shop, ShopVisit visit)
     {
         int highest = 0;
-        decimal reward = 50;
+        decimal reward = policy?.BaseReportReward ?? 50;
+        decimal stolenRate = policy?.StolenGoodsRewardRate ?? .04m;
         bool illegal = false;
         foreach (var root in shop.CustomerStock) Inspect(root);
-        return new CounterReportEvidence(illegal,(long)Math.Min(long.MaxValue,reward),highest);
+        var defaultEvidence = new CounterReportEvidence(illegal, (long)Math.Min(long.MaxValue, reward), highest);
+        return policy != null
+            ? policy.EvaluateEvidenceHandler.Value(new CounterEvidenceContext(shop, visit, defaultEvidence))
+            : defaultEvidence;
 
         long Inspect(IGameItem item)
         {
@@ -226,7 +275,7 @@ internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
             }
             long customerValue = (long)Math.Clamp(value,0,long.MaxValue);
             if (item.TryGet<IStolenGoods>(out var provenance) && provenance.IsStolen)
-            { illegal = true; reward += decimal.Round(customerValue * .04m); }
+            { illegal = true; reward += decimal.Round(customerValue * stolenRate); }
             return customerValue;
         }
     }
@@ -236,8 +285,19 @@ internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
         if (multiplier > 1m && value >= long.MaxValue / multiplier) return long.MaxValue;
         return (long)decimal.Round(value * multiplier);
     }
+
     public void Settle(CounterInteraction c)
     {
+        if (policy != null) policy.SettleHandler.Value(c);
+        else ApplyDefaultSettle(c);
+    }
+
+    public static void ApplyDefaultSettle(CounterInteraction c)
+    {
+        var securityFaction = c.Shop.Catalog.Results.Get(BuiltInFlows.CounterSecurityPolicies)
+            .TryGet(CounterSecurityPolicyDefinition.DefaultId, out var policyDef)
+            ? policyDef.ReportFactionId
+            : FactionRanks.Security;
         var flags = c.Player.Get<StoryFlags>();
         var visit = c.Customer;
         long oldBalance = c.Player.Credits;
@@ -261,13 +321,13 @@ internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
             case SecurityOutcome.WantedCapture:
                 var wanted = visit.Get<IWantedCustomer>();
                 c.Player.AddCredits(Math.Min(long.MaxValue - c.Player.Credits, AdjustReward(c.Player, wanted.Bounty)));
-                TrackChange(FactionRanks.Security,(int)Math.Min(int.MaxValue, AdjustReward(c.Player,5)));
+                TrackChange(securityFaction,(int)Math.Min(int.MaxValue, AdjustReward(c.Player,5)));
                 if (visit.TryGet<WantedNoticeReference>(out var posted)) flags.Set("arrested/" + posted.NoticeId.FullId,true);
                 break;
             case SecurityOutcome.IllegalGoods:
                 c.Player.AddCredits(Math.Min(long.MaxValue - c.Player.Credits, AdjustReward(c.Player, c.Evidence.Reward)));
                 securityGain = (int)Math.Min(int.MaxValue, AdjustReward(c.Player,c.Evidence.Severity));
-                TrackChange(FactionRanks.Security, securityGain);
+                TrackChange(securityFaction, securityGain);
                 if (visit.Get<ICounterSecuritySubject>().Profile.DegradeFactionOnGoodsReport &&
                     visit.TryGet<ICustomerFaction>(out var origin) && origin.GetStanding(c.Player) != null)
                 {
@@ -284,20 +344,20 @@ internal sealed class DefaultCounterSecurityRules : ICounterSecurityRules
                 }
                 break;
             case SecurityOutcome.FalseAlarm:
-                TrackChange(FactionRanks.Security,-8);
+                TrackChange(securityFaction,-8);
                 if (c.Player.Credits >= 100) c.Player.AddCredits(-50);
                 flags.Set("security.wrongfulReports",flags.Get<int>("security.wrongfulReports")+1);
                 break;
             case SecurityOutcome.Aug when c.Action == CounterAction.Shoot:
                 c.Player.AddCredits(Math.Clamp(100 + c.Shop.Day - flags.Get(ShopStoryContent.AugIntroducedDay,c.Shop.Day),100,250));
-                TrackChange(FactionRanks.Revolution,2); TrackChange(FactionRanks.Market,2); TrackChange(FactionRanks.Lower,2); TrackChange(FactionRanks.Security,8);
+                TrackChange(FactionRanks.Revolution,2); TrackChange(FactionRanks.Market,2); TrackChange(FactionRanks.Lower,2); TrackChange(securityFaction,8);
                 break;
             case SecurityOutcome.Innocent:
                 if (visit.TryGet<IWantedCustomer>(out var victim) && victim.IsWanted &&
                     visit.TryGet<WantedNoticeReference>(out var notice)) flags.Set("arrested/" + notice.NoticeId.FullId,true);
                 int fine = c.Shop.Day >= 50 ? 750 : c.Shop.Day >= 25 ? 500 : 250;
                 c.Shop.Get<ShopInvestigation>().Record(c.Player, manslaughter, fine);
-                TrackChange(FactionRanks.Revolution,-10); TrackChange(FactionRanks.Market,-10); TrackChange(FactionRanks.Lower,-15); TrackChange(FactionRanks.Security,-15);
+                TrackChange(FactionRanks.Revolution,-10); TrackChange(FactionRanks.Market,-10); TrackChange(FactionRanks.Lower,-15); TrackChange(securityFaction,-15);
                 break;
         }
         string T(string key,params object[] args) => string.Format(c.Shop.Text("Mechanic",key),args);

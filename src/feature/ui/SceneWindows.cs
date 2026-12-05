@@ -44,6 +44,7 @@ public sealed class WindowHost : IDisposable
     public IWindow Top => stack.Count == 0 ? null : stack[stack.Count - 1];
     public int Count => stack.Count;
     public IWindow this[int index] => stack[index];
+    public event Action<IWindow> Opened;
     public event Action<IWindow> Closed;
 
     /// <summary>Later scene extensions can replace a factory. Open instances keep their lifetime.</summary>
@@ -83,7 +84,11 @@ public sealed class WindowHost : IDisposable
             Array.Resize(ref updates, updates.Length + 1);
             updates[updates.Length - 1] = new Tick { Target = target };
         }
-        try { window.Mount(this); }
+        try
+        {
+            window.Mount(this);
+            Opened?.Invoke(window);
+        }
         catch (Exception error)
         {
             try { Close(window); } catch (Exception cleanup) { throw new AggregateException(error, cleanup); }

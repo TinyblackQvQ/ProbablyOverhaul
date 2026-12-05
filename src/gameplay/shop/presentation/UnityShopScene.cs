@@ -44,6 +44,10 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
     public ShopSession Session => shop;
     public WindowHost Windows { get; private set; }
     public RectTransform WindowRoot => windowLayer;
+    public ShopShutter Shutter => shutter;
+    public event Action<UnityShopScene> SceneMounted;
+    public event Action<UnityShopScene> SceneUnmounting;
+    public event Action<bool> ShutterChanged;
     public Audio.AudioSystem Audio { get; private set; }
     private IDisposable shopSounds, languageRoot;
     internal UnityShopScene() { }
@@ -143,6 +147,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
         shop.TimedEndingReached += ShowEnding;
         if (shop.Ending != null) ShowEnding();
         languageRoot = shop.Texts.MountRoot(this);
+        SceneMounted?.Invoke(this);
     }
 
     private void UpdatePointerAndCounter()
@@ -410,6 +415,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
         frontCounterInput.blocksRaycasts = open;
         frontCounterInput.gameObject.SetActive(open || (animate && shutter != null));
         shutter?.Show(open, animate);
+        ShutterChanged?.Invoke(open);
     }
 
     private void HideClosedFrontCounter()
@@ -545,6 +551,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
 
     public void Unmount()
     {
+        SceneUnmounting?.Invoke(this);
         UnbindStorageRoots();
         shop.TimedEndingReached -= ShowEnding;
         if (root == null) return;

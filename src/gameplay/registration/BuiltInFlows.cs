@@ -96,6 +96,24 @@ public static class BuiltInFlows
     public static readonly ContentFlow<DefinitionWriter<Manufacturing.BottlePrinterRecipeDefinition>, PublishedDefinitions<Manufacturing.BottlePrinterRecipeDefinition>> BottlePrinterRecipes =
         new(Id("bottle_printer_recipes"));
 
+    public static readonly ContentFlow<DefinitionWriter<Trading.ManufacturerDefinition>, PublishedDefinitions<Trading.ManufacturerDefinition>> Manufacturers =
+        new(Id("manufacturers"));
+
+    public static readonly ContentFlow<DefinitionWriter<Story.Content.CharacterCalendarEntry>, PublishedDefinitions<Story.Content.CharacterCalendarEntry>> StoryCalendar =
+        new(Id("story_calendar"));
+
+    public static readonly ContentFlow<DefinitionWriter<Story.Content.CustomerReceptionProfileDefinition>, PublishedDefinitions<Story.Content.CustomerReceptionProfileDefinition>> CustomerProfiles =
+        new(Id("customer_profiles"));
+
+    public static readonly ContentFlow<DefinitionWriter<Trading.BargainingRulesDefinition>, PublishedDefinitions<Trading.BargainingRulesDefinition>> BargainingRules =
+        new(Id("bargaining_rules"));
+
+    public static readonly ContentFlow<DefinitionWriter<Shop.CounterSecurityPolicyDefinition>, PublishedDefinitions<Shop.CounterSecurityPolicyDefinition>> CounterSecurityPolicies =
+        new(Id("counter_security_policies"));
+
+    public static readonly ContentFlow<DefinitionWriter<Shop.AppraisalPolicyDefinition>, PublishedDefinitions<Shop.AppraisalPolicyDefinition>> AppraisalPolicies =
+        new(Id("appraisal_policies"));
+
     public static readonly ContentFlow<DefinitionWriter<TooltipBlockDefinition>, PublishedDefinitions<TooltipBlockDefinition>> TooltipBlocks =
         new(Id("tooltip_blocks"));
 
@@ -142,6 +160,7 @@ public static class BuiltInFlows
         InSequence(plan.DefineDefinitions(KeycardPrograms));
         InSequence(plan.DefineDefinitions(PrintPrograms));
         InSequence(plan.DefineDefinitions(BottlePrinterRecipes));
+        InSequence(plan.DefineDefinitions(Manufacturers));
         InSequence(plan.Define(Items, content.OpenItems));
         Add(ChemicalRecipes, c => new ChemicalRecipeWriter(c), () => content.Chemistry, content.Chemistry.PublishRecipes);
         Add(WineRecipes, c => new WineRecipeWriter(c), () => content.WineRecipes, content.WineRecipes.Publish);
@@ -161,6 +180,11 @@ public static class BuiltInFlows
         ShopRegistration.Configure(plan, content.Shop);
         InventoryWindowRegistration.Register(plan);
         Trading.VisitTradeRegistration.Configure(plan);
+        InSequence(plan.DefineDefinitions(StoryCalendar));
+        InSequence(plan.DefineDefinitions(CustomerProfiles));
+        InSequence(plan.DefineDefinitions(BargainingRules));
+        InSequence(plan.DefineDefinitions(CounterSecurityPolicies));
+        InSequence(plan.DefineDefinitions(AppraisalPolicies));
         Definitions(Customers, content.Shop.Register, content.Shop.CloseCustomers);
         InSequence(ShopOrderBoard.DefineFlow(plan));
         InSequence(plan.DefineDefinitions(OutingEvents));

@@ -1,46 +1,130 @@
 using System;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Components;
+using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Players;
+using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Story;
 using ProbablyOverhaul.Story.Content;
 
 namespace ProbablyOverhaul.Trading;
 
+public readonly struct BargainCanOfferContext
+{
+    public CustomerBargaining Bargaining { get; }
+    public BargainOffer Offer { get; }
+    public bool AllowedByDefault { get; }
+
+    public BargainCanOfferContext(CustomerBargaining bargaining, BargainOffer offer, bool allowedByDefault)
+    {
+        Bargaining = bargaining;
+        Offer = offer;
+        AllowedByDefault = allowedByDefault;
+    }
+}
+
+public readonly struct BargainOddsContext
+{
+    public CustomerBargaining Bargaining { get; }
+    public BargainOffer Offer { get; }
+    public int Percent { get; }
+
+    public BargainOddsContext(CustomerBargaining bargaining, BargainOffer offer, int percent)
+    {
+        Bargaining = bargaining;
+        Offer = offer;
+        Percent = percent;
+    }
+}
+
+public readonly struct BargainPriceFactorContext
+{
+    public CustomerBargaining Bargaining { get; }
+    public TradeDirection Direction { get; }
+    public decimal DefaultFactor { get; }
+
+    public BargainPriceFactorContext(CustomerBargaining bargaining, TradeDirection direction, decimal defaultFactor)
+    {
+        Bargaining = bargaining;
+        Direction = direction;
+        DefaultFactor = defaultFactor;
+    }
+}
+
+public sealed class BargainingRulesDefinition : FunctionDefinition
+{
+    public static readonly ResourceId DefaultId = ResourceId.Parse("ps::bargaining_rules/default");
+
+    public HandlerSlot<Func<BargainCanOfferContext, bool>> CanOfferHandler { get; }
+    public HandlerSlot<Func<BargainOddsContext, (int Accept, int Leave)>> OddsHandler { get; }
+    public HandlerSlot<Func<BargainPriceFactorContext, decimal>> PriceFactorHandler { get; }
+
+    public BargainingRulesDefinition(ResourceId id) : base(id)
+    {
+        CanOfferHandler = DefineFunction<Func<BargainCanOfferContext, bool>>(
+            static ctx => ctx.AllowedByDefault, "bargaining/can_offer");
+        OddsHandler = DefineFunction<Func<BargainOddsContext, (int Accept, int Leave)>>(
+            static ctx => ctx.Bargaining.ComputeDefaultOdds(ctx.Offer, ctx.Percent), "bargaining/odds");
+        PriceFactorHandler = DefineFunction<Func<BargainPriceFactorContext, decimal>>(
+            static ctx => ctx.DefaultFactor, "bargaining/price_factor");
+    }
+}
+
 /// <summary>Per-visit negotiated terms. Serialized percentages and spent offers survive reloading a visit.</summary>
-internal sealed class CustomerBargaining : IBargaining, IBargainForecast, IVisitPressure, IBargainDialogue
+public class CustomerBargaining : IBargaining, IBargainForecast, IVisitPressure, IBargainDialogue
 {
     private readonly ShopSession shop;
     private readonly ShopVisit visit;
     private readonly CustomerTrade terms;
+    private readonly BargainingRulesDefinition rules;
     private JObject Data => (JObject)(visit.Data["bargain"] ??= new JObject());
-    internal CustomerBargaining(ShopSession shop, ShopVisit visit, CustomerTrade terms)
-    { this.shop = shop; this.visit = visit; this.terms = terms; }
+
+    public ShopSession Shop => shop;
+    public ShopVisit Visit => visit;
+    public CustomerTrade Terms => terms;
+
+    public CustomerBargaining(ShopSession shop, ShopVisit visit, CustomerTrade terms, BargainingRulesDefinition rules = null)
+    {
+        this.shop = shop;
+        this.visit = visit;
+        this.terms = terms;
+        this.rules = rules;
+    }
+
     private bool IsEventVisitor => terms.EventVisitor || visit.Attraction is { Kind: "market_event" };
     public bool Offered(BargainOffer offer) => Used(offer);
     public bool Threatened => Used(BargainOffer.Threaten);
     public bool Coerced => Threatened || Used(BargainOffer.Blackmail);
     private bool Used(BargainOffer offer) => (visit.Data["bargain"] as JObject)?[offer.ToString()] != null;
     private int Applied(BargainOffer offer) => (int?)visit.Data["bargain"]?[offer.ToString()] ?? 0;
-    public bool CanOffer(BargainOffer offer)
+
+    public virtual bool CanOffer(BargainOffer offer)
     {
-        if (shop.Player.Properties.TryGet(ShopPlayerProperties.AllowsNegotiation, out bool allowed) && !allowed) return false;
-        if (shop.IsOutside || shop.CurrentVisit != visit || !shop.CanDiscussTrade || !terms.AllowsBargaining || !shop.Player.Get<StoryFlags>().Get<bool>("tutorial.bargainingIntroduced")) return false;
-        bool pressured = Coerced;
-        bool officer = visit.TryGet<ICustomerIdentity>(out var identity) && identity.IsSecurityOfficer;
-        return offer switch
+        bool allowed = false;
+        if (!(shop.Player.Properties.TryGet(ShopPlayerProperties.AllowsNegotiation, out bool propAllowed) && !propAllowed) &&
+            !shop.IsOutside && shop.CurrentVisit == visit && shop.CanDiscussTrade && terms.AllowsBargaining &&
+            shop.Player.Get<StoryFlags>().Get<bool>("tutorial.bargainingIntroduced"))
         {
-            BargainOffer.Discount or BargainOffer.Markup => terms.BuysItems && !Used(BargainOffer.Discount) && !Used(BargainOffer.Markup) && (offer == BargainOffer.Markup || !pressured),
-            BargainOffer.BuyingDiscount or BargainOffer.BuyingMarkup => shop.HasCustomerGoods && !Used(BargainOffer.BuyingDiscount) && !Used(BargainOffer.BuyingMarkup) && (offer == BargainOffer.BuyingDiscount || !pressured),
-            BargainOffer.Blackmail => (terms.BuysItems || shop.HasCustomerGoods) && !officer && !Used(offer),
-            BargainOffer.Threaten => (terms.BuysItems || shop.HasCustomerGoods) && !officer && !Used(offer) && shop.Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.AugIntroduced),
-            _ => false
-        };
+            bool pressured = Coerced;
+            bool officer = visit.TryGet<ICustomerIdentity>(out var identity) && identity.IsSecurityOfficer;
+            allowed = offer switch
+            {
+                BargainOffer.Discount or BargainOffer.Markup => terms.BuysItems && !Used(BargainOffer.Discount) && !Used(BargainOffer.Markup) && (offer == BargainOffer.Markup || !pressured),
+                BargainOffer.BuyingDiscount or BargainOffer.BuyingMarkup => shop.HasCustomerGoods && !Used(BargainOffer.BuyingDiscount) && !Used(BargainOffer.BuyingMarkup) && (offer == BargainOffer.BuyingDiscount || !pressured),
+                BargainOffer.Blackmail => (terms.BuysItems || shop.HasCustomerGoods) && !officer && !Used(offer),
+                BargainOffer.Threaten => (terms.BuysItems || shop.HasCustomerGoods) && !officer && !Used(offer) && shop.Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.AugIntroduced),
+                _ => false
+            };
+        }
+        return rules != null
+            ? rules.CanOfferHandler.Value(new BargainCanOfferContext(this, offer, allowed))
+            : allowed;
     }
-    public decimal PriceFactor(TradeDirection direction, Action<TradePriceLine> explain = null)
+
+    public virtual decimal PriceFactor(TradeDirection direction, Action<TradePriceLine> explain = null)
     {
         bool buying = direction == TradeDirection.PlayerBuys;
         int adjustment = buying ? Applied(BargainOffer.BuyingMarkup) - Applied(BargainOffer.BuyingDiscount) : Applied(BargainOffer.Markup) - Applied(BargainOffer.Discount);
@@ -51,8 +135,12 @@ internal sealed class CustomerBargaining : IBargaining, IBargainForecast, IVisit
         TradeQuoteText.Percent(explain, label, adjustment);
         TradeQuoteText.Percent(explain, TradePriceReasons.Blackmail, blackmail);
         TradeQuoteText.Percent(explain, TradePriceReasons.Threat, threat);
-        return (1 + adjustment / 100m) * (1 + blackmail / 100m) * (1 + threat / 100m);
+        decimal factor = (1 + adjustment / 100m) * (1 + blackmail / 100m) * (1 + threat / 100m);
+        return rules != null
+            ? rules.PriceFactorHandler.Value(new BargainPriceFactorContext(this, direction, factor))
+            : factor;
     }
+
     public double ReputationFactor(TradeDirection direction, double initial) => Reputation(direction,initial,null,0);
     public double PreviewReputation(TradeDirection direction, double initial, BargainOffer offer, int percent) =>
         Reputation(direction,initial,CanOffer(offer) ? offer : null,percent);
@@ -67,7 +155,8 @@ internal sealed class CustomerBargaining : IBargaining, IBargainForecast, IVisit
         int nice = Value(direction == TradeDirection.PlayerBuys ? BargainOffer.BuyingMarkup : BargainOffer.Discount);
         return initial <= 0 ? initial : initial + (nice switch { 0 => 0, <= 10 => .65, <= 25 => 1.2, <= 50 => 2, _ => 2.9 });
     }
-    public (int Accept, int Leave) Odds(BargainOffer offer, int percent)
+
+    public (int Accept, int Leave) ComputeDefaultOdds(BargainOffer offer, int percent)
     {
         if (offer is BargainOffer.Discount or BargainOffer.BuyingMarkup or BargainOffer.Threaten) return (100,0);
         var standing = visit.TryGet<ICustomerFaction>(out var faction) ? faction.GetStanding(shop.Player) : null;
@@ -80,6 +169,11 @@ internal sealed class CustomerBargaining : IBargaining, IBargainForecast, IVisit
             (int)Math.Clamp(100 - Math.Max(accepts,Math.Round(100 - 1.2 * percent + bonus)),0,100);
         return (accepts,leaves);
     }
+
+    public virtual (int Accept, int Leave) Odds(BargainOffer offer, int percent) =>
+        rules != null
+            ? rules.OddsHandler.Value(new BargainOddsContext(this, offer, percent))
+            : ComputeDefaultOdds(offer, percent);
     public bool Propose(BargainOffer offer, int percent)
     {
         bool pressure = offer is BargainOffer.Blackmail or BargainOffer.Threaten;

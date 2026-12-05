@@ -1,73 +1,138 @@
 using System;
 using System.Collections.Generic;
+using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Story.Content;
 
-internal static class CustomerReception
+public sealed class CustomerReceptionProfile
 {
-    // Resolved when building the customer definition. Each visit gets its own security and dialogue state.
-    private sealed class Profile
-    {
-        internal bool Officer { get; set; }
-        internal bool ImmuneToArrest { get; set; }
-        internal bool NonShootable { get; set; }
-        internal bool ForceShootable { get; set; }
-        internal bool HolsterResumesDialogue { get; set; }
-        internal bool ReportDuringDialogue { get; set; }
-        internal bool Required { get; set; }
-        internal bool FixedPrices { get; set; }
-        internal bool ProtectFactionOnReport { get; set; }
-        internal int ReportFactionChange { get; set; } = -6;
-        internal string Speaker { get; set; }
-        internal string AcceptLine { get; set; }
-        internal CounterAimReaction AimReaction { get; set; } = ordinaryAim;
-        internal bool Sells { get; set; }
-        internal bool Buys { get; set; }
-        internal bool BasicDialogue { get; set; }
+    internal static readonly CounterAimReaction OrdinaryAim = CounterAimReaction.RandomLines(false);
+    public static readonly CustomerReceptionProfile Ordinary = new();
 
-        internal void Assemble(ShopVisit visit)
+    public bool Officer { get; set; }
+    public bool ImmuneToArrest { get; set; }
+    public bool NonShootable { get; set; }
+    public bool ForceShootable { get; set; }
+    public bool HolsterResumesDialogue { get; set; }
+    public bool ReportDuringDialogue { get; set; }
+    public bool Required { get; set; }
+    public bool FixedPrices { get; set; }
+    public bool ProtectFactionOnReport { get; set; }
+    public int ReportFactionChange { get; set; } = -6;
+    public string Speaker { get; set; }
+    public string AcceptLine { get; set; }
+    public CounterAimReaction AimReaction { get; set; } = OrdinaryAim;
+    public bool Sells { get; set; }
+    public bool Buys { get; set; }
+    public bool BasicDialogue { get; set; }
+
+    public void Assemble(ShopVisit visit)
+    {
+        var subject = new CounterSecuritySubject
         {
-            var subject = new CounterSecuritySubject
-            {
-                IsSecurityOfficer = Officer, Arrestable = !ImmuneToArrest, NonShootable = NonShootable,
-                ForceShootable = ForceShootable, ReportDuringDialogue = ReportDuringDialogue, DegradeFactionOnGoodsReport = !ProtectFactionOnReport,
-                HolsterResumesDialogue = HolsterResumesDialogue,
-                ReportFactionChange = ProtectFactionOnReport ? 0 : ReportFactionChange
-            };
-            visit.Set<ICounterSecuritySubject>(subject);
-            visit.Set<IArrestConversation>(subject);
-            visit.Set<ICustomerIdentity>(subject);
-            visit.Set(AimReaction);
-            if (Speaker != null)
-                visit.Set<ITradeConversation>(new TradeReplies(visit, Speaker, Sells, Buys, basicDialogue: BasicDialogue, acceptLine: AcceptLine));
+            IsSecurityOfficer = Officer, Arrestable = !ImmuneToArrest, NonShootable = NonShootable,
+            ForceShootable = ForceShootable, ReportDuringDialogue = ReportDuringDialogue, DegradeFactionOnGoodsReport = !ProtectFactionOnReport,
+            HolsterResumesDialogue = HolsterResumesDialogue,
+            ReportFactionChange = ProtectFactionOnReport ? 0 : ReportFactionChange
+        };
+        visit.Set<ICounterSecuritySubject>(subject);
+        visit.Set<IArrestConversation>(subject);
+        visit.Set<ICustomerIdentity>(subject);
+        visit.Set(AimReaction);
+        if (Speaker != null)
+            visit.Set<ITradeConversation>(new TradeReplies(visit, Speaker, Sells, Buys, basicDialogue: BasicDialogue, acceptLine: AcceptLine));
+    }
+}
+
+public readonly struct CustomerReceptionAssembleContext
+{
+    public CustomerReceptionProfileDefinition Definition { get; }
+    public ShopSession Shop { get; }
+    public ShopVisit Visit { get; }
+
+    public CustomerReceptionAssembleContext(CustomerReceptionProfileDefinition definition, ShopSession shop, ShopVisit visit)
+    {
+        Definition = definition;
+        Shop = shop;
+        Visit = visit;
+    }
+}
+
+public sealed class CustomerReceptionProfileDefinition : FunctionDefinition
+{
+    public CustomerReceptionProfile Profile { get; }
+    public HandlerSlot<Action<CustomerReceptionAssembleContext>> AssembleHandler { get; }
+
+    public CustomerReceptionProfileDefinition(ResourceId customerId, CustomerReceptionProfile profile = null)
+        : base(customerId)
+    {
+        Profile = profile ?? new CustomerReceptionProfile();
+        AssembleHandler = DefineFunction<Action<CustomerReceptionAssembleContext>>(
+            static ctx => ctx.Definition.Profile.Assemble(ctx.Visit), "customer_reception/assemble");
+    }
+}
+
+public static class CustomerReception
+{
+    private static readonly ResourceId Arthur = OpeningSchedule.Customer("wanted3"), ArthurNotice = new("ps","wanted_notice","wanted3");
+    private static readonly Dictionary<ResourceId, CustomerReceptionProfile> vanillaProfiles = Define();
+
+    internal static void RegisterVanilla(DefinitionWriter<CustomerReceptionProfileDefinition> writer)
+    {
+        foreach (var (id, profile) in vanillaProfiles)
+            writer.Register(new CustomerReceptionProfileDefinition(id, Clone(profile)));
+    }
+
+    internal static void SyncRegisteredCustomers(DefinitionWriter<CustomerDefinition> writer,
+        PublishedDefinitions<CustomerReceptionProfileDefinition> profiles)
+    {
+        foreach (var def in profiles)
+        {
+            if (!writer.Shop.TryGetCustomer(def.Id, out var customer)) continue;
+            customer.RequiresVisitBeforeClosing = def.Profile.Required;
+            if (def.Profile.FixedPrices && customer.Trade != null) customer.Trade.AllowsBargaining = false;
         }
     }
 
-    private static readonly ResourceId Arthur = OpeningSchedule.Customer("wanted3"), ArthurNotice = new("ps","wanted_notice","wanted3");
-    private static readonly CounterAimReaction ordinaryAim = CounterAimReaction.RandomLines(false);
-    private static readonly Profile ordinary = new();
-    private static readonly Dictionary<ResourceId, Profile> profiles = Define();
-
-    internal static void Configure(CustomerDefinition customer)
+    public static void Configure(CustomerDefinition customer)
     {
         if (customer.Id.Equals(Arthur)) customer.RandomWarrant = ArthurNotice;
-        if (!profiles.TryGetValue(customer.Id, out var profile)) profile = ordinary;
-        customer.RequiresVisitBeforeClosing = profile.Required;
-        if (profile.FixedPrices && customer.Trade != null) customer.Trade.AllowsBargaining = false;
-        customer.Extend(profile.Assemble);
+        if (!vanillaProfiles.TryGetValue(customer.Id, out var baseline)) baseline = CustomerReceptionProfile.Ordinary;
+        customer.RequiresVisitBeforeClosing = baseline.Required;
+        if (baseline.FixedPrices && customer.Trade != null) customer.Trade.AllowsBargaining = false;
+        customer.Extend((shop, visit) =>
+        {
+            if (shop?.Catalog?.Results != null &&
+                shop.Catalog.Results.Get(BuiltInFlows.CustomerProfiles).TryGet(customer.Id, out var profileDef))
+            {
+                profileDef.AssembleHandler.Value(new CustomerReceptionAssembleContext(profileDef, shop, visit));
+                return;
+            }
+            baseline.Assemble(visit);
+        });
     }
 
-    private static Dictionary<ResourceId, Profile> Define()
+    private static CustomerReceptionProfile Clone(CustomerReceptionProfile src) => new()
     {
-        var result = new Dictionary<ResourceId, Profile>();
-        void Set(Action<Profile> apply, params string[] customers)
+        Officer = src.Officer, ImmuneToArrest = src.ImmuneToArrest, NonShootable = src.NonShootable,
+        ForceShootable = src.ForceShootable, HolsterResumesDialogue = src.HolsterResumesDialogue,
+        ReportDuringDialogue = src.ReportDuringDialogue, Required = src.Required, FixedPrices = src.FixedPrices,
+        ProtectFactionOnReport = src.ProtectFactionOnReport, ReportFactionChange = src.ReportFactionChange,
+        Speaker = src.Speaker, AcceptLine = src.AcceptLine, AimReaction = src.AimReaction,
+        Sells = src.Sells, Buys = src.Buys, BasicDialogue = src.BasicDialogue
+    };
+
+    private static Dictionary<ResourceId, CustomerReceptionProfile> Define()
+    {
+        var result = new Dictionary<ResourceId, CustomerReceptionProfile>();
+        void Set(Action<CustomerReceptionProfile> apply, params string[] customers)
         {
             foreach (var name in customers)
             {
                 var id = OpeningSchedule.Customer(name);
-                if (!result.TryGetValue(id, out var profile)) result.Add(id, profile = new Profile());
+                if (!result.TryGetValue(id, out var profile)) result.Add(id, profile = new CustomerReceptionProfile());
                 apply(profile);
             }
         }

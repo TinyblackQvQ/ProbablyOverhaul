@@ -36,6 +36,10 @@ internal static class ShopStoryContent
                 var shop = scope.Scene<ShopSession>();
                 scope.Track(shop.DialogueHistory.Listen(shop));
             }, initiallyActive: true)));
+        plan.OnRegister(BuiltInFlows.StoryCalendar, CharacterCalendar.RegisterVanilla);
+        plan.OnRegister(BuiltInFlows.CustomerProfiles, CustomerReception.RegisterVanilla);
+        plan.OnPostRegister(BuiltInFlows.Customers, (writer, results) =>
+            CustomerReception.SyncRegisteredCustomers(writer, results.Get(BuiltInFlows.CustomerProfiles)));
         plan.OnRegister(BuiltInFlows.StoryEvents, w => w.Register(StoryEventDefinition.Listen(
             ResourceId.Parse("ps::story/character_calendar"), ShopSession.StoreScene, CharacterCalendar.Mount, initiallyActive: true)));
 

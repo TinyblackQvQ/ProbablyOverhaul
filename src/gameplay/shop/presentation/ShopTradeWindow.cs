@@ -13,8 +13,13 @@ public interface IShopTradeWindow : IWindow
     void Refresh();
 }
 
-internal sealed class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow, I18n.ILanguageRoot, ProbablyOverhaul.Runtime.IUpdatable
+public class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow, I18n.ILanguageRoot, ProbablyOverhaul.Runtime.IUpdatable
 {
+    public ShopSession Shop => shop;
+    public Items.IGameItem ExpandedItem => expanded;
+    public event Action<ShopTradeWindow> Mounted;
+    public event Action<ShopTradeWindow> Refreshed;
+    public event Action<ShopTradeWindow> Unmounting;
     public RectTransform Surface => frame?.Root;
     private readonly ShopSession shop;
     private readonly Func<RectTransform, TradeTabletWidgets> create;
@@ -62,11 +67,13 @@ internal sealed class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositio
         frame.Root.gameObject.SetActive(true);
         Draw(false);
         Play(ShopSounds.PanelOpen);
+        Mounted?.Invoke(this);
     }
     private void Play(Resources.ResourceId cue) => ((UnityShopScene)host.Scene).Audio.Channel<Audio.EffectsChannel>().Play(cue);
     public void BringToFront() => frame.Root.SetAsLastSibling();
     public void Unmount()
     {
+        Unmounting?.Invoke(this);
         language?.Dispose(); language = null;
         ReleaseQuote();
         host?.Close(ShopWindows.Bargaining);
@@ -183,6 +190,7 @@ internal sealed class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositio
         else DismissConfirmation();
         Canvas.ForceUpdateCanvases();
         frame.scroll.verticalNormalizedPosition = float.IsNaN(scroll) ? 1 : scroll;
+        Refreshed?.Invoke(this);
     }
     private float DrawInterests(bool buying)
     {

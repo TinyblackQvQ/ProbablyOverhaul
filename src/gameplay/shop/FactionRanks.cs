@@ -7,13 +7,13 @@ using ProbablyOverhaul.Players;
 
 namespace ProbablyOverhaul.Shop;
 
-internal static class FactionRanks
+public static class FactionRanks
 {
-    internal static readonly ResourceId Lower = new("ps","faction","lower_level"), Upper = new("ps","faction","upper_level"),
+    public static readonly ResourceId Lower = new("ps","faction","lower_level"), Upper = new("ps","faction","upper_level"),
         Security = new("ps","faction","security"), Market = new("ps","faction","black_market"),
         Revolution = new("ps","faction","revolution"), Cartel = new("ps","faction","cartel");
 
-    internal static long Budget(ShopSession shop, ShopVisit visit, long basis)
+    public static long Budget(ShopSession shop, ShopVisit visit, long basis)
     {
         var properties = shop.Player.Properties;
         decimal total = basis;
