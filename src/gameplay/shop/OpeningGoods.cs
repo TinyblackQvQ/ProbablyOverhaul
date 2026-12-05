@@ -24,16 +24,25 @@ public interface IAuthenticityLabel : IItemComponent
     void Relabel(bool? genuine);
 }
 
-internal sealed class CigaretteMarkings : ItemAppraisal, ICigaretteMarkings, IAuthenticityLabel, IEditableItemLabel, IItemUnitValue, IInspectionView, IItemStateComponent, IItemInfoProvider
+public interface ICigaretteMarkingsDetails : IItemComponent
+{
+    int SealVariant { get; }
+    int LogoVariant { get; }
+    int LetteringVariant { get; }
+    int BoxVariant { get; }
+    bool DamagedBox { get; }
+}
+
+internal sealed class CigaretteMarkings : ItemAppraisal, ICigaretteMarkings, ICigaretteMarkingsDetails, IAuthenticityLabel, IEditableItemLabel, IItemUnitValue, IInspectionView, IItemStateComponent, IItemInfoProvider
 {
     private readonly ItemCategoryDefinition luxury;
     private int seal, logo, lettering, box;
     private bool damagedBox;
-    internal int SealVariant => seal;
-    internal int LogoVariant => logo;
-    internal int LetteringVariant => lettering;
-    internal int BoxVariant => box;
-    internal bool DamagedBox => damagedBox;
+    public int SealVariant => seal;
+    public int LogoVariant => logo;
+    public int LetteringVariant => lettering;
+    public int BoxVariant => box;
+    public bool DamagedBox => damagedBox;
     public bool Genuine => !damagedBox && (seal | logo | lettering | box) == 0 && !TryFindFailingOption(out _);
     public long UnitValue => AdvertisedGenuine switch { true => 100, false => 50, _ => Owner.Definition.DefaultUnitValue };
     private readonly I18n.TextRef genuineText, counterfeitText;
@@ -64,7 +73,7 @@ internal sealed class CigaretteMarkings : ItemAppraisal, ICigaretteMarkings, IAu
             foreach (var option in defaultProblems) profile.Add(option);
         });
 
-    private static CigaretteMarkings Self(IGameItem item) => item.Get<IItemAppraisal>() as CigaretteMarkings;
+    private static ICigaretteMarkingsDetails Self(IGameItem item) => item.TryGet<ICigaretteMarkingsDetails>(out var marks) ? marks : null;
 
     private static IReadOnlyList<ItemAppraisalOption> CreateOptions() => Array.AsReadOnly(new[]
     {
@@ -299,7 +308,7 @@ internal static class OpeningGoods
                 b.Add<IPlayerItemUse>(new UseNicotine());
                 var marks = new CigaretteMarkings(luxury,genuine,counterfeit,cigProfile);
                 b.Add<IItemAppraisal>(marks); b.Add<IInspectionLayers>(marks); b.Add<IEditableItemLabel>(marks); b.Add<IAuthenticityLabel>(marks); b.Add<IItemUnitValue>(marks);
-                b.Add<IVisualEvidence>(marks); b.Add<ICigaretteMarkings>(marks); b.Add<IInspectionView>(marks);
+                b.Add<IVisualEvidence>(marks); b.Add<ICigaretteMarkings>(marks); b.Add<ICigaretteMarkingsDetails>(marks); b.Add<IInspectionView>(marks);
             }, "substance", "cigarette");
             var baseName = texts.Bind(packet.Id,"name",packet.DefaultName);
             packet.NameSource = item => item.TryGet<IAuthenticityLabel>(out var label) && label.AdvertisedGenuine == false

@@ -18,7 +18,7 @@ internal static class MedicalConsumables
             results.Get(BuiltInFlows.AppraisalProfiles).TryGet(StockItem.Item("large_purple_injector"), out var injectorProfile);
             var immunivax = StockItem.Define(w, "large_purple_injector", "Immunivax", 160, "Items/items_medical", "injector_purple_large", 4, 1, b =>
             {
-                var dose = new Immunivax(injectorProfile); b.Add<IImmunivax>(dose); b.Add<IPlayerItemUse>(dose);
+                var dose = new Immunivax(injectorProfile); b.Add<IImmunivax>(dose); b.Add<IImmunivaxDetails>(dose); b.Add<IPlayerItemUse>(dose);
                 b.Add<IItemAppraisal>(dose); b.Add<IInspectionLayers>(dose); b.Add<Items.IItemUnitValue>(dose); b.Add<IEditableItemLabel>(dose);
             }, "medical");
             var injectorTexts = w.Texts.ForSource(w.Source);

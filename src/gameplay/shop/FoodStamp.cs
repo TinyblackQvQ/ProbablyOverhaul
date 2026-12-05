@@ -13,7 +13,17 @@ using ProbablyOverhaul.Story.Content;
 
 namespace ProbablyOverhaul.Shop;
 
-internal sealed class FoodStamp : ItemAppraisal, ICommissaryStamp, IItemUnitValue, IEditableItemLabel, IItemStateComponent, IItemInfoProvider
+public interface IFoodStampDetails : IItemComponent
+{
+    int FaceValue { get; }
+    int LogoVariant { get; }
+    int ChipVariant { get; }
+    int LetteringVariant { get; }
+    int SealVariant { get; }
+    bool ChangedAmount { get; }
+}
+
+internal sealed class FoodStamp : ItemAppraisal, ICommissaryStamp, IFoodStampDetails, IItemUnitValue, IEditableItemLabel, IItemStateComponent, IItemInfoProvider
 {
     private static readonly IReadOnlyList<ItemAppraisalOption> defaultIssues = CreateOptions();
     private static readonly IReadOnlyList<ItemLabelChoice> labels = Array.AsReadOnly(new ItemLabelChoice[] {
@@ -31,11 +41,11 @@ internal sealed class FoodStamp : ItemAppraisal, ICommissaryStamp, IItemUnitValu
     public int FaceValue { get; private set; } = 40;
     private int logo, chip, lettering, seal = -1;
     private bool changedAmount, advertised = true, exposed;
-    internal int LogoVariant => logo;
-    internal int ChipVariant => chip;
-    internal int LetteringVariant => lettering;
-    internal int SealVariant => seal;
-    internal bool ChangedAmount => changedAmount;
+    public int LogoVariant => logo;
+    public int ChipVariant => chip;
+    public int LetteringVariant => lettering;
+    public int SealVariant => seal;
+    public bool ChangedAmount => changedAmount;
     public long UnitValue => advertised ? 3L * FaceValue / 4 : 8;
     protected override IReadOnlyList<ItemAppraisalOption> DefaultInspectionItems => defaultIssues;
     public override string ClaimedState => advertised ? "genuine" : "counterfeit";
@@ -81,7 +91,7 @@ internal sealed class FoodStamp : ItemAppraisal, ICommissaryStamp, IItemUnitValu
 
     private static string VariantText(int variant) => variant == 0 ? "standard" : variant < 0 ? "missing" : $"variant {variant}";
 
-    private static FoodStamp Self(IGameItem item) => item.Get<IItemAppraisal>() as FoodStamp;
+    private static IFoodStampDetails Self(IGameItem item) => item.TryGet<IFoodStampDetails>(out var stamp) ? stamp : null;
 
     internal static AppraisalProfile RegisterProfile(AppraisalProfileWriter writer, TextRef credit) =>
         writer.Define(StockItem.Item("food_stamp"), profile =>
@@ -193,7 +203,7 @@ internal static class InspectionSupplies
             var def = StockItem.Define(w,"food_stamp","Food stamp",30,"Items/items_misc","food_stamp",2,2,b =>
             {
                 var stamp = new FoodStamp(credit,redeemHint,stampProfile);
-                b.Add<ICommissaryStamp>(stamp); b.Add<IItemAppraisal>(stamp); b.Add<IEditableItemLabel>(stamp);
+                b.Add<ICommissaryStamp>(stamp); b.Add<IFoodStampDetails>(stamp); b.Add<IItemAppraisal>(stamp); b.Add<IEditableItemLabel>(stamp);
                 b.Add<IPlayerItemUse>(stamp); b.Add<IItemUnitValue>(stamp); b.Add<IInspectionLayers>(stamp);
             });
             var baseName = texts.Bind(def.Id,"name",def.DefaultName);

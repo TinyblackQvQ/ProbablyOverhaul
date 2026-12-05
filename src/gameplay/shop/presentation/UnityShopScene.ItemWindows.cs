@@ -555,7 +555,7 @@ public sealed partial class UnityShopScene
             bool locked = cell.Item != null && !CanExportFromInventory(view, cell.Item);
             bool selected = !locked && cell.Item != null && view.Selection.Contains(cell.Item);
             if (cell.Backdrop == null) cell.Background.sprite = selected ? visuals.SelectionCell : visuals.FixtureCell;
-            if (locked || (cell.Backdrop != null && selected))
+            if (cell.Backdrop != null && selected)
             {
                 if (cell.Overlay == null)
                 {
@@ -563,8 +563,8 @@ public sealed partial class UnityShopScene
                     overlay.raycastTarget = false;
                     cell.Overlay = overlay;
                 }
-                cell.Overlay.sprite = locked ? visuals.BlockedCell : visuals.SelectionCell;
-                cell.Overlay.color = locked ? new Color(1, 1, 1, .45f) : new Color(visuals.CellInk.r, visuals.CellInk.g, visuals.CellInk.b, .55f);
+                cell.Overlay.sprite = visuals.SelectionCell;
+                cell.Overlay.color = new Color(visuals.CellInk.r, visuals.CellInk.g, visuals.CellInk.b, .55f);
                 cell.Overlay.enabled = true;
             }
             else if (cell.Overlay != null) cell.Overlay.enabled = false;

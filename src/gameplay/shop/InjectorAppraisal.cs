@@ -9,7 +9,18 @@ using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Gameplay;
 
-internal sealed class Immunivax : ItemAppraisal, IImmunivax, IPlayerItemUse, IItemStateComponent,
+public interface IImmunivaxDetails : IItemComponent
+{
+    int Indicator { get; }
+    int Body { get; }
+    int ColorVariant { get; }
+    string Serial { get; }
+    string Company { get; }
+    string ModelName { get; }
+    string IssueId { get; }
+}
+
+internal sealed class Immunivax : ItemAppraisal, IImmunivax, IImmunivaxDetails, IPlayerItemUse, IItemStateComponent,
     IItemUnitValue, IEditableItemLabel, IItemNewInstanceInitializer
 {
     private static readonly IReadOnlyList<ItemAppraisalOption> problems = CreateOptions();
@@ -25,13 +36,13 @@ internal sealed class Immunivax : ItemAppraisal, IImmunivax, IPlayerItemUse, IIt
     private InjectorCondition claim;
     private int indicator, body, color = -1;
     private string serial, company, model, issue;
-    internal int Indicator => indicator;
-    internal int Body => body;
-    internal int ColorVariant => color;
-    internal string Serial => serial;
-    internal string Company => company;
-    internal string ModelName => model;
-    internal string IssueId => issue;
+    public int Indicator => indicator;
+    public int Body => body;
+    public int ColorVariant => color;
+    public string Serial => serial;
+    public string Company => company;
+    public string ModelName => model;
+    public string IssueId => issue;
 
     internal Immunivax(AppraisalProfileSnapshot profile = null)
     {
@@ -53,7 +64,7 @@ internal sealed class Immunivax : ItemAppraisal, IImmunivax, IPlayerItemUse, IIt
             foreach (var option in problems) profile.Add(option);
         });
 
-    private static Immunivax Self(IGameItem item) => item.Get<IItemAppraisal>() as Immunivax;
+    private static IImmunivaxDetails Self(IGameItem item) => item.TryGet<IImmunivaxDetails>(out var dose) ? dose : null;
 
     private static IReadOnlyList<ItemAppraisalOption> CreateOptions() => Array.AsReadOnly(new[]
     {
