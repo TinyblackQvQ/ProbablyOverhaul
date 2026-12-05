@@ -21,7 +21,6 @@ public static class FishItems
             var fish = species.CreateStock.Value(species, form);
             b.Add<IDynamicItemShape>(new AnimalShape(species.FishShapes, (int)form));
             b.Add<FishStock>(fish);
-            b.Add<IItemInfoProvider>(fish);
             b.Add<IAquaticStock>(fish);
             b.Add<IAquaticGrowth>(fish);
             if (form != FishForm.Roe) b.Add<IAquaticYoung>(fish);
