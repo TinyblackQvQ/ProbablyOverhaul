@@ -329,8 +329,9 @@ public sealed partial class Rat : ItemComponent, Shop.ISalvageTarget, ILivestock
         crowdLayoutVersion = area.Storage.Version;
         return displayedCrowding = CrowdingLevel(occupied, area.Grid.Width * area.Grid.Height);
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
+    var item = context.Item;
         string sex = (State.Female ? texts.SexFemale : texts.SexMale).Value;
         string stage = (State.Age >= Ages[4] ? texts.StageElder : State.Age >= Ages[3] ? texts.StageAdult :
             State.Age >= Ages[2] ? texts.StageAdolescent : State.Age >= Ages[1] ? texts.StageJuvenile : texts.StageInfant).Value;

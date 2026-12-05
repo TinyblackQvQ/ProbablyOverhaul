@@ -1,6 +1,9 @@
+using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Presentation;
 using ProbablyOverhaul.Rendering;
+using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Unity;
 
@@ -9,6 +12,8 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
 {
     private readonly List<ItemInfoEntry> rows = new();
     private readonly List<bool> changed = new();
+    private readonly IReadOnlyList<TooltipBlockDefinition> configuredBlocks;
+    private readonly TooltipBlockContext blockContext;
     private int written;
     private int readVersion, holderVersion, holderInformationVersion, itemCategoryVersion, baseCategoryVersion;
     private bool showAlleles, lastUnpaid;
@@ -28,7 +33,18 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
     private System.Runtime.CompilerServices.ConditionalWeakTable<IGameItem, PlantScanText> scans;
     private PlantScanText currentScan;
     private int lastExtraVersion;
+    private float lastMaxWidth = float.PositiveInfinity;
+    private ShopSession lastShop;
+    private ItemPossession lastViewer;
+    private ItemInfoModifiers lastModifiers;
     private bool languageChanged;
+
+    internal ShopItemInfoRows(IReadOnlyList<TooltipBlockDefinition> blocks = null)
+    {
+        configuredBlocks = blocks;
+        blockContext = new TooltipBlockContext(this);
+    }
+
     void I18n.ILanguageRoot.OnLanguageChanged(I18n.LanguageChange _) => InvalidateLanguage();
     internal void InvalidateLanguage()
     {
@@ -37,21 +53,6 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
         currentScan = null;
     }
 
-    private void AddEstimatedValue(IGameItem item, ShopViewResources visuals, float now)
-    {
-        long unit = item.UnitValue;
-        int version = item.Components.InformationVersion;
-        if (rebind || version != quoteVersion || unit != itemValue ||
-            now >= quoteReadTime && item.TryGet<Trading.ITradeContents>(out _))
-        {
-            var (value, basis) = Trading.TradeValue.Estimate(item);
-            if (rebind || value != quotedValue || basis != baseValue)
-                quoteLine = value == 0 ? null : "<color=#42A28B>" + visuals.EstimatedValue(value, basis) + "</color>";
-            quotedValue = value; baseValue = basis; itemValue = unit; quoteVersion = version;
-            quoteReadTime = now + .25f;
-        }
-        if (quoteLine != null) Add(new ItemInfoEntry(quoteLine));
-    }
     private static string Styled(ref string previous, ref string cached, string value, string before, string after)
     {
         if (previous != value) { previous = value; cached = before + value + after; }
@@ -64,11 +65,172 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
     internal ItemInfoEntry this[int index] => rows[index];
     internal bool RowChanged(int index) => changed[index];
 
-    internal bool Read(IGameItem item, ItemInfoView view, bool force = false, bool includeItemText = false, ShopViewResources visuals = null, bool unpaid = false, float unscaledTime = 0, ItemPossession viewer = null, ItemInfo extra = default, int extraVersion = 0)
+    internal string ReadTitleText(IGameItem item, bool force)
+    {
+        string name = item.DisplayName;
+        if (!string.IsNullOrEmpty(item.CustomName))
+        {
+            string original = item.Definition.NameSource?.Invoke(item) ?? item.Definition.DefaultName;
+            if (force || plainTitle != name || original != originalName)
+            {
+                originalName = original; plainTitle = name;
+                title = "<b><color=#C4C4B0>" + name + " (" + original + ")</color></b>";
+            }
+        }
+        else
+        {
+            if (originalName != null) { plainTitle = null; originalName = null; }
+            Styled(ref plainTitle, ref title, name, "<b><color=#C4C4B0>", "</color></b>");
+        }
+        return title;
+    }
+
+    internal bool TryReadUnownedText(bool unpaid, ShopViewResources visuals, bool force, out string line)
+    {
+        if (!unpaid || visuals?.UnownedHint == null) { line = null; return false; }
+        if (force || unownedLine == null) unownedLine = "<color=#C07D7D>" + visuals.UnownedHint() + "</color>";
+        line = unownedLine;
+        return true;
+    }
+
+    internal bool TryReadManufacturerText(IGameItem item, bool force, out string name, out string color, out string line)
+    {
+        if (!item.TryGet<Trading.IItemManufacturer>(out var maker))
+        {
+            name = color = line = null;
+            return false;
+        }
+        if (force || maker.Name.Value != makerName || maker.DisplayColor != makerColor)
+        {
+            makerName = maker.Name.Value; makerColor = maker.DisplayColor;
+            makerLine = "<u><color=" + makerColor + ">" + makerName + "</color></u>";
+        }
+        name = makerName; color = makerColor; line = makerLine;
+        return true;
+    }
+
+    internal bool TryReadPinnedText(IGameItem item, ShopViewResources visuals, bool force, out string line)
+    {
+        if (visuals?.PinnedHint == null || !Shop.InventoryOrganization.IsPinned(item))
+        {
+            line = null; return false;
+        }
+        if (force || pinnedLine == null) pinnedLine = "<color=#dba873>" + visuals.PinnedHint() + "</color>";
+        line = pinnedLine;
+        return true;
+    }
+
+    internal bool TryReadCategoriesText(IGameItem item, bool force, out string line)
+    {
+        var categories = item.Categories;
+        if (force || categoryVersion != categories.Revision || definitionVersion != item.Definition.CategoryRevision)
+        {
+            var tags = new System.Text.StringBuilder();
+            foreach (var category in categories.Enumerate())
+            {
+                if (!category.ShowInTooltip) continue;
+                tags.Append("<color=").Append(category.TooltipColor).Append("> [").Append(category.DisplayName).Append("]</color>");
+            }
+            categoryLine = tags.ToString();
+            categoryVersion = categories.Revision; definitionVersion = item.Definition.CategoryRevision;
+        }
+        line = categoryLine;
+        return line?.Length > 0;
+    }
+
+    internal bool TryReadEstimatedValueText(IGameItem item, ShopViewResources visuals, bool force, float now, out string line)
+    {
+        if (visuals?.EstimatedValue == null) { line = null; return false; }
+        long unit = item.UnitValue;
+        int version = item.Components.InformationVersion;
+        if (force || version != quoteVersion || unit != itemValue ||
+            now >= quoteReadTime && item.TryGet<Trading.ITradeContents>(out _))
+        {
+            var (value, basis) = Trading.TradeValue.Estimate(item);
+            if (force || value != quotedValue || basis != baseValue)
+                quoteLine = value == 0 ? null : "<color=#42A28B>" + visuals.EstimatedValue(value, basis) + "</color>";
+            quotedValue = value; baseValue = basis; itemValue = unit; quoteVersion = version;
+            quoteReadTime = now + .25f;
+        }
+        line = quoteLine;
+        return line != null;
+    }
+
+    internal bool TryReadBoughtPriceText(IGameItem item, ShopViewResources visuals, bool force, out string line)
+    {
+        if (quoteLine != null && visuals?.BoughtAt != null && item.TryGet<Trading.IItemAcquisition>(out var receipt) && receipt.LastPurchasePrice is > 0)
+        {
+            if (force || boughtPrice != receipt.LastPurchasePrice)
+            {
+                boughtPrice = receipt.LastPurchasePrice;
+                boughtLine = "<color=#42a28b>" + visuals.BoughtAt(boughtPrice.Value) + "</color>";
+            }
+            line = boughtLine;
+            return true;
+        }
+        line = null;
+        return false;
+    }
+
+    internal bool TryReadGeneScanEntry(IGameItem item, bool scanned, ShopViewResources visuals, bool force, out ItemInfoEntry entry)
+    {
+        if (scanned && item != null && item.TryGet<Agriculture.IPlantGeneHost>(out var genome))
+        {
+            if (force || currentScan == null)
+                currentScan = (scans ??= new()).GetValue(item, static _ => new PlantScanText());
+            entry = currentScan.Read(genome, item, visuals?.Translate);
+            return true;
+        }
+        currentScan = null;
+        entry = default;
+        return false;
+    }
+
+    internal bool TryReadDescriptionText(IGameItem item, out string line)
+    {
+        if (item?.Description is { Length: > 0 } text)
+        {
+            line = Styled(ref plainDescription, ref description, text, "<color=#C4C4B0>", "</color>");
+            return true;
+        }
+        line = null;
+        return false;
+    }
+
+    internal bool TryReadFlavorText(IGameItem item, out string line)
+    {
+        if (item != null && item.TryGet<Gameplay.IItemFlavorText>(out var note) && note.Text is { Length: > 0 } text)
+        {
+            line = Styled(ref plainFlavor, ref flavor, text, "<i><color=#88948A> ", "</color></i>");
+            return true;
+        }
+        line = null;
+        return false;
+    }
+
+    internal bool TryReadOpenHintEntry(IGameItem item, ShopViewResources visuals, bool force, out ItemInfoEntry entry)
+    {
+        if (visuals?.OpenItemHint != null && item != null && Shop.ItemWindows.CanOpen(item))
+        {
+            if (item.TryGet<Shop.IItemWindowHint>(out var action)) { entry = action.Hint; return true; }
+            if (force || openHint == null) openHint = visuals.OpenItemHint();
+            entry = new ItemInfoEntry(openHint, null, Presentation.ItemHintStyle.Action);
+            return true;
+        }
+        entry = default;
+        return false;
+    }
+
+    internal bool Read(IGameItem item, ItemInfoView view, bool force = false, bool includeItemText = false,
+        ShopViewResources visuals = null, bool unpaid = false, float unscaledTime = 0, ItemPossession viewer = null,
+        ItemInfo extra = default, int extraVersion = 0, ShopSession shop = null, float maxWidth = float.PositiveInfinity,
+        Func<string, float> measureWidth = null, ItemInfoModifiers modifiers = ItemInfoModifiers.None)
     {
         if (item?.Lifecycle != ItemLifecycle.Alive) item = null;
         bool extraChanged = lastExtraVersion != extraVersion || (extraVersion == 0 && !extra.IsEmpty && rows.Count == 0);
-        rebind = force || languageChanged || !ReferenceEquals(item, SelectedItem) || View != view || extraChanged;
+        bool widthChanged = lastMaxWidth != maxWidth && !(float.IsPositiveInfinity(lastMaxWidth) && float.IsPositiveInfinity(maxWidth));
+        rebind = force || languageChanged || !ReferenceEquals(item, SelectedItem) || View != view || extraChanged ||
+                 widthChanged || !ReferenceEquals(shop, lastShop) || !ReferenceEquals(viewer, lastViewer) || modifiers != lastModifiers;
         languageChanged = false;
         bool scanned = item != null && viewer?.Count(Agriculture.GeneScanner.Readout) > 0;
         if (includeItemText && item != null)
@@ -93,98 +255,27 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
         }
         else if (!rebind && item == null && rows.Count == 0) return false;
         lastExtraVersion = extraVersion;
+        lastMaxWidth = maxWidth;
+        lastShop = shop;
+        lastViewer = viewer;
+        lastModifiers = modifiers;
         showAlleles = scanned;
         translate = visuals?.UiText;
         SelectedItem = item;
         View = view;
         written = 0;
         anyChange = rebind;
-        if (includeItemText && item != null)
+
+        var activeBlocks = configuredBlocks ?? visuals?.TooltipBlocks ??
+            shop?.Catalog.Results.Get(Content.BuiltInFlows.TooltipBlocks) ?? TooltipBlocks.Defaults;
+        blockContext.Bind(item, view, viewer, unpaid, shop, modifiers, includeItemText, maxWidth, measureWidth, extra, rebind, unscaledTime, visuals);
+        for (int i = 0; i < activeBlocks.Count; i++)
         {
-            string name = item.DisplayName;
-            if (!string.IsNullOrEmpty(item.CustomName))
-            {
-                string original = item.Definition.NameSource?.Invoke(item) ?? item.Definition.DefaultName;
-                if (rebind || plainTitle != name || original != originalName)
-                {
-                    originalName = original; plainTitle = name;
-                    title = "<b><color=#C4C4B0>" + name + " (" + original + ")</color></b>";
-                }
-            }
-            else
-            {
-                if (originalName != null) { plainTitle = null; originalName = null; }
-                Styled(ref plainTitle, ref title, name, "<b><color=#C4C4B0>", "</color></b>");
-            }
-            if (unpaid && visuals?.UnownedHint != null)
-            {
-                if (rebind || unownedLine == null) unownedLine = "<color=#C07D7D>" + visuals.UnownedHint() + "</color>";
-                Add(new ItemInfoEntry(unownedLine));
-            }
-            Add(new ItemInfoEntry(title));
-            if (item.TryGet<Trading.IItemManufacturer>(out var maker))
-            {
-                if (rebind || maker.Name.Value != makerName || maker.DisplayColor != makerColor)
-                {
-                    makerName=maker.Name.Value; makerColor=maker.DisplayColor;
-                    makerLine="<u><color="+makerColor+">"+makerName+"</color></u>";
-                }
-                Add(new ItemInfoEntry(makerLine));
-            }
-            if (visuals != null)
-            {
-                if (Shop.InventoryOrganization.IsPinned(item) && visuals.PinnedHint != null)
-                {
-                    if (rebind || pinnedLine == null) pinnedLine = "<color=#dba873>" + visuals.PinnedHint() + "</color>";
-                    Add(new ItemInfoEntry(pinnedLine));
-                }
-                var categories = item.Categories;
-                if (rebind || categoryVersion != categories.Revision || definitionVersion != item.Definition.CategoryRevision)
-                {
-                    var tags = new System.Text.StringBuilder();
-                    foreach (var category in categories.Enumerate())
-                    {
-                        if (!category.ShowInTooltip) continue;
-                        tags.Append("<color=").Append(category.TooltipColor).Append("> [").Append(category.DisplayName).Append("]</color>");
-                    }
-                    categoryLine = tags.ToString();
-                    categoryVersion = categories.Revision; definitionVersion = item.Definition.CategoryRevision;
-                }
-                if (categoryLine?.Length > 0) Add(new ItemInfoEntry(categoryLine));
-                if (visuals.EstimatedValue != null) AddEstimatedValue(item, visuals, unscaledTime);
-                if (quoteLine != null && visuals.BoughtAt != null && item.TryGet<Trading.IItemAcquisition>(out var receipt) && receipt.LastPurchasePrice is > 0)
-                {
-                    if (rebind || boughtPrice != receipt.LastPurchasePrice)
-                    {
-                        boughtPrice=receipt.LastPurchasePrice;
-                        boughtLine="<color=#42a28b>"+visuals.BoughtAt(boughtPrice.Value)+"</color>";
-                    }
-                    Add(new ItemInfoEntry(boughtLine));
-                }
-            }
+            var block = activeBlocks[i];
+            if (block.Enabled) block.Write(blockContext, this);
         }
-        HasProviders = item != null && ItemInformation.TryWrite(item, view, this);
-        if (showAlleles && item != null && item.TryGet<Agriculture.IPlantGeneHost>(out var genome))
-        {
-            if (rebind || currentScan == null)
-                currentScan = (scans ??= new()).GetValue(item, static _ => new PlantScanText());
-            Add(currentScan.Read(genome, item, visuals?.Translate));
-        }
-        else currentScan = null;
-        if (includeItemText && item?.Description is { Length: > 0 } description)
-            Add(new ItemInfoEntry(Styled(ref plainDescription, ref this.description, description, "<color=#C4C4B0>", "</color>")));
-        if (includeItemText && item != null && item.TryGet<Gameplay.IItemFlavorText>(out var note) && note.Text is { Length: > 0 } text)
-            Add(new ItemInfoEntry(Styled(ref plainFlavor, ref flavor, text, "<i><color=#88948A> ", "</color></i>")));
-        if (!extra.IsEmpty) extra.Write(view, this);
-        if (includeItemText && visuals?.OpenItemHint != null && item != null && Shop.ItemWindows.CanOpen(item))
-        {
-            if (item.TryGet<Shop.IItemWindowHint>(out var action)) Add(action.Hint);
-            else
-            {
-                if (rebind || openHint == null) openHint = visuals.OpenItemHint();
-                Add(new ItemInfoEntry(openHint,null,Presentation.ItemHintStyle.Action));
-            }
-        }
+        HasProviders = blockContext.HasProviders;
+
         if (written < rows.Count)
         {
             rows.RemoveRange(written, rows.Count - written);

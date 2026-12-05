@@ -82,7 +82,7 @@ internal sealed class DealMaker : Workstation, IMachinePowerDraw, IPlayerItemUse
     public bool Execute(int index) => index == 0 && TryUse(HeldBy);
     public ItemWindowContent Build(IGameItem item) => new ItemInventoryWindow(panel,this,text.Get,controls =>
         controls.SectionRow(MachineSection.Inventory(panel,0),MachineSection.Inventory(panel,1),MachineSection.Actions(this),MachineSection.Inventory(panel,2)));
-    public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         var settings = Settings();
         var visit = Visit(HeldBy);

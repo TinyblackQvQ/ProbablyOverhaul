@@ -16,7 +16,7 @@ internal sealed class ToolDebris : ItemComponent,ISalvageTarget,IShopFixture,IIt
     private readonly I18n.TextRef fixedHint;
     internal ToolDebris(IItemFactory factory,I18n.TextRef[] toolNames,I18n.TextRef fixedHint)
     { this.factory=factory; this.toolNames=toolNames; this.fixedHint=fixedHint; }
-    public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter writer)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter writer)
     {
         for(int i=0;i<toolNames.Length;i++)
         {

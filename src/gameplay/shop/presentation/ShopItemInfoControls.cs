@@ -12,7 +12,8 @@ internal sealed class ShopItemInfoControls
 {
     private static readonly ItemInfoRowRenderer LayoutRenderer = context =>
     {
-        var layout = new UnityInfoView(context.Root, context.Font, context.TextColor);
+        var layout = new UnityInfoView(context.Root, context.Font, context.TextColor,
+            context.Visuals?.TooltipFontSize ?? 16, UiTextAlignment.Left);
         return new ItemInfoRowBinding(layout.Show);
     };
 
@@ -118,6 +119,11 @@ internal sealed class ShopItemInfoControls
     }
 
     internal void Hide() { if (Visible) viewport.gameObject.SetActive(false); }
+    internal float MeasurePreferredWidth()
+    {
+        LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+        return LayoutUtility.GetPreferredWidth(content);
+    }
     internal float MeasureHeight()
     {
         LayoutRebuilder.ForceRebuildLayoutImmediate(content);

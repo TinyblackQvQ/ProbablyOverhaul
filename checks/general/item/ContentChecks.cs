@@ -294,7 +294,7 @@ static class ContentChecks
     }
     private sealed class AllItemsMarker : ItemComponent, IItemInfoProvider
     {
-        public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output) =>
+        public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output) =>
             output.Add(new ItemInfoEntry("all-items-marker"));
     }
     private readonly struct Notice { }

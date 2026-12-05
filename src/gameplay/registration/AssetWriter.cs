@@ -23,6 +23,32 @@ public sealed class AssetWriter : ContentContext
     public void RegisterSprite(ResourceId id, Sprite sprite) => Set(id, "sprite", null, sprite ?? throw new ArgumentNullException(nameof(sprite)));
     public void RegisterTexture(ResourceId id, Texture2D texture) => Set(id, "texture", null, texture ?? throw new ArgumentNullException(nameof(texture)));
 
+    /// <summary>Share the published asset resolved for <paramref name="target"/> under <paramref name="alias"/> without re-uploading.</summary>
+    public void RegisterAlias(ResourceId alias, ResourceId target)
+    {
+        RequireActive();
+        Assets.SetAlias(alias, target, Source);
+        Record(alias, alias, "Alias", true);
+    }
+
+    public bool IsRegistered(ResourceId id)
+    {
+        RequireActive();
+        return Assets.IsRegistered(id);
+    }
+
+    public bool TryGetSource(ResourceId id, out string source)
+    {
+        RequireActive();
+        return Assets.TryGetSource(id, out source);
+    }
+
+    public bool TryGetAliasTarget(ResourceId id, out ResourceId target)
+    {
+        RequireActive();
+        return Assets.TryGetAliasTarget(id, out target);
+    }
+
     /// <summary>Bind a data resource to a file relative to the contributing package root.</summary>
     public void RegisterFile(ResourceId id, string path)
     {

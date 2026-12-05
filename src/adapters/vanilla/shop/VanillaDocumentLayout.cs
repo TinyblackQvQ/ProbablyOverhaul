@@ -17,6 +17,11 @@ internal static class VanillaDocumentLayout
         {
             if (panel == null) return null;
             var layout = new DocumentLayout { Panel = panel };
+            if (panel.TryGetComponent<Image>(out var rootImage))
+            {
+                layout.Paper = rootImage;
+                layout.Background = rootImage.sprite;
+            }
             layout.Drag = panel.GetComponentsInChildren<UIDragHandler>(true).Select(drag => {
                 if (drag.ignoreTransparent && drag.TryGetComponent<Image>(out var image) && image.sprite != null && image.sprite.texture.isReadable)
                     image.alphaHitTestMinimumThreshold = .05f;
@@ -55,6 +60,12 @@ internal static class VanillaDocumentLayout
             if (books == null || index >= books.books.Count || Add(id, books.panel) is not { } book) continue;
             book.Books = books.books; book.Book = books.books[index]; book.Left = books.buttonLeft.GetComponent<Button>();
             book.Right = books.buttonRight.GetComponent<Button>(); book.Page = books.pageNumberText;
+            var bookRoot = book.Book.transform;
+            var pages = new (Image, Sprite)[bookRoot.childCount];
+            for (int i = 0; i < pages.Length; i++)
+                if (bookRoot.GetChild(i).TryGetComponent<Image>(out var pageImg))
+                    pages[i] = (pageImg, pageImg.sprite);
+            book.PageBackgrounds = pages;
         }
         return layouts;
     }

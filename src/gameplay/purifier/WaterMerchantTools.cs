@@ -59,7 +59,7 @@ internal sealed class WaterTestStrip : WaterInspectionTool, IWaterTestStrip, IIt
         if (purity.HasValue) reading = new ItemInfoEntry((purity.Value / 100m).ToString("F2", CultureInfo.InvariantCulture) + "%", "Water purity");
         MarkDataChanged();
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     { if (PurityBasisPoints.HasValue) output.Add(reading); }
     public string StateKey => "ps::component/water_test_strip";
     public int SchemaVersion => 1;
@@ -141,7 +141,7 @@ internal sealed class PortablePurifier : ItemComponent, IPortablePurifier, IItem
             label.SetLabel((int)(contents.GetAmount(water) * 10000L / contents.Volume), false);
         return true;
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output) => output.Add(charge);
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output) => output.Add(charge);
     public string StateKey => "ps::component/portable_purifier";
     public int SchemaVersion => 1;
     public JObject SaveData() => new() { ["charge"] = Remaining };

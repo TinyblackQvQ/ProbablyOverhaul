@@ -81,8 +81,9 @@ internal sealed class LimitedOutputCell : ItemComponent,IItemDropTarget,IItemPow
     }
     public bool CanSupply(int amount) => Owner?.Lifecycle == ItemLifecycle.Alive && (uint)amount <= Output;
     public bool TrySupply(int amount) => CanSupply(amount);
-    public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter writer)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter writer)
     {
+    var item = context.Item;
         bool languageChanged = textRevision != outputText.Revision;
         if (languageChanged || displayedOutput != Output)
         {
@@ -224,7 +225,7 @@ internal sealed class AccumulatingBooster : Workstation,IMachinePowerDraw,ITurbo
             GetSlot(0).Item?.TryGet<IItemPower>(out var power)!=true || !power.TrySupply(rate)) return false;
         charge+=rate; MarkDataChanged(); return true;
     }
-    public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter writer)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter writer)
     {
         var key = (charge, rate, text["charge"].Revision);
         if (lastReading != key)

@@ -454,13 +454,27 @@ public sealed partial class ShopSession
         return true;
     }
 
-    internal long? CounterListPrice(IGameItem item, Action<TradePriceLine> explain)
+    /// <summary>Read-only quote and itemized pricing breakdown for one counter item without modifying trade state.</summary>
+    public bool TryExplainCounterPrice(IGameItem item, out TradeDirection direction, out long? price, Action<TradePriceLine> explain = null)
     {
         RequireAccess();
-        if (!GetOffer(item,out var direction,out var buyer,out var ask,explain)) return null;
-        if (ActiveTrade is { } session && session.TryQuote(buyer,item,ask,true,out var trade,explain)) return trade.QuotedPrice;
-        return direction == TradeDirection.PlayerBuys ? ask : null;
+        price = null;
+        if (!GetOffer(item, out direction, out var buyer, out var ask, explain)) return false;
+        if (ActiveTrade is { } session && session.TryQuote(buyer, item, ask, true, out var trade, explain))
+        {
+            price = trade.QuotedPrice;
+            return true;
+        }
+        if (direction == TradeDirection.PlayerBuys)
+        {
+            price = ask;
+            return true;
+        }
+        return false;
     }
+
+    internal long? CounterListPrice(IGameItem item, Action<TradePriceLine> explain) =>
+        TryExplainCounterPrice(item, out _, out var price, explain) ? price : null;
 
     private static bool IsTradeArea(ShopArea area) => area == ShopArea.Counter || area == ShopArea.FrontCounter;
 

@@ -79,7 +79,7 @@ internal static class PowerSourceContent
         internal EnergyCreditGauge(StoredItemPower power, I18n.TextRef title, int baseValue, int valuePercent, I18n.TextRef hint)
         { this.power = power; this.title = title; this.baseValue = baseValue; this.valuePercent = valuePercent; this.hint = hint; }
         public long UnitValue => baseValue + (long)power.Charge * valuePercent / 100;
-        public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+        public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
         {
             if (lastCharge != power.Charge)
             {

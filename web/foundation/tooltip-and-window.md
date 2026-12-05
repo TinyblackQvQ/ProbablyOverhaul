@@ -17,11 +17,11 @@ public sealed class HeaterWear : ItemComponent, IItemInfoProvider
 {
     public int Durability { get; private set; } = 80;
 
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         UI.Row(UI.ProgressBar(Durability, 100), UI.Text($"耐久 {Durability}%"))
             .OnlyIn(ItemInfoView.Details)
-            .Write(view, output);
+            .Write(context.View, output);
     }
 }
 
@@ -32,7 +32,7 @@ plan.OnPostRegister(BuiltInFlows.Items, writer =>
 });
 
 // 方式 C：运行时仅替换单件物品实例上的某个组件提示
-item.SetInfoBuilder(component, c => UI.Text($"仅此件显示：{c.Durability}"));
+item.SetInfoBuilder(component, (_, c) => UI.Text($"仅此件显示：{c.Durability}"));
 ```
 
 ### 2. 配置物品开窗与机器面板分区
@@ -69,9 +69,27 @@ ItemWindows.SetWindowBuilder(itemDef, item =>
 ```csharp
 public enum ItemInfoView { Summary, Details }
 
+[Flags]
+public enum ItemInfoModifiers { None = 0, Expand = 1 << 0, Control = 1 << 1, Alt = 1 << 2, Dragging = 1 << 3 }
+
+public readonly struct ItemInfoContext
+{
+    public IGameItem Item { get; }
+    public ItemInfoView View { get; }
+    public ItemPossession Viewer { get; }
+    public bool IsUnpaid { get; }
+    public IComponentHost Host { get; }
+    public ItemInfoModifiers Modifiers { get; }
+    public ItemPossession ItemPossession { get; }
+    public IComponentHost ItemOwner { get; }
+    public IComponentHost ViewerOwner { get; }
+    public bool IsOwnedByViewer { get; }
+    public bool IsExpanded { get; }
+}
+
 public interface IItemInfoProvider : IItemComponent
 {
-    void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output);
+    void WriteInfo(in ItemInfoContext context, IItemInfoWriter output);
 }
 
 public interface IItemInfoWriter
@@ -80,6 +98,7 @@ public interface IItemInfoWriter
 }
 
 public delegate ItemInfo ComponentInfoBuilder<in T>(T component) where T : class, IItemComponent;
+public delegate ItemInfo ItemInfoBuilder<in T>(ItemInfoContext context, T component) where T : class, IItemComponent;
 
 public interface IItemInfoPresentation { }
 
@@ -114,7 +133,8 @@ public readonly struct ItemInfo
 public static class ItemInformation
 {
     public static void Write(IGameItem item, ItemInfoView view, IItemInfoWriter output);
-    public static void SetInfoBuilder<T>(this IGameItem item, T component, ComponentInfoBuilder<T> build)
+    public static void Write(in ItemInfoContext context, IItemInfoWriter output);
+    public static void SetInfoBuilder<T>(this IGameItem item, T component, ItemInfoBuilder<T> build)
         where T : class, IItemComponent;
 }
 ```
@@ -307,4 +327,50 @@ ItemContextActions.For(builder).Add(
     (item, player) => { /* 更新组件状态 */ },
     (item, player) => player.HeldItems.Contains(item));
 ```
+
+---
+
+## 四、Tooltip 有序块、查看者上下文与插槽式鉴定扩展
+
+### 1. 有序 Tooltip 块与图文对齐（`BuiltInFlows.TooltipBlocks`、`UI.SplitRow`）
+
+```csharp
+using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Presentation;
+
+plan.OnPostRegister(BuiltInFlows.TooltipBlocks, writer =>
+{
+    var badge = new TooltipBlockDefinition(new ResourceId("mymod", "tooltip_block", "badge"), 999,
+        static (ctx, output) => output.Add(new ItemInfoEntry("CUSTOM-HEADER")));
+    badge.After.Add(TooltipBlocks.Name);
+    badge.Before.Add(TooltipBlocks.Manufacturer);
+    writer.Register(badge);
+
+    // 名称 + 制造商按可用宽度合并成同一行，超宽时自动折回独立两行
+    writer.Get(TooltipBlocks.Name).Write = static (ctx, output) =>
+    {
+        if (!ctx.IncludeItemText || ctx.Item == null) return;
+        if (ctx.TryReadTitle(out var title) && ctx.TryReadManufacturer(out _, out _, out var maker))
+            ctx.WriteInlineOrStacked(output, title, maker);
+        else if (ctx.TryReadTitle(out var onlyTitle))
+            output.Add(new ItemInfoEntry(onlyTitle));
+    };
+});
+```
+
+### 2. 查看者与货权上下文（`IItemInfoProvider`、`ItemInfoContext`）
+
+`IItemInfoProvider.WriteInfo(in ItemInfoContext context, IItemInfoWriter output)` 与两参 `ReplaceInfoBuilder<T>` 默认接收完整 `ItemInfoContext`——可直接读取查看者所持探测工具（如 `GeneScanner.Readout`）、货权归属（`IsUnpaid` / `IsOwnedByViewer`）、宿主（`Host as ShopSession`）或按键展开态（`Modifiers` / `IsExpanded`）：
+
+```csharp
+writer.ReplaceInfoBuilder<MyComponent>((ctx, comp) =>
+    UI.Text(ctx.IsUnpaid ? "未付款商品" : ctx.IsExpanded ? "完整细节" : "简要提示"));
+```
+
+### 3. 插槽式鉴定选项、只读报价预览与资源别名
+
+- **鉴定插槽与 Option 自持数据**（`BuiltInFlows.AppraisalProfiles`、`ItemAppraisalOption`、`ConfigurableItemAppraisal`）：每个 `ItemAppraisalOption` 持有自己的 `Label`、`Artwork` / `ComposeLayers`、`CheckProblem` 与 `ReadEvidence`，可通过 `BuiltInFlows.AppraisalProfiles` 扩展或替换现有物品选项，或直接为新物品装配 `ConfigurableItemAppraisal`。
+- **只读报价与估价预测**：公开 `TradeValue.Estimate` / `TradeValue.ExplainIntrinsic`、`ShopSession.TryExplainCounterPrice` 与 `ShopAppraisal.TryPreviewEstimate`。
+- **资源别名与背景 RID**：在 `BuiltInFlows.Assets` 中通过 `writer.RegisterAlias(aliasId, targetId)` 复用同一已发布资源并可用 `TryGetSource` 查询现有绑定；通缉令纸张（`ShopArtwork.WantedBulletinPaper`）、文档页/多语手册页（`ShopArtwork.DocumentPage`）、目的地预览/布景（`OutsideDestinationDefinition.PreviewSprite` / `StageBackdropSprite`）与固定治安官立绘（`ShopArtwork.SecurityLeadPortrait` / `SecurityPartnerPortrait`）均走统一 `AssetCatalog` 解析。
 

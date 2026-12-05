@@ -111,7 +111,7 @@ internal sealed class ScavengingScanner : ItemComponent, IScavengingScanner, IIt
         return true;
     }
 
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         if (upgrades < 17) output.Add(new ItemInfoEntry(hint.Value));
         var template = chance.Value;

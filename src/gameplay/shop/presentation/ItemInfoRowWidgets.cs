@@ -87,6 +87,7 @@ public static class ItemInfoRowWidgets
     internal static ItemInfoRowBinding Plain(ItemInfoRowContext context)
     {
         var label = Text(context, "Text");
+        label.fontSize = context.Visuals?.TooltipFontSize ?? 13;
         label.enableWordWrapping = true;
         label.alignment = TextAlignmentOptions.TopLeft;
         var layout = context.Root.gameObject.AddComponent<LayoutElement>();
@@ -95,7 +96,9 @@ public static class ItemInfoRowWidgets
             var formatter = new ProbablyOverhaul.Rendering.ItemInfoText(context.View, ShopItemInfoRows.TooltipText);
             ShopItemInfoRows.WriteTooltipRow(formatter, entry);
             label.text = formatter.ToString();
-            layout.preferredHeight = Mathf.Max(20, label.GetPreferredValues(label.text, context.Root.rect.width, float.PositiveInfinity).y);
+            float available = context.Root.rect.width;
+            layout.preferredWidth = label.GetPreferredValues(label.text).x;
+            layout.preferredHeight = Mathf.Max(20, label.GetPreferredValues(label.text, available > 0 ? available : float.PositiveInfinity, float.PositiveInfinity).y);
         });
     }
 

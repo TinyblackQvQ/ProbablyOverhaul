@@ -93,8 +93,9 @@ internal sealed class MoistureFarm : ProcessingWorkstation
     }
     private int infoVersion = -1, infoSharing;
     private ItemInfoEntry info, sharingInfo;
-    public override void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter writer)
+    public override void WriteInfo(in ItemInfoContext context, IItemInfoWriter writer)
     {
+    var item = context.Item;
         int version = item.Components.InformationVersion;
         var held = item.Components.Possession ?? (item.ImmediateHolder() as ShopGrid)?.Session?.Player.HeldItems;
         int peers = held?.Count(Producing) ?? 0;

@@ -21,8 +21,9 @@ public interface ITradePriceSource
 
 public static class TradeValue
 {
-    internal static (long Value, long Basis) Estimate(IGameItem item)
+    public static (long Value, long Basis) Estimate(IGameItem item)
     {
+        if (item == null) throw new ArgumentNullException(nameof(item));
         long unit = item.UnitValue;
         long basis = item is not IItemValueOverride { CustomUnitValue: not null } && item.TryGet<IItemValueBasis>(out var intrinsic)
             ? intrinsic.BaseValue : item.Components.HasPriceContributions ? item.BaseUnitValue : unit;
@@ -30,8 +31,10 @@ public static class TradeValue
         return ((long)Math.Clamp(contents + unit, 0, long.MaxValue), (long)Math.Clamp(contents + basis, 0, long.MaxValue));
     }
 
-    internal static void ExplainIntrinsic(IGameItem item, Action<TradePriceLine> record)
+    public static void ExplainIntrinsic(IGameItem item, Action<TradePriceLine> record)
     {
+        if (item == null) throw new ArgumentNullException(nameof(item));
+        if (record == null) throw new ArgumentNullException(nameof(record));
         if (item is not IItemValueOverride { CustomUnitValue: not null } && item.TryGet<IItemValueBasis>(out var intrinsic))
             intrinsic.ExplainValue(record);
         var contributions = item.Components.ValueModifiers;

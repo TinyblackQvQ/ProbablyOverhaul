@@ -89,8 +89,8 @@ internal sealed class CounterArrestView : IDisposable
                 }
                 return visuals.Assets.GetSprite(new("ps", "sprite", "portraits/" + id));
             }
-            first = Portrait("arrest.leadPortrait");
-            second = shooting ? null : Portrait("arrest.partnerPortrait");
+            first = visuals.Assets?.GetSprite(ShopArtwork.SecurityLeadPortrait) ?? Portrait("arrest.leadPortrait");
+            second = shooting ? null : (visuals.Assets?.GetSprite(ShopArtwork.SecurityPartnerPortrait) ?? Portrait("arrest.partnerPortrait"));
             if (!shooting) SetGlass(true, audio);
             if ((string)current.Data["arrest.line"] == "alarm") audio.Channel<Audio.EffectsChannel>().Play(Alarm);
         }

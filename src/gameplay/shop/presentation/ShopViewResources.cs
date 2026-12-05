@@ -52,6 +52,7 @@ internal sealed class ShopViewResources
     internal Func<long,long,string> EstimatedValue;
     internal Func<long,string> BoughtAt;
     internal Func<string> OpenItemHint;
+    internal IReadOnlyList<Presentation.TooltipBlockDefinition> TooltipBlocks;
     internal ReputationLayout Reputation;
     internal PhoneLayout Phone;
     internal NetworkArtwork Network;

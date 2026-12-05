@@ -50,8 +50,8 @@ public sealed class ItemWriter : ContentContext
         Registration.ItemEdits.ReplaceInfoBuilder(new ItemInfoRule<T>(build));
     }
 
-    /// <summary>Build this component's rows using the item currently being displayed.</summary>
-    public void ReplaceInfoBuilder<T>(Func<IGameItem, T, ItemInfo> build) where T : class, IItemComponent
+    /// <summary>Build this component's rows using the active display, viewer and host context.</summary>
+    public void ReplaceInfoBuilder<T>(ItemInfoBuilder<T> build) where T : class, IItemComponent
     {
         RequireActive();
         Registration.ItemEdits.ReplaceInfoBuilder(new ItemInfoRule<T>(build));

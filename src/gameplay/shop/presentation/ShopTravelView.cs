@@ -239,7 +239,12 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
     {
         if (stage != null) { stage.SetActive(false); UnityEngine.Object.Destroy(stage); }
         if (returnControl != null) { returnControl.SetActive(false); UnityEngine.Object.Destroy(returnControl); }
-        if (merchantArtwork != null) merchantArtwork.Scenery.SetActive(false);
+        if (merchantArtwork != null)
+        {
+            if (merchantArtwork.SceneryRenderer != null)
+                merchantArtwork.SceneryRenderer.sprite = merchantArtwork.DefaultBackdrop;
+            merchantArtwork.Scenery.SetActive(false);
+        }
         merchantArtwork = null;
         merchantBalance = merchantReturn = null;
         shownMerchantBalance = null;
@@ -268,19 +273,30 @@ public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateU
             RefreshChangedGrids();
             return;
         }
+        var backdropOverride = !destination.SceneId.HasValue
+            ? (visuals.Assets ?? shop.Catalog.Results.Get(Content.BuiltInFlows.Assets))?.GetSprite(destination.StageBackdropSprite ?? ShopArtwork.DestinationBackdrop(destination.Id))
+            : null;
         if (!destination.SceneId.HasValue && destination.StageArtwork != null && shop.HasMerchantCounters &&
             visuals.Transit.TradeAreas.TryGetValue(destination.StageArtwork, out merchantArtwork))
-            merchantArtwork.Scenery.SetActive(true);
-        else if (!destination.SceneId.HasValue && destination.StageArtwork != null &&
-            visuals.Transit.Backdrops.TryGetValue(destination.StageArtwork, out var backdrop))
         {
-            var surface = WindowUI.Stretch(travelLayer, destination.StageArtwork);
-            surface.SetAsFirstSibling();
-            var aspect = surface.gameObject.AddComponent<UnityEngine.UI.AspectRatioFitter>();
-            aspect.aspectMode = UnityEngine.UI.AspectRatioFitter.AspectMode.FitInParent;
-            aspect.aspectRatio = backdrop.rect.width / backdrop.rect.height;
-            WindowUI.Image(surface, backdrop, Color.white);
-            stage = surface.gameObject;
+            if (backdropOverride != null && merchantArtwork.SceneryRenderer != null)
+                merchantArtwork.SceneryRenderer.sprite = backdropOverride;
+            merchantArtwork.Scenery.SetActive(true);
+        }
+        else if (!destination.SceneId.HasValue)
+        {
+            Sprite backdrop = backdropOverride ?? (destination.StageArtwork != null &&
+                visuals.Transit.Backdrops.TryGetValue(destination.StageArtwork, out var fallback) ? fallback : null);
+            if (backdrop != null)
+            {
+                var surface = WindowUI.Stretch(travelLayer, destination.StageArtwork ?? destination.Id.Id);
+                surface.SetAsFirstSibling();
+                var aspect = surface.gameObject.AddComponent<UnityEngine.UI.AspectRatioFitter>();
+                aspect.aspectMode = UnityEngine.UI.AspectRatioFitter.AspectMode.FitInParent;
+                aspect.aspectRatio = backdrop.rect.width / backdrop.rect.height;
+                WindowUI.Image(surface, backdrop, Color.white);
+                stage = surface.gameObject;
+            }
         }
         if (shop.HasMerchantCounters) ShowMerchantView();
         if (destination.Activity != null || destination.UsesCarriedInventory)

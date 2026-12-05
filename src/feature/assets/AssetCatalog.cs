@@ -30,7 +30,9 @@ public sealed class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.I
     }
 
     private readonly Dictionary<ResourceId, Graphic> declarations = new();
+    private readonly Dictionary<ResourceId, (ResourceId Target, string Source)> aliases = new();
     private readonly Dictionary<ResourceId, Func<Stream>> files = new();
+    private readonly Dictionary<ResourceId, string> fileSources = new();
     private readonly Dictionary<ResourceId, object> native = new();
     private readonly List<ResourceId> precursors = new();
     private readonly CancellationTokenSource lifetime = new();
@@ -64,6 +66,7 @@ public sealed class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.I
     {
         if (id.Kind != kind) throw new ArgumentException("Expected a " + kind + " ID: " + id);
         if (value == null) CheckPath(path);
+        aliases.Remove(id);
         declarations[id] = new Graphic { Value = value, Source = source, Path = path, Resolved = value != null };
     }
 
@@ -71,10 +74,68 @@ public sealed class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.I
     {
         if (id.Kind != "data") throw new ArgumentException("Expected a data ID.", nameof(id));
         CheckPath(path);
+        aliases.Remove(id);
         if (host != null) files[id] = host.OpenRead(source, path);
         else if (packageRoots != null && packageRoots.TryGetValue(source, out string directory))
             files[id] = UnityAssetHost.OpenLocal(directory, path);
         else throw new InvalidOperationException("No package host for asset contributor " + source);
+        fileSources[id] = source;
+    }
+
+    internal void SetAlias(ResourceId alias, ResourceId target, string source)
+    {
+        if (alias.Kind is not ("sprite" or "texture" or "data"))
+            throw new ArgumentException("Unsupported asset kind for alias: " + alias.Kind, nameof(alias));
+        if (alias.Kind != target.Kind)
+            throw new ArgumentException($"Alias kind '{alias.Kind}' must match target kind '{target.Kind}'.", nameof(target));
+        if (alias.Equals(target))
+            throw new ArgumentException("An asset alias cannot target itself.", nameof(target));
+        // Validate eagerly against existing alias chain to catch immediate cycles during registration.
+        var cursor = target;
+        var seen = new HashSet<ResourceId> { alias };
+        while (aliases.TryGetValue(cursor, out var next))
+        {
+            if (!seen.Add(next.Target))
+                throw new InvalidOperationException("Cyclic asset alias involving " + alias);
+            cursor = next.Target;
+        }
+        declarations.Remove(alias);
+        files.Remove(alias);
+        fileSources.Remove(alias);
+        aliases[alias] = (target, source);
+    }
+
+    private ResourceId FollowAlias(ResourceId id)
+    {
+        if (aliases.Count == 0 || !aliases.TryGetValue(id, out var entry)) return id;
+        var cursor = entry.Target;
+        int steps = 0;
+        while (aliases.TryGetValue(cursor, out entry))
+        {
+            if (++steps > aliases.Count || cursor.Equals(id))
+                throw new InvalidOperationException("Cyclic asset alias involving " + id);
+            cursor = entry.Target;
+        }
+        return cursor;
+    }
+
+    public bool IsRegistered(ResourceId id) =>
+        declarations.ContainsKey(id) || files.ContainsKey(id) || aliases.ContainsKey(id);
+
+    public bool TryGetSource(ResourceId id, out string source)
+    {
+        if (declarations.TryGetValue(id, out var graphic)) { source = graphic.Source; return true; }
+        if (fileSources.TryGetValue(id, out source)) return true;
+        if (aliases.TryGetValue(id, out var alias)) { source = alias.Source; return true; }
+        source = null;
+        return false;
+    }
+
+    public bool TryGetAliasTarget(ResourceId id, out ResourceId target)
+    {
+        if (aliases.TryGetValue(id, out var alias)) { target = alias.Target; return true; }
+        target = default;
+        return false;
     }
 
     /// <summary>Open a registered data file on demand. The caller owns the stream.</summary>
@@ -82,7 +143,8 @@ public sealed class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.I
     {
         RequireMainThread();
         if (id.Kind != "data") throw new ArgumentException("Expected a data ID.", nameof(id));
-        return files.TryGetValue(id, out var open) ? open() : throw new KeyNotFoundException("Unregistered data file: " + id);
+        var target = FollowAlias(id);
+        return files.TryGetValue(target, out var open) ? open() : throw new KeyNotFoundException("Unregistered data file: " + id);
     }
 
     internal Task<T> RunSound<T>(Func<CancellationToken, T> work) => Run(soundReaders, work);
@@ -178,9 +240,10 @@ public sealed class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.I
     internal object Resolve(ResourceId id)
     {
         RequireMainThread();
-        if (declarations.TryGetValue(id, out var entry))
-            return entry.Resolved ? entry.Value : throw new InvalidOperationException("Asset is not published: " + id);
-        if (!native.TryGetValue(id, out var value)) native[id] = value = host?.FindGraphic(id);
+        var target = FollowAlias(id);
+        if (declarations.TryGetValue(target, out var entry))
+            return entry.Resolved ? entry.Value : throw new InvalidOperationException("Asset is not published: " + target);
+        if (!native.TryGetValue(target, out var value)) native[target] = value = host?.FindGraphic(target);
         return value;
     }
     public Sprite GetSprite(ResourceId id) => id.Kind == "sprite" ? (Sprite)Resolve(id) : throw new ArgumentException("Expected a sprite ID.");
@@ -194,7 +257,7 @@ public sealed class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.I
         disposed = true;
         lifetime.Cancel();
         host?.Dispose();
-        declarations.Clear(); files.Clear(); native.Clear(); precursors.Clear();
+        declarations.Clear(); aliases.Clear(); files.Clear(); fileSources.Clear(); native.Clear(); precursors.Clear();
         if (reads != null) _ = reads.ContinueWith(task => { _ = task.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
         reads = null; uploads = null;
         lifetime.Dispose();

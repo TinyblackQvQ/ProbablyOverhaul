@@ -94,6 +94,7 @@ internal sealed class BaseGameContent : ContentMod
         Trading.ItemAcquisition.Register(plan);
         Manufacturing.Furnace.Configure(plan);
         ItemTooltipText.Configure(plan, openingText);
+        Presentation.TooltipBlocks.Configure(plan);
         configurePresentation?.Invoke(plan);
     }
 }

@@ -63,7 +63,7 @@ internal sealed class NightDebris : ItemComponent, IShopFixture, IItemStateCompo
         }
         else MarkDataChanged();
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter writer)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter writer)
     {
         writer.Add(new ItemInfoEntry(nights + "/10", progress.Value));
         writer.Add(new ItemInfoEntry(fixedHint.Value));

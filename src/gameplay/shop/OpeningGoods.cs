@@ -24,30 +24,79 @@ public interface IAuthenticityLabel : IItemComponent
     void Relabel(bool? genuine);
 }
 
-internal sealed class CigaretteMarkings : ItemAppraisal, ICigaretteMarkings, IAuthenticityLabel, IEditableItemLabel, IItemUnitValue, IInspectionView, IInspectionLayers, IItemStateComponent, IItemInfoProvider
+internal sealed class CigaretteMarkings : ItemAppraisal, ICigaretteMarkings, IAuthenticityLabel, IEditableItemLabel, IItemUnitValue, IInspectionView, IItemStateComponent, IItemInfoProvider
 {
     private readonly ItemCategoryDefinition luxury;
     private int seal, logo, lettering, box;
     private bool damagedBox;
-    public bool Genuine => !damagedBox && (seal | logo | lettering | box) == 0;
+    internal int SealVariant => seal;
+    internal int LogoVariant => logo;
+    internal int LetteringVariant => lettering;
+    internal int BoxVariant => box;
+    internal bool DamagedBox => damagedBox;
+    public bool Genuine => !damagedBox && (seal | logo | lettering | box) == 0 && !TryFindFailingOption(out _);
     public long UnitValue => AdvertisedGenuine switch { true => 100, false => 50, _ => Owner.Definition.DefaultUnitValue };
     private readonly I18n.TextRef genuineText, counterfeitText;
-    internal CigaretteMarkings(ItemCategoryDefinition luxury, I18n.TextRef genuineText, I18n.TextRef counterfeitText)
-    { this.luxury = luxury; this.genuineText = genuineText; this.counterfeitText = counterfeitText; }
+    internal CigaretteMarkings(ItemCategoryDefinition luxury, I18n.TextRef genuineText, I18n.TextRef counterfeitText, AppraisalProfileSnapshot profile = null)
+    {
+        this.luxury = luxury; this.genuineText = genuineText; this.counterfeitText = counterfeitText;
+        if (profile != null) UseProfile(profile);
+    }
     public void Relabel(bool? genuine)
     {
         AdvertisedGenuine = genuine;
         Owner.Categories.Set(luxury, genuine == true);
         MarkDataChanged();
     }
-    private static readonly System.Collections.Generic.IReadOnlyList<ItemAppraisalOption> problems = ItemAppraisalOption.Issues("lettering", "color", "seal", "logo", "box");
-    public override string ActualState => Genuine ? "genuine" : "counterfeit";
-    public override string ClaimedState => SelectedId;
-    public override System.Collections.Generic.IReadOnlyList<ItemAppraisalOption> InspectionItems => problems;
-    public override bool HasProblem(ItemAppraisalOption option) => option?.Id switch
+
+    private static string MarkText(int variant) => variant == 0 ? "standard" : variant < 0 ? "missing" : $"variant {variant}";
+    private static void AddLayer(IInspectionLayerWriter layers, int order, string part, int variant)
     {
-        "lettering" => lettering != 0, "color" => box > 0, "box" => damagedBox, "seal" => seal != 0, "logo" => logo != 0, _ => false
-    };
+        if (variant >= 0) layers.Add(order, new Resources.ResourceId("ps", "inspection_layer", "cigarette/" + part + "/" + variant));
+    }
+
+    private static readonly IReadOnlyList<ItemAppraisalOption> defaultProblems = CreateOptions();
+
+    internal static AppraisalProfile RegisterProfile(AppraisalProfileWriter writer) =>
+        writer.Define(Item("packet_red_cigarette"), profile =>
+        {
+            profile.AddBaseLayer(0, new Resources.ResourceId("ps", "inspection_layer", "cigarette/box/0"));
+            foreach (var option in defaultProblems) profile.Add(option);
+        });
+
+    private static CigaretteMarkings Self(IGameItem item) => item.Get<IItemAppraisal>() as CigaretteMarkings;
+
+    private static IReadOnlyList<ItemAppraisalOption> CreateOptions() => Array.AsReadOnly(new[]
+    {
+        ItemAppraisalOption.Issue("lettering",
+            item => Self(item)?.LetteringVariant is not (null or 0),
+            (item, layers) => { if (Self(item) is { } m) AddLayer(layers, 20, "lettering", m.LetteringVariant); },
+            item => Self(item) is { } m ? MarkText(m.LetteringVariant) : null,
+            order: 20),
+        ItemAppraisalOption.Issue("color",
+            item => Self(item)?.BoxVariant > 0,
+            (item, layers) => { if (Self(item) is { BoxVariant: > 0 } m) AddLayer(layers, 10, "box", m.BoxVariant); },
+            item => Self(item) is { } m ? MarkText(m.BoxVariant) : null,
+            order: 10),
+        ItemAppraisalOption.Issue("seal",
+            item => Self(item)?.SealVariant is not (null or 0),
+            (item, layers) => { if (Self(item) is { } m) AddLayer(layers, 40, "seal", m.SealVariant); },
+            item => Self(item) is { } m ? MarkText(m.SealVariant) : null,
+            order: 40),
+        ItemAppraisalOption.Issue("logo",
+            item => Self(item)?.LogoVariant is not (null or 0),
+            (item, layers) => { if (Self(item) is { } m) AddLayer(layers, 30, "logo", m.LogoVariant); },
+            item => Self(item) is { } m ? MarkText(m.LogoVariant) : null,
+            order: 30),
+        ItemAppraisalOption.Issue("box",
+            item => Self(item)?.DamagedBox == true,
+            null,
+            item => Self(item)?.DamagedBox == true ? "damaged" : "standard")
+    });
+
+    protected override IReadOnlyList<ItemAppraisalOption> DefaultInspectionItems => defaultProblems;
+    public override string ActualState => !damagedBox && !TryFindFailingOption(out var bad) ? "genuine" : "counterfeit";
+    public override string ClaimedState => SelectedId;
     protected override void Reveal() => Relabel(Genuine);
     private static readonly Resources.ResourceId georgioVisit = new("ps", "customer", "georgio2");
     protected override Conversation CreateResponse(ShopSession shop, bool dispute, bool correct, Action resolve)
@@ -82,27 +131,16 @@ internal sealed class CigaretteMarkings : ItemAppraisal, ICigaretteMarkings, IAu
         this.seal = seal; this.logo = logo; this.lettering = lettering; this.box = box; this.damagedBox = damagedBox;
         Relabel(advertisedGenuine);
     }
-    public void Compose(IInspectionLayerWriter layers)
+    protected override void ComposeBaseLayers(IInspectionLayerWriter layers)
     {
-        void Mark(int order, string part, int variant)
-        {
-            if (variant >= 0) layers.Add(order,new Resources.ResourceId("ps","inspection_layer","cigarette/"+part+"/"+variant));
-        }
-        Mark(0,"box",0);
-        if (box > 0) Mark(10,"box",box);
-        Mark(20,"lettering",lettering);
-        Mark(30,"logo",logo);
-        Mark(40,"seal",seal);
+        if (!HasProfile) AddLayer(layers, 0, "box", 0);
     }
     public ItemWindowContent BuildInspection() => new ItemHostedWindow(new Unity.InspectionWindow(Owner));
-    public ItemInfoEntry Inspect()
-    {
-        string Mark(int variant) => variant == 0 ? "standard" : variant < 0 ? "missing" : $"variant {variant}";
-        return new ItemInfoEntry($"Seal: {Mark(seal)} · Logo: {Mark(logo)} · Lettering: {Mark(lettering)} · Box: {Mark(box)}", Owner.DisplayName);
-    }
+    public ItemInfoEntry Inspect() =>
+        new($"Seal: {MarkText(seal)} · Logo: {MarkText(logo)} · Lettering: {MarkText(lettering)} · Box: {MarkText(box)}", Owner.DisplayName);
     public string StateKey => "ps::component/cigarette_markings";
     public int SchemaVersion => 1;
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         if (AdvertisedGenuine.HasValue) output.Add(new ItemInfoEntry(AdvertisedGenuine.Value ? genuineText.Value : counterfeitText.Value));
     }
@@ -155,7 +193,7 @@ internal sealed class Magnifier : ItemComponent, IItemInspectionTool, IItemTarge
         return true;
     }
     public bool TryUseOn(IGameItem item) => TryInspect(item);
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     { if (reading.HasValue) output.Add(reading.Value); }
 }
 
@@ -228,6 +266,7 @@ internal static class OpeningGoods
 
     internal static void Register(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.AppraisalProfiles, w => CigaretteMarkings.RegisterProfile(w));
         plan.OnRegister(BuiltInFlows.Categories, w =>
         {
             w.RegisterCategory("pinned").ShowInTooltip = false;
@@ -236,8 +275,9 @@ internal static class OpeningGoods
             w.RegisterCategory("storable_package").ShowInTooltip = false;
             w.RegisterCategory("nestable_device").ShowInTooltip = false;
         });
-        plan.OnRegister(BuiltInFlows.Items, w =>
+        plan.OnRegister(BuiltInFlows.Items, (w, results) =>
         {
+            var profiles = results.Get(BuiltInFlows.AppraisalProfiles);
             Define(w, "wire", "Wire", 16, "Items/items_construction", "wire", 2, 2, null, "material", "basic_material");
             RegisterBags(w);
             SupplyCrates.Register(w);
@@ -253,11 +293,12 @@ internal static class OpeningGoods
             var genuine = texts.Bind(mechanic,"mech_condition_genuine","Genuine");
             var counterfeit = texts.Bind(mechanic,"mech_condition_counterfeit","Counterfeit");
             var suffix = texts.Bind(mechanic,"mech_suffix_counterfeit","(Counterfeit)");
+            profiles.TryGet(Item("packet_red_cigarette"), out var cigProfile);
             var packet = Define(w, "packet_red_cigarette", "Red Cigarettes", 80, "Items/items_amenities", "cig_red", 2, 2, b =>
             {
                 b.Add<IPlayerItemUse>(new UseNicotine());
-                var marks = new CigaretteMarkings(luxury,genuine,counterfeit);
-                b.Add<IItemAppraisal>(marks); b.Add<IEditableItemLabel>(marks); b.Add<IAuthenticityLabel>(marks); b.Add<IItemUnitValue>(marks);
+                var marks = new CigaretteMarkings(luxury,genuine,counterfeit,cigProfile);
+                b.Add<IItemAppraisal>(marks); b.Add<IInspectionLayers>(marks); b.Add<IEditableItemLabel>(marks); b.Add<IAuthenticityLabel>(marks); b.Add<IItemUnitValue>(marks);
                 b.Add<IVisualEvidence>(marks); b.Add<ICigaretteMarkings>(marks); b.Add<IInspectionView>(marks);
             }, "substance", "cigarette");
             var baseName = texts.Bind(packet.Id,"name",packet.DefaultName);

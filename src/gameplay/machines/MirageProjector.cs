@@ -90,7 +90,7 @@ internal sealed class MirageProjector : Workstation, IMachinePowerDraw, IRecharg
         }
         finally { Busy = false; }
     }
-    public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         UpdateStats();
         output.Add(bonusLine.Get(active ? activeText : idleText,cachedBonus,"0").WithPresentation(active ? ItemHintStyle.Complete : ItemHintStyle.Caution));

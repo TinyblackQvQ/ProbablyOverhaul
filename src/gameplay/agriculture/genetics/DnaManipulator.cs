@@ -234,7 +234,7 @@ internal sealed class DnaManipulator : ProcessingWorkstation, IPlantDnaManipulat
     }
     private static void AddHeat(IPlantGeneHost genome,IPlantGene gene) =>
         genome.SetHeat((int)Math.Min(int.MaxValue,(long)genome.Heat + 2 + Math.Abs((long)(gene?.Complexity ?? 0))));
-    public override void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public override void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         output.Add(new ItemInfoEntry((KeepDisk ? keepText : ejectText).Value));
         output.Add(new ItemInfoEntry(planText[(int)Message.EjectHint].Value));

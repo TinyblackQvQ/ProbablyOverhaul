@@ -26,6 +26,8 @@ internal sealed class TransitLayout
 internal sealed class MerchantStageLayout
 {
     internal GameObject Scenery;
+    internal SpriteRenderer SceneryRenderer;
+    internal Sprite DefaultBackdrop;
     internal Func<Rect> TabletViewport;
     internal TradeTabletArtwork.Control ReturnButton;
     internal TradeTabletArtwork.Caption ReturnCaption, Balance;
@@ -134,7 +136,9 @@ internal sealed class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus
             var header = Label(card.transform, 2, 0, 316, 42, 24, frame.fontLubrifont);
             header.fontStyle = FontStyles.UpperCase; header.text = route.Title?.ResolveIn(shop.Texts, shop.Text) ?? route.Name;
             var plate = ImageAt(card.transform, "Background", 12, 54, 296, 168, null, assets.ImagePlate);
-            var art = frame.GetImage(route.ImageKey ?? route.Id.Id);
+            var catalogAssets = shop.Catalog.Results.Get(Content.BuiltInFlows.Assets);
+            var art = catalogAssets?.GetSprite(route.PreviewSprite ?? ShopArtwork.DestinationPreview(route.Id))
+                ?? frame.GetImage(route.ImageKey ?? route.Id.Id);
             plate.gameObject.AddComponent<RectMask2D>();
             if (art != null && art.rect.width > 0 && art.rect.height > 0)
             {

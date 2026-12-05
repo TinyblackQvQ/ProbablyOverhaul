@@ -24,14 +24,14 @@ public static class CheckedItemProcessing
         private readonly ICheckedItemProcessor processor;
         private MachineStatusText info;
         internal ProcessInfo(ICheckedItemProcessor processor) => this.processor = processor;
-        public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output) =>
-            info.Build(item, processor).Write(view, output);
+        public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output) =>
+            info.Build(context.Item, processor).Write(context.View, output);
     }
 
     private sealed class DelegateProcessor : ICheckedItemProcessor, IItemInfoProvider
     {
         private MachineStatusText info;
-        public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output) => info.Build(item, this).Write(view, output);
+        public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output) => info.Build(context.Item, this).Write(context.View, output);
         private readonly Func<ItemProcessTrigger, ItemProcessMode, ProcessCheck> process;
         internal DelegateProcessor(Func<ItemProcessTrigger, ItemProcessMode, ProcessCheck> process) => this.process = process;
         public ProcessCheck CheckProcess(ItemProcessTrigger trigger) => process(trigger, ItemProcessMode.Preview);

@@ -1,14 +1,52 @@
 using System;
 using System.Collections.Generic;
+using ProbablyOverhaul.Components;
 
 namespace ProbablyOverhaul.Items;
 
 public enum ItemInfoView { Summary, Details }
 
-/// <summary>A component can emit any number of entries, in display order. Shared providers read the given host.</summary>
+[Flags]
+public enum ItemInfoModifiers
+{
+    None = 0,
+    Expand = 1 << 0,
+    Control = 1 << 1,
+    Alt = 1 << 2,
+    Dragging = 1 << 3
+}
+
+/// <summary>Read-only context supplied to contextual item information providers.</summary>
+public readonly struct ItemInfoContext
+{
+    public IGameItem Item { get; }
+    public ItemInfoView View { get; }
+    public ItemPossession Viewer { get; }
+    public bool IsUnpaid { get; }
+    public IComponentHost Host { get; }
+    public ItemInfoModifiers Modifiers { get; }
+    public ItemPossession ItemPossession => Item?.Components.Possession;
+    public IComponentHost ItemOwner => Item?.Components.Possession?.Owner;
+    public IComponentHost ViewerOwner => Viewer?.Owner;
+    public bool IsOwnedByViewer => Item != null && Viewer != null && !IsUnpaid && Viewer.Contains(Item);
+    public bool IsExpanded => (Modifiers & ItemInfoModifiers.Expand) != 0;
+
+    public ItemInfoContext(IGameItem item, ItemInfoView view, ItemPossession viewer = null, bool isUnpaid = false,
+        IComponentHost host = null, ItemInfoModifiers modifiers = ItemInfoModifiers.None)
+    {
+        Item = item;
+        View = view;
+        Viewer = viewer;
+        IsUnpaid = isUnpaid;
+        Host = host;
+        Modifiers = modifiers;
+    }
+}
+
+/// <summary>A component can emit any number of entries, in display order, reading item, view, viewer, ownership and host context.</summary>
 public interface IItemInfoProvider : IItemComponent
 {
-    void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output);
+    void WriteInfo(in ItemInfoContext context, IItemInfoWriter output);
 }
 
 public interface IItemInfoWriter
@@ -17,6 +55,9 @@ public interface IItemInfoWriter
 }
 
 public delegate ItemInfo ComponentInfoBuilder<in T>(T component)
+    where T : class, IItemComponent;
+
+public delegate ItemInfo ItemInfoBuilder<in T>(ItemInfoContext context, T component)
     where T : class, IItemComponent;
 
 /// <summary>Optional presentation supplied with a row. Readers can always use its text.</summary>
@@ -109,20 +150,21 @@ public readonly struct ItemInfo
 internal abstract class ItemInfoRule
 {
     internal abstract bool Matches(IItemComponent component);
-    internal abstract ItemInfo Build(IGameItem item, IItemComponent component);
+    internal abstract ItemInfo Build(in ItemInfoContext context, IItemComponent component);
 }
 
 internal sealed class ItemInfoRule<T> : ItemInfoRule where T : class, IItemComponent
 {
-    private readonly Func<IGameItem, T, ItemInfo> build;
-    internal ItemInfoRule(Func<IGameItem, T, ItemInfo> build) => this.build = build ?? throw new ArgumentNullException(nameof(build));
+    private readonly ItemInfoBuilder<T> build;
     internal ItemInfoRule(ComponentInfoBuilder<T> build)
     {
         if (build == null) throw new ArgumentNullException(nameof(build));
         this.build = (_, component) => build(component);
     }
+    internal ItemInfoRule(ItemInfoBuilder<T> build) =>
+        this.build = build ?? throw new ArgumentNullException(nameof(build));
     internal override bool Matches(IItemComponent component) => component is T;
-    internal override ItemInfo Build(IGameItem item, IItemComponent component) => build(item, (T)component);
+    internal override ItemInfo Build(in ItemInfoContext context, IItemComponent component) => build(context, (T)component);
 }
 
 internal readonly struct ItemInfoSource
@@ -132,10 +174,10 @@ internal readonly struct ItemInfoSource
     private readonly ItemInfoRule rule;
     internal ItemInfoSource(int index, IItemComponent component, ItemInfoRule rule)
     { ComponentIndex = index; this.component = component; this.rule = rule; }
-    internal void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    internal void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
-        if (rule == null) ((IItemInfoProvider)component).WriteInfo(item, view, output);
-        else rule.Build(item, component).Write(view, output);
+        if (rule != null) rule.Build(in context, component).Write(context.View, output);
+        else ((IItemInfoProvider)component).WriteInfo(in context, output);
     }
 }
 
@@ -153,7 +195,7 @@ public static class ItemInformation
             for (int i = registered.Length - 1; i >= 0; i--)
                 if (registered[i].Matches(component)) { rule = registered[i]; break; }
             IItemComponent source = component;
-            if (rule == null && !(component is IItemInfoProvider))
+            if (rule == null && component is not IItemInfoProvider)
             {
                 source = null;
                 if (defaults != null)
@@ -171,8 +213,10 @@ public static class ItemInformation
 
     public static void Write(IGameItem item, ItemInfoView view, IItemInfoWriter output) => TryWrite(item, view, output);
 
-    /// <summary>Replace this component's entire output on this item. Pass null to restore its assembly-time builder.</summary>
-    public static void SetInfoBuilder<T>(this IGameItem item, T component, ComponentInfoBuilder<T> build)
+    public static void Write(in ItemInfoContext context, IItemInfoWriter output) => TryWrite(in context, output);
+
+    /// <summary>Replace this component's output on this item. Pass null to restore its assembly-time builder.</summary>
+    public static void SetInfoBuilder<T>(this IGameItem item, T component, ItemInfoBuilder<T> build)
         where T : class, IItemComponent
     {
         if (item == null) throw new ArgumentNullException(nameof(item));
@@ -185,12 +229,19 @@ public static class ItemInformation
     // A builder can offer details even when it emits no summary rows.
     internal static bool TryWrite(IGameItem item, ItemInfoView view, IItemInfoWriter output)
     {
+        var context = new ItemInfoContext(item, view);
+        return TryWrite(in context, output);
+    }
+
+    internal static bool TryWrite(in ItemInfoContext context, IItemInfoWriter output)
+    {
         if (output == null) throw new ArgumentNullException(nameof(output));
+        var item = context.Item;
         if (item?.Lifecycle != ItemLifecycle.Alive) return false;
         item.Runtime?.RequireMainThread();
         var providers = item.Components.InfoProviders;
         foreach (var provider in providers)
-            provider.WriteInfo(item, view, output);
+            provider.WriteInfo(in context, output);
         return providers.Length != 0;
     }
 }

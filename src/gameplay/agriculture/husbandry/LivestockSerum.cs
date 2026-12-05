@@ -94,7 +94,7 @@ public sealed class AnimalIngester : ItemComponent, IAnimalIngester, IItemStateC
         if (active.Count > 0)
             foreach (var drug in drugs.Values) SetAmount(drug, 0);
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         foreach (var drug in drugs.Values)
             if (Amount(drug) is int amount && amount > 0)
@@ -165,7 +165,7 @@ internal sealed class LivestockSerum : ItemComponent, ILivestockSerum, IItemTarg
         MarkDataChanged();
         return true;
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output) => output.Add(new ItemInfoEntry(Doses + "/10"));
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output) => output.Add(new ItemInfoEntry(Doses + "/10"));
     public string StateKey => "ps::component/serum";
     public int SchemaVersion => 1;
     public JObject SaveData() => new() { ["doses"] = Doses };

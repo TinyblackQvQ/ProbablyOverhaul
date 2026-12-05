@@ -190,7 +190,7 @@ public sealed class StorageCoordinator : ItemComponent, IStorageCoordinator, IIt
         for (int i = 0; i < selected.Length; i++) selected[i] = tabs[i] >= 0 ? tabs[i] : throw new ArgumentOutOfRangeException(nameof(tabs));
         preset.Bindings.Add(new StorageBinding(ItemReference.To(item),selected)); Changed(); return true;
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         if (hints == null || revision != noPresets.Revision)
         {

@@ -41,7 +41,7 @@ internal sealed class AutoButcher : ItemComponent, IAutoButcher, IItemDropTarget
     public AnimalEnclosure Tray { get; }
     public int LastCount { get; private set; }
     public int LastRoe { get; private set; }
-    public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         var key = (LastCount,LastRoe,lastRun.Revision);
         if (shown != key)

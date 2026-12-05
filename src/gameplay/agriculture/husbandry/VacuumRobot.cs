@@ -118,7 +118,7 @@ internal sealed class VacuumRobot : ItemComponent, IVacuumRobot, IManualMachineA
                 if (item.TryGet<IAnimalWaste>(out _)) { item.Destroy(); changed = true; }
         return changed;
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         output.Add(new ItemInfoEntry((installedValue.HasValue ? burning ? definition.On : definition.Off : definition.Hint).Value));
         if (burning) output.Add(new ItemInfoEntry(definition.Description.Value));

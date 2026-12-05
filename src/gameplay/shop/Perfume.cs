@@ -49,7 +49,7 @@ internal sealed class Perfume : ItemComponent, ISecondHandItem, IItemInfoProvide
         Owner.SetValueModifier(this, value ? -50 : 0);
         MarkDataChanged();
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         if (IsSecondHand) output.Add(new ItemInfoEntry(secondHand.Value));
         output.Add(new ItemInfoEntry(remainingUses[uses], uses, 5, charges.Value, Presentation.ItemHintStyle.Progress));

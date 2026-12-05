@@ -194,7 +194,7 @@ internal sealed class WaterQualityLabel : ItemComponent, IWaterQualityLabel, IWa
     {
         if (sample != null) sample.Changed -= OnContentsChanged;
     }
-    public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output) { }
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output) { }
     private int declared = 9850;
     public bool Exposed { get; private set; }
     internal WaterQualityLabel(Chemical water) { this.water = water; }

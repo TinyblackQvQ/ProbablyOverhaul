@@ -137,7 +137,7 @@ internal sealed class PlantDnaDisk : ItemComponent, IPlantDnaDisk, IItemStateCom
         detail = gene == null ? null : details[gene.Id];
         rankLabel = DiskTraitInfo.RankLabel(rank);
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         if (Gene == null) { output.Add(new ItemInfoEntry(blankText.Value)); return; }
         output.Add(new ItemInfoEntry(detail.Name.Value + " " + rankLabel));

@@ -213,7 +213,7 @@ public sealed class LivestockFeedDispenser : ItemComponent, IFeedTarget, IFeedDi
     }
     public string StateKey => "probablystolen::component/feed_dispenser";
     public int SchemaVersion => 1;
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         output.Add(new ItemInfoEntry("<color=#9EE8E8>" + texts.Stored.Format(Total, Capacity) + "</color>"));
         int mysteryMeat = 0, other = 0, pellet = 0, industrial = 0;

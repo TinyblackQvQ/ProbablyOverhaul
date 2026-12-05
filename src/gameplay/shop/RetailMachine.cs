@@ -90,7 +90,7 @@ internal sealed class RetailCore : ItemComponent,IItemDropTarget,IMaterialUpgrad
         (part.Definition.Id.Equals(RetailFacilityContent.Electronics) && target.CanUpgrade(false) ||
          !fountain && part.TryGet<Manufacturing.IMetalMaterial>(out _) && target.CanUpgrade(true));
     private bool Use(IGameItem part)=>CanUse(part) && Parent.Upgrade(!part.Definition.Id.Equals(RetailFacilityContent.Electronics),part);
-    public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         if (Parent is RetailMachine facility) facility.WriteOperatingInfo(output);
     }
@@ -270,7 +270,7 @@ internal sealed class RetailMachine : Workstation, IMachinePowerDraw, IRetailFac
     public int VisibleWidth(int section)=>Region(section).Width;
     public string SectionTitleKey(int section)=>null;
     public bool TryGetPlacement(IGameItem item,out SlotPlacement placement)=>Storage.TryGetPlacement(item,out placement);
-    public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     { WriteOperatingInfo(output); output.Add(cashHint.Get(def.Cash,Cash,"0")); }
     internal void WriteOperatingInfo(IItemInfoWriter output)
     {

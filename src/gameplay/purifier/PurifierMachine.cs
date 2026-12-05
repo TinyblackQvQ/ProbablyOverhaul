@@ -93,8 +93,9 @@ public sealed class PurifierMachine : ItemMachine, IMachinePowerDraw, IModuleBre
     private long nextLimitCheck;
     private int limitVersion, maximumPurity;
     public static ItemInfo BuildDefaultInfo(PurifierMachine machine) => machine.statusInfo.Build(machine.Owner, machine);
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
+    var item = context.Item;
         if (purifier.PurityText == null) return;
         if (LastRemovedMicroliters != 0)
             output.Add(removedRow.Get(purifier.RemovedText, LastRemovedMicroliters / 1000m, "0.#"));

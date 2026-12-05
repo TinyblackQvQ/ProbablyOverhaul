@@ -9,14 +9,16 @@ internal static class MedicalConsumables
 {
     internal static void Configure(RegistrationPlan plan)
     {
-        plan.OnRegister(BuiltInFlows.Items, w =>
+        plan.OnRegister(BuiltInFlows.AppraisalProfiles, w => Immunivax.RegisterProfile(w));
+        plan.OnRegister(BuiltInFlows.Items, (w, results) =>
         {
             StockItem.Define(w, "salve", "Healing Salve", 80, "Items/items_medical", "salve", 2, 2, null, "medical");
             StockItem.Define(w, "pink_injector", "Pink Injector", 50, "Items/items_medical", "injector_pink", 4, 1,
                 b => b.Add<IPlayerItemUse>(new NarcoticUse()), "medical", "narcotic", "substance");
+            results.Get(BuiltInFlows.AppraisalProfiles).TryGet(StockItem.Item("large_purple_injector"), out var injectorProfile);
             var immunivax = StockItem.Define(w, "large_purple_injector", "Immunivax", 160, "Items/items_medical", "injector_purple_large", 4, 1, b =>
             {
-                var dose = new Immunivax(); b.Add<IImmunivax>(dose); b.Add<IPlayerItemUse>(dose);
+                var dose = new Immunivax(injectorProfile); b.Add<IImmunivax>(dose); b.Add<IPlayerItemUse>(dose);
                 b.Add<IItemAppraisal>(dose); b.Add<IInspectionLayers>(dose); b.Add<Items.IItemUnitValue>(dose); b.Add<IEditableItemLabel>(dose);
             }, "medical");
             var injectorTexts = w.Texts.ForSource(w.Source);

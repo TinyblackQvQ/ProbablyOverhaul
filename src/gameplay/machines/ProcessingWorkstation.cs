@@ -49,7 +49,7 @@ internal abstract class ProcessingWorkstation : Workstation, IMachinePowerDraw, 
     bool IModuleBreakdownReceiver.TryReplaceModule(IGameItem installed, IGameItem replacement) =>
         Storage.TryGetPlacement(installed,out var pos) && Modules.ContainsIndex(pos.OriginIndex) &&
         replacement.TryGet<IMachineModule>(out _) && Storage.TryReplaceGridItem(installed,replacement);
-    public virtual void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public virtual void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         var line = Active ? workText?.Format(Progress,Required) : readyText?.Value;
         if (line != null) output.Add(new ItemInfoEntry(line));

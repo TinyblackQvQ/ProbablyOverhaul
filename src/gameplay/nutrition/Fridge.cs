@@ -200,7 +200,7 @@ internal sealed class Fridge : Workstation, IMachinePowerDraw, IRefrigerator, IE
             PreserveContents(item, zone);
         }
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         output.Add(new ItemInfoEntry(definition.StorageHint.Format(definition.Scrap.Value, StorageUpgrades, 7), definition.Header.Value));
         output.Add(new ItemInfoEntry(definition.PowerHint.Format(definition.Electronics.Value, EfficiencyUpgrades, 7)));

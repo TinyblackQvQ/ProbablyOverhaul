@@ -120,7 +120,7 @@ internal sealed class CageConditionInfo : ItemComponent, IItemInfoProvider
                 builder.Add<IItemInfoProvider>(new CageConditionInfo(cage,durability,repair,expand,maximum,repaired,feed));
         });
     }
-    public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         var dispenser = cage.Dispenser;
         var current = (health:cage.Health,maximum:cage.MaxHealth,height:cage.Enclosure.Grid.Height,

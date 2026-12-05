@@ -50,7 +50,7 @@ internal sealed class ArmorCondition : ItemComponent, IArmorCondition, IItemUnit
         readings[0] = remaining + "/" + capacity;
         MarkDataChanged();
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter writer)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter writer)
     {
         if (Capacity == 0) return;
         for (int i = 0; i < (Mitigation == 0 ? 2 : readings.Length); i++)

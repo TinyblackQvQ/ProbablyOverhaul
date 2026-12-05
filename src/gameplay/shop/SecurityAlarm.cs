@@ -130,7 +130,7 @@ internal sealed class SecurityAlarm : Workstation, IMachinePowerDraw, IEarlyItem
             if (modules.ContainsIndex(p.MainIndex) && p.Item.TryGet<IAlarmTransmitter>(out var transmitter) && notified.Add(transmitter.Faction))
                 shop.Player.Reputation.ForFaction(transmitter.Faction).Change(1);
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output) => output.Add(new ItemInfoEntry(chance.Format(ReadSettings().Chance)));
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output) => output.Add(new ItemInfoEntry(chance.Format(ReadSettings().Chance)));
     internal static void Register(ItemWriter w)
     {
         AlarmTransmitter.Register(w);

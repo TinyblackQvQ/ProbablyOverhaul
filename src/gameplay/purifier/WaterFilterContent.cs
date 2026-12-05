@@ -137,7 +137,7 @@ internal static class WaterFilterContent
         internal ItemInfoEntry RecoveryHint => new(recovery.Value,null,Presentation.ItemHintStyle.Recovery);
         private int durability;
         private ItemInfoEntry wear;
-        public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+        public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
         {
             output.Add(wear);
             if (Regenerates) output.Add(RecoveryHint);

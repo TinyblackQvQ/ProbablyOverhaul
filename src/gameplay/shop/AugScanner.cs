@@ -42,7 +42,7 @@ internal sealed class AugScanner : Workstation, IAugScanner, IItemInfoProvider, 
         MarkDataChanged();
         return true;
     }
-    public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         output.Add(new ItemInfoEntry(text["power"].Format(25)));
         if (ChargingEquipment.ShopOf(Owner)?.CurrentVisit is { } visit)

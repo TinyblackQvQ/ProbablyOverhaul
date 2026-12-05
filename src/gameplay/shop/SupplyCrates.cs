@@ -16,8 +16,9 @@ internal static class SupplyCrates
         private readonly I18n.TextRef locked;
         internal CrateInfo(I18n.TextRef locked) => this.locked = locked;
         public long UnitValue => Owner.Storage is ILockableStorage { IsLocked: true } ? Owner.Definition.DefaultUnitValue : 15;
-        public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+        public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
         {
+    var item = context.Item;
             if (item.Storage is ILockableStorage { IsLocked: true }) output.Add(new ItemInfoEntry(locked.Value));
         }
     }

@@ -192,8 +192,9 @@ internal static class WeeklyLotteryContent
         private readonly TextRef started,average;
         internal GamblersCoin(TextRef started,TextRef average) { this.started=started; this.average=average; }
         protected override void OnCreated() => LotteryLuck.Coin.SetActive(Owner,true);
-        public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output)
+        public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
         {
+    var item = context.Item;
             if (item.Components.Possession?.Owner is not Player p) return;
             output.Add(new ItemInfoEntry(started.Format(p.Properties.Get(Scratchers))));
             int count=p.Properties.Get(FinishedScratchers);

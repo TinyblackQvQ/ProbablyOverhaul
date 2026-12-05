@@ -26,7 +26,7 @@ public abstract class ModuleStatReader : FunctionDefinition
 
     internal abstract IItemComponent Find(IGameItem item);
     internal abstract ModuleStats ReadBound(IItemComponent source);
-    internal abstract void RegisterInfo(ItemWriter writer, Func<IGameItem, IItemComponent, ItemInfo> build);
+    internal abstract void RegisterInfo(ItemWriter writer, ItemInfoBuilder<IItemComponent> build);
 
     internal static ModuleStatReader Resolve(IReadOnlyList<ModuleStatReader> readers, IGameItem item, out IItemComponent source)
     {
@@ -55,6 +55,6 @@ public sealed class ModuleStatReader<T> : ModuleStatReader where T : class, IIte
         Read = DefineFunction(read ?? throw new ArgumentNullException(nameof(read)), nameof(Read));
     internal override IItemComponent Find(IGameItem item) => item.TryGet<T>(out var source) ? source : null;
     internal override ModuleStats ReadBound(IItemComponent source) => Read.Value((T)source);
-    internal override void RegisterInfo(ItemWriter writer, Func<IGameItem, IItemComponent, ItemInfo> build) =>
-        writer.ReplaceInfoBuilder<T>(build);
+    internal override void RegisterInfo(ItemWriter writer, ItemInfoBuilder<IItemComponent> build) =>
+        writer.ReplaceInfoBuilder<T>((context, component) => build(context, component));
 }

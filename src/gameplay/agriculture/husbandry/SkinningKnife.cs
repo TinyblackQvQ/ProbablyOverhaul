@@ -40,8 +40,9 @@ internal sealed class SkinningKnife : IItemInfoProvider, ISharableComponent
             }, initiallyActive: true)));
     }
 
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
+    var item = context.Item;
         var player = item.Components.Possession?.Owner as Player ?? SalvageContent.ShopHolder(item)?.Session?.Player;
         if (player != null)
             output.Add(new ItemInfoEntry(tally.Format(player.Properties.Get(HarvestLedger.Total)), null, ItemHintStyle.Complete));

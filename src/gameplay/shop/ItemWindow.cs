@@ -123,6 +123,8 @@ public sealed class ItemDocumentWindow : ItemWindowContent
     public ResourceId PageSet { get; }
     public Func<IGameItem,(string Body,string Signature)> ReadText { get; }
     public Func<IGameItem,string> ReadTitle { get; }
+    /// <summary>Optional resolver mapping (zero-based page index, active locale) to an override sprite resource ID.</summary>
+    public Func<int, string, ResourceId?> ResolvePageSprite { get; set; }
     public ItemDocumentWindow(ResourceId pageSet, Func<IGameItem,(string Body,string Signature)> readText = null,
         Func<IGameItem,string> readTitle = null)
     {

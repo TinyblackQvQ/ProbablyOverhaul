@@ -367,8 +367,9 @@ static class Program
     private sealed class BottleMarking : ILiquidLabel, IItemInfoProvider
     {
         public string DisplayName => "Sample";
-        public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+        public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
         {
+    var view = context.View;
             if (view == ItemInfoView.Details) output.Add(new ItemInfoEntry("Glass"));
         }
     }
@@ -378,7 +379,7 @@ static class Program
         public int Reads;
         public string Value = "one";
         public SlotStorage DisplayedStorage;
-        public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+        public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
         {
             Reads++;
             output.Add(new ItemInfoEntry("fixed"));
@@ -507,8 +508,8 @@ static class Program
         var cached = UI.Column(UI.Text("Volume"), UI.Row(parts));
         parts[1] = UI.Text("replaced in caller array");
         var sharedCapacity = bottle.Components.Get<ILiquidCapacity>();
-        bottle.SetInfoBuilder(sharedCapacity, _ => cached.OnlyIn(ItemInfoView.Details));
-        bottle.SetInfoBuilder(sample, static _ => UI.Text("This bottle"));
+        bottle.SetInfoBuilder(sharedCapacity, (_, _) => cached.OnlyIn(ItemInfoView.Details));
+        bottle.SetInfoBuilder(sample, static (_, _) => UI.Text("This bottle"));
         rows.Read(bottle, ItemInfoView.Details);
         Check(rows.Count == 3 && rows.FormatText().Contains("1/4 Quality") && rows.FormatText().Contains("This bottle"),
             "instance edits compose a new provider and replace a registered provider without changing layout inputs");
@@ -579,9 +580,9 @@ static class Program
         private sealed class TestPresentation : IItemInfoPresentation { }
         internal static readonly IItemInfoPresentation Style = new TestPresentation();
         internal static int InfoReads { get; private set; }
-        private static ItemInfo BuildLiquidInfo(IGameItem item, LiquidContainer liquid)
+        private static ItemInfo BuildLiquidInfo(ItemInfoContext context, LiquidContainer liquid)
         {
-            if (!ReferenceEquals(item.Get<ILiquidContainer>(), liquid))
+            if (!ReferenceEquals(context.Item.Get<ILiquidContainer>(), liquid))
                 throw new InvalidOperationException("Registered info builder received another item's liquid.");
             InfoReads++;
             return LiquidContainer.BuildDefaultInfo(liquid, Style);

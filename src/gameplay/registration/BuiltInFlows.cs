@@ -9,6 +9,7 @@ using ProbablyOverhaul.Machines;
 using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Perks;
 using ProbablyOverhaul.Players;
+using ProbablyOverhaul.Presentation;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Scenes;
 using ProbablyOverhaul.Settings;
@@ -52,6 +53,7 @@ public static class BuiltInFlows
         new(Id("perks"));
 
     public static readonly ContentFlow<DefinitionWriter<InspectionGraphic>, IReadOnlyDictionary<ResourceId,InspectionGraphic>> InspectionGraphics = new(Id("inspection_graphics"));
+    public static readonly ContentFlow<Gameplay.AppraisalProfileWriter, Gameplay.PublishedAppraisalProfiles> AppraisalProfiles = new(Id("appraisal_profiles"));
     public static readonly ContentFlow<DefinitionWriter<AppraisalTypeDefinition>, IReadOnlyDictionary<ResourceId,AppraisalTypeDefinition>> AppraisalTypes = new(Id("appraisal_types"));
     public static readonly ContentFlow<DefinitionWriter<VendingGoodsRule>, IReadOnlyList<VendingGoodsRule>> VendingGoods = new(Id("vending_goods"));
     public static readonly ContentFlow<DefinitionWriter<FountainSale>, IReadOnlyList<FountainSale>> FountainSales = new(Id("fountain_sales"));
@@ -75,6 +77,9 @@ public static class BuiltInFlows
 
     public static readonly ContentFlow<WineRecipeWriter, WineRecipeCatalog> WineRecipes =
         new(Id("wine_recipes"));
+
+    public static readonly ContentFlow<DefinitionWriter<TooltipBlockDefinition>, PublishedDefinitions<TooltipBlockDefinition>> TooltipBlocks =
+        new(Id("tooltip_blocks"));
 
     internal static void Define(FlowSchedule<ContentContext> schedule, ContentRegistration content, JObject savedSettings)
     {
@@ -111,6 +116,7 @@ public static class BuiltInFlows
         InSequence(FinishingRecipe.DefineFlow(plan));
         InSequence(Manufacturing.EquipmentSockets.DefineFlow(plan));
         InSequence(Manufacturing.EquipmentArtwork.DefineFlow(plan));
+        InSequence(Gameplay.ItemAppraisal.DefineFlow(plan));
         InSequence(plan.Define(Items, content.OpenItems));
         Add(ChemicalRecipes, c => new ChemicalRecipeWriter(c), () => content.Chemistry, content.Chemistry.PublishRecipes);
         Add(WineRecipes, c => new WineRecipeWriter(c), () => content.WineRecipes, content.WineRecipes.Publish);
@@ -148,5 +154,6 @@ public static class BuiltInFlows
 
         AgricultureFlows.Define(plan);
         Shop.ShopLoot.Define(plan);
+        InSequence(Presentation.TooltipBlocks.DefineFlow(plan));
     }
 }

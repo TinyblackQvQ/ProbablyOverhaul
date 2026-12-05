@@ -108,8 +108,8 @@ public sealed class LiquidContainer : ItemComponent, ILiquidContainer, IItemTemp
     public static ItemInfo BuildDefaultInfo(LiquidContainer liquid, IItemInfoPresentation contentsPresentation) =>
         liquid.BuildDetails(liquid.Owner, contentsPresentation);
 
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output) =>
-        WriteInfo(item, view, output, null);
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output) =>
+        WriteInfo(context.Item, context.View, output, null);
 
     public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output, IItemInfoPresentation contentsPresentation)
     {

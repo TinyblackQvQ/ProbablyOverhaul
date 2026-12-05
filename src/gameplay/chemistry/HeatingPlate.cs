@@ -66,7 +66,7 @@ internal sealed partial class HeatingPlate : LaboratoryStation, IHeatingPlate, I
         double speed = 1 + difference * (Mode == HeatingMode.High ? 30 : 10) * multiplier / 350.0;
         return new TemperatureConditions(target,speed);
     }
-    public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         output.Add(new ItemInfoEntry(Texts["maximum"].Format(MaximumTarget)));
         output.Add(new ItemInfoEntry(Texts.Get(ModuleCount < 3 ? "slow" : ModuleCount == 3 ? "fast" : "very_fast")));

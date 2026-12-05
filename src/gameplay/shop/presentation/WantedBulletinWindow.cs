@@ -46,7 +46,8 @@ internal sealed class WantedBulletinWindow : IWindow, IWindowFocus, IPositionedW
         skin = scene.ViewResources.WantedBulletin ?? new();
         Surface = WindowUI.Box(scene.WindowRoot, title, 0, 0, 666, 930);
         Surface.anchorMin = Surface.anchorMax = Surface.pivot = new Vector2(.5f, .5f);
-        WindowUI.Image(Surface, skin.Paper, skin.Paper == null ? new Color32(212,202,168,255) : Color.white).raycastTarget = true;
+        var paperSprite = (scene.ViewResources.Assets ?? scene.Session.Catalog.Results.Get(Content.BuiltInFlows.Assets))?.GetSprite(ShopArtwork.WantedBulletinPaper) ?? skin.Paper;
+        WindowUI.Image(Surface, paperSprite, paperSprite == null ? new Color32(212,202,168,255) : Color.white).raycastTarget = true;
         WindowInput.Bind(Surface, this);
         Surface.gameObject.AddComponent<ShopPaperDrag>().Focus = () => host.Focus(this);
         var paper = Surface.gameObject.AddComponent<PaperWindowLayout>();

@@ -94,7 +94,7 @@ internal sealed class Toolbox : Workstation, ISocketStorage, IQuickToolSlots, II
     private int shownSlots;
     private long shownLanguage;
     private string info;
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         if (shownSlots != unlocked || shownLanguage != labels[2].Revision)
         {

@@ -382,7 +382,7 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
     }
 
     public override ItemWindowContent Build(IGameItem item) => FinisherWindow.Build(this, item);
-    public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output) =>
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output) =>
         output.Add(new ItemInfoEntry(Texts["impurity"].Format(Loss)));
     public override JObject SaveData(IItemFactory operation)
     {

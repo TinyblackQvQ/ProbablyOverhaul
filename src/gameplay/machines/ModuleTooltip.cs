@@ -42,8 +42,9 @@ internal sealed class ModuleTooltip
         writer.ReplaceInfoBuilder<IMachineModule>(Read);
     }
 
-    private ItemInfo Read(IGameItem item, IItemComponent source)
+    private ItemInfo Read(ItemInfoContext context, IItemComponent source)
     {
+        var item = context.Item;
         var snapshot = snapshots.GetOrCreateValue(item);
         if (!snapshot.Resolved)
         {

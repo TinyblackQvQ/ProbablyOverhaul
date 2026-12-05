@@ -149,7 +149,7 @@ public sealed class EquipmentAttachment : IEquipmentSocketAttachment, ISharableC
     public int Percent(EquipmentRating stat) => percentages[(int)stat];
     public int Flat(EquipmentRating stat) => additions[(int)stat];
 
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         for (int i = 0; i < StatCount; i++)
         {

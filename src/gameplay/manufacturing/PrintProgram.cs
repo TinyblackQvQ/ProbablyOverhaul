@@ -84,7 +84,7 @@ internal sealed class StockPrintProgram : IPrintProgram, ISharableComponent, IIt
         workText = work.ToString();
         materialRows = new MaterialLine[materials.Length];
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         output.Add(new ItemInfoEntry(workText, workTitle.Value));
         for (int i = 0; i < Materials.Count; i++)

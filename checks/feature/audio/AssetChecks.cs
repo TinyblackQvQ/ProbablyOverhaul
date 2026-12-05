@@ -14,9 +14,12 @@ using ProbablyOverhaul.Resources;
 internal static class AssetChecks
 {
     private static readonly ResourceId Icon = ResourceId.Parse("ps::sprite/Items/example/icon");
+    private static readonly ResourceId IconAlias = ResourceId.Parse("example::sprite/Items/example/alias1");
+    private static readonly ResourceId IconChainedAlias = ResourceId.Parse("example::sprite/Items/example/alias2");
     private static readonly ResourceId Paper = ResourceId.Parse("example::texture/Paper/note");
     private static readonly ResourceId Tone = ResourceId.Parse("example::sound/tone");
     private static readonly ResourceId Data = ResourceId.Parse("ps::data/tables/example");
+    private static readonly ResourceId DataAlias = ResourceId.Parse("example::data/tables/alias");
     private static void Check(bool ok, string message) { if (!ok) throw new Exception(message); }
     internal static void Run(string[] args)
     {
@@ -40,13 +43,21 @@ internal static class AssetChecks
         Check(host.Started.Wait(5000) && !registration.TryPublish() && registration.Phase == ContentPhase.PreparingAssets, "visual reads hold publication without blocking the main thread");
         host.Release.Set();
         Check(SpinWait.SpinUntil(registration.TryPublish, 5000), "ready assets publish");
-        Check(ReferenceEquals(assets.Resolve(Icon), host.Uploaded[Icon]) && host.LookupCount == 0 &&
-            host.Paths.OrderBy(s => s).SequenceEqual(new[] { "example/override.png", "example/paper.png" }), "winning file uses contributor's directory and precedes native lookup");
+        Check(ReferenceEquals(assets.Resolve(Icon), host.Uploaded[Icon]) &&
+            ReferenceEquals(assets.Resolve(IconAlias), host.Uploaded[Icon]) &&
+            ReferenceEquals(assets.Resolve(IconChainedAlias), host.Uploaded[Icon]) &&
+            host.Uploaded.Count == 2 && host.LookupCount == 0 &&
+            assets.TryGetSource(Icon, out var iconSource) && iconSource == "example" &&
+            assets.TryGetSource(IconAlias, out var aliasSource) && aliasSource == "example" &&
+            assets.TryGetAliasTarget(IconChainedAlias, out var aliasTarget) && aliasTarget.Equals(IconAlias) &&
+            host.Paths.OrderBy(s => s).SequenceEqual(new[] { "example/override.png", "example/paper.png" }), "winning file uses contributor's directory, aliases reuse upload, and precedes native lookup");
         Check(registration.Conflicts.Any(c => c.TargetId.Equals(Icon) && c.WinningSource == "example"), "override reported");
         using (var table = new StreamReader(assets.OpenRead(Data)))
             Check(table.ReadToEnd() == "example/overrides/table.tsv" &&
                 registration.Conflicts.Any(c => c.TargetId.Equals(Data) && c.WinningSource == "example"),
                 "a data reader resolves the winning contributor by resource ID alone");
+        using (var aliasedTable = new StreamReader(assets.OpenRead(DataAlias)))
+            Check(aliasedTable.ReadToEnd() == "example/overrides/table.tsv", "aliased data ID opens canonical data file");
         var native = ResourceId.Parse("ps::sprite/Items/other");
         Check(ReferenceEquals(assets.Resolve(native), assets.Resolve(native)) && host.LookupCount == 1, "native lookup cached on first use");
         var output = new RecordingOutput();
@@ -144,7 +155,15 @@ internal static class AssetChecks
             plan.OnRegister(BuiltInFlows.Assets, writer => {
                 writer.RegisterFile(Data, extension ? "overrides/table.tsv" : "tables/original.tsv");
                 writer.RegisterSprite(Icon, extension ? "override.png" : "original.png");
-                if (extension) writer.RegisterTexture(Paper, "paper.png");
+                if (extension)
+                {
+                    writer.RegisterTexture(Paper, "paper.png");
+                    writer.RegisterAlias(IconAlias, Icon);
+                    writer.RegisterAlias(IconChainedAlias, IconAlias);
+                    writer.RegisterAlias(DataAlias, Data);
+                    Check(writer.TryGetSource(Icon, out var owner) && owner == "example" && writer.IsRegistered(IconAlias),
+                        "asset writer exposes active registration owner and alias presence");
+                }
             });
             if (!extension) GameAudio.Configure(plan);
             else plan.OnRegister(BuiltInFlows.Audio, writer => writer.RegisterSound(Tone, "tone.wav"));

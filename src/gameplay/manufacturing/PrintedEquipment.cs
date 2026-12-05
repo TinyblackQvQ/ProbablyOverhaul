@@ -163,7 +163,7 @@ public sealed class EquipmentRatings : IEquipmentRatings, IItemInfoProvider
         return (int)Math.Clamp(adjusted, int.MinValue, int.MaxValue);
     }
 
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         for (int i = 0; i <= (int)EquipmentRating.Accuracy; i++)
         {

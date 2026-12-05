@@ -153,7 +153,7 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlay
 
     private (decimal rate, long units, int tier, long language)? lastReading;
     private ItemInfoEntry rateLine, meterLine, upgradeLine;
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         var key = (UnitRate, MeteredUnits, EfficiencyUpgrades, rate.Revision);
         if (lastReading != key)

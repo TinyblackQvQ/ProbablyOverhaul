@@ -98,7 +98,7 @@ public sealed class HydroponicMachine : ItemMachine, IMachinePowerDraw, IModuleB
 
     private MachineStatusText statusInfo;
     public static ItemInfo BuildDefaultInfo(HydroponicMachine machine) => machine.statusInfo.Build(machine.Owner, machine);
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output) => BuildDefaultInfo(this).Write(view, output);
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output) => BuildDefaultInfo(this).Write(context.View, output);
 
     public void Recharge(int amount) => PowerCharging.ChargeBattery(GetSlot(HydroponicDefinition.BatterySlot).Item, amount);
     private const int HarvestOverflow = -1;

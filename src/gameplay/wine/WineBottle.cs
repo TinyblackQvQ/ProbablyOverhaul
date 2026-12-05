@@ -104,7 +104,7 @@ public sealed class WineBottleDefinition : ItemDefinition
 public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPourPolicy, ILiquidDiscardSource, IItemTargetTool, IDrinkableAlcohol, IItemUnitValue, IItemContents, ISlotStorageOwner, IItemDocumentStateComponent, IItemStateReadComplete, IItemRuntimeLifecycle, IFixedUpdatable, IItemProcessor, IItemInfoProvider
 {
     private QuantityTooltip progressRow;
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         if (Stage == WineStage.Fermenting && definition.RemainingText != null)
             output.Add(progressRow.Get(definition.RemainingText, 1 + (FermentationRemaining - 1) / FermentationPower, "0"));

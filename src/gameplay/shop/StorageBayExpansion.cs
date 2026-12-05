@@ -121,7 +121,7 @@ internal static class StorageBayExpansion
                 WindowUI.Row(2,WindowUI.Button("‹",()=>SelectPage(-1),new WindowValue<bool>(()=>page>0,Watch)),
                     rename,WindowUI.Button("›",()=>SelectPage(1),new WindowValue<bool>(()=>page+1<PageCount,Watch))),c.Slots(0)));
         }
-        public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output)
+        public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
         {
             if (step > 0) output.Add(new ItemInfoEntry(count.Format(PageCount,MaximumPages)));
         }

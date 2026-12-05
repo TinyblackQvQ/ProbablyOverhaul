@@ -85,7 +85,7 @@ internal sealed class MindReprogrammer : ItemComponent, IMindReprogrammer, IItem
         finally { applying = false; }
     }
     private string Status() => CooldownDays == 0 ? text.Get("ready") : CooldownDays == 1 ? text.Get("tomorrow") : text["cooldown"].Format(CooldownDays);
-    public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         output.Add(new ItemInfoEntry(text["charges"].Format(Charges)));
         output.Add(new ItemInfoEntry(Status()));

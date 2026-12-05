@@ -79,7 +79,7 @@ internal sealed class RefrigeratedGoods : ItemComponent, IRefrigeratedProduct, I
     }
     public void ProcessEarly(ItemProcessTrigger trigger) { if (trigger == ItemProcessTrigger.Overnight) kept = false; }
     public void ProcessLateNight() { if (!kept) SetCondition(ColdCondition.Ambient); kept = false; }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         if (Condition != ColdCondition.Ambient) output.Add(new ItemInfoEntry(labels[(int)Condition].Value));
     }

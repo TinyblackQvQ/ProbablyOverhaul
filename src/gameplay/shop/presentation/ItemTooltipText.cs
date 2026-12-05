@@ -45,10 +45,10 @@ internal static class ItemTooltipText
         var caloriesLabel = text.Bind(id, "calories", "{0} kcal");
         var meatLabel = text.Bind(id, "meat_calories", "{0} kcal (meat)");
         var calorieRow = new QuantityTooltip();
-        writer.ReplaceInfoBuilder<Nutrition.IItemCalories>((item, food) =>
+        writer.ReplaceInfoBuilder<Nutrition.IItemCalories>((ctx, food) =>
         {
             if (food.Calories is not int calories) return default;
-            var template = item.TryGet<Agriculture.IAnimalFood>(out var nutrition) && nutrition.Meat ? meatLabel : caloriesLabel;
+            var template = ctx.Item.TryGet<Agriculture.IAnimalFood>(out var nutrition) && nutrition.Meat ? meatLabel : caloriesLabel;
             var row = calorieRow.Get(template, calories, "0");
             return new ItemInfo(row.WithPresentation(Presentation.ItemHintStyle.Nutrition));
         });

@@ -147,7 +147,7 @@ internal sealed class BottlePrinter : ItemComponent, IBottlePrinter, IManualMach
         OnDropItem = new ItemDropHandlers(this,TryDrop,CanUpgrade);
     }
 
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         int count = BottlePrinterDefinition.UnlockedSizes(Upgrades);
         for (int i = 0; i < count; i++)

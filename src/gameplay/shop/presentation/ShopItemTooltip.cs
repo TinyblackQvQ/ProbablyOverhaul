@@ -21,9 +21,11 @@ internal sealed class ShopItemTooltip
     private readonly Canvas canvas;
 
     private readonly ItemPossession viewer;
-    internal ShopItemTooltip(RectTransform layer, ShopViewResources visuals, ItemPossession viewer)
+    private readonly Shop.ShopSession shop;
+    internal ShopItemTooltip(RectTransform layer, ShopViewResources visuals, ItemPossession viewer, Shop.ShopSession shop = null)
     {
         this.viewer = viewer;
+        this.shop = shop;
         this.layer = layer;
         this.visuals = visuals;
         canvas = visuals.OverlayCanvas ?? visuals.Canvas;
@@ -62,22 +64,38 @@ internal sealed class ShopItemTooltip
         ShowCore(null, ItemInfoView.Details, point, offset, unpaid: false, info, extraVersion);
     }
 
+    private float MeasureTextWidth(string text) => label.GetPreferredValues(text).x;
+
+    private static ItemInfoModifiers ReadModifiers(bool dragging)
+    {
+        var modifiers = dragging ? ItemInfoModifiers.Dragging : ItemInfoModifiers.None;
+        if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) modifiers |= ItemInfoModifiers.Expand;
+        if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) modifiers |= ItemInfoModifiers.Control;
+        if (Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt)) modifiers |= ItemInfoModifiers.Alt;
+        return modifiers;
+    }
+
     private void ShowCore(IGameItem item, ItemInfoView view, Vector2 point, Vector2 offset, bool unpaid, ItemInfo extra, int extraVersion)
     {
         var bounds = layer.rect;
         if (fixtureText != null) { fixtureText = null; invalidate = true; }
+        float maxWidth = MaxWidth(bounds);
         bool rebind = invalidate || !ReferenceEquals(item, rows.SelectedItem) || view != rows.View || lastViewport != bounds.size;
-        if (rows.Read(item, view, rebind, includeItemText: item != null, visuals: visuals, unpaid: unpaid, unscaledTime: Time.unscaledTime, viewer: viewer, extra: extra, extraVersion: extraVersion))
+        if (rows.Read(item, view, rebind, includeItemText: item != null, visuals: visuals, unpaid: unpaid,
+            unscaledTime: Time.unscaledTime, viewer: viewer, extra: extra, extraVersion: extraVersion,
+            shop: shop, maxWidth: Mathf.Max(8, maxWidth - 16), measureWidth: MeasureTextWidth,
+            modifiers: ReadModifiers(item == null && !extra.IsEmpty)))
         {
             panel.gameObject.SetActive(true);
             ResetColumns();
-            float maxWidth = MaxWidth(bounds);
             panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, maxWidth);
             bool rich = controls.Apply(rows, label, rebind, visuals);
             float height;
             if (rich)
             {
-                panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, maxWidth);
+                float preferredWidth = controls.MeasurePreferredWidth();
+                if (preferredWidth > 0)
+                    panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, Mathf.Clamp(preferredWidth + 16, 24, maxWidth));
                 label.text = "";
                 height = controls.MeasureHeight();
             }

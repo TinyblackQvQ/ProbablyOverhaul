@@ -12,8 +12,9 @@ public sealed partial class RasMachine : IRechargeableMachine, ICheckedItemProce
 {
     private MachineStatusText statusInfo;
     public static ItemInfo BuildDefaultInfo(RasMachine machine) => machine.statusInfo.Build(machine.Owner, machine);
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
+    var item = context.Item; var view = context.View;
         BuildDefaultInfo(this).Write(view, output);
         if (item == null || view != ItemInfoView.Details) return;
         int live = 0, dead = 0;

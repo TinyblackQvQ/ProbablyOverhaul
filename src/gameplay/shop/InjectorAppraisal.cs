@@ -9,10 +9,10 @@ using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Gameplay;
 
-internal sealed class Immunivax : ItemAppraisal, IImmunivax, IPlayerItemUse, IItemStateComponent, IInspectionLayers,
+internal sealed class Immunivax : ItemAppraisal, IImmunivax, IPlayerItemUse, IItemStateComponent,
     IItemUnitValue, IEditableItemLabel, IItemNewInstanceInitializer
 {
-    private static readonly System.Collections.Generic.IReadOnlyList<ItemAppraisalOption> problems = ItemAppraisalOption.Issues("indicator","label","serial","body","color");
+    private static readonly IReadOnlyList<ItemAppraisalOption> problems = CreateOptions();
     private static readonly string[] names = { "genuine","expired","counterfeit","unusable" };
     private static readonly int[] prices = { 160, 80, 40, 16 };
     private static readonly IReadOnlyList<ItemLabelChoice> labels = Array.AsReadOnly(Array.ConvertAll(names,
@@ -25,11 +25,78 @@ internal sealed class Immunivax : ItemAppraisal, IImmunivax, IPlayerItemUse, IIt
     private InjectorCondition claim;
     private int indicator, body, color = -1;
     private string serial, company, model, issue;
-    public override string ActualState => names[(int)Condition];
+    internal int Indicator => indicator;
+    internal int Body => body;
+    internal int ColorVariant => color;
+    internal string Serial => serial;
+    internal string Company => company;
+    internal string ModelName => model;
+    internal string IssueId => issue;
+
+    internal Immunivax(AppraisalProfileSnapshot profile = null)
+    {
+        if (profile != null) UseProfile(profile);
+    }
+
+    public override string ActualState => Condition != InjectorCondition.Genuine ? names[(int)Condition] :
+        TryFindFailingOption(out var bad) ? bad.FailureState ?? "counterfeit" : "genuine";
     public override string ClaimedState => names[(int)claim];
-    public override IReadOnlyList<ItemAppraisalOption> InspectionItems => problems;
+    protected override IReadOnlyList<ItemAppraisalOption> DefaultInspectionItems => problems;
     protected override bool CanAffirm => false;
-    public override bool HasProblem(ItemAppraisalOption option) => option != null && option.Id == issue;
+
+    private static void DrawLayer(IInspectionLayerWriter layers, int order, string key, string text = null) =>
+        layers.Add(order, new ResourceId("ps", "inspection_layer", "injector/" + key), text);
+
+    internal static AppraisalProfile RegisterProfile(AppraisalProfileWriter writer) =>
+        writer.Define(StockItem.Item("large_purple_injector"), profile =>
+        {
+            foreach (var option in problems) profile.Add(option);
+        });
+
+    private static Immunivax Self(IGameItem item) => item.Get<IItemAppraisal>() as Immunivax;
+
+    private static IReadOnlyList<ItemAppraisalOption> CreateOptions() => Array.AsReadOnly(new[]
+    {
+        ItemAppraisalOption.Issue("indicator",
+            item => Self(item)?.IssueId == "indicator",
+            (item, layers) => { if (Self(item) is { } dose) DrawLayer(layers, 10, "display/" + dose.Indicator); },
+            item => Self(item) is { } dose ? $"display {dose.Indicator}" : null,
+            order: 10),
+        ItemAppraisalOption.Issue("label",
+            item => Self(item)?.IssueId == "label",
+            (item, layers) =>
+            {
+                if (Self(item) is not { } dose) return;
+                DrawLayer(layers, 30, "company", dose.Company);
+                DrawLayer(layers, 40, "model", dose.ModelName);
+            },
+            item => Self(item) is { } dose ? $"{dose.Company} / {dose.ModelName}" : null,
+            order: 30),
+        ItemAppraisalOption.Issue("serial",
+            item => Self(item)?.IssueId == "serial",
+            (item, layers) => { if (Self(item) is { } dose) DrawLayer(layers, 20, "serial", dose.Serial); },
+            item => Self(item)?.Serial,
+            order: 20),
+        ItemAppraisalOption.Issue("body",
+            item => Self(item)?.IssueId == "body",
+            (item, layers) =>
+            {
+                if (Self(item) is not { } dose) return;
+                if (dose.ColorVariant < 0)
+                    DrawLayer(layers, 0, dose.Body > 0 ? "broken/" + (dose.Body - 1) : "body");
+            },
+            item => Self(item) is { } dose ? $"body {dose.Body}" : null,
+            order: 0),
+        ItemAppraisalOption.Issue("color",
+            item => Self(item)?.IssueId == "color",
+            (item, layers) =>
+            {
+                if (Self(item) is { ColorVariant: >= 0 } dose) DrawLayer(layers, 0, "color/" + dose.ColorVariant);
+            },
+            item => Self(item) is { ColorVariant: >= 0 } dose ? $"color {dose.ColorVariant}" : "standard",
+            order: 0)
+    });
+
     protected override void Reveal() { claim = Condition; MarkDataChanged(); }
     public long UnitValue => prices[(int)claim];
     public ResourceId LabelId { get; } = new("ps","label","injector_condition");
@@ -97,12 +164,6 @@ internal sealed class Immunivax : ItemAppraisal, IImmunivax, IPlayerItemUse, IIt
             rng.Next(100)<30 ? InjectorCondition.Counterfeit : InjectorCondition.Genuine;
         item.Get<IImmunivax>().SetCondition(condition);
         item.Get<IEditableItemLabel>().TrySelect("genuine");
-    }
-    public void Compose(IInspectionLayerWriter layers)
-    {
-        void Draw(int order,string key,string text=null) => layers.Add(order,new ResourceId("ps","inspection_layer","injector/" + key),text);
-        Draw(0,color >= 0 ? "color/" + color : body > 0 ? "broken/" + (body-1) : "body");
-        Draw(10,"display/" + indicator); Draw(20,"serial",serial); Draw(30,"company",company); Draw(40,"model",model);
     }
     public string StateKey => "ps::component/immunivax";
     public int SchemaVersion => 1;

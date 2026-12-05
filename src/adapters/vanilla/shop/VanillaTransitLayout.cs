@@ -37,6 +37,8 @@ internal static class VanillaTransitLayout
             var localized = label.GetComponent<UnityEngine.Localization.Components.LocalizeStringEvent>().StringReference;
             var layoutForMerchant = MerchantStage(location);
             layoutForMerchant.Scenery = stage;
+            layoutForMerchant.SceneryRenderer = stage.GetComponentInChildren<SpriteRenderer>(true);
+            layoutForMerchant.DefaultBackdrop = layoutForMerchant.SceneryRenderer != null ? layoutForMerchant.SceneryRenderer.sprite : null;
             // DrJacksonLocation creates only the tablet collider. The doctor and shelves are painted into the world sprite.
             layoutForMerchant.TabletViewport = () =>
             {

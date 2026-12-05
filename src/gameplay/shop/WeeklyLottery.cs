@@ -187,7 +187,7 @@ internal sealed class LotteryTicket : ItemComponent, ILotteryTicket, IItemUnitVa
         if (!CanUse(p)) return false;
         long prize=UnitValue; Owner.Destroy(); p.AddCredits(prize); return true;
     }
-    public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         if (Edition == 0) return;
         output.Add(new ItemInfoEntry(printed,editionText.Format(Edition)));

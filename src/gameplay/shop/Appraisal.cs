@@ -111,6 +111,44 @@ public interface IAppraisalClient : IComponent
     void ResumeReply(ShopSession shop);
 }
 
+public readonly struct AppraisalEstimatePreview
+{
+    public int Rank { get; }
+    public int TrueValue { get; }
+    public int Estimate { get; }
+    public int Grade { get; }
+    public bool Accepted { get; }
+    public int FeeRatePercent { get; }
+    public long BaseFee { get; }
+    public long VariableFee { get; }
+    public long TotalPayout { get; }
+    public long MinAcceptedEstimate { get; }
+    public long MaxAcceptedEstimate { get; }
+    public long PerfectMinEstimate { get; }
+    public long PerfectMaxEstimate { get; }
+    public int ProgressDelta { get; }
+
+    internal AppraisalEstimatePreview(int rank, int trueValue, int estimate, int grade, bool accepted,
+        int feeRatePercent, long baseFee, long variableFee, long minAccepted, long maxAccepted,
+        long perfectMin, long perfectMax, int progressDelta)
+    {
+        Rank = rank;
+        TrueValue = trueValue;
+        Estimate = estimate;
+        Grade = grade;
+        Accepted = accepted;
+        FeeRatePercent = feeRatePercent;
+        BaseFee = baseFee;
+        VariableFee = variableFee;
+        TotalPayout = accepted ? baseFee + variableFee : 0;
+        MinAcceptedEstimate = minAccepted;
+        MaxAcceptedEstimate = maxAccepted;
+        PerfectMinEstimate = perfectMin;
+        PerfectMaxEstimate = perfectMax;
+        ProgressDelta = progressDelta;
+    }
+}
+
 public sealed class ShopAppraisal : IComponent
 {
     private readonly ShopSession shop;
@@ -118,6 +156,15 @@ public sealed class ShopAppraisal : IComponent
 
     internal void GiveOwnedItem(ResourceId id, ShopArea where) =>
         shop.RestoreItem(shop.ItemFactory.Create(id), where);
+
+    public bool TryPreviewEstimate(IGameItem item, int estimate, out AppraisalEstimatePreview preview)
+    {
+        preview = default;
+        return shop.CurrentVisit?.TryGet<IAppraisalClient>(out var client) == true &&
+            shop.IsCustomerStock(item) &&
+            client is AppraisalClient native &&
+            native.TryPreview(shop, item, estimate, out preview);
+    }
 
     public bool TrySubmitEstimate(IGameItem item, int estimate) =>
         shop.CurrentVisit?.TryGet<IAppraisalClient>(out var client) == true && shop.IsCustomerStock(item) &&
@@ -137,23 +184,51 @@ public sealed class AppraisalClient : IAppraisalClient
     private static readonly int[] baseFees = {20,40,60,100};
     private static readonly string[] quality = {"perfect","excellent","good","mediocre","awful"};
     internal static int Rank(ShopSession shop) => Math.Clamp(shop.Player.Get<StoryFlags>().Get<int>("appraisal.rank"),0,3);
-    public bool Submit(ShopSession shop,IGameItem item,int estimate)
+
+    internal bool TryPreview(ShopSession shop, IGameItem item, int estimate, out AppraisalEstimatePreview preview)
     {
-        if (shop.CurrentVisit != owner || !shop.IsCustomerStock(item) ||
+        preview = default;
+        if (shop == null || item == null || shop.CurrentVisit != owner || !shop.IsCustomerStock(item) ||
             !item.TryGet<IAppraisalValue>(out var evidence)) return false;
         int trueValue = evidence.TrueValue;
         if (trueValue <= 0) return false;
         int rank = Rank(shop);
-        long P(int percent) => (long)trueValue*percent/100;
+        int patience = (int?)owner.Data["appraisal.impatience"] ?? 0;
+        bool willLeave = patience + 49 >= 100;
+        long P(int percent) => (long)trueValue * percent / 100;
         int grade = estimate >= P(95) && estimate <= P(105) ? 0 :
             estimate <= P(75) || estimate >= P(125) ? 4 : estimate <= P(85) || estimate >= P(115) ? 3 :
             estimate <= P(90) || estimate >= P(110) ? 2 : 1;
         int rate = fees[rank][grade];
+        bool accepted = estimate >= P(50) && estimate <= P(150) && rate > 0 && patience < 100;
+        long variableFee = accepted ? (long)estimate * rate / 100 : 0;
+        int delta = progress[rank][grade];
+        if (!accepted) delta = Math.Min(0, delta) - (willLeave && rank > 0 ? 5 : 0);
+        delta = (int)Math.Round(delta * (delta > 0 ? shop.Difficulty?.AppraisalProgressGain ?? 1 : shop.Difficulty?.AppraisalProgressLoss ?? 1));
+        int highestAcceptGrade = 4;
+        while (highestAcceptGrade > 0 && fees[rank][highestAcceptGrade] <= 0) highestAcceptGrade--;
+        long minAccept = P(50);
+        long maxAccept = P(150);
+        if (highestAcceptGrade == 1) { minAccept = Math.Max(minAccept, P(90) + 1); maxAccept = Math.Min(maxAccept, P(110) - 1); }
+        else if (highestAcceptGrade == 2) { minAccept = Math.Max(minAccept, P(85) + 1); maxAccept = Math.Min(maxAccept, P(115) - 1); }
+        else if (highestAcceptGrade == 3) { minAccept = Math.Max(minAccept, P(75) + 1); maxAccept = Math.Min(maxAccept, P(125) - 1); }
+        preview = new AppraisalEstimatePreview(rank, trueValue, estimate, grade, accepted, rate, baseFees[rank], variableFee,
+            minAccept, maxAccept, P(95), P(105), delta);
+        return true;
+    }
+
+    public bool Submit(ShopSession shop,IGameItem item,int estimate)
+    {
+        if (!TryPreview(shop, item, estimate, out var evaluation) || !item.TryGet<IAppraisalValue>(out var evidence)) return false;
+        int trueValue = evaluation.TrueValue;
+        int rank = evaluation.Rank;
+        int grade = evaluation.Grade;
+        int rate = evaluation.FeeRatePercent;
         var flags = shop.Player.Get<StoryFlags>();
         int patience = (int?)owner.Data["appraisal.impatience"] ?? 0;
         evidence.Estimate = estimate;
         string T(string table,string key,params object[] args) => string.Format(shop.Text(table,key),args);
-        bool accepted = estimate >= P(50) && estimate <= P(150) && rate > 0 && patience < 100;
+        bool accepted = evaluation.Accepted;
         bool leaving;
         string[] response;
         if (!accepted)
@@ -165,14 +240,14 @@ public sealed class AppraisalClient : IAppraisalClient
         }
         else
         {
-            long variableFee = (long)estimate*rate/100;
+            long variableFee = evaluation.VariableFee;
             long accuracy = 100-(long)Math.Round(Math.Abs((decimal)estimate-trueValue)*100/trueValue);
             string body = T("Mechanic","appraisal_slip_title",T("Mechanic","appraisal_quality_"+quality[grade]))+" ("+accuracy+"%)\n"+
                 T("UI","ui_appraisal_estimate",estimate)+"\n"+T("UI","ui_appraisal_true_value",trueValue)+"\n\n"+
-                T("Mechanic","appraisal_slip_body",variableFee,rate,baseFees[rank]);
+                T("Mechanic","appraisal_slip_body",variableFee,rate,evaluation.BaseFee);
             shop.Get<ShopDocuments>().IssueDocument(IssuedDocuments.GeneralSlip,T("Mechanic","appraisal_slip_name"),body);
             item.Destroy();
-            shop.Player.AddCredits(variableFee+baseFees[rank]);
+            shop.Player.AddCredits(evaluation.TotalPayout);
             leaving = !shop.CustomerStock.Any();
             response = grade switch {
                 0 => new[]{"appraisal_accept_perfect_1","appraisal_accept_thanks"}, 1 => new[]{"appraisal_accept_great","appraisal_accept_thanks"},
@@ -184,13 +259,9 @@ public sealed class AppraisalClient : IAppraisalClient
         }
         if (rank < 3 && !flags.Get<bool>("appraisal.declined") && flags.Get<int>("appraisal.promotionDay")==0)
         {
-            int delta = progress[rank][grade];
-            if (!accepted) delta = Math.Min(0,delta) - (leaving && rank>0 ? 5 : 0);
-            delta = (int)Math.Round(delta * (delta > 0 ? shop.Difficulty?.AppraisalProgressGain ?? 1 : shop.Difficulty?.AppraisalProgressLoss ?? 1));
-            int threshold=rank==0?100:rank==1?150:250;
-            int next=Math.Clamp(flags.Get<int>("appraisal.progress")+delta,0,threshold);
+            int next=Math.Clamp(flags.Get<int>("appraisal.progress")+evaluation.ProgressDelta,0,rank==0?100:rank==1?150:250);
             flags.Set("appraisal.progress",next);
-            if (next==threshold) flags.Set("appraisal.promotionDay",shop.Day+1);
+            if (next==(rank==0?100:rank==1?150:250)) flags.Set("appraisal.promotionDay",shop.Day+1);
         }
         var replies = (JArray)(owner.Data["appraisal.replies"] ??= new JArray());
         replies.Add(new JObject { ["lines"]=new JArray(response), ["leaving"]=leaving });

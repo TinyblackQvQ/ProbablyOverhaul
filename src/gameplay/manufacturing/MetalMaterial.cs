@@ -52,6 +52,6 @@ internal sealed class IngotValue : ItemComponent, IItemUnitValue, IItemInfoProvi
     private IMetalMaterial Material => material ??= Owner.Get<IMetalMaterial>();
     public long UnitValue => (long)Math.Clamp(decimal.Round(Owner.Definition.DefaultUnitValue *
         (100m + modifiers[(int)Material.Purity]) / 100m), 0, long.MaxValue);
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output) =>
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output) =>
         output.Add(new ItemInfoEntry(grades[(int)Material.Purity].Value, title.Value));
 }

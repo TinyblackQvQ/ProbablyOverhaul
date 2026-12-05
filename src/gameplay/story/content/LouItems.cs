@@ -111,8 +111,9 @@ internal static class LouItems
         public bool ProtectsContents => true;
         private readonly TextRef value, nights;
         internal LockerInfo(TextRef value, TextRef nights) { this.value = value; this.nights = nights; }
-        public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+        public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
         {
+    var item = context.Item;
             if (item.Components.Possession?.Owner is not Player player || player.Inventory?.Session is not ShopSession shop ||
                 !LouVisits.LockerOutstanding(shop)) return;
             long credited = ContentValue(item);

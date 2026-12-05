@@ -80,7 +80,7 @@ internal sealed class MarkingPen : ItemComponent, IMarkingPen, IItemTargetTool, 
         ItemSound.Play(Owner, markSound);
         return true;
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output) =>
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output) =>
         output.Add(new ItemInfoEntry(tooltip.Format(names[(int?)Ink ?? rgb.Length].Value)));
     public string StateKey => "ps::component/marking_pen";
     public int SchemaVersion => 1;

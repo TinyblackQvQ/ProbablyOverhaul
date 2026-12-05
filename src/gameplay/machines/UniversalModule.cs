@@ -95,8 +95,9 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
     private sealed class AffixReadout : IItemInfoProvider, ISharableComponent
     {
         internal static readonly AffixReadout Instance = new();
-        public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+        public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
         {
+    var item = context.Item; var view = context.View;
             var affixes = item.Get<IModuleAffixes>();
             for (int i = 0; i < affixes.Count; i++)
                 affixes.GetAffix(i).BuildInfo.Value().Write(view, output);

@@ -23,6 +23,7 @@ internal sealed class DocumentLayout
     internal Image Logo;
     internal Image Paper, Quality;
     internal Sprite Background;
+    internal (Image Image, Sprite DefaultSprite)[] PageBackgrounds;
     internal Button Match, Confront;
     internal Button[] Close;
     internal (GameObject Handle, bool IgnoreClamp)[] Drag;
@@ -71,6 +72,7 @@ internal sealed class ShopDocumentWindow : IWindow, IWindowFocus, Presentation.I
         {
             foreach (var book in view.Books) book.SetActive(book == view.Book);
             WindowControls.Bind(view.Left, () => Turn(page - 1, true)); WindowControls.Bind(view.Right, () => Turn(page + 1, true)); Turn(0, false);
+            language = shop.Texts.MountRoot(this);
         }
         else if (view.Tested != null && item.TryGet(out strip) && strip.PurityBasisPoints is int purity)
         {
@@ -90,19 +92,37 @@ internal sealed class ShopDocumentWindow : IWindow, IWindowFocus, Presentation.I
             RefreshLabel();
             if (ColorUtility.TryParseHtmlString(Colors[band], out var color)) view.Quality.color = color;
         }
-        else if (view.Title != null)
+        else if (view.Title != null || view.Paper != null)
         {
             language = shop.Texts.MountRoot(this);
-            if (view.Paper != null) view.Paper.sprite = view.Background;
         }
         audio.Play(Pickup);
     }
     public void OnLanguageChanged(I18n.LanguageChange change)
     {
-        var (body, signature) = document.ReadText?.Invoke(item) ?? (item.Description ?? "", "");
-        view.Title.text = document.ReadTitle?.Invoke(item) ?? item.DisplayName;
-        view.Body.text = body;
-        if (view.Signature != null) view.Signature.text = signature;
+        if (view.Title != null)
+        {
+            var (body, signature) = document.ReadText?.Invoke(item) ?? (item.Description ?? "", "");
+            view.Title.text = document.ReadTitle?.Invoke(item) ?? item.DisplayName;
+            view.Body.text = body;
+            if (view.Signature != null) view.Signature.text = signature;
+        }
+        ApplyBackgroundSprite(view.Book != null ? page : -1);
+    }
+    private void ApplyBackgroundSprite(int pageIndex)
+    {
+        string locale = shop.Texts.Locale;
+        var catalogAssets = shop.Catalog.Results.Get(Content.BuiltInFlows.Assets);
+        if (view.Book != null)
+        {
+            if (view.PageBackgrounds != null && (uint)pageIndex < (uint)view.PageBackgrounds.Length &&
+                view.PageBackgrounds[pageIndex].Image is { } pageImage)
+                pageImage.sprite = ShopArtwork.ResolveDocumentSprite(catalogAssets, document, pageIndex, locale)
+                    ?? view.PageBackgrounds[pageIndex].DefaultSprite;
+            return;
+        }
+        if (view.Paper != null)
+            view.Paper.sprite = ShopArtwork.ResolveDocumentSprite(catalogAssets, document, -1, locale) ?? view.Background;
     }
     private void ApplyOpacity(float value)
     {
@@ -136,6 +156,7 @@ internal sealed class ShopDocumentWindow : IWindow, IWindowFocus, Presentation.I
         for (int i = 0; i < count; i++) view.Book.transform.GetChild(i).gameObject.SetActive(i == page);
         view.Left.gameObject.SetActive(page > 0); view.Right.gameObject.SetActive(page + 1 < count);
         view.Page.text = string.Format(shop.Text("UI", "ui_page_indicator"), page + 1, count);
+        ApplyBackgroundSprite(page);
         if (sound) audio.Play(Flip);
     }
     public void BringToFront() => panel.Focus();
@@ -143,6 +164,10 @@ internal sealed class ShopDocumentWindow : IWindow, IWindowFocus, Presentation.I
     {
         language?.Dispose();
         language = null;
+        if (view.Paper != null) view.Paper.sprite = view.Background;
+        if (view.PageBackgrounds != null)
+            for (int i = 0; i < view.PageBackgrounds.Length; i++)
+                if (view.PageBackgrounds[i].Image != null) view.PageBackgrounds[i].Image.sprite = view.PageBackgrounds[i].DefaultSprite;
         if (view.Opacity != null) view.Opacity.onValueChanged.RemoveListener(ApplyOpacity);
         panel.Unmount();
         foreach (var button in view.Close) button.onClick.RemoveAllListeners();

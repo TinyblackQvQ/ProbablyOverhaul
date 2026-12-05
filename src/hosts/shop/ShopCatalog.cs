@@ -125,8 +125,12 @@ public class OutsideDestinationDefinition : FunctionDefinition
     public HandlerSlot<Action<Scenes.IScene, Players.Player>> PrepareScene { get; }
     public ResourceId? Ambience { get; set; }
     public string ImageKey { get; set; }
+    /// <summary>Optional registered preview sprite for the transit selection card.</summary>
+    public ResourceId? PreviewSprite { get; set; }
     /// <summary>Optional backdrop from the scene's transit artwork. A registered SceneId supplies its own scene.</summary>
     public string StageArtwork { get; set; }
+    /// <summary>Optional registered stage backdrop sprite overriding the scene backdrop when no custom SceneId is used.</summary>
+    public ResourceId? StageBackdropSprite { get; set; }
     public OutingActivity Activity { get; set; }
     public DestinationMerchant Merchant { get; set; }
     /// <summary>Optional registered window for this destination’s actions and return control.</summary>

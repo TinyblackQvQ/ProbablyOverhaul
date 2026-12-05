@@ -23,7 +23,7 @@ internal sealed partial class Hopper
         string window = order <= 5 ? "before" : order <= 10 ? "after_machines" : "after_all";
         infoOrder = text["order"].Format(order, text[window].Value);
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         if (!IsIntake) return;
         UpdateReadings();

@@ -174,6 +174,7 @@ CheckLootTableExtensions(bus);
 CheckFinisherExtensions(bus);
 CheckEquipmentSocketExtensions(bus);
 CheckInteractionAndEquippableFlows(bus);
+CheckTooltipContextAppraisalAndAssets(bus);
 CheckFailedPublication(bus);
 CheckItemWindows(bus);
 CheckDefinitionCatalogue(bus);
@@ -1148,5 +1149,274 @@ internal static class InteractionFlowChecks
             throw new InvalidOperationException("Extensible ItemContextActions toggle failed to update.");
 
         Console.WriteLine("Equippable targeting, raw/semantic interaction pipelines, tooltip composition, and extensible context actions checks passed.");
+    }
+}
+
+partial class Program
+{
+    private sealed class ContextualMarker : ItemComponent, IItemInfoProvider
+    {
+        public string Tag { get; }
+        public ContextualMarker(string tag) => Tag = tag;
+        public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
+        {
+            string ownership = context.IsUnpaid ? "unpaid" : context.IsOwnedByViewer ? "owned" : "other";
+            string expanded = context.IsExpanded ? "+exp" : "";
+            string shopFlag = context.ShopOrNull(out _) ? "+shop" : "";
+            output.Add(new ItemInfoEntry($"{Tag}:{ownership}{expanded}{shopFlag}", "Ctx"));
+        }
+    }
+
+    private sealed class CustomEvidenceMarker : ItemComponent
+    {
+        public bool SealTampered;
+        public bool HologramBad;
+    }
+
+    private sealed class TestManufacturer : ItemComponent, ProbablyOverhaul.Trading.IItemManufacturer
+    {
+        public ResourceId Id { get; }
+        public ProbablyOverhaul.I18n.TextRef Name { get; }
+        public string DisplayColor { get; }
+        public TestManufacturer(ResourceId id, ProbablyOverhaul.I18n.TextRef name, string color) { Id = id; Name = name; DisplayColor = color; }
+    }
+
+    static void CheckTooltipContextAppraisalAndAssets(EventBus bus)
+    {
+        var modSource = "tooltip_appraisal_ext";
+        var itemId = new ResourceId(modSource, "item", "inspected_rel");
+        var badgeBlockId = new ResourceId(modSource, "tooltip_block", "badge");
+        var customAppraisalItemId = new ResourceId(modSource, "item", "plug_appraisal");
+        var customSealLayer = new ResourceId(modSource, "inspection_layer", "custom/gold_seal");
+        var customHoloLayer = new ResourceId(modSource, "inspection_layer", "custom/hologram");
+
+        var reg = new ContentRegistration(new ItemRegistry(), bus);
+        var destId = new ResourceId(modSource, "outside_destination", "ext_depot");
+        var destPreview = new ResourceId(modSource, "sprite", "transit/ext_depot_card");
+        var destBackdrop = new ResourceId(modSource, "sprite", "stage/ext_depot_scene");
+        var buyerId = new ResourceId(modSource, "customer", "quote_buyer");
+        OutsideDestinationDefinition registeredDest = null;
+
+        var extMod = new Mod(modSource, plan =>
+        {
+            plan.OnRegister(BuiltInFlows.Customers, w =>
+            {
+                var customer = new CustomerDefinition(buyerId, "Quote Buyer", _ => { })
+                {
+                    Trade = new CustomerTrade(bid: (_, _) => 150, startingBudget: _ => 500)
+                };
+                w.Register(customer);
+            });
+            plan.OnRegister(BuiltInFlows.AppraisalProfiles, w =>
+            {
+                // Generic item using slot-registered AppraisalProfile + ConfigurableItemAppraisal without subclassing
+                w.Define(customAppraisalItemId, p =>
+                {
+                    p.AddBaseLayer(0, new ResourceId("ps", "inspection_layer", "stamp/paper"));
+                    p.Add(new ItemAppraisalOption("hologram", new ProbablyOverhaul.Dialogue.DialogueText("UI", "inspection_logo_issues"),
+                        checkProblem: item => item.TryGet<CustomEvidenceMarker>(out var m) && m.HologramBad,
+                        compose: (item, layers) => layers.Add(15, customHoloLayer, item.TryGet<CustomEvidenceMarker>(out var m) && m.HologramBad ? "scratched" : "clear"),
+                        readEvidence: item => item.TryGet<CustomEvidenceMarker>(out var m) && m.HologramBad ? "holo:scratched" : "holo:clear",
+                        artwork: customHoloLayer,
+                        order: 15,
+                        failureState: "counterfeit"));
+                });
+            });
+            plan.OnPostRegister(BuiltInFlows.AppraisalProfiles, w =>
+            {
+                // Extend vanilla cigarettes with a swapped Option + extra hologram Option
+                var cigId = ResourceId.Parse("ps::item/packet_red_cigarette");
+                w.Edit(cigId, p =>
+                {
+                    p.Replace(new ItemAppraisalOption("seal", new ProbablyOverhaul.Dialogue.DialogueText("UI", "inspection_seal_issues"),
+                        checkProblem: item => item.TryGet<CustomEvidenceMarker>(out var m) && m.SealTampered,
+                        compose: (item, layers) => layers.Add(40, customSealLayer, item.TryGet<CustomEvidenceMarker>(out var m) && m.SealTampered ? "broken-gold" : "intact-gold"),
+                        readEvidence: item => item.TryGet<CustomEvidenceMarker>(out var m) && m.SealTampered ? "gold:broken" : "gold:intact",
+                        artwork: customSealLayer,
+                        order: 40));
+                    p.Add(new ItemAppraisalOption("hologram", new ProbablyOverhaul.Dialogue.DialogueText("UI", "inspection_logo_issues"),
+                        checkProblem: item => item.TryGet<CustomEvidenceMarker>(out var m) && m.HologramBad,
+                        artwork: customHoloLayer,
+                        order: 45));
+                });
+            });
+            plan.OnPostRegister(BuiltInFlows.Items, (w, results) =>
+            {
+                var cigDef = w.Items.Get(ResourceId.Parse("ps::item/packet_red_cigarette"));
+                cigDef.Extend(b => b.Add<CustomEvidenceMarker>(new CustomEvidenceMarker()));
+
+                var makerId = new ResourceId(modSource, "manufacturer", "acme");
+                var makerName = w.Texts.ForSource(w.Source).Bind(makerId, "name", "Acme Corp");
+                var item = new ItemDefinition(itemId, ShapeGrid.SingleCell, b =>
+                {
+                    b.Add<ProbablyOverhaul.Trading.IItemManufacturer>(new TestManufacturer(makerId, makerName, "#429CBD"));
+                    b.Add<IItemInfoProvider>(new ContextualMarker("Probe"));
+                }) { DefaultName = "Sample Gadget", DefaultUnitValue = 120 };
+                w.Register(item);
+
+                results.Get(BuiltInFlows.AppraisalProfiles).TryGet(customAppraisalItemId, out var plugProfile);
+                w.Register(new ItemDefinition(customAppraisalItemId, ShapeGrid.SingleCell, b =>
+                {
+                    b.Add<CustomEvidenceMarker>(new CustomEvidenceMarker());
+                    var appraisal = new ConfigurableItemAppraisal(plugProfile);
+                    b.Add<IItemAppraisal>(appraisal);
+                    b.Add<IInspectionLayers>(appraisal);
+                }) { DefaultName = "Plug Badge", DefaultUnitValue = 90 });
+            });
+            plan.OnPostRegister(BuiltInFlows.TooltipBlocks, w =>
+            {
+                // Insert custom block right between Name and Manufacturer via Before/After RID constraints
+                var badge = new ProbablyOverhaul.Presentation.TooltipBlockDefinition(badgeBlockId, 999, static (ctx, output) =>
+                {
+                    if (ctx.IncludeItemText && ctx.Item != null && ctx.Item.Definition.Id.Source == "tooltip_appraisal_ext")
+                        output.Add(new ItemInfoEntry("REG-BADGE"));
+                });
+                badge.After.Add(ProbablyOverhaul.Presentation.TooltipBlocks.Name);
+                badge.Before.Add(ProbablyOverhaul.Presentation.TooltipBlocks.Manufacturer);
+                w.Register(badge);
+
+                // Replace Name block with inline Name + Manufacturer measurement layout and turn Manufacturer into a no-op
+                w.Get(ProbablyOverhaul.Presentation.TooltipBlocks.Name).Write = static (ctx, output) =>
+                {
+                    if (!ctx.IncludeItemText || ctx.Item == null) return;
+                    if (ctx.TryReadTitle(out var t) && ctx.TryReadManufacturer(out _, out _, out var m))
+                        ctx.WriteInlineOrStacked(output, t, m);
+                    else if (ctx.TryReadTitle(out var onlyTitle))
+                        output.Add(new ItemInfoEntry(onlyTitle));
+                };
+                w.Get(ProbablyOverhaul.Presentation.TooltipBlocks.Manufacturer).Enabled = false;
+            });
+            plan.OnRegister(BuiltInFlows.OutsideDestinations, w =>
+            {
+                registeredDest = new OutsideDestinationDefinition(destId, "Ext Depot", _ => { })
+                {
+                    PreviewSprite = destPreview,
+                    StageBackdropSprite = destBackdrop
+                };
+                w.Register(registeredDest);
+            });
+        });
+
+        reg.Load(new ContentMod[] { new BaseGameContent(), extMod });
+
+        var setup = new ProbablyOverhaul.NewGame.NewGameSetup(reg.NewGame, reg.Perks, false);
+        setup.TrySelectScenario(ResourceId.Parse("ps::scenario/apprentice"));
+        setup.SelectDifficulty(ResourceId.Parse("ps::difficulty/normal"));
+        using var run = ProbablyOverhaul.NewGame.GameRun.Create(setup.CreateRequest(), reg);
+        var runtime = new ItemRuntimeContext(bus);
+        run.Mount(runtime);
+        var shop = run.Shop;
+        shop.Mount(runtime);
+        shop.SetShutterOpen(true);
+
+        var visuals = new ProbablyOverhaul.Unity.ShopViewResources(null, 1, null, null, null, null, null, null, null, default, null, null, null, default)
+        {
+            TooltipBlocks = reg.Results.Get(BuiltInFlows.TooltipBlocks)
+        };
+
+        var gadget = reg.ItemFactory.Create(itemId);
+        shop.RestoreItem(gadget, ShopArea.Counter);
+
+        // 1. Ordered TooltipBlocks + inline SplitRow when width fits vs stacked when constrained + Before/After ordering
+        var rows = new ProbablyOverhaul.Unity.ShopItemInfoRows();
+        rows.Read(gadget, ItemInfoView.Details, force: true, includeItemText: true, visuals: visuals, unpaid: false,
+            viewer: shop.Player.HeldItems, shop: shop, maxWidth: 600, measureWidth: s => s.Length * 5f,
+            modifiers: ItemInfoModifiers.Expand);
+        string wideText = rows.FormatText();
+        if (!rows[0].Text.Contains("Sample Gadget") || !rows[0].Text.Contains("Acme Corp"))
+            throw new InvalidOperationException("Wide inline header did not merge Title + Manufacturer onto row 0: " + rows[0].Text);
+        if (rows[1].Text != "REG-BADGE")
+            throw new InvalidOperationException("Custom TooltipBlock inserted between Name and Manufacturer was misplaced: " + rows[1].Text);
+        if (!wideText.Contains("Probe:owned+exp+shop", StringComparison.Ordinal))
+            throw new InvalidOperationException("ItemInfoContext did not deliver Viewer/IsOwnedByViewer/Expand/Shop host: " + wideText);
+
+        // Narrow width falls back cleanly to stacked lines without mutating state
+        rows.Read(gadget, ItemInfoView.Details, force: false, includeItemText: true, visuals: visuals, unpaid: false,
+            viewer: shop.Player.HeldItems, shop: shop, maxWidth: 20, measureWidth: s => s.Length * 5f,
+            modifiers: ItemInfoModifiers.Expand);
+        if (!rows[0].Text.Contains("Sample Gadget") || rows[0].Text.Contains("Acme Corp") || !rows[1].Text.Contains("Acme Corp") || rows[2].Text != "REG-BADGE")
+            throw new InvalidOperationException("Narrow width fallback ordering mismatch across Name -> Manufacturer -> REG-BADGE.");
+
+        // Flipping only Modifiers marks dirty and updates output; steady state does not rebuild
+        if (rows.Read(gadget, ItemInfoView.Details, includeItemText: true, visuals: visuals, unpaid: false,
+            viewer: shop.Player.HeldItems, shop: shop, maxWidth: 20, measureWidth: s => s.Length * 5f,
+            modifiers: ItemInfoModifiers.Expand))
+            throw new InvalidOperationException("ShopItemInfoRows rebuilt when neither item nor modifiers/width changed.");
+        if (!rows.Read(gadget, ItemInfoView.Details, includeItemText: true, visuals: visuals, unpaid: false,
+            viewer: shop.Player.HeldItems, shop: shop, maxWidth: 20, measureWidth: s => s.Length * 5f,
+            modifiers: ItemInfoModifiers.None) || !rows.FormatText().Contains("Probe:owned+shop", StringComparison.Ordinal))
+            throw new InvalidOperationException("Modifier flag change did not rebind contextual tooltip.");
+
+        // 2. Option-owned layer compose & problem check on vanilla cigarette + generic ConfigurableItemAppraisal
+        var cig = reg.ItemFactory.Create(ResourceId.Parse("ps::item/packet_red_cigarette"));
+        cig.Get<CustomEvidenceMarker>().SealTampered = true;
+        var cigAppraisal = cig.Get<IItemAppraisal>();
+        ItemAppraisalOption cigSeal = null, cigHolo = null;
+        foreach (var opt in cigAppraisal.InspectionItems)
+        {
+            if (opt.Id == "seal") cigSeal = opt;
+            else if (opt.Id == "hologram") cigHolo = opt;
+        }
+        if (cigSeal == null || cigHolo == null || !cigAppraisal.HasProblem(cigSeal) || cigAppraisal.ActualState != "counterfeit")
+            throw new InvalidOperationException("Swapped/added appraisal options did not drive vanilla cigarette problem evaluation.");
+        var sealLayers = cigSeal.CollectLayers(cig);
+        if (sealLayers.Count != 1 || !sealLayers[0].Artwork.Equals(customSealLayer) || cigSeal.Describe(cig) != "gold:broken")
+            throw new InvalidOperationException("Replaced ItemAppraisalOption did not own overlay RID and evidence reading.");
+
+        var plug = reg.ItemFactory.Create(customAppraisalItemId);
+        plug.Get<CustomEvidenceMarker>().HologramBad = true;
+        var plugLayers = ItemInspection.Compose(plug);
+        if (plugLayers.Count != 2 || !plugLayers[1].Artwork.Equals(customHoloLayer) ||
+            plug.Get<IItemAppraisal>().ActualState != "counterfeit")
+            throw new InvalidOperationException("Generic ConfigurableItemAppraisal failed to compose and evaluate option layers.");
+        cig.Destroy();
+        plug.Destroy();
+
+        // 3. Read-only TradeValue & ShopSession.TryExplainCounterPrice & AppraisalClient preview
+        var priceLines = new List<ProbablyOverhaul.Trading.TradePriceLine>();
+        var (estVal, estBasis) = ProbablyOverhaul.Trading.TradeValue.Estimate(gadget);
+        ProbablyOverhaul.Trading.TradeValue.ExplainIntrinsic(gadget, priceLines.Add);
+        if (estVal <= 0 || estBasis <= 0)
+            throw new InvalidOperationException("Public TradeValue.Estimate failed.");
+
+        shop.QueueCustomer(new ShopVisit(buyerId), next: true);
+        if (!shop.TryCallNextCustomer())
+            throw new InvalidOperationException("Failed to call trade customer for quote check.");
+        shop.TryExplainCounterPrice(gadget, out var dir, out var quotedPrice, priceLines.Add);
+        if (dir != TradeDirection.PlayerSells || !quotedPrice.HasValue || priceLines.Count == 0)
+            throw new InvalidOperationException("Public ShopSession.TryExplainCounterPrice failed to emit read-only quote lines.");
+
+        shop.TryDismissCustomer();
+        shop.QueueCustomer(new ShopVisit(ResourceId.Parse("ps::customer/scavAppraisal")), next: true);
+        if (!shop.TryCallNextCustomer())
+            throw new InvalidOperationException("Failed to call appraisal visitor.");
+        for (int i = 0; i < 8 && shop.Conversation.IsActive; i++) shop.Conversation.Advance();
+        IGameItem commission = null;
+        foreach (var item in shop.CustomerStock) { commission = item; break; }
+        if (commission == null || !commission.TryGet<IAppraisalValue>(out var appraisalVal))
+            throw new InvalidOperationException("Appraisal visitor did not supply an inspectable commission item.");
+        if (!shop.Get<ShopAppraisal>().TryPreviewEstimate(commission, appraisalVal.TrueValue, out var preview) ||
+            !preview.Accepted || preview.Grade != 0 || preview.TotalPayout <= 0)
+            throw new InvalidOperationException("ShopAppraisal.TryPreviewEstimate did not match valid appraisal evaluation.");
+        if (shop.CurrentVisit.Data["appraisal.impatience"] != null)
+            throw new InvalidOperationException("TryPreviewEstimate mutated customer impatience state.");
+
+        // 4. Destination & ShopArtwork canonical RID checks
+        if (!Equals(registeredDest.PreviewSprite, destPreview) || !Equals(registeredDest.StageBackdropSprite, destBackdrop) ||
+            !ShopArtwork.WantedBulletinPaper.Equals(ResourceId.Parse("ps::sprite/wanted_bulletin/paper")) ||
+            !ShopArtwork.DocumentPage(ResourceId.Parse("ps::document/aug_id_guide"), 0, "zh")
+                .Equals(ResourceId.Parse("ps::sprite/document/aug_id_guide/page_0/zh")))
+            throw new InvalidOperationException("Destination or ShopArtwork canonical RID helper mismatch.");
+
+        Console.WriteLine("Tooltip block ordering/inline layout, viewer/ownership context, read-only quotes, slot appraisal options, and artwork RID checks passed.");
+    }
+}
+
+static class ContextCheckHelper
+{
+    public static bool ShopOrNull(this in ItemInfoContext ctx, out ShopSession shop)
+    {
+        shop = ctx.Host as ShopSession;
+        return shop != null;
     }
 }

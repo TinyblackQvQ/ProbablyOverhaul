@@ -13,25 +13,34 @@ using ProbablyOverhaul.Story.Content;
 
 namespace ProbablyOverhaul.Shop;
 
-internal sealed class FoodStamp : ItemAppraisal, ICommissaryStamp, IItemUnitValue, IEditableItemLabel, IInspectionLayers, IItemStateComponent, IItemInfoProvider
+internal sealed class FoodStamp : ItemAppraisal, ICommissaryStamp, IItemUnitValue, IEditableItemLabel, IItemStateComponent, IItemInfoProvider
 {
-    private static readonly IReadOnlyList<ItemAppraisalOption> issues = ItemAppraisalOption.Issues("lettering","logo","seal","value","chip");
+    private static readonly IReadOnlyList<ItemAppraisalOption> defaultIssues = CreateOptions();
     private static readonly IReadOnlyList<ItemLabelChoice> labels = Array.AsReadOnly(new ItemLabelChoice[] {
         new("counterfeit",new DialogueText("Mechanic","mech_condition_counterfeit"),-90),
         new("genuine",new DialogueText("Mechanic","mech_condition_genuine"),0) });
     private readonly TextRef credit;
     private readonly TextRef redeemHint;
-    internal FoodStamp(TextRef credit,TextRef redeemHint) { this.credit = credit; this.redeemHint=redeemHint; }
-    public void WriteInfo(IGameItem item,ItemInfoView view,IItemInfoWriter writer) =>
+    internal FoodStamp(TextRef credit,TextRef redeemHint, AppraisalProfileSnapshot profile = null)
+    {
+        this.credit = credit; this.redeemHint = redeemHint;
+        if (profile != null) UseProfile(profile);
+    }
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter writer) =>
         writer.Add(new ItemInfoEntry(redeemHint.Value,null,Presentation.ItemHintStyle.Action));
     public int FaceValue { get; private set; } = 40;
     private int logo, chip, lettering, seal = -1;
     private bool changedAmount, advertised = true, exposed;
+    internal int LogoVariant => logo;
+    internal int ChipVariant => chip;
+    internal int LetteringVariant => lettering;
+    internal int SealVariant => seal;
+    internal bool ChangedAmount => changedAmount;
     public long UnitValue => advertised ? 3L * FaceValue / 4 : 8;
-    public override IReadOnlyList<ItemAppraisalOption> InspectionItems => issues;
+    protected override IReadOnlyList<ItemAppraisalOption> DefaultInspectionItems => defaultIssues;
     public override string ClaimedState => advertised ? "genuine" : "counterfeit";
-    public override string ActualState => logo == 0 && chip == 0 && lettering == 0 && !changedAmount &&
-        seal == (FaceValue >= 160 ? 0 : -1) ? "genuine" : "counterfeit";
+    public override string ActualState => LogoVariant == 0 && ChipVariant == 0 && LetteringVariant == 0 && !ChangedAmount &&
+        SealVariant == (FaceValue >= 160 ? 0 : -1) && !TryFindFailingOption(out _) ? "genuine" : "counterfeit";
     protected override string CorrectChallengeLine => "ins_stamp_confront_correct";
     protected override bool ResolveOnLastLine => true;
     protected override string DiscountLine => "ins_stamp_confront_lower_price";
@@ -64,11 +73,54 @@ internal sealed class FoodStamp : ItemAppraisal, ICommissaryStamp, IItemUnitValu
         }
         MarkDataChanged();
     }
-    public override bool HasProblem(ItemAppraisalOption o) => o?.Id switch
+
+    private static void PartLayer(IInspectionLayerWriter layers, int order, string part, int variant)
     {
-        "lettering" => lettering != 0, "logo" => logo != 0, "seal" => seal != (FaceValue >= 160 ? 0 : -1),
-        "value" => changedAmount, "chip" => chip != 0, _ => false
-    };
+        if (variant >= 0) layers.Add(order, new ResourceId("ps", "inspection_layer", "stamp/" + part + "/" + variant));
+    }
+
+    private static string VariantText(int variant) => variant == 0 ? "standard" : variant < 0 ? "missing" : $"variant {variant}";
+
+    private static FoodStamp Self(IGameItem item) => item.Get<IItemAppraisal>() as FoodStamp;
+
+    internal static AppraisalProfile RegisterProfile(AppraisalProfileWriter writer, TextRef credit) =>
+        writer.Define(StockItem.Item("food_stamp"), profile =>
+        {
+            profile.AddBaseLayer(0, new ResourceId("ps", "inspection_layer", "stamp/paper"));
+            profile.AddBaseLayer(1, new ResourceId("ps", "inspection_layer", "stamp/image"));
+            profile.AddBaseLayer(50, new ResourceId("ps", "inspection_layer", "stamp/amount"),
+                item => credit.Format(Self(item)?.FaceValue ?? 0));
+            foreach (var option in defaultIssues) profile.Add(option);
+        });
+
+    private static IReadOnlyList<ItemAppraisalOption> CreateOptions() => Array.AsReadOnly(new[]
+    {
+        ItemAppraisalOption.Issue("lettering",
+            item => Self(item)?.LetteringVariant is not (null or 0),
+            (item, layers) => { if (Self(item) is { } s) PartLayer(layers, 10, "lettering", s.LetteringVariant); },
+            item => Self(item) is { } s ? VariantText(s.LetteringVariant) : null,
+            order: 10),
+        ItemAppraisalOption.Issue("logo",
+            item => Self(item)?.LogoVariant is not (null or 0),
+            (item, layers) => { if (Self(item) is { } s) PartLayer(layers, 20, "logo", s.LogoVariant); },
+            item => Self(item) is { } s ? VariantText(s.LogoVariant) : null,
+            order: 20),
+        ItemAppraisalOption.Issue("seal",
+            item => Self(item) is { } s && s.SealVariant != (s.FaceValue >= 160 ? 0 : -1),
+            (item, layers) => { if (Self(item) is { } s) PartLayer(layers, 30, "seal", s.SealVariant); },
+            item => Self(item) is { } s ? VariantText(s.SealVariant) : null,
+            order: 30),
+        ItemAppraisalOption.Issue("value",
+            item => Self(item)?.ChangedAmount == true,
+            null,
+            item => Self(item)?.FaceValue.ToString()),
+        ItemAppraisalOption.Issue("chip",
+            item => Self(item)?.ChipVariant is not (null or 0),
+            (item, layers) => { if (Self(item) is { } s) PartLayer(layers, 40, "chip", s.ChipVariant); },
+            item => Self(item) is { } s ? VariantText(s.ChipVariant) : null,
+            order: 40)
+    });
+
     protected override void Reveal() { exposed = true; TrySelect(ActualState); }
     public DialogueText ActionName => ItemActionText.Use;
     public bool CanUse(Player player) => (player.HeldItems.Contains(Owner) || player.TryGet<PlayerOuting>(out var outing) && outing.Destination?.Equals(OutingEvents.Commissary) == true && outing.IsOnGround(Owner)) && (!exposed || ActualState == "genuine");
@@ -82,21 +134,17 @@ internal sealed class FoodStamp : ItemAppraisal, ICommissaryStamp, IItemUnitValu
         player.Properties.Set(CommissaryStock.Credit, balance + value);
         return true;
     }
-    public void Compose(IInspectionLayerWriter layers)
+    protected override void ComposeBaseLayers(IInspectionLayerWriter layers)
     {
-        void Part(int order, string part, int variant)
-        {
-            if (variant >= 0) layers.Add(order,new ResourceId("ps","inspection_layer","stamp/" + part + "/" + variant));
-        }
+        if (HasProfile) return;
         layers.Add(0, new ResourceId("ps","inspection_layer","stamp/paper"));
         layers.Add(1, new ResourceId("ps","inspection_layer","stamp/image"));
-        Part(10,"lettering",lettering); Part(20,"logo",logo); Part(30,"seal",seal); Part(40,"chip",chip);
         layers.Add(50, new ResourceId("ps","inspection_layer","stamp/amount"),credit.Format(FaceValue));
     }
     public string StateKey => "ps::component/food_stamp";
     public int SchemaVersion => 1;
-    public JObject SaveData() => new() { ["amount"]=FaceValue,["logo"]=logo,["chip"]=chip,["lettering"]=lettering,["seal"]=seal,
-        ["changedAmount"]=changedAmount,["claim"]=advertised,["confronted"]=Confronted,["exposed"]=exposed };
+    public JObject SaveData() => new() { ["amount"]=FaceValue,["logo"]=LogoVariant,["chip"]=ChipVariant,["lettering"]=LetteringVariant,["seal"]=SealVariant,
+        ["changedAmount"]=ChangedAmount,["claim"]=advertised,["confronted"]=Confronted,["exposed"]=exposed };
     public void ReadData(JObject d, int version)
     {
         if (version != 1 || (int)d["amount"] <= 0) throw new ArgumentException("Invalid food stamp.");
@@ -126,7 +174,14 @@ internal static class InspectionSupplies
     internal const string InjectorsIntroduced = "injectors.introduced";
     internal static void Register(RegistrationPlan plan)
     {
-        plan.OnRegister(BuiltInFlows.Items, w =>
+        plan.OnRegister(BuiltInFlows.AppraisalProfiles, w =>
+        {
+            var texts = w.Texts.ForSource(w.Source);
+            var mechanic = new ResourceId("ps","localization","Mechanic");
+            var credit = texts.Bind(mechanic,"ins_stamp_credits","{0} credits");
+            FoodStamp.RegisterProfile(w, credit);
+        });
+        plan.OnRegister(BuiltInFlows.Items, (w, results) =>
         {
             var texts = w.Texts.ForSource(w.Source);
             var mechanic = new ResourceId("ps","localization","Mechanic");
@@ -134,9 +189,10 @@ internal static class InspectionSupplies
             var name = texts.Bind(mechanic,"ins_stamp_name","Food stamp ({0})");
             var fake = texts.Bind(mechanic,"mech_suffix_counterfeit","(Counterfeit)");
             var redeemHint=texts.Bind(StockItem.Item("food_stamp"),"redeem_hint","Redeem at the commissary.");
+            results.Get(BuiltInFlows.AppraisalProfiles).TryGet(StockItem.Item("food_stamp"), out var stampProfile);
             var def = StockItem.Define(w,"food_stamp","Food stamp",30,"Items/items_misc","food_stamp",2,2,b =>
             {
-                var stamp = new FoodStamp(credit,redeemHint);
+                var stamp = new FoodStamp(credit,redeemHint,stampProfile);
                 b.Add<ICommissaryStamp>(stamp); b.Add<IItemAppraisal>(stamp); b.Add<IEditableItemLabel>(stamp);
                 b.Add<IPlayerItemUse>(stamp); b.Add<IItemUnitValue>(stamp); b.Add<IInspectionLayers>(stamp);
             });

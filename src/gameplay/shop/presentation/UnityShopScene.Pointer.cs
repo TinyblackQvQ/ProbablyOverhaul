@@ -257,7 +257,7 @@ public sealed partial class UnityShopScene
     {
         pointerCanvas = visuals.OverlayCanvas != null ? visuals.OverlayCanvas : visuals.Canvas;
         pointerLayer = WindowUI.Stretch(pointerCanvas.transform, "Shop pointer effects");
-        tooltip = new ShopItemTooltip(pointerLayer, visuals, shop.Player.HeldItems);
+        tooltip = new ShopItemTooltip(pointerLayer, visuals, shop.Player.HeldItems, shop);
         foreach (var hint in visuals.Hints) hint.Hover = HoverFixture;
         selectionBand = CreateSelectionBand(pointerLayer);
         selectionBand.gameObject.SetActive(false);

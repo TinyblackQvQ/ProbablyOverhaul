@@ -163,7 +163,7 @@ internal sealed class LocalReactor : ItemComponent, IReactorIntegrity, INightPow
     {
         if (trigger == ItemProcessTrigger.Overnight && health > 25) PowerCharging.ChargeAdjacent(Owner, Charge);
     }
-    public void WriteInfo(IGameItem item, ItemInfoView view, IItemInfoWriter output)
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         if (readings == null || revision != text[0].Revision)
         {
