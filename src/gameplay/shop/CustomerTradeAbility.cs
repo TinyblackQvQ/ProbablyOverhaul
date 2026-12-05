@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Components;
+using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Trading;
@@ -9,6 +10,9 @@ namespace ProbablyOverhaul.Shop;
 
 internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IExplainedBid, IDonationOffer
 {
+    private static readonly ResourceId WaterCategory = new("ps", "category", "water");
+    private static readonly ResourceId LuxuryCategory = new("ps", "category", "luxury_item");
+    private static readonly ResourceId TouristFaction = new("ps", "faction", "tourist");
     private readonly ShopVisit visit;
     private readonly int visitDay, markup;
     private readonly CustomerDefinition customer;
@@ -16,6 +20,32 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
     private readonly WorldMarketCalendar market;
     internal CustomerTradeAbility(ShopVisit visit, int visitDay, CustomerDefinition customer, int markup, WorldMarketCalendar market = null)
     { this.visit = visit; this.visitDay = visitDay; this.customer = customer; this.markup = markup; this.market = market; }
+
+    internal static bool RefusesLuxuryItem(ShopVisit visit, IGameItem item)
+    {
+        if (visit == null || item == null || !WantsWater(visit)) return false;
+        if (visit.TryGet<ICustomerFaction>(out var faction) &&
+            (faction.Faction.Equals(FactionRanks.Upper) || faction.Faction.Equals(TouristFaction))) return false;
+        return ContainsLuxury(item);
+    }
+
+    private static bool WantsWater(ShopVisit visit)
+    {
+        if (!visit.TryGet<ICustomerInterests>(out var interests)) return false;
+        var wanted = interests.WantedCategories;
+        for (int i = 0; i < wanted.Count; i++)
+            if (wanted[i].Id.Equals(WaterCategory)) return true;
+        return false;
+    }
+
+    private static bool ContainsLuxury(IGameItem item)
+    {
+        if (item.Categories.Contains(LuxuryCategory)) return true;
+        if (item.Storage is not ILockableStorage { IsLocked: true } && item.Components.Contents is { } contents)
+            foreach (var child in contents.ContainedItems)
+                if (ContainsLuxury(child)) return true;
+        return false;
+    }
 
     public override long? Funds => visit.Budget;
     public bool TryAdjustBudget(int percentChange)
@@ -40,7 +70,8 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
     {
         if (item.TryGet<INotForResale>(out _)) return null;
         if (visit.RequireVariety && visit.BoughtKinds?.Contains(item.Definition.Id) == true ||
-            visit.RefusesContraband && item.LevelFor(seller as Players.Player) > 0) return null;
+            visit.RefusesContraband && item.LevelFor(seller as Players.Player) > 0 ||
+            RefusesLuxuryItem(visit, item)) return null;
         if (customer.AgreedPayment.Value(visit, item) is long payment)
         {
             explain?.Invoke(new TradePriceLine(TradeQuoteText.Bid, payment, false));

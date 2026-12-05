@@ -121,3 +121,5 @@ item/deal_maker:chance,Бонус к шансу успешного торга п
 item/deal_maker:cost,Расход энергии: {0} кДж
 item/ras:carcasses,В резервуаре остались только тушки.
 item/xray_scanner:silhouette,Отсканированный предмет
+category/cigarette:name,Сигарета
+item/hydroponic:nutrient_basis,Питательные вещества и примеси считаются к чистой воде (анализаторы показывают % от общего объёма).

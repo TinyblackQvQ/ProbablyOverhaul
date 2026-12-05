@@ -134,6 +134,26 @@ internal static class FarmConnections
             Stock(shop,"animal_cage","livestock_feed_dispenser","auto_butcher","marking_pen","kitchen_cleaver","labeler_blue","vacuum_robot","serum_red","serum_green","gene_scanner");
             foreach (var sex in new[] { false,true }) shop.OfferCounterItem(Item("rat"),it => { it.Get<Rat>().PrepareStock(5,sex,false); ((IItemValueOverride)it).CustomUnitValue = 120; });
         });
+        Supplier(Water, static access => access.Water.Value, "retired_water_merchant", "Retired Water Merchant", 3, shop =>
+        {
+            void Manual(string id) => shop.OfferCounterItem(Item(id), it => MachineInstructions.Install(shop.ItemFactory, it));
+            void Pack(string boxId, string itemId, int count, int chance = 100)
+            {
+                if (chance < 100 && GameplayRandom.Current.Next(100) >= chance) return;
+                shop.OfferCounterItem(Item(boxId), box => StockItem.Fill(shop.ItemFactory, box.Get<IItemStorageAccess>(), itemId, count));
+            }
+            Manual("water_purifier");
+            Manual("moisture_farm");
+            Pack("water_test_container", "water_test_strip", 10);
+            Pack("water_test_container", "water_test_strip", 10, 75);
+            Pack("water_tablet_container", "water_tablet", 9);
+            Pack("water_tablet_container", "water_tablet", 9, 75);
+            Stock(shop, "water_filter", 2);
+            if (GameplayRandom.Current.Next(100) < 50) Stock(shop, "water_filter");
+            Stock(shop, "water_pitcher", "water_tank");
+            Manual("evaporator");
+            if (GameplayRandom.Current.Next(100) < 15) Stock(shop, "water_filter_adv");
+        }, nextDay: false);
         Supplier(Aqua, static access => access.Fish.Value,"retired_aquafarmer","Retired Aquafarmer",2,shop =>
         {
             bool StockEquipment() => !shop.Offers(static access => access.AdvancedFish.Value) || GameplayRandom.Current.Next(100) < 25;
@@ -150,7 +170,7 @@ internal static class FarmConnections
                 (shop,_,_) => new DialogueLine(StoryVisit.Name("name_"+id),StoryVisit.Text("dialog_retired_generic_1"),null,() => stock(shop)),
                 trade:new CustomerTrade(supplierMarkupPercent: s => s.Difficulty?.RetiredSupplierMarkup ?? 15),dismissable:true,recurring:true,
                 assemble:visit => visit.Set<IWholesaleOffer>(new WholesaleOffer(15)))
-                .Register(plan,id is "retired_rancher" or "retired_winemaker" ? CustomerPortraits.Farmer : CustomerPortraits.Fixed(id));
+                .Register(plan,id is "retired_rancher" or "retired_winemaker" ? CustomerPortraits.Farmer : id == "retired_water_merchant" ? CustomerPortraits.Citizen : CustomerPortraits.Fixed(id));
         }
         new StoryVisit("supplier/thief","thief","Thief",null,StoryVisit.Lines("name_thief","dialog_thief_",2,(line,shop,_) =>
         {

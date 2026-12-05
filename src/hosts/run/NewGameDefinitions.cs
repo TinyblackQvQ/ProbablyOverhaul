@@ -66,6 +66,8 @@ public sealed class DifficultyDefinition : FunctionDefinition
     public int FirstPurchaseDiscountPercent { get; set; } = 75;
     public int InventorMarkup { get; set; } = 15;
     public int RetiredSupplierMarkup { get; set; } = 15;
+    public int ScalperMarkupBase { get; set; } = 15;
+    public float ScalperMarkupPerDay { get; set; } = 1f;
     public int SupplierMarkupMultiplier { get; set; } = 1;
     public int MerchantPurchaseDiscount { get; set; } = 15;
     public int NetworkIntroFavor { get; set; } = 200;

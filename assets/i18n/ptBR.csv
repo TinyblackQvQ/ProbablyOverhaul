@@ -195,3 +195,5 @@ item/heavy_pistol_ammo:name,Munição de 10 mm
 item/lou_etched_round:name,Munição de 10 mm
 perk/colorful_character:title,Figura singular
 perk/colorful_character:description,Você ganha mais {0} espaços para características iniciais.
+category/cigarette:name,Cigarro
+item/hydroponic:nutrient_basis,Nutrientes e contaminantes usam a proporção de água pura (os analisadores exibem % da mistura total).

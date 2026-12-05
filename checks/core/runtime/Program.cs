@@ -12,7 +12,8 @@ loop.Update(.03, .06, true);
 Check(logic.Ticks == 0 && logic.FrameSeconds == .03 && display.FrameSeconds == .06, "independent frame times");
 loop.SetTickRate(25);
 loop.Update(.01, .02, true);
-Check(logic.Ticks == 1 && display.Ticks == 1 && logic.Step == .04, "rate change preserves elapsed seconds");
+Check(logic.Ticks == 1 && display.Ticks == 1 && logic.Step == .05 && Math.Abs(logic.FrameSeconds - .0125) < 1e-12,
+    "rate change preserves elapsed seconds and scales step count with baseline step");
 loop.LateUpdate(.02);
 Check(logic.LateFrames == 1 && display.LateFrames == 1, "late flush once per frame");
 loop.Update(.12, .92, true);
@@ -21,14 +22,15 @@ loop.Update(0, 1, true);
 Check(loop.ActualTicksPerSecond == 0 && display.Frames == 4, "paused simulation still updates frames and reports zero");
 
 loop.SetTickRate(100);
+int budgetAt100 = (int)Math.Ceiling(RuntimeLoop.MaxTicksPerFrame * (100d / 20d));
 int before = logic.Ticks;
 loop.Update(30, 30, true);
-Check(logic.Ticks == before + RuntimeLoop.MaxTicksPerFrame, "stall has bounded work");
+Check(logic.Ticks == before + budgetAt100, "stall has bounded work");
 loop.Update(0, 1, true);
-Check(logic.Ticks == before + RuntimeLoop.MaxTicksPerFrame, "pending work stays paused");
+Check(logic.Ticks == before + budgetAt100, "pending work stays paused");
 loop.Update(.001, .001, true);
 loop.Update(.001, .001, true);
-Check(logic.Ticks == before + 2 * RuntimeLoop.MaxTicksPerFrame, "bounded debt resumes on the next running frame");
+Check(logic.Ticks == before + 2 * budgetAt100, "bounded debt resumes on the next running frame");
 loop.Update(0, .2, false);
 before = logic.Ticks;
 logic.DuringTick = () => loop.ResetPending(logic);
@@ -61,10 +63,10 @@ Check(logic.Ticks == before && logic.FrameSeconds == 0 && loop.ActualFramesPerSe
     loop.ActualTicksPerSecond == 0 && samples == 1, "paused clock measures frames independently");
 loop.Step(11);
 loop.Update(0, .5, true);
-Check(logic.Ticks == before + 8 && Math.Abs(logic.FrameSeconds - .08) < 1e-10, "manual steps use per-frame budget");
+Check(logic.Ticks == before + 8 && Math.Abs(logic.FrameSeconds - .40) < 1e-10, "manual steps use per-frame budget at baseline step");
 loop.Update(.5, .5, true);
 loop.LateUpdate(.5);
-Check(logic.Ticks == before + 11 && logic.LateSeconds == .03 && loop.ActualTicksPerSecond == 8 &&
+Check(logic.Ticks == before + 11 && Math.Abs(logic.LateSeconds - .15) < 1e-10 && loop.ActualTicksPerSecond == 8 &&
     loop.ActualFramesPerSecond == 2 && loop.IsPaused, "step advances the same scaled frame and late clock");
 loop.Step(2);
 loop.ResetPending(logic);
@@ -83,13 +85,13 @@ logic.DuringTick = () => loop.SetPaused(false);
 before = logic.Ticks;
 loop.Update(.25, .25, true);
 loop.LateUpdate(.25);
-Check(logic.Ticks == before + 1 && logic.FrameSeconds == .01 && logic.LateSeconds == .01,
+Check(logic.Ticks == before + 1 && Math.Abs(logic.FrameSeconds - .05) < 1e-10 && Math.Abs(logic.LateSeconds - .05) < 1e-10,
     "resuming inside a manual tick preserves its frame time and cancels the remaining steps");
 logic.DuringTick = () => loop.SetPaused(true);
 loop.Update(.25, .25, true);
 loop.SetPaused(false);
 loop.LateUpdate(.25);
-Check(logic.Ticks == before + 2 && logic.FrameSeconds == .01 && logic.LateSeconds == .01,
+Check(logic.Ticks == before + 2 && Math.Abs(logic.FrameSeconds - .05) < 1e-10 && Math.Abs(logic.LateSeconds - .05) < 1e-10,
     "a pause inside a running tick keeps the completed time consistent through LateUpdate");
 logic.DuringTick = null;
 
@@ -135,6 +137,16 @@ slowClock = new RuntimeContext(50).Loop;
 slowClock.Bind(new Probe(), null);
 slowClock.Update(2, 2, true);
 Check(slowClock.ActualTicksPerSecond == RuntimeLoop.MaxTicksPerFrame / 2d, "a stall reports only completed work");
+
+var speedProbe = new Probe();
+var speedClock = new RuntimeContext(50).Loop;
+speedClock.Bind(speedProbe, null);
+speedClock.SetTickRate(200);
+double simAccumulated = 0;
+speedProbe.DuringTick = () => simAccumulated += speedProbe.Step;
+for (int i = 0; i < 50; i++) speedClock.Update(.02, .02, true);
+Check(speedProbe.Ticks == 200 && Math.Abs(simAccumulated - 4.0) < 1e-10 && speedClock.ActualTicksPerSecond == 200,
+    "raising TPS to 200 on a 50 Hz baseline runs simulation lifecycles at 4x speed");
 
 static void Check(bool passed, string message)
 {

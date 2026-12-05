@@ -57,7 +57,7 @@ public sealed class WaterTestStrip : WaterInspectionTool, IWaterTestStrip, IItem
     private void SetReading(int? purity)
     {
         PurityBasisPoints = purity;
-        if (purity.HasValue) reading = new ItemInfoEntry((purity.Value / 100m).ToString("F2", CultureInfo.InvariantCulture) + "%", "Water purity");
+        if (purity.HasValue) reading = new ItemInfoEntry((purity.Value / 100m).ToString("F2", CultureInfo.InvariantCulture) + "%", null);
         MarkDataChanged();
     }
     public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
@@ -85,16 +85,29 @@ public sealed class WaterTestStrip : WaterInspectionTool, IWaterTestStrip, IItem
     }
 }
 
-public sealed class PortablePurifier : ItemComponent, IPortablePurifier, IItemToolAvailability, IItemStateComponent, IItemInfoProvider
+public sealed class PortablePurifier : ItemComponent, IPortablePurifier, IEquippable, IItemToolAvailability, IItemStateComponent, IItemInfoProvider
 {
+    private static readonly Lazy<(I18n.TextRef Clean, I18n.TextRef Charge)> defaultMessages = new(() => BindMessages(
+        new I18n.I18n().ForSource(ResourceId.VanillaSource), new ResourceId(ResourceId.VanillaSource, "item", "portable_water_purifier")));
     private readonly Chemical water;
     private readonly HashSet<Chemical> resistantChemicals;
     private readonly int targetPurityBasisPoints;
+    private I18n.TextRef alreadyClean, notEnoughCharge;
     public int Capacity { get; }
     public int Remaining { get; private set; }
     public bool CanSelect => Remaining > 0;
     internal ItemInfoEntry Charge => charge;
     private ItemInfoEntry charge;
+
+    internal static (I18n.TextRef Clean, I18n.TextRef Charge) BindMessages(I18n.TextCatalog catalog, ResourceId id) => (
+        catalog.Bind(id, "already_clean", "This water is already Basewater or better."),
+        catalog.Bind(id, "not_enough_charge", "The purifier doesn't have enough charge left to clean this much water."));
+
+    internal void SetMessages(I18n.TextRef clean, I18n.TextRef lowCharge)
+    {
+        alreadyClean = clean;
+        notEnoughCharge = lowCharge;
+    }
 
     public PortablePurifier(Chemical water, Chemical heavy, Chemical chemical)
         : this(water, new[] { heavy, chemical }) { }
@@ -114,27 +127,36 @@ public sealed class PortablePurifier : ItemComponent, IPortablePurifier, IItemTo
         charge = ChargeInfo(capacity, capacity);
     }
 
-    private static ItemInfoEntry ChargeInfo(int value, int capacity) => new(value + " / " + capacity, value, capacity, "Charge");
+    private static ItemInfoEntry ChargeInfo(int value, int capacity) => new(value + " / " + capacity, value, capacity, null);
     public void SetRemaining(int amount)
     {
         if ((uint)amount > (uint)Capacity) throw new ArgumentOutOfRangeException(nameof(amount));
         Remaining = amount; charge = ChargeInfo(amount, Capacity); MarkDataChanged();
     }
-    private bool Check(IGameItem target, out ILiquidContainer bottle, out int need, out int cost)
+    private bool Check(IGameItem target, out ILiquidContainer bottle, out int need, out int cost, out I18n.TextRef reason)
     {
-        bottle = null; need = cost = 0;
+        bottle = null; need = cost = 0; reason = null;
         if (target == null || !target.TryGet(out bottle)) return false;
         var sample = bottle.Contents;
         long total = sample.Volume;
         if (total <= 0 || total > int.MaxValue || !sample.Catalog.Contains(water)) return false;
         need = (int)((total * targetPurityBasisPoints + 9999) / 10000) - sample.GetAmount(water);
         cost = (int)((total + 99999) / 100000);
-        return need > 0 && Remaining >= cost;
+        if (need <= 0) { reason = alreadyClean ?? defaultMessages.Value.Clean; return false; }
+        if (Remaining < cost) { reason = notEnoughCharge ?? defaultMessages.Value.Charge; return false; }
+        return true;
     }
-    public bool CanUseOn(IGameItem target) => Check(target, out _, out _, out _);
+    public EquippablePreview PreviewTarget(ToolTarget target)
+    {
+        if (target.Kind != ToolTargetKind.Item || target.IsReadOnly) return EquippablePreview.Deny();
+        if (Check(target.Item, out _, out _, out _, out var reason)) return EquippablePreview.Allow();
+        return reason != null ? EquippablePreview.Deny(new ItemInfo(new ItemInfoEntry(reason.Value))) : EquippablePreview.Deny();
+    }
+    public bool TryUseOnTarget(ToolTarget target) => target.Kind == ToolTargetKind.Item && TryUseOn(target.Item);
+    public bool CanUseOn(IGameItem target) => Check(target, out _, out _, out _, out _);
     public bool TryUseOn(IGameItem target)
     {
-        if (!Check(target, out var bottle, out int need, out int cost)) return false;
+        if (!Check(target, out var bottle, out int need, out int cost, out _)) return false;
         var sample = bottle.Contents;
         long total = sample.Volume;
         int pure = sample.GetAmount(water);
@@ -221,10 +243,12 @@ internal static class WaterMerchantTools
         var usedDescription = labels.Bind(stripDefinition.Id, "usedDescription", "");
         stripDefinition.NameSource = item => item.Get<IWaterTestStrip>().PurityBasisPoints.HasValue ? usedName.Value : freshName.Value;
         stripDefinition.DescriptionSource = item => item.Get<IWaterTestStrip>().PurityBasisPoints.HasValue ? usedDescription.Value : freshDescription.Value;
+        var purifierMessages = PortablePurifier.BindMessages(labels, new ResourceId(writer.Source, "item", "portable_water_purifier"));
         StockItem.Define(writer, "portable_water_purifier", "Portable Water Purifier", 325, "Items/items_amenities", "portable_water_purifier", 2, 2, b =>
         {
             var tool = new PortablePurifier(water, resistant);
-            b.Add<IPortablePurifier>(tool); b.Add<IItemTargetTool>(tool); b.Add<IItemToolAvailability>(tool);
+            tool.SetMessages(purifierMessages.Clean, purifierMessages.Charge);
+            b.Add<IPortablePurifier>(tool); b.Add<IItemTargetTool>(tool); b.Add<IEquippable>(tool); b.Add<IItemToolAvailability>(tool);
             ShabbyItemCondition.AttachTo(b, conditionModifier: () => (int)Math.Round((tool.Remaining - 300) / 325f * 100f));
         }, "household_good", "water_purification_supply", "luxury_item");
     }

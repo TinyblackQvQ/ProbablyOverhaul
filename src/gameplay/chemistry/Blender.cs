@@ -20,13 +20,17 @@ public sealed class BlendableIngredient : IBlendableIngredient, ISharableCompone
 public interface IChemistryModule : IItemComponent { }
 public interface IBlender : IItemComponent { int Blend(); }
 
-internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, IItemWindow, IItemPanelCommands, IItemPanelCommandRevision
+internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, IItemWindow, IItemPanelCommands, IItemPanelCommandRevision, IItemInfoProvider
 {
     public const int Bottle = 0;
     internal static readonly SlotGrid Input = new(1, 4, 4), Modules = new(17, 4, 4);
     private readonly Workstation trays;
     private readonly FarmPanel panel;
-    private Blender(Workstation trays, FarmPanel panel) { this.trays = trays; this.panel = panel; }
+    private readonly I18n.TextRef contentLost, startLabel;
+    private Blender(Workstation trays, FarmPanel panel, I18n.TextRef contentLost, I18n.TextRef startLabel)
+    {
+        this.trays = trays; this.panel = panel; this.contentLost = contentLost; this.startLabel = startLabel;
+    }
     private sealed class ChemistryModule : ItemComponent, IChemistryModule, IModuleFastening, IItemStateComponent
     {
         private bool stuck;
@@ -77,7 +81,11 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
             var machineArt = new ShopSpriteReference("Items/items_tool2", "blender");
             var loadedArt = new ShopSpriteReference("Items/items_tool2", "blender_b");
             var containerBackdrop = new ShopSpriteReference("Items/water_container4", "xl");
-            var machine = new WorkstationDefinition(ResourceId.Parse("ps::item/blender"), ShapeGrid.Rectangle(3, 3), (b, d) =>
+            var blenderId = ResourceId.Parse("ps::item/blender");
+            var texts = w.Texts.ForSource(blenderId.Source);
+            var contentLost = texts.Bind(blenderId, "content_lost", "Content Lost: {0}%");
+            var startLabel = texts.Bind(blenderId, "start", "Start");
+            var machine = new WorkstationDefinition(blenderId, ShapeGrid.Rectangle(3, 3), (b, d) =>
             {
                 Gameplay.ShabbyItemCondition.AttachTo(b);
                 var trays = new BlenderTrays(d, b.Factory);
@@ -92,11 +100,12 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
                 b.Add<IItemInventoryPanel>(panel);
                 b.Add<ShopSpriteReference>(machineArt);
                 b.Add<IItemSpriteVariant>(new FarmArtwork(_ => trays.GetSlot(Bottle).Item == null ? machineArt : loadedArt));
-                var action = new Blender(trays, panel);
+                var action = new Blender(trays, panel, contentLost, startLabel);
                 b.Add<IBlender>(action);
                 b.Add<IManualMachineAction>(action);
                 b.Add<IItemWindow>(action);
                 b.Add<IItemCommands>(action);
+                b.Add<IItemInfoProvider>(action);
             }) { DefaultName = "Blender", DefaultUnitValue = 200,
                 DefaultDescription = "Load a bottle and ingredients, then double-click to blend. Right-click to collect the bottle." };
             machine.AddCategory(w.Categories.Get(ResourceId.Parse("ps::category/container")));
@@ -107,12 +116,27 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
     public int CommandRevision => Owner.Components.InformationVersion;
     public string TitleKey => "mech_blender_label_control";
     public int Count => 1;
-    public string Label(int index) => "Start";
+    public string Label(int index) => startLabel.Value;
     public string LabelKey(int index) => "mech_blender_btn_start";
     public bool CanExecute(int index) => index == 0 && CanBlend();
     public bool Execute(int index) => index == 0 && Activate();
     public ItemWindowContent Build(IGameItem item) =>
         new ItemInventoryWindow(panel, this, null, controls => controls.SectionRow(MachineSection.Standard(panel, this)), sectionFrames: true);
+
+    private int YieldPercent()
+    {
+        int modules = 0;
+        foreach (var p in trays.Slots.Contents)
+            if (Modules.ContainsIndex(p.OriginIndex)) modules++;
+        return modules switch { 0 => 65, 1 => 80, 2 => 90, 3 => 95, _ => 100 };
+    }
+
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
+    {
+        int loss = 100 - YieldPercent();
+        output.Add(new ItemInfoEntry(contentLost.Format(loss), null,
+            loss > 0 ? Presentation.ItemHintStyle.Warning : Presentation.ItemHintStyle.Complete));
+    }
 
     private bool CanBlend()
     {

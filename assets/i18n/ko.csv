@@ -195,3 +195,5 @@ item/heavy_pistol_ammo:name,10mm 탄약
 item/lou_etched_round:name,10mm 탄약
 perk/colorful_character:title,개성파
 perk/colorful_character:description,시작 특성 슬롯이 {0}칸 늘어납니다.
+category/cigarette:name,담배
+item/hydroponic:nutrient_basis,영양분과 오염물질 비율은 순수 물 부피 기준입니다(분석기는 전체 혼합물 대비 % 표시).

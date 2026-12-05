@@ -7,6 +7,7 @@ using ProbablyOverhaul.Scenes;
 using ProbablyOverhaul.Runtime;
 using ProbablyOverhaul.Agriculture;
 using ProbablyOverhaul.Chemistry;
+using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Nutrition;
 using SeedPacks;
 using ProbablyOverhaul.Content;
@@ -189,6 +190,8 @@ CheckWaterTreatmentBottlesRefrigerationAndWorkstations(bus);
 CheckAquacultureAndAgricultureHooks(bus);
 CheckManufacturingAndMachineHooks(bus);
 CheckStoryTradeSecurityAndUiHooks(bus);
+CheckPlaytestRestorations(bus);
+CheckBatchAndVisitorRestorations(bus);
 CheckFailedPublication(bus);
 CheckItemWindows(bus);
 CheckDefinitionCatalogue(bus);
@@ -2151,6 +2154,660 @@ partial class Program
 
         _ = FactionRanks.Security;
         Console.WriteLine("Open Manufacturers, StoryCalendar, StoryEventDefinition, CustomerProfiles, BargainingRules, CounterSecurityPolicies, and AppraisalPolicies checks passed.");
+    }
+
+    private static void CheckPlaytestRestorations(EventBus bus)
+    {
+        // 1. Budget 0 selling + bonus rep, and TradeFeedbackPolicies (vanilla ChemicalFeedbackHelper, SoldItem, SecData parity)
+        int handnoteChance = 100;
+        var reg = new ContentRegistration(new ItemRegistry(), bus);
+        reg.Load(new ContentMod[]
+        {
+            new BaseGameContent(),
+            new Mod("trade_feedback_probe", plan =>
+                plan.OnPostRegister(BuiltInFlows.TradeFeedbackPolicies, w =>
+                {
+                    var policy = w.Get(TradeFeedbackPolicyDefinition.DefaultId);
+                    policy.GhostwaterNoteThresholdMl = 2500;
+                    policy.SetAlwaysFeedback(OpeningSchedule.Customer("spacerMedical"), true);
+                    policy.SetAlwaysFeedback(OpeningSchedule.Customer("generic_water_buyer"), true);
+                    policy.SetAlwaysFeedback(OpeningSchedule.Customer("waterSpace2"), true);
+                    w.Edit(policy.DispatchReactionHandler).RegBefore((ref FunctionCall<TradeFeedbackDispatchContext, ValueTuple> call) =>
+                        policy.HandnoteChancePercent = handnoteChance);
+                }))
+        });
+
+        var runtime = new ItemRuntimeContext(bus, 50);
+        var setup = new NewGameSetup(reg.NewGame, reg.Perks, false);
+        if (!setup.TrySelectScenario(ResourceId.Parse("ps::scenario/gunsmith")))
+            throw new InvalidOperationException("Failed to select scenario.");
+        setup.SelectDifficulty(ResourceId.Parse("ps::difficulty/normal"));
+        using var run = GameRun.Create(setup.CreateRequest(), reg);
+        var shop = run.Shop;
+        run.Mount(runtime);
+        shop.Mount(runtime);
+        try
+        {
+            shop.SetShutterOpen(true);
+
+            // 1a. Selling at budget 0 grants faction reputation and completes trade.
+            // Also verify hospitalAdmin (IsPersonalUse == false) still reports chem crime on lethal/mislabeled chem but does NOT generate a handnote/return visit,
+            // and Unusable Immunivax does NOT trigger ChemicalFeedback (matches vanilla REV13).
+            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("hospitalAdmin")), next: true);
+            if (!shop.TryCallNextCustomer() || shop.CurrentVisit == null)
+                throw new InvalidOperationException("Failed to call hospitalAdmin.");
+            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            shop.CurrentVisit.Budget = 0;
+            double upperRepBefore = shop.Player.Reputation.ForFaction(FactionRanks.Upper).Amount;
+            using var freePill = reg.ItemFactory.Create(StockItem.Item("caffeine_pill"));
+            if (!shop.Counter.PlaceInFirstSpace(freePill) ||
+                !shop.ActiveTrade.TryTrade(shop.CurrentVisit, freePill, null, true) ||
+                shop.Player.Reputation.ForFaction(FactionRanks.Upper).Amount <= upperRepBefore)
+                throw new InvalidOperationException("Budget == 0 sale failed or granted no reputation.");
+
+            using var brokenVax = reg.ItemFactory.Create(StockItem.Item("large_purple_injector"));
+            brokenVax.Get<IImmunivax>().SetCondition(InjectorCondition.Unusable);
+            brokenVax.Get<IEditableItemLabel>().TrySelect("genuine");
+            shop.CurrentVisit.Budget = 1000;
+            if (!shop.Counter.PlaceInFirstSpace(brokenVax) ||
+                !shop.ActiveTrade.TryTrade(shop.CurrentVisit, brokenVax, null, true))
+                throw new InvalidOperationException("Failed to sell unusable Immunivax.");
+            shop.TryDismissCustomer();
+
+            // 1b. Selling ghostwater (band 3: 97% water) claimed as pure_water (band 0 -> 4x weight = 3000 mL >= 2500) -> ghostwater threat note + Endangerment
+            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("corporateBuyer")), next: true);
+            if (!shop.TryCallNextCustomer() || shop.CurrentVisit == null)
+                throw new InvalidOperationException("Failed to call corporateBuyer.");
+            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            using var ghostBottle = reg.ItemFactory.Create(StockItem.Item("bottled_water"));
+            var ghostContainer = ghostBottle.Get<ILiquidContainer>();
+            var waterChem = ghostContainer.Contents.Catalog.Get(new ResourceId("ps", "chemical", "water"));
+            var heavyMetal = ghostContainer.Contents.Catalog.Get(new ResourceId("ps", "chemical", "heavy_metal"));
+            var ghostMix = new GameLiquid(ghostContainer.Contents.Catalog);
+            ghostMix.SetAmount(waterChem, 727_500);
+            ghostMix.SetAmount(heavyMetal, 22_500);
+            ghostContainer.SetContents(ghostMix);
+            ghostBottle.Get<IWaterQualityLabel>().SetLabel(9990, exposed: false);
+            if (!shop.Counter.PlaceInFirstSpace(ghostBottle) ||
+                !shop.ActiveTrade.TryTrade(shop.CurrentVisit, ghostBottle, null, true))
+                throw new InvalidOperationException("Failed to sell mislabeled ghostwater.");
+            shop.TryDismissCustomer();
+
+            // 1c. Selling lethal zyanide-spiked drink to personal-use customer -> next-day Handnote + rep loss + crime
+            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("generic_water_buyer")), next: true);
+            if (!shop.TryCallNextCustomer() || shop.CurrentVisit == null)
+                throw new InvalidOperationException("Failed to call generic_water_buyer for lethal drink test.");
+            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            shop.CurrentVisit.Budget = 1000;
+            using var lethalBottle = reg.ItemFactory.Create(StockItem.Item("bottled_water"));
+            var lethalContainer = lethalBottle.Get<ILiquidContainer>();
+            var zyanide = lethalContainer.Contents.Catalog.Get(new ResourceId("ps", "chemical", "zyanide"));
+            var lethalMix = new GameLiquid(lethalContainer.Contents.Catalog);
+            lethalMix.SetAmount(waterChem, 499_300);
+            lethalMix.SetAmount(zyanide, 700); // 700 * 1.66 = 1162 >= 1000 (lethal)
+            lethalContainer.SetContents(lethalMix);
+            lethalBottle.Get<IWaterQualityLabel>().SetLabel(9900, exposed: false);
+            if (!shop.Counter.PlaceInFirstSpace(lethalBottle) ||
+                !shop.ActiveTrade.TryTrade(shop.CurrentVisit, lethalBottle, null, true))
+                throw new InvalidOperationException("Failed to sell lethal zyanide-spiked bottle.");
+            shop.TryDismissCustomer();
+
+            void NextBusinessDay()
+            {
+                for (int i = 0; i < 96 && !shop.CanCloseShutter && !shop.ClosedForDay; i++)
+                {
+                    if (shop.CurrentVisit == null) { if (!shop.TryCallNextCustomer()) break; }
+                    else if (!shop.TryDismissCustomer())
+                    {
+                        if (!shop.Conversation.IsActive) break;
+                        if (shop.Conversation.Current.Choices.Count > 0) shop.Conversation.Choose(0);
+                        else shop.Conversation.Advance();
+                    }
+                }
+                shop.SetShutterOpen(false);
+                shop.EndDay();
+                shop.SetShutterOpen(true);
+            }
+
+            double lowerBeforeReview = shop.Player.Reputation.ForFaction(FactionRanks.Lower).Amount;
+            long crimeBeforeReview = shop.Get<ShopInvestigation>().Outstanding;
+            NextBusinessDay();
+
+            int noteCount = shop.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Equals(ShopStoryContent.PaperNote));
+            if (noteCount != 2 || shop.Player.Reputation.ForFaction(FactionRanks.Lower).Amount > lowerBeforeReview - 15 ||
+                shop.Get<ShopInvestigation>().Outstanding <= crimeBeforeReview)
+                throw new InvalidOperationException($"Expected 2 handnotes (lethal + ghostwater), >= 15 rep drop, and Endangerment crime; notes={noteCount}, repDelta={shop.Player.Reputation.ForFaction(FactionRanks.Lower).Amount - lowerBeforeReview}, crimeDelta={shop.Get<ShopInvestigation>().Outstanding - crimeBeforeReview}.");
+            foreach (var placed in shop.FrontCounter.Placed.ToArray())
+                if (placed.Item.Definition.Id.Equals(ShopStoryContent.PaperNote)) placed.Item.Destroy();
+
+            // 1d. Selling mislabeled Caffeine Pill with HandnoteChancePercent = 0 -> Returning refund visitor in customer queue
+            handnoteChance = 0;
+            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("spacerMedical")), next: true);
+            if (!shop.TryCallNextCustomer() || shop.CurrentVisit == null)
+                throw new InvalidOperationException("Failed to call spacerMedical for mislabel refund test.");
+            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            shop.CurrentVisit.Budget = 1000;
+            using var mislabeledPill = reg.ItemFactory.Create(StockItem.Item("caffeine_pill"));
+            mislabeledPill.Get<IEditableItemLabel>().TrySelect("lab_pure");
+            if (!shop.Counter.PlaceInFirstSpace(mislabeledPill) ||
+                !shop.ActiveTrade.TryTrade(shop.CurrentVisit, mislabeledPill, null, true))
+                throw new InvalidOperationException("Failed to sell mislabeled caffeine pill.");
+            shop.TryDismissCustomer();
+
+            NextBusinessDay();
+            while (shop.CurrentVisit == null || !shop.CurrentVisit.Customer.Equals(TradeFeedback.FeedbackCustomerId))
+            {
+                if (shop.CurrentVisit != null) shop.TryDismissCustomer();
+                if (!shop.TryCallNextCustomer())
+                    throw new InvalidOperationException("Returning chemical_feedback visitor was not inserted into customer queue.");
+            }
+            while (shop.Conversation.IsActive && shop.Conversation.Current.Choices.Count == 0)
+                shop.Conversation.Advance();
+            if (!shop.Conversation.IsActive || shop.Conversation.Current.Choices.Count < 2)
+                throw new InvalidOperationException("Returning refund visitor did not present accept/refuse choices.");
+            long cashBeforeRefund = shop.Player.Credits;
+            shop.Conversation.Choose(0);
+            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            if (shop.Player.Credits >= cashBeforeRefund)
+                throw new InvalidOperationException("Accepting refund did not deduct customer refund credits.");
+
+            // 1e. Selling non-toxic euphoric drink (euphoria >= Mild) to personal-use buyer -> returns as FeedbackBuyerCustomerId with 3x budget
+            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("waterSpace2")), next: true);
+            if (!shop.TryCallNextCustomer() || shop.CurrentVisit == null)
+                throw new InvalidOperationException("Failed to call waterSpace2 for returning buyer test.");
+            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            shop.CurrentVisit.Budget = 1000;
+            using var euphoricBottle = reg.ItemFactory.Create(StockItem.Item("bottled_water"));
+            var eContainer = euphoricBottle.Get<ILiquidContainer>();
+            var eExtract = eContainer.Contents.Catalog.Get(new ResourceId("ps", "chemical", "dream_cap_extract"));
+            var eMix = new GameLiquid(eContainer.Contents.Catalog);
+            eMix.SetAmount(waterChem, 490_000);
+            eMix.SetAmount(eExtract, 2_000); // euphoria = 2000 (>= Mild 1000, not toxic)
+            eContainer.SetContents(eMix);
+            euphoricBottle.Get<IWaterQualityLabel>().SetLabel(9800, exposed: false);
+            if (!shop.Counter.PlaceInFirstSpace(euphoricBottle) ||
+                !shop.ActiveTrade.TryTrade(shop.CurrentVisit, euphoricBottle, null, true))
+                throw new InvalidOperationException("Failed to sell euphoric bottled_water.");
+            shop.TryDismissCustomer();
+
+            NextBusinessDay();
+            while (shop.CurrentVisit == null || !shop.CurrentVisit.Customer.Equals(TradeFeedback.FeedbackBuyerCustomerId))
+            {
+                if (shop.CurrentVisit != null) shop.TryDismissCustomer();
+                if (!shop.TryCallNextCustomer())
+                    throw new InvalidOperationException("Returning euphoric chemical_returning_buyer was not inserted into customer queue.");
+            }
+            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            if (!shop.CustomerBudget.HasValue || shop.CustomerBudget.Value < 50)
+                throw new InvalidOperationException("Returning euphoric buyer has no valid budget.");
+            using var returnBuy = reg.ItemFactory.Create(StockItem.Item("bottled_water"));
+            if (!shop.Counter.PlaceInFirstSpace(returnBuy) ||
+                !shop.ActiveTrade.TryTrade(shop.CurrentVisit, returnBuy, null, true))
+                throw new InvalidOperationException("Returning euphoric buyer refused to purchase bottled_water.");
+            shop.TryDismissCustomer();
+
+            // 2. Bloomberry (wine_berry) Magnifier inspection
+            using var berry = reg.ItemFactory.Create(StockItem.Item("wine_berry"));
+            using var magnifier = reg.ItemFactory.Create(StockItem.Item("magnifier"));
+            if (!berry.TryGet<IInspectionLayers>(out _) || !magnifier.Get<IItemTargetTool>().TryUseOn(berry))
+                throw new InvalidOperationException("Magnifier failed to inspect wine_berry.");
+
+            // 3. Slot lock (IItemExportPolicy) & Progress gauge on HydroponicMachine
+            using var hydro = reg.ItemFactory.Create(StockItem.Item("hydroponic"));
+            using var seed = reg.ItemFactory.Create(StockItem.Item("nutrifruit_seed"));
+            using var hydroMod = reg.ItemFactory.Create(StockItem.Item("farm_module_nutrifruit"));
+            using var hydroWater = reg.ItemFactory.Create(StockItem.Item("bottled_water"));
+            using var hydroBat = reg.ItemFactory.Create(StockItem.Item("energy_credit"));
+            var hMix = new GameLiquid(hydroWater.Get<ILiquidContainer>().Contents.Catalog);
+            hMix.SetAmount(waterChem, 450_000);
+            hMix.SetAmount(hMix.Catalog.Get(new ResourceId("ps", "chemical", "mineral")), 4_500);
+            if (!hydroWater.Get<ILiquidContainer>().SetContents(hMix))
+                throw new InvalidOperationException("Failed to fill hydro water bottle.");
+            var hydroAccess = hydro.Get<IWorkstationAccess>();
+            if (!hydroAccess.TryPutItem(hydroBat, HydroponicDefinition.BatterySlot))
+                throw new InvalidOperationException("Failed to insert hydro battery.");
+            if (!hydroAccess.TryPutItem(hydroWater, HydroponicDefinition.WaterSlot))
+                throw new InvalidOperationException("Failed to insert hydro water.");
+            int modSlot = hydroAccess.FindInput(hydroMod);
+            if (modSlot < 0 || !hydroAccess.TryPutItem(hydroMod, modSlot))
+                throw new InvalidOperationException("Failed to insert hydro module.");
+            if (!hydroAccess.TryPutItem(seed, HydroponicDefinition.SeedSlot))
+                throw new InvalidOperationException("Failed to insert hydro seed.");
+            var hydroNight = hydro.Get<IHydroponicMachine>().AdvanceNight();
+            if (hydroNight != HydroponicNightResult.Growing)
+                throw new InvalidOperationException("Failed to start hydroponic growth: " + hydroNight);
+            var exportPolicy = (IItemExportPolicy)hydro.Storage;
+            if (exportPolicy.CanExportItem(seed) || exportPolicy.CanExportItem(hydroMod))
+                throw new InvalidOperationException("Hydroponic IItemExportPolicy allowed exporting locked growing seed or module.");
+
+            // 4. Latent heat boiling clamp at 100 C + superheated climb + custom phase products
+            using var beaker = reg.ItemFactory.Create(StockItem.Item("bottled_water"));
+            var bContainer = beaker.Get<ILiquidContainer>();
+            var bMix = new GameLiquid(bContainer.Contents.Catalog);
+            bMix.SetAmount(waterChem, 10_000);
+            bMix.SetAmount(bContainer.Contents.Catalog.Get(new ResourceId("ps", "chemical", "mineral")), 1_000);
+            bMix.SetTemperature(95);
+            bContainer.SetContents(bMix);
+            var previousEnv = shop.EnvironmentTemperature;
+            shop.EnvironmentTemperature = new AmbientTemperature(140);
+            if (!shop.Counter.PlaceInFirstSpace(beaker))
+                throw new InvalidOperationException("Failed to place liquid bottle on counter for boiling test.");
+            double maxTempWhileWet = double.NegativeInfinity;
+            for (int step = 0; step < 5000; step++)
+            {
+                beaker.OnFixedUpdate(1.0);
+                if (bContainer.Contents.GetAmount(waterChem) > 0)
+                    maxTempWhileWet = Math.Max(maxTempWhileWet, bContainer.Contents.Temperature);
+            }
+            shop.EnvironmentTemperature = previousEnv;
+            if (maxTempWhileWet > 100.01 || bContainer.Contents.GetAmount(waterChem) != 0 || bContainer.Contents.Temperature <= 105)
+                throw new InvalidOperationException($"Latent heat boiling clamp failed: maxTempWhileWet={maxTempWhileWet:F2}, remainingWater={bContainer.Contents.GetAmount(waterChem)}, finalTemp={bContainer.Contents.Temperature:F2}.");
+
+            // 4b. Custom chemical with BoilingProduct and FreezingProduct phase conversions via LiquidContainer + AmbientTemperature
+            var synth = new ChemicalCatalog();
+            var steam = synth.Register(new ResourceId("testmod", "chemical", "steam"), specificHeatCapacity: 1);
+            var ice = synth.Register(new ResourceId("testmod", "chemical", "ice"), specificHeatCapacity: 1);
+            var meltFluid = synth.Register(new ResourceId("testmod", "chemical", "melt_fluid"),
+                boilingPoint: 80, freezingPoint: 0, specificHeatCapacity: 1);
+            meltFluid.BoilingProduct = steam;
+            meltFluid.FreezingProduct = ice;
+            synth.CompleteRegistration();
+            var synthScheduler = new ChemicalScheduler(synth);
+            synthScheduler.CompleteRegistration();
+            var synthDef = new ItemDefinition(new ResourceId("testmod", "item", "synth_flask"), ShapeGrid.SingleCell, b =>
+                new LiquidContainer(synthScheduler, new GameLiquid(synth, 75,
+                    new[] { new ChemicalAmount(meltFluid, 1000) })).Register(b));
+            using var synthItem = reg.ItemFactory.Create(synthDef);
+            var synthContainer = synthItem.Get<ILiquidContainer>();
+            shop.Counter.PlaceInFirstSpace(synthItem);
+            shop.EnvironmentTemperature = new AmbientTemperature(140);
+            for (int step = 0; step < 300; step++) synthItem.OnFixedUpdate(1.0);
+            if (synthContainer.Contents.GetAmount(steam) <= 0 || synthContainer.Contents.GetAmount(meltFluid) >= 1000 ||
+                synthContainer.Contents.Temperature > 140.01)
+                throw new InvalidOperationException($"BoilingProduct phase transition failed: steam={synthContainer.Contents.GetAmount(steam)}, temp={synthContainer.Contents.Temperature:F2}.");
+
+            var coolDef = new ItemDefinition(new ResourceId("testmod", "item", "cool_flask"), ShapeGrid.SingleCell, b =>
+                new LiquidContainer(synthScheduler, new GameLiquid(synth, 5,
+                    new[] { new ChemicalAmount(meltFluid, 1000) })).Register(b));
+            using var coolItem = reg.ItemFactory.Create(coolDef);
+            var coolContainer = coolItem.Get<ILiquidContainer>();
+            shop.Counter.PlaceInFirstSpace(coolItem);
+            shop.EnvironmentTemperature = new AmbientTemperature(-20);
+            for (int step = 0; step < 200; step++) coolItem.OnFixedUpdate(1.0);
+            if (coolContainer.Contents.GetAmount(ice) <= 0 || coolContainer.Contents.GetAmount(meltFluid) >= 1000)
+                throw new InvalidOperationException($"FreezingProduct phase transition failed: ice={coolContainer.Contents.GetAmount(ice)}, temp={coolContainer.Contents.Temperature:F2}.");
+            shop.EnvironmentTemperature = previousEnv;
+
+            // 5. TPS scaling speedup on RuntimeLoop (200 TPS vs 50 TPS on identical heated item exchange)
+            beaker.Destroy();
+            synthItem.Destroy();
+            coolItem.Destroy();
+            using var bottleSlow = reg.ItemFactory.Create(StockItem.Item("bottled_water"));
+            using var bottleFast = reg.ItemFactory.Create(StockItem.Item("bottled_water"));
+            var warmWater = new GameLiquid(waterChem.Catalog, 80, new[] { new ChemicalAmount(waterChem, 100_000) });
+            bottleSlow.Get<ILiquidContainer>().SetContents(warmWater);
+            bottleFast.Get<ILiquidContainer>().SetContents(warmWater);
+            if (!shop.Counter.PlaceInFirstSpace(bottleSlow) || !shop.Counter.PlaceInFirstSpace(bottleFast))
+                throw new InvalidOperationException("Failed to place bottles on counter for TPS test.");
+            double AdvanceTemp(IGameItem item, double tps)
+            {
+                var rt = new ItemRuntimeContext(bus, 50);
+                var container = item.Get<ILiquidContainer>();
+                var probe = new SingleItemUpdateProxy(item);
+                rt.Loop.Bind(probe, null);
+                rt.Loop.SetTickRate(tps);
+                for (int i = 0; i < 100; i++) rt.Loop.Update(.02, .02, true);
+                return container.Contents.Temperature;
+            }
+            double t50 = AdvanceTemp(bottleSlow, 50);
+            double t200 = AdvanceTemp(bottleFast, 200);
+            if (!(80 - t200 > (80 - t50) * 3.0) || !(t50 < 80))
+                throw new InvalidOperationException($"TPS speed scaling did not speed up cooling (~4x expected): 50TPS->{t50:F2}, 200TPS->{t200:F2}.");
+        }
+        finally
+        {
+            run.Unmount();
+        }
+        Console.WriteLine("Playtest restoration checks passed (budget-0 trade, trade feedback notes & returning client, wine_berry magnifier, export lock, latent heat clamp, TPS speedup).");
+    }
+
+    private static void CheckBatchAndVisitorRestorations(EventBus bus)
+    {
+        var reg = new ContentRegistration(new ItemRegistry(), bus);
+        reg.Load(new ContentMod[] { new BaseGameContent() });
+        var runtime = new ItemRuntimeContext(bus, 50);
+
+        List<ItemInfoEntry> ReadEntries(IGameItem item, ItemInfoView view = ItemInfoView.Details)
+        {
+            var collector = new InfoCollector();
+            ItemInformation.Write(item, view, collector);
+            return collector.Rows;
+        }
+
+        // 1. MoistureFarm shared air desc, Blender content loss & action label, CurrentConverter connected draw, FishStock info
+        using (var farm = reg.ItemFactory.Create(StockItem.Item("moisture_farm")))
+        {
+            if (string.IsNullOrEmpty(farm.Description) || !farm.Description.Contains("decreases the output", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("MoistureFarm description missing shared_air_desc: " + farm.Description);
+        }
+
+        using (var blender = reg.ItemFactory.Create(StockItem.Item("blender")))
+        {
+            var modAccess = blender.Get<IWorkstationAccess>();
+            var loss0 = ReadEntries(blender);
+            if (!loss0.Any(e => e.Text.Contains("35%")))
+                throw new InvalidOperationException("Blender missing 35% content loss tooltip.");
+            using var m1 = reg.ItemFactory.Create(StockItem.Item("chem_module"));
+            if (!modAccess.TryPutItem(m1, 17))
+                throw new InvalidOperationException("Failed to place chem_module into blender module slot 17.");
+            if (!ReadEntries(blender).Any(e => e.Text.Contains("20%")))
+                throw new InvalidOperationException("Blender did not update content loss to 20% after 1 module.");
+            var actions = (IItemPanelCommands)blender.Get<IBlender>();
+            if (string.IsNullOrEmpty(actions.Label(0)))
+                throw new InvalidOperationException("Blender start action label missing.");
+        }
+
+        using (var converter = reg.ItemFactory.Create(StockItem.Item("current_converter")))
+        using (var furnace = reg.ItemFactory.Create(StockItem.Item("furnace")))
+        {
+            var slot = furnace.Get<IWorkstationAccess>();
+            if (!slot.TryPutItem(converter, 0))
+                throw new InvalidOperationException("Failed to socket CurrentConverter into furnace.");
+            if (!ReadEntries(converter).Any(e => e.Text.Contains("Connected") || e.Text.Contains("Electric Furnace")))
+                throw new InvalidOperationException("CurrentConverter connected nightly cost tooltip missing.");
+        }
+
+        using (var roe = reg.ItemFactory.Create(StockItem.Item("tilapia_roe")))
+        using (var fry = reg.ItemFactory.Create(StockItem.Item("tilapia_fry")))
+        using (var fish = reg.ItemFactory.Create(StockItem.Item("electric_eel")))
+        using (var deadFish = reg.ItemFactory.Create(StockItem.Item("sturgeon")))
+        {
+            roe.Get<FishStock>().State.Fertilized = true;
+            deadFish.Get<FishStock>().State.Dead = true;
+            deadFish.Get<FishStock>().State.CarcassKcal = 120;
+            if (!ReadEntries(roe).Any(e => e.Text.Contains("Fertilized")) ||
+                !ReadEntries(fry).Any(e => e.Text.Contains("Raise only")) ||
+                !ReadEntries(fish).Any(e => e.Text.Contains("Age:") || e.Text.Contains("Power")) ||
+                !ReadEntries(deadFish).Any(e => e.Text.Contains("120")))
+                throw new InvalidOperationException("FishStock tooltip verification failed.");
+        }
+
+        // 2. Water luxury refusal (dialogue_no_luxury), PortablePurifier failure feedback, Sentinel Scalper, Ret. Water Merchant, Foodie, CaseEnjoyer, Nellis, Hitman, PoisonBuyer
+        var setup = new NewGameSetup(reg.NewGame, reg.Perks, false);
+        if (!setup.TrySelectScenario(ResourceId.Parse("ps::scenario/water_merchant")))
+            throw new InvalidOperationException("Failed to select water_merchant scenario.");
+        setup.SelectDifficulty(ResourceId.Parse("ps::difficulty/hard"));
+        if (!setup.TryTogglePerk(ResourceId.Parse("ps::perk/sentinel")))
+            throw new InvalidOperationException("Failed to toggle sentinel perk.");
+        using var run = GameRun.Create(setup.CreateRequest(), reg);
+        var shop = run.Shop;
+        run.Mount(runtime);
+        shop.Mount(runtime);
+        try
+        {
+            // PortablePurifier clean/low-charge warnings via Shop.Feedback without breaking CanUseOn == false
+            string lastFeedback = null;
+            shop.Feedback += (msg, _, _) => lastFeedback = msg.Fallback ?? msg.Key;
+            var waterChem = shop.Catalog.Results.Get(BuiltInFlows.Chemicals).Get(ResourceId.Parse("ps::chemical/water"));
+            using var cleanBottle = reg.ItemFactory.Create(StockItem.Item("bottled_water"));
+            WaterStock.Fill(cleanBottle, 0);
+            var purifier = shop.Storage.Placed.First(p => p.Item.Definition.Id.Id == "portable_water_purifier").Item;
+            if (!shop.Counter.PlaceInFirstSpace(cleanBottle)) throw new InvalidOperationException("Place clean bottle failed.");
+            var purifierTarget = new ShopWindowTarget(ShopArea.Storage, purifier);
+            var cleanTarget = new ShopWindowTarget(ShopArea.Counter, cleanBottle);
+            if (shop.TryUseOn(purifierTarget, cleanTarget))
+                throw new InvalidOperationException("PortablePurifier should still return false on already-clean water.");
+            if (string.IsNullOrEmpty(lastFeedback) || !lastFeedback.Contains("Basewater", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Expected PortablePurifier already-clean feedback, got: " + lastFeedback);
+
+            using var dirtyBottle = reg.ItemFactory.Create(StockItem.Item("water_jug"));
+            WaterStock.Fill(dirtyBottle, 4, startingRust: true);
+            purifier.Get<IPortablePurifier>().SetRemaining(1);
+            if (!shop.Counter.PlaceInFirstSpace(dirtyBottle)) throw new InvalidOperationException("Place dirty jug failed.");
+            lastFeedback = null;
+            if (shop.TryUseOn(purifierTarget, new ShopWindowTarget(ShopArea.Counter, dirtyBottle)))
+                throw new InvalidOperationException("PortablePurifier should fail when charge is insufficient.");
+            if (string.IsNullOrEmpty(lastFeedback) || !lastFeedback.Contains("charge", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Expected PortablePurifier low-charge feedback, got: " + lastFeedback);
+
+            shop.SetShutterOpen(true);
+
+            // Water luxury refusal: thirstySpacer vs waterStockpiler vs cluelessTouristBuyer
+            using var luxuryWater = reg.ItemFactory.Create(StockItem.Item("bottled_water_premium"));
+            if (!shop.Counter.PlaceInFirstSpace(luxuryWater))
+                throw new InvalidOperationException("Place premium water failed.");
+
+            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("thirstySpacer")), next: true);
+            shop.TryCallNextCustomer();
+            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            if (shop.TryQuoteTrade(luxuryWater, out _, out _, true))
+                throw new InvalidOperationException("Lower-level water buyer must refuse luxury_item.");
+            shop.ActiveTrade.UpdateItem(shop.Player, luxuryWater);
+            if (!shop.Conversation.IsActive || shop.Conversation.Current.Text.Key != "dialogue_no_luxury" || !shop.Conversation.Current.AllowsTrade)
+                throw new InvalidOperationException("Expected dialogue_no_luxury with AllowsTrade=true on counter luxury item.");
+            shop.Conversation.Close();
+            shop.TryDismissCustomer();
+
+            foreach (var allowedWaterGuest in new[] { "waterStockpiler", "cluelessTouristBuyer" })
+            {
+                shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer(allowedWaterGuest)), next: true);
+                shop.TryCallNextCustomer();
+                while (shop.Conversation.IsActive) shop.Conversation.Advance();
+                shop.ActiveTrade.UpdateItem(shop.Player, luxuryWater);
+                if (shop.Conversation.IsActive && shop.Conversation.Current.Text.Key == "dialogue_no_luxury")
+                    throw new InvalidOperationException(allowedWaterGuest + " should not trigger dialogue_no_luxury.");
+                if (!shop.TryQuoteTrade(luxuryWater, out _, out _, true))
+                    throw new InvalidOperationException(allowedWaterGuest + " must accept luxury water.");
+                shop.TryDismissCustomer();
+            }
+
+            // poisonBuyer
+            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("poisonBuyer")), next: true);
+            shop.TryCallNextCustomer();
+            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            using var poison = reg.ItemFactory.Create(StockItem.Item("zyanide_pill"));
+            using var reagent = reg.ItemFactory.Create(StockItem.Item("common_chemical"));
+            if (!shop.Counter.PlaceInFirstSpace(poison) || !shop.Counter.PlaceInFirstSpace(reagent) ||
+                !shop.TryQuoteTrade(poison, out _, out _, true) || !shop.TryQuoteTrade(reagent, out _, out _, true) ||
+                shop.TryQuoteTrade(luxuryWater, out _, out _, true))
+                throw new InvalidOperationException("poisonBuyer interest checks failed.");
+            shop.TryDismissCustomer();
+            foreach (var p in shop.Counter.Placed.ToArray()) p.Item.Destroy();
+            shop.Player.AddCredits(50000);
+
+            void FinishDialogue()
+            {
+                for (int step = 0; step < 64 && shop.Conversation.IsActive; step++)
+                {
+                    if (shop.Conversation.Advance()) continue;
+                    var current = shop.Conversation.Current;
+                    if (current?.Choices.Count > 0)
+                    {
+                        bool picked = false;
+                        for (int c = 0; c < current.Choices.Count; c++)
+                            if (shop.Conversation.Choose(c)) { picked = true; break; }
+                        if (!picked) { shop.Conversation.Close(); break; }
+                    }
+                    else { shop.Conversation.Close(); break; }
+                }
+            }
+
+            // Helper to advance shop day cleanly
+            void AdvanceToDay(int targetDay)
+            {
+                while (shop.Day < targetDay)
+                {
+                    shop.Player.Properties.Set(ShopPlayerProperties.DaysSinceInjection, 0);
+                    int guard = 0;
+                    while (shop.TryCallNextCustomer() && guard++ < 64)
+                    {
+                        FinishDialogue();
+                        shop.TryDismissCustomer();
+                    }
+                    if (shop.CurrentVisit != null)
+                    {
+                        FinishDialogue();
+                        if (shop.CurrentVisit != null && !shop.TryDismissCustomer())
+                            throw new InvalidOperationException($"Customer {shop.CurrentVisit?.Customer.Id} could not be dismissed on day {shop.Day} (conv={shop.Conversation.IsActive}, allowsDismiss={shop.Conversation.AllowsDismiss}, hasMerchants={shop.HasMerchantCounters}).");
+                    }
+                    shop.SetShutterOpen(false);
+                    shop.SetConsoleDay(shop.Day + 1);
+                    shop.SetShutterOpen(true);
+                }
+            }
+
+            // Day 2: CaseEnjoyer trigger (requires >= 2 access_card / supply_crate)
+            using var c1 = reg.ItemFactory.Create(StockItem.Item("sec_keycard"));
+            using var c2 = reg.ItemFactory.Create(StockItem.Item("eng_keycard"));
+            shop.Storage.PlaceInFirstSpace(c1);
+            shop.Storage.PlaceInFirstSpace(c2);
+            AdvanceToDay(2);
+            bool sawCaseEnjoyer = false;
+            while (shop.TryCallNextCustomer())
+            {
+                if (shop.CurrentVisit.Customer.Id == "caseEnjoyer") sawCaseEnjoyer = true;
+                FinishDialogue();
+                shop.TryDismissCustomer();
+            }
+            if (!sawCaseEnjoyer) throw new InvalidOperationException("caseEnjoyer did not appear on Day 2 with 2 keycards.");
+
+            // Day 3: retired_water_merchant (3 % 7 == 3, water_merchant start)
+            AdvanceToDay(3);
+            foreach (var clutter in shop.FrontCounter.Placed.ToArray()) clutter.Item.Destroy();
+            bool sawRetiredWater = false;
+            while (shop.TryCallNextCustomer())
+            {
+                if (shop.CurrentVisit.Customer.Id == "retired_water_merchant")
+                {
+                    sawRetiredWater = true;
+                    FinishDialogue();
+                    if (!shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Id == "water_purifier") ||
+                        !shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Id == "moisture_farm"))
+                        throw new InvalidOperationException($"retired_water_merchant missing purifiers/moisture farm. Placed=[{string.Join(",", shop.FrontCounter.Placed.Select(p => p.Item.Definition.Id.Id))}] Pending={shop.FrontCounter.PendingCount}");
+                }
+                else FinishDialogue();
+                shop.TryDismissCustomer();
+            }
+            if (!sawRetiredWater) throw new InvalidOperationException("retired_water_merchant did not appear on Day 3.");
+
+            // Day 6: scalper (Sentinel + 6 % 7 == 6, Genuine large_purple_injector)
+            AdvanceToDay(6);
+            bool sawScalper = false;
+            while (shop.TryCallNextCustomer())
+            {
+                if (shop.CurrentVisit.Customer.Id == "scalper")
+                {
+                    sawScalper = true;
+                    FinishDialogue();
+                    var vaxPos = shop.FrontCounter.Placed.Single(p => p.Item.Definition.Id.Id == "large_purple_injector");
+                    var vax = vaxPos.Item;
+                    bool moved = shop.TryMove(ShopArea.FrontCounter, vaxPos.OriginIndex % shop.FrontCounter.Width, vaxPos.OriginIndex / shop.FrontCounter.Width, ShopArea.Counter, 0, 0);
+                    bool quoted = shop.TryQuoteTrade(vax, out _, out long scalperPrice, true);
+                    if (!moved || vax.Get<IImmunivax>().Condition != InjectorCondition.Genuine || !quoted || scalperPrice < 160 * 125 / 100)
+                        throw new InvalidOperationException($"scalper check failed: moved={moved}, cond={vax.Get<IImmunivax>().Condition}, quoted={quoted}, price={scalperPrice}");
+                }
+                else FinishDialogue();
+                shop.TryDismissCustomer();
+            }
+            if (!sawScalper) throw new InvalidOperationException("scalper did not appear on Day 6 for Sentinel.");
+
+            // Day 9 (returnDay for caseEnjoyer = 2 + 7): caseEnjoyerReturning opening scene & glass_shard_shiv
+            AdvanceToDay(9);
+            foreach (var clutter in shop.FrontCounter.Placed.ToArray()) clutter.Item.Destroy();
+            bool sawCaseReturn = false;
+            while (shop.TryCallNextCustomer())
+            {
+                if (shop.CurrentVisit.Customer.Id == "caseEnjoyerReturning")
+                {
+                    sawCaseReturn = true;
+                    FinishDialogue();
+                    shop.TryDismissCustomer(); // triggers CaseOpeningScene
+                    FinishDialogue();
+                    if (!shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Id == "glass_shard_shiv") &&
+                        !shop.Counter.Placed.Any(p => p.Item.Definition.Id.Id == "glass_shard_shiv"))
+                        throw new InvalidOperationException("caseEnjoyerReturning did not leave glass_shard_shiv.");
+                }
+                else
+                {
+                    FinishDialogue();
+                    shop.TryDismissCustomer();
+                }
+            }
+            if (!sawCaseReturn) throw new InvalidOperationException("caseEnjoyerReturning did not appear on Day 9.");
+
+            // Day 13 -> Day 15: foodieTourist -> foodieTouristReturning
+            AdvanceToDay(13);
+            bool sawFoodie = false;
+            while (shop.TryCallNextCustomer())
+            {
+                if (shop.CurrentVisit.Customer.Id == "foodieTourist") sawFoodie = true;
+                FinishDialogue();
+                shop.TryDismissCustomer();
+            }
+            if (!sawFoodie) throw new InvalidOperationException("foodieTourist did not appear on Day 13.");
+
+            AdvanceToDay(15);
+            bool sawFoodieReturn = false;
+            while (shop.TryCallNextCustomer())
+            {
+                if (shop.CurrentVisit.Customer.Id == "foodieTouristReturning") sawFoodieReturn = true;
+                FinishDialogue();
+                shop.TryDismissCustomer();
+            }
+            if (!sawFoodieReturn) throw new InvalidOperationException("foodieTouristReturning did not appear on Day 15.");
+
+            // Day 21 -> 25 -> 29 -> 33: nellis1..4
+            int[] nellisDays = { 21, 25, 29, 33 };
+            for (int n = 0; n < 4; n++)
+            {
+                AdvanceToDay(nellisDays[n]);
+                if (n == 2) foreach (var clutter in shop.FrontCounter.Placed.ToArray()) clutter.Item.Destroy();
+                string expected = "nellis" + (n + 1);
+                bool sawNellis = false;
+                while (shop.TryCallNextCustomer())
+                {
+                    if (shop.CurrentVisit.Customer.Id == expected)
+                    {
+                        sawNellis = true;
+                        FinishDialogue();
+                        if (n == 2 && shop.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Id == "system_module_corrupt") != 3)
+                            throw new InvalidOperationException("nellis3 did not offer 3 corrupt system modules.");
+                    }
+                    else FinishDialogue();
+                    shop.TryDismissCustomer();
+                }
+                if (!sawNellis) throw new InvalidOperationException(expected + " did not appear on Day " + nellisDays[n] + ".");
+            }
+
+            // UL_HITMAN (-100 upper_level -> morningULHitman -> hitman ending)
+            shop.Player.Reputation.ForFaction(FactionRanks.Upper).ChangeRaw(-200);
+            AdvanceToDay(34);
+            if (!shop.TryCallNextCustomer() || shop.CurrentVisit.Customer.Id != "morningULHitman")
+                throw new InvalidOperationException("Expected morningULHitman at Upper Level -100 reputation.");
+            FinishDialogue();
+            if (shop.Ending != "hitman")
+                throw new InvalidOperationException("Expected hitman ending after morningULHitman, got: " + shop.Ending);
+        }
+        finally
+        {
+            run.Unmount();
+        }
+        Console.WriteLine("Batch tooltip, luxury water, portable purifier feedback, and Category 4 visitor checks passed.");
+    }
+
+    private sealed class InfoCollector : IItemInfoWriter
+    {
+        public readonly List<ItemInfoEntry> Rows = new();
+        public void Add(ItemInfoEntry entry) => Rows.Add(entry);
+    }
+
+    private sealed class SingleItemUpdateProxy : IRuntimeUpdates
+    {
+        private readonly IGameItem target;
+        public SingleItemUpdateProxy(IGameItem target) => this.target = target;
+        public void OnFixedUpdate(double elapsed) => target.OnFixedUpdate(elapsed);
+        public void OnUpdate(double elapsed) { }
+        public void OnLateUpdate(double elapsed) { }
     }
 
     private sealed class CapturePrintedQuality : IPrintedProduct, ISharableComponent

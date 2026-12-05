@@ -23,6 +23,7 @@ public sealed class CustomerReceptionProfile
     public int ReportFactionChange { get; set; } = -6;
     public string Speaker { get; set; }
     public string AcceptLine { get; set; }
+    public string DoneLine { get; set; }
     public CounterAimReaction AimReaction { get; set; } = OrdinaryAim;
     public bool Sells { get; set; }
     public bool Buys { get; set; }
@@ -42,7 +43,7 @@ public sealed class CustomerReceptionProfile
         visit.Set<ICustomerIdentity>(subject);
         visit.Set(AimReaction);
         if (Speaker != null)
-            visit.Set<ITradeConversation>(new TradeReplies(visit, Speaker, Sells, Buys, basicDialogue: BasicDialogue, acceptLine: AcceptLine));
+            visit.Set<ITradeConversation>(new TradeReplies(visit, Speaker, Sells, Buys, basicDialogue: BasicDialogue, acceptLine: AcceptLine, doneLine: DoneLine));
     }
 }
 
@@ -120,7 +121,7 @@ public static class CustomerReception
         ForceShootable = src.ForceShootable, HolsterResumesDialogue = src.HolsterResumesDialogue,
         ReportDuringDialogue = src.ReportDuringDialogue, Required = src.Required, FixedPrices = src.FixedPrices,
         ProtectFactionOnReport = src.ProtectFactionOnReport, ReportFactionChange = src.ReportFactionChange,
-        Speaker = src.Speaker, AcceptLine = src.AcceptLine, AimReaction = src.AimReaction,
+        Speaker = src.Speaker, AcceptLine = src.AcceptLine, DoneLine = src.DoneLine, AimReaction = src.AimReaction,
         Sells = src.Sells, Buys = src.Buys, BasicDialogue = src.BasicDialogue
     };
 
@@ -157,14 +158,14 @@ public static class CustomerReception
             "louDisguise");
         Set(p => p.NonShootable = true, "inventor", "inventorIntro", "insuranceIntroduction",
             "appraisalBoardIntro", "appraisalBoardIntro2", "appraisalBoardPromotion", "wild2", "loanClerk0",
-            "loanClerk1", "loanClerk2");
+            "loanClerk1", "loanClerk2", "nellis1", "nellis2", "nellis3", "nellis4", "retired_water_merchant");
         Set(p => p.ForceShootable = true, "mentor_display_case_reminder");
         Set(p => p.ReportFactionChange = 6, "wanted2", "wanted2_return");
         Set(p => p.ReportFactionChange = 0, "wanted9", "officerLunSurplus", "officerLunVisit");
         Set(p => p.ProtectFactionOnReport = true, "louOperativeIntroShot", "louOperativeIntro", "louOperativeReward", "louOperativeTrapFailed", "louOperativeQuestioning");
         Set(p => p.ProtectFactionOnReport = true, "wanted5", "wanted5morning", "louBombVisit", "louBoxDrop", "louBoxCollect", "louDemandCollect", "louDisguise", "eleanorUncle");
         Set(p => p.ReportDuringDialogue = true, "blackmailer", "blackmailer_intro", "eleanor4", "eleanor5");
-        Set(p => p.Required = true, "morningMobLeader", "morningSecLeader", "cartelRetired", "securityOfficer",
+        Set(p => p.Required = true, "morningMobLeader", "morningSecLeader", "morningULHitman", "cartelRetired", "securityOfficer",
             "cartelHandlerWeekly", "eleanor7", "eleanor8", "eleanor9", "eleanorBailOfficer", "eleanorFreed",
             "eleanorThreat", "eleanorUncle", "georgioLoanPayback", "insuranceIntroduction", "inventorIntro",
             "janitorIntroduction", "landlord", "mentor", "mentorAfterhours", "mentor_bargain", "mentor_shotgun",
@@ -221,6 +222,13 @@ public static class CustomerReception
         ScriptedBuyer("name_lun", "dialog_lun_duty_accept", "officerLunBackOnDuty");
         ScriptedBuyer("name_eleanor", null, "eleanorIntro", "eleanor2");
         ScriptedBuyer("name_serpico", null, "serpico1", "serpico3", "serpico4");
+        Set(p => { p.Speaker = "name_foodie_tourist"; p.Buys = true; p.AcceptLine = "dialog_foodie_accept"; p.DoneLine = "dialog_foodie_done"; }, "foodieTouristReturning");
+        Set(p => { p.Speaker = "name_scalper"; p.Sells = true; p.DoneLine = "dialog_scalper_alldone"; p.BasicDialogue = true; }, "scalper");
+        Replies("name_case_enjoyer", false, true, "caseEnjoyerReturning");
+        Replies("name_nellis", false, true, "nellis1", "nellis2", "nellis4");
+        Replies("name_nellis", true, false, "nellis3");
+        Replies("name_shady_buyer", false, true, "poisonBuyer");
+        Replies("name_retired_water_merchant", true, false, "retired_water_merchant");
         return result;
     }
 }

@@ -159,6 +159,8 @@ public sealed class FishSpeciesDefinition : FunctionDefinition
     public float EggGramsPerNight { get; set; }
     public bool FemaleOnly { get; set; }
     public ShapeGrid[] FishShapes { get; set; }
+    internal FishTexts Texts { get; set; }
+    internal I18n.TextRef DisplayNameText { get; set; }
 
     public FishSpeciesDefinition(ResourceId fish, ResourceId? roe, ResourceId? fry, int[] days, int[] weights, int[] water,
         Func<FishSpeciesDefinition, FishForm, FishStock> createStock = null, Func<FishStock, IHarvestableStock> harvest = null) : base(fish)

@@ -90,6 +90,15 @@ public sealed class GenerateShopCustomers
 
     internal ResourceId? Attraction { get; set; }
 
+    public int PendingCount
+    {
+        get
+        {
+            if (invitations == null) throw new InvalidOperationException("Customer generation has finished.");
+            return queue.Count;
+        }
+    }
+
     public void Enqueue(ShopVisit visit, bool next = false) => TryEnqueue(visit, next);
 
     /// <summary>Checks this visitor's availability now. Once admitted, the occurrence keeps its place until called.</summary>
@@ -98,6 +107,14 @@ public sealed class GenerateShopCustomers
         if (invitations == null) throw new InvalidOperationException("Customer generation has finished.");
         if (visit != null) visit.Attraction ??= Attraction;
         return shop.Enqueue(queue, visit, next);
+    }
+
+    public bool TryInsert(int index, ShopVisit visit)
+    {
+        if (invitations == null) throw new InvalidOperationException("Customer generation has finished.");
+        if (index < 0) throw new ArgumentOutOfRangeException(nameof(index));
+        if (visit != null) visit.Attraction ??= Attraction;
+        return shop.Enqueue(queue, visit, false, index);
     }
 
     public void Offer(ResourceId customer)

@@ -121,3 +121,5 @@ item/deal_maker:chance,Szansa na udane targowanie po włączeniu: +{0}%
 item/deal_maker:cost,Zużycie energii: {0} kJ
 item/ras:carcasses,W zbiorniku pozostały tylko martwe zwierzęta.
 item/xray_scanner:silhouette,Zeskanowany przedmiot
+category/cigarette:name,Papieros
+item/hydroponic:nutrient_basis,Składniki odżywcze i zanieczyszczenia liczy się względem czystej wody (analizator pokazuje % całej mieszaniny).

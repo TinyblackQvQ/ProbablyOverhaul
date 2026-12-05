@@ -102,7 +102,13 @@ public sealed class HydroponicMachine : ItemMachine, IMachinePowerDraw, IModuleB
 
     private MachineStatusText statusInfo;
     public static ItemInfo BuildDefaultInfo(HydroponicMachine machine) => machine.statusInfo.Build(machine.Owner, machine);
-    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output) => BuildDefaultInfo(this).Write(context.View, output);
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
+    {
+        BuildDefaultInfo(this).Write(context.View, output);
+        if (GetSeed(out _) is { IsGrowing: true } seed)
+            output.Add(new ItemInfoEntry($"{seed.Progress}/{seed.TargetProgress}", seed.Progress, Math.Max(1, seed.TargetProgress),
+                null, Presentation.ItemHintStyle.Progress));
+    }
 
     public void Recharge(int amount) => PowerCharging.ChargeBattery(GetSlot(HydroponicDefinition.BatterySlot).Item, amount);
     private const int HarvestOverflow = -1;

@@ -20,18 +20,19 @@ internal sealed class MachineStatusRow : IItemInfoPresentation
 
     internal static ItemInfoEntry From(ProcessCheck check)
     {
-        if (check.MessageKey != null) return new ItemInfoEntry(check.MessageKey, "Status", keyed)
+        if (check.MessageKey != null) return new ItemInfoEntry(check.MessageKey, "tooltip_machine_status", keyed)
             .WithContent(check.Message == null ? (object)check.Argument : new KeyedContent(check.Message, check.Argument));
-        if (!string.IsNullOrEmpty(check.Message)) return new ItemInfoEntry(check.Message, "Status", literal);
-        return check.CanRun ? new ItemInfoEntry("Ready for the overnight cycle.", "Status", ready)
-            : new ItemInfoEntry("The machine cannot run.", "Status", blocked);
+        if (!string.IsNullOrEmpty(check.Message)) return new ItemInfoEntry(check.Message, "tooltip_machine_status", literal);
+        return check.CanRun ? new ItemInfoEntry("tooltip_machine_ready", "tooltip_machine_status", ready)
+            : new ItemInfoEntry("tooltip_machine_blocked", "tooltip_machine_status", blocked);
     }
 
     internal ItemInfoEntry Translate(ItemInfoEntry entry, Func<string, string> translate)
     {
+        string title = translate("tooltip_machine_status") ?? entry.Title;
         string key = ReferenceEquals(this, keyed) ? entry.Text : messageKey;
         if (ReferenceEquals(this, keyed) && entry.Content is KeyedContent data)
-            return new ItemInfoEntry(ProcessCheck.Format(translate(key) ?? data.Fallback ?? entry.Text, data.Argument), translate("tooltip_machine_status") ?? entry.Title);
-        return new ItemInfoEntry(key == null ? entry.Text : ProcessCheck.Format(translate(key) ?? entry.Text, entry.Content as string), translate("tooltip_machine_status") ?? entry.Title);
+            return new ItemInfoEntry(ProcessCheck.Format(translate(key) ?? data.Fallback ?? entry.Text, data.Argument), title);
+        return new ItemInfoEntry(key == null ? entry.Text : ProcessCheck.Format(translate(key) ?? entry.Text, entry.Content as string), title);
     }
 }

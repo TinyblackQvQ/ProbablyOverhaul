@@ -305,6 +305,8 @@ internal static class ShopOpenings
                     PowerMultiplier=power, InitialPowerBonus=startPower, InitialJanitorialBonus=startCleaning, InitialInsuranceBonus=startInsurance, InsuranceMultiplier=insurance, AppraisalFeeMultiplier=appraisalFee, MerchantPurchaseDiscount=merchantDiscount, NetworkIntroFavor=introFavor, TradeFavorRate=tradeFavorRate, ServiceFavorRefund=serviceRefund,
                     AppraisalProgressGain=appraisalGain, AppraisalProgressLoss=appraisalLoss, InventorMarkup=inventor, RetiredSupplierMarkup=retired,
                     SupplierMarkupMultiplier=key switch { "hard" => 2, "challenge" => 3, _ => 1 },
+                    ScalperMarkupBase=key switch { "cozy" => 0, "hard" or "challenge" => 25, _ => 15 },
+                    ScalperMarkupPerDay=key switch { "cozy" => 0.5f, "hard" => 2f, "challenge" => 3f, _ => 1f },
                     LouDemandValue = key switch { "cozy" => 500, "hard" => 1000, "challenge" => 1500, _ => 750 },
                     BusinessPermitFee=permitFee, AugKillPresenceDrop=augKill, AugEscapePresenceRise=augEscape, FirstPurchaseDiscountPercent=firstPurchaseDiscount });
             }

@@ -23,6 +23,7 @@ public static class ShopReputationProperties
     public static readonly PlayerPropertyKey<bool> CharityVisits = new("ps::player_property/charity_visits");
     public static readonly PlayerPropertyKey<bool> UpperMarketIntelligence = new("ps::player_property/upper_market_intelligence");
     public static readonly PlayerPropertyKey<int> UpperGuestChance = new("ps::player_property/upper_guest_chance");
+    public static readonly PlayerPropertyKey<bool> UpperHitmanSummons = new("ps::player_property/upper_hitman_summons");
     public static readonly PlayerPropertyKey<int> ReviewBudgetPercent = new("ps::player_property/review_budget_percent");
     public static readonly PlayerPropertyKey<bool> RequisitionVisits = new("ps::player_property/requisition_visits");
     public static readonly PlayerPropertyKey<bool> ReportsIgnored = new("ps::player_property/reports_ignored");
@@ -76,6 +77,7 @@ public static class ShopReputationProperties
         writer.Define(CharityVisits, false, Either);
         writer.Define(UpperMarketIntelligence, false, Either);
         writer.Define(UpperGuestChance, 0, Sum);
+        writer.Define(UpperHitmanSummons, false, Either);
         writer.Define(ReviewBudgetPercent, 0, Sum);
         writer.Define(RequisitionVisits, false, Either);
         writer.Define(ReportsIgnored, false, Either);

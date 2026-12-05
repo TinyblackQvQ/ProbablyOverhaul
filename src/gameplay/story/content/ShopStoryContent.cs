@@ -185,6 +185,7 @@ internal static class ShopStoryContent
         OpeningSchedule.Configure(plan);
         WeeklySupplier.Register(plan);
         OccasionalVisitors.Register(plan);
+        SpecialtyVisitors.Register(plan);
         GeorgioLoan.RegisterRepayment(plan);
         LandlordVisit.Register(plan);
         CharacterVisits.BeforeLoan(plan);

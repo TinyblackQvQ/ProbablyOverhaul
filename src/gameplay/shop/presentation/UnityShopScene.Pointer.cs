@@ -997,8 +997,31 @@ public sealed partial class UnityShopScene
             if (view.ItemImages.TryGetValue(item, out var image)) image.gameObject.SetActive(visible);
     }
 
+    private readonly List<Vector2Int> highlightedCells = new();
+    private GridView highlightedView;
+
+    private void ClearHighlightedCells()
+    {
+        if (highlightedView == null) { highlightedCells.Clear(); return; }
+        int width = highlightedView.Cells.GetLength(0), height = highlightedView.Cells.GetLength(1);
+        for (int i = 0; i < highlightedCells.Count; i++)
+        {
+            var cell = highlightedCells[i];
+            if ((uint)cell.x >= (uint)width || (uint)cell.y >= (uint)height) continue;
+            var image = highlightedView.Cells[cell.x, cell.y].image;
+            image.sprite = visuals.Highlight;
+            image.color = visuals.CellInk;
+            image.enabled = false;
+        }
+        highlightedCells.Clear();
+        highlightedView = null;
+    }
+
     private void SetSelectionCells(GridView view, bool highlighted)
     {
+        ClearHighlightedCells();
+        if (!highlighted) return;
+        highlightedView = view;
         foreach (var item in group)
         {
             if (!view.Grid.Contains(item)) continue;
@@ -1009,10 +1032,12 @@ public sealed partial class UnityShopScene
                 for (int x = 0; x < width; x++)
                 {
                     if (!shape.Grid.Contains(x, y, shape.Rotation)) continue;
-                    var image = view.Cells[origin % view.Grid.Width + x, origin / view.Grid.Width + y].image;
-                    image.sprite = highlighted ? visuals.SelectionCell : visuals.Highlight;
+                    int cx = origin % view.Grid.Width + x, cy = origin / view.Grid.Width + y;
+                    var image = view.Cells[cx, cy].image;
+                    image.sprite = visuals.SelectionCell;
                     image.color = visuals.CellInk;
-                    image.enabled = highlighted;
+                    image.enabled = true;
+                    highlightedCells.Add(new Vector2Int(cx, cy));
                 }
         }
     }
@@ -1021,10 +1046,10 @@ public sealed partial class UnityShopScene
     {
         ReleaseLayoutPreview();
         ClearPlacementPreview();
+        ClearHighlightedCells();
         if (group.Count != 0)
         {
             var view = GetView(groupArea);
-            SetSelectionCells(view, false);
             ShowOriginals(view, true);
             group.Clear(); SelectionChanged?.Invoke();
         }

@@ -567,13 +567,32 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         bool allowed = inspect
             ? inspector != null && inspector.CanInspect(target.Item) && (equippable == null || equipPreview.Allowed)
             : equippable != null ? equipPreview.Allowed : tool.CanUseOn(target.Item);
-        if (!allowed) return false;
+        if (!allowed)
+        {
+            if (execute && !inspect && equippable != null && !equipPreview.Tooltip.IsEmpty)
+                AnnouncePreviewReason(equipPreview.Tooltip);
+            return false;
+        }
         opensWindow = equippable != null && equipPreview.OpensWindow;
         if (!execute) return true;
         var complete = commission?.PrepareWork(target.Item, item);
         return RunToolAction(source, () => inspect
             ? inspector.TryInspect(target.Item)
             : equippable != null ? equippable.TryUseOnTarget(ToolTarget.ForItem(target.Item, readOnly: false)) : tool.TryUseOn(target.Item), complete);
+    }
+
+    private void AnnouncePreviewReason(ItemInfo tooltip)
+    {
+        var capture = new PreviewReasonWriter();
+        tooltip.Write(ItemInfoView.Summary, capture);
+        if (!string.IsNullOrEmpty(capture.FirstLine))
+            Announce(capture.FirstLine, warning: true);
+    }
+
+    private sealed class PreviewReasonWriter : IItemInfoWriter
+    {
+        public string FirstLine { get; private set; }
+        public void Add(ItemInfoEntry entry) => FirstLine ??= entry.Text;
     }
 
     private bool RunToolAction(ShopWindowTarget source, Func<bool> apply, Action complete = null)

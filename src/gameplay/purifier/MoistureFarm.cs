@@ -119,6 +119,8 @@ internal sealed class MoistureFarm : ProcessingWorkstation
         var texts = writer.Texts.ForSource(id.Source);
         var detail = texts.Bind(id, "collection_rate");
         var sharedAir = texts.Bind(id, "sharing");
+        var description = texts.Bind(id, "description", "Produces Water when provided with a container. Requires Energy. Overnight.");
+        var sharedAirDesc = texts.Bind(id, "shared_air_desc", "Running multiple Moisture Farms decreases the output of each.");
         var qualities = Array.ConvertAll(WaterQualityLabel.Grades, key => texts.Bind(new Resources.ResourceId(id.Source, "water_grade", key), "name"));
         var def = new WorkstationDefinition(id, ShapeGrid.Rectangle(3, 3), (b,d) =>
         {
@@ -128,7 +130,9 @@ internal sealed class MoistureFarm : ProcessingWorkstation
                 new(FarmPanel.Socket(Note), null, FarmPanel.Note, FarmPanel.NoteIcon));
             b.Add<MoistureFarm>(farm);
             b.Add<IItemSpriteVariant>(new FarmArtwork(_ => farm.At(0) != null && farm.At(Bottle) != null ? Collecting : Dry));
-        }) { DefaultName = "Moisture Farm", DefaultUnitValue = 350 };
+        }) { DefaultName = "Moisture Farm", DefaultUnitValue = 350,
+            DescriptionSource = _ => string.IsNullOrEmpty(sharedAirDesc.Value) ? description.Value :
+                string.IsNullOrEmpty(description.Value) ? sharedAirDesc.Value : description.Value + "\n" + sharedAirDesc.Value };
         Dry.Bind(def);
         foreach (string category in new[] { "machine", "container", "manufacture", "standard_machine" })
             def.AddCategory(writer.Categories.Get(StockItem.Category(category)));

@@ -62,7 +62,7 @@ public sealed partial class UnityShopScene
         out Vector2Int delta, out ShopInnerSlot slot, out (ShopArea Area, Vector2Int Cell)? outer)
     {
         from = dragInventory == null ? new InventorySurface(shop, groupArea) :
-            new InventorySurface(shop, dragInventory.Target, dragInventory.Layout, dragInventory.Storage, innerStart.Section);
+            new InventorySurface(shop, dragInventory.Target, dragInventory.Layout, dragInventory.Storage, EffectiveInnerSection(dragInventory, innerStart.Section));
         slot = pointer.pointerCurrentRaycast.gameObject?.GetComponentInParent<ShopInnerSlot>();
         outer = slot == null ? DropCell(pointer) : null;
         var pivot = dragInventory == null ? grab : innerPivot;
@@ -130,7 +130,8 @@ public sealed partial class UnityShopScene
             return;
         }
         var items = dragInventory?.Selection ?? group;
-        bool precise = items.Count == 1 || formation.Changed || PreciseModifier() || from.Window == to.Window;
+        bool multiSection = from.Section < 0;
+        bool precise = !multiSection && (items.Count == 1 || formation.Changed || PreciseModifier() || from.Window == to.Window);
         int sv = from.Panel?.Revision ?? from.Root.PlacementVersion, dv = to.Panel?.Revision ?? to.Root.PlacementVersion;
         // An external admission rule can change without moving either item. Query only the active single-item drop.
         bool suggestedLayout = (slot == null || slot.Item == null) && !formation.Changed && !PreciseModifier() && shop.UsesLayout(from,to);
@@ -142,8 +143,9 @@ public sealed partial class UnityShopScene
             {
                 if (!from.Locate(item, out var placed) || !shop.MayTransfer(from, to, item))
                 { put = SlotPutResult.Reject("transfer_unavailable"); break; }
-                int origin = placed.OriginIndex - from.Region.Start;
-                var p = formation.Project(item.Shape, origin % from.Region.Width, origin / from.Region.Width, delta.x, delta.y);
+                var srcRegion = from.RegionFor(placed.OriginIndex);
+                int origin = placed.OriginIndex - srcRegion.Start;
+                var p = formation.Project(item.Shape, origin % srcRegion.Width, origin / srcRegion.Width, delta.x, delta.y);
                 if (checkExchange) put = shop.PreviewExchange(from, to, item, slot.Index, p.Rotation, p.Grid);
                 else if (to.IsSocket || to.Region.Contains(p.X,p.Y))
                 {
@@ -212,8 +214,9 @@ public sealed partial class UnityShopScene
         foreach (var item in items)
         {
             if (!from.Locate(item, out var original)) continue;
-            int origin = original.OriginIndex - from.Region.Start;
-            var p = formation.Project(item.Shape, origin % from.Region.Width, origin / from.Region.Width, delta.x, delta.y);
+            var srcRegion = from.RegionFor(original.OriginIndex);
+            int origin = original.OriginIndex - srcRegion.Start;
+            var p = formation.Project(item.Shape, origin % srcRegion.Width, origin / srcRegion.Width, delta.x, delta.y);
             bool admitted = shop.MayTransfer(from,to,item) && (!checkPut || put.Accepted || put.Status == SlotPutStatus.InsufficientSpace);
             if (to.IsSocket)
             {

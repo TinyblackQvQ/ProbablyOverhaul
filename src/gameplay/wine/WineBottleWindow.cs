@@ -42,12 +42,12 @@ public sealed partial class WineBottle : IItemGridStorage, IItemSlotAdmission, I
     public int Count => 1;
     public string TitleKey => "mech_blender_label_control";
     public string LabelKey(int index) => "mech_wine_start_fermenting";
-    public string Label(int index) => "Start fermentation";
+    public string Label(int index) => definition.StartText?.Value ?? LabelKey(index);
     public bool CanExecute(int index) => index == 0 && !starting && Stage == WineStage.Preparing && UnplacedCount == 0;
     public bool Execute(int index, ShopItemCommandContext context)
     {
         void ToBackCounter(IGameItem item) => context.Shop.RestoreItem(item);
-        return StartFromWindow(index, item => context.TryPutInHolder(item, ToBackCounter));
+        return StartFromWindow(index, item => context.TryPutInHolder(item, ToBackCounter), context.Shop);
     }
 
     public bool Execute(int index) => StartFromWindow(index, item =>
@@ -55,9 +55,9 @@ public sealed partial class WineBottle : IItemGridStorage, IItemSlotAdmission, I
         // An inventory-less caller can collect the original instance through TryTakeUnplacedIngredient.
         unplaced.Add((-1, -1), item);
         MarkDataChanged();
-    });
+    }, null);
 
-    private bool StartFromWindow(int index, Action<IGameItem> returnIngredient)
+    private bool StartFromWindow(int index, Action<IGameItem> returnIngredient, ShopSession shop)
     {
         if (!CanExecute(index)) return false;
         var returned = new List<IGameItem>();
@@ -71,6 +71,11 @@ public sealed partial class WineBottle : IItemGridStorage, IItemSlotAdmission, I
             catch (Exception error) { (failures ??= new()).Add(error); }
         }
         if (failures != null) throw new AggregateException("Fermentation or ingredient return failed.", failures);
+        if (shop != null && result is WineStartResult.MissingIngredients or WineStartResult.InsufficientLiquid)
+        {
+            var msg = result == WineStartResult.MissingIngredients ? definition.NoIngredientsText : definition.NoWaterText;
+            if (msg != null) shop.Announce(new Dialogue.DialogueText(msg, null), warning: true);
+        }
         return result == WineStartResult.Started;
     }
 }

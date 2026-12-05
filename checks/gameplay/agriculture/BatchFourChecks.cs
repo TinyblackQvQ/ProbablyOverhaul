@@ -267,7 +267,7 @@ internal static class BatchFourChecks
             check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(FarmConnections.Dna) && player.Credits == balance - 1250 && !shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(FarmConnections.Dna),
                 "network bundle charges once");
             check(player.HeldItems.Count(content.Items.Get(StockItem.Item("plant_dna_disk"))) == 4 &&
-                shop.Counter.Placed.Single(p => p.Item.Definition.Id.Id == "plant_dna_manipulator").Item.Get<IWorkstationAccess>().GetSlot(39).Item?.CustomName != null,"network rewards include the prebuilt machine's instructions and four disks");
+                shop.Counter.Placed.Single(p => p.Item.Definition.Id.Id == "plant_dna_manipulator").Item.Get<IWorkstationAccess>().GetSlot(39).Item?.TryGet<MachineInstructions>(out var manual) == true && manual.Printed != null, "network rewards include the prebuilt machine's instructions and four disks");
             using var copy = GameRun.Restore(run.SaveData(),content);
             check(copy.Shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Dna) && !copy.Shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(FarmConnections.Dna),"restored purchase cannot be claimed twice");
             bool FarmerWaiting(int day)

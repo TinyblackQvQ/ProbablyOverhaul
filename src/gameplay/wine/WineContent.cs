@@ -72,6 +72,9 @@ internal static class WineContent
         TextRef Hint(string field, string key, string fallback) => bind?.Invoke(label, field, key, fallback) ?? texts.Bind(label, field, fallback);
         bottle.RemainingText = Hint("remaining", "mech_wine_fermenting_remaining", "Fermentation remaining: {0} days");
         bottle.AgeText = Hint("age", "mech_wine_age", "Aged {0} days");
+        bottle.StartText = Hint("start_fermenting", "mech_wine_start_fermenting", "Start Fermenting");
+        bottle.NoIngredientsText = Hint("no_ingredients", "mech_wine_no_ingredients", "Not Enough Ingredients To Start Fermentation");
+        bottle.NoWaterText = Hint("no_water", "mech_wine_no_water", "Not Enough Water To Start Fermentation");
         WineArtwork.BindBottle(bottle, sprites);
         writer.Register(bottle);
         writer.Edit(bottle.UpdateStageCategories).RegAfter((ref FunctionCall<(IGameItem Item, IWineBottle Wine), ValueTuple> call) =>

@@ -68,6 +68,7 @@ internal static class ShopPublicServices
         DumpingGroundLoot.Register(plan);
         DumpingGroundActivity.RegisterNews(plan);
         ShopImprovements.Register(plan);
+        TradeFeedback.Configure(plan);
         SupplierContacts.Register(plan);
         OutingEvents.Register(plan);
         CommissaryStock.Register(plan);

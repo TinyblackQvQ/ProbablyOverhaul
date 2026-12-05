@@ -56,7 +56,7 @@ public readonly struct ChemicalRunResult
 }
 
 /// <summary>Owns sample data and reaction timing. Its holder, not a global chemical scheduler, drives updates.</summary>
-public sealed class LiquidContainer : ItemComponent, ILiquidContainer, IItemTemperature, IItemDocumentStateComponent, IFixedUpdatable, ISimulatedItemUpdate, IItemInfoProvider
+public sealed class LiquidContainer : ItemComponent, ILiquidContainer, IItemTemperature, IThermalExchangeBody, IItemDocumentStateComponent, IFixedUpdatable, ISimulatedItemUpdate, IItemInfoProvider
 {
     private ItemInfoEntry contentsInfo;
     private ILiquidCapacity capacity;
@@ -70,6 +70,7 @@ public sealed class LiquidContainer : ItemComponent, ILiquidContainer, IItemTemp
     private readonly ChemicalScheduler scheduler;
     private LiquidReaction work;
     private double elapsedSinceRound;
+    private double pendingPhaseHeat;
     private bool released;
     public GameLiquid Contents { get; }
     IItemLiquid ILiquidContainer.Contents => Contents;
@@ -168,6 +169,7 @@ public sealed class LiquidContainer : ItemComponent, ILiquidContainer, IItemTemp
         if (amount > previous && acceptsIncrease?.Invoke() == false) return false;
         if (Contents.Volume - previous + amount > VolumeLimit) return false;
         if (!Contents.SetAmount(chemical, amount)) return false;
+        pendingPhaseHeat = 0;
         InvalidateAndNotify();
         return true;
     }
@@ -175,14 +177,26 @@ public sealed class LiquidContainer : ItemComponent, ILiquidContainer, IItemTemp
     {
         EnsureAvailable();
         if (!Contents.SetTemperature(temperature)) return false;
+        pendingPhaseHeat = 0;
         NeedsReaction = true;
         Notify(volumeChanged: false);
+        return true;
+    }
+    bool IThermalExchangeBody.ExchangeTo(double nextTemperature)
+    {
+        EnsureAvailable();
+        long previousVolume = Contents.Volume;
+        if (!LiquidThermodynamics.TransferHeatWithPhaseChange(Contents, nextTemperature, VolumeLimit, ref pendingPhaseHeat))
+            return false;
+        NeedsReaction = true;
+        Notify(volumeChanged: Contents.Volume != previousVolume);
         return true;
     }
     public bool AddEnergyMillijoules(long delta)
     {
         EnsureAvailable();
         if (!Contents.AddEnergyMillijoules(delta)) return false;
+        pendingPhaseHeat = 0;
         InvalidateAndNotify(); return true;
     }
     /// <summary>Publish one actual batch change. The caller's sample data is copied, never adopted as live state.</summary>
@@ -201,6 +215,7 @@ public sealed class LiquidContainer : ItemComponent, ILiquidContainer, IItemTemp
         var sample = GameLiquid.Materialize(contents);
         if (commitCost != null && (!Contents.DiffersFrom(sample) || !commitCost())) return false;
         if (!Contents.CopyFrom(sample)) return false;
+        pendingPhaseHeat = 0;
         InvalidateAndNotify();
         return true;
     }

@@ -34,11 +34,12 @@ public sealed class FactionTradeReputation : ITradeStandingForecast, ITradeReput
         var direction = sold ? TradeDirection.PlayerSells : TradeDirection.PlayerBuys;
         if (participant.TryGet<IBargaining>(out var terms)) factor = terms.ReputationFactor(direction,factor);
         if (sold && trade.Price != trade.QuotedPrice) factor++;
-        double preBargain = trade.Price;
+        long settledBasis = sold ? trade.QuotedPrice : trade.Price;
+        double preBargain = settledBasis;
         if (terms != null)
         {
             decimal negotiated = terms.PriceFactor(direction);
-            if (negotiated > 0 && negotiated != 1) preBargain = (double)decimal.Round(trade.Price / negotiated);
+            if (negotiated > 0 && negotiated != 1) preBargain = (double)decimal.Round(settledBasis / negotiated);
         }
         double amount = Math.Round(preBargain * factor);
         if (!sold) amount = Math.Round(amount * (1 + TradeRestrictions.StolenBand(trade.Item) / 2.0));
@@ -86,28 +87,28 @@ public sealed class FactionTradeReputation : ITradeStandingForecast, ITradeReput
             Group("upper_level", 1.2000000476837158, "hospitalAdmin privateSecurityContractor upperLevelHedonist brokeUpperLevel");
             Group("black_market", 1, "shadyMerchant thiefGenericFoodSeller thiefGenericMaterialSeller thiefGenericMedSeller thiefGenericHouseholdSeller janitorUEIntroduction janitorUEIntroductionFence");
             Group("upper_level", 1.2000000476837158, "eleanor4", 2);
-            Group("upper_level", 1.2000000476837158, "ulDiscerningShopper upperLevelCharity upperLowerVisitor upperLowerVisitorLuxury shadyPharma privateChef upperMaid ul_gun_buyer eleanorWarned eleanor7 eleanor8 eleanor9");
+            Group("upper_level", 1.2000000476837158, "ulDiscerningShopper upperLevelCharity upperLowerVisitor upperLowerVisitorLuxury shadyPharma privateChef upperMaid ul_gun_buyer eleanorWarned eleanor7 eleanor8 eleanor9 waterStockpiler");
             Group("lower_level", .66, "ll_gun_buyer merc_gun_buyer lower_level_gunsmith rareLowerLevelChemist lower_level_rare_merchant junker2 farmer_standard scavStamp inventor lowerLevelChemist miner scavGeneral lower_level_flexi_buyer scavAppraisal addictBarter storyFoodBarter food_scav_story food_scav_story2 food_scav_story3 story_scrap_seller story_cigarette_vendor lucky_scavenger retired_gunsmith story_cigarette_vendor2 spacerFoodStory spacerFoodStory2 inventorIntro spacerFoodI hungrySpacer spacerChef expeditionSupplier lowerRepairman scrap_byer maintenanceWorker lowerInventor stationEngineer spacerHouseholdItem youngSpacerHousehold familyMother citizenHousehold georgio1 georgio1_1 georgio_backpack georgio_assistance georgio2 georgio3 georgio4 georgio_luck_intro georgio_luck_sale georgio_nuclear_waste eleanor5 eleanor6 eleanorScav lunCriminel");
             Group("lower_level", .66, "stationEngineerMinor minerMinor nurseMinor2 scavWaterMinor scavHaul minorMerc annoyedEngineer salvagePilot sickLowers lowerLevelElder OldScav1 lover farmerMinor lotteryWinnerMinor peatMinorClient conspiracyMinor wanted1 wanted1_return wanted2 wanted2_return wanted6 wanted6_supply wanted6_finale wanted7 wanted8 wanted8_weekly wanted8_return wanted8_vandal wanted9");
             Group("upper_level", 1.2000000476837158, "upperLevelVisitorMinor upperLevelCitizenPowerBuying");
             Group("lower_level", .66, "foodBankBuyer", 3);
             Group("lower_level", .66, "supplier supplierIntro");
-            Group("lower_level", .66, "iceMiner foreman scavengerHousehold panicBuyer corporateBuyer generic_water_buyer foodBuyer pharmacist farmerSeedBuyer lynching_citizen lowerLevelCitizenPowerBuying lowerLevelCitizenMaintenanceBuying panickedShopkeeperWeaponBuyer clinicVolunteer desperateAddict shadyFarmer");
+            Group("lower_level", .66, "iceMiner foreman scavengerHousehold panicBuyer corporateBuyer generic_water_buyer foodBuyer pharmacist farmerSeedBuyer lynching_citizen lowerLevelCitizenPowerBuying lowerLevelCitizenMaintenanceBuying panickedShopkeeperWeaponBuyer clinicVolunteer desperateAddict shadyFarmer nellis1 nellis2 nellis3 nellis4 caseEnjoyer caseEnjoyerReturning retired_water_merchant");
             Group("lower_level", .66, "food_shortage_client food_surplus_client medical_shortage_client medical_surplus_client substance_shortage_client substance_surplus_client material_shortage_client material_surplus_client weapon_armor_shortage_client weapon_armor_surplus_client");
             var tourist = new TouristFaction();
-            foreach (var key in new[] { "cluelessTouristBuyer","touristWeaponSouvenirBuyer","touristJunkSouvenirBuyer" })
+            foreach (var key in new[] { "cluelessTouristBuyer","touristWeaponSouvenirBuyer","touristJunkSouvenirBuyer","foodieTourist","foodieTouristReturning" })
                 if (w.Shop.TryGetCustomer(new ResourceId("ps","customer",key),out var customer))
                 {
                     customer.Extend(v => v.Set<ICustomerFaction>(tourist));
                     w.ReplaceMain(customer.BidAdjustmentPercent, (_, _) => 15);
-                    customer.Trade.BidAdjustmentLabel = Trading.TradePriceReasons.Tourist;
+                    if (customer.Trade != null) customer.Trade.BidAdjustmentLabel = Trading.TradePriceReasons.Tourist;
                 }
             Group("security", 1, "patrolOfficer");
             Group("black_market", 1, "woundedMan sawyerButcherOffer");
             Group("security", 1, "secSurplusMerchant secRequisitionOfficer", 2);
             Group("security", 1, "officerLunSurplus officerLunVisit officerLunBackOnDuty");
             Group("cartel", 1, "cartelWoundedSoldier", 3);
-            Group("black_market", 1, "street_dealer thief pettyThief foodThief shadyCustomerInformation criminalBuyerThief criminalBuyerMerc");
+            Group("black_market", 1, "street_dealer thief pettyThief foodThief shadyCustomerInformation criminalBuyerThief criminalBuyerMerc scalper poisonBuyer");
             Group("revolution", 1, "revolutionaryBuyer revQuartermaster revRaider wanted3 wanted4 wanted4Normal");
         });
     }

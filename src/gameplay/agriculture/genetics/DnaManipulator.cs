@@ -242,7 +242,7 @@ internal sealed class DnaManipulator : ProcessingWorkstation, IPlantDnaManipulat
         {
             output.Add(new ItemInfoEntry(applying && selected != null
                 ? planText[(int)Message.Applying].Format(geneNames[selected.Id].Value) : planText[(int)Message.Extracting].Value));
-            output.Add(new ItemInfoEntry($"{Progress}/{Required}",Progress,Required));
+            output.Add(new ItemInfoEntry($"{Progress}/{Required}", Progress, Math.Max(1, Required), null, Presentation.ItemHintStyle.Progress));
             output.Add(new ItemInfoEntry(chanceText.Format(chance)));
             if (Plan().Speed == 0) output.Add(new ItemInfoEntry(ZeroSpeed()));
         }

@@ -53,6 +53,24 @@ public sealed partial class RasMachine : IRechargeableMachine, ICheckedItemProce
 
     public void Recharge(int amount) => PowerCharging.ChargeBattery(GetSlot(0).Item, amount);
     public AnimalEnclosure Enclosure => new AnimalEnclosure(Storage, SlotsDefinition.Tank);
+    internal void GetTankCondition(out bool hasWater, out float waterRatio, out float wastePercent, out bool powered)
+    {
+        var waterItem = GetSlot(1).Item;
+        ILiquidContainer liquid = null;
+        waterItem?.TryGet(out liquid);
+        long waterMl = liquid?.Contents.Volume / 1000 ?? 0;
+        hasWater = waterMl > 0;
+        long demand = 0;
+        foreach (var p in Storage.Contents)
+            if (p.IsGrid && SlotsDefinition.Tank.ContainsIndex(p.OriginIndex) &&
+                p.Item.TryGet<IAquaticStock>(out var fish) && !fish.Dead)
+                demand += fish.WaterLoad.WaterDemandMl;
+        waterRatio = demand == 0 ? 1f : waterMl / (float)demand;
+        wastePercent = liquid == null || liquid.Contents.Volume == 0 || !liquid.Contents.Catalog.TryGet(RasWaterCycle.WasteId, out var wasteChem)
+            ? 0f : liquid.Contents.GetAmount(wasteChem) * 100f / liquid.Contents.Volume;
+        var battery = GetSlot(0).Item;
+        powered = battery?.TryGet<IItemPower>(out var power) == true && power.CanSupply(PowerUse);
+    }
     private bool processing;
     public void ProcessEarly(ItemProcessTrigger trigger)
     {

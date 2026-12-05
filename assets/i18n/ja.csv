@@ -121,3 +121,5 @@ item/deal_maker:chance,起動時の交渉成功率：+{0}%
 item/deal_maker:cost,消費電力：{0} kJ
 item/ras:carcasses,水槽には死骸だけが残っています。
 item/xray_scanner:silhouette,スキャンしたアイテム
+category/cigarette:name,タバコ
+item/hydroponic:nutrient_basis,栄養と汚染物質の割合は純水量を基準に計算されます（分析計は混合液全体の%を表示）。

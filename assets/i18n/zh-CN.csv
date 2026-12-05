@@ -121,3 +121,5 @@ item/ras:carcasses,水池中只剩下尸体。
 item/xray_scanner:silhouette,扫描到的物品
 item/current_converter:meter,本期用电：{0} 千焦
 item/current_converter:suspended,电费欠缴，供电已暂停。
+category/cigarette:name,香烟
+item/hydroponic:nutrient_basis,水培营养液与污染物按纯水体积计算比例（分析仪显示的是占混合液总体积的百分比）。

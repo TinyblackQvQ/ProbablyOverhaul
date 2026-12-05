@@ -199,7 +199,7 @@ public static class WaterFilterContent
             if (Regenerates) output.Add(RecoveryHint);
         }
         public ItemInfoEntry Durability => wear;
-        private ItemInfoEntry Wear(int amount) => new($"{amount} / {capacity}", amount, capacity, "Durability");
+        private ItemInfoEntry Wear(int amount) => new($"{amount} / {capacity}", amount, capacity, null);
         public int Remaining => durability;
         public int Capacity => capacity;
         public void SetRemaining(int amount)

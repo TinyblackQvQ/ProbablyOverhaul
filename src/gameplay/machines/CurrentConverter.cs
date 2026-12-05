@@ -28,7 +28,7 @@ internal sealed class CurrentConverterDefinition : ItemDefinition, IDeclaresShar
 {
     internal static readonly ResourceId Efficiency = new("ps", "upgrade", "converter_efficiency");
     private static readonly ShopSpriteReference On = new("Items/items_tool2", "current_converter"), Off = new("Items/items_tool2", "current_converter_off");
-    private readonly TextRef on, off, rate, meter, upgrade, upgradeHeader, electronics, suspended;
+    private readonly TextRef on, off, rate, meter, upgrade, upgradeHeader, electronics, suspended, connected, nightlyCost;
     internal CurrentConverterDefinition(ItemWriter w) : base(StockItem.Item("current_converter"), ShapeGrid.Rectangle(1, 2))
     {
         DefaultName = "Current Converter";
@@ -40,6 +40,8 @@ internal sealed class CurrentConverterDefinition : ItemDefinition, IDeclaresShar
         rate = texts.Bind(Id, "rate", "Rate: {0:0.000} credits/kJ");
         suspended = texts.Bind(Id, "suspended", "Supply suspended until the outstanding electricity bill is paid.");
         meter = texts.Bind(Id, "meter", "This billing period: {0} kJ");
+        connected = texts.Bind(Id, "connected", "Connected to: {0} ({1} kJ)");
+        nightlyCost = texts.Bind(Id, "nightly_cost", "Nightly cost: {0} credits");
         upgradeHeader = texts.Bind(Id, "upgrade_header", "Upgrades");
         electronics = texts.Bind(StockItem.Item("common_electronic"), "name", "Common Electronics");
         upgrade = texts.Bind(Id, "efficiency", "Efficiency ({0}): {1}/{2}");
@@ -57,7 +59,7 @@ internal sealed class CurrentConverterDefinition : ItemDefinition, IDeclaresShar
 
     protected override void AssembleComponents(ItemBuilder b)
     {
-        var converter = new CurrentConverter(on, off, rate, meter, upgrade, upgradeHeader, electronics, suspended);
+        var converter = new CurrentConverter(on, off, rate, meter, upgrade, upgradeHeader, electronics, suspended, connected, nightlyCost);
         b.Add<IItemPower>(converter);
         b.Add<ICurrentConverter>(converter);
         b.Add<IPlayerItemUse>(converter);
@@ -71,7 +73,7 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlay
     IItemStateComponent, IItemInfoProvider, IItemUnitValue
 {
     private static readonly ResourceId Click = new("ps", "sound", "click_vintage");
-    private readonly TextRef on, off, rate, meter, upgrade, upgradeHeader, electronics, suspended;
+    private readonly TextRef on, off, rate, meter, upgrade, upgradeHeader, electronics, suspended, connected, nightlyCost;
     private long period, units, extraValue;
     private bool upgrading;
     public ItemDropHandlers OnDropItem { get; }
@@ -83,10 +85,10 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlay
     public long MeteredUnits => Account is { } account && period != account.BillingDay ? 0 : units;
     public decimal UnitRate => RateFor(Account);
     private decimal RateFor(IShopElectricityAccount account) => (1.5m - EfficiencyUpgrades * .1m) * (account?.RateMultiplier.Value ?? 1m);
-    internal CurrentConverter(TextRef on, TextRef off, TextRef rate, TextRef meter, TextRef upgrade, TextRef upgradeHeader, TextRef electronics, TextRef suspended)
+    internal CurrentConverter(TextRef on, TextRef off, TextRef rate, TextRef meter, TextRef upgrade, TextRef upgradeHeader, TextRef electronics, TextRef suspended, TextRef connected, TextRef nightlyCost)
     {
         this.on = on; this.off = off; this.rate = rate; this.meter = meter; this.upgrade = upgrade; this.suspended = suspended;
-        this.upgradeHeader = upgradeHeader; this.electronics = electronics;
+        this.upgradeHeader = upgradeHeader; this.electronics = electronics; this.connected = connected; this.nightlyCost = nightlyCost;
         OnDropItem = new ItemDropHandlers(this, Drop, AcceptsUpgrade);
     }
 
@@ -153,6 +155,10 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlay
 
     private (decimal rate, long units, int tier, long language)? lastReading;
     private ItemInfoEntry rateLine, meterLine, upgradeLine;
+    private int hostId = -1, hostVersion = -1, cellVersion = -1, hostReadAt, displayedDraw = -1;
+    private decimal displayedRate = -1m;
+    private string hostName;
+    private ItemInfoEntry connectedLine, costLine;
     public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         var key = (UnitRate, MeteredUnits, EfficiencyUpgrades, rate.Revision);
@@ -161,11 +167,41 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlay
             rateLine = new ItemInfoEntry(rate.Format(key.Item1));
             meterLine = new ItemInfoEntry(meter.Format(key.Item2));
             upgradeLine = new ItemInfoEntry(upgrade.Format(electronics.Value, key.Item3, 5), upgradeHeader.Value);
+            if (lastReading?.language != key.Item4) connectedLine = default;
             lastReading = key;
         }
         output.Add(new ItemInfoEntry((Enabled ? on : off).Value));
         if (Account?.Suspended == true) output.Add(new ItemInfoEntry(suspended.Value));
-        output.Add(rateLine); output.Add(meterLine); output.Add(upgradeLine);
+        output.Add(rateLine);
+        var holder = Owner.ImmediateHolder();
+        var host = (holder as IItemOwnedComponent)?.Owner ?? holder as IGameItem;
+        if (host?.TryGet<IMachinePowerDraw>(out var machine) == true)
+        {
+            int now = Environment.TickCount;
+            int version = host.Components.InformationVersion;
+            int itemVersion = Owner.Components.InformationVersion;
+            if (connectedLine.Text == null || hostId != host.InstanceId || hostVersion != version || cellVersion != itemVersion ||
+                displayedRate != key.Item1 || unchecked((uint)(now - hostReadAt)) >= 1000)
+            {
+                int draw = machine.PowerDraw;
+                string name = host.DisplayName;
+                if (connectedLine.Text == null || displayedDraw != draw || hostName != name || displayedRate != key.Item1)
+                {
+                    connectedLine = new ItemInfoEntry(connected.Format(name, draw));
+                    costLine = new ItemInfoEntry(nightlyCost.Format((long)Math.Ceiling(draw * key.Item1)));
+                }
+                displayedDraw = draw;
+                displayedRate = key.Item1;
+                hostName = name;
+                hostId = host.InstanceId;
+                hostVersion = version;
+                cellVersion = itemVersion;
+                hostReadAt = now;
+            }
+            output.Add(connectedLine);
+            output.Add(costLine);
+        }
+        output.Add(meterLine); output.Add(upgradeLine);
     }
     public string StateKey => "ps::component/current_converter";
     public int SchemaVersion => 1;

@@ -490,6 +490,19 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
         bool placementChanged = view.DrawnPlacementVersion != view.Grid.PlacementVersion;
         if (placementChanged) InvalidateToolTargets();
         view.DrawnPlacementVersion = view.Grid.PlacementVersion;
+        if (group.Count != 0 && view.Area == groupArea)
+        {
+            bool pruned = group.RemoveWhere(item => !view.Grid.Contains(item)) > 0;
+            if (pruned || placementChanged)
+            {
+                if (group.Count == 0) ClearGroup();
+                else
+                {
+                    SetSelectionCells(view, !moving || group.Count > 1);
+                    if (pruned) SelectionChanged?.Invoke();
+                }
+            }
+        }
         if (placementChanged && view.Grid == shop.GetGrid(ShopArea.DisplayCase) &&
             Windows.TryGetOpen(ShopWindows.Clientele, out var window) && window is IShopClienteleWindow clientele)
             clientele.Refresh();

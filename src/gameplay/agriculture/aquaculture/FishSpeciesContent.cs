@@ -21,6 +21,7 @@ public static class FishItems
             var fish = species.CreateStock.Value(species, form);
             b.Add<IDynamicItemShape>(new AnimalShape(species.FishShapes, (int)form));
             b.Add<FishStock>(fish);
+            b.Add<IItemInfoProvider>(fish);
             b.Add<IAquaticStock>(fish);
             b.Add<IAquaticGrowth>(fish);
             if (form != FishForm.Roe) b.Add<IAquaticYoung>(fish);
@@ -120,8 +121,11 @@ internal static class FishSpeciesContent
     internal static void Register(ItemWriter writer, ItemCategoryDefinition fish, ItemCategoryDefinition group)
     {
         var definitions = writer.Results.Get(AgricultureFlows.FishSpecies);
+        var fishTexts = FishTexts.Bind(writer.Texts.ForSource(writer.Source));
         void Species(FishSpeciesDefinition species, string name, string[] stages, int eggPrice = 0, string fertilized = null, bool medical = false)
         {
+            species.Texts ??= fishTexts;
+            species.DisplayNameText ??= writer.Texts.ForSource(writer.Source).Bind(species.Fish, "name", name);
             var sprites = System.Array.ConvertAll(stages, key => key == null ? null : new ShopSpriteReference("Items/items_aquaculture", key));
             var fertile = fertilized == null ? null : new ShopSpriteReference("Items/items_aquaculture", fertilized);
             Form(FishForm.Fish);

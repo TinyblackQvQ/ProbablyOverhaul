@@ -166,7 +166,7 @@ public interface IItemHydroponicSeed : IItemComponent
     void Refruit();
 }
 
-public sealed class ItemHydroponicSeed : ItemComponent, IItemHydroponicSeed, IItemStateComponent
+public sealed class ItemHydroponicSeed : ItemComponent, IItemHydroponicSeed, IItemInfoProvider, IItemStateComponent
 {
     private int target;
     private readonly HydroponicCrop definition;
@@ -208,6 +208,15 @@ public sealed class ItemHydroponicSeed : ItemComponent, IItemHydroponicSeed, IIt
         Progress = progress;
         HealthPoints = healthPoints;
         MarkDataChanged();
+    }
+
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
+    {
+        if (!IsGrowing) return;
+        if (context.Item?.Components.InventoryHolder is SlotStorage { Holder: HydroponicMachine machine })
+            HydroponicMachine.BuildDefaultInfo(machine).Write(context.View, output);
+        output.Add(new ItemInfoEntry($"({Progress}/{TargetProgress})", Progress, Math.Max(1, TargetProgress),
+            null, Presentation.ItemHintStyle.Progress));
     }
 
     public void Refruit()

@@ -7,7 +7,12 @@ namespace ProbablyOverhaul.Chemistry;
 /// <summary>Shared matter properties. Reaction and thermal calculations belong to external services.</summary>
 public sealed class Chemical
 {
+    public const double DefaultBoilingHeatRatio = 540.0;
+    public const double DefaultFreezingHeatRatio = 80.0;
     private double? boilingPoint, freezingPoint, decompositionTemperature;
+    private double? latentHeatOfVaporization, latentHeatOfFusion;
+    private Chemical boilingProduct, freezingProduct;
+    private bool disappearOnBoiling = true, disappearOnFreezing;
     private double density = 1, specificHeatCapacity = 1;
     public ResourceId Id { get; }
     public double Euphoria { get; private set; }
@@ -34,18 +39,68 @@ public sealed class Chemical
         set
         {
             ChemicalCatalog.ValidateProperty(value);
-            bool membershipChanged = value.HasValue != boilingPoint.HasValue;
+            bool changed = value != boilingPoint;
             boilingPoint = value;
-            if (membershipChanged && Catalog.IsReady) Catalog.RefreshVolatileChemicals();
+            if (changed && Catalog.IsReady) Catalog.RefreshVolatileChemicals();
         }
     }
-    public double? FreezingPoint { get => freezingPoint; set { ChemicalCatalog.ValidateProperty(value); freezingPoint = value; } }
+    public double? FreezingPoint
+    {
+        get => freezingPoint;
+        set
+        {
+            ChemicalCatalog.ValidateProperty(value);
+            bool changed = value != freezingPoint;
+            freezingPoint = value;
+            if (changed && Catalog.IsReady) Catalog.RefreshVolatileChemicals();
+        }
+    }
     public double? DecompositionTemperature { get => decompositionTemperature; set { ChemicalCatalog.ValidateProperty(value); decompositionTemperature = value; } }
+    /// <summary>Optional latent heat of vaporization in J/g. Unset derives from SpecificHeatCapacity using DefaultBoilingHeatRatio.</summary>
+    public double? LatentHeatOfVaporization
+    {
+        get => latentHeatOfVaporization;
+        set { RequireThermalSetup(); ValidateLatentHeat(value); latentHeatOfVaporization = value; }
+    }
+    /// <summary>Optional latent heat of fusion in J/g. Unset derives from SpecificHeatCapacity using DefaultFreezingHeatRatio.</summary>
+    public double? LatentHeatOfFusion
+    {
+        get => latentHeatOfFusion;
+        set { RequireThermalSetup(); ValidateLatentHeat(value); latentHeatOfFusion = value; }
+    }
+    /// <summary>Optional conversion target when boiling. Null removes the vaporized substance if DisappearOnBoiling is true.</summary>
+    public Chemical BoilingProduct
+    {
+        get => boilingProduct;
+        set
+        {
+            RequireThermalSetup();
+            if (value != null && !ReferenceEquals(value.Catalog, Catalog))
+                throw new ArgumentException("Product chemical must belong to the same catalog.", nameof(value));
+            boilingProduct = value;
+        }
+    }
+    /// <summary>Optional conversion target when freezing. Null keeps the frozen substance unless DisappearOnFreezing is true.</summary>
+    public Chemical FreezingProduct
+    {
+        get => freezingProduct;
+        set
+        {
+            RequireThermalSetup();
+            if (value != null && !ReferenceEquals(value.Catalog, Catalog))
+                throw new ArgumentException("Product chemical must belong to the same catalog.", nameof(value));
+            freezingProduct = value;
+        }
+    }
+    public bool DisappearOnBoiling { get => disappearOnBoiling; set { RequireThermalSetup(); disappearOnBoiling = value; } }
+    public bool DisappearOnFreezing { get => disappearOnFreezing; set { RequireThermalSetup(); disappearOnFreezing = value; } }
     /// <summary>g/mL. Configure in chemical registration/Post, before publication and sample creation.</summary>
     public double Density { get => density; set { RequireThermalSetup(); SetThermalProperties(value, specificHeatCapacity); } }
     /// <summary>J/(g K). Configure in chemical registration/Post, before publication and sample creation.</summary>
     public double SpecificHeatCapacity { get => specificHeatCapacity; set { RequireThermalSetup(); SetThermalProperties(density, value); } }
     internal double VolumetricHeatCapacity { get; private set; } = 1; // mJ/(µL K)
+    internal double EffectiveVolumetricVaporizationHeat => (latentHeatOfVaporization ?? DefaultBoilingHeatRatio * specificHeatCapacity) * density;
+    internal double EffectiveVolumetricFusionHeat => (latentHeatOfFusion ?? DefaultFreezingHeatRatio * specificHeatCapacity) * density;
     internal ChemicalCatalog Catalog { get; }
     internal int Index { get; }
     internal Chemical(ChemicalCatalog catalog, int index, ResourceId id,
@@ -69,6 +124,11 @@ public sealed class Chemical
         if (!(density > 0) || !(specificHeatCapacity > 0) || !(product > 0) || double.IsInfinity(product))
             throw new ArgumentOutOfRangeException(nameof(density), "Density and specific heat must be positive and finite.");
     }
+    private static void ValidateLatentHeat(double? value)
+    {
+        if (value.HasValue && (double.IsNaN(value.Value) || double.IsInfinity(value.Value) || value.Value < 0))
+            throw new ArgumentOutOfRangeException(nameof(value), "Latent heat must be non-negative and finite.");
+    }
     private void RequireThermalSetup()
     { if (Catalog.IsReady) throw new InvalidOperationException("Thermal properties are configured before chemical publication."); }
 }
@@ -81,7 +141,25 @@ public sealed class ChemicalCatalog
     private Chemical[] lookupValues;
     private readonly bool contentManaged;
     internal Chemical[] VolatileChemicals { get; private set; } = Array.Empty<Chemical>();
-    internal void RefreshVolatileChemicals() => VolatileChemicals = chemicals.FindAll(c => c.BoilingPoint.HasValue).ToArray();
+    internal Chemical[] FreezingChemicals { get; private set; } = Array.Empty<Chemical>();
+    internal void RefreshVolatileChemicals()
+    {
+        var boiling = chemicals.FindAll(c => c.BoilingPoint.HasValue);
+        boiling.Sort(static (a, b) =>
+        {
+            int cmp = a.BoilingPoint.Value.CompareTo(b.BoilingPoint.Value);
+            return cmp != 0 ? cmp : a.Index.CompareTo(b.Index);
+        });
+        VolatileChemicals = boiling.ToArray();
+
+        var freezing = chemicals.FindAll(c => c.FreezingPoint.HasValue);
+        freezing.Sort(static (a, b) =>
+        {
+            int cmp = b.FreezingPoint.Value.CompareTo(a.FreezingPoint.Value);
+            return cmp != 0 ? cmp : a.Index.CompareTo(b.Index);
+        });
+        FreezingChemicals = freezing.ToArray();
+    }
     public int Count => chemicals.Count;
     public bool IsReady { get; private set; }
     public Chemical GetAt(int index) => chemicals[index];

@@ -139,6 +139,16 @@ internal static class VanillaInspectionArtwork
             }
             Element("fuel/Serial",a.transform.Find("Serial"),b.transform.Find("Serial"),a.bottomSerial,b.bottomSerial);
         }
+        if (source.insBerryUISmall && source.insBerryUILarge)
+        {
+            var a = source.insBerryUISmall; var b = source.insBerryUILarge;
+            Element("berry/normal", a.normal?.transform, b.normal?.transform);
+            Element("berry/under1", a.under1?.transform, b.under1?.transform);
+            Element("berry/under2", a.under2?.transform, b.under2?.transform);
+            Element("berry/over1", a.over1?.transform, b.over1?.transform);
+            Element("berry/mold", a.mold?.transform, b.mold?.transform);
+            Element("berry/small", a.small?.transform, b.small?.transform);
+        }
         if (source.appraisalPanel && source.apprisalServiceInputField)
         {
             var field=source.apprisalServiceInputField;

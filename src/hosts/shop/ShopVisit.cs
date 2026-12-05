@@ -159,14 +159,26 @@ public sealed partial class ShopSession
         Enqueue(generatingQueue ?? waiting, visit, next);
     }
 
-    internal bool Enqueue(LinkedList<ShopVisit> queue, ShopVisit visit, bool next)
+    internal bool Enqueue(LinkedList<ShopVisit> queue, ShopVisit visit, bool next, int? insertIndex = null)
     {
         if (visit == null || !Catalog.TryGetCustomer(visit.Customer, out var definition)) throw new ArgumentException("Expected a registered visitor.");
         if (visit.Admitted) throw new InvalidOperationException("A shop visit can only be queued once.");
         if (!definition.Available.Value(this)) return false;
         visit.Prepare(this, definition);
         visit.Admitted = true;
-        if (next) queue.AddFirst(visit);
+        if (insertIndex.HasValue)
+        {
+            int target = Math.Clamp(insertIndex.Value, 0, queue.Count);
+            if (target == 0) queue.AddFirst(visit);
+            else if (target == queue.Count) queue.AddLast(visit);
+            else
+            {
+                var node = queue.First;
+                for (int i = 0; i < target; i++) node = node.Next;
+                queue.AddBefore(node, visit);
+            }
+        }
+        else if (next) queue.AddFirst(visit);
         else queue.AddLast(visit);
         RecordVisitInterval(definition);
         return true;

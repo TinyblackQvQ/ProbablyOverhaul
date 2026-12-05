@@ -1,11 +1,15 @@
 using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Gameplay;
+using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Trading;
 
 internal static class VisitTradeRegistration
 {
+    private static readonly DialogueText noLuxuryLine = new("Dialogue", "dialogue_no_luxury");
+
     internal static void Configure(RegistrationPlan plan)
     {
         plan.OnRegister(BuiltInFlows.BargainingRules, writer =>
@@ -36,9 +40,14 @@ internal static class VisitTradeRegistration
 
     private static void Finish(VisitAssembly assembly)
     {
-        if (!assembly.Fresh) return;
         var visit = assembly.Visit;
         var trade = assembly.Customer.Trade;
+        if (trade?.BuysItems == true)
+        {
+            var inner = visit.TryGet<ICounterItemObserver>(out var existing) ? existing : null;
+            visit.Set<ICounterItemObserver>(new LuxuryWaterCounterObserver(inner));
+        }
+        if (!assembly.Fresh) return;
         if (trade?.BuysItems == true)
         {
             int chance = assembly.Customer.RefuseContrabandChance.Value(assembly.Shop) ??
@@ -48,5 +57,20 @@ internal static class VisitTradeRegistration
         if (visit.Budget is long basis)
             visit.Budget = assembly.Shop.Catalog.CustomerBudgetAdjustment.Value(
                 new CustomerBudgetContext(assembly.Shop, visit, basis));
+    }
+
+    private sealed class LuxuryWaterCounterObserver : ICounterItemObserver
+    {
+        private readonly ICounterItemObserver inner;
+        internal LuxuryWaterCounterObserver(ICounterItemObserver inner) => this.inner = inner;
+        public void OnCounterItem(ShopSession shop, ShopVisit visit, IGameItem item)
+        {
+            inner?.OnCounterItem(shop, visit, item);
+            if (shop.IsCustomerStock(item) || shop.Conversation.IsActive ||
+                !CustomerTradeAbility.RefusesLuxuryItem(visit, item)) return;
+            var speaker = shop.CurrentCustomerName;
+            shop.Conversation.Open(new Conversation("0",
+                _ => new DialogueLine(speaker, noLuxuryLine) { AllowsTrade = true }, allowsDismiss: true));
+        }
     }
 }

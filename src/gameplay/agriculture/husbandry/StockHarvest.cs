@@ -205,6 +205,7 @@ public class FishHarvest : IHarvestableStock, IEggLayer
         this.gramsPerGraft = gramsPerGraft;
         portions = eelCuts ? EelFillets : Fillets;
     }
+    public bool PelletProof => pelletProof;
     public StockHabitat Habitat => StockHabitat.Water;
     public ResourceId Species => fish.Species.Fish;
     public float Weight => fish.WeightGrams;

@@ -17,6 +17,11 @@ internal interface ISimulatedItemUpdate
     void AdvanceSimulation(double seconds);
 }
 
+internal interface IThermalExchangeBody
+{
+    bool ExchangeTo(double nextTemperature);
+}
+
 internal interface IInventoryTemperatureRoot
 {
     ItemTemperatureScope TemperatureScope { get; }
@@ -153,7 +158,15 @@ internal sealed class ItemHeatExchange : IFixedUpdatable
                     }
                     else next = current + Math.Clamp(c.Target - current, -c.DegreesPerSecond, c.DegreesPerSecond);
                     settledAt = next == c.Target ? next : double.NaN;
-                    if (next != current) body.SetTemperature(next);
+                    if (next != current)
+                    {
+                        if (body is IThermalExchangeBody exchange)
+                        {
+                            exchange.ExchangeTo(next);
+                            if (body.Temperature != c.Target) settledAt = double.NaN;
+                        }
+                        else body.SetTemperature(next);
+                    }
                 }
             }
         }

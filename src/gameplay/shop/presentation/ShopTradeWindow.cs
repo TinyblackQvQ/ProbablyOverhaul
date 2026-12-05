@@ -210,7 +210,8 @@ public class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow
         {
             void Interest(string value) => tags.Add((value,new Color32(64,64,64,255),new Color32(156,219,115,255)));
             foreach (var kind in interests.WantedCategories) Interest(kind.DisplayName);
-            foreach (var item in interests.WantedItems) Interest(item.DefaultName);
+            foreach (var item in interests.WantedItems)
+                Interest(shop.Texts.ForSource(item.Id.Source).Bind(item.Id, "name", item.DefaultName ?? item.Id.Id).Value);
         }
         if (tags.Count > 0)
         {

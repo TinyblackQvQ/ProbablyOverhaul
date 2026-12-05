@@ -69,10 +69,10 @@ internal static class StockDirectoryChecks
         check(sediment.GetAmount(Matter("debris")) == 1625 && sediment.GetAmount(Matter("fat")) == 1000 &&
             sediment.GetAmount(Matter("base")) == 900, "sedimentation conserves the registered solid residue");
         var hot = React(120, ("water", 50000), ("methylol", 10000), ("reducing_agent", 10000));
-        check(hot.GetAmount(Matter("water")) == 49000 && hot.GetAmount(Matter("fanta")) == 150 &&
-            hot.GetAmount(Matter("reducing_agent")) == 8875, "thermal conversion followed by boiling");
-        var evaporated = React(130, ("water", 100), ("fanta", 1000));
-        check(evaporated.GetAmount(Matter("water")) == 0 && evaporated.GetAmount(Matter("fanta")) == 980, "hot degradation and trace evaporation");
+        check(hot.GetAmount(Matter("water")) == 47500 && hot.GetAmount(Matter("fanta")) == 150 &&
+            hot.GetAmount(Matter("reducing_agent")) == 8875 && hot.Temperature == 100, "thermal conversion followed by latent-heat boiling");
+        var evaporated = React(130, ("water", 50), ("fanta", 1000));
+        check(evaporated.GetAmount(Matter("water")) == 0 && evaporated.GetAmount(Matter("fanta")) == 980 && evaporated.Temperature > 100, "hot degradation boils trace water cleanly using latent heat");
 
         foreach (var entry in new (string Chip, string Product, int Count, bool Metal, bool Cnc)[] {
             ("pistol","printed_gun",1,false,false), ("pistol_double","printed_gun",2,false,false),

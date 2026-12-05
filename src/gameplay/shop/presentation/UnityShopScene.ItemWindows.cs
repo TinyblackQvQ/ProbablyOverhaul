@@ -435,6 +435,7 @@ public sealed partial class UnityShopScene
             if (DispatchPointerInteraction(slotTarget, Gameplay.ItemInteractionKind.DragBegin,
                 Gameplay.ToolTarget.ForItem(slot.Item, shop.IsCustomerStock(slot.Target.Root)),
                 0, 1, data.pressPosition, !shop.CanInteractWith(slotTarget)) != Gameplay.ItemInteractionResult.Pass) return;
+            if (!CanExportFromInventory(view, slot.Item)) return;
         }
         if (selectedInventory != view) ClearInventorySelection();
         selectedInventory = view;
@@ -443,6 +444,7 @@ public sealed partial class UnityShopScene
         data.eligibleForClick = false;
         dragInventory = view; innerStart = slot; innerBand = slot.Item == null;
         if (innerBand || !view.Selection.Contains(slot.Item)) view.Selection.Clear();
+        else view.Selection.RemoveWhere(it => !CanExportFromInventory(view, it));
         if (innerBand) { selectionBand.gameObject.SetActive(true); selectionBand.SetAsLastSibling(); }
         else
         {
@@ -487,7 +489,7 @@ public sealed partial class UnityShopScene
         view.Selection.Clear();
         foreach (var cell in view.Cells)
         {
-            if (cell.Section != innerStart.Section || cell.Item == null || !cell.gameObject.activeInHierarchy) continue;
+            if (cell.Item == null || !cell.gameObject.activeInHierarchy || !CanExportFromInventory(view, cell.Item)) continue;
             var rect = (RectTransform)cell.transform;
             Vector2 Corner(Vector2 local) => PointerPoint(RectTransformUtility.WorldToScreenPoint(data.pressEventCamera, rect.TransformPoint(local)));
             var min = Corner(rect.rect.min); var max = Corner(rect.rect.max);
@@ -495,6 +497,26 @@ public sealed partial class UnityShopScene
         }
         PaintInnerSelection(view);
     }
+    private static bool CanExportFromInventory(InventoryWindow view, IGameItem item) =>
+        item != null && (view.Storage is not IItemExportPolicy export || export.CanExportItem(item));
+
+    private static int FindInventorySection(IItemInventoryPanel panel, int originIndex, int fallbackSection)
+    {
+        if (panel == null) return fallbackSection;
+        for (int s = 0; s < panel.SectionCount; s++)
+            if (panel.Region(s).ContainsIndex(originIndex)) return s;
+        return fallbackSection;
+    }
+
+    private static int EffectiveInnerSection(InventoryWindow view, int defaultSection)
+    {
+        if (view?.Layout == null || view.Selection.Count <= 1 || defaultSection < 0) return defaultSection;
+        var region = view.Layout.Region(defaultSection);
+        foreach (var item in view.Selection)
+            if (view.Layout.TryGetPlacement(item, out var place) && !region.ContainsIndex(place.OriginIndex)) return -1;
+        return defaultSection;
+    }
+
     private void UpdateInnerOrientation()
     {
         var view = dragInventory;
@@ -504,11 +526,11 @@ public sealed partial class UnityShopScene
             if (slid) PreviewInventoryDrag(innerPointer);
             return;
         }
-        var region = view.Layout.Region(innerStart.Section);
         int i = 0;
         foreach (var child in view.Selection)
         {
             if (!view.ContentsIcons.ContainsKey(child) || !view.Layout.TryGetPlacement(child, out var place)) continue;
+            var region = view.Layout.Region(FindInventorySection(view.Layout, place.OriginIndex, innerStart.Section));
             int index = place.OriginIndex - region.Start;
             var p = formation.Project(child.Shape, index % region.Width, index / region.Width);
             var rect = ghostImages[i++].rectTransform;
@@ -529,7 +551,24 @@ public sealed partial class UnityShopScene
     private void PaintInnerSelection(InventoryWindow view)
     {
         foreach (var cell in view.Cells)
-            if (cell.Backdrop == null) cell.Background.sprite = cell.Item != null && view.Selection.Contains(cell.Item) ? visuals.SelectionCell : visuals.FixtureCell;
+        {
+            bool locked = cell.Item != null && !CanExportFromInventory(view, cell.Item);
+            bool selected = !locked && cell.Item != null && view.Selection.Contains(cell.Item);
+            if (cell.Backdrop == null) cell.Background.sprite = selected ? visuals.SelectionCell : visuals.FixtureCell;
+            if (locked || (cell.Backdrop != null && selected))
+            {
+                if (cell.Overlay == null)
+                {
+                    var overlay = WindowUI.Stretch((RectTransform)cell.transform, "Slot state").gameObject.AddComponent<Image>();
+                    overlay.raycastTarget = false;
+                    cell.Overlay = overlay;
+                }
+                cell.Overlay.sprite = locked ? visuals.BlockedCell : visuals.SelectionCell;
+                cell.Overlay.color = locked ? new Color(1, 1, 1, .45f) : new Color(visuals.CellInk.r, visuals.CellInk.g, visuals.CellInk.b, .55f);
+                cell.Overlay.enabled = true;
+            }
+            else if (cell.Overlay != null) cell.Overlay.enabled = false;
+        }
     }
     internal void EndInnerDrag(PointerEventData data)
     {
@@ -542,7 +581,7 @@ public sealed partial class UnityShopScene
             var travel = data.pointerCurrentRaycast.gameObject?.GetComponentInParent<OutingGridInput>();
             if (travel != null)
             {
-                if (travel.Owner.DropFrom(new InventorySurface(shop,view.Target,view.Layout,view.Storage,innerStart.Section),
+                if (travel.Owner.DropFrom(new InventorySurface(shop,view.Target,view.Layout,view.Storage,EffectiveInnerSection(view, innerStart.Section)),
                     view.Selection,formation,innerPivot,travel,data)) RefreshAfterInventoryAction();
                 return;
             }
@@ -594,7 +633,7 @@ public sealed partial class UnityShopScene
                 return;
             }
             if (inner != null || drop.HasValue && (view.Selection.Count == 1 || formation.Changed || PreciseModifier() ||
-                shop.UsesLayout(new InventorySurface(shop, view.Target, view.Layout, view.Storage, innerStart.Section),
+                shop.UsesLayout(new InventorySurface(shop, view.Target, view.Layout, view.Storage, EffectiveInnerSection(view, innerStart.Section)),
                     new InventorySurface(shop, drop.Value.Area))))
             {
                 PlaceInventorySelection(data);
@@ -620,7 +659,7 @@ public sealed partial class UnityShopScene
             if (fixture != null && fixture.Facility.FullId != null)
             {
                 var selected = new System.Collections.Generic.HashSet<IGameItem>(view.Selection, ItemReferenceComparer.Instance);
-                var fromSurface = new InventorySurface(shop, view.Target, view.Layout, view.Storage, innerStart.Section);
+                var fromSurface = new InventorySurface(shop, view.Target, view.Layout, view.Storage, EffectiveInnerSection(view, innerStart.Section));
                 if (shop.DropIntoFacility(fromSurface, selected, fixture.Facility) > 0)
                 {
                     foreach (var cell in view.Cells)
@@ -842,7 +881,7 @@ internal sealed class ShopInnerSlot : MonoBehaviour, IPointerDownHandler, IBegin
     internal UnityShopScene Scene;
     internal ShopWindowTarget Target;
     internal IGameItem Item;
-    internal Image Icon, Backdrop, Background, Preview;
+    internal Image Icon, Backdrop, Background, Preview, Overlay;
     internal ShopArea Area => Target.Area;
     internal int Index { get; set; }
     internal int MainIndex { get; set; }

@@ -48,6 +48,7 @@ internal static class BloomberryContent
             var fruit = new BloomberryFruit();
             b.Add<IBloomberryFruit>(fruit);
             b.Add<IWineIngredient>(fruit);
+            b.Add<Shop.IInspectionLayers>(fruit);
             var genome = innate.BindProduce(b);
             new HarvestIngredient(genome, () => empty, contraband).Assemble(b);
             new HarvestNutrition(genome, food, () => 150).Assemble(b);

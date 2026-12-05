@@ -9,7 +9,7 @@ namespace ProbablyOverhaul.Shop;
 /// <summary>Accumulates mislabelled retail sales across a store's installations until overnight settlement.</summary>
 internal sealed class RetailSalesLedger : IHostStateComponent,IHostComponentLifetime
 {
-    private static readonly ResourceId Fraud=new("ps","crime","fraud"), Endangerment=new("ps","crime","endangerment");
+    internal static readonly ResourceId Fraud=new("ps","crime","fraud"), Endangerment=new("ps","crime","endangerment");
     internal static readonly ResourceId Fencing=new("ps","crime","fencing");
     private readonly ShopSession shop;
     private IDisposable subscription;

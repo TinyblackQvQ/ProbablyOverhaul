@@ -35,18 +35,28 @@ internal readonly struct InventorySurface
     internal InventorySurface(ShopSession shop, ShopWindowTarget window, IItemInventoryPanel panel, IItemStorageAccess storage, int section) : this()
     {
         Window = window; Area = window.Area; Outing = window.Pocket.HasValue; Root = Outing ? shop.OutingGround : shop.GetGrid(Area);
-        Panel = panel; Storage = storage; Section = section; Region = panel.Region(section);
+        Panel = panel; Storage = storage; Section = section; Region = section >= 0 ? panel.Region(section) : default;
     }
     internal InventorySurface(ShopSession shop, ShopWindowTarget target, IItemStorageAccess storage, int index) : this()
     {
         Window = target; Area = target.Area; Outing = target.Pocket.HasValue; Root = Outing ? shop.OutingGround : shop.GetGrid(Area); Storage = storage;
         Region = new SlotGrid(index, 1, 1); Section = 0; Panel = null;
     }
+    internal SlotGrid RegionFor(int index)
+    {
+        if (Section >= 0 || Panel == null) return Region;
+        for (int s = 0; s < Panel.SectionCount; s++)
+        {
+            var region = Panel.Region(s);
+            if (region.ContainsIndex(index)) return region;
+        }
+        return Region;
+    }
     internal bool Locate(IGameItem item, out SlotPlacement placement)
     {
         placement = default;
-        if (Storage is IItemGridStorage grid) return grid.TryGetPlacement(item, out placement) && Region.ContainsIndex(placement.OriginIndex);
-        if (Panel != null) return Panel.TryGetPlacement(item, out placement) && Region.ContainsIndex(placement.OriginIndex);
+        if (Storage is IItemGridStorage grid) return grid.TryGetPlacement(item, out placement) && (Section < 0 || Region.ContainsIndex(placement.OriginIndex));
+        if (Panel != null) return Panel.TryGetPlacement(item, out placement) && (Section < 0 || Region.ContainsIndex(placement.OriginIndex));
         if (Window != null || Storage is Players.PlayerCarryInventory)
         {
             if (!ReferenceEquals(Storage.GetSlot(Region.Start)?.Item, item)) return false;
@@ -131,6 +141,7 @@ public sealed partial class ShopSession
                 to.Window?.Includes(item) != true && (to.Storage is not IStorageInputFilter admission || admission.AcceptsInput(item));
         }
         if (from.Root != GetGrid(from.Area) || to.Root != GetGrid(to.Area)) return false;
+        if (from.Storage is IItemExportPolicy exportPolicy && !exportPolicy.CanExportItem(item)) return false;
         if (!CanAccess(from.Area) || !CanAccess(to.Area) || (to.Window == null && !Accepts(item, to.Area))) return false;
         if (from.Window != null && !CanOpenWindow(from.Window)) return false;
         if (to.Window == null) return true;
@@ -154,21 +165,22 @@ public sealed partial class ShopSession
             var item = placement.Item;
             if (!MayTransfer(from,to,item)) continue;
             single.Clear(); single.Add(item);
-            int origin = placement.OriginIndex - from.Region.Start;
+            var srcRegion = from.RegionFor(placement.OriginIndex);
+            int origin = placement.OriginIndex - srcRegion.Start;
             if (to.Storage != null)
             {
                 int available = to.FindPackInput(item);
                 if (available < 0) continue;
                 int offset = available - to.Region.Start;
-                if (TryPlaceSelection(from, to, single, default, offset % to.Region.Width - origin % from.Region.Width,
-                    offset / to.Region.Width - origin / from.Region.Width)) count++;
+                if (TryPlaceSelection(from, to, single, default, offset % to.Region.Width - origin % srcRegion.Width,
+                    offset / to.Region.Width - origin / srcRegion.Width)) count++;
                 continue;
             }
             bool placed = false;
             for (int y = 0; y < to.Region.Height && !placed; y++)
                 for (int x = 0; x < to.Width && !placed; x++)
                 {
-                    placed = TryPlaceSelection(from,to,single,default,x-origin%from.Region.Width,y-origin/from.Region.Width);
+                    placed = TryPlaceSelection(from,to,single,default,x-origin%srcRegion.Width,y-origin/srcRegion.Width);
                 }
             if (placed) count++;
         }
@@ -197,8 +209,9 @@ public sealed partial class ShopSession
             if (!MayTransfer(from, to, item) || !from.Locate(item, out var old)) return false;
             var shape = item.Shape;
             if (formation.Flip && shape.Flip == null) return false;
-            int origin = old.OriginIndex - from.Region.Start;
-            var p = formation.Project(shape, origin % from.Region.Width, origin / from.Region.Width, dx, dy);
+            var srcRegion = from.RegionFor(old.OriginIndex);
+            int origin = old.OriginIndex - srcRegion.Start;
+            var p = formation.Project(shape, origin % srcRegion.Width, origin / srcRegion.Width, dx, dy);
             int x = to.IsSocket ? 0 : p.X, y = to.IsSocket ? 0 : p.Y;
             int w = to.IsSocket ? 1 : p.Grid.GetWidth(p.Rotation), h = to.IsSocket ? 1 : p.Grid.GetHeight(p.Rotation);
             if (to.IsSocket && items.Count != 1 || x < 0 || y < 0 || w > to.Width - x || h > to.Region.Height - y) return false;

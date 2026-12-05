@@ -121,3 +121,5 @@ item/deal_maker:chance,Verhandlungschance bei Aktivierung: +{0} %
 item/deal_maker:cost,Energieverbrauch: {0} kJ
 item/ras:carcasses,Im Becken sind nur noch Kadaver.
 item/xray_scanner:silhouette,Gescannter Gegenstand
+category/cigarette:name,Zigarette
+item/hydroponic:nutrient_basis,Nährstoffe/Verunreinigungen beziehen sich auf reines Wasser (Analysegeräte zeigen % des Gesamtgemischs).

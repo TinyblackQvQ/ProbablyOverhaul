@@ -121,3 +121,5 @@ item/deal_maker:chance,Chances de marchandage à l’activation : +{0} %
 item/deal_maker:cost,Consommation : {0} kJ
 item/ras:carcasses,Il ne reste que des cadavres dans le bassin.
 item/xray_scanner:silhouette,Objet scanné
+category/cigarette:name,Cigarette
+item/hydroponic:nutrient_basis,Les nutriments/contaminants sont rapportés à l'eau pure (les analyseurs affichent le % du mélange total).

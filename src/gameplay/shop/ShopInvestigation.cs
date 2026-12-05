@@ -208,6 +208,7 @@ public sealed class ShopInvestigation : IHostStateComponent
                 onEnd: (shop, _) => shop.FinishRun(result), recurring: true).Register(plan, portrait);
         Ending("morningMobLeader", "name_mob_leader", "dialog_morning_mob_", 4, "mob", CustomerPortraits.Citizen);
         Ending("morningSecLeader", "name_security_officer", "dialog_morning_sec_", 3, "sec", CustomerPortraits.Security);
+        Ending("morningULHitman", "name_hitman", "dialog_morning_hitman_", 1, "hitman", CustomerPortraits.Mercenary);
         Ending("cartelRetired", "name_cartel_hitman", "dialog_morning_cartel_retired_", 1, "cartel_retired", CustomerPortraits.BlackMarket);
         new StoryVisit("security/sentence", "securityOfficer", "Security Officer", null, (shop, _, key) =>
         {

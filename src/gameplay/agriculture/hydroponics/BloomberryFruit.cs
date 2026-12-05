@@ -3,6 +3,8 @@ using System;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Machines;
+using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Agriculture;
 
@@ -12,10 +14,22 @@ public interface IBloomberryFruit : IWineIngredient
     void SetGrade(int condition, int visualVariant);
 }
 
-internal sealed class BloomberryFruit : WineIngredient, IBloomberryFruit
+internal sealed class BloomberryFruit : WineIngredient, IBloomberryFruit, IInspectionLayers
 {
     public int VisualVariant { get; private set; }
     internal BloomberryFruit() : base(1) { }
+
+    public void Compose(IInspectionLayerWriter layers)
+    {
+        string variant = Condition switch
+        {
+            -2 => "mold",
+            -1 => VisualVariant switch { 1 => "under2", 2 => "over1", _ => "under1" },
+            2 => "small",
+            _ => "normal"
+        };
+        layers.Add(0, new ResourceId("ps", "inspection_layer", "berry/" + variant));
+    }
 
     public void SetGrade(int condition, int visualVariant)
     {

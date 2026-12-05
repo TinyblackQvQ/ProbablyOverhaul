@@ -195,3 +195,5 @@ item/heavy_pistol_ammo:name,Munizioni da 10 mm
 item/lou_etched_round:name,Munizioni da 10 mm
 perk/colorful_character:title,Tipo eccentrico
 perk/colorful_character:description,Puoi scegliere {0} tratti iniziali in più.
+category/cigarette:name,Sigaretta
+item/hydroponic:nutrient_basis,Nutrienti e contaminanti usano il rapporto rispetto all'acqua pura (gli analizzatori mostrano la % della miscela totale).

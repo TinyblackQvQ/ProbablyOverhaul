@@ -9,9 +9,11 @@ public interface IRuntimeUpdates : IUpdatable, IFixedUpdatable, ILateUpdatable {
 public sealed class RuntimeLoop
 {
     public const int MaxTicksPerFrame = 8;
+    private const int MaxScaledTicksPerFrame = 256;
     private readonly RuntimeContext runtime;
+    private readonly double baselineRate, baselineStep;
     private IRuntimeUpdates simulation, presentation;
-    private double pendingSeconds, step, sampleSeconds, sampleOverrun;
+    private double pendingSeconds, period, sampleSeconds, sampleOverrun;
     private long sampleTicks, sampleFrames;
     private int requestedSteps;
     private double simulationFrameSeconds;
@@ -21,10 +23,16 @@ public sealed class RuntimeLoop
     internal RuntimeLoop(RuntimeContext runtime, double initialRate)
     {
         this.runtime = runtime;
+        ValidateRate(initialRate);
+        baselineRate = initialRate;
+        baselineStep = 1 / initialRate;
         SetTickRate(initialRate);
     }
 
+    public double BaselineTicksPerSecond => baselineRate;
     public double TargetTicksPerSecond { get; private set; }
+    /// <summary>Simulation speed multiplier relative to baseline fixed rate.</summary>
+    public double SimulationSpeed => TargetTicksPerSecond / baselineRate;
     /// <summary>Completed ticks due in the last whole unscaled second (or seconds after a stall).</summary>
     public double? ActualTicksPerSecond { get; private set; }
     public double? ActualFramesPerSecond { get; private set; }
@@ -56,14 +64,14 @@ public sealed class RuntimeLoop
             throw new ArgumentOutOfRangeException(nameof(rate), "TPS must have a finite positive rate and period.");
     }
 
-    /// <summary>Set the runtime rate. Elapsed fractions remain in game seconds; an in-flight tick keeps its step.</summary>
+    /// <summary>Set the runtime rate. Higher TPS runs more fixed simulation ticks per wall second at baseline step size.</summary>
     public void SetTickRate(double ticksPerSecond)
     {
         runtime.RequireMainThread();
         ValidateRate(ticksPerSecond);
         if (TargetTicksPerSecond == ticksPerSecond) return;
         TargetTicksPerSecond = ticksPerSecond;
-        step = 1 / ticksPerSecond;
+        period = 1 / ticksPerSecond;
         TickRateChanged?.Invoke();
     }
 
@@ -133,11 +141,16 @@ public sealed class RuntimeLoop
             }
             else if (pausedAtStart || gameSeconds > 0)
             {
+                double currentSpeed = SimulationSpeed;
+                double tickPeriod = period;
+                double elapsed = baselineStep;
+                int frameBudget = pausedAtStart
+                    ? MaxTicksPerFrame
+                    : (int)Math.Clamp(Math.Ceiling(MaxTicksPerFrame * currentSpeed), MaxTicksPerFrame, MaxScaledTicksPerFrame);
                 // Retain at most one further frame's catch-up budget after this frame.
-                if (!pausedAtStart) pendingSeconds = Math.Min(pendingSeconds + gameSeconds, step * (2 * MaxTicksPerFrame));
-                for (int i = 0; i < MaxTicksPerFrame && simulation != null; i++)
+                if (!pausedAtStart) pendingSeconds = Math.Min(pendingSeconds + gameSeconds, tickPeriod * (2 * frameBudget));
+                for (int i = 0; i < frameBudget && simulation != null; i++)
                 {
-                    double elapsed = step;
                     if (pausedAtStart != IsPaused) break;
                     if (pausedAtStart)
                     {
@@ -147,13 +160,13 @@ public sealed class RuntimeLoop
                     else
                     {
                         // Repeated subtraction can put an exact boundary a few ulps below its period.
-                        if (elapsed - pendingSeconds > elapsed * 1e-12) break;
-                        pendingSeconds = Math.Max(0, pendingSeconds - elapsed);
+                        if (tickPeriod - pendingSeconds > tickPeriod * 1e-12) break;
+                        pendingSeconds = Math.Max(0, pendingSeconds - tickPeriod);
                     }
                     // After consuming this tick, pendingSeconds is its distance from frame end
                     // in game time. Manual steps happen at dispatch and have no scheduled time.
                     bool afterBoundary = overrun > 0 &&
-                        (pausedAtStart || pendingSeconds + elapsed * 1e-12 < gameAfterBoundary);
+                        (pausedAtStart || pendingSeconds + tickPeriod * 1e-12 < gameAfterBoundary);
                     uint revision = rootRevision;
                     simulation.OnFixedUpdate(elapsed);
                     if (revision != rootRevision || simulation == null) break;
@@ -165,7 +178,7 @@ public sealed class RuntimeLoop
                 }
             }
             if (frameRevision == rootRevision && active)
-                simulationFrameSeconds = pausedAtStart || IsPaused ? steppedSeconds : gameSeconds;
+                simulationFrameSeconds = pausedAtStart || IsPaused ? steppedSeconds : gameSeconds * SimulationSpeed;
             simulation?.OnUpdate(simulationFrameSeconds);
             presentation?.OnUpdate(realSeconds);
         }

@@ -51,8 +51,12 @@ public abstract class ProcessingWorkstation : Workstation, IMachinePowerDraw, II
         replacement.TryGet<IMachineModule>(out _) && Storage.TryReplaceGridItem(installed,replacement);
     public virtual void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
-        var line = Active ? workText?.Format(Progress,Required) : readyText?.Value;
-        if (line != null) output.Add(new ItemInfoEntry(line));
+        if (Active)
+        {
+            var line = workText?.Format(Progress,Required);
+            if (line != null) output.Add(new ItemInfoEntry(line, Progress, Math.Max(1, Required), null, Presentation.ItemHintStyle.Progress));
+        }
+        else if (readyText != null) output.Add(new ItemInfoEntry(readyText.Value));
     }
     protected static FarmPanel.Section Socket(int index,string title,string atlas = null,string sprite = null) =>
         new(FarmPanel.Socket(index),title,sprite == null ? null : new ShopSpriteReference(atlas,sprite));

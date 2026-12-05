@@ -154,7 +154,6 @@ public sealed partial class ShopSession
         {
             var line = lines[i];
             long expected = lower && CustomerBudget.HasValue ? Math.Min(line.Price, CustomerBudget.Value) : line.Price;
-            if (expected == 0 && line.Price != 0) continue;
             accepted |= GetOffer(line.Item, out var direction, out var buyer, out var ask) && direction == TradeDirection.PlayerSells &&
                 ActiveTrade?.TryTrade(buyer, line.Item, ask, lower, expected) == true;
         }

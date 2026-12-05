@@ -114,6 +114,9 @@ public static class BuiltInFlows
     public static readonly ContentFlow<DefinitionWriter<Shop.AppraisalPolicyDefinition>, PublishedDefinitions<Shop.AppraisalPolicyDefinition>> AppraisalPolicies =
         new(Id("appraisal_policies"));
 
+    public static readonly ContentFlow<DefinitionWriter<Shop.TradeFeedbackPolicyDefinition>, PublishedDefinitions<Shop.TradeFeedbackPolicyDefinition>> TradeFeedbackPolicies =
+        new(Id("trade_feedback_policies"));
+
     public static readonly ContentFlow<DefinitionWriter<TooltipBlockDefinition>, PublishedDefinitions<TooltipBlockDefinition>> TooltipBlocks =
         new(Id("tooltip_blocks"));
 
@@ -185,6 +188,7 @@ public static class BuiltInFlows
         InSequence(plan.DefineDefinitions(BargainingRules));
         InSequence(plan.DefineDefinitions(CounterSecurityPolicies));
         InSequence(plan.DefineDefinitions(AppraisalPolicies));
+        InSequence(plan.DefineDefinitions(TradeFeedbackPolicies));
         Definitions(Customers, content.Shop.Register, content.Shop.CloseCustomers);
         InSequence(ShopOrderBoard.DefineFlow(plan));
         InSequence(plan.DefineDefinitions(OutingEvents));

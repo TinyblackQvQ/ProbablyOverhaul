@@ -121,3 +121,5 @@ item/deal_maker:chance,Probabilidad de éxito al activar el dispositivo: +{0} %
 item/deal_maker:cost,Consumo de energía: {0} kJ
 item/ras:carcasses,Solo quedan cadáveres en el tanque.
 item/xray_scanner:silhouette,Objeto escaneado
+category/cigarette:name,Cigarrillo
+item/hydroponic:nutrient_basis,Los nutrientes/contaminantes usan la proporción de agua pura (los analizadores muestran % de la mezcla total).

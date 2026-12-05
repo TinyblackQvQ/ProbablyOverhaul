@@ -95,6 +95,7 @@ internal sealed class RuntimeStatsOverlay : IDisposable
             var image = background.GetComponent<Image>();
             image.color = new Color(.06f, .07f, .09f, .89f);
             image.raycastTarget = false;
+            image.maskable = false;
             panel = (RectTransform)background.transform;
             panel.anchorMin = panel.anchorMax = panel.pivot = Vector2.up;
             panel.sizeDelta = new Vector2(190, 55);
@@ -104,11 +105,13 @@ internal sealed class RuntimeStatsOverlay : IDisposable
             graph = bounds.gameObject.AddComponent<StatsGraph>();
             graph.color = color;
             graph.raycastTarget = false;
+            graph.maskable = false;
             label = WindowUI.Label(WindowUI.Stretch(panel, "Rate"), font, 13, TextAlignmentOptions.TopLeft);
             label.rectTransform.offsetMin = new Vector2(6, 0);
             label.rectTransform.offsetMax = new Vector2(-5, -2);
             label.color = color;
             label.raycastTarget = false;
+            label.maskable = false;
         }
 
         internal void Show(bool visible, int top, double? actual, double? target = null)

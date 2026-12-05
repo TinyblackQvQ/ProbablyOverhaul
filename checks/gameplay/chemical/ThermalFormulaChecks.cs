@@ -89,6 +89,7 @@ static class ThermalFormulaChecks
         Expect<ArgumentOutOfRangeException>(() => new ReactionFormula(new[] { new ChemicalAmount(a, 1) }, null, maximumBatchesPerRound: 0));
 
         CheckCapacityCancellation(); CheckContentRegistration(); CheckItem(schedulerCatalog: catalog, initial: normal, chemical: a);
+        CheckPhaseChangeThermodynamics();
         Measure(formula, reaction, a, b);
         Console.WriteLine($"THERMAL/FORMULA PASS {assertions} assertions. New core contracts, no old API replacement or Unity claim.");
     }
@@ -149,6 +150,85 @@ static class ThermalFormulaChecks
             JToken.DeepEquals(factory.Save(restored), saved), "schema2 restores derived energy without changing the shared-table format");
         Expect<OverflowException>(() => liquid.SetTemperature(double.MaxValue));
         Check(liquid.Contents.Temperature == -10 && notices == 1, "thermal overflow never publishes a half-written live item");
+    }
+    private static void CheckPhaseChangeThermodynamics()
+    {
+        var registry = new ItemRegistry(); using var events = new EventBus(error => throw error);
+        var content = new ContentRegistration(registry, events);
+        ProbablyOverhaul.Chemistry.Chemical water = null, steam = null, ice = null, solute = null;
+        content.Load(new[] { new PhaseChangeMod(
+            c =>
+            {
+                water = c.RegisterChemical("water", boilingPoint: 100, freezingPoint: 0, specificHeatCapacity: 4);
+                solute = c.RegisterChemical("solute", specificHeatCapacity: 2);
+                steam = c.RegisterChemical("steam");
+                ice = c.RegisterChemical("ice");
+                steam.DisappearOnBoiling = false;
+                ice.DisappearOnFreezing = false;
+            },
+            c =>
+            {
+                water.BoilingProduct = steam;
+                water.FreezingProduct = ice;
+            }) });
+        var scheduler = content.Chemistry;
+        var items = new ItemFactory(registry);
+        var flaskDef = new ItemDefinition(Id("item", "phase_flask"), ShapeGrid.SingleCell, b =>
+            new LiquidContainer(scheduler, new GameLiquid(content.Chemicals, 20,
+                new[] { new ChemicalAmount(water, 100), new ChemicalAmount(solute, 100) })).Register(b));
+        using var flask = items.Create(flaskDef);
+        var container = (LiquidContainer)flask.Components.Get<ILiquidContainer>();
+        var exchange = (IThermalExchangeBody)container;
+
+        // First heat step crosses 100C -> should clamp at 100C and convert absorbed heat into steam.
+        Check(exchange.ExchangeTo(150), "heating past boiling point transforms phase");
+        Near(container.Temperature, 100, "aqueous mixture clamps at 100C while water remains");
+        Check(container.Contents.GetAmount(water) < 100 && container.Contents.GetAmount(steam) == 100 - container.Contents.GetAmount(water),
+            "evaporated water converts to registered BoilingProduct according to latent heat");
+        for (int i = 0; i < 60 && container.Contents.GetAmount(water) > 0; i++) exchange.ExchangeTo(160);
+        Check(container.Contents.GetAmount(water) == 0 && container.Contents.GetAmount(steam) == 100, "water finishes boiling into steam");
+        exchange.ExchangeTo(160);
+        Check(container.Temperature > 120, "after volatile liquid finishes boiling, mixture climbs above 120C");
+
+        // Now verify disappearance when BoilingProduct is null, and cooling conversion with FreezingProduct.
+        var openCatalog = new ChemicalCatalog();
+        var aq = openCatalog.Register(Id("chemical", "aq"), boilingPoint: 100, freezingPoint: 0, specificHeatCapacity: 1);
+        var salt = openCatalog.Register(Id("chemical", "salt"), specificHeatCapacity: 1);
+        var solidIce = openCatalog.Register(Id("chemical", "solid_ice"), specificHeatCapacity: 1);
+        aq.FreezingProduct = solidIce;
+        openCatalog.CompleteRegistration();
+        var openScheduler = new ChemicalScheduler(openCatalog); openScheduler.CompleteRegistration();
+        using var vial = items.Create(new ItemDefinition(Id("item", "open_flask"), ShapeGrid.SingleCell, b =>
+            new LiquidContainer(openScheduler, new GameLiquid(openCatalog, 20,
+                new[] { new ChemicalAmount(aq, 20), new ChemicalAmount(salt, 50) })).Register(b)));
+        var openContainer = (LiquidContainer)vial.Components.Get<ILiquidContainer>();
+        var openExchange = (IThermalExchangeBody)openContainer;
+        for (int i = 0; i < 120 && openContainer.Contents.GetAmount(aq) > 0; i++)
+        {
+            openExchange.ExchangeTo(150);
+            if (openContainer.Contents.GetAmount(aq) > 0) Near(openContainer.Temperature, 100, "untargeted volatile liquid clamps at boiling point while evaporating");
+        }
+        Check(openContainer.Contents.GetAmount(aq) == 0 && openContainer.Contents.Volume == 50, "untargeted boiling liquid disappears while solute remains");
+        openExchange.ExchangeTo(140);
+        Check(openContainer.Temperature > 120, "remaining solute reaches 120C+");
+
+        openContainer.SetAmount(aq, 50);
+        openContainer.SetTemperature(10);
+        openExchange.ExchangeTo(-30);
+        Near(openContainer.Temperature, 0, "cooling across freezing point clamps at 0C while FreezingProduct forms");
+        Check(openContainer.Contents.GetAmount(solidIce) > 0 && openContainer.Contents.GetAmount(aq) + openContainer.Contents.GetAmount(solidIce) == 50,
+            "freezing converts liquid using latent heat of fusion");
+    }
+    private sealed class PhaseChangeMod : ContentMod
+    {
+        private readonly Action<ChemicalWriter> reg;
+        private readonly Action<ChemicalWriter> post;
+        internal PhaseChangeMod(Action<ChemicalWriter> reg, Action<ChemicalWriter> post) : base("ps") { this.reg = reg; this.post = post; }
+        public override void ConfigureRegistration(RegistrationPlan plan)
+        {
+            plan.OnRegister(BuiltInFlows.Chemicals, reg);
+            plan.OnPostRegister(BuiltInFlows.Chemicals, post);
+        }
     }
     private static void Measure(ReactionFormula formula, LiquidReaction reaction, ProbablyOverhaul.Chemistry.Chemical a, ProbablyOverhaul.Chemistry.Chemical b)
     {

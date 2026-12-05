@@ -123,16 +123,8 @@ internal static class MixtureReactions
             sample.SetAmount(chlorine, Math.Max(0, left - Math.Max(1000, left / 5)));
         });
 
-        var catalog = writer.Chemicals;
-        writer.RegisterChemicalRecipe("boiling", 210, Array.Empty<Chemical>(), sample =>
-        {
-            foreach (var substance in catalog.VolatileChemicals)
-            {
-                if (!(sample.Temperature > substance.BoilingPoint)) continue;
-                int available = sample.GetAmount(substance);
-                sample.TryConsume(substance, Math.Min(available, Math.Max(100, available / 50)));
-            }
-        });
+        writer.RegisterChemicalRecipe("boiling", 210, Array.Empty<Chemical>(), static sample =>
+            LiquidThermodynamics.SettleSuperheatedBoiling(sample));
     }
 
     private static ChemicalRecipeEntryTemperature AtLeast(double temperature) => new(NumberRelation.MoreOrEqual, temperature);

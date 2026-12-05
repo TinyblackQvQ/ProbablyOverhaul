@@ -11,14 +11,14 @@ internal sealed class TradeReplies : ITradeConversation
     private readonly ShopVisit visit;
     private readonly DialogueText speaker;
     private readonly bool seller, buyer, basicDialogue;
-    private readonly string acceptLine;
+    private readonly string acceptLine, doneLine;
     private readonly Func<string> acceptedField;
     private readonly int customDoneLines;
     private IDisposable playing;
-    internal TradeReplies(ShopVisit visit, string name, bool seller, bool buyer, bool basicDialogue = true, string acceptLine = null, int customDoneLines = 0)
+    internal TradeReplies(ShopVisit visit, string name, bool seller, bool buyer, bool basicDialogue = true, string acceptLine = null, int customDoneLines = 0, string doneLine = null)
     {
         this.visit = visit; speaker = StoryVisit.Name(name); this.seller = seller; this.buyer = buyer;
-        this.basicDialogue = basicDialogue; this.acceptLine = acceptLine; this.customDoneLines = customDoneLines;
+        this.basicDialogue = basicDialogue; this.acceptLine = acceptLine; this.customDoneLines = customDoneLines; this.doneLine = doneLine;
     }
 
     internal TradeReplies(ShopVisit visit, DialogueText speaker, bool seller, bool buyer, Func<string> acceptedField = null)
@@ -33,7 +33,7 @@ internal sealed class TradeReplies : ITradeConversation
         var data = visit.Data;
         data.Remove("deal.next");
         bool done = seller != buyer && (seller ? !shop.HasCustomerGoods : shop.CustomerBudget <= 0);
-        string next = done ? (basicDialogue ? "dialog_deal_done_" + GameplayRandom.Current.Next(1, 15) : "dialog_util_all_done_1") : seller && buyer ? null :
+        string next = done ? (doneLine ?? (basicDialogue ? "dialog_deal_done_" + GameplayRandom.Current.Next(1, 15) : "dialog_util_all_done_1")) : seller && buyer ? null :
             direction == TradeDirection.PlayerBuys ? "dialog_util_after_buy" :
             shop.CustomerBudget < 10 ? "dialog_util_after_sell_done" : "dialog_util_after_sell";
         if (done && customDoneLines > 0) next = "complete_1";

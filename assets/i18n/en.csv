@@ -121,3 +121,5 @@ item/ras:carcasses,Only carcasses remain in the tank.
 item/xray_scanner:silhouette,Scanned Item
 item/current_converter:meter,This billing period: {0} kJ
 item/current_converter:suspended,Supply suspended until the outstanding electricity bill is paid.
+category/cigarette:name,Cigarette
+item/hydroponic:nutrient_basis,Nutrients/contaminants use pure water ratio (analyzers show % of total mixture).

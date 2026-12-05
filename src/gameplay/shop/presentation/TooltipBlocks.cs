@@ -161,6 +161,7 @@ public static class TooltipBlocks
     public static readonly ResourceId Categories = Id("categories");
     public static readonly ResourceId EstimatedValue = Id("estimated_value");
     public static readonly ResourceId BoughtPrice = Id("bought_price");
+    public static readonly ResourceId Locked = Id("locked");
     public static readonly ResourceId Details = Id("details");
     public static readonly ResourceId GeneScan = Id("gene_scan");
     public static readonly ResourceId Description = Id("description");
@@ -220,9 +221,49 @@ public static class TooltipBlocks
             if (ctx.IncludeItemText && ctx.Item != null && ctx.TryReadBoughtPrice(out var line))
                 writer.Add(new ItemInfoEntry(line));
         }),
+        new TooltipBlockDefinition(Locked, 750, static (ctx, writer) =>
+        {
+            if (ctx.Item == null || ctx.View != ItemInfoView.Details || ctx.Shop == null) return;
+            if (ctx.Item.Components.InventoryHolder is SlotStorage slotStorage &&
+                slotStorage.Holder is IItemExportPolicy exportPolicy && !exportPolicy.CanExportItem(ctx.Item) &&
+                !(ctx.Item.TryGet<Machines.IModuleFastening>(out var fastening) && fastening.Stuck))
+            {
+                writer.Add(new ItemInfoEntry(ctx.Shop.Text("Mechanic", "mech_tooltip_locked"), null, ItemHintStyle.Warning));
+            }
+            bool locksSlots = ctx.Item.TryGet<Machines.IMachineWorkProgress>(out var machineWork) && machineWork.Required > 0 ||
+                ctx.Item.TryGet<Machines.HydroponicMachine>(out var hydro) &&
+                ((Machines.IWorkstationAccess)hydro).GetSlot(Machines.HydroponicDefinition.SeedSlot).Item?.TryGet<Machines.IItemHydroponicSeed>(out var growingSeed) == true &&
+                growingSeed.IsGrowing ||
+                ctx.Item.TryGet<Manufacturing.Printer>(out var printer) && printer.Product != null;
+            if (locksSlots)
+                writer.Add(new ItemInfoEntry(ctx.Shop.Text("Mechanic", "mech_tooltip_locked_machine"), null, ItemHintStyle.Warning));
+        }),
         new TooltipBlockDefinition(Details, 800, static (ctx, writer) =>
         {
             if (ctx.Item == null) return;
+            if (ctx.Shop != null && ctx.View == ItemInfoView.Details)
+            {
+                var culture = System.Globalization.CultureInfo.CurrentCulture;
+                if (ctx.Item.TryGet<Machines.IItemHydroponicSeed>(out var seed))
+                {
+                    var crop = seed.Crop;
+                    writer.Add(new ItemInfoEntry(string.Format(culture, ctx.Shop.Text("Mechanic", "mech_seed_required_work"), crop.GrowthRequired), null, ItemHintStyle.Progress));
+                    writer.Add(new ItemInfoEntry(string.Format(culture, ctx.Shop.Text("Mechanic", "mech_seed_harvest_quantity"), crop.HarvestCount), null, ItemHintStyle.Progress));
+                    writer.Add(new ItemInfoEntry(string.Format(culture, ctx.Shop.Text("Mechanic", "mech_seed_water_use_rate"), crop.WaterPerNight / 1000), null, ItemHintStyle.Progress));
+                    writer.Add(new ItemInfoEntry(ctx.Shop.Texts.ForSource("ps").Bind(new ResourceId("ps", "item", "hydroponic"), "nutrient_basis",
+                        "Hydroponic ratio uses mineral/pure water, while analyzers show % of total mixture volume.").Value, null, ItemHintStyle.Muted));
+                }
+                if (ctx.Item.TryGet<Machines.HydroponicMachine>(out _))
+                {
+                    writer.Add(new ItemInfoEntry(ctx.Shop.Texts.ForSource("ps").Bind(new ResourceId("ps", "item", "hydroponic"), "nutrient_basis",
+                        "Hydroponic ratio uses mineral/pure water, while analyzers show % of total mixture volume.").Value, null, ItemHintStyle.Muted));
+                }
+                if (ctx.Item.Components.InventoryHolder is SlotStorage { Holder: Manufacturing.Desequencer deseq } && deseq.Required > 0 &&
+                    ReferenceEquals(((Machines.IWorkstationAccess)deseq).GetSlot(Manufacturing.Desequencer.Input)?.Item, ctx.Item))
+                {
+                    writer.Add(new ItemInfoEntry($"({deseq.Progress}/{deseq.Required})", deseq.Progress, Math.Max(1, deseq.Required), null, ItemHintStyle.Progress));
+                }
+            }
             var infoContext = new ItemInfoContext(ctx.Item, ctx.View, ctx.Viewer, ctx.IsUnpaid, ctx.Shop, ctx.Modifiers);
             ctx.HasProviders = ItemInformation.TryWrite(in infoContext, writer);
         }),

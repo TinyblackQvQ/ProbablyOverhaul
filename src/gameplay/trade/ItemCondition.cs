@@ -48,8 +48,7 @@ internal sealed class ShabbyItemCondition : ItemComponent, IItemCondition, IItem
             return checked((long)Math.Round(amount * (percent / 100m)));
         }
     }
-    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
-    { if (Shabby) output.Add(new ItemInfoEntry("Shabby", "Condition")); }
+    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output) { }
     public string StateKey => "ps::component/shabby";
     public int SchemaVersion => 1;
     public JObject SaveData() => new() { ["shabby"] = Shabby };
