@@ -22,9 +22,10 @@ public static class PurifierRules
     }
     private static void Register(ItemWriter writer, Func<ResourceId,string,string,string,TextRef> bind)
     {
+        var treatments = writer.Results.Get(BuiltInFlows.WaterTreatments);
         Chemical Substance(string name) => writer.Chemicals.Get(new ResourceId(ResourceId.VanillaSource, "chemical", name));
         var definition = new PurifierDefinition(PurifierId, ShapeGrid.Rectangle(3, 4), Substance("water"),
-            Array.ConvertAll(StockWaterTreatment.Rules, rule => new PurifierContaminant(Substance(rule.Id), rule.ParticleSize, rule.Last)),
+            treatments.CreatePurifierContaminants(writer.Chemicals),
             GetPurifierLimits, AcceptPurifierNote);
         var id = new ResourceId("ps", "machine", "purifier");
         TextRef Hint(string field, string fallback) => bind?.Invoke(id, field, "mech_purifier_tooltip_" + field, fallback)
@@ -83,7 +84,7 @@ public static class PurifierRules
         (9800, 1), (9400, 2), (8850, 5), (8000, 10), (6250, 15), (3750, 20)
     };
 
-    internal static int GetMaximumPurity(long qualityBonus)
+    public static int GetMaximumPurity(long qualityBonus)
     {
         double remaining = qualityBonus switch
         {

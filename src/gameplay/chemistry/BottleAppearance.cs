@@ -6,15 +6,21 @@ using UnityEngine;
 
 namespace ProbablyOverhaul.Chemistry;
 
-internal sealed class BottleAppearance : ItemComponent, IRenderState
+public sealed class BottleAppearance : ItemComponent, IRenderState
 {
     private readonly int capacity;
+    private readonly Func<long, int> levelSelector;
     private ILiquidContainer liquid;
-    internal int Level { get; private set; }
-    internal int Rgb { get; private set; }
-    internal int Palette { get; private set; }
+    public int Level { get; private set; }
+    public int Rgb { get; private set; }
+    public int Palette { get; private set; }
     public event Action Changed;
-    internal BottleAppearance(int capacity) => this.capacity = capacity;
+    public BottleAppearance(int capacity, Func<long, int> levelSelector = null)
+    {
+        if (capacity <= 0) throw new ArgumentOutOfRangeException(nameof(capacity));
+        this.capacity = capacity;
+        this.levelSelector = levelSelector;
+    }
 
     protected override void OnCreated()
     {
@@ -28,7 +34,7 @@ internal sealed class BottleAppearance : ItemComponent, IRenderState
     {
         var sample = container.Contents;
         long pct = sample.Volume * 100 / capacity;
-        int level = pct switch { 0 => 0, <= 15 => 1, <= 35 => 2, <= 65 => 3, <= 90 => 4, _ => 5 };
+        int level = levelSelector?.Invoke(pct) ?? (pct switch { 0 => 0, <= 15 => 1, <= 35 => 2, <= 65 => 3, <= 90 => 4, _ => 5 });
         double r = 0, g = 0, b = 0, sum = 0;
         for (int i = 0; level != 0 && i < sample.Catalog.Count; i++)
         {
@@ -58,7 +64,7 @@ internal sealed class BottleAppearance : ItemComponent, IRenderState
     }
 }
 
-internal sealed class BottleLayers : IRenderable
+public sealed class BottleLayers : IRenderable
 {
     private static readonly string[] Levels = { "", "10", "25", "50", "75", "100" };
     private static readonly string[] Palettes = { "blue", "red", "dark" };
@@ -67,20 +73,20 @@ internal sealed class BottleLayers : IRenderable
     private readonly bool highlight, dropper;
     private readonly RenderLayerContent?[,] frames = new RenderLayerContent?[3, 6];
 
-    private BottleLayers(ISpriteLayerSource source, string atlas, string shape, bool dropper, bool highlight)
+    private BottleLayers(ISpriteLayerSource source, string spriteSource, string atlas, string shape, bool dropper, bool highlight)
     {
         this.source = source; this.dropper = dropper; this.highlight = highlight;
         for (int palette = 0; palette < (highlight ? 1 : Palettes.Length); palette++)
             for (int level = 1; level <= (dropper ? 1 : 5); level++)
             {
                 var name = shape + "_" + (highlight ? "hl" : Palettes[palette]) + (dropper ? "" : "_" + Levels[level]);
-                var id = new ResourceId("ps", "sprite", atlas + "/" + name);
+                var id = new ResourceId(spriteSource, "sprite", atlas + "/" + name);
                 ids[palette, level] = id;
                 source.Prepare(id);
             }
     }
 
-    internal static IRenderAssets Create(ISpriteLayerSource source, string atlas, string shape, bool dropper)
+    public static IRenderAssets Create(ISpriteLayerSource source, string atlas, string shape, bool dropper, string spriteSource = ResourceId.VanillaSource)
     {
         var art = new ItemVisualBuilder();
         Add("liquid", false);
@@ -88,7 +94,7 @@ internal sealed class BottleLayers : IRenderable
         return art.Build();
         void Add(string name, bool shine)
         {
-            art.AddLayer(name, new BottleLayers(source, atlas, shape, dropper, shine));
+            art.AddLayer(name, new BottleLayers(source, spriteSource ?? ResourceId.VanillaSource, atlas, shape, dropper, shine));
             art.Layer(name).BindState(item => item.Get<BottleAppearance>());
         }
     }

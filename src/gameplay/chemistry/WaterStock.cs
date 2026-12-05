@@ -4,7 +4,7 @@ using ProbablyOverhaul.Items;
 
 namespace ProbablyOverhaul.Chemistry;
 
-internal static class WaterStock
+public static class WaterStock
 {
     private static readonly Resources.ResourceId[] contaminants = Array.ConvertAll(
         new[] { "organic_waste", "microbe", "physical_contaminant", "chemical_contaminant", "mineral", "heavy_metal" },
@@ -12,7 +12,7 @@ internal static class WaterStock
     private static readonly int[] Ghost = { 20, 15, 10, 30, 15, 10 }, Rust = { 22, 15, 10, 30, 15, 8 };
     private static readonly double[] Gutterflow = { 29.9, 15, 10, 30, 15, .1 };
     private static readonly int[] BaseWater = { 20,10,10,30,15,15 };
-    internal static void Fill(IGameItem item, int grade, bool highGhost = false, int? claim = null, bool startingRust = false)
+    public static void Fill(IGameItem item, int grade, bool highGhost = false, int? claim = null, bool startingRust = false)
     {
         var container = item.Get<ILiquidContainer>();
         var mix = Sample(container.Contents.Catalog, item.Get<ILiquidCapacity>().Microlitres, grade, highGhost, startingRust);
@@ -21,17 +21,17 @@ internal static class WaterStock
             label.SetLabel(claim ?? Purity(mix), false);
     }
 
-    internal static readonly Resources.ResourceId Water = new("ps", "chemical", "water");
-    internal static bool Supports(ChemicalCatalog catalog)
+    public static readonly Resources.ResourceId Water = new("ps", "chemical", "water");
+    public static bool Supports(ChemicalCatalog catalog)
     {
         if (!catalog.TryGet(Water, out _)) return false;
         foreach (var id in contaminants)
             if (!catalog.TryGet(id, out _)) return false;
         return true;
     }
-    internal static int Purity(IItemLiquid sample) => (int)(sample.GetAmount(sample.Catalog.Get(Water)) * 10000L / sample.Volume);
+    public static int Purity(IItemLiquid sample) => (int)(sample.GetAmount(sample.Catalog.Get(Water)) * 10000L / sample.Volume);
 
-    internal static GameLiquid Sample(ChemicalCatalog catalog, int capacity, int grade, bool highGhost = false, bool startingRust = false)
+    public static GameLiquid Sample(ChemicalCatalog catalog, int capacity, int grade, bool highGhost = false, bool startingRust = false)
     {
         int purity = grade switch {
             0 => GameplayRandom.Current.Next(9990, 10000), 1 => NearLowerEdge(9900,9989),
@@ -41,7 +41,7 @@ internal static class WaterStock
         return SampleAtPurity(catalog, capacity, grade, purity);
     }
 
-    internal static GameLiquid SampleAtPurity(ChemicalCatalog catalog, int capacity, int grade, int purity)
+    public static GameLiquid SampleAtPurity(ChemicalCatalog catalog, int capacity, int grade, int purity)
     {
         int pure = (int)(((long)capacity * purity + 9999) / 10000);
         var mix = new GameLiquid(catalog);

@@ -22,38 +22,65 @@ public interface IRefrigerator : IItemComponent
     bool Upgrade(bool storage, IGameItem material);
 }
 
-internal sealed class FridgeDefinition : MachineDefinition, IDeclaresSharedComponents
+public sealed class FridgeDefinition : MachineDefinition, IDeclaresSharedComponents
 {
     internal static void Configure(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.RefrigeratedGoods, rules =>
+        {
+            ResourceId RuleId(string name) => new(ResourceId.VanillaSource, "refrigerated_product", name);
+            rules.Register(new RefrigeratedProductRule(RuleId("beis_icecream"), targetItemId: StockItem.Item("beis_icecream"),
+                chillCondition: ColdCondition.Ambient, freezeCondition: ColdCondition.Frozen));
+            rules.Register(new RefrigeratedProductRule(RuleId("nudka"), targetItemId: StockItem.Item("nudka"),
+                chillCondition: ColdCondition.Chilled, freezeCondition: ColdCondition.IceCold));
+            rules.Register(new RefrigeratedProductRule(RuleId("bottled_water_premium"), targetItemId: StockItem.Item("bottled_water_premium"),
+                chillCondition: ColdCondition.Chilled, freezeCondition: ColdCondition.Chilled));
+            rules.Register(new RefrigeratedProductRule(RuleId("brevage"), targetCategoryId: StockItem.Category("brevage"),
+                chillCondition: ColdCondition.Chilled, freezeCondition: ColdCondition.Chilled));
+            rules.Register(new RefrigeratedProductRule(RuleId("water_ration"), targetCategoryId: StockItem.Category("water_ration"),
+                chillCondition: ColdCondition.Chilled, freezeCondition: ColdCondition.Chilled));
+        });
         plan.OnRegister(BuiltInFlows.Items, w =>
         {
             var fridge = new FridgeDefinition(w);
             w.Register(fridge);
             w.SetWindowBuilder(fridge.Id, ItemInventoryWindow.FromItem);
-            RefrigeratedGoods.Register(w);
         });
+        plan.OnPostRegister(BuiltInFlows.Items, (w, results) =>
+            RefrigeratedGoods.ApplyRules(w, results.Get(BuiltInFlows.RefrigeratedGoods)));
     }
 
-    internal static readonly ResourceId Expand = new("ps", "upgrade", "fridge/storage"), Efficiency = new("ps", "upgrade", "fridge/efficiency");
+    public static readonly ResourceId Expand = new("ps", "upgrade", "fridge/storage"), Efficiency = new("ps", "upgrade", "fridge/efficiency");
     private static readonly ResourceId WineBottle = StockItem.Item("wine_bottle");
     private readonly ItemCategoryDefinition machines, storage;
     internal readonly TextRef Header, StorageHint, PowerHint, Scrap, Electronics;
-    internal FridgeDefinition(ItemWriter writer) : base(StockItem.Item("fridge"), ShapeGrid.Rectangle(3, 3))
+    public HandlerSlot<Func<IGameItem, int, bool>> AcceptsInputHandler { get; }
+
+    public FridgeDefinition(ItemWriter writer) : this(writer, StockItem.Item("fridge"), ShapeGrid.Rectangle(3, 3))
     {
         FarmArtwork.Stock(this, "Fridge", 100, "Items/items_ship", "fridge");
-        machines = writer.Categories.Get(StockItem.Category("machine"));
-        storage = writer.Categories.Get(StockItem.Category("storage"));
         AddCategory(machines);
         AddCategory(writer.Categories.Get(StockItem.Category("container")));
-        var texts = writer.Texts.ForSource(Id.Source);
-        Header = texts.Bind(Id, "upgrades", "Upgrades");
-        StorageHint = texts.Bind(Id, "storage", "{0}: {1}/{2}");
-        PowerHint = texts.Bind(Id, "efficiency", "{0}: {1}/{2}");
+    }
+
+    public FridgeDefinition(ItemWriter writer, ResourceId id, ShapeGrid bodyShape) : base(id, bodyShape)
+    {
+        if (writer == null) throw new ArgumentNullException(nameof(writer));
+        machines = writer.Categories.Get(StockItem.Category("machine"));
+        storage = writer.Categories.Get(StockItem.Category("storage"));
+        var texts = writer.Texts.ForSource(ResourceId.VanillaSource);
+        var vanillaFridge = StockItem.Item("fridge");
+        Header = texts.Bind(vanillaFridge, "upgrades", "Upgrades");
+        StorageHint = texts.Bind(vanillaFridge, "storage", "{0}: {1}/{2}");
+        PowerHint = texts.Bind(vanillaFridge, "efficiency", "{0}: {1}/{2}");
         Scrap = texts.Bind(StockItem.Item("scrap_metal"), "name", "Scrap Metal");
         Electronics = texts.Bind(StockItem.Item("common_electronic"), "name", "Common Electronics");
+        AcceptsInputHandler = CreateHandler<Func<IGameItem, int, bool>>("input/accepts", DefaultAccepts);
     }
-    internal bool Accepts(IGameItem item, int index)
+
+    internal bool Accepts(IGameItem item, int index) => AcceptsInputHandler.Value(item, index);
+
+    private bool DefaultAccepts(IGameItem item, int index)
     {
         if (index == 0) return item.TryGet<IItemPower>(out _);
         if (item.Categories.Contains(machines) || item.Categories.Contains(storage) || item.Definition.Id.Equals(WineBottle)) return false;
@@ -91,7 +118,7 @@ internal sealed class FridgeDefinition : MachineDefinition, IDeclaresSharedCompo
     }
 }
 
-internal sealed class Fridge : Workstation, IMachinePowerDraw, IRefrigerator, IEnvironmentTemperature, IItemProcessor, ITurboBoostTarget, IItemDropTarget,
+public class Fridge : Workstation, IMachinePowerDraw, IRefrigerator, IEnvironmentTemperature, IItemProcessor, ITurboBoostTarget, IItemDropTarget,
     IRechargeableMachine, ISocketStorage, IMachineInventoryPanel, IItemUnitValue, IItemInfoProvider
 {
     public ItemDropHandlers OnDropItem { get; }
@@ -99,7 +126,7 @@ internal sealed class Fridge : Workstation, IMachinePowerDraw, IRefrigerator, IE
     private readonly FridgeDefinition definition;
     private readonly List<SlotPlacement> batch = new();
     private long installedValue;
-    internal Fridge(FridgeDefinition definition, IItemFactory factory) : base(definition, factory, 73, definition.Accepts, chill, freeze)
+    public Fridge(FridgeDefinition definition, IItemFactory factory) : base(definition, factory, 73, definition.Accepts, chill, freeze)
     {
         this.definition = definition;
         OnDropItem = new ItemDropHandlers(this, TryDrop, AcceptsDrop);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Gameplay;
@@ -9,7 +10,74 @@ using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Chemistry;
 
-internal static class LiquidContainerContent
+public sealed class WaterBottleOptions
+{
+    public ResourceId Id { get; }
+    public string Name { get; set; } = "";
+    public int UnitValue { get; set; }
+    public ShapeGrid BodyShape { get; set; }
+    public int Millilitres { get; set; }
+    public string Atlas { get; set; } = "Items/water_container3";
+    public string Sprite { get; set; }
+    public string SpriteSource { get; set; } = ResourceId.VanillaSource;
+    public bool UseLiquidLayers { get; set; } = true;
+    public bool PlasticHandlingSound { get; set; }
+    public bool Dropper { get; set; }
+    public bool FilterSocket { get; set; }
+    public ResourceId PourSoundClip { get; set; } = new("ps", "sound", "use_water_filter");
+    public IReadOnlyList<WaterQualityGrade> QualityGrades { get; set; }
+    public int DefaultDeclaredPurity { get; set; } = 9850;
+    public int LiquidMicrolitresPerUnitValue { get; set; } = 25_000;
+    public Action<ItemBuilder> ExtraAssemble { get; set; }
+
+    public WaterBottleOptions(ResourceId id, ShapeGrid bodyShape, int millilitres, string atlas, string sprite)
+    {
+        if (millilitres <= 0) throw new ArgumentOutOfRangeException(nameof(millilitres));
+        Id = id;
+        BodyShape = bodyShape ?? throw new ArgumentNullException(nameof(bodyShape));
+        Millilitres = millilitres;
+        Atlas = atlas ?? throw new ArgumentNullException(nameof(atlas));
+        Sprite = sprite ?? throw new ArgumentNullException(nameof(sprite));
+    }
+}
+
+/// <summary>Standard liquid bottle definition exposing editable pour and transfer hooks.</summary>
+public sealed class LiquidBottleDefinition : ItemDefinition, IDeclaresSharedComponents
+{
+    private readonly bool openWindowBesideItem;
+    public int CapacityMicrolitres { get; }
+    public HandlerSlot<Func<IGameItem, IGameItem, int, int>> TransferAmountHandler { get; }
+    public HandlerSlot<Func<LiquidFilterTransferContext, Action>> FilterIncomingHandler { get; }
+    public HandlerSlot<Action<LiquidPourCommitContext>> AfterPourHandler { get; }
+
+    public LiquidBottleDefinition(ResourceId id, ShapeGrid bodyShape, int capacityMicrolitres,
+        Action<ItemBuilder> assemble, bool openWindowBesideItem = false)
+        : base(id, bodyShape, assemble)
+    {
+        if (capacityMicrolitres <= 0) throw new ArgumentOutOfRangeException(nameof(capacityMicrolitres));
+        CapacityMicrolitres = capacityMicrolitres;
+        this.openWindowBesideItem = openWindowBesideItem;
+        TransferAmountHandler = CreateHandler<Func<IGameItem, IGameItem, int, int>>(
+            "transfer/amount", LiquidTransfer.DefaultTransferAmount);
+        FilterIncomingHandler = CreateHandler<Func<LiquidFilterTransferContext, Action>>(
+            "transfer/filter_incoming", static ctx => LiquidTransfer.DefaultFilterIncoming(ctx.Target, ctx.Portion));
+        AfterPourHandler = CreateHandler<Action<LiquidPourCommitContext>>(
+            "transfer/after_pour", static _ => { });
+    }
+
+    public void DeclareComponents(SharedItemComponents components)
+    {
+        if (!openWindowBesideItem) return;
+        components.Add<IItemWindow>(new ItemWindows.Binding(item =>
+        {
+            var window = ItemInventoryWindow.FromItem(item);
+            window.OpenBesideItem = true;
+            return window;
+        }));
+    }
+}
+
+public static class LiquidContainerContent
 {
     internal const string ContentsHeading = "Contents", LabelHeading = "Label";
 
@@ -27,6 +95,65 @@ internal static class LiquidContainerContent
         plan.OnRegister(BuiltInFlows.Items, DissolvingTablet.Register);
     }
 
+    public static LiquidBottleDefinition DefineBottle(ItemWriter writer, WaterBottleOptions options,
+        ProbablyOverhaul.Unity.Visuals.ISpriteLayerSource sprites = null,
+        ItemCategoryDefinition emptyCategory = null, ItemCategoryDefinition filledCategory = null,
+        I18n.TextRef contentsTitle = null, I18n.TextRef labelTitle = null)
+    {
+        if (writer == null) throw new ArgumentNullException(nameof(writer));
+        if (options == null) throw new ArgumentNullException(nameof(options));
+        sprites ??= writer.Assets.HasHost ? writer.Assets : null;
+        var titleId = new ResourceId(ResourceId.VanillaSource, "tooltip", "liquid");
+        var texts = writer.Texts.ForSource(ResourceId.VanillaSource);
+        contentsTitle ??= texts.Bind(titleId, "contents", ContentsHeading);
+        labelTitle ??= texts.Bind(titleId, "label", LabelHeading);
+        emptyCategory ??= writer.Categories.Get(new ResourceId(ResourceId.VanillaSource, "category", "household_good"));
+        filledCategory ??= writer.Categories.Get(new ResourceId(ResourceId.VanillaSource, "category", "water"));
+        var water = writer.Chemicals.Get(new ResourceId(ResourceId.VanillaSource, "chemical", "water"));
+        var chemistry = writer.Chemistry;
+        var sampler = new LiquidDropper();
+        var art = new ShopSpriteReference(options.Atlas, options.Sprite);
+        int capacityMicrolitres = checked(options.Millilitres * 1000);
+        var capacity = new LiquidCapacity(capacityMicrolitres);
+        var layers = sprites != null && options.UseLiquidLayers
+            ? BottleLayers.Create(sprites, options.Atlas, options.Sprite, options.Dropper, options.SpriteSource)
+            : null;
+        var definition = new LiquidBottleDefinition(options.Id, options.BodyShape, capacityMicrolitres, builder =>
+        {
+            builder.Add<ShopSpriteReference>(art);
+            builder.Add<ILiquidCapacity>(capacity);
+            new LiquidContainer(chemistry, maximumVolume: capacity.Microlitres, contentsTitle: contentsTitle, labelTitle: labelTitle).Register(builder);
+            LiquidPourTarget.Register(builder);
+            var label = new WaterQualityLabel(water, options.QualityGrades, options.DefaultDeclaredPurity);
+            builder.Add<IWaterQualityLabel>(label);
+            builder.Add<IWaterScanRecord>(label);
+            var trade = new BottledLiquidTrade(emptyCategory, filledCategory, options.LiquidMicrolitresPerUnitValue);
+            builder.Add<IItemUnitValue>(trade);
+            builder.Add<Trading.IItemValueBasis>(trade);
+            if (layers != null)
+            {
+                builder.Add<ProbablyOverhaul.Unity.Visuals.IRenderAssets>(layers);
+                builder.Add<BottleAppearance>(new BottleAppearance(capacity.Microlitres));
+            }
+            if (options.PlasticHandlingSound) builder.Add<IItemHandlingSound>(new PlasticBottleSound());
+            if (options.Dropper) builder.Add<LiquidDropper>(sampler);
+            if (options.FilterSocket)
+            {
+                builder.Add<PourSound>(new PourSound(options.PourSoundClip));
+                var socket = new WaterFilterSocket(builder.Factory);
+                builder.Add<IWaterFilterSocket>(socket);
+                builder.Add<IItemSocket>(socket);
+                builder.Add<IItemContents>(socket);
+                builder.Add<IItemStorageAccess>(socket);
+                builder.Add<IItemInventoryPanel>(socket);
+            }
+            options.ExtraAssemble?.Invoke(builder);
+        }, options.FilterSocket)
+        { DefaultUnitValue = options.UnitValue, DefaultName = options.Name };
+        definition.AddCategory(emptyCategory);
+        return definition;
+    }
+
     private static void Register(ItemWriter writer, Func<ResourceId, string, string, string, I18n.TextRef> bind, ProbablyOverhaul.Unity.Visuals.ISpriteLayerSource sprites)
     {
         sprites ??= writer.Assets.HasHost ? writer.Assets : null;
@@ -37,9 +164,6 @@ internal static class LiquidContainerContent
         writer.ReplaceInfoBuilder<LiquidContainer>(liquid => liquid.BuildDetails(contents, labelTitle));
         var household = writer.Categories.Get(new ResourceId(writer.Source, "category", "household_good"));
         var water = writer.Categories.Get(new ResourceId(writer.Source, "category", "water"));
-        var chemistry = writer.Chemistry;
-        var sampler = new LiquidDropper();
-        var writerWater = writer.Chemicals.Get(new ResourceId("ps", "chemical", "water"));
         ExpandableWaterTank.Register(writer, contents, labelTitle);
         Bottle("bottled_water", "Water Bottle", "normal", 750, 5, 1, 4);
         Bottle("small_bottled_water", "Small Water Bottle", "small", 450, 4, 1, 3);
@@ -62,50 +186,18 @@ internal static class LiquidContainerContent
         void Bottle(string id, string name, string sprite, int millilitres, int price, int width, int height,
             bool dropper = false, bool filterSocket = false, string atlas = "Items/water_container3")
         {
-            bool plasticBottle = id is "small_bottled_water" or "bottled_water" or "mini_bottle" or "large_bottled_water" or "water_jug";
-            var shape = ShapeGrid.Rectangle(width, height);
-            var art = new ShopSpriteReference(atlas, sprite);
-            var capacity = new LiquidCapacity(checked(millilitres * 1000));
-            var layers = sprites != null && atlas != "Items/items_medical" ? BottleLayers.Create(sprites, atlas, sprite, dropper) : null;
-            var definition = new ItemDefinition(new ResourceId(writer.Source, "item", id), builder =>
+            var options = new WaterBottleOptions(new ResourceId(writer.Source, "item", id),
+                ShapeGrid.Rectangle(width, height), millilitres, atlas, sprite)
             {
-                builder.Add<ShopSpriteReference>(art);
-                builder.Add<IItemShape>(new ItemShape(shape));
-                builder.Add<ILiquidCapacity>(capacity);
-                new LiquidContainer(chemistry, maximumVolume: capacity.Microlitres, contentsTitle: contents, labelTitle: labelTitle).Register(builder);
-                LiquidPourTarget.Register(builder);
-                var label = new WaterQualityLabel(writerWater);
-                builder.Add<IWaterQualityLabel>(label);
-                builder.Add<IWaterScanRecord>(label);
-                var trade = new BottledLiquidTrade(household, water);
-                builder.Add<IItemUnitValue>(trade);
-                builder.Add<Trading.IItemValueBasis>(trade);
-                if (layers != null)
-                {
-                    builder.Add<ProbablyOverhaul.Unity.Visuals.IRenderAssets>(layers);
-                    builder.Add<BottleAppearance>(new BottleAppearance(capacity.Microlitres));
-                }
-                if (plasticBottle) builder.Add<IItemHandlingSound>(new PlasticBottleSound());
-                if (dropper) builder.Add<LiquidDropper>(sampler);
-                if (filterSocket)
-                {
-                    builder.Add<PourSound>(new PourSound(new ResourceId("ps", "sound", "use_water_filter")));
-                    var socket = new WaterFilterSocket(builder.Factory);
-                    builder.Add<IWaterFilterSocket>(socket);
-                    builder.Add<IItemSocket>(socket);
-                    builder.Add<IItemContents>(socket);
-                    builder.Add<IItemStorageAccess>(socket);
-                    builder.Add<IItemInventoryPanel>(socket);
-                }
-            }) { DefaultUnitValue = price, DefaultName = name };
-            definition.AddCategory(household);
+                Name = name,
+                UnitValue = price,
+                UseLiquidLayers = atlas != "Items/items_medical",
+                PlasticHandlingSound = id is "small_bottled_water" or "bottled_water" or "mini_bottle" or "large_bottled_water" or "water_jug",
+                Dropper = dropper,
+                FilterSocket = filterSocket
+            };
+            var definition = DefineBottle(writer, options, sprites, household, water, contents, labelTitle);
             writer.Register(definition);
-            if (filterSocket) writer.SetWindowBuilder(definition.Id, item =>
-            {
-                var window = ItemInventoryWindow.FromItem(item);
-                window.OpenBesideItem = true;
-                return window;
-            });
         }
     }
 }
@@ -126,14 +218,36 @@ public interface IWaterScanRecord : IItemComponent
     void RecordScan(int? purity);
 }
 
-internal sealed class WaterQualityLabel : ItemComponent, IWaterQualityLabel, IWaterScanRecord, IEditableItemLabel, IItemStateComponent, IItemInfoProvider
+public sealed class WaterQualityGrade
+{
+    public string Id { get; }
+    public int MinimumPurityBasisPoints { get; }
+    public int DeclaredPurityBasisPoints { get; }
+    public int PriceModifierPercent { get; }
+    public ItemLabelChoice Choice { get; }
+
+    public WaterQualityGrade(string id, int minimumPurityBasisPoints, int declaredPurityBasisPoints,
+        int priceModifierPercent, Dialogue.DialogueText caption = null)
+    {
+        if (string.IsNullOrEmpty(id)) throw new ArgumentException("Grade id is required.", nameof(id));
+        if ((uint)minimumPurityBasisPoints > 10000) throw new ArgumentOutOfRangeException(nameof(minimumPurityBasisPoints));
+        if ((uint)declaredPurityBasisPoints > 10000) throw new ArgumentOutOfRangeException(nameof(declaredPurityBasisPoints));
+        Id = id;
+        MinimumPurityBasisPoints = minimumPurityBasisPoints;
+        DeclaredPurityBasisPoints = declaredPurityBasisPoints;
+        PriceModifierPercent = priceModifierPercent;
+        Choice = new ItemLabelChoice(id, caption ?? new Dialogue.DialogueText("Mechanic", "mech_condition_" + id), priceModifierPercent);
+    }
+}
+
+public sealed class WaterQualityLabel : ItemComponent, IWaterQualityLabel, IWaterScanRecord, IEditableItemLabel, IItemStateComponent, IItemInfoProvider
 {
     private static readonly ResourceId WaterId = ResourceId.Parse("ps::chemical/water");
-    internal static bool MatchesPurity(IItemLiquid sample, int declared) =>
+    public static bool MatchesPurity(IItemLiquid sample, int declared) =>
         sample.Volume > 0 && sample.Catalog.TryGet(WaterId, out var water) &&
         sample.GetAmount(water) * 10000L / sample.Volume == declared;
 
-    internal static bool TryGetDisplayPurity(IGameItem item, out int purity)
+    public static bool TryGetDisplayPurity(IGameItem item, out int purity)
     {
         purity = 0;
         if (!item.TryGet<ILiquidContainer>(out var bottle) || bottle.Contents.Volume <= 0) return false;
@@ -145,20 +259,40 @@ internal sealed class WaterQualityLabel : ItemComponent, IWaterQualityLabel, IWa
     }
 
     private readonly Chemical water;
-    internal static readonly string[] Grades = { "pure_water", "high_quality_water", "basewater", "ghostwater", "rustwater", "gutterflow" };
+    public int DefaultDeclaredPurity { get; }
+    public IReadOnlyList<WaterQualityGrade> GradeTable { get; }
+    public static readonly string[] Grades = { "pure_water", "high_quality_water", "basewater", "ghostwater", "rustwater", "gutterflow" };
+    private static readonly int[] MinimumValues = { 9990, 9900, 9800, 9600, 9000, 0 };
     private static readonly int[] DeclaredValues = { 9990, 9900, 9800, 9600, 9000, 3500 };
-    internal static readonly int[] PriceModifiers = { 100, 50, 0, -33, -75, -90 };
-    internal static readonly IReadOnlyList<ItemLabelChoice> Options = Array.AsReadOnly(Array.ConvertAll(Grades,
-        id => new ItemLabelChoice(id,new Dialogue.DialogueText("Mechanic","mech_condition_"+id),PriceModifiers[Array.IndexOf(Grades,id)])));
-    public ResourceId LabelId => new("ps","label","water_purity");
-    public Dialogue.DialogueText Title { get; } = new("Mechanic","item_feature_category_water_purity");
-    public IReadOnlyList<ItemLabelChoice> Choices => Options;
-    public string SelectedId => Grades[WaterTestStrip.Band(DisplayPurity)];
+    public static readonly int[] PriceModifiers = { 100, 50, 0, -33, -75, -90 };
+    public static readonly IReadOnlyList<WaterQualityGrade> DefaultGrades = Array.AsReadOnly(Array.ConvertAll(
+        Grades, id =>
+        {
+            int index = Array.IndexOf(Grades, id);
+            return new WaterQualityGrade(id, MinimumValues[index], DeclaredValues[index], PriceModifiers[index]);
+        }));
+    public static readonly IReadOnlyList<ItemLabelChoice> Options = Array.AsReadOnly(Array.ConvertAll(Grades,
+        id => new ItemLabelChoice(id, new Dialogue.DialogueText("Mechanic", "mech_condition_" + id), PriceModifiers[Array.IndexOf(Grades, id)])));
+    public ResourceId LabelId => new("ps", "label", "water_purity");
+    public Dialogue.DialogueText Title { get; } = new("Mechanic", "item_feature_category_water_purity");
+    public IReadOnlyList<ItemLabelChoice> Choices { get; }
+    public WaterQualityGrade ResolveGrade(int purity)
+    {
+        for (int i = 0; i < GradeTable.Count; i++)
+            if (purity >= GradeTable[i].MinimumPurityBasisPoints)
+                return GradeTable[i];
+        return GradeTable[GradeTable.Count - 1];
+    }
+    public string SelectedId => ResolveGrade(DisplayPurity).Id;
     public bool TrySelect(string id)
     {
-        int index = Array.IndexOf(Grades,id);
-        if (index < 0) return false;
-        SetLabel(DeclaredValues[index],false); return true;
+        for (int i = 0; i < GradeTable.Count; i++)
+        {
+            if (GradeTable[i].Id != id) continue;
+            SetLabel(GradeTable[i].DeclaredPurityBasisPoints, false);
+            return true;
+        }
+        return false;
     }
     public int? LastScan { get; private set; }
     private string scanGrade, scanText;
@@ -195,9 +329,18 @@ internal sealed class WaterQualityLabel : ItemComponent, IWaterQualityLabel, IWa
         if (sample != null) sample.Changed -= OnContentsChanged;
     }
     public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output) { }
-    private int declared = 9850;
+    private int declared;
     public bool Exposed { get; private set; }
-    internal WaterQualityLabel(Chemical water) { this.water = water; }
+    public WaterQualityLabel(Chemical water, IReadOnlyList<WaterQualityGrade> grades = null, int defaultDeclaredPurity = 9850)
+    {
+        if ((uint)defaultDeclaredPurity > 10000) throw new ArgumentOutOfRangeException(nameof(defaultDeclaredPurity));
+        this.water = water ?? throw new ArgumentNullException(nameof(water));
+        DefaultDeclaredPurity = declared = defaultDeclaredPurity;
+        GradeTable = grades == null ? DefaultGrades :
+            grades.Count > 0 ? Array.AsReadOnly(grades.ToArray()) : throw new ArgumentException("At least one quality grade is required.", nameof(grades));
+        Choices = ReferenceEquals(GradeTable, DefaultGrades) ? Options :
+            Array.AsReadOnly(GradeTable.Select(g => g.Choice).ToArray());
+    }
     public int DisplayPurity
     {
         get
@@ -227,26 +370,45 @@ internal sealed class WaterQualityLabel : ItemComponent, IWaterQualityLabel, IWa
     }
 }
 
-internal sealed class BottledLiquidTrade : ItemComponent, IItemUnitValue, Trading.IItemValueBasis
+public sealed class BottledLiquidTrade : ItemComponent, IItemUnitValue, Trading.IItemValueBasis
 {
     private readonly ItemCategoryDefinition household, water;
+    private readonly int microlitresPerUnitValue;
     private ILiquidContainer liquid;
     private bool filled;
-    internal BottledLiquidTrade(ItemCategoryDefinition household, ItemCategoryDefinition water)
-    { this.household = household; this.water = water; }
+    public BottledLiquidTrade(ItemCategoryDefinition emptyCategory, ItemCategoryDefinition filledCategory, int microlitresPerUnitValue = 25_000)
+    {
+        if (microlitresPerUnitValue <= 0) throw new ArgumentOutOfRangeException(nameof(microlitresPerUnitValue));
+        household = emptyCategory;
+        water = filledCategory;
+        this.microlitresPerUnitValue = microlitresPerUnitValue;
+    }
 
     // REV13 adds the empty container value to 40 per litre, rounded to the nearest currency unit.
-    private long LiquidValue => ((liquid ?? Owner.Get<ILiquidContainer>()).Contents.Volume + 12_500) / 25_000;
+    private long LiquidValue
+    {
+        get
+        {
+            long half = microlitresPerUnitValue / 2;
+            return ((liquid ?? Owner.Get<ILiquidContainer>()).Contents.Volume + half) / microlitresPerUnitValue;
+        }
+    }
+    private WaterQualityGrade ResolveGrade()
+    {
+        var label = Owner.Get<IWaterQualityLabel>();
+        if (label is WaterQualityLabel concrete) return concrete.ResolveGrade(label.DisplayPurity);
+        int index = WaterTestStrip.Band(label.DisplayPurity);
+        return WaterQualityLabel.DefaultGrades[index];
+    }
     public long UnitValue => !filled ? BaseValue : checked(Owner.Definition.DefaultUnitValue + (long)decimal.Round(
-        LiquidValue * (100m + WaterQualityLabel.PriceModifiers[WaterTestStrip.Band(Owner.Get<IWaterQualityLabel>().DisplayPurity)]) / 100m));
+        LiquidValue * (100m + ResolveGrade().PriceModifierPercent) / 100m));
     public long BaseValue => checked(Owner.Definition.DefaultUnitValue + LiquidValue);
     public void ExplainValue(Action<Trading.TradePriceLine> record)
     {
         if (!filled) return;
-        int grade = WaterTestStrip.Band(Owner.Get<IWaterQualityLabel>().DisplayPurity);
-        var choice = WaterQualityLabel.Options[grade];
+        var grade = ResolveGrade();
         // The modifier applies to the water, excluding the bottle.
-        Trading.TradeQuoteText.Percent(record, choice.Caption, WaterQualityLabel.PriceModifiers[grade]);
+        Trading.TradeQuoteText.Percent(record, grade.Choice.Caption, grade.PriceModifierPercent);
     }
 
     protected override void OnCreated()
@@ -260,8 +422,8 @@ internal sealed class BottledLiquidTrade : ItemComponent, IItemUnitValue, Tradin
         bool nowFilled = container.Contents.Volume > 0;
         if (filled == nowFilled) return;
         filled = nowFilled;
-        Owner.Categories.Set(household, !filled);
-        Owner.Categories.Set(water, filled);
+        if (household != null) Owner.Categories.Set(household, !filled);
+        if (water != null) Owner.Categories.Set(water, filled);
     }
     protected override void OnDestroyed()
     {

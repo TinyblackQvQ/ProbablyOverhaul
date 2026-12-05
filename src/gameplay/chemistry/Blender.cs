@@ -56,7 +56,7 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
         }
         protected override bool CanExport(int index, string side) =>
             base.CanExport(index,side) && (!Modules.ContainsIndex(index) || CanRemoveInstalledModule(index));
-        internal override int InputPriority(IGameItem item, int slot) => Input.ContainsIndex(slot) ? 0 : 1;
+        protected override int InputPriority(IGameItem item, int slot) => Input.ContainsIndex(slot) ? 0 : 1;
     }
 
     internal static void Configure(RegistrationPlan plan)

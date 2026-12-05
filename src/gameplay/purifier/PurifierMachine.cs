@@ -15,6 +15,26 @@ public interface IPurifierModule : IItemComponent
     int QualityBonus { get; }
 }
 
+public sealed class PurifierCycleContext
+{
+    public IPurifierMachine Machine { get; }
+    public IGameItem Owner => (Machine as IItemOwnedComponent)?.Owner;
+    public ItemProcessTrigger Trigger { get; }
+    public bool Execute { get; }
+    public long PerformanceBonus { get; set; }
+    public long QualityBonus { get; set; }
+    public int RemovedMicroliters { get; set; }
+
+    internal PurifierCycleContext(IPurifierMachine machine, ItemProcessTrigger trigger, bool execute, long performanceBonus, long qualityBonus)
+    {
+        Machine = machine;
+        Trigger = trigger;
+        Execute = execute;
+        PerformanceBonus = performanceBonus;
+        QualityBonus = qualityBonus;
+    }
+}
+
 public sealed class PurifierDefinition : MachineDefinition
 {
     public const int BatteryIndex = 0;
@@ -22,11 +42,18 @@ public sealed class PurifierDefinition : MachineDefinition
     public const int NoteIndex = 37;
     public static readonly SlotGrid ModuleGrid = new SlotGrid(2, 7, 5);
     internal I18n.TextRef RemovedText, PurityText;
-    internal PurifierTreatment Treatment { get; }
+    private readonly List<PurifierContaminant> contaminants = new();
+    private PurifierTreatment treatment;
+    private bool assembled;
+    public Chemical Water { get; }
+    public IReadOnlyList<PurifierContaminant> Contaminants => contaminants;
+    public PurifierTreatment Treatment => treatment ??= new PurifierTreatment(Water, contaminants);
     public int PowerUse { get; }
     /// <summary>Read-only rule for the budget and target. Both status previews and actual cycles call it.</summary>
     public HandlerSlot<Func<PurifierCycleInput, PurifierCycleLimits>> TreatmentLimitsHandler { get; }
     public HandlerSlot<Func<IGameItem, bool>> NoteInputHandler { get; }
+    public HandlerSlot<Func<IGameItem, int, bool>> AcceptsInputHandler { get; }
+    public HandlerSlot<Func<PurifierCycleContext, ProcessCheck>> ProcessCycleHandler { get; }
 
     public PurifierDefinition(ResourceId id, ShapeGrid shape, Chemical water,
         IEnumerable<PurifierContaminant> contaminants, Func<PurifierCycleInput, PurifierCycleLimits> treatmentLimits,
@@ -34,11 +61,72 @@ public sealed class PurifierDefinition : MachineDefinition
         : base(id, shape)
     {
         if (powerUse < 0) throw new ArgumentOutOfRangeException(nameof(powerUse));
+        Water = water ?? throw new ArgumentNullException(nameof(water));
         PowerUse = powerUse;
-        Treatment = new PurifierTreatment(water, contaminants);
+        SetContaminants(contaminants ?? throw new ArgumentNullException(nameof(contaminants)));
         TreatmentLimitsHandler = CreateHandler("treatment/limits", treatmentLimits ?? throw new ArgumentNullException(nameof(treatmentLimits)));
         NoteInputHandler = CreateHandler<Func<IGameItem, bool>>("input/note", acceptsNote ?? (_ => false));
+        AcceptsInputHandler = CreateHandler<Func<IGameItem, int, bool>>("input/accepts", DefaultAcceptsInput);
+        ProcessCycleHandler = CreateHandler<Func<PurifierCycleContext, ProcessCheck>>("process/cycle", RunDefaultCycle);
     }
+
+    public void AddContaminant(PurifierContaminant contaminant)
+    {
+        RequireEditableContaminants();
+        if (contaminant.Chemical == null || ReferenceEquals(contaminant.Chemical, Water) || !Water.Catalog.Contains(contaminant.Chemical))
+            throw new ArgumentException("Purifier policy requires non-water chemicals from the water catalog.", nameof(contaminant));
+        RemoveContaminant(contaminant.Chemical);
+        contaminants.Add(contaminant);
+        treatment = null;
+    }
+
+    public bool RemoveContaminant(Chemical chemical)
+    {
+        RequireEditableContaminants();
+        if (chemical == null) return false;
+        for (int i = 0; i < contaminants.Count; i++)
+        {
+            if (!ReferenceEquals(contaminants[i].Chemical, chemical)) continue;
+            contaminants.RemoveAt(i);
+            treatment = null;
+            return true;
+        }
+        return false;
+    }
+
+    public void ClearContaminants()
+    {
+        RequireEditableContaminants();
+        contaminants.Clear();
+        treatment = null;
+    }
+
+    public void SetContaminants(IEnumerable<PurifierContaminant> items)
+    {
+        if (items == null) throw new ArgumentNullException(nameof(items));
+        RequireEditableContaminants();
+        contaminants.Clear();
+        var probe = new List<PurifierContaminant>(items);
+        _ = new PurifierTreatment(Water, probe);
+        contaminants.AddRange(probe);
+        treatment = null;
+    }
+
+    private void RequireEditableContaminants()
+    {
+        if (assembled) throw new InvalidOperationException("Edit purifier contaminants before machine instantiation.");
+    }
+
+    private bool DefaultAcceptsInput(IGameItem item, int index) => index switch
+    {
+        BatteryIndex => item.TryGet<IItemPower>(out _),
+        ContainerIndex => item.TryGet<ILiquidContainer>(out var liquid) && Treatment.Accepts(liquid.Contents),
+        NoteIndex => NoteInputHandler.Value(item),
+        _ => ModuleGrid.ContainsIndex(index) && (item.TryGet<IMachineModule>(out _) || item.TryGet<IPurifierModule>(out _))
+    };
+
+    private static ProcessCheck RunDefaultCycle(PurifierCycleContext context) =>
+        ((PurifierMachine)context.Machine).ExecuteTreatment(context);
 
     internal static ISlotBase[] BuildSlots()
     {
@@ -53,6 +141,7 @@ public sealed class PurifierDefinition : MachineDefinition
 
     protected override void AssembleComponents(ItemBuilder builder)
     {
+        assembled = true;
         var machine = new PurifierMachine(this, builder.Factory);
         builder.Add<IItemShape>(new ItemShape(BodyShape));
         machine.BindModuleBay(builder, ModuleGrid);
@@ -134,7 +223,7 @@ public sealed class PurifierMachine : ItemMachine, IMachinePowerDraw, IModuleBre
         return -1;
     }
 
-    internal PurifierMachine(PurifierDefinition definition, IItemFactory factory)
+    public PurifierMachine(PurifierDefinition definition, IItemFactory factory)
         : base(definition, PurifierDefinition.BuildSlots())
     {
         purifier = definition;
@@ -186,14 +275,7 @@ public sealed class PurifierMachine : ItemMachine, IMachinePowerDraw, IModuleBre
     {
         if (item == null || ReferenceEquals(item, Owner) || item.Lifecycle != ItemLifecycle.Alive ||
             Storage.TryGetPlacement(item, out var before) && !CanExport(before.MainIndex,null)) return false;
-        return index switch
-        {
-            PurifierDefinition.BatteryIndex => item.TryGet<IItemPower>(out _),
-            PurifierDefinition.ContainerIndex => item.TryGet<ILiquidContainer>(out var liquid) &&
-                purifier.Treatment.Accepts(liquid.Contents),
-            PurifierDefinition.NoteIndex => purifier.NoteInputHandler.Value(item),
-            _ => PurifierDefinition.ModuleGrid.ContainsIndex(index) && (item.TryGet<IMachineModule>(out _) || item.TryGet<IPurifierModule>(out _))
-        };
+        return purifier.AcceptsInputHandler.Value(item, index);
     }
 
     private bool Place(IGameItem item, int index, int? rotation = null)
@@ -226,25 +308,41 @@ public sealed class PurifierMachine : ItemMachine, IMachinePowerDraw, IModuleBre
                 LastRemovedMicroliters = 0;
                 MarkDataChanged();
             }
-            var battery = GetSlot(PurifierDefinition.BatteryIndex).Item;
-            var bottle = GetSlot(PurifierDefinition.ContainerIndex).Item;
-            if (battery?.TryGet<IItemPower>(out var power) != true) return ProcessCheck.Blocked("Install a power source.");
-            if (bottle?.TryGet<ILiquidContainer>(out var liquid) != true) return ProcessCheck.Blocked("Insert a liquid container.");
-            if (!power.CanSupply(purifier.PowerUse)) return ProcessCheck.Blocked("The power source has insufficient charge.");
-
             var (performance, quality) = ModuleBonuses();
-            var check = purifier.Treatment.Evaluate(liquid.Contents, performance, quality, purifier.TreatmentLimitsHandler.Value,
-                execute, out var next, out int removed);
-            if (!execute || !check.CanRun) return check;
-            bool supplied = true;
-            if (!liquid.SetContents(next, () => supplied = power.TrySupply(purifier.PowerUse)))
-                return ProcessCheck.Blocked(supplied ? "The container declined treatment." : "The power source could not deliver the required charge.");
-            usedModules = true;
-            LastRemovedMicroliters = removed;
-            MarkDataChanged();
+            var context = new PurifierCycleContext(this, trigger, execute, performance, quality);
+            var check = purifier.ProcessCycleHandler.Value(context);
+            if (execute && check.CanRun)
+            {
+                usedModules = true;
+                if (context.RemovedMicroliters != LastRemovedMicroliters)
+                {
+                    LastRemovedMicroliters = context.RemovedMicroliters;
+                    MarkDataChanged();
+                }
+            }
             return check;
         }
         finally { changing = false; if (usedModules) ModuleAffixes.AfterRun(Storage,PurifierDefinition.ModuleGrid); }
+    }
+
+    internal ProcessCheck ExecuteTreatment(PurifierCycleContext context)
+    {
+        var battery = GetSlot(PurifierDefinition.BatteryIndex).Item;
+        var bottle = GetSlot(PurifierDefinition.ContainerIndex).Item;
+        if (battery?.TryGet<IItemPower>(out var power) != true) return ProcessCheck.Blocked("Install a power source.");
+        if (bottle?.TryGet<ILiquidContainer>(out var liquid) != true) return ProcessCheck.Blocked("Insert a liquid container.");
+        if (!power.CanSupply(purifier.PowerUse)) return ProcessCheck.Blocked("The power source has insufficient charge.");
+
+        var check = purifier.Treatment.Evaluate(liquid.Contents, context.PerformanceBonus, context.QualityBonus,
+            purifier.TreatmentLimitsHandler.Value, context.Execute, out var next, out int removed);
+        if (!context.Execute || !check.CanRun) return check;
+        bool supplied = true;
+        if (!liquid.SetContents(next, () => supplied = power.TrySupply(purifier.PowerUse)))
+            return ProcessCheck.Blocked(supplied ? "The container declined treatment." : "The power source could not deliver the required charge.");
+        context.RemovedMicroliters = removed;
+        LastRemovedMicroliters = removed;
+        MarkDataChanged();
+        return check;
     }
 
     private (long Performance, long Quality) ModuleBonuses()

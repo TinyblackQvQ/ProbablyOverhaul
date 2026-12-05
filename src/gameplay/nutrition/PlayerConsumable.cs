@@ -6,16 +6,16 @@ using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Gameplay;
 
-internal abstract class PlayerConsumable : ItemComponent, IPlayerItemUse
+public abstract class PlayerConsumable : ItemComponent, IPlayerItemUse
 {
-    public DialogueText ActionName => ItemActionText.Use;
-    public bool CanUse(Player player) => player.HeldItems.Contains(Owner) && Available(player);
-    public bool TryUse(Player player) => CanUse(player) && Consume(player);
+    public virtual DialogueText ActionName => ItemActionText.Use;
+    public virtual bool CanUse(Player player) => player.HeldItems.Contains(Owner) && Available(player);
+    public virtual bool TryUse(Player player) => CanUse(player) && Consume(player);
     protected abstract bool Available(Player player);
     protected abstract bool Consume(Player player);
 }
 
-internal sealed class DrinkWine : PlayerConsumable
+public class DrinkWine : PlayerConsumable
 {
     protected override bool Available(Player player) =>
         player.Properties.Get(ShopPlayerProperties.AlcoholDependence) && Owner.Get<Machines.IWineBottle>().AlcoholStrength > 0;
@@ -27,18 +27,20 @@ internal sealed class DrinkWine : PlayerConsumable
     }
 }
 
-internal sealed class UseNicotine : PlayerConsumable
+public class UseNicotine : PlayerConsumable
 {
+    private readonly int reliefDays;
+    public UseNicotine(int reliefDays = 3) => this.reliefDays = reliefDays;
     protected override bool Available(Player player) => player.Properties.Get(ShopPlayerProperties.NicotineDependence);
     protected override bool Consume(Player player)
     {
-        player.Properties.Set(ShopPlayerProperties.DaysSinceNicotineUse, -3);
+        player.Properties.Set(ShopPlayerProperties.DaysSinceNicotineUse, -reliefDays);
         Owner.Destroy();
         return true;
     }
 }
 
-internal sealed class UseSynaprest : PlayerConsumable
+public class UseSynaprest : PlayerConsumable
 {
     protected override bool Available(Player player) =>
         player.TryGet<TreatableAddictions>(out var addictions) && addictions.Count > 0;

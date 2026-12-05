@@ -5,6 +5,8 @@ using Orchard;
 using ProbablyOverhaul.Scenes;
 using ProbablyOverhaul.Runtime;
 using ProbablyOverhaul.Agriculture;
+using ProbablyOverhaul.Chemistry;
+using ProbablyOverhaul.Nutrition;
 using SeedPacks;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Events;
@@ -175,6 +177,7 @@ CheckFinisherExtensions(bus);
 CheckEquipmentSocketExtensions(bus);
 CheckInteractionAndEquippableFlows(bus);
 CheckTooltipContextAppraisalAndAssets(bus);
+CheckWaterTreatmentBottlesRefrigerationAndWorkstations(bus);
 CheckFailedPublication(bus);
 CheckItemWindows(bus);
 CheckDefinitionCatalogue(bus);
@@ -1410,6 +1413,222 @@ partial class Program
 
         Console.WriteLine("Tooltip block ordering/inline layout, viewer/ownership context, read-only quotes, slot appraisal options, and artwork RID checks passed.");
     }
+
+    private sealed class CustomSectionedBench : ProcessingWorkstation
+    {
+        public CustomSectionedBench(WorkstationDefinition def, IItemFactory factory,
+            ProbablyOverhaul.I18n.TextRef ready, ProbablyOverhaul.I18n.TextRef work)
+            : base(def, factory, 38, (item, slot) => slot == 0 ? item.TryGet<IItemPower>(out _) :
+                slot == 36 ? !item.TryGet<IItemPower>(out _) : Modules.ContainsIndex(slot) && item.TryGet<IMachineModule>(out _),
+                ready, work, observeContents: true, Modules)
+        {
+            PreferredOutput = FarmPanel.Socket(37);
+        }
+
+        public override int PowerDraw => 2;
+        public override bool ProcessOnce(ItemProcessTrigger trigger)
+        {
+            if (trigger != ItemProcessTrigger.Overnight || At(36) == null || !Draw(PowerDraw)) return false;
+            Progress++;
+            Required = 1;
+            return true;
+        }
+    }
+
+    private static void CheckWaterTreatmentBottlesRefrigerationAndWorkstations(EventBus bus)
+    {
+        var registry = new ItemRegistry();
+        var reg = new ContentRegistration(registry, bus);
+        var quartzId = new ResourceId("testmod", "chemical", "quartz");
+        var quartzRuleId = new ResourceId("testmod", "water_treatment", "quartz");
+        var customBottleId = new ResourceId("testmod", "item", "quartz_flask");
+        var customPitcherId = new ResourceId("testmod", "item", "custom_pitcher");
+        var customCartridgeId = new ResourceId("testmod", "item", "custom_cartridge");
+        var alienSodaId = new ResourceId("testmod", "item", "alien_soda");
+        var benchId = new ResourceId("testmod", "item", "sectioned_bench");
+        var deniedWidgetId = new ResourceId("testmod", "item", "denied_widget");
+        var acceptedWidgetId = new ResourceId("testmod", "item", "accepted_widget");
+        var testBatteryId = new ResourceId("testmod", "item", "test_battery");
+
+        int cartridgeHookCalls = 0, filterPrepareHooks = 0, afterPourHooks = 0, purifierCycleHooks = 0, workstationInputHooks = 0;
+
+        var mod = new Mod("testmod", plan =>
+        {
+            plan.OnRegister(BuiltInFlows.Chemicals, w => w.RegisterChemical(quartzId));
+            plan.OnRegister(BuiltInFlows.WaterTreatments, w =>
+            {
+                var rule = new WaterTreatmentRule(quartzRuleId, quartzId, particleSize: 80,
+                    purifierFloorBasisPoints: 10, removeLast: true, cartridgeStep: 1000, cartridgeCost: 1);
+                w.Register(rule);
+                w.Edit(rule.CartridgeStepHandler).RegAfter((ref FunctionCall<WaterCartridgeStepContext, WaterCartridgeStepResult> call) =>
+                    cartridgeHookCalls++);
+            });
+            plan.OnRegister(BuiltInFlows.RefrigeratedGoods, w =>
+            {
+                w.Register(new RefrigeratedProductRule(
+                    new ResourceId("testmod", "refrigerated_product", "alien_soda"),
+                    targetItemId: alienSodaId,
+                    chillCondition: ColdCondition.Chilled,
+                    freezeCondition: ColdCondition.IceCold,
+                    priceBonus: state => state == ColdCondition.IceCold ? 40 : state == ColdCondition.Chilled ? 15 : 0));
+            });
+            plan.OnRegister(BuiltInFlows.Items, w =>
+            {
+                var cartridge = WaterFilterContent.Cartridge(w, customCartridgeId, height: 2, durability: 200,
+                    rechargeable: false, minimumParticleSize: 60, priceByWear: true);
+                cartridge.DefaultName = "Custom Cartridge";
+                cartridge.DefaultUnitValue = 40;
+                w.Register(cartridge);
+                w.Edit(cartridge.PrepareHandler).RegAfter((ref FunctionCall<WaterFilterPrepareContext, Action> call) =>
+                    filterPrepareHooks++);
+
+                var flask = LiquidContainerContent.DefineBottle(w,
+                    new WaterBottleOptions(customBottleId, ShapeGrid.Rectangle(1, 3), 1000, "Items/water_container3", "normal")
+                    {
+                        Name = "Quartz Flask",
+                        UnitValue = 10,
+                        UseLiquidLayers = false,
+                        PlasticHandlingSound = true
+                    });
+                w.Register(flask);
+
+                var pitcher = LiquidContainerContent.DefineBottle(w,
+                    new WaterBottleOptions(customPitcherId, ShapeGrid.Rectangle(2, 3), 2000, "Items/water_container4", "pitcher")
+                    {
+                        Name = "Custom Pitcher",
+                        UnitValue = 30,
+                        UseLiquidLayers = false,
+                        FilterSocket = true
+                    });
+                w.Register(pitcher);
+                w.Edit(pitcher.AfterPourHandler).RegAfter((ref FunctionCall<LiquidPourCommitContext, ValueTuple> call) =>
+                    afterPourHooks++);
+
+                var soda = new ItemDefinition(alienSodaId, ShapeGrid.SingleCell, b =>
+                    b.Add<IItemUnitValue>(new SimpleUnitValue(100)));
+                soda.DefaultName = "Alien Soda";
+                soda.DefaultUnitValue = 100;
+                w.Register(soda);
+
+                w.Register(new ItemDefinition(deniedWidgetId, ShapeGrid.SingleCell));
+                w.Register(new ItemDefinition(acceptedWidgetId, ShapeGrid.SingleCell));
+                w.Register(new ItemDefinition(testBatteryId, ShapeGrid.SingleCell, b => b.Add<IItemPower>(new StoredItemPower(100, 100))));
+
+                var texts = w.Texts.ForSource("testmod");
+                var ready = texts.Bind(benchId, "ready", "Ready");
+                var work = texts.Bind(benchId, "work", "Progress {0}/{1}");
+                var bench = new WorkstationDefinition(benchId, ShapeGrid.Rectangle(2, 2), (b, def) =>
+                {
+                    var machine = new CustomSectionedBench(def, b.Factory, ready, work);
+                    machine.Bind(b,
+                        new FarmPanel.Section(FarmPanel.Socket(0), backdrop: FarmPanel.Battery, icon: FarmPanel.Power),
+                        new FarmPanel.Section(ProcessingWorkstation.Modules, "Modules"),
+                        new FarmPanel.Section(FarmPanel.Socket(36), "Input"),
+                        new FarmPanel.Section(FarmPanel.Socket(37), "Output"));
+                });
+                ProcessingWorkstation.Register(w, bench, "Sectioned Bench", 200, "Items/items_tool2", "purifier");
+                w.Edit(bench.AcceptsInputHandler).RegBefore((ref FunctionCall<WorkstationInputCheck, bool> call) =>
+                {
+                    workstationInputHooks++;
+                    if (call.Arguments.Item.Definition.Id.Equals(deniedWidgetId))
+                        call.Return(false);
+                });
+            });
+            plan.OnPostRegister(BuiltInFlows.Items, w =>
+            {
+                var purifierDef = (PurifierDefinition)w.Items.Get(PurifierRules.PurifierId);
+                w.Edit(purifierDef.ProcessCycleHandler).RegAfter((ref FunctionCall<PurifierCycleContext, ProcessCheck> call) =>
+                    purifierCycleHooks++);
+            });
+        });
+
+        reg.Load(new ContentMod[] { new BaseGameContent(), mod });
+
+        // 1. Particle size query & Treatment catalog parity
+        var treatments = reg.Results.Get(BuiltInFlows.WaterTreatments);
+        if (treatments.GetParticleSize(quartzId) != 80 || treatments.GetParticleSize(ResourceId.Parse("ps::chemical/microbe")) != 50)
+            throw new InvalidOperationException("WaterTreatmentCatalog did not publish particle sizes.");
+
+        // 2. WaterBottleOptions + WaterFilterDefinition + Prepare/Pour hooks
+        var chemCatalog = reg.Chemicals;
+        var waterChem = chemCatalog.Get(ResourceId.Parse("ps::chemical/water"));
+        var quartzChem = chemCatalog.Get(quartzId);
+        var physChem = chemCatalog.Get(ResourceId.Parse("ps::chemical/physical_contaminant"));
+        var microChem = chemCatalog.Get(ResourceId.Parse("ps::chemical/microplastic"));
+
+        using var flaskItem = reg.ItemFactory.Create(customBottleId);
+        using var pitcherItem = reg.ItemFactory.Create(customPitcherId);
+        using var filterItem = reg.ItemFactory.Create(customCartridgeId);
+
+        if (!pitcherItem.Get<IItemSocket>().TryInstall(filterItem))
+            throw new InvalidOperationException("Custom pitcher rejected custom WaterFilterDefinition cartridge.");
+
+        var dirty = new GameLiquid(chemCatalog, 20, new[]
+        {
+            new ChemicalAmount(waterChem, 900_000),
+            new ChemicalAmount(physChem, 10_000),
+            new ChemicalAmount(quartzChem, 10_000),
+            new ChemicalAmount(microChem, 10_000)
+        });
+        flaskItem.Get<ILiquidContainer>().SetContents(dirty);
+        int poured = LiquidTransfer.Pour(flaskItem, pitcherItem);
+        var filtered = pitcherItem.Get<ILiquidContainer>().Contents;
+        if (poured <= 0 || filtered.GetAmount(quartzChem) != 0 || filtered.GetAmount(physChem) != 16 ||
+            filtered.GetAmount(microChem) != 10_000 || cartridgeHookCalls == 0 || filterPrepareHooks == 0 || afterPourHooks == 0)
+            throw new InvalidOperationException("Custom bottle/cartridge pour and Treatment rule filtering failed.");
+
+        // 3. Vanilla purifier picks up modded WaterTreatmentRule and ProcessCycleHandler fires
+        using var purifierItem = reg.ItemFactory.Create(PurifierRules.PurifierId);
+        using var batteryItem = reg.ItemFactory.Create(testBatteryId);
+        var quartzDirty = new GameLiquid(chemCatalog, 20, new[]
+        {
+            new ChemicalAmount(waterChem, 900_000),
+            new ChemicalAmount(quartzChem, 50_000)
+        });
+        flaskItem.Get<ILiquidContainer>().SetContents(quartzDirty);
+        var purifierSlots = purifierItem.Get<IItemMachine>();
+        if (!purifierSlots.TryPutItem(batteryItem, PurifierDefinition.BatteryIndex) ||
+            !purifierSlots.TryPutItem(flaskItem, PurifierDefinition.ContainerIndex) ||
+            purifierItem.Get<IPurifierMachine>().RunNightlyCycle() <= 0 || purifierCycleHooks == 0 ||
+            flaskItem.Get<ILiquidContainer>().Contents.GetAmount(quartzChem) >= 50_000)
+            throw new InvalidOperationException("Vanilla purifier did not treat modded chemical or fire ProcessCycleHandler.");
+
+        // 4. Open RefrigeratedGoods attaches to non-vanilla item and Fridge applies custom PriceBonusHandler
+        using var fridgeItem = reg.ItemFactory.Create(ResourceId.Parse("ps::item/fridge"));
+        using var fridgeBattery = reg.ItemFactory.Create(testBatteryId);
+        using var sodaItem = reg.ItemFactory.Create(alienSodaId);
+        if (!sodaItem.TryGet<IRefrigeratedProduct>(out var refrigerable))
+            throw new InvalidOperationException("Open RefrigeratedGoods failed to attach to modded item.");
+        var fridgeSlots = fridgeItem.Get<IItemMachine>();
+        int freezeStart = fridgeItem.Get<IRefrigerator>().Zone(RefrigeratorZone.Freeze).Start;
+        if (!fridgeSlots.TryPutItem(fridgeBattery, 0) || !fridgeSlots.TryPutItem(sodaItem, freezeStart) ||
+            !fridgeItem.Get<IItemProcessor>().ProcessOnce(ItemProcessTrigger.Overnight) ||
+            refrigerable.Condition != ColdCondition.IceCold || sodaItem.UnitValue != 140)
+            throw new InvalidOperationException("Fridge cooling or custom PriceBonusHandler on modded item failed.");
+
+        // 5. Public ProcessingWorkstation + WorkstationDefinition + FarmPanel + AcceptsInputHandler
+        using var benchItem = reg.ItemFactory.Create(benchId);
+        using var benchBattery = reg.ItemFactory.Create(testBatteryId);
+        using var deniedItem = reg.ItemFactory.Create(deniedWidgetId);
+        using var acceptedItem = reg.ItemFactory.Create(acceptedWidgetId);
+        var benchAccess = benchItem.Get<IWorkstationAccess>();
+        if (benchItem.Get<IItemInventoryPanel>().SectionCount != 4 ||
+            !benchAccess.TryPutItem(benchBattery, 0) ||
+            benchAccess.CanPutItem(deniedItem, 36) ||
+            !benchAccess.TryPutItem(acceptedItem, 36) ||
+            !benchItem.Get<IItemProcessor>().ProcessOnce(ItemProcessTrigger.Overnight) ||
+            benchItem.Get<IMachineWorkProgress>().Progress != 1 || workstationInputHooks == 0)
+            throw new InvalidOperationException("Public ProcessingWorkstation/WorkstationDefinition/AcceptsInputHandler check failed.");
+
+        Console.WriteLine("Open WaterTreatments, custom WaterBottle/Filter hooks, RefrigeratedGoods flow, and public ProcessingWorkstation checks passed.");
+    }
+}
+
+sealed class SimpleUnitValue : ItemComponent, IItemUnitValue
+{
+    private readonly long basis;
+    public SimpleUnitValue(long basis) => this.basis = basis;
+    public long UnitValue => Owner.Definition.DefaultUnitValue;
 }
 
 static class ContextCheckHelper

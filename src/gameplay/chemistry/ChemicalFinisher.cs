@@ -107,7 +107,7 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
         factory = b.Factory; PreferredOutput = Output;
         matchLayout = -1;
     }
-    internal override int InputPriority(IGameItem item,int slot) => Output.ContainsIndex(slot) ? 0 : 1;
+    protected override int InputPriority(IGameItem item,int slot) => Output.ContainsIndex(slot) ? 0 : 1;
     public ItemDefinition ProductDefinition(FinishingRecipe recipe) => products.Get(recipe.Product);
     public bool HasIngredient(FinishingRecipe recipe) => recipe != null && Liquid?.Contents is { } sample &&
         sample.Catalog.Contains(recipe.ActiveIngredient) && sample.GetAmount(recipe.ActiveIngredient) > 0;

@@ -59,12 +59,12 @@ public readonly struct PurifierCycleInput
 }
 
 /// <summary>Prepared once by the definition. A productive cycle creates a detached replacement sample.</summary>
-internal sealed class PurifierTreatment
+public sealed class PurifierTreatment
 {
     private readonly Chemical water;
     private readonly Chemical[][] groups;
 
-    internal PurifierTreatment(Chemical water, IEnumerable<PurifierContaminant> contaminants)
+    public PurifierTreatment(Chemical water, IEnumerable<PurifierContaminant> contaminants)
     {
         this.water = water ?? throw new ArgumentNullException(nameof(water));
         if (contaminants == null) throw new ArgumentNullException(nameof(contaminants));
@@ -83,16 +83,16 @@ internal sealed class PurifierTreatment
         groups = ordered.Values.Select(group => group.OrderBy(chemical => chemical.Index).ToArray()).ToArray();
     }
 
-    internal bool Accepts(IItemLiquid sample) => ReferenceEquals(sample.Catalog, water.Catalog);
+    public bool Accepts(IItemLiquid sample) => sample != null && ReferenceEquals(sample.Catalog, water.Catalog);
 
-    internal PurifierCycleLimits Limits(IItemLiquid sample, long performance, long quality, Func<PurifierCycleInput, PurifierCycleLimits> rule)
+    public PurifierCycleLimits Limits(IItemLiquid sample, long performance, long quality, Func<PurifierCycleInput, PurifierCycleLimits> rule)
     {
         long volume = sample?.Volume ?? 0;
         int amount = sample?.GetAmount(water) ?? 0;
         return rule(new PurifierCycleInput(volume, amount, volume == 0 ? 0 : (int)(amount * 10000L / volume), performance, quality));
     }
 
-    internal ProcessCheck Evaluate(IItemLiquid source, long performanceBonus, long qualityBonus,
+    public ProcessCheck Evaluate(IItemLiquid source, long performanceBonus, long qualityBonus,
         Func<PurifierCycleInput, PurifierCycleLimits> limitsRule, bool prepare, out GameLiquid next, out int removed)
     {
         next = null;

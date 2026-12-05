@@ -20,12 +20,54 @@ public interface ILiquidPourPolicy : IItemComponent
     bool RequiresWholePour { get; }
 }
 
+/// <summary>Context for inlet filtration or pour interception on a <see cref="LiquidBottleDefinition"/>.</summary>
+public sealed class LiquidFilterTransferContext
+{
+    public IGameItem Source { get; }
+    public IGameItem Target { get; }
+    public GameLiquid Portion { get; }
+
+    public LiquidFilterTransferContext(IGameItem source, IGameItem target, GameLiquid portion)
+    {
+        Source = source;
+        Target = target;
+        Portion = portion;
+    }
+}
+
+public sealed class LiquidPourCommitContext
+{
+    public IGameItem Source { get; }
+    public IGameItem Target { get; }
+    public int TransferredMicroliters { get; }
+    public int FilteredVolumeMicroliters { get; }
+    public bool TargetWasEmpty { get; }
+
+    public LiquidPourCommitContext(IGameItem source, IGameItem target, int transferredMicroliters,
+        int filteredVolumeMicroliters, bool targetWasEmpty)
+    {
+        Source = source;
+        Target = target;
+        TransferredMicroliters = transferredMicroliters;
+        FilteredVolumeMicroliters = filteredVolumeMicroliters;
+        TargetWasEmpty = targetWasEmpty;
+    }
+}
+
 /// <summary>A player-initiated pour between two items. Amounts are in microlitres before inlet filtration.</summary>
 public static class LiquidTransfer
 {
-    internal static Action FilterIncoming(IGameItem target, GameLiquid portion)
+    public static Action FilterIncoming(IGameItem target, GameLiquid portion) =>
+        FilterIncoming(null, target, portion);
+
+    internal static Action FilterIncoming(IGameItem source, IGameItem target, GameLiquid portion) =>
+        target?.Definition is LiquidBottleDefinition bottle
+            ? bottle.FilterIncomingHandler.Value(new LiquidFilterTransferContext(source, target, portion))
+            : DefaultFilterIncoming(target, portion);
+
+    public static Action DefaultFilterIncoming(IGameItem target, GameLiquid portion)
     {
-        if (target.TryGet<IWaterFilterSocket>(out var inlet) && inlet.Filter != null)
+        if (target != null && target.TryGet<IWaterFilterSocket>(out var inlet) && inlet.Filter != null)
             return inlet.Filter.Prepare(portion, (chemical, requested) =>
             {
                 int available = portion.GetAmount(chemical);
@@ -36,10 +78,15 @@ public static class LiquidTransfer
         return null;
     }
 
-    internal static bool AcceptsPour(IGameItem item) =>
+    public static bool AcceptsPour(IGameItem item) =>
         !item.TryGet<ILiquidPourPolicy>(out var policy) || policy.AcceptsPour;
 
-    internal static int TransferAmount(IGameItem source, IGameItem target, int maximum = int.MaxValue)
+    public static int TransferAmount(IGameItem source, IGameItem target, int maximum = int.MaxValue) =>
+        target?.Definition is LiquidBottleDefinition bottle
+            ? bottle.TransferAmountHandler.Value(source, target, maximum)
+            : DefaultTransferAmount(source, target, maximum);
+
+    public static int DefaultTransferAmount(IGameItem source, IGameItem target, int maximum = int.MaxValue)
     {
         if (maximum <= 0 || source?.Lifecycle != ItemLifecycle.Alive || target?.Lifecycle != ItemLifecycle.Alive ||
             ReferenceEquals(source, target) || !source.TryGet<ILiquidContainer>(out var from) ||
@@ -68,7 +115,7 @@ public static class LiquidTransfer
         var portion = new GameLiquid(first.Catalog, first.Temperature);
         LiquidPortion.Withdraw(remaining, amount, portion);
 
-        Action consumeWear = FilterIncoming(target, portion);
+        Action consumeWear = FilterIncoming(source, target, portion);
 
         ExceptionDispatchInfo observerError = null;
         bool withdrawn = false;
@@ -119,8 +166,16 @@ public static class LiquidTransfer
             }
             if (hasLabel)
             {
-                if (remaining.Volume == 0) label.SetLabel(9850, false);
+                int emptyPurity = label is WaterQualityLabel customLabel ? customLabel.DefaultDeclaredPurity : 9850;
+                if (remaining.Volume == 0) label.SetLabel(emptyPurity, false);
                 else label.StripTested = tested && (exposed || WaterQualityLabel.MatchesPurity(from.Contents, declared));
+            }
+            if (source.Definition is LiquidBottleDefinition sourceDef || target.Definition is LiquidBottleDefinition)
+            {
+                int filteredVolume = portion.Volume > int.MaxValue ? int.MaxValue : (int)portion.Volume;
+                var commit = new LiquidPourCommitContext(source, target, amount, filteredVolume, emptyTarget);
+                if (source.Definition is LiquidBottleDefinition srcBottle) srcBottle.AfterPourHandler.Value(commit);
+                if (target.Definition is LiquidBottleDefinition dstBottle) dstBottle.AfterPourHandler.Value(commit);
             }
         }
         observerError?.Throw();
@@ -159,13 +214,13 @@ public sealed class LiquidPourTarget : ItemComponent, ILiquidPourTarget
     }
 }
 
-internal sealed class PlasticBottleSound : ItemComponent, IItemHandlingSound
+public sealed class PlasticBottleSound : ItemComponent, IItemHandlingSound
 {
     private bool Full => Owner.Get<ILiquidContainer>().Contents.Volume * 100 / Owner.Get<ILiquidCapacity>().Microlitres > 10;
-    internal static readonly ResourceId FullPickup = new("ps", "sound", "full_plastic_bottle_drag");
-    internal static readonly ResourceId EmptyPickup = new("ps", "sound", "empty_plastic_bottle_drag");
-    internal static readonly ResourceId FullDrop = new("ps", "sound", "full_plastic_bottle_drop");
-    internal static readonly ResourceId EmptyDrop = new("ps", "sound", "empty_plastic_bottle_drop");
+    public static readonly ResourceId FullPickup = new("ps", "sound", "full_plastic_bottle_drag");
+    public static readonly ResourceId EmptyPickup = new("ps", "sound", "empty_plastic_bottle_drag");
+    public static readonly ResourceId FullDrop = new("ps", "sound", "full_plastic_bottle_drop");
+    public static readonly ResourceId EmptyDrop = new("ps", "sound", "empty_plastic_bottle_drop");
     public ResourceId PickUp => Full ? FullPickup : EmptyPickup;
     public ResourceId PutDown => Full ? FullDrop : EmptyDrop;
 }
@@ -175,8 +230,8 @@ public sealed class LiquidDropper : ISharableComponent { }
 
 public sealed class PourSound : ISharableComponent
 {
-    internal static readonly ResourceId Pour = new("ps", "sound", "pour_water2");
-    internal static readonly ResourceId Draw = new("ps", "sound", "injector_use");
+    public static readonly ResourceId Pour = new("ps", "sound", "pour_water2");
+    public static readonly ResourceId Draw = new("ps", "sound", "injector_use");
     public ResourceId Clip { get; }
     public PourSound(ResourceId clip) => Clip = clip;
 }

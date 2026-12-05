@@ -6,14 +6,44 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Machines;
 
-internal static class WorkstationSlots
+public readonly struct WorkstationInputCheck
 {
-    internal static int FindInput(IItemMachine machine, IGameItem item)
+    public IGameItem Item { get; }
+    public int Slot { get; }
+    public bool AcceptedByWorkstation { get; }
+
+    public WorkstationInputCheck(IGameItem item, int slot, bool acceptedByWorkstation)
+    {
+        Item = item;
+        Slot = slot;
+        AcceptedByWorkstation = acceptedByWorkstation;
+    }
+}
+
+public readonly struct WorkstationExportCheck
+{
+    public IGameItem Item { get; }
+    public int Slot { get; }
+    public string Side { get; }
+    public bool AllowedByWorkstation { get; }
+
+    public WorkstationExportCheck(IGameItem item, int slot, string side, bool allowedByWorkstation)
+    {
+        Item = item;
+        Slot = slot;
+        Side = side;
+        AllowedByWorkstation = allowedByWorkstation;
+    }
+}
+
+public static class WorkstationSlots
+{
+    public static int FindInput(IItemMachine machine, IGameItem item)
     {
         for (int i = 0; i < machine.SlotCount; i++) if (machine.CanPutItem(item, i)) return i;
         return -1;
     }
-    internal static int NextExport(SlotStorage storage, SlotGrid preferred)
+    public static int NextExport(SlotStorage storage, SlotGrid preferred)
     {
         int other = -1;
         foreach (var p in storage.Contents)
@@ -25,11 +55,22 @@ internal static class WorkstationSlots
     }
 }
 
-internal sealed class WorkstationDefinition : MachineDefinition
+public class WorkstationDefinition : MachineDefinition
 {
     private readonly Action<ItemBuilder, WorkstationDefinition> assemble;
-    internal WorkstationDefinition(ResourceId id, ShapeGrid body, Action<ItemBuilder, WorkstationDefinition> assemble)
-        : base(id, body) => this.assemble = assemble;
+    public ProbablyOverhaul.Content.HandlerSlot<Func<WorkstationInputCheck, bool>> AcceptsInputHandler { get; }
+    public ProbablyOverhaul.Content.HandlerSlot<Func<WorkstationExportCheck, bool>> CanExportHandler { get; }
+
+    public WorkstationDefinition(ResourceId id, ShapeGrid body, Action<ItemBuilder, WorkstationDefinition> assemble)
+        : base(id, body)
+    {
+        this.assemble = assemble ?? throw new ArgumentNullException(nameof(assemble));
+        AcceptsInputHandler = CreateHandler<Func<WorkstationInputCheck, bool>>(
+            "workstation/accepts_input", static check => check.AcceptedByWorkstation);
+        CanExportHandler = CreateHandler<Func<WorkstationExportCheck, bool>>(
+            "workstation/can_export", static check => check.AllowedByWorkstation);
+    }
+
     protected override void AssembleComponents(ItemBuilder builder)
     {
         builder.Add<IItemShape>(new ItemShape(BodyShape));
@@ -38,20 +79,20 @@ internal sealed class WorkstationDefinition : MachineDefinition
 }
 
 /// <summary>Workstations with individual sockets and rectangular trays. Recipes own the processing rules.</summary>
-internal class Workstation : ItemMachine, IItemDocumentStateComponent, IWorkstationAccess
+public class Workstation : ItemMachine, IItemDocumentStateComponent, IWorkstationAccess
 {
     private readonly IItemFactory factory;
     private readonly SlotGrid[] grids;
     private readonly Func<int, bool> present;
     private readonly bool observeContents;
     private readonly Func<IGameItem, int, bool> accepts;
-    internal Func<int, bool> Locked;
-    internal bool Busy { get; set; }
-    internal SlotGrid? PreferredOutput;
-    internal SlotStorage Slots => Storage;
+    public Func<int, bool> Locked { get; set; }
+    public bool Busy { get; protected internal set; }
+    public SlotGrid? PreferredOutput { get; set; }
+    public SlotStorage Slots => Storage;
     public override string StateKey => "probablystolen::component/workstation_slots";
     public override int SchemaVersion => 1;
-    internal Workstation(MachineDefinition def, IItemFactory factory, int count, Func<IGameItem,int,bool> accepts,
+    public Workstation(MachineDefinition def, IItemFactory factory, int count, Func<IGameItem,int,bool> accepts,
         params SlotGrid[] grids) : this(def, factory, count, accepts, null, grids) { }
     protected Workstation(MachineDefinition def, IItemFactory factory, int count, Func<IGameItem,int,bool> accepts,
         Func<int,bool> present, params SlotGrid[] grids) : this(def,factory,count,accepts,present,grids,false) { }
@@ -73,8 +114,14 @@ internal class Workstation : ItemMachine, IItemDocumentStateComponent, IWorkstat
         }
         return commit ? slots.TryPutSingle(item, index, SlotUsable) : slots.CanPutSingle(item, index, SlotUsable);
     }
-    protected override bool CanExport(int index, string side) => base.CanExport(index,side) && !Busy && Locked?.Invoke(index) != true;
-    internal virtual int InputPriority(IGameItem item, int slot) => 0;
+    protected override bool CanExport(int index, string side)
+    {
+        bool allowed = base.CanExport(index, side) && !Busy && Locked?.Invoke(index) != true;
+        return Definition is WorkstationDefinition workstation
+            ? workstation.CanExportHandler.Value(new WorkstationExportCheck(GetSlot(index)?.Item, index, side, allowed))
+            : allowed;
+    }
+    protected virtual int InputPriority(IGameItem item, int slot) => 0;
     public int FindInput(IGameItem item)
     {
         int best = -1, priority = int.MinValue;
@@ -97,11 +144,17 @@ internal class Workstation : ItemMachine, IItemDocumentStateComponent, IWorkstat
         }
         return first;
     }
-    protected bool AdmitsItem(IGameItem item, int index, string side) =>
-        (uint)index < (uint)SlotCount && Owner?.Lifecycle == ItemLifecycle.Alive && item?.Lifecycle == ItemLifecycle.Alive && item != Owner &&
-        CanExport(index, side) &&
-        (!Storage.TryGetPlacement(item, out var old) || CanExport(old.MainIndex, side)) &&
-        accepts(item, index);
+    protected bool AdmitsItem(IGameItem item, int index, string side)
+    {
+        if ((uint)index >= (uint)SlotCount || Owner?.Lifecycle != ItemLifecycle.Alive || item?.Lifecycle != ItemLifecycle.Alive || item == Owner)
+            return false;
+        if (!CanExport(index, side) || (Storage.TryGetPlacement(item, out var old) && !CanExport(old.MainIndex, side)))
+            return false;
+        bool accepted = accepts == null || accepts(item, index);
+        return Definition is WorkstationDefinition workstation
+            ? workstation.AcceptsInputHandler.Value(new WorkstationInputCheck(item, index, accepted))
+            : accepted;
+    }
     public override bool CanPutItem(IGameItem item, int index, int? rotation = null, string side = null) =>
         AdmitsItem(item, index, side) && Place(Storage, item, index, rotation ?? item.Shape.Rotation, false);
     public override bool TryPutItem(IGameItem item, int index, int? rotation = null, string side = null)

@@ -67,6 +67,12 @@ public static class DefinitionFlows
             return new PublishedDefinitions<T>(entries);
         }, validate));
 
+    public static FlowOrdering DefineDefinitions<T, TResult>(this RegistrationPlan plan,
+        ContentFlow<DefinitionWriter<T>, TResult> key, Func<IReadOnlyDictionary<ResourceId, T>, TResult> complete,
+        Action<T> validate = null) where T : class, IContentDefinition =>
+        plan.Define(key, () => new Catalogue<T, TResult>(
+            entries => complete(new ReadOnlyDictionary<ResourceId, T>(entries)), validate));
+
     public static FlowOrdering DefineOrdered<T>(this RegistrationPlan plan,
         ContentFlow<DefinitionWriter<T>, IReadOnlyList<T>> key, Func<T, int> priority) where T : class, IContentDefinition =>
         plan.Define(key, () => new Catalogue<T, IReadOnlyList<T>>(entries =>

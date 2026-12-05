@@ -63,6 +63,7 @@ internal sealed class BaseGameContent : ContentMod
         FactionTradeReputation.Configure(plan);
         Story.Content.OdinContact.Configure(plan);
         BaseGameLiquids.Configure(plan);
+        StockWaterTreatment.Configure(plan);
         plan.OnRegister(BuiltInFlows.Categories, w => w.RegisterCategory("contraband").TooltipColor = "#C07D7D");
         ProbablyOverhaul.Story.Content.ShopStoryContent.Configure(plan);
         NewGame.OpeningSupplies.Configure(plan);

@@ -25,7 +25,7 @@ internal sealed class PrinterTrays : Workstation, IModuleBreakdownReceiver
         null, new[] { PrinterSlots.Input, PrinterSlots.Output, PrinterSlots.Modules }, true) { PreferredOutput = PrinterSlots.Output; }
     protected override bool IsModuleSocket(int index) => index == PrinterSlots.Chip || base.IsModuleSocket(index);
     protected override bool IsBatterySocket(int index) => index == PrinterSlots.Battery;
-    internal override int InputPriority(IGameItem item, int slot) => PrinterSlots.Input.ContainsIndex(slot) ? 0 : 1;
+    protected override int InputPriority(IGameItem item, int slot) => PrinterSlots.Input.ContainsIndex(slot) ? 0 : 1;
     protected override bool CanExport(int index, string side) =>
         base.CanExport(index,side) && (!PrinterSlots.Modules.ContainsIndex(index) || CanRemoveInstalledModule(index));
     protected override bool AcceptsStoredItem(IGameItem item, int index) =>

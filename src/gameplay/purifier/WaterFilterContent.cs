@@ -27,7 +27,46 @@ public interface IWaterFilterWear : IItemComponent
     void SetRemaining(int amount);
 }
 
-internal static class WaterFilterContent
+public sealed class WaterFilterPrepareContext
+{
+    public IGameItem FilterItem { get; }
+    public IWaterFilter Filter { get; }
+    public IItemLiquid Sample { get; }
+    public Func<Chemical, int, int> Convert { get; }
+
+    public WaterFilterPrepareContext(IGameItem filterItem, IWaterFilter filter, IItemLiquid sample, Func<Chemical, int, int> convert)
+    {
+        FilterItem = filterItem;
+        Filter = filter;
+        Sample = sample;
+        Convert = convert;
+    }
+}
+
+/// <summary>An item definition for inlet or target-tool water filters with editable runtime handlers.</summary>
+public sealed class WaterFilterDefinition : ItemDefinition
+{
+    public HandlerSlot<Func<WaterFilterPrepareContext, Action>> PrepareHandler { get; }
+    public HandlerSlot<Func<IGameItem, IWaterFilter, int, bool>> OvernightRecoveryHandler { get; }
+    public HandlerSlot<Func<IGameItem, long, int, int, long>> UnitValueHandler { get; }
+
+    public WaterFilterDefinition(ResourceId id, ShapeGrid bodyShape, Action<ItemBuilder> assemble,
+        Func<WaterFilterPrepareContext, Action> defaultPrepare = null,
+        Func<IGameItem, IWaterFilter, int, bool> defaultOvernightRecovery = null,
+        Func<IGameItem, long, int, int, long> defaultUnitValue = null)
+        : base(id, bodyShape, assemble)
+    {
+        PrepareHandler = CreateHandler("filter/prepare", defaultPrepare ?? (static _ => null));
+        OvernightRecoveryHandler = CreateHandler("filter/overnight_recovery", defaultOvernightRecovery ?? DefaultRecovery);
+        UnitValueHandler = CreateHandler("filter/unit_value", defaultUnitValue ?? CalculateDefaultUnitValue);
+    }
+
+    public static bool DefaultRecovery(IGameItem item, IWaterFilter filter, int remaining) => false;
+
+    public static long CalculateDefaultUnitValue(IGameItem item, long basePrice, int durability, int capacity) => basePrice;
+}
+
+public static class WaterFilterContent
 {
     internal static void Configure(RegistrationPlan plan)
     {
@@ -41,12 +80,15 @@ internal static class WaterFilterContent
             Machines.MoistureFarm.Register(writer);
             var microbe = writer.Chemicals.Get(ResourceId.Parse("ps::chemical/microbe"));
             var uv = new UvFilter(microbe, writer.Chemicals.Get(ResourceId.Parse("ps::chemical/water")));
-            var definition = DefineFilter(writer, "uv_filter", 5, 1, b => { b.Add<IWaterFilter>(uv); b.Add<IItemTargetTool>(uv); });
-            definition.DefaultName = "UV Filter";
-            definition.DefaultUnitValue = 150;
-            definition.AddCategory(writer.Categories.Get(StockItem.Category("water_purification_supply")));
-            new ShopSpriteReference("Items/items_amenities", "uv").Bind(definition);
-            writer.Register(definition);
+            WaterFilterDefinition uvDef = null;
+            uvDef = DefineFilter(writer, new ResourceId(writer.Source, "item", "uv_filter"), 5, 1,
+                b => { b.Add<IWaterFilter>(uv); b.Add<IItemTargetTool>(uv); uv.AttachDefinition(uvDef); },
+                defaultPrepare: ctx => uv.PrepareDefault(ctx.Sample, ctx.Convert));
+            uvDef.DefaultName = "UV Filter";
+            uvDef.DefaultUnitValue = 150;
+            uvDef.AddCategory(writer.Categories.Get(StockItem.Category("water_purification_supply")));
+            new ShopSpriteReference("Items/items_amenities", "uv").Bind(uvDef);
+            writer.Register(uvDef);
             RegisterCartridge("water_filter", "Water Filter", 2, 25, false);
             RegisterCartridge("water_filter_adv", "Advanced Water Filter", 3, 350, true);
             void RegisterCartridge(string id, string name, int height, int price, bool rechargeable)
@@ -62,51 +104,59 @@ internal static class WaterFilterContent
             }
         });
     }
-    private static ItemDefinition DefineFilter(ItemWriter writer, string name, int width, int height, Action<ItemBuilder> assemble)
+
+    public static WaterFilterDefinition DefineFilter(ItemWriter writer, ResourceId id, int width, int height,
+        Action<ItemBuilder> assemble, Func<WaterFilterPrepareContext, Action> defaultPrepare = null,
+        Func<IGameItem, IWaterFilter, int, bool> defaultOvernightRecovery = null,
+        Func<IGameItem, long, int, int, long> defaultUnitValue = null)
     {
         var shape = ShapeGrid.Rectangle(width, height);
-        var def = new ItemDefinition(new ResourceId(writer.Source, "item", name), b =>
-        {
-            b.Add<IItemShape>(new ItemShape(shape)); assemble(b);
-        });
+        var def = new WaterFilterDefinition(id, shape, assemble, defaultPrepare, defaultOvernightRecovery, defaultUnitValue);
         def.AddCategory(writer.Categories.Get(ResourceId.Parse("ps::category/water_filter")));
         return def;
     }
-    internal static ItemDefinition Cartridge(ItemWriter writer, string name, int height, int durability, bool rechargeable, int minimumParticleSize = 22, int width = 1, bool priceByWear = false, bool cropCapacity = false)
+
+    public static WaterFilterDefinition Cartridge(ItemWriter writer, string name, int height, int durability,
+        bool rechargeable, int minimumParticleSize = 22, int width = 1, bool priceByWear = false,
+        bool cropCapacity = false, int recoveryPerNight = 50, Predicate<WaterTreatmentRule> filter = null) =>
+        Cartridge(writer, new ResourceId(writer.Source, "item", name), height, durability, rechargeable,
+            minimumParticleSize, width, priceByWear, cropCapacity, recoveryPerNight, filter);
+
+    public static WaterFilterDefinition Cartridge(ItemWriter writer, ResourceId id, int height, int durability,
+        bool rechargeable, int minimumParticleSize = 22, int width = 1, bool priceByWear = false,
+        bool cropCapacity = false, int recoveryPerNight = 50, Predicate<WaterTreatmentRule> filter = null)
     {
-        var rules = new List<(Chemical Matter, int Step, int Cost, double Floor)>();
-        foreach (var rule in StockWaterTreatment.Rules)
-        {
-            if (rule.ParticleSize < minimumParticleSize || rule.Id == "microbe") continue;
-            (int step, int cost, double floor) = rule.Id switch
-            {
-                "organic_waste" => (1000, 1, .0016),
-                "microplastic" => (1500, 2, .002),
-                "physical_contaminant" => (1500, 2, .0016),
-                "mineral" => (2000, 1, .0016),
-                _ => (1000, 2, 0d)
-            };
-            rules.Add((writer.Chemicals.Get(new ResourceId(writer.Source, "chemical", rule.Id)), step, cost, floor));
-        }
-        var bound = rules.ToArray();
-        var recovery = rechargeable ? writer.Texts.ForSource(writer.Source).Bind(StockItem.Item("water_filter_adv"),"recovery","Restores 50 durability per night.") : null;
+        var treatments = writer.Results.Get(BuiltInFlows.WaterTreatments);
+        var bound = treatments.CreateCartridgeRules(writer.Chemicals, minimumParticleSize, filter);
+        var recovery = rechargeable ? writer.Texts.ForSource(writer.Source).Bind(StockItem.Item("water_filter_adv"), "recovery", "Restores 50 durability per night.") : null;
         // REV13 filter wear follows the liquid directory order when several substances compete for the last charge.
-        return DefineFilter(writer, name, width, height, b =>
+        WaterFilterDefinition def = null;
+        def = DefineFilter(writer, id, width, height, b =>
         {
-            var filter = new WaterFilter(bound, durability, recovery);
-            b.Add<IWaterFilter>(filter);
-            b.Add<IInletWaterFilter>(filter);
-            b.Add<IWaterFilterWear>(filter);
-            if (cropCapacity) b.Add<IHarvestFilterCapacity>(filter);
-            if (priceByWear) b.Add<IItemUnitValue>(filter);
-            if (rechargeable) b.Add<IItemProcessor>(filter);
-        });
+            var filterComponent = new WaterFilter(bound, durability, recovery, recoveryPerNight, def);
+            b.Add<IWaterFilter>(filterComponent);
+            b.Add<IInletWaterFilter>(filterComponent);
+            b.Add<IWaterFilterWear>(filterComponent);
+            if (cropCapacity) b.Add<IHarvestFilterCapacity>(filterComponent);
+            if (priceByWear) b.Add<IItemUnitValue>(filterComponent);
+            if (rechargeable) b.Add<IItemProcessor>(filterComponent);
+        },
+        defaultPrepare: ctx => ((WaterFilter)ctx.Filter).PrepareDefault(ctx.Sample, ctx.Convert),
+        defaultOvernightRecovery: (_, filterInstance, _) => ((WaterFilter)filterInstance).RecoverDefault(),
+        defaultUnitValue: (item, price, remaining, cap) => WaterFilter.CalculateDefaultUnitValue(price, remaining, cap, rechargeable));
+        return def;
     }
 
-    private sealed class UvFilter : IWaterFilter, IItemTargetTool, ISharableComponent
+    public sealed class UvFilter : IWaterFilter, IItemTargetTool, ISharableComponent
     {
         private readonly Chemical microbe, water;
-        internal UvFilter(Chemical microbe, Chemical water) { this.microbe = microbe; this.water = water; }
+        private WaterFilterDefinition definition;
+        public UvFilter(Chemical microbe, Chemical water)
+        {
+            this.microbe = microbe ?? throw new ArgumentNullException(nameof(microbe));
+            this.water = water ?? throw new ArgumentNullException(nameof(water));
+        }
+        internal void AttachDefinition(WaterFilterDefinition def) => definition = def;
         public bool CanUseOn(IGameItem target) => target?.Lifecycle == ItemLifecycle.Alive &&
             target.TryGet<ILiquidContainer>(out var liquid) && liquid.Contents.Catalog == microbe.Catalog &&
             liquid.Contents.Volume > 0 && liquid.Contents.GetAmount(water) <= int.MaxValue - liquid.Contents.GetAmount(microbe);
@@ -121,20 +171,26 @@ internal static class WaterFilterContent
             next.SetAmount(microbe, 0);
             return container.SetContents(next);
         }
-        public Action Prepare(IItemLiquid sample, Func<Chemical, int, int> convert)
+        public Action Prepare(IItemLiquid sample, Func<Chemical, int, int> convert) =>
+            definition != null
+                ? definition.PrepareHandler.Value(new WaterFilterPrepareContext(null, this, sample, convert))
+                : PrepareDefault(sample, convert);
+        internal Action PrepareDefault(IItemLiquid sample, Func<Chemical, int, int> convert)
         {
             convert(microbe, sample.GetAmount(microbe));
             return null;
         }
     }
 
-    internal sealed class WaterFilter : ItemComponent, IInletWaterFilter, IWaterFilterWear, IHarvestFilterCapacity, IItemProcessor, IItemStateComponent, IItemUnitValue, IItemInfoProvider
+    public sealed class WaterFilter : ItemComponent, IInletWaterFilter, IWaterFilterWear, IHarvestFilterCapacity, IItemProcessor, IItemStateComponent, IItemUnitValue, IItemInfoProvider
     {
-        private readonly (Chemical Matter, int Step, int Cost, double Floor)[] rules;
+        private readonly WaterFilterRule[] rules;
+        private readonly WaterFilterDefinition definition;
+        private readonly int recoveryPerNight;
         private int capacity;
         private readonly I18n.TextRef recovery;
-        internal bool Regenerates => recovery != null;
-        internal ItemInfoEntry RecoveryHint => new(recovery.Value,null,Presentation.ItemHintStyle.Recovery);
+        public bool Regenerates => recovery != null;
+        public ItemInfoEntry RecoveryHint => new(recovery.Value, null, Presentation.ItemHintStyle.Recovery);
         private int durability;
         private ItemInfoEntry wear;
         public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
@@ -142,9 +198,10 @@ internal static class WaterFilterContent
             output.Add(wear);
             if (Regenerates) output.Add(RecoveryHint);
         }
-        internal ItemInfoEntry Durability => wear;
+        public ItemInfoEntry Durability => wear;
         private ItemInfoEntry Wear(int amount) => new($"{amount} / {capacity}", amount, capacity, "Durability");
         public int Remaining => durability;
+        public int Capacity => capacity;
         public void SetRemaining(int amount)
         {
             if (amount < 0 || amount > capacity) throw new ArgumentOutOfRangeException(nameof(amount));
@@ -156,33 +213,58 @@ internal static class WaterFilterContent
             {
                 long price = Owner.Definition.DefaultUnitValue;
                 if (price <= 0) return 0;
-                int modifier = Regenerates ? -(100 - durability * 100 / capacity) / 2 :
-                    (int)Math.Round((1 + (price - 1) * (float)durability / capacity - price) / price * 100f);
-                return (long)Math.Round(price * (1 + modifier / 100d));
+                return definition != null
+                    ? definition.UnitValueHandler.Value(Owner, price, durability, capacity)
+                    : CalculateDefaultUnitValue(price, durability, capacity, Regenerates);
             }
         }
-        public WaterFilter((Chemical, int, int, double)[] rules, int capacity, I18n.TextRef recovery)
-        { this.rules = rules; durability = this.capacity = capacity; this.recovery = recovery; wear = Wear(durability); }
-        public Action Prepare(IItemLiquid sample, Func<Chemical, int, int> convert)
+        public static long CalculateDefaultUnitValue(long price, int durability, int capacity, bool regenerates)
+        {
+            if (price <= 0) return 0;
+            int modifier = regenerates ? -(100 - durability * 100 / capacity) / 2 :
+                (int)Math.Round((1 + (price - 1) * (float)durability / capacity - price) / price * 100f);
+            return (long)Math.Round(price * (1 + modifier / 100d));
+        }
+        public WaterFilter(WaterFilterRule[] rules, int capacity, I18n.TextRef recovery = null,
+            int recoveryPerNight = 50, WaterFilterDefinition definition = null)
+        {
+            this.rules = rules ?? throw new ArgumentNullException(nameof(rules));
+            this.definition = definition;
+            this.recoveryPerNight = Math.Max(0, recoveryPerNight);
+            durability = this.capacity = capacity;
+            this.recovery = recovery;
+            wear = Wear(durability);
+        }
+        public Action Prepare(IItemLiquid sample, Func<Chemical, int, int> convert) =>
+            definition != null
+                ? definition.PrepareHandler.Value(new WaterFilterPrepareContext(Owner, this, sample, convert))
+                : PrepareDefault(sample, convert);
+        internal Action PrepareDefault(IItemLiquid sample, Func<Chemical, int, int> convert)
         {
             int remaining = durability;
             foreach (var rule in rules)
             {
                 if (remaining == 0) break;
-                int available = sample.GetAmount(rule.Matter);
-                int removable = available - (int)(available * rule.Floor);
-                int steps = (int)Math.Min(((long)removable + rule.Step - 1) / rule.Step, (remaining + rule.Cost - 1) / rule.Cost);
-                if (steps == 0) continue;
-                int removed = convert(rule.Matter, Math.Min(removable, steps * rule.Step));
-                int used = (removed + rule.Step - 1) / rule.Step;
-                remaining = Math.Max(0, remaining - used * rule.Cost);
+                var step = rule.Evaluate(sample, remaining);
+                if (step.RequestedMicroliters <= 0) continue;
+                int removed = convert(rule.Matter, step.RequestedMicroliters);
+                if (removed <= 0 || step.CostPerStep == 0) continue;
+                int used = (removed + step.StepMicroliters - 1) / step.StepMicroliters;
+                remaining = Math.Max(0, remaining - used * step.CostPerStep);
             }
             return remaining == durability ? null : () => SetDurability(remaining);
         }
         public bool ProcessOnce(ItemProcessTrigger trigger)
         {
-            if (!Regenerates || trigger != ItemProcessTrigger.Overnight || durability == capacity) return false;
-            SetDurability(Math.Min(capacity, durability + 50));
+            if (!Regenerates || trigger != ItemProcessTrigger.Overnight) return false;
+            return definition != null
+                ? definition.OvernightRecoveryHandler.Value(Owner, this, durability)
+                : RecoverDefault();
+        }
+        internal bool RecoverDefault()
+        {
+            if (durability >= capacity || recoveryPerNight <= 0) return false;
+            SetDurability(Math.Min(capacity, durability + recoveryPerNight));
             return true;
         }
         public void SetCapacity(int amount)

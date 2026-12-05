@@ -84,7 +84,7 @@ internal sealed class DnaManipulator : ProcessingWorkstation, IPlantDnaManipulat
             Modules.ContainsIndex(i) && (item.TryGet<IMachineModule>(out _) || item.TryGet<IPlantDnaModule>(out _))
     };
     public override bool IsSocketSlot(int slot) => !Eject.ContainsIndex(slot) && base.IsSocketSlot(slot);
-    internal override int InputPriority(IGameItem item,int slot) => Eject.ContainsIndex(slot) ? 0 : 2;
+    protected override int InputPriority(IGameItem item,int slot) => Eject.ContainsIndex(slot) ? 0 : 2;
     public override bool CanPutItem(IGameItem item,int i,int? rotation = null,string side = null)
     {
         if (!base.CanPutItem(item,i,rotation,side)) return false;

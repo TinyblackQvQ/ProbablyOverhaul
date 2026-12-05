@@ -78,6 +78,12 @@ public static class BuiltInFlows
     public static readonly ContentFlow<WineRecipeWriter, WineRecipeCatalog> WineRecipes =
         new(Id("wine_recipes"));
 
+    public static readonly ContentFlow<DefinitionWriter<Gameplay.WaterTreatmentRule>, Gameplay.WaterTreatmentCatalog> WaterTreatments =
+        new(Id("water_treatments"));
+
+    public static readonly ContentFlow<DefinitionWriter<Nutrition.RefrigeratedProductRule>, PublishedDefinitions<Nutrition.RefrigeratedProductRule>> RefrigeratedGoods =
+        new(Id("refrigerated_goods"));
+
     public static readonly ContentFlow<DefinitionWriter<TooltipBlockDefinition>, PublishedDefinitions<TooltipBlockDefinition>> TooltipBlocks =
         new(Id("tooltip_blocks"));
 
@@ -111,12 +117,15 @@ public static class BuiltInFlows
         Add(BuiltInFlows.Audio, c => new Audio.AudioWriter(c, audio), () => audio);
         Add(Categories, c => new CategoryWriter(c), () => { content.Categories.Close(); return content.Categories; });
         Add(Chemicals, c => new ChemicalWriter(c), () => { content.Chemicals.PublishDefinitions(); return content.Chemicals; });
+        InSequence(plan.DefineDefinitions(WaterTreatments,
+            static entries => new Gameplay.WaterTreatmentCatalog(entries)));
         InSequence(plan.DefineOrdered(ModuleStatReader.Definitions, reader => reader.Priority));
         InSequence(ModuleAffixes.DefineFlow(plan));
         InSequence(FinishingRecipe.DefineFlow(plan));
         InSequence(Manufacturing.EquipmentSockets.DefineFlow(plan));
         InSequence(Manufacturing.EquipmentArtwork.DefineFlow(plan));
         InSequence(Gameplay.ItemAppraisal.DefineFlow(plan));
+        InSequence(plan.DefineDefinitions(RefrigeratedGoods));
         InSequence(plan.Define(Items, content.OpenItems));
         Add(ChemicalRecipes, c => new ChemicalRecipeWriter(c), () => content.Chemistry, content.Chemistry.PublishRecipes);
         Add(WineRecipes, c => new WineRecipeWriter(c), () => content.WineRecipes, content.WineRecipes.Publish);

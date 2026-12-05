@@ -43,12 +43,13 @@ public abstract class ItemMachine : ItemComponent, IItemMachine, IItemSlotAdmiss
     protected Func<int, bool> SlotUsable { get; }
     public MachineDefinition Definition { get; }
     internal MachineModuleBay ModuleBay { get; private set; }
-    internal void BindModuleBay(ItemBuilder builder, SlotGrid grid)
+    public IExpandableModuleBay ExpandableModuleBay => ModuleBay;
+    protected internal void BindModuleBay(ItemBuilder builder, SlotGrid grid)
     {
         ModuleBay = new MachineModuleBay(this, grid);
         builder.Add<IExpandableModuleBay>(ModuleBay);
     }
-    internal void RefreshLayout() => Storage.NotifyHolderChanged();
+    protected internal void RefreshLayout() => Storage.NotifyHolderChanged();
     public int SlotCount => Storage.Count;
     public IEnumerable<IGameItem> PhysicalChildren => ContainedItems;
     public IEnumerable<IGameItem> ContainedItems => Storage.Items;

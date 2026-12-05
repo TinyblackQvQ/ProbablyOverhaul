@@ -15,10 +15,10 @@ public interface IMachineWorkProgress : IItemComponent
     int Required { get; }
 }
 
-internal abstract class ProcessingWorkstation : Workstation, IMachinePowerDraw, IItemProcessor, IMachineWorkProgress, ITurboBoostTarget, IRechargeableMachine,
+public abstract class ProcessingWorkstation : Workstation, IMachinePowerDraw, IItemProcessor, IMachineWorkProgress, ITurboBoostTarget, IRechargeableMachine,
     IModuleBreakdownReceiver, ISocketStorage, IItemInfoProvider
 {
-    internal static readonly SlotGrid Modules = new(1,7,5);
+    public static readonly SlotGrid Modules = new(1,7,5);
     protected readonly IItemFactory Factory;
     private readonly I18n.TextRef readyText, workText;
     public int Progress { get; protected set; }
@@ -29,7 +29,7 @@ internal abstract class ProcessingWorkstation : Workstation, IMachinePowerDraw, 
         : base(definition, factory, count, accepts, null, regions, observeContents)
     { Factory = factory; readyText = ready; workText = work; }
 
-    internal void Bind(ItemBuilder b, params FarmPanel.Section[] sections)
+    public void Bind(ItemBuilder b, params FarmPanel.Section[] sections)
     {
         BindModuleBay(b, Modules);
         b.Add<IItemMachine>(this); b.Add<IWorkstationAccess>(this); b.Add<ISocketStorage>(this); b.Add<IItemContents>(this);
@@ -56,7 +56,7 @@ internal abstract class ProcessingWorkstation : Workstation, IMachinePowerDraw, 
     }
     protected static FarmPanel.Section Socket(int index,string title,string atlas = null,string sprite = null) =>
         new(FarmPanel.Socket(index),title,sprite == null ? null : new ShopSpriteReference(atlas,sprite));
-    internal static void Register(ItemWriter w, WorkstationDefinition def, string name,int value,string atlas,string sprite)
+    public static void Register(ItemWriter w, WorkstationDefinition def, string name,int value,string atlas,string sprite)
     {
         FarmArtwork.Stock(def,name,value,atlas,sprite);
         foreach (var category in new[] { "machine", "container", "manufacture", "standard_machine" })

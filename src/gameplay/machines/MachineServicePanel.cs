@@ -5,7 +5,7 @@ using ProbablyOverhaul.Shop;
 namespace ProbablyOverhaul.Machines;
 
 /// <summary>REV13 power, module, process and manual sections, backed by the current machine inventory.</summary>
-internal sealed class MachineServicePanel : IMachineInventoryPanel
+public sealed class MachineServicePanel : IMachineInventoryPanel
 {
     private static readonly ShopSpriteReference PowerIcon = new("Window/machinery", "icon_power"), NoteIcon = new("Window/machinery", "icon_note");
     private static readonly ShopSpriteReference EmptyBattery = new("Items/items_tool", "battery100"), EmptyNote = new("Items/items_tool", "postit");
@@ -13,7 +13,7 @@ internal sealed class MachineServicePanel : IMachineInventoryPanel
     private readonly SlotGrid modules, process, note;
     private readonly string processLabel;
     private readonly ShopSpriteReference processBackdrop;
-    internal MachineServicePanel(Func<SlotStorage> storage, SlotGrid modules, SlotGrid process, int manual, string processLabel, ShopSpriteReference processBackdrop = null)
+    public MachineServicePanel(Func<SlotStorage> storage, SlotGrid modules, SlotGrid process, int manual, string processLabel, ShopSpriteReference processBackdrop = null)
     {
         this.storage = storage; this.modules = modules; this.process = process; note = new(manual, 1, 1);
         this.processLabel = processLabel; this.processBackdrop = processBackdrop;

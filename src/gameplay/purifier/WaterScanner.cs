@@ -7,29 +7,29 @@ using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Gameplay;
 
-internal abstract class WaterInspectionTool : ItemComponent
+public abstract class WaterInspectionTool : ItemComponent
 {
     private readonly Chemical water;
     protected WaterInspectionTool(Chemical water) => this.water = water;
-    internal int? Read(IGameItem item)
+    public int? Read(IGameItem item)
     {
         if (item?.Lifecycle != ItemLifecycle.Alive || !item.TryGet<ILiquidContainer>(out var container)) return null;
         var mix = container.Contents;
         return mix.Volume > 0 && mix.Catalog.Contains(water) ? (int)(10000L*mix.GetAmount(water)/mix.Volume) : null;
     }
 
-    internal bool Mismatched(IGameItem item) => Read(item) is int actual && item.TryGet<IWaterQualityLabel>(out var label)
+    public bool Mismatched(IGameItem item) => Read(item) is int actual && item.TryGet<IWaterQualityLabel>(out var label)
         && !label.Exposed && WaterTestStrip.Band(label.DisplayPurity) != WaterTestStrip.Band(actual);
-    internal bool CanMatch(IGameItem item, ShopSession shop) => shop.Player.HeldItems.Contains(item) && Mismatched(item);
-    internal bool Match(IGameItem item,ShopSession shop)
+    public virtual bool CanMatch(IGameItem item, ShopSession shop) => shop.Player.HeldItems.Contains(item) && Mismatched(item);
+    public virtual bool Match(IGameItem item,ShopSession shop)
     {
         if (!CanMatch(item, shop)) return false;
         item.Get<IWaterQualityLabel>().SetLabel(Read(item).Value,true);
         return true;
     }
-    internal bool CanConfront(IGameItem item,ShopSession shop) =>
+    public virtual bool CanConfront(IGameItem item,ShopSession shop) =>
         Mismatched(item) && shop.IsCustomerStock(item) && shop.CanDiscussTrade && !shop.Conversation.IsActive;
-    internal bool Confront(IGameItem item,ShopSession shop)
+    public virtual bool Confront(IGameItem item,ShopSession shop)
     {
         if (!CanConfront(item,shop)) return false;
         var label = item.Get<IWaterQualityLabel>();
@@ -48,13 +48,13 @@ internal abstract class WaterInspectionTool : ItemComponent
     }
 }
 
-internal sealed class WaterScanner : WaterInspectionTool, IMeasuredLabelTool, IItemTargetTool, IItemInspectionTool, ITargetToolWindow
+public sealed class WaterScanner : WaterInspectionTool, IMeasuredLabelTool, IItemTargetTool, IItemInspectionTool, ITargetToolWindow
 {
     private WeakReference<IGameItem> scanned;
-    internal WaterScanner(Chemical water) : base(water) { }
+    public WaterScanner(Chemical water) : base(water) { }
     public bool CanCorrectLabel(IGameItem item, ShopSession shop) => CanMatch(item,shop);
     public bool CorrectLabel(IGameItem item, ShopSession shop) => Match(item,shop);
-    internal int? Scan(IGameItem item)
+    public int? Scan(IGameItem item)
     {
         int? purity = Read(item);
         if (item.TryGet<IWaterScanRecord>(out var record)) record.RecordScan(purity);

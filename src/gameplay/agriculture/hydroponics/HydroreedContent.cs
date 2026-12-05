@@ -36,10 +36,12 @@ internal static class HydroreedContent
     { public int EfficiencyPercent => -15; public int FilterYield => 1; }
     private sealed class Purifying : IPlantWaterGene, IGroupedPlantGene
     {
+        private readonly WaterTreatmentCatalog treatments;
+        internal Purifying(WaterTreatmentCatalog treatments) => this.treatments = treatments;
         public ResourceId? ConflictGroup => PlantGeneGroups.WaterQuality;
         public int Complexity => 3;
         public ResourceId Id => Ps("plant_gene", "purifying");
-        public Action<LiquidReaction> Bind(ChemicalCatalog catalog, int rank) => new Purification(catalog, rank).Treat;
+        public Action<LiquidReaction> Bind(ChemicalCatalog catalog, int rank) => new Purification(catalog, treatments, rank).Treat;
     }
     private sealed class Polluting : IPlantWaterGene, IGroupedPlantGene
     {
@@ -76,13 +78,16 @@ internal static class HydroreedContent
         private readonly Chemical water;
         private readonly List<(Chemical Substance, int Floor)> rules = new();
         private readonly float share;
-        internal Purification(ChemicalCatalog catalog, int rank)
+        internal Purification(ChemicalCatalog catalog, WaterTreatmentCatalog treatments, int rank)
         {
             if (rank < 1) throw new ArgumentOutOfRangeException(nameof(rank));
             water = catalog.Get(Ps("chemical", "water"));
+            var mineral = Ps("chemical", "mineral");
             share = Math.Min(.95f, .1f * (float)Math.Pow(rank, .75));
-            foreach (var rule in StockWaterTreatment.Rules)
-                if (rule.Id != "mineral") rules.Add((catalog.Get(Ps("chemical", rule.Id)), rule.Floor / rank));
+            if (treatments != null)
+                foreach (var rule in treatments)
+                    if (rule.IncludedInPurifier && !rule.ChemicalId.Equals(mineral) && catalog.TryGet(rule.ChemicalId, out var substance))
+                        rules.Add((substance, rule.PurifierFloorBasisPoints / rank));
         }
         public void Treat(LiquidReaction sample)
         {
@@ -104,8 +109,12 @@ internal static class HydroreedContent
 
     internal static void Configure(RegistrationPlan plan)
     {
-        var purifying = new Purifying(); var hardy = new Hardy();
-        plan.OnRegister(AgricultureFlows.PlantGenes, w => { w.Register(purifying); w.Register(new Polluting()); w.Register(hardy); w.Register(new Dense()); });
+        var hardy = new Hardy();
+        plan.OnRegister(AgricultureFlows.PlantGenes, (w, results) =>
+        {
+            var purifying = new Purifying(results.Get(BuiltInFlows.WaterTreatments));
+            w.Register(purifying); w.Register(new Polluting()); w.Register(hardy); w.Register(new Dense());
+        });
         plan.OnRegister(BuiltInFlows.Items, (w, results) =>
         {
             var chemicals = w.Chemicals;

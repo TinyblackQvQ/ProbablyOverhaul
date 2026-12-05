@@ -4,9 +4,9 @@ using System.Collections.Generic;
 namespace ProbablyOverhaul.Chemistry;
 
 /// <summary>Remove a proportional portion, resolving whole-microlitre ties in catalog order.</summary>
-internal static class LiquidPortion
+public static class LiquidPortion
 {
-    internal static void Withdraw(GameLiquid sample, int amount, GameLiquid portion = null)
+    public static void Withdraw(GameLiquid sample, int amount, GameLiquid portion = null)
     {
         long total = sample.Volume;
         if (amount <= 0 || total == 0) return;

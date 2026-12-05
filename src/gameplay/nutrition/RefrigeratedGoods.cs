@@ -19,40 +19,49 @@ public interface IRefrigeratedProduct : IItemComponent
     ColdCondition KeepCold(RefrigeratorZone zone);
 }
 
-internal sealed class RefrigeratedGoods : ItemComponent, IRefrigeratedProduct, IEarlyItemProcessor, ILateNightProcessor,
+public sealed class RefrigeratedGoods : ItemComponent, IRefrigeratedProduct, IEarlyItemProcessor, ILateNightProcessor,
     IItemStateComponent, IItemInfoProvider, Trading.ITradePriceSource
 {
     public void DescribePrice(int percent, System.Action<Trading.TradePriceLine> record) =>
         record(new Trading.TradePriceLine(labels[(int)Condition], percent, true));
     private readonly ColdCondition chill, freeze;
     private readonly TextRef[] labels;
+    private readonly Func<ColdCondition, int> priceBonus;
     private bool kept;
-    private RefrigeratedGoods(ColdCondition chill, ColdCondition freeze, TextRef[] labels)
-    { this.chill = chill; this.freeze = freeze; this.labels = labels; }
-    internal static void Register(ItemWriter writer)
+    public RefrigeratedGoods(ColdCondition chill, ColdCondition freeze, TextRef[] labels, Func<ColdCondition, int> priceBonus = null)
     {
+        this.chill = chill;
+        this.freeze = freeze;
+        this.labels = labels ?? throw new ArgumentNullException(nameof(labels));
+        this.priceBonus = priceBonus ?? RefrigeratedProductRule.DefaultPriceBonus;
+    }
+
+    internal static void ApplyRules(ItemWriter writer, PublishedDefinitions<RefrigeratedProductRule> rules)
+    {
+        if (rules == null || rules.Count == 0) return;
         var id = StockItem.Item("fridge");
         var texts = writer.Texts.ForSource(id.Source);
         var labels = new[] { null, texts.Bind(id, "chilled", "Chilled"), texts.Bind(id, "frozen", "Frozen"), texts.Bind(id, "iceCold", "Ice Cold") };
-        var beverage = writer.Categories.Get(StockItem.Category("brevage"));
-        var ration = writer.Categories.Get(StockItem.Category("water_ration"));
         foreach (var definition in ((ItemDefinitions)writer.Items).Definitions)
         {
-            if (definition.Id.Source != ResourceId.VanillaSource) continue;
-            ColdCondition chill = ColdCondition.Chilled, freeze = ColdCondition.Chilled;
-            switch (definition.Id.Id)
+            RefrigeratedProductRule selected = null;
+            int bestSpecificity = 0;
+            for (int i = 0; i < rules.Count; i++)
             {
-                case "beis_icecream": chill = ColdCondition.Ambient; freeze = ColdCondition.Frozen; break;
-                case "nudka": freeze = ColdCondition.IceCold; break;
-                case "bottled_water_premium": break;
-                default: if (!definition.HasCategory(beverage) && !definition.HasCategory(ration)) continue; break;
+                var rule = rules[i];
+                if (!rule.TryMatch(definition, writer.Categories, out int specificity) || specificity < bestSpecificity) continue;
+                selected = rule;
+                bestSpecificity = specificity;
             }
+            if (selected == null) continue;
+            var resolved = selected;
             definition.Extend(b =>
             {
-                var product = new RefrigeratedGoods(chill, freeze, labels);
+                if (b.TryGet<IRefrigeratedProduct>(out _)) return;
+                var product = new RefrigeratedGoods(resolved.ChillCondition, resolved.FreezeCondition, labels, resolved.PriceBonusHandler.Value);
                 b.Add<IRefrigeratedProduct>(product);
-                b.Add<IEarlyItemProcessor>(product);
-                b.Add<ILateNightProcessor>(product);
+                if (!b.TryGet<IEarlyItemProcessor>(out _)) b.Add<IEarlyItemProcessor>(product);
+                if (!b.TryGet<ILateNightProcessor>(out _)) b.Add<ILateNightProcessor>(product);
             });
         }
     }
@@ -71,11 +80,11 @@ internal sealed class RefrigeratedGoods : ItemComponent, IRefrigeratedProduct, I
     private void SetCondition(ColdCondition next)
     {
         if (Condition == next) return;
-        int Bonus(ColdCondition state) => state switch { ColdCondition.Ambient => 0, ColdCondition.Chilled => 20, _ => 25 };
-        int previous = Bonus(Condition);
+        int previous = priceBonus(Condition);
+        int updated = priceBonus(next);
         Condition = next;
-        if (Bonus(next) == previous) MarkDataChanged();
-        else Owner.SetValueModifier(this, Bonus(next));
+        if (updated == previous) MarkDataChanged();
+        else Owner.SetValueModifier(this, updated);
     }
     public void ProcessEarly(ItemProcessTrigger trigger) { if (trigger == ItemProcessTrigger.Overnight) kept = false; }
     public void ProcessLateNight() { if (!kept) SetCondition(ColdCondition.Ambient); kept = false; }

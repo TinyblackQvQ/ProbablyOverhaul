@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Chemistry;
@@ -24,19 +25,19 @@ public interface IPortablePurifier : IItemTargetTool
     void SetRemaining(int charge);
 }
 
-internal sealed class WaterTestStrip : WaterInspectionTool, IWaterTestStrip, IItemToolAvailability, IItemUnitValue, IItemSpriteVariant, IItemDocumentStateComponent, IItemInfoProvider
+public sealed class WaterTestStrip : WaterInspectionTool, IWaterTestStrip, IItemToolAvailability, IItemUnitValue, IItemSpriteVariant, IItemDocumentStateComponent, IItemInfoProvider
 {
     private static readonly ShopSpriteReference Fresh = new("Items/items_amenities", "strip_new");
     private ItemReference tested;
     public IGameItem TestedContainer => tested?.Target;
     private ItemInfoEntry reading;
     internal ItemInfoEntry Reading => reading;
-    internal WaterTestStrip(Chemical water) : base(water) { }
+    public WaterTestStrip(Chemical water) : base(water) { }
     public int? PurityBasisPoints { get; private set; }
     public bool CanSelect => !PurityBasisPoints.HasValue;
     public long UnitValue => PurityBasisPoints.HasValue ? 0 : Owner.Definition.DefaultUnitValue;
-    private static readonly ShopSpriteReference[] Bands = System.Array.ConvertAll(new[] { "strip0", "strip1", "strip2", "strip3", "strip4", "strip5" }, id => new ShopSpriteReference("Items/items_amenities", id));
-    internal static int Band(int value) => value >= 9990 ? 0 : value >= 9900 ? 1 : value >= 9800 ? 2 : value >= 9600 ? 3 : value >= 9000 ? 4 : 5;
+    private static readonly ShopSpriteReference[] Bands = Array.ConvertAll(new[] { "strip0", "strip1", "strip2", "strip3", "strip4", "strip5" }, id => new ShopSpriteReference("Items/items_amenities", id));
+    public static int Band(int value) => value >= 9990 ? 0 : value >= 9900 ? 1 : value >= 9800 ? 2 : value >= 9600 ? 3 : value >= 9000 ? 4 : 5;
     public ShopSpriteReference Art => PurityBasisPoints is int purity ? Bands[Band(purity)] : Fresh;
     public bool TryUseOn(IGameItem target) => TryInspect(target);
     public bool CanInspect(IGameItem target) => !PurityBasisPoints.HasValue && Read(target).HasValue;
@@ -84,20 +85,40 @@ internal sealed class WaterTestStrip : WaterInspectionTool, IWaterTestStrip, IIt
     }
 }
 
-internal sealed class PortablePurifier : ItemComponent, IPortablePurifier, IItemToolAvailability, IItemStateComponent, IItemInfoProvider
+public sealed class PortablePurifier : ItemComponent, IPortablePurifier, IItemToolAvailability, IItemStateComponent, IItemInfoProvider
 {
-    private readonly Chemical water, heavy, chemical;
-    public int Remaining { get; private set; } = 300;
+    private readonly Chemical water;
+    private readonly HashSet<Chemical> resistantChemicals;
+    private readonly int targetPurityBasisPoints;
+    public int Capacity { get; }
+    public int Remaining { get; private set; }
     public bool CanSelect => Remaining > 0;
     internal ItemInfoEntry Charge => charge;
-    private ItemInfoEntry charge = ChargeInfo(300);
-    internal PortablePurifier(Chemical water, Chemical heavy, Chemical chemical)
-    { this.water = water; this.heavy = heavy; this.chemical = chemical; }
-    private static ItemInfoEntry ChargeInfo(int value) => new(value + " / 300", value, 300, "Charge");
+    private ItemInfoEntry charge;
+
+    public PortablePurifier(Chemical water, Chemical heavy, Chemical chemical)
+        : this(water, new[] { heavy, chemical }) { }
+
+    public PortablePurifier(Chemical water, IEnumerable<Chemical> resistantChemicals, int capacity = 300, int targetPurityBasisPoints = 9800)
+    {
+        if (capacity <= 0) throw new ArgumentOutOfRangeException(nameof(capacity));
+        if ((uint)targetPurityBasisPoints > 10000) throw new ArgumentOutOfRangeException(nameof(targetPurityBasisPoints));
+        this.water = water ?? throw new ArgumentNullException(nameof(water));
+        this.resistantChemicals = new HashSet<Chemical>();
+        if (resistantChemicals != null)
+            foreach (var chem in resistantChemicals)
+                if (chem != null && !ReferenceEquals(chem, water))
+                    this.resistantChemicals.Add(chem);
+        Capacity = Remaining = capacity;
+        this.targetPurityBasisPoints = targetPurityBasisPoints;
+        charge = ChargeInfo(capacity, capacity);
+    }
+
+    private static ItemInfoEntry ChargeInfo(int value, int capacity) => new(value + " / " + capacity, value, capacity, "Charge");
     public void SetRemaining(int amount)
     {
-        if ((uint)amount > 300) throw new ArgumentOutOfRangeException(nameof(amount));
-        Remaining = amount; charge = ChargeInfo(amount); MarkDataChanged();
+        if ((uint)amount > (uint)Capacity) throw new ArgumentOutOfRangeException(nameof(amount));
+        Remaining = amount; charge = ChargeInfo(amount, Capacity); MarkDataChanged();
     }
     private bool Check(IGameItem target, out ILiquidContainer bottle, out int need, out int cost)
     {
@@ -106,7 +127,7 @@ internal sealed class PortablePurifier : ItemComponent, IPortablePurifier, IItem
         var sample = bottle.Contents;
         long total = sample.Volume;
         if (total <= 0 || total > int.MaxValue || !sample.Catalog.Contains(water)) return false;
-        need = (int)((total * 9800 + 9999) / 10000) - sample.GetAmount(water);
+        need = (int)((total * targetPurityBasisPoints + 9999) / 10000) - sample.GetAmount(water);
         cost = (int)((total + 99999) / 100000);
         return need > 0 && Remaining >= cost;
     }
@@ -119,7 +140,10 @@ internal sealed class PortablePurifier : ItemComponent, IPortablePurifier, IItem
         int pure = sample.GetAmount(water);
         var result = new GameLiquid(sample.Catalog, sample.Temperature);
         result.CopyFrom(sample);
-        int resistant = sample.GetAmount(heavy) + sample.GetAmount(chemical);
+        int resistant = 0;
+        foreach (var chem in resistantChemicals)
+            if (sample.Catalog.Contains(chem))
+                resistant += sample.GetAmount(chem);
         int ordinary = (int)total - pure - resistant;
         int ordinaryKept = Math.Max(0, ordinary - need);
         int resistantKept = resistant - Math.Max(0, need - ordinary);
@@ -128,7 +152,7 @@ internal sealed class PortablePurifier : ItemComponent, IPortablePurifier, IItem
         {
             var substance = result.Catalog.GetAt(i);
             if (substance == water || sample.GetAmount(substance) == 0) continue;
-            bool last = substance == heavy || substance == chemical;
+            bool last = resistantChemicals.Contains(substance);
             int amount = (int)((long)sample.GetAmount(substance) * (last ? resistantKept : ordinaryKept) / (last ? resistant : ordinary));
             result.SetAmount(substance, amount);
             left += amount;
@@ -156,8 +180,10 @@ internal static class WaterMerchantTools
 {
     internal static void Register(ItemWriter writer)
     {
+        var treatments = writer.Results.Get(BuiltInFlows.WaterTreatments);
         Chemical Get(string id) => writer.Chemicals.Get(new ResourceId("ps", "chemical", id));
-        var water = Get("water"); var heavy = Get("heavy_metal"); var chemical = Get("chemical_contaminant");
+        var water = Get("water");
+        var resistant = treatments.GetResistantChemicals(writer.Chemicals);
         StockItem.Define(writer, "water_ration", "Water Ration", 30, "Items/items_food", "water_ration", 2, 2,
             b => b.Add<IItemTargetTool>(new WaterRation(750_000)), "water_ration");
         StockItem.Define(writer, "water_ration_small", "Small Water Ration", 15, "Items/items_food", "water_ration_small", 1, 2,
@@ -197,7 +223,7 @@ internal static class WaterMerchantTools
         stripDefinition.DescriptionSource = item => item.Get<IWaterTestStrip>().PurityBasisPoints.HasValue ? usedDescription.Value : freshDescription.Value;
         StockItem.Define(writer, "portable_water_purifier", "Portable Water Purifier", 325, "Items/items_amenities", "portable_water_purifier", 2, 2, b =>
         {
-            var tool = new PortablePurifier(water, heavy, chemical);
+            var tool = new PortablePurifier(water, resistant);
             b.Add<IPortablePurifier>(tool); b.Add<IItemTargetTool>(tool); b.Add<IItemToolAvailability>(tool);
             ShabbyItemCondition.AttachTo(b, conditionModifier: () => (int)Math.Round((tool.Remaining - 300) / 325f * 100f));
         }, "household_good", "water_purification_supply", "luxury_item");
