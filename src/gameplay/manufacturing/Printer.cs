@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Machines;
@@ -14,14 +15,62 @@ public static class PrinterSlots
     public static readonly SlotGrid Input = new(2, 9, 6), Output = new(56, 9, 5), Modules = new(101, 7, 5);
 }
 
-internal sealed class PrinterTrays : Workstation, IModuleBreakdownReceiver
+public readonly struct PrinterStatsContext
+{
+    public Printer Machine { get; }
+    public long SpeedPercent { get; }
+    public long EfficiencyPercent { get; }
+    public IReadOnlyList<IPrinterModule> Modules { get; }
+
+    public PrinterStatsContext(Printer machine, long speedPercent, long efficiencyPercent, IReadOnlyList<IPrinterModule> modules)
+    {
+        Machine = machine;
+        SpeedPercent = speedPercent;
+        EfficiencyPercent = efficiencyPercent;
+        Modules = modules;
+    }
+}
+
+public readonly struct PrinterQualityContext
+{
+    public Printer Machine { get; }
+    public int InputBonus { get; }
+    public long ModuleQualityTotal { get; }
+
+    public PrinterQualityContext(Printer machine, int inputBonus, long moduleQualityTotal)
+    {
+        Machine = machine;
+        InputBonus = inputBonus;
+        ModuleQualityTotal = moduleQualityTotal;
+    }
+}
+
+public class PrinterDefinition : WorkstationDefinition
+{
+    public HandlerSlot<Func<PrinterStatsContext, int>> PowerCostHandler { get; }
+    public HandlerSlot<Func<PrinterStatsContext, int>> WorkPerCycleHandler { get; }
+    public HandlerSlot<Func<PrinterQualityContext, int>> CompletedQualityHandler { get; }
+
+    public PrinterDefinition(ResourceId id, ShapeGrid body, Action<ItemBuilder, WorkstationDefinition> assemble)
+        : base(id, body, assemble)
+    {
+        PowerCostHandler = CreateHandler<Func<PrinterStatsContext, int>>(
+            "printer/power_cost", static ctx => (int)Math.Clamp(8 - 8 * ctx.EfficiencyPercent / 100, 1, int.MaxValue));
+        WorkPerCycleHandler = CreateHandler<Func<PrinterStatsContext, int>>(
+            "printer/work_per_cycle", static ctx => (int)Math.Clamp(24 + 24 * ctx.SpeedPercent / 100, 0, int.MaxValue));
+        CompletedQualityHandler = CreateHandler<Func<PrinterQualityContext, int>>(
+            "printer/completed_quality", static ctx => (int)Math.Clamp(ctx.InputBonus + ctx.ModuleQualityTotal / 4, int.MinValue, int.MaxValue));
+    }
+}
+
+public class PrinterTrays : Workstation, IModuleBreakdownReceiver
 {
     bool IModuleBreakdownReceiver.TryReplaceModule(IGameItem installed, IGameItem product) =>
         Storage.TryGetPlacement(installed, out var position) && PrinterSlots.Modules.ContainsIndex(position.OriginIndex) &&
         Accepts(product, position.OriginIndex) && Storage.TryReplaceGridItem(installed, product);
 
     private static readonly ResourceId Note = new("ps", "item", "postit");
-    internal PrinterTrays(MachineDefinition def, IItemFactory factory) : base(def, factory, PrinterSlots.Manual + 1, Accepts,
+    public PrinterTrays(MachineDefinition def, IItemFactory factory) : base(def, factory, PrinterSlots.Manual + 1, Accepts,
         null, new[] { PrinterSlots.Input, PrinterSlots.Output, PrinterSlots.Modules }, true) { PreferredOutput = PrinterSlots.Output; }
     protected override bool IsModuleSocket(int index) => index == PrinterSlots.Chip || base.IsModuleSocket(index);
     protected override bool IsBatterySocket(int index) => index == PrinterSlots.Battery;
@@ -47,7 +96,7 @@ public interface IPrintJob : IItemComponent
     ResourceId? Product { get; }
 }
 
-internal sealed class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, IPrintJob, ICheckedItemProcessor, ITurboBoostTarget, IRechargeableMachine, IItemDocumentStateComponent
+public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, IPrintJob, ICheckedItemProcessor, ITurboBoostTarget, IRechargeableMachine, IItemDocumentStateComponent
 {
     private readonly PrinterTrays trays;
     private readonly IItemFactory factory;
@@ -83,7 +132,7 @@ internal sealed class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemC
     public int ProductsRemaining => remainingOutputs;
     public ResourceId? Product => Active ? product : null;
     private bool Active => remainingOutputs > 0;
-    internal Printer(PrinterTrays trays, IItemFactory factory, IItemRegistry items)
+    public Printer(PrinterTrays trays, IItemFactory factory, IItemRegistry items)
     {
         this.trays = trays; this.factory = factory; this.items = items;
         trays.Locked = slot => Active && (slot == PrinterSlots.Chip || PrinterSlots.Modules.ContainsIndex(slot));
@@ -110,8 +159,26 @@ internal sealed class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemC
         }
         return (speed, efficiency);
     }
-    private static int Cost(long efficiency) => (int)Math.Clamp(8 - 8 * efficiency / 100, 1, int.MaxValue);
-    public int PowerDraw => Cost(ModuleRates().Efficiency);
+
+    private int ComputeCost(long speed, long efficiency, IReadOnlyList<IPrinterModule> modules) =>
+        trays.Definition is PrinterDefinition def
+            ? def.PowerCostHandler.Value(new PrinterStatsContext(this, speed, efficiency, modules))
+            : (int)Math.Clamp(8 - 8 * efficiency / 100, 1, int.MaxValue);
+
+    private int ComputeWork(long speed, long efficiency, IReadOnlyList<IPrinterModule> modules) =>
+        trays.Definition is PrinterDefinition def
+            ? def.WorkPerCycleHandler.Value(new PrinterStatsContext(this, speed, efficiency, modules))
+            : (int)Math.Clamp(24 + 24 * speed / 100, 0, int.MaxValue);
+
+    public int PowerDraw
+    {
+        get
+        {
+            var modules = new List<IPrinterModule>();
+            var (speed, efficiency) = ModuleRates(modules);
+            return ComputeCost(speed, efficiency, modules);
+        }
+    }
 
     private ProcessCheck Process(bool execute, ItemProcessTrigger trigger)
     {
@@ -127,9 +194,9 @@ internal sealed class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemC
         if (chip == null || !chip.TryGet<IPrintProgram>(out var program)) return ProcessCheck.BlockedKey("printer_chip");
         var modules = new List<IPrinterModule>();
         var (speed, efficiency) = ModuleRates(modules);
-        int work = (int)Math.Clamp(24 + 24 * speed / 100, 0, int.MaxValue);
+        int work = ComputeWork(speed, efficiency, modules);
         if (work == 0) return ProcessCheck.BlockedKey("printer_speed");
-        int cost = Cost(efficiency);
+        int cost = ComputeCost(speed, efficiency, modules);
         var battery = trays.GetSlot(PrinterSlots.Battery).Item;
         if (battery == null || !battery.TryGet<IItemPower>(out var power) || !power.CanSupply(cost))
             return ProcessCheck.BlockedKey("printer_power");
@@ -191,7 +258,9 @@ internal sealed class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemC
             if (p.Item.TryGet<IMachineModule>(out var generic)) total += generic.Contribution.Quality;
             else if (p.Item.TryGet<IPrinterModule>(out var module)) total += module.QualityPercent;
         }
-        return (int)Math.Clamp(inputBonus + total / 4, int.MinValue, int.MaxValue);
+        return trays.Definition is PrinterDefinition def
+            ? def.CompletedQualityHandler.Value(new PrinterQualityContext(this, inputBonus, total))
+            : (int)Math.Clamp(inputBonus + total / 4, int.MinValue, int.MaxValue);
     }
 
     private bool DeliverLocked()

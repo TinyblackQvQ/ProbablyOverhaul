@@ -34,6 +34,7 @@ internal static class HeavyEquipment
     }
     internal static void Configure(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.MachineManuals, MachineInstructions.RegisterVanillaManuals);
         plan.OnPostRegister(BuiltInFlows.Items, MachineInstructions.Register);
         plan.OnRegister(BuiltInFlows.NightServices, w =>
         {

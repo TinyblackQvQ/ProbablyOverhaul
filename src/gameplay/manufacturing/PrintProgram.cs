@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
 
@@ -15,6 +16,19 @@ public readonly struct PrintMaterial
     {
         if (item.Kind != "item" || count <= 0) throw new ArgumentException("Invalid print material.");
         Item = item; Count = count; this.name = name;
+    }
+}
+
+public readonly struct PrintMaterialSpec
+{
+    public ResourceId ItemId { get; }
+    public int Count { get; }
+
+    public PrintMaterialSpec(ResourceId itemId, int count)
+    {
+        if (itemId.Kind != "item" || count <= 0) throw new ArgumentException("Invalid print material.");
+        ItemId = itemId;
+        Count = count;
     }
 }
 
@@ -51,9 +65,85 @@ public readonly struct PrintBatch
 
 public interface IPrintedProduct : IItemComponent { void FinishPrint(int quality); }
 
-internal enum PrintKind { Standard, Melee, Frame, Parts }
+public enum PrintKind { Standard, Melee, Frame, Parts }
 
-internal sealed class StockPrintProgram : IPrintProgram, ISharableComponent, IItemInfoProvider
+public readonly struct PrintProgramModuleCheck
+{
+    public PrintProgramDefinition Program { get; }
+    public IReadOnlyList<IPrinterModule> Modules { get; }
+    public bool AcceptedByDefault { get; }
+
+    public PrintProgramModuleCheck(PrintProgramDefinition program, IReadOnlyList<IPrinterModule> modules, bool acceptedByDefault)
+    {
+        Program = program;
+        Modules = modules;
+        AcceptedByDefault = acceptedByDefault;
+    }
+}
+
+public readonly struct PrintProgramBatchContext
+{
+    public PrintProgramDefinition Program { get; }
+    public IReadOnlyList<IGameItem> Inputs { get; }
+    public IReadOnlyList<IPrinterModule> Modules { get; }
+    public PrintBatch DefaultBatch { get; }
+
+    public PrintProgramBatchContext(PrintProgramDefinition program, IReadOnlyList<IGameItem> inputs,
+        IReadOnlyList<IPrinterModule> modules, PrintBatch defaultBatch)
+    {
+        Program = program;
+        Inputs = inputs;
+        Modules = modules;
+        DefaultBatch = defaultBatch;
+    }
+}
+
+public sealed class PrintProgramDefinition : FunctionDefinition
+{
+    private static readonly int[] DefaultMetalQuality = { -30, -20, 0, 20, 30, 100 };
+    private static readonly int[] DefaultMetalYield = { 2, 3, 3, 4, 4, 5 };
+
+    public ResourceId Target { get; set; }
+    public ResourceId ChipItemId { get; set; }
+    public string ChipName { get; set; }
+    public int Count { get; set; }
+    public int Price { get; set; }
+    public int Work { get; set; }
+    public string Sprite { get; set; }
+    public PrintKind Kind { get; set; }
+    public bool RequiresMetal { get; set; }
+    public bool RequiresCnc => Kind == PrintKind.Frame || Kind == PrintKind.Parts;
+    public bool AttachesShabbyCondition { get; set; }
+    public List<PrintMaterialSpec> Materials { get; }
+    public int[] MetalQualityBonuses { get; }
+    public int[] MetalYieldCounts { get; }
+    public HandlerSlot<Func<PrintProgramModuleCheck, bool>> AcceptsModulesHandler { get; }
+    public HandlerSlot<Func<PrintProgramBatchContext, PrintBatch>> MakeBatchHandler { get; }
+
+    public PrintProgramDefinition(ResourceId id, ResourceId target, ResourceId chipItemId, string chipName,
+        int count, int price, int work, string sprite, PrintKind kind, bool requiresMetal,
+        params PrintMaterialSpec[] materials) : base(id)
+    {
+        Target = target;
+        ChipItemId = chipItemId;
+        ChipName = chipName;
+        Count = count;
+        Price = price;
+        Work = work;
+        Sprite = sprite;
+        Kind = kind;
+        RequiresMetal = requiresMetal;
+        Materials = new List<PrintMaterialSpec>(materials ?? Array.Empty<PrintMaterialSpec>());
+        MetalQualityBonuses = (int[])DefaultMetalQuality.Clone();
+        MetalYieldCounts = (int[])DefaultMetalYield.Clone();
+        AcceptsModulesHandler = DefineFunction<Func<PrintProgramModuleCheck, bool>>(
+            static check => check.AcceptedByDefault, "print_program/accepts_modules");
+        MakeBatchHandler = DefineFunction<Func<PrintProgramBatchContext, PrintBatch>>(
+            static ctx => ctx.DefaultBatch, "print_program/make_batch");
+    }
+}
+
+public class StockPrintProgram : IPrintProgram, ISharableComponent, IItemInfoProvider
 {
     private readonly I18n.TextRef workTitle, materialTitle, modulesTitle, metalText, cncText;
     private readonly string workText;
@@ -64,17 +154,38 @@ internal sealed class StockPrintProgram : IPrintProgram, ISharableComponent, IIt
         public MaterialLine(string name, int count) { Name = name; Text = $"{count} × {name}"; }
     }
     private readonly MaterialLine[] materialRows;
+    private readonly PrintProgramDefinition definition;
     private readonly ResourceId product;
     private readonly int count;
     private readonly bool metal, cnc;
     private readonly PrintKind kind;
+    private readonly int[] metalQuality;
+    private readonly int[] metalYield;
+
+    public PrintProgramDefinition Definition => definition;
     public int Work { get; }
     public IReadOnlyList<PrintMaterial> Materials { get; }
-    internal StockPrintProgram(ResourceId product, int count, int work, PrintKind kind, bool metal,
+
+    public StockPrintProgram(PrintProgramDefinition definition, Func<string, string, I18n.TextRef> text, params PrintMaterial[] materials)
+        : this(definition ?? throw new ArgumentNullException(nameof(definition)), definition.Target, definition.Count, definition.Work,
+            definition.Kind, definition.RequiresMetal, text, materials)
+    {
+    }
+
+    public StockPrintProgram(ResourceId product, int count, int work, PrintKind kind, bool metal,
+        Func<string, string, I18n.TextRef> text, params PrintMaterial[] materials)
+        : this(null, product, count, work, kind, metal, text, materials)
+    {
+    }
+
+    private StockPrintProgram(PrintProgramDefinition definition, ResourceId product, int count, int work, PrintKind kind, bool metal,
         Func<string, string, I18n.TextRef> text, params PrintMaterial[] materials)
     {
+        this.definition = definition;
         this.product = product; this.count = count; Work = work; this.kind = kind;
         this.metal = metal; cnc = kind == PrintKind.Frame || kind == PrintKind.Parts;
+        metalQuality = definition?.MetalQualityBonuses ?? new[] { -30, -20, 0, 20, 30, 100 };
+        metalYield = definition?.MetalYieldCounts ?? new[] { 2, 3, 3, 4, 4, 5 };
         Materials = Array.AsReadOnly(materials);
         workTitle = text("work_label", "Required work");
         materialTitle = text("material_label", "Material");
@@ -84,6 +195,7 @@ internal sealed class StockPrintProgram : IPrintProgram, ISharableComponent, IIt
         workText = work.ToString();
         materialRows = new MaterialLine[materials.Length];
     }
+
     public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         output.Add(new ItemInfoEntry(workText, workTitle.Value));
@@ -98,14 +210,17 @@ internal sealed class StockPrintProgram : IPrintProgram, ISharableComponent, IIt
         if (metal) output.Add(new ItemInfoEntry(metalText.Value, modulesTitle.Value));
         if (cnc) output.Add(new ItemInfoEntry(cncText.Value, modulesTitle.Value));
     }
+
     public bool AcceptsModules(IReadOnlyList<IPrinterModule> modules)
     {
         bool hasMetal = false, hasCnc = false;
         foreach (var module in modules) { hasMetal |= module.Metal; hasCnc |= module.Cnc; }
-        return (!metal || hasMetal) && (!cnc || hasCnc);
+        bool accepted = (!metal || hasMetal) && (!cnc || hasCnc);
+        return definition != null
+            ? definition.AcceptsModulesHandler.Value(new PrintProgramModuleCheck(definition, modules, accepted))
+            : accepted;
     }
-    private static readonly int[] metalQuality = { -30, -20, 0, 20, 30, 100 };
-    private static readonly int[] metalYield = { 2, 3, 3, 4, 4, 5 };
+
     public PrintBatch MakeBatch(IReadOnlyList<IGameItem> inputs, IReadOnlyList<IPrinterModule> modules)
     {
         long bonus = 0;
@@ -120,6 +235,9 @@ internal sealed class StockPrintProgram : IPrintProgram, ISharableComponent, IIt
             }
         if (kind == PrintKind.Melee) quantity = checked((int)(quantity + bonus));
         int materialQuality = kind is PrintKind.Melee or PrintKind.Frame ? (int)(ingotBonus / Math.Max(1, ingots)) : 0;
-        return new PrintBatch(product, quantity, materialQuality);
+        var batch = new PrintBatch(product, quantity, materialQuality);
+        return definition != null
+            ? definition.MakeBatchHandler.Value(new PrintProgramBatchContext(definition, inputs, modules, batch))
+            : batch;
     }
 }

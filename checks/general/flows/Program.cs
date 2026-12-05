@@ -180,6 +180,7 @@ CheckInteractionAndEquippableFlows(bus);
 CheckTooltipContextAppraisalAndAssets(bus);
 CheckWaterTreatmentBottlesRefrigerationAndWorkstations(bus);
 CheckAquacultureAndAgricultureHooks(bus);
+CheckManufacturingAndMachineHooks(bus);
 CheckFailedPublication(bus);
 CheckItemWindows(bus);
 CheckDefinitionCatalogue(bus);
@@ -1760,6 +1761,212 @@ partial class Program
         _ = HydroponicWater.Damage(50);
         _ = AnimalGenome.Mutate(10f, 10f);
         Console.WriteLine("Aquaculture species treatment/anti-feed hooks, open RasRemediations, and hydroponic/husbandry extensibility checks passed.");
+    }
+
+    private static void CheckManufacturingAndMachineHooks(EventBus bus)
+    {
+        var registry = new ItemRegistry();
+        var reg = new ContentRegistration(registry, bus);
+
+        var customMachineId = new ResourceId("testmod", "item", "custom_machine");
+        var customManualId = new ResourceId("testmod", "machine_manual", "custom_machine");
+        var customWidgetId = new ResourceId("testmod", "item", "custom_widget");
+        var vipProgramId = new ResourceId("testmod", "keycard_program", "vip");
+        var printProgId = new ResourceId("testmod", "print_program", "widget_batch");
+        var batteryId = new ResourceId("testmod", "item", "bench_battery");
+
+        int manualInstallHooks = 0, keycardProducedHooks = 0, desequencerSpeedHooks = 0;
+        int printBatchHooks = 0, printerQualityHooks = 0, bottleCreateHooks = 0, bottlePrintHooks = 0;
+        int furnaceOutcomeHooks = 0, lastPrintedQuality = -1;
+
+        var mod = new Mod("testmod", plan =>
+        {
+            plan.OnRegister(BuiltInFlows.MachineManuals, w =>
+            {
+                var texts = w.Texts.ForSource(w.Source);
+                texts.Register("en", new Dictionary<string, string>
+                {
+                    ["machine_manual/custom_machine:title"] = "Custom Machine Manual",
+                    ["machine_manual/custom_machine:flavor"] = "Custom operating note."
+                });
+                var manual = new MachineManualDefinition(
+                    customManualId, customMachineId,
+                    texts.Bind(customManualId, "title"),
+                    texts.Bind(customManualId, "flavor"));
+                w.Register(manual);
+                w.Edit(manual.InstallNoteHandler).RegAfter((ref FunctionCall<IGameItem, ValueTuple> call) =>
+                {
+                    manualInstallHooks++;
+                    call.Arguments.CustomDescription = "Hooked note";
+                });
+            });
+
+            plan.OnRegister(BuiltInFlows.KeycardPrograms, w =>
+            {
+                var vip = new KeycardProgramDefinition(vipProgramId, "vip", null, "sec_keycard", 50, 120, 20, 0, 0);
+                w.Register(vip);
+                w.Edit(vip.OnProducedHandler).RegAfter((ref FunctionCall<KeycardProducedContext, ValueTuple> call) =>
+                {
+                    keycardProducedHooks++;
+                    call.Arguments.ProducedCard.CustomName = "VIP Cleared";
+                });
+            });
+
+            plan.OnRegister(BuiltInFlows.PrintPrograms, w =>
+            {
+                var widgetProg = new PrintProgramDefinition(
+                    printProgId, customWidgetId,
+                    new ResourceId("testmod", "item", "widget_chip"),
+                    "Widget Chip", 1, 100, 10, "printer_chip2", PrintKind.Standard, false,
+                    new PrintMaterialSpec(StockItem.Item("scrap_metal"), 1));
+                w.Register(widgetProg);
+                w.Edit(widgetProg.MakeBatchHandler).RegAfter((ref FunctionCall<PrintProgramBatchContext, PrintBatch> call) =>
+                {
+                    printBatchHooks++;
+                    var b = call.Result;
+                    call.Result = new PrintBatch(b.Product, b.Count, b.Quality + 15);
+                });
+            });
+
+            plan.OnPostRegister(BuiltInFlows.BottlePrinterRecipes, w =>
+            {
+                var small = w.Get(ResourceId.Parse("ps::bottle_recipe/small"));
+                w.Edit(small.CreateBottleHandler).RegAfter((ref FunctionCall<BottlePrintRecipeContext, IGameItem> call) =>
+                    bottleCreateHooks++);
+            });
+
+            plan.OnRegister(BuiltInFlows.Items, w =>
+            {
+                var widgetDef = new ItemDefinition(customWidgetId, ShapeGrid.SingleCell, b =>
+                {
+                    b.Add<IPrintedProduct>(new CapturePrintedQuality(q => lastPrintedQuality = q));
+                }) { DefaultName = "Custom Widget" };
+                w.Register(widgetDef);
+
+                var batDef = new ItemDefinition(batteryId, ShapeGrid.SingleCell, b => b.Add<IItemPower>(new StoredItemPower(200, 200)));
+                batDef.AddCategory(w.Categories.Get(new ResourceId(ResourceId.VanillaSource, "category", "power_source")));
+                w.Register(batDef);
+
+                var machineDef = new WorkstationDefinition(customMachineId, ShapeGrid.SingleCell, (b, d) =>
+                {
+                    var ws = new Workstation(d, b.Factory, 1, (item, _) => item.Definition.Id.Equals(StockItem.Item("postit")));
+                    b.Add<IItemMachine>(ws);
+                    b.Add<IWorkstationAccess>(ws);
+                    b.Add<IItemContents>(ws);
+                });
+                w.Register(machineDef);
+            });
+
+            plan.OnPostRegister(BuiltInFlows.Items, w =>
+            {
+                var desequencer = (DesequencerDefinition)w.Items.Get(StockItem.Item("desequencer"));
+                w.Edit(desequencer.SpeedHandler).RegAfter((ref FunctionCall<ModuleStats, int> call) =>
+                {
+                    desequencerSpeedHooks++;
+                    call.Result += 10;
+                });
+
+                var printer = (PrinterDefinition)w.Items.Get(StockItem.Item("printer"));
+                w.Edit(printer.CompletedQualityHandler).RegAfter((ref FunctionCall<PrinterQualityContext, int> call) =>
+                {
+                    printerQualityHooks++;
+                    call.Result += 5;
+                });
+
+                var bottlePrinter = (BottlePrinterDefinition)w.Items.Get(StockItem.Item("bottle_printer"));
+                w.Edit(bottlePrinter.PrintHandler).RegAfter((ref FunctionCall<BottlePrinterPrintCheck, bool> call) =>
+                    bottlePrintHooks++);
+
+                var furnace = (FurnaceDefinition)w.Items.Get(StockItem.Item("furnace"));
+                w.Edit(furnace.SmeltOutcomeHandler).RegAfter((ref FunctionCall<FurnaceSmeltContext, FurnaceSmeltOutcome> call) =>
+                {
+                    furnaceOutcomeHooks++;
+                    var o = call.Result;
+                    if (o.CanRun && o.IsSmelt)
+                        call.Result = new FurnaceSmeltOutcome(o.CanRun, o.IsSmelt, o.ProductId, o.Count, (int)MetalPurity.Perfect, o.ConsumeFlux, o.ConsumedInputCount);
+                });
+
+                var toolbox = (ToolboxDefinition)w.Items.Get(StockItem.Item("toolbox"));
+                toolbox.AcceptedItems.Add(customWidgetId);
+            });
+        });
+
+        reg.Load(new ContentMod[] { new BaseGameContent(), mod });
+
+        // 1. MachineManuals + MachineInstructions.Install
+        using var customMachine = reg.ItemFactory.Create(customMachineId);
+        MachineInstructions.Install(reg.ItemFactory, customMachine);
+        var installedNote = customMachine.Get<IWorkstationAccess>().GetSlot(0).Item;
+        if (manualInstallHooks != 1 || installedNote == null || installedNote.DisplayName != "Custom Machine Manual" ||
+            installedNote.CustomDescription != "Hooked note")
+            throw new InvalidOperationException("Open MachineManuals flow or InstallNoteHandler failed.");
+
+        // 2. KeycardPrograms + DesequencerDefinition hooks
+        using var desequencerItem = reg.ItemFactory.Create(StockItem.Item("desequencer"));
+        using var deseqBattery = reg.ItemFactory.Create(batteryId);
+        using var vipChip = reg.ItemFactory.Create(new ResourceId("testmod", "item", "crypto_module_vip"));
+        using var blankCard = reg.ItemFactory.Create(StockItem.Item("blank_keycard"));
+        var deseqAccess = desequencerItem.Get<IWorkstationAccess>();
+        if (!deseqAccess.TryPutItem(deseqBattery, 0) ||
+            !deseqAccess.TryPutItem(vipChip, Desequencer.Chip) ||
+            !deseqAccess.TryPutItem(blankCard, Desequencer.Input) ||
+            !desequencerItem.Get<IItemProcessor>().ProcessOnce(ItemProcessTrigger.Overnight))
+            throw new InvalidOperationException("Desequencer failed to run modded VIP keycard program.");
+        var producedCard = deseqAccess.GetSlot(Desequencer.Output).Item;
+        if (keycardProducedHooks != 1 || desequencerSpeedHooks == 0 || producedCard == null || producedCard.CustomName != "VIP Cleared")
+            throw new InvalidOperationException("KeycardProgramDefinition.OnProducedHandler or DesequencerDefinition.SpeedHandler failed.");
+
+        // 3. PrintPrograms + PrinterDefinition hooks
+        using var printerItem = reg.ItemFactory.Create(StockItem.Item("printer"));
+        using var printerBattery = reg.ItemFactory.Create(batteryId);
+        using var widgetChip = reg.ItemFactory.Create(new ResourceId("testmod", "item", "widget_chip"));
+        using var scrapForPrint = reg.ItemFactory.Create(StockItem.Item("scrap_metal"));
+        var printAccess = printerItem.Get<IWorkstationAccess>();
+        if (!printAccess.TryPutItem(printerBattery, PrinterSlots.Battery) ||
+            !printAccess.TryPutItem(widgetChip, PrinterSlots.Chip) ||
+            !printAccess.TryPutItem(scrapForPrint, PrinterSlots.Input.Start) ||
+            !printerItem.Get<IItemProcessor>().ProcessOnce(ItemProcessTrigger.Overnight))
+            throw new InvalidOperationException("Printer failed to run modded PrintProgramDefinition.");
+        if (printBatchHooks != 1 || printerQualityHooks != 1 || lastPrintedQuality != 20)
+            throw new InvalidOperationException("PrintProgramDefinition.MakeBatchHandler or PrinterDefinition.CompletedQualityHandler failed.");
+
+        // 4. BottlePrinterRecipes + BottlePrinterDefinition hooks
+        using var bpItem = reg.ItemFactory.Create(StockItem.Item("bottle_printer"));
+        using var bpBattery = reg.ItemFactory.Create(batteryId);
+        if (!bpItem.Get<IWorkstationAccess>().TryPutItem(bpBattery, 0) ||
+            !bpItem.Get<IBottlePrinter>().Print(BottleSize.Small) ||
+            bottleCreateHooks != 1 || bottlePrintHooks != 1)
+            throw new InvalidOperationException("BottlePrinterRecipeDefinition or BottlePrinterDefinition hooks failed.");
+
+        // 5. FurnaceDefinition hooks
+        using var furnaceItem = reg.ItemFactory.Create(StockItem.Item("furnace"));
+        using var furnaceBattery = reg.ItemFactory.Create(batteryId);
+        using var scrap1 = reg.ItemFactory.Create(StockItem.Item("scrap_metal"));
+        using var scrap2 = reg.ItemFactory.Create(StockItem.Item("scrap_metal"));
+        var furnaceAccess = furnaceItem.Get<IWorkstationAccess>();
+        if (!furnaceAccess.TryPutItem(furnaceBattery, 0) ||
+            !furnaceAccess.TryPutItem(scrap1, furnaceAccess.FindInput(scrap1)) ||
+            !furnaceAccess.TryPutItem(scrap2, furnaceAccess.FindInput(scrap2)) ||
+            !furnaceItem.Get<IItemProcessor>().ProcessOnce(ItemProcessTrigger.Overnight))
+            throw new InvalidOperationException("Furnace failed to process with SmeltOutcomeHandler hook.");
+        var ingot = furnaceAccess.GetSlot(Furnace.Output.Start).Item;
+        if (furnaceOutcomeHooks != 1 || ingot == null || ingot.Get<IMetalMaterial>().Purity != MetalPurity.Perfect)
+            throw new InvalidOperationException("FurnaceDefinition.SmeltOutcomeHandler hook did not apply Perfect purity.");
+
+        // 6. ToolboxDefinition AcceptedItems extension
+        using var toolboxItem = reg.ItemFactory.Create(StockItem.Item("toolbox"));
+        using var widgetItem = reg.ItemFactory.Create(customWidgetId);
+        if (!toolboxItem.Get<IWorkstationAccess>().CanPutItem(widgetItem, 0))
+            throw new InvalidOperationException("ToolboxDefinition.AcceptedItems failed to admit custom widget.");
+
+        Console.WriteLine("Open MachineManuals, KeycardPrograms, PrintPrograms, BottlePrinterRecipes, FurnaceDefinition, and ToolboxDefinition checks passed.");
+    }
+
+    private sealed class CapturePrintedQuality : IPrintedProduct, ISharableComponent
+    {
+        private readonly Action<int> capture;
+        public CapturePrintedQuality(Action<int> capture) => this.capture = capture;
+        public void FinishPrint(int quality) => capture(quality);
     }
 }
 

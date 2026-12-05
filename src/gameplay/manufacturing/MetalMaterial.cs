@@ -41,17 +41,17 @@ public sealed class MetalMaterial : ItemComponent, IMetalMaterial, IItemStateCom
 }
 
 /// <summary>The stock ingot's valuation and read-only tooltip both use the material installed on this instance.</summary>
-internal sealed class IngotValue : ItemComponent, IItemUnitValue, IItemInfoProvider
+public sealed class IngotValue : ItemComponent, IItemUnitValue, IItemInfoProvider
 {
-    private static readonly int[] modifiers = { -25, -15, 0, 25, 50, 200 };
+    public int[] PurityModifiers { get; } = { -25, -15, 0, 25, 50, 200 };
     private readonly TextRef title;
     private readonly TextRef[] grades;
     private IMetalMaterial material;
 
-    internal IngotValue(TextRef title, TextRef[] grades) { this.title = title; this.grades = grades; }
+    public IngotValue(TextRef title, TextRef[] grades) { this.title = title; this.grades = grades; }
     private IMetalMaterial Material => material ??= Owner.Get<IMetalMaterial>();
     public long UnitValue => (long)Math.Clamp(decimal.Round(Owner.Definition.DefaultUnitValue *
-        (100m + modifiers[(int)Material.Purity]) / 100m), 0, long.MaxValue);
+        (100m + PurityModifiers[(int)Material.Purity]) / 100m), 0, long.MaxValue);
     public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output) =>
         output.Add(new ItemInfoEntry(grades[(int)Material.Purity].Value, title.Value));
 }

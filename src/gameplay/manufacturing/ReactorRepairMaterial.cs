@@ -9,21 +9,22 @@ public interface IReactorIntegrity : IItemComponent
     bool TryRepair(int integrityRestored, int maximumIntegrityLost);
 }
 
-internal sealed class ReactorRepairMaterial : Upgrades.UpgradeMaterialTool
+public class ReactorRepairMaterial : Upgrades.UpgradeMaterialTool
 {
-    private readonly int restore, maximumLoss;
-    internal ReactorRepairMaterial(int restore, int maximumLoss)
+    public int IntegrityRestored { get; set; }
+    public int MaximumIntegrityLoss { get; set; }
+    public ReactorRepairMaterial(int restore, int maximumLoss)
     {
-        this.restore = restore;
-        this.maximumLoss = maximumLoss;
+        IntegrityRestored = restore;
+        MaximumIntegrityLoss = maximumLoss;
     }
 
     public override bool UseOnDrop(IGameItem target, ItemDropPhase phase)
     {
         if (Owner?.Lifecycle != ItemLifecycle.Alive || target?.Lifecycle != ItemLifecycle.Alive ||
             !target.TryGet<IReactorIntegrity>(out var integrity)) return false;
-        if (phase == ItemDropPhase.Preview) return integrity.CanRepair(restore, maximumLoss);
-        if (!integrity.TryRepair(restore, maximumLoss)) return false;
+        if (phase == ItemDropPhase.Preview) return integrity.CanRepair(IntegrityRestored, MaximumIntegrityLoss);
+        if (!integrity.TryRepair(IntegrityRestored, MaximumIntegrityLoss)) return false;
         Owner.Destroy();
         return true;
     }

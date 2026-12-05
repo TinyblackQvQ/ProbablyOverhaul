@@ -80,7 +80,7 @@ internal sealed class BaseGameContent : ContentMod
         LiquidContainerContent.Configure(plan, openingText, liquidSprites);
         AgricultureContent.ConfigureFarms(plan, liquidSprites);
         plan.OnRegister(BuiltInFlows.Categories, w => w.RegisterCategory("access_card"));
-        plan.OnRegister(BuiltInFlows.Items, Manufacturing.Desequencer.Register);
+        Manufacturing.Desequencer.Configure(plan);
         AgricultureContent.ConfigureGenetics(plan, liquidSprites);
         Blender.Configure(plan);
         LaboratoryEquipment.Configure(plan, openingText);

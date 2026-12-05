@@ -27,12 +27,54 @@ internal static partial class PrintingContent
         ModuleAffixes.Register(plan,bind);
         plan.OnRegister(EquipmentSockets.Layouts, RegisterEquipmentLayouts);
         plan.OnRegister(EquipmentArtwork.Placements, EquipmentArtwork.RegisterVanilla);
+        plan.OnRegister(BuiltInFlows.PrintPrograms, RegisterVanillaPrograms);
         plan.OnRegister(BuiltInFlows.Items, (w, results) => UniversalModule.Register(w, results.Get(ModuleAffixes.Definitions)));
         plan.OnRegister(BuiltInFlows.Items, RegisterMaterialsAndModules);
         plan.OnRegister(BuiltInFlows.Items, (w, results) => RegisterEquipment(w, results.Get(EquipmentSockets.Layouts), results.Get(EquipmentArtwork.Placements), sprites));
         plan.OnRegister(BuiltInFlows.Items, (w, results) => RegisterAttachments(w, results.Get(EquipmentSockets.Layouts), results.Get(EquipmentArtwork.Placements), sprites));
         plan.OnRegister(BuiltInFlows.Items, w => RegisterChips(w, bind));
         plan.OnRegister(BuiltInFlows.Items, RegisterPrinter);
+    }
+
+    private static void RegisterVanillaPrograms(DefinitionWriter<PrintProgramDefinition> writer)
+    {
+        PrintMaterialSpec Spec(string id, int count) => new(new ResourceId(writer.Source, "item", id), count);
+        void Program(string suffix, string target, int count, int price, int work, string sprite, PrintKind kind, bool metal, params PrintMaterialSpec[] materials)
+        {
+            var def = new PrintProgramDefinition(
+                new ResourceId(writer.Source, "print_program", suffix),
+                new ResourceId(writer.Source, "item", target),
+                new ResourceId(writer.Source, "item", "printer_chip_" + suffix),
+                "3D Printer Chip (" + target.Replace('_', ' ') + ")",
+                count, price, work, sprite, kind, metal, materials);
+            if (suffix == "pistol") def.AttachesShabbyCondition = true;
+            writer.Register(def);
+        }
+
+        Program("pistol", "printed_gun", 1, 250, 50, "printer_chip_pistol", PrintKind.Standard, false, Spec("printer_plastic", 2));
+        Program("pistol_double", "printed_gun", 2, 400, 60, "printer_chip_pistol", PrintKind.Standard, false, Spec("printer_plastic", 3));
+        Program("makeshift_rds", "rds_makeshift", 4, 200, 20, "printer_chip2", PrintKind.Standard, false, Spec("printer_plastic", 1), Spec("common_electronic", 1));
+        Program("makeshift_toy_laser", "laser_toy", 4, 200, 20, "printer_chip2", PrintKind.Standard, false, Spec("printer_plastic", 1), Spec("common_electronic", 1));
+        Program("internal_springs_improved", "internal_springs_improved", 4, 150, 20, "printer_chip2", PrintKind.Standard, false, Spec("scrap_metal", 2));
+        Program("rds", "rds", 2, 300, 24, "printer_chip4", PrintKind.Standard, false, Spec("scrap_metal", 3), Spec("common_electronic", 1));
+        Program("laser_sight", "laser", 2, 300, 24, "printer_chip4", PrintKind.Standard, false, Spec("scrap_metal", 2), Spec("common_electronic", 1));
+        Program("silencer", "silencer", 2, 300, 24, "printer_chip4", PrintKind.Standard, false, Spec("scrap_metal", 5));
+        Program("22_mag", "mag_22", 2, 250, 24, "printer_chip3", PrintKind.Standard, false, Spec("printer_plastic", 1));
+        Program("22_mag_ext", "mag_22_ext", 2, 350, 48, "printer_chip3", PrintKind.Standard, false, Spec("printer_plastic", 3));
+        Program("22_mag_high", "mag_22_high", 2, 300, 36, "printer_chip3", PrintKind.Standard, false, Spec("printer_plastic", 2));
+        Program("10_mag", "mag_10mm", 2, 300, 36, "printer_chip4", PrintKind.Standard, true, Spec("scrap_metal", 3));
+        Program("10_mag_ext", "mag_10mm_ext", 1, 400, 60, "printer_chip4", PrintKind.Standard, true, Spec("scrap_metal", 3));
+        Program("10_mag_high", "mag_10mm_high", 1, 350, 48, "printer_chip4", PrintKind.Standard, true, Spec("scrap_metal", 2));
+        Program("small_bottle", "small_bottled_water", 6, 100, 10, "printer_chip2", PrintKind.Standard, false, Spec("printer_plastic", 1));
+        Program("box_cutter", "box_cutter", 3, 150, 34, "printer_chip6", PrintKind.Melee, false, Spec("scrap_metal", 2), Spec("printer_plastic", 1));
+        Program("kitchen_knife", "kitchen_knife", 4, 200, 64, "printer_chip6", PrintKind.Melee, false, Spec("scrap_metal", 3), Spec("printer_plastic", 1));
+        Program("hatchet", "hatchet", 4, 250, 75, "printer_chip6", PrintKind.Melee, false, Spec("scrap_metal", 4), Spec("printer_plastic", 1));
+        Program("kitchen_cleaver", "kitchen_cleaver", 4, 300, 82, "printer_chip6", PrintKind.Melee, false, Spec("scrap_metal", 5), Spec("printer_plastic", 2));
+        Program("combat_knife", "combat_knife", 5, 380, 98, "printer_chip6", PrintKind.Melee, true, Spec("metal_ingot", 2));
+        Program("combat_machete", "combat_machete", 3, 480, 120, "printer_chip6", PrintKind.Melee, true, Spec("metal_ingot", 3));
+        Program("handmade_pistol_frame", "handmade_pistol_frame", 1, 350, 60, "printer_chip_pistol", PrintKind.Frame, true, Spec("metal_ingot", 1));
+        Program("heavy_handmade_pistol_frame", "heavy_handmade_pistol_frame", 1, 450, 70, "printer_chip_pistol", PrintKind.Frame, true, Spec("metal_ingot", 1), Spec("scrap_metal", 1));
+        Program("gun_part", "gun_part", 3, 300, 30, "printer_chip_pistol", PrintKind.Parts, true, Spec("metal_ingot", 1));
     }
 
     private static void RegisterEquipmentLayouts(EquipmentSocketLayoutWriter w)
@@ -70,16 +112,16 @@ internal static partial class PrintingContent
             .SetAnchor(EquipmentSocketKind.Barrel, 109, -4));
     }
     private sealed class Part : IAssemblyPart, ISharableComponent { }
-    private sealed class Module : IPrinterModule, ISharableComponent
+    public sealed class PrinterModule : IPrinterModule, ISharableComponent
     {
         public bool Metal { get; }
         public bool Cnc { get; }
         public int ExtraMeleeOutputs { get; }
         public int SpeedPercent { get; }
         public int EfficiencyPercent { get; }
-        public int QualityPercent => 0;
-        internal Module(bool metal, bool cnc, int extra, int speed, int efficiency)
-        { Metal = metal; Cnc = cnc; ExtraMeleeOutputs = extra; SpeedPercent = speed; EfficiencyPercent = efficiency; }
+        public int QualityPercent { get; }
+        public PrinterModule(bool metal, bool cnc, int extra, int speed, int efficiency, int quality = 0)
+        { Metal = metal; Cnc = cnc; ExtraMeleeOutputs = extra; SpeedPercent = speed; EfficiencyPercent = efficiency; QualityPercent = quality; }
     }
     private static ItemDefinition Stock(ItemWriter w, string id, string name, int price, string footprint, string atlas, string sprite, Action<ItemBuilder> build, params string[] categories) =>
         Stock(w, id, name, price, footprint, new ShopSpriteReference(atlas, sprite), build, categories);
@@ -132,11 +174,11 @@ internal static partial class PrintingContent
         Stock(w, "common_electronic", "Common Electronics", 33, "111/111", material, "electronic1", null, "material");
         var part = new Part();
         Stock(w, "gun_part", "Gun Part", 25, "111/111", material, "gun_part", b => b.Add<IAssemblyPart>(part), "material", "gunsmith_supply");
-        void AddModule(string id, string name, string sprite, int price, Module effect, params object[] args) =>
+        void AddModule(string id, string name, string sprite, int price, PrinterModule effect, params object[] args) =>
             Stock(w, id, name, price, "1/1/1/1", module, sprite, b => b.Add<IPrinterModule>(effect), "printer_module").WithModuleEffect(w, args);
-        AddModule("printer_module_metal", "Metal Printing Module", "long_module1", 300, new Module(true, false, 0, 0, -50));
-        AddModule("printer_module_cnc", "CNC Module", "long_module3", 400, new Module(false, true, 0, -25, -25));
-        AddModule("printer_module_melee_batch", "Melee Batch Module", "long_module2", 250, new Module(false, false, 1, -50, -50), 1);
+        AddModule("printer_module_metal", "Metal Printing Module", "long_module1", 300, new PrinterModule(true, false, 0, 0, -50));
+        AddModule("printer_module_cnc", "CNC Module", "long_module3", 400, new PrinterModule(false, true, 0, -25, -25));
+        AddModule("printer_module_melee_batch", "Melee Batch Module", "long_module2", 250, new PrinterModule(false, false, 1, -50, -50), 1);
     }
 
     private static void RegisterEquipment(ItemWriter w, EquipmentSocketCatalog layouts, EquipmentArtworkCatalog artCatalog, Unity.Visuals.ISpriteLayerSource sprites)
@@ -196,44 +238,33 @@ internal static partial class PrintingContent
                 fields[field] = result = bind?.Invoke(labels, field, "printer_" + field, fallback) ?? texts.Bind(labels, field, fallback);
             return result;
         }
-        PrintMaterial Material(string id, int count) => new(Id(id), count, texts.Bind(Id(id), "name", w.Items.Get(Id(id)).DefaultName));
-        void Program(string suffix, string target, int count, int price, int work, string sprite, PrintKind kind, bool metal, params PrintMaterial[] materials)
+        PrintMaterial ResolveMaterial(PrintMaterialSpec spec)
         {
-            var program = new StockPrintProgram(Id(target), count, work, kind, metal, Text, materials);
-            Stock(w, "printer_chip_" + suffix, "3D Printer Chip (" + target.Replace('_', ' ') + ")", price, "1", chip, sprite,
-                b => { b.Add<IPrintProgram>(program); if (suffix == "pistol") ShabbyItemCondition.AttachTo(b); });
+            string fallback = w.Items.TryGet(spec.ItemId, out var matDef) ? matDef.DefaultName : spec.ItemId.Id;
+            return new PrintMaterial(spec.ItemId, spec.Count, w.Texts.ForSource(spec.ItemId.Source).Bind(spec.ItemId, "name", fallback));
         }
-        Program("pistol", "printed_gun", 1, 250, 50, "printer_chip_pistol", PrintKind.Standard, false, Material("printer_plastic", 2));
-        Program("pistol_double", "printed_gun", 2, 400, 60, "printer_chip_pistol", PrintKind.Standard, false, Material("printer_plastic", 3));
-        Program("makeshift_rds", "rds_makeshift", 4, 200, 20, "printer_chip2", PrintKind.Standard, false, Material("printer_plastic", 1), Material("common_electronic", 1));
-        Program("makeshift_toy_laser", "laser_toy", 4, 200, 20, "printer_chip2", PrintKind.Standard, false, Material("printer_plastic", 1), Material("common_electronic", 1));
-        Program("internal_springs_improved", "internal_springs_improved", 4, 150, 20, "printer_chip2", PrintKind.Standard, false, Material("scrap_metal", 2));
-        Program("rds", "rds", 2, 300, 24, "printer_chip4", PrintKind.Standard, false, Material("scrap_metal", 3), Material("common_electronic", 1));
-        Program("laser_sight", "laser", 2, 300, 24, "printer_chip4", PrintKind.Standard, false, Material("scrap_metal", 2), Material("common_electronic", 1));
-        Program("silencer", "silencer", 2, 300, 24, "printer_chip4", PrintKind.Standard, false, Material("scrap_metal", 5));
-        Program("22_mag", "mag_22", 2, 250, 24, "printer_chip3", PrintKind.Standard, false, Material("printer_plastic", 1));
-        Program("22_mag_ext", "mag_22_ext", 2, 350, 48, "printer_chip3", PrintKind.Standard, false, Material("printer_plastic", 3));
-        Program("22_mag_high", "mag_22_high", 2, 300, 36, "printer_chip3", PrintKind.Standard, false, Material("printer_plastic", 2));
-        Program("10_mag", "mag_10mm", 2, 300, 36, "printer_chip4", PrintKind.Standard, true, Material("scrap_metal", 3));
-        Program("10_mag_ext", "mag_10mm_ext", 1, 400, 60, "printer_chip4", PrintKind.Standard, true, Material("scrap_metal", 3));
-        Program("10_mag_high", "mag_10mm_high", 1, 350, 48, "printer_chip4", PrintKind.Standard, true, Material("scrap_metal", 2));
-        Program("small_bottle", "small_bottled_water", 6, 100, 10, "printer_chip2", PrintKind.Standard, false, Material("printer_plastic", 1));
-        Program("box_cutter", "box_cutter", 3, 150, 34, "printer_chip6", PrintKind.Melee, false, Material("scrap_metal", 2), Material("printer_plastic", 1));
-        Program("kitchen_knife", "kitchen_knife", 4, 200, 64, "printer_chip6", PrintKind.Melee, false, Material("scrap_metal", 3), Material("printer_plastic", 1));
-        Program("hatchet", "hatchet", 4, 250, 75, "printer_chip6", PrintKind.Melee, false, Material("scrap_metal", 4), Material("printer_plastic", 1));
-        Program("kitchen_cleaver", "kitchen_cleaver", 4, 300, 82, "printer_chip6", PrintKind.Melee, false, Material("scrap_metal", 5), Material("printer_plastic", 2));
-        Program("combat_knife", "combat_knife", 5, 380, 98, "printer_chip6", PrintKind.Melee, true, Material("metal_ingot", 2));
-        Program("combat_machete", "combat_machete", 3, 480, 120, "printer_chip6", PrintKind.Melee, true, Material("metal_ingot", 3));
-        Program("handmade_pistol_frame", "handmade_pistol_frame", 1, 350, 60, "printer_chip_pistol", PrintKind.Frame, true, Material("metal_ingot", 1));
-        Program("heavy_handmade_pistol_frame", "heavy_handmade_pistol_frame", 1, 450, 70, "printer_chip_pistol", PrintKind.Frame, true, Material("metal_ingot", 1), Material("scrap_metal", 1));
-        Program("gun_part", "gun_part", 3, 300, 30, "printer_chip_pistol", PrintKind.Parts, true, Material("metal_ingot", 1));
+
+        foreach (var programDef in w.Results.Get(BuiltInFlows.PrintPrograms))
+        {
+            if (w.Items.TryGet(programDef.ChipItemId, out _)) continue;
+            var resolved = new PrintMaterial[programDef.Materials.Count];
+            for (int i = 0; i < resolved.Length; i++) resolved[i] = ResolveMaterial(programDef.Materials[i]);
+            var program = new StockPrintProgram(programDef, Text, resolved);
+            var chipDef = new ItemDefinition(programDef.ChipItemId, ShapeGrid.SingleCell, b =>
+            {
+                b.Add<ShopSpriteReference>(new ShopSpriteReference(chip, programDef.Sprite));
+                b.Add<IPrintProgram>(program);
+                if (programDef.AttachesShabbyCondition) ShabbyItemCondition.AttachTo(b);
+            }) { DefaultName = programDef.ChipName, DefaultUnitValue = programDef.Price };
+            w.Register(chipDef);
+        }
     }
 
     private static void RegisterPrinter(ItemWriter w)
     {
         var definitions = w.Items;
         var printerArt = new ShopSpriteReference("Items/items_tool2", "printer_off");
-        var definition = new WorkstationDefinition(Id("printer"), ShapeGrid.Rectangle(3, 3), (b, def) =>
+        var definition = new PrinterDefinition(Id("printer"), ShapeGrid.Rectangle(3, 3), (b, def) =>
         {
             ShabbyItemCondition.AttachTo(b);
             var trays = new PrinterTrays(def, b.Factory);

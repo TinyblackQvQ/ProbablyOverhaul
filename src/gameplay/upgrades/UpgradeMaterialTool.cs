@@ -10,7 +10,7 @@ public interface IMaterialUpgradeTarget : IItemComponent
     ItemDropResult UseMaterial(IGameItem material, ItemDropPhase phase);
 }
 
-internal class UpgradeMaterialTool : ItemComponent, IItemDropSource
+public class UpgradeMaterialTool : ItemComponent, IItemDropSource
 {
     private List<Upgrade> matches;
 

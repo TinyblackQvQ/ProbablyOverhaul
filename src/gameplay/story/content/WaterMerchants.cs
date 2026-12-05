@@ -1,5 +1,6 @@
 using ProbablyOverhaul.Agriculture;
 using System;
+using System.Collections.Generic;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Gameplay;
@@ -31,7 +32,7 @@ internal static partial class WaterMerchants
         ItemDefinition magnifier = null, blueLabeler = null, ingotBook = null, satchel = null;
         ItemDefinition smallPack = null, mediumPack = null, largePack = null, storageBay = null, smugglerBay = null;
         ItemDefinition augScanner = null, projector = null, coordinator = null;
-        var crateSupplies = new (CrateLockType Type, ItemDefinition Card, ItemDefinition Chip)[Manufacturing.Desequencer.Programs.Length];
+        var crateSupplies = new List<(CrateLockType Type, ItemDefinition Card, ItemDefinition Chip)>();
         ItemDefinition machineBay = null, extendedBay = null, largeStorage = null, recharger = null, blankCard = null;
         plan.OnRegister(BuiltInFlows.Customers, (_, results) =>
         {
@@ -57,10 +58,11 @@ internal static partial class WaterMerchants
             genetics = items.Get(StockItem.Item("gene_scanner"));
             desequencer = items.Get(StockItem.Item("desequencer"));
             blankCard = items.Get(StockItem.Item("blank_keycard"));
-            for (int i = 0; i < crateSupplies.Length; i++)
+            foreach (var program in results.Get(BuiltInFlows.KeycardPrograms))
             {
-                var program = Manufacturing.Desequencer.Programs[i];
-                crateSupplies[i] = (program.Access, items.Get(StockItem.Item(program.Code + "_keycard")), items.Get(StockItem.Item("crypto_module_" + program.Code)));
+                if (program.Access != null && items.TryGet(program.TargetKeycardId, out var card) &&
+                    items.TryGet(program.ChipItemId, out var chip))
+                    crateSupplies.Add((program.Access, card, chip));
             }
         });
         SupplierVisit("waterCompany","dialog_water_company_",3,20,25,Company);

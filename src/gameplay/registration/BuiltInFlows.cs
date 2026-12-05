@@ -84,6 +84,18 @@ public static class BuiltInFlows
     public static readonly ContentFlow<DefinitionWriter<Nutrition.RefrigeratedProductRule>, PublishedDefinitions<Nutrition.RefrigeratedProductRule>> RefrigeratedGoods =
         new(Id("refrigerated_goods"));
 
+    public static readonly ContentFlow<DefinitionWriter<Machines.MachineManualDefinition>, Machines.MachineManualCatalog> MachineManuals =
+        new(Id("machine_manuals"));
+
+    public static readonly ContentFlow<DefinitionWriter<Manufacturing.KeycardProgramDefinition>, PublishedDefinitions<Manufacturing.KeycardProgramDefinition>> KeycardPrograms =
+        new(Id("keycard_programs"));
+
+    public static readonly ContentFlow<DefinitionWriter<Manufacturing.PrintProgramDefinition>, PublishedDefinitions<Manufacturing.PrintProgramDefinition>> PrintPrograms =
+        new(Id("print_programs"));
+
+    public static readonly ContentFlow<DefinitionWriter<Manufacturing.BottlePrinterRecipeDefinition>, PublishedDefinitions<Manufacturing.BottlePrinterRecipeDefinition>> BottlePrinterRecipes =
+        new(Id("bottle_printer_recipes"));
+
     public static readonly ContentFlow<DefinitionWriter<TooltipBlockDefinition>, PublishedDefinitions<TooltipBlockDefinition>> TooltipBlocks =
         new(Id("tooltip_blocks"));
 
@@ -126,6 +138,10 @@ public static class BuiltInFlows
         InSequence(Manufacturing.EquipmentArtwork.DefineFlow(plan));
         InSequence(Gameplay.ItemAppraisal.DefineFlow(plan));
         InSequence(plan.DefineDefinitions(RefrigeratedGoods));
+        InSequence(plan.DefineDefinitions(MachineManuals, static entries => new Machines.MachineManualCatalog(entries)));
+        InSequence(plan.DefineDefinitions(KeycardPrograms));
+        InSequence(plan.DefineDefinitions(PrintPrograms));
+        InSequence(plan.DefineDefinitions(BottlePrinterRecipes));
         InSequence(plan.Define(Items, content.OpenItems));
         Add(ChemicalRecipes, c => new ChemicalRecipeWriter(c), () => content.Chemistry, content.Chemistry.PublishRecipes);
         Add(WineRecipes, c => new WineRecipeWriter(c), () => content.WineRecipes, content.WineRecipes.Publish);
