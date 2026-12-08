@@ -125,11 +125,20 @@ public sealed class DialogueSession
         return binding;
     }
 
-    public bool TryContinueAt(IConversation model, string key)
+    public bool TryContinueAt(IConversation model, string key, bool flushLeave = false)
     {
-        if (active == null || advancing || !ReferenceEquals(active.Model, model) || string.IsNullOrEmpty(key)) return false;
+        var binding = active;
+        if (binding == null || advancing || !ReferenceEquals(binding.Model, model) || string.IsNullOrEmpty(key)) return false;
         advancing = true;
-        try { active.Move(key, true); }
+        try
+        {
+            if (flushLeave)
+            {
+                binding.Line?.Leave?.Invoke();
+                if (active != binding) return true;
+            }
+            binding.Move(key, true);
+        }
         finally { advancing = false; }
         return true;
     }

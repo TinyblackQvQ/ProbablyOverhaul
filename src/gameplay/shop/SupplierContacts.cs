@@ -132,6 +132,14 @@ internal static class SupplierContacts
                     var flags = shop.Player.Get<StoryFlags>();
                     var dividend = shop.Texts.Bind(shares, "dividend_report");
                     var supplierTitle = shop.Texts.Bind(access, "title");
+                    string announcedKey = prefix + "dividend_announced";
+                    scope.On(shop.NightSettling, night =>
+                    {
+                        int tomorrow = night.Shop.Day + 1;
+                        if (tomorrow % 7 != dividendDay || !Terms(shop).PaysDividend.Value) return;
+                        shop.Get<ShopNightServices>().AddNightReportLine(dividend, supplierTitle);
+                        flags.Set(announcedKey, tomorrow);
+                    });
                     scope.On(shop.ShutterOpened, morning =>
                     {
                         if (morning.Day % 7 != dividendDay || !Terms(shop).PaysDividend.Value) return;
@@ -141,7 +149,11 @@ internal static class SupplierContacts
                             try { pack?.Invoke(shop, item); shop.RestoreItem(item, ShopArea.FrontCounter); }
                             finally { if (!shop.FrontCounter.Owns(item)) item.Destroy(); }
                         }
-                        shop.Get<ShopNightServices>().AddNightReportLine(dividend, supplierTitle);
+                        if (flags.Get(announcedKey, -1) != morning.Day)
+                        {
+                            flags.Set(announcedKey, morning.Day);
+                            shop.Get<ShopNightServices>().AddNightReportLine(dividend, supplierTitle);
+                        }
                     });
                     scope.On(shop.TradeCompleted, trade =>
                     {

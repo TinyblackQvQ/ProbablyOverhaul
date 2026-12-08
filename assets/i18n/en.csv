@@ -90,6 +90,10 @@ interface/item_menu:follow_off,Follow storage layout  [Off]
 interface/item_menu:batch_rename,Rename selection…
 interface/item_menu:batch_label,Label selection…
 interface/item_menu:batch_match,Match measured labels
+interface/item_menu:cancel,Cancel
+interface/item_menu:cancel_confirm,Are you sure you want to cancel?
+interface/item_menu:printer_cancel_confirm,Are you sure you want to cancel? The materials used for this print are lost.
+store_service/insurance:grace_over,Burglars left your new shop alone one last time: the grace period is over.
 window/trade:wholesale_markup,Wholesale surcharge: {0}%
 store_service/current_converter:last_night,Last night's usage
 store_service/current_converter:daytime,Today's usage

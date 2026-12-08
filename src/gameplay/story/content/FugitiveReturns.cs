@@ -28,7 +28,7 @@ internal static partial class OccasionalVisitors
         }
         void Invite(string key) => warrantQueued |= queue.TryEnqueue(new ShopVisit(OpeningSchedule.Customer(key)));
         if (Anniversary(BaileyMet,14) && !Arrested(Bailey)) queue.TryEnqueue(new ShopVisit(BaileyReturn));
-        if (Anniversary("butcher.metDay",7) && !Arrested(Butcher)) Invite("wanted2_return");
+        if (Anniversary("butcher.metDay",7) && !Arrested(Butcher) && flags.Get("butcher.arrestDay",-1) < 0) Invite("wanted2_return");
         int arrest = flags.Get("butcher.arrestDay",-1);
         if (arrest >= 0 && day >= arrest + 10 && !flags.Get<bool>("butcher.cleaverDelivered"))
         {
@@ -174,6 +174,11 @@ internal static partial class OccasionalVisitors
             };
         subject.Respond=c=>
         {
+            if (key is "wanted2" or "wanted2_return" && c.Action == CounterAction.Shoot && c.Outcome == SecurityOutcome.SurvivedShot)
+            {
+                if (flags.Get("butcher.arrestDay", -1) < 0) flags.Set("butcher.arrestDay", shop.Day);
+                return;
+            }
             if(c.Action!=CounterAction.Report || c.Outcome!=SecurityOutcome.WantedCapture) return;
             switch(key)
             {

@@ -115,9 +115,10 @@ internal sealed class SecurityAlarm : Workstation, IMachinePowerDraw, IEarlyItem
     public void ProcessEarly(ItemProcessTrigger trigger)
     {
         var shop = ChargingEquipment.ShopOf(Owner);
-        if (trigger != ItemProcessTrigger.Overnight || shop?.Get<ShopNightServices>().CanArmAlarm != true) return;
+        if (trigger != ItemProcessTrigger.Overnight || shop == null) return;
+        var services = shop.Get<ShopNightServices>();
         var settings = ReadSettings();
-        if (!settings.Transmits && !shop.Get<ShopNightServices>().NeedsBurglaryWatch) return;
+        if (settings.Transmits ? !services.CanArmAlarmSlot : (!services.CanArmAlarm || !services.NeedsBurglaryWatch)) return;
         if (GetSlot(0).Item?.TryGet<IItemPower>(out var source) == true && source.TrySupply(settings.Cost))
             shop.Get<AlarmWatch>().ArmAlarm(this, settings.Chance);
         else shop.Get<ShopNightServices>().AddNightReportLine(shop.Texts.Bind(Owner.Definition.Id, "no_power"), settings.Cost);

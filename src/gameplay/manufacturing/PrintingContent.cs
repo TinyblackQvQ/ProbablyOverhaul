@@ -280,7 +280,7 @@ internal static partial class PrintingContent
             b.Add<IMachinePowerDraw>(processor);
             b.Add<IPrintJob>(processor);
             b.Add<IUnplacedItemContents>(processor);
-            b.Add<ITurboBoostTarget>(processor); b.Add<IRechargeableMachine>(processor);
+            b.Add<ITurboBoostTarget>(processor); b.Add<IRechargeableMachine>(processor); b.Add<Shop.IItemContextActions>(processor);
             b.Add<ShopSpriteReference>(printerArt);
         }) { DefaultName = "3D Printer", DefaultUnitValue = 350,
             DefaultDescription = "Load power, a chip and its materials. The printer advances overnight or with a boost. Right-click to collect output." };

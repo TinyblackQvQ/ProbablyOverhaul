@@ -36,10 +36,10 @@ internal static partial class LouVisits
         }
     }
 
-    private static bool Jump(ShopSession s, ShopVisit v, string line)
+    private static bool Jump(ShopSession s, ShopVisit v, string line, bool flushLeave = false)
     {
         if (s.CurrentVisit != v || !v.TryGet<IConversation>(out var model)) return false;
-        if (s.Conversation.TryContinueAt(model, line)) return true;
+        if (s.Conversation.TryContinueAt(model, line, flushLeave)) return true;
         s.Conversation.Close();
         model.Cursor = line;
         model.Finished = false;
@@ -110,7 +110,7 @@ internal static partial class LouVisits
             v.RefusesContraband = false;
             v.Budget = null;
             foreach (var item in shop.OwnedItems().Where(i => i.Definition.Id.Equals(LouItems.Transmitter))) item.Destroy();
-            Jump(shop, v, "reveal1");
+            Jump(shop, v, "reveal1", flushLeave: true);
         }
         private void Stop()
         {

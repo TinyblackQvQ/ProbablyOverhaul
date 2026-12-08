@@ -14,6 +14,12 @@ namespace ProbablyOverhaul.Machines;
 
 public interface IHopperPort : IGridAccessory, IItemOwnedComponent { bool IsIntake { get; } }
 
+/// <summary>Optional hook for containers that batch/defer ingestion (e.g., auto-blending feeders) so hoppers can flush space between items.</summary>
+public interface IAutoFlushStorage : IItemComponent
+{
+    bool FlushPending();
+}
+
 public interface IHopperIntake : IHopperPort
 {
     IGameItem OutletItem { get; }
@@ -154,11 +160,17 @@ internal sealed partial class Hopper : ItemComponent, IHopperIntake, IItemTarget
         foreach (var item in eligible)
         {
             if (counts[item.Definition] <= keep || !source.Contains(item)) continue;
+            FlushDestination(dest);
             if (!source.TryTransfer(item,dest)) continue;
             counts[item.Definition]--; moved++;
         }
+        if (moved > 0) FlushDestination(dest);
         return moved;
     }
+    internal static bool FlushDestination(InventoryRegion dest) =>
+        dest.Storage?.Holder is IItemOwnedComponent owned &&
+        owned.Owner?.TryGet<IAutoFlushStorage>(out var flush) == true &&
+        flush.FlushPending();
     public int Run() => routes?.RunPort(this) ?? 0;
     public string StateKey => "probablystolen::component/hopper";
     public int SchemaVersion => 1;

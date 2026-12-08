@@ -90,6 +90,10 @@ interface/item_menu:follow_off,拖入时跟随仓库布局  [关]
 interface/item_menu:batch_rename,批量重命名…
 interface/item_menu:batch_label,批量打标…
 interface/item_menu:batch_match,批量匹配实测标签
+interface/item_menu:cancel,取消
+interface/item_menu:cancel_confirm,确定要取消吗？
+interface/item_menu:printer_cancel_confirm,确定要取消吗？本次打印消耗的材料将会丢失。
+store_service/insurance:grace_over,窃贼最后一次放过了你的新店：新手保护期已结束。
 window/trade:wholesale_markup,批发加价：{0}%
 store_service/current_converter:last_night,昨夜用电
 store_service/current_converter:daytime,今日用电
