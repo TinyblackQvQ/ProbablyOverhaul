@@ -48,6 +48,14 @@ public sealed class ShopInvestigation : IHostStateComponent
             else crimes[id] = kept - flat;
         }
     }
+    /// <summary>Reduce investigation progress by at most the given amount.</summary>
+    public int ReduceEvidence(int amount)
+    {
+        if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
+        int reduced = Math.Min(Evidence, amount);
+        Evidence -= reduced;
+        return reduced;
+    }
     public long Outstanding
     {
         get { long total = 0; foreach (var value in crimes.Values) total = (long)Math.Min(long.MaxValue, (decimal)total + value); return total; }

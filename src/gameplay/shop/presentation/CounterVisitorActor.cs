@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace ProbablyOverhaul.Unity;
 
-internal sealed class CounterVisitorActor : MonoBehaviour
+public class CounterVisitorActor : MonoBehaviour
 {
     private static readonly int SolidBlend = Shader.PropertyToID("_SolidBlend");
     private static readonly int MainTexture = Shader.PropertyToID("_MainTex");
@@ -12,7 +12,7 @@ internal sealed class CounterVisitorActor : MonoBehaviour
     private MaterialPropertyBlock tint;
     private SpriteRenderer face;
     private Func<Transform, bool, Tween> walk;
-    internal bool ReverseNormalDeparture { get; set; }
+    public bool ReverseNormalDeparture { get; set; }
     private Tween tween;
     private Vector3 entrance, counter, idleAxis;
     private float amplitude, frequency, idleTime, solidPhase;
@@ -23,10 +23,11 @@ internal sealed class CounterVisitorActor : MonoBehaviour
     private bool leaving, idle, unscaledIdle;
     private Vector3 poseAxis;
     private float poseAmplitude, poseFrequency;
-    internal bool CanAdvance(object visit) => !leaving && currentVisit == visit && requestedVisit == visit && (current == null || idle);
-    internal bool AtCounter => idle && currentVisit == requestedVisit;
-    internal bool IdlePaused { get; set; }
-    internal void Tint(Color color) => face.color = color;
+    public SpriteRenderer FaceRenderer => face;
+    public bool CanAdvance(object visit) => !leaving && currentVisit == visit && requestedVisit == visit && (current == null || idle);
+    public bool AtCounter => idle && currentVisit == requestedVisit;
+    public bool IdlePaused { get; set; }
+    public void Tint(Color color) => face.color = color;
     internal void HideImmediately()
     {
         if (current == null && requested == null) return;

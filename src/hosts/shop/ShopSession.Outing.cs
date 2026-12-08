@@ -21,7 +21,7 @@ public abstract class OutingActivity
     public abstract void Perform(ShopSession shop);
 }
 
-public sealed partial class ShopSession
+public partial class ShopSession
 {
     /// <summary>Enumerate accessible equipment, nested contents and ground at this destination on demand.</summary>
     public IEnumerable<IGameItem> OutingItems()

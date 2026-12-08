@@ -4,7 +4,7 @@ using ProbablyOverhaul.Players;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed partial class ShopSession
+public partial class ShopSession
 {
     internal ShopWindowTarget StorageWindowTarget(IGameItem item) => LocateStorageItem(item, false);
 

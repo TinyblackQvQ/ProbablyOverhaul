@@ -11,26 +11,26 @@ using System;
 
 namespace ProbablyOverhaul.Unity;
 
-internal sealed class ReputationRow
+public class ReputationRow
 {
-    internal Transform transform;
-    internal GameObject gameObject => transform.gameObject;
-    internal TMP_Text reputationTitle, reputationNumber, reputationStatus;
-    internal Image Positive, Negative;
+    public Transform transform;
+    public GameObject gameObject => transform.gameObject;
+    public TMP_Text reputationTitle, reputationNumber, reputationStatus;
+    public Image Positive, Negative;
 }
-internal sealed class ReputationLayout
+public class ReputationLayout
 {
-    internal GameObject uiPanel;
-    internal GameObject[] SampleRows;
-    internal TMP_Text perkTitle, perkdescription, perkFlavorText, perkStatus, perkProgress;
-    internal Sprite spriteStar, spriteHappy, spriteSmile, spriteSad, spriteAngry, spriteSkull;
-    internal Func<ReputationRow> Row;
-    internal Func<Transform, (RectTransform Root, Image Icon)> Marker;
-    internal Button[] Close;
-    internal Func<string, string> Quote;
+    public GameObject uiPanel;
+    public GameObject[] SampleRows;
+    public TMP_Text perkTitle, perkdescription, perkFlavorText, perkStatus, perkProgress;
+    public Sprite spriteStar, spriteHappy, spriteSmile, spriteSad, spriteAngry, spriteSkull;
+    public Func<ReputationRow> Row;
+    public Func<Transform, (RectTransform Root, Image Icon)> Marker;
+    public Button[] Close;
+    public Func<string, string> Quote;
 }
 
-internal sealed class ShopReputationWindow : IWindow, IWindowFocus
+public class ShopReputationWindow : IWindow, IWindowFocus
 {
     private readonly ReputationLayout art;
     private readonly RectTransform layer;

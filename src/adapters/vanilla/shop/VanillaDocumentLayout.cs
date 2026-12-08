@@ -69,4 +69,31 @@ internal static class VanillaDocumentLayout
         }
         return layouts;
     }
+
+    internal static ShopPanelArtwork ReadPageHost(MultiPageUIManager books)
+    {
+        if (books == null || books.panel == null) return null;
+        var skipped = new HashSet<Transform>();
+        RectTransform hostBook = null;
+        if (books.books != null)
+        {
+            foreach (var entry in books.books)
+            {
+                if (entry == null) continue;
+                if (hostBook == null) hostBook = entry.transform as RectTransform;
+                else skipped.Add(entry.transform);
+            }
+        }
+        var art = VanillaPanelArtwork.ReadSheet((RectTransform)books.panel.transform, hostBook, skipped,
+            ("book", hostBook),
+            ("left", books.buttonLeft != null ? books.buttonLeft.transform : null),
+            ("right", books.buttonRight != null ? books.buttonRight.transform : null),
+            ("page", books.pageNumberText));
+        if (art.Slots.TryGetValue("book", out int bookIdx))
+        {
+            art.Layers[bookIdx].Visible = true;
+            art.Layers[bookIdx].Image = null;
+        }
+        return art;
+    }
 }

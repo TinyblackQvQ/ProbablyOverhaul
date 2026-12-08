@@ -3,6 +3,7 @@ using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Presentation;
 using ProbablyOverhaul.Shop;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
@@ -10,6 +11,15 @@ namespace ProbablyOverhaul.Unity;
 /// <summary>Routes the active visit to its counter view and controls the customer's hit area.</summary>
 internal sealed class ShopCounterConversation
 {
+    private sealed class CustomerHoverProbe : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+    {
+        internal ShopCounterConversation Owner;
+        public void OnPointerEnter(PointerEventData eventData) { if (Owner != null) Owner.CustomerHovered = true; }
+        public void OnPointerExit(PointerEventData eventData) { if (Owner != null) Owner.CustomerHovered = false; }
+        private void OnDisable() { if (Owner != null) Owner.CustomerHovered = false; }
+    }
+
+    internal bool CustomerHovered { get; private set; }
     private readonly ShopSession shop;
     private readonly ShopViewResources visuals;
     private readonly Image portrait;
@@ -49,6 +59,7 @@ internal sealed class ShopCounterConversation
         // Limit the clickable region to the person, keeping empty space beside them available to the shop.
         portrait.raycastPadding = new Vector4(64, 0, 64, 40);
         var talk = WindowUI.Button(portrait, Interact);
+        talk.gameObject.AddComponent<CustomerHoverProbe>().Owner = this;
         if (visuals.Actor == null) ShopHoverOutline.Bind(talk, highlight);
         else portrait.color = Color.clear;
         portrait.gameObject.SetActive(false);

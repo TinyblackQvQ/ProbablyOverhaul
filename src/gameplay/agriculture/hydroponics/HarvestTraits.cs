@@ -85,11 +85,20 @@ public interface IHarvestInfusedProduce : IItemComponent
     void Apply(IHarvestInfusionTreatment treatment);
 }
 
-internal sealed class HarvestIngredient : ItemComponent, IHarvestInfusedProduce, IBlendableIngredient, IContraband, IItemStateComponent
+public interface IHarvestBaseComposition : IItemComponent
+{
+    IComposableMatter BaseComposition { get; }
+    void SetBaseComposition(IComposableMatter composition);
+    void ModifyBaseComposition(Action<GameLiquid> edit);
+}
+
+internal sealed class HarvestIngredient : ItemComponent, IHarvestInfusedProduce, IHarvestBaseComposition, IBlendableIngredient, IContraband, IItemStateComponent
 {
     private readonly IPlantGeneHost genome;
     private readonly Func<GameLiquid> formula;
     private readonly Func<Chemical> from, to;
+    private GameLiquid customBase;
+    private List<Action<GameLiquid>> baseModifiers;
     private int revision = -1;
     private GameLiquid basis, result;
     private readonly ItemCategoryDefinition contraband;
@@ -104,8 +113,44 @@ internal sealed class HarvestIngredient : ItemComponent, IHarvestInfusedProduce,
     internal void Assemble(ItemBuilder b)
     {
         b.Add<IHarvestInfusedProduce>(this);
+        b.Add<IHarvestBaseComposition>(this);
         b.Add<IBlendableIngredient>(this);
         b.Add<IContraband>(this);
+    }
+
+    public IComposableMatter BaseComposition => ResolveBase();
+
+    public void SetBaseComposition(IComposableMatter composition)
+    {
+        if (composition == null) throw new ArgumentNullException(nameof(composition));
+        var catalog = formula().Catalog;
+        var next = new GameLiquid(catalog);
+        if (composition is IItemLiquid itemLiquid) next.CopyFrom(itemLiquid);
+        else
+            for (int i = 0; i < catalog.Count; i++)
+            {
+                var chemical = catalog.GetAt(i);
+                next.SetAmount(chemical, composition.GetAmount(chemical));
+            }
+        customBase = next;
+        revision = -1;
+    }
+
+    public void ModifyBaseComposition(Action<GameLiquid> edit)
+    {
+        if (edit == null) throw new ArgumentNullException(nameof(edit));
+        (baseModifiers ??= new()).Add(edit);
+        revision = -1;
+    }
+
+    private GameLiquid ResolveBase()
+    {
+        var source = customBase ?? formula();
+        if (baseModifiers == null) return source;
+        var modified = new GameLiquid(source.Catalog);
+        modified.CopyFrom(source);
+        foreach (var edit in baseModifiers) edit(modified);
+        return modified;
     }
 
     protected override void OnCreated()
@@ -180,7 +225,7 @@ internal sealed class HarvestIngredient : ItemComponent, IHarvestInfusedProduce,
     {
         get
         {
-            var current = formula();
+            var current = ResolveBase();
             if (basis != current || revision != genome.Revision)
             {
                 result = Mix(current, from?.Invoke(), to?.Invoke());

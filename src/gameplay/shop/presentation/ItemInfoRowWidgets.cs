@@ -20,7 +20,7 @@ public readonly struct ItemInfoRowContext
     { Root = root; Font = font; TextColor = color; Item = item; View = view; Visuals = visuals; }
 }
 
-public sealed class ItemInfoRowBinding
+public class ItemInfoRowBinding
 {
     public Action<ItemInfoEntry> Update { get; }
     public Action Release { get; }
@@ -31,7 +31,7 @@ public sealed class ItemInfoRowBinding
 public delegate ItemInfoRowBinding ItemInfoRowRenderer(ItemInfoRowContext context);
 
 /// <summary>A component's builder can attach this declaration to any emitted entry.</summary>
-public sealed class UnityItemInfoRow : IItemInfoPresentation
+public class UnityItemInfoRow : IItemInfoPresentation
 {
     public ItemInfoRowRenderer Mount { get; }
     public UnityItemInfoRow(ItemInfoRowRenderer mount) => Mount = mount ?? throw new ArgumentNullException(nameof(mount));

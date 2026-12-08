@@ -30,7 +30,9 @@ public static class ShopRegistration
         plan.OnRegister(BuiltInFlows.OutsideDestinations, writer =>
         {
             catalog.GroundAdmission = writer.DeclareFunction<Func<ShopSession, Items.IGameItem, bool>>(static (_, _) => true, nameof(catalog.GroundAdmission));
-            catalog.OpenTransit = writer.DeclareFunction<Func<ShopSession, bool>>(static _ => true, nameof(catalog.OpenTransit));
+            catalog.OpenTransit = writer.DeclareFunction<Func<ShopSession, bool>>(
+                static shop => shop.OutingRestNightsLeft == 0 && (!shop.HasDayCycle || shop.LastOutingDay != shop.Day),
+                nameof(catalog.OpenTransit));
             catalog.EnterDestination = writer.DeclareFunction<Func<ShopSession, OutsideDestinationDefinition, bool>>(
                 static (_, _) => true, nameof(catalog.EnterDestination));
         });

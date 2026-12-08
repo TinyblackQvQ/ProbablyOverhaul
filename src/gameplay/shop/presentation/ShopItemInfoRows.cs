@@ -8,7 +8,7 @@ using ProbablyOverhaul.Shop;
 namespace ProbablyOverhaul.Unity;
 
 /// <summary>Visible rows for one item, with bounded refresh for providers whose output changes without a notification.</summary>
-internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
+public class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
 {
     private readonly List<ItemInfoEntry> rows = new();
     private readonly List<bool> changed = new();
@@ -39,7 +39,7 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
     private ItemInfoModifiers lastModifiers;
     private bool languageChanged;
 
-    internal ShopItemInfoRows(IReadOnlyList<TooltipBlockDefinition> blocks = null)
+    public ShopItemInfoRows(IReadOnlyList<TooltipBlockDefinition> blocks = null)
     {
         configuredBlocks = blocks;
         blockContext = new TooltipBlockContext(this);
@@ -58,12 +58,13 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
         if (previous != value) { previous = value; cached = before + value + after; }
         return cached;
     }
-    internal bool HasProviders { get; private set; }
-    internal IGameItem SelectedItem { get; private set; }
-    internal ItemInfoView View { get; private set; }
-    internal int Count => rows.Count;
-    internal ItemInfoEntry this[int index] => rows[index];
-    internal bool RowChanged(int index) => changed[index];
+    public bool HasProviders { get; private set; }
+    public bool ScrollConsumed { get; private set; }
+    public IGameItem SelectedItem { get; private set; }
+    public ItemInfoView View { get; private set; }
+    public int Count => rows.Count;
+    public ItemInfoEntry this[int index] => rows[index];
+    public bool RowChanged(int index) => changed[index];
 
     internal string ReadTitleText(IGameItem item, bool force)
     {
@@ -221,10 +222,10 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
         return false;
     }
 
-    internal bool Read(IGameItem item, ItemInfoView view, bool force = false, bool includeItemText = false,
+    public bool Read(IGameItem item, ItemInfoView view, bool force = false, bool includeItemText = false,
         ShopViewResources visuals = null, bool unpaid = false, float unscaledTime = 0, ItemPossession viewer = null,
         ItemInfo extra = default, int extraVersion = 0, ShopSession shop = null, float maxWidth = float.PositiveInfinity,
-        Func<string, float> measureWidth = null, ItemInfoModifiers modifiers = ItemInfoModifiers.None)
+        Func<string, float> measureWidth = null, ItemInfoModifiers modifiers = ItemInfoModifiers.None, float scrollDelta = 0f)
     {
         if (item?.Lifecycle != ItemLifecycle.Alive) item = null;
         bool extraChanged = lastExtraVersion != extraVersion || (extraVersion == 0 && !extra.IsEmpty && rows.Count == 0);
@@ -268,13 +269,14 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
 
         var activeBlocks = configuredBlocks ?? visuals?.TooltipBlocks ??
             shop?.Catalog.Results.Get(Content.BuiltInFlows.TooltipBlocks) ?? TooltipBlocks.Defaults;
-        blockContext.Bind(item, view, viewer, unpaid, shop, modifiers, includeItemText, maxWidth, measureWidth, extra, rebind, unscaledTime, visuals);
+        blockContext.Bind(item, view, viewer, unpaid, shop, modifiers, includeItemText, maxWidth, measureWidth, extra, rebind, unscaledTime, visuals, scrollDelta);
         for (int i = 0; i < activeBlocks.Count; i++)
         {
             var block = activeBlocks[i];
             if (block.Enabled) block.Write(blockContext, this);
         }
         HasProviders = blockContext.HasProviders;
+        ScrollConsumed = blockContext.ScrollConsumed;
 
         if (written < rows.Count)
         {
@@ -287,7 +289,7 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
 
     private string originalName;
     private bool anyChange;
-    public void Add(ItemInfoEntry entry)
+    internal ItemInfoEntry PrepareEntry(ItemInfoEntry entry)
     {
         if (entry.Presentation is Agriculture.AnimalAlleleRow alleles) entry = alleles.Display(entry, showAlleles);
         if (translate != null && entry.Presentation is Gameplay.MachineStatusRow status)
@@ -299,6 +301,12 @@ internal sealed class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
             }
             entry = translatedStatus;
         }
+        return entry;
+    }
+
+    public void Add(ItemInfoEntry entry)
+    {
+        entry = PrepareEntry(entry);
         if (string.IsNullOrEmpty(entry.Text) && entry.Presentation == null) return;
         if (written == rows.Count)
         {

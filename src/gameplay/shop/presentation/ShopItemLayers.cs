@@ -8,28 +8,89 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-internal sealed class ShopItemLayers : IDisposable
+public class ShopItemLayers : IDisposable
 {
     private sealed class Shared
     {
         internal ItemRenderBinding Binding;
         internal int Users { get; set; }
     }
+
+    private sealed class Entry
+    {
+        internal IGameItem Item;
+        internal ItemRenderView View;
+        internal PreserveAspectHost AspectHost;
+        internal IRenderState SpriteState;
+        internal Action Refresh;
+    }
+
+    private sealed class PreserveAspectHost : MonoBehaviour
+    {
+        internal Image Icon;
+        internal RectTransform Host;
+
+        private void OnRectTransformDimensionsChange() => Sync();
+
+        internal void Sync()
+        {
+            if (Host == null || Icon == null) return;
+            if (!Icon.preserveAspect || Icon.sprite == null)
+            {
+                Host.anchorMin = Vector2.zero;
+                Host.anchorMax = Vector2.one;
+                Host.offsetMin = Host.offsetMax = Vector2.zero;
+                return;
+            }
+            var rect = Icon.rectTransform.rect;
+            var spriteSize = Icon.sprite.rect.size;
+            if (rect.width <= 0f || rect.height <= 0f || spriteSize.x <= 0f || spriteSize.y <= 0f)
+            {
+                Host.anchorMin = Vector2.zero;
+                Host.anchorMax = Vector2.one;
+                Host.offsetMin = Host.offsetMax = Vector2.zero;
+                return;
+            }
+            float rectRatio = rect.width / rect.height;
+            float spriteRatio = spriteSize.x / spriteSize.y;
+            if (spriteRatio > rectRatio)
+            {
+                float h = rectRatio / spriteRatio;
+                float pad = (1f - h) * 0.5f;
+                Host.anchorMin = new Vector2(0f, pad);
+                Host.anchorMax = new Vector2(1f, 1f - pad);
+            }
+            else
+            {
+                float w = spriteRatio / rectRatio;
+                float pad = (1f - w) * 0.5f;
+                Host.anchorMin = new Vector2(pad, 0f);
+                Host.anchorMax = new Vector2(1f - pad, 1f);
+            }
+            Host.offsetMin = Host.offsetMax = Vector2.zero;
+        }
+    }
+
     private readonly ShopViewResources resources;
     private readonly ItemRenderQueue queue;
     private readonly Dictionary<IGameItem, Shared> items = new(ItemReferenceComparer.Instance);
-    private readonly Dictionary<Image, (IGameItem Item, ItemRenderView View, IRenderState SpriteState, Action Refresh)> views = new();
-    internal ShopItemLayers(ItemRenderQueue queue, ShopViewResources resources)
+    private readonly Dictionary<Image, Entry> views = new();
+
+    public ShopItemLayers(ItemRenderQueue queue, ShopViewResources resources)
     {
         this.resources = resources;
         this.queue = queue;
     }
 
-    internal void Show(Image icon, IGameItem item)
+    public void Show(Image icon, IGameItem item)
     {
         if (views.TryGetValue(icon, out var old))
         {
-            if (ReferenceEquals(old.Item, item)) return;
+            if (ReferenceEquals(old.Item, item))
+            {
+                old.AspectHost?.Sync();
+                return;
+            }
             icon.enabled = true;
             if (old.SpriteState != null) old.SpriteState.Changed -= old.Refresh;
             if (!ReferenceEquals(old.View, null))
@@ -38,21 +99,44 @@ internal sealed class ShopItemLayers : IDisposable
                 var previous = items[old.Item];
                 if (--previous.Users == 0) { previous.Binding.Dispose(); items.Remove(old.Item); }
             }
+            if (old.AspectHost != null)
+            {
+                if (old.AspectHost.Host != null) UnityEngine.Object.Destroy(old.AspectHost.Host.gameObject);
+                UnityEngine.Object.Destroy(old.AspectHost);
+            }
             views.Remove(icon);
         }
         if (item == null) return;
         ItemRenderView view = null;
+        Shared sharedBinding = null;
+        PreserveAspectHost aspectHost = null;
         if (item.TryGet<IRenderAssets>(out _))
         {
-            if (!items.TryGetValue(item, out var shared))
+            if (!items.TryGetValue(item, out sharedBinding))
             {
                 var size = icon.sprite != null ? icon.sprite.rect.size : icon.rectTransform.rect.size;
-                shared = new Shared { Binding = new ItemRenderBinding(item, queue, Mathf.Max(1, Mathf.RoundToInt(size.x)), Mathf.Max(1, Mathf.RoundToInt(size.y))) };
-                items.Add(item, shared);
+                if (size.x < 1f || size.y < 1f)
+                    size = new Vector2(item.Shape.Grid.Width, item.Shape.Grid.Height) * resources.CellSize;
+                sharedBinding = new Shared
+                {
+                    Binding = new ItemRenderBinding(item, queue, Mathf.Max(1, Mathf.RoundToInt(size.x)),
+                        Mathf.Max(1, Mathf.RoundToInt(size.y)), () => resources.SpriteContent(item))
+                };
+                items.Add(item, sharedBinding);
             }
-            view = shared.Binding.Attach(icon.rectTransform);
-            shared.Users++;
-            if (item.TryGet<IReplacesBaseSprite>(out _)) icon.enabled = false;
+
+            var hostGo = new GameObject("Item layers", typeof(RectTransform));
+            var hostRect = (RectTransform)hostGo.transform;
+            hostRect.SetParent(icon.rectTransform, false);
+            aspectHost = icon.gameObject.AddComponent<PreserveAspectHost>();
+            aspectHost.Icon = icon;
+            aspectHost.Host = hostRect;
+            aspectHost.Sync();
+
+            view = sharedBinding.Binding.Attach(hostRect);
+            sharedBinding.Users++;
+            if (item.TryGet<IReplacesBaseSprite>(out _) || sharedBinding.Binding.IncludesBaseInPrefix)
+                icon.enabled = false;
         }
         item.TryGet<IItemSpriteVariant>(out var variant);
         var state = variant as IRenderState;
@@ -64,10 +148,19 @@ internal sealed class ShopItemLayers : IDisposable
             {
                 queue.RequireThread();
                 icon.sprite = resources.Art(variant.Art) ?? resources.UnknownItem;
+                aspectHost?.Sync();
+                sharedBinding?.Binding.RequestBaseRedraw();
             };
             state.Changed += refresh;
         }
-        views.Add(icon, (item, view, state, refresh));
+        views.Add(icon, new Entry
+        {
+            Item = item,
+            View = view,
+            AspectHost = aspectHost,
+            SpriteState = state,
+            Refresh = refresh
+        });
     }
 
     public void Dispose()

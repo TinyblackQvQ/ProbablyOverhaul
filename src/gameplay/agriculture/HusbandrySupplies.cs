@@ -31,7 +31,9 @@ internal static class HusbandrySupplies
         {
             var grid = new EquipmentGrid(definition, b.Factory, 6, 4, FeedBlender.Accepts);
             var feeder = new LivestockFeedDispenser(dispenserTexts);
-            b.Add<Shop.IItemInventoryPanel>(new FarmPanel(grid.Area.Storage, new FarmPanel.Section(grid.Area.Grid, "type_storage")));
+            var panel = FarmPanel.Create(() => grid.Area.Storage, () => grid, new FarmPanel.Section(grid.Area.Grid, "type_storage", sectionType: Shop.MachineSectionTypes.Storage));
+            b.Add<Shop.IItemInventoryPanel>(panel);
+            b.Add<Shop.IMachineSectionLayout>(panel);
             b.Add<IItemMachine>(grid);
             b.Add<IWorkstationAccess>(grid);
             b.Add<IItemContents>(grid);
@@ -56,7 +58,9 @@ internal static class HusbandrySupplies
         {
             var grid = new EquipmentGrid(definition, b.Factory, 10, 10, AutoButcher.Accepts);
             var controller = new AutoButcher(b.Factory, grid.Area,lastRun,lastRunRoe);
-            b.Add<Shop.IItemInventoryPanel>(new FarmPanel(grid.Area.Storage, new FarmPanel.Section(grid.Area.Grid, "type_storage")));
+            var panel = FarmPanel.Create(() => grid.Area.Storage, () => grid, new FarmPanel.Section(grid.Area.Grid, "type_storage", sectionType: Shop.MachineSectionTypes.Storage));
+            b.Add<Shop.IItemInventoryPanel>(panel);
+            b.Add<Shop.IMachineSectionLayout>(panel);
             b.Add<IItemMachine>(grid);
             b.Add<IWorkstationAccess>(grid);
             b.Add<IManualMachineAction>(controller);

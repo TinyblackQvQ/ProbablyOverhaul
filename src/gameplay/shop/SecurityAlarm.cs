@@ -144,8 +144,12 @@ internal sealed class SecurityAlarm : Workstation, IMachinePowerDraw, IEarlyItem
             b.Add<IEarlyItemProcessor>(machine); b.Add<IMachinePowerDraw>(machine); b.Add<IItemMachine>(machine); b.Add<IWorkstationAccess>(machine);
             b.Add<ISocketStorage>(machine); b.Add<IItemContents>(machine); b.Add<IRechargeableMachine>(machine);
             b.Add<IItemSpriteVariant>(new FarmArtwork(_ => machine.Armed ? armed : idle));
-            b.Add<IItemInventoryPanel>(new FarmPanel(() => machine.Slots, new FarmPanel.Section(FarmPanel.Socket(0), "power", FarmPanel.Battery, FarmPanel.Power),
-                new FarmPanel.Section(modules, "modules"), new FarmPanel.Section(FarmPanel.Socket(36), "note", FarmPanel.Note, FarmPanel.NoteIcon)));
+            var panel = FarmPanel.Create(() => machine.Slots, () => machine,
+                new FarmPanel.Section(FarmPanel.Socket(0), "power", FarmPanel.Battery, FarmPanel.Power, MachineSectionTypes.Power),
+                new FarmPanel.Section(modules, "modules", sectionType: MachineSectionTypes.Modules),
+                new FarmPanel.Section(FarmPanel.Socket(36), "note", FarmPanel.Note, FarmPanel.NoteIcon, MachineSectionTypes.Manual));
+            b.Add<IItemInventoryPanel>(panel);
+            b.Add<IMachineSectionLayout>(panel);
         })
         { DefaultName = "Security alarm", DefaultUnitValue = 150 };
         idle.Bind(def);

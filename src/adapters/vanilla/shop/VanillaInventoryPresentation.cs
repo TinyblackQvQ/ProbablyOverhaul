@@ -15,7 +15,7 @@ using UnityEngine.UI;
 namespace ProbablyOverhaul.Adapters.Vanilla;
 
 /// <summary>Owns the transition between the installed menu and shop presentations.</summary>
-internal sealed class VanillaInventoryPresentation : IDisposable
+public class VanillaInventoryPresentation : IDisposable
 {
     internal const string SceneName = "InventoryScene";
     private readonly Scene menu;
@@ -38,8 +38,8 @@ internal sealed class VanillaInventoryPresentation : IDisposable
         return table is "Dialogue" or "PhoneDialogue" ? DialogueMarkup.Translate(value) : value;
     }
 
-    internal ShopViewResources Visuals { get; private set; }
-    internal EventSystem Input { get; }
+    public ShopViewResources Visuals { get; private set; }
+    public EventSystem Input { get; }
     internal VanillaInventoryPresentation(Scene menu, EventSystem input, Resources.AssetCatalog assets, Func<string, string> uiText)
     {
         this.menu = menu;
@@ -424,6 +424,12 @@ internal sealed class VanillaInventoryPresentation : IDisposable
                     };
                     var hint = source.gameObject.AddComponent<ShopFixtureHint>();
                     hint.Prompt = prompt;
+                    if (prompt == FixturePrompt.Caption)
+                    {
+                        foreach (var facility in Visuals.Facilities)
+                            if (facility.Value.Target != null && (source.gameObject == facility.Value.Target || source.transform.IsChildOf(facility.Value.Target.transform)))
+                            { hint.CustomControlId = facility.Key; break; }
+                    }
                     hint.Caption = () => source.content;
                     Visuals.Hints.Add(hint);
                 }
@@ -489,6 +495,7 @@ internal sealed class VanillaInventoryPresentation : IDisposable
                 Visuals.SecurityReceipt = VanillaPanelArtwork.ReadSheet((RectTransform)receipt.transform,null,("title",receipt.title),("body",receipt.body));
             Visuals.WantedBulletin = VanillaWantedArtwork.Read(paperTemplates?.wantedPanel);
             Visuals.Documents = VanillaDocumentLayout.Read(paperTemplates, handnotes, guides, waterStrip, checker);
+            Visuals.PageHost = VanillaDocumentLayout.ReadPageHost(guides);
             void Sound(Resources.ResourceId id, AudioSource source)
             { if (source != null) Visuals.Sounds[id] = ReadCue(source); }
             Sound(ShopDocumentWindow.Pickup, paperTemplates?.audioSourcePickup);
@@ -531,8 +538,28 @@ internal sealed class VanillaInventoryPresentation : IDisposable
             LetterboxManager.LayoutChanged += UpdateScale;
             UpdateScale();
             if (shutter == null) throw new InvalidOperationException("The installed shop has no shutter button.");
+            var glassRenderer = storeLayout?.StoreGlass?.gameObject?.GetComponentInChildren<SpriteRenderer>();
+            var shutterFrame = glassRenderer?.transform?.parent?.Find("shutterFrame")
+                ?? shutter.transform.parent?.Find("shutterFrame")
+                ?? glassRenderer?.transform?.parent;
             Visuals.Shutter = new ShutterLayout { Control = shutter.gameObject, Blocker = shutter.blockerGameObject.transform,
-                Mask = shutter.blockerMaskObject.rectTransform, Button = shutter.buttonRenderer, Normal = shutter.spriteNormal, Hover = shutter.spriteHover, Pressed = shutter.spriteClick };
+                Mask = shutter.blockerMaskObject.rectTransform, Button = shutter.buttonRenderer, Normal = shutter.spriteNormal,
+                Hover = shutter.spriteHover, Pressed = shutter.spriteClick, StoreGlass = glassRenderer, ShutterFrame = shutterFrame };
+            if (glassRenderer != null)
+                Visuals.Anchors[Presentation.ShopAnchors.StoreGlass] = new Presentation.SceneAnchorEntry(Presentation.ShopAnchors.StoreGlass, glassRenderer.transform)
+                    { SpriteRenderer = glassRenderer, Renderer = glassRenderer, Camera = Visuals.CounterCamera };
+            if (shutterFrame != null)
+                Visuals.Anchors[Presentation.ShopAnchors.ShutterFrame] = new Presentation.SceneAnchorEntry(Presentation.ShopAnchors.ShutterFrame, shutterFrame)
+                    { SpriteRenderer = glassRenderer, Renderer = glassRenderer, Camera = Visuals.CounterCamera };
+            if (shutter.blockerGameObject != null)
+                Visuals.Anchors[Presentation.ShopAnchors.ShutterBlocker] = new Presentation.SceneAnchorEntry(Presentation.ShopAnchors.ShutterBlocker, shutter.blockerGameObject.transform);
+            if (shutter.blockerMaskObject != null)
+                Visuals.Anchors[Presentation.ShopAnchors.ShutterMask] = new Presentation.SceneAnchorEntry(Presentation.ShopAnchors.ShutterMask, shutter.blockerMaskObject.rectTransform);
+            Visuals.Anchors[Presentation.ShopAnchors.ShutterButton] = new Presentation.SceneAnchorEntry(Presentation.ShopAnchors.ShutterButton, shutter.transform)
+                { SpriteRenderer = shutter.buttonRenderer, Renderer = shutter.buttonRenderer, Camera = Visuals.CounterCamera };
+            if (Visuals.Actor != null)
+                Visuals.Anchors[Presentation.ShopAnchors.VisitorActor] = new Presentation.SceneAnchorEntry(Presentation.ShopAnchors.VisitorActor, Visuals.Actor.transform)
+                    { SpriteRenderer = Visuals.Actor.FaceRenderer, Renderer = Visuals.Actor.FaceRenderer, Camera = Visuals.CounterCamera };
             Sound(ShopShutter.Click, shutter.audioSource); Sound(ShopShutter.Open, shutter.audioSourceShutterOpen);
             Sound(ShopShutter.Close, shutter.audioSourceShutterClose); Sound(ShopShutter.Finished, shutter.audioSourceShutterClosed);
             if (transfer != null)
@@ -652,6 +679,11 @@ internal sealed class VanillaInventoryPresentation : IDisposable
         private void BindFacility(string name, GameObject target, SpriteRenderer renderer)
         {
             var id = new ProbablyOverhaul.Resources.ResourceId("ps","item",name);
+            var anchorId = Presentation.ShopAnchors.Anchor(Resources.ResourceId.VanillaSource, name);
+            Visuals.Anchors[anchorId] = new Presentation.SceneAnchorEntry(anchorId, target.transform)
+            {
+                SpriteRenderer = renderer
+            };
             Visuals.Facilities.Add(id,(click => VanillaShopControl.Bind(target,click),sprite =>
             {
                 target.SetActive(sprite != null);

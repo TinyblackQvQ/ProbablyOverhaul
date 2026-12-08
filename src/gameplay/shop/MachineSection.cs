@@ -20,26 +20,42 @@ public interface IInventoryWindowControls
 public delegate WindowElement MachineSectionBuilder(IInventoryWindowControls controls);
 
 /// <summary>One framed section of a machine window. Its content can be any window element.</summary>
-public sealed class MachineSection
+public class MachineSection
 {
     public string TitleKey { get; }
+    public MachineSectionType SectionType { get; }
     public ShopSpriteReference Icon { get; }
     public bool Inset { get; }
     public bool FillHeight { get; }
     public MachineSectionBuilder Content { get; }
 
-    public MachineSection(MachineSectionBuilder content, string titleKey = null, ShopSpriteReference icon = null, bool inset = true, bool fillHeight = false)
+    public MachineSection(MachineSectionBuilder content, string titleKey = null, ShopSpriteReference icon = null,
+        bool inset = true, bool fillHeight = false, MachineSectionType sectionType = null)
     {
         Content = content ?? throw new ArgumentNullException(nameof(content));
         TitleKey = titleKey;
         Icon = icon;
         Inset = inset;
         FillHeight = fillHeight;
+        SectionType = sectionType;
     }
 
     public static MachineSection Inventory(IItemInventoryPanel layout, int section, MachineSectionBuilder content = null) =>
         new(content ?? (controls => controls.Slots(section)), layout.SectionTitleKey(section),
             (layout as IMachineInventoryPanel)?.HeaderIcon(section));
+
+    /// <summary>UI section backed by a logical <see cref="SlotsHandler"/> space (physical grid or virtual buffer).</summary>
+    public static MachineSection SlotSpace(MachineSectionType type, Func<SlotsHandler, IInventoryWindowControls, WindowElement> content,
+        ShopSpriteReference icon = null, bool inset = true, bool fillHeight = false)
+    {
+        if (type == null) throw new ArgumentNullException(nameof(type));
+        if (content == null) throw new ArgumentNullException(nameof(content));
+        return new(controls =>
+            controls.Item.TryGetSectionLayout(out var layout) && layout.TryGetSection(type, out var handler)
+                ? content(handler, controls)
+                : mount => mount.SetSize(UnityEngine.Vector2.zero),
+            type.Label?.Value ?? type.Id.Id, icon, inset, fillHeight, type);
+    }
 
     public static MachineSection Actions(IItemCommands commands) =>
         new(controls => controls.CommandButtons(), (commands as IItemPanelCommands)?.TitleKey, inset: false);

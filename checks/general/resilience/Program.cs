@@ -50,9 +50,11 @@ internal static class Program
     {
         public int Charge => int.MaxValue;
         public int Capacity => int.MaxValue;
+        public int Available => Charge;
         public int Draws { get; private set; }
         public bool CanSupply(int amount) => amount >= 0 && Charge >= amount;
         public bool TrySupply(int amount) { if (!CanSupply(amount)) return false; Draws++; return true; }
+        public int TrySupplyUpTo(int maxAmount) { if (maxAmount <= 0) return 0; Draws++; return maxAmount; }
     }
 
     private sealed class FakeFinishedWine : IWineBottle, ISharableComponent
@@ -60,13 +62,13 @@ internal static class Program
         public WineStage Stage => WineStage.Finished;
         public int FermentationRemaining => 0;
         public int FermentationPower => 0;
-        public int Score => 100;
-        public int QualityTier => 3;
+        public int Score { get; private set; } = 100;
+        public int QualityTier { get; private set; } = 3;
         public ResourceId? RecipeId => null;
         public ResourceId? ResultWineId => null;
         public bool IsCounterfeit => false;
-        public int AgeDays { get; private set; }
-        public long UnitValue => 100;
+        public ulong AgeDays { get; private set; }
+        public long UnitValue { get; private set; } = 100;
         public int AlcoholStrength => 12;
         public int UnplacedCount => 0;
         public SlotGrid IngredientGrid => new(0, 1, 1);
@@ -76,7 +78,10 @@ internal static class Program
         public bool TryTakeUnplacedIngredient(int index, out IGameItem ingredient) { ingredient = null; return false; }
         public WineStartResult TryStartFermentation(List<IGameItem> returnedIngredients) => WineStartResult.AlreadyStarted;
         public void AdvanceNight() { }
-        public void AdvanceAge(int days) => AgeDays += days;
+        public void AdvanceAge(ulong days) => AgeDays += days;
+        public void SetQualityTier(int qualityTier) => QualityTier = qualityTier;
+        public void SetScore(int score) => Score = score;
+        public void SetBaseValue(int baseValue) => UnitValue = baseValue;
         public bool TryEmptyUndrinkableWine() => false;
     }
 

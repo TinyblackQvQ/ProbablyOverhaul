@@ -40,6 +40,7 @@ public sealed class ContentRegistration : IRunContent, IRegistrationDomain<Conte
 {
     private readonly ItemRegistry items;
     private ItemDefinitions draftItems;
+    internal ContentMod CurrentMod { get; set; }
     internal FunctionBatch Functions { get; } = new();
 
     private Dictionary<(ContentFlow, ResourceId), IContentDefinition> registeredDefinitions = new();
@@ -147,7 +148,7 @@ public sealed class ContentRegistration : IRunContent, IRegistrationDomain<Conte
 
     private static void ConfigureModule(FlowSchedule<ContentContext> schedule, ContentMod mod)
     {
-        var plan = new RegistrationPlan(schedule, mod.Source);
+        var plan = new RegistrationPlan(schedule, mod.Source, mod);
         try { mod.ConfigureRegistration(plan); }
         finally { plan.Close(); }
     }

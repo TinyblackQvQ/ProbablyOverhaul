@@ -5,9 +5,9 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Adapters.Vanilla;
 
-internal static class VanillaInspectionArtwork
+public static class VanillaInspectionArtwork
 {
-    internal static InspectionArtwork Read(InspectionUIManager source)
+    public static InspectionArtwork Read(InspectionUIManager source)
     {
         var root = (RectTransform)source.panel.transform;
         var corners = new Vector3[4];

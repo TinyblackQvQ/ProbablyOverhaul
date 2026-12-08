@@ -226,5 +226,11 @@ public class Workstation : ItemMachine, IItemDocumentStateComponent, IWorkstatio
         }
     }
 
-    protected virtual bool AcceptsStoredItem(IGameItem item, int index) => accepts(item, index);
+    protected virtual bool AcceptsStoredItem(IGameItem item, int index)
+    {
+        bool accepted = accepts == null || accepts(item, index);
+        return Definition is WorkstationDefinition workstation
+            ? workstation.AcceptsInputHandler.Value(new WorkstationInputCheck(item, index, accepted))
+            : accepted;
+    }
 }

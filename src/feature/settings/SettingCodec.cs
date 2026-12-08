@@ -7,7 +7,7 @@ namespace ProbablyOverhaul.Settings;
 public delegate bool TryReadSetting<T>(JToken input, out T value);
 
 /// <summary>Bound once at definition time. Codecs only run at explicit save/load boundaries.</summary>
-public sealed class SettingCodec<T>
+public class SettingCodec<T>
 {
     public Func<T, JToken> Write { get; }
     public TryReadSetting<T> TryRead { get; }

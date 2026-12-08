@@ -16,7 +16,7 @@ public readonly struct ShopSale
 }
 
 /// <summary>Goods bought during one visit, kept for feedback at the next business opening.</summary>
-public sealed class CustomerPurchases
+public class CustomerPurchases
 {
     public ResourceId Customer { get; }
     public int Day { get; }
@@ -85,7 +85,7 @@ public readonly struct ShopSalesReview
     internal ShopSalesReview(IReadOnlyList<CustomerPurchases> buyers) { Buyers = buyers; }
 }
 
-public sealed partial class ShopSession
+public partial class ShopSession
 {
     private readonly List<CustomerPurchases> pastSales = new();
     private bool reviewingSales;

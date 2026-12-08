@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-internal sealed class TradeTabletWidgets
+public class TradeTabletWidgets
 {
     internal RectTransform Root, content, infoHost, footer, buttonHost, confirmButtonHost, body;
     internal Button closeButton, resizeButton, bargainButton;

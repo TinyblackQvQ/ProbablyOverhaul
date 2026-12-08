@@ -13,50 +13,50 @@ using ProbablyOverhaul.I18n;
 
 namespace ProbablyOverhaul.Unity;
 
-internal sealed class TransitLayout
+public class TransitLayout
 {
-    internal ShopPanelArtwork Scavenging;
-    internal Func<RectTransform, TransitWidgets> Instantiate;
-    internal Func<RectTransform, Button> ReturnButton;
-    internal readonly Dictionary<string, Sprite> Backdrops = new(StringComparer.Ordinal);
-    internal readonly Dictionary<string, MerchantStageLayout> TradeAreas = new(StringComparer.Ordinal);
-    internal Color Track, ImagePlate, Header;
-    internal Func<TMP_FontAsset> Font;
+    public ShopPanelArtwork Scavenging;
+    public Func<RectTransform, TransitWidgets> Instantiate;
+    public Func<RectTransform, Button> ReturnButton;
+    public readonly Dictionary<string, Sprite> Backdrops = new(StringComparer.Ordinal);
+    public readonly Dictionary<string, MerchantStageLayout> TradeAreas = new(StringComparer.Ordinal);
+    public Color Track, ImagePlate, Header;
+    public Func<TMP_FontAsset> Font;
 }
-internal sealed class MerchantStageLayout
+public class MerchantStageLayout
 {
-    internal GameObject Scenery;
-    internal SpriteRenderer SceneryRenderer;
-    internal Sprite DefaultBackdrop;
-    internal Func<Rect> TabletViewport;
-    internal TradeTabletArtwork.Control ReturnButton;
-    internal TradeTabletArtwork.Caption ReturnCaption, Balance;
-    internal Func<string> ReturnLabel;
-    internal float ReferenceWidth { get; set; }
-    internal Color BalanceInk;
-    internal ColorBlock ReturnInk;
-    internal Vector2 BalancePosition;
-    internal string Currency { get; set; }
+    public GameObject Scenery;
+    public SpriteRenderer SceneryRenderer;
+    public Sprite DefaultBackdrop;
+    public Func<Rect> TabletViewport;
+    public TradeTabletArtwork.Control ReturnButton;
+    public TradeTabletArtwork.Caption ReturnCaption, Balance;
+    public Func<string> ReturnLabel;
+    public float ReferenceWidth { get; set; }
+    public Color BalanceInk;
+    public ColorBlock ReturnInk;
+    public Vector2 BalancePosition;
+    public string Currency { get; set; }
     private readonly Func<int,int,Vector2?> front, back;
-    internal MerchantStageLayout(Func<int,int,Vector2?> front, Func<int,int,Vector2?> back)
+    public MerchantStageLayout(Func<int,int,Vector2?> front, Func<int,int,Vector2?> back)
     { this.front = front; this.back = back; }
 
-    internal void PositionCounters(Vector2 viewport, Action<ShopArea,Vector2> place)
+    public void PositionCounters(Vector2 viewport, Action<ShopArea,Vector2> place)
     {
         int width = (int)viewport.x, height = (int)viewport.y;
         if (front(width,height) is { } stock) place(ShopArea.FrontCounter,stock);
         if (back(width,height) is { } counter) place(ShopArea.Counter,counter);
     }
 }
-internal sealed class TransitWidgets
+public class TransitWidgets
 {
-    internal RectTransform transform, window, cardsHost, trackHost;
-    internal TMP_Text title, travelLabel;
-    internal Button closeButton, travelButton, prevButton, nextButton;
-    internal CanvasGroup travelGroup;
-    internal Sprite connector, station, cardPlate, cardHeaderPlate, cardOutlineNormal, cardOutlineSelected, cardOutlineUnavailable;
-    internal TMP_FontAsset fontLubrifont, fontNotoRegular;
-    internal Func<string, Sprite> GetImage;
+    public RectTransform transform, window, cardsHost, trackHost;
+    public TMP_Text title, travelLabel;
+    public Button closeButton, travelButton, prevButton, nextButton;
+    public CanvasGroup travelGroup;
+    public Sprite connector, station, cardPlate, cardHeaderPlate, cardOutlineNormal, cardOutlineSelected, cardOutlineUnavailable;
+    public TMP_FontAsset fontLubrifont, fontNotoRegular;
+    public Func<string, Sprite> GetImage;
 }
 
 /// <summary>Registered transit windows receive the chosen instance. Selection transfers no ownership.</summary>
@@ -65,7 +65,7 @@ public interface ITravelDestinationWindow : IWindow
     void SelectBackpack(IGameItem backpack);
 }
 
-internal sealed class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus, ILanguageRoot
+public class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus, ILanguageRoot
 {
     private readonly TransitLayout assets;
     private readonly RectTransform parent;

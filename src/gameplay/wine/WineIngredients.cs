@@ -32,20 +32,26 @@ public interface IWineYeast : IItemComponent
     int Power { get; }
     bool Counterfeit { get; }
     bool Reusable { get; }
+    /// <summary>Called synchronously when a fermentation batch starts and commits with this yeast.</summary>
+    void OnFermentationCommit(IWineBottle bottle);
 }
 
 /// <summary>Definition-level fermentation effects shared by instances of the same yeast.</summary>
 public sealed class WineYeast : IWineYeast, ISharableComponent
 {
+    private readonly Action<IWineBottle> onCommit;
     public int Power { get; }
     public bool Counterfeit { get; }
     public bool Reusable { get; }
 
-    public WineYeast(int power, bool counterfeit = false, bool reusable = false)
+    public WineYeast(int power, bool counterfeit = false, bool reusable = false, Action<IWineBottle> onCommit = null)
     {
         if (power <= 0) throw new ArgumentOutOfRangeException(nameof(power));
         Power = power;
         Counterfeit = counterfeit;
         Reusable = reusable;
+        this.onCommit = onCommit;
     }
+
+    public void OnFermentationCommit(IWineBottle bottle) => onCommit?.Invoke(bottle);
 }

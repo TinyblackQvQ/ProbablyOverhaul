@@ -7,7 +7,7 @@ using UnityEngine.UI;
 namespace ProbablyOverhaul.Unity;
 
 /// <summary>A declarative Unity window for scene registrations. Each opening builds a fresh subtree.</summary>
-public sealed class ComposedWindow : UnityWindow, IPositionedWindow
+public class ComposedWindow : UnityWindow, IPositionedWindow
 {
     public RectTransform Surface { get; private set; }
     private readonly WindowElement content;

@@ -15,7 +15,7 @@ public interface ICounterDialogueView : IDisposable
     void Invalidate();
 }
 
-public sealed class CounterDialogueContext
+public class CounterDialogueContext
 {
     private readonly List<SceneUIAnchor> anchors = new();
     private Camera projectionCamera;
@@ -62,7 +62,7 @@ public sealed class CounterDialogueContext
     { Root = root; Next = next; Choose = choose; Trade = trade; Translate = translate; }
 }
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     /// <summary>Call from a registered shop scene extension after mount. The view is released on scene exit.</summary>
     public void ReplaceCounterDialogue(Func<CounterDialogueContext, ICounterDialogueView> build)

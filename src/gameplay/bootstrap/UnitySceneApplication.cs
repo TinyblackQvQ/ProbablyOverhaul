@@ -19,7 +19,9 @@ namespace ProbablyOverhaul.Unity;
 /// <summary>Already loaded assets. The Unity host neither reads files nor calls old game controllers.</summary>
 public sealed class MenuResources
 {
-    public TMP_FontAsset Font { get; }
+    private readonly TMP_FontAsset fallbackFont;
+    internal Func<TMP_FontAsset> ResolveFont { get; set; }
+    public TMP_FontAsset Font => ResolveFont?.Invoke() ?? fallbackFont;
     public Sprite Logo { get; }
     internal bool UseSceneBackdrop { get; }
     internal readonly Dictionary<ResourceId, AudioCue> Sounds = new();
@@ -51,7 +53,7 @@ public sealed class MenuResources
 
     internal MenuResources(TMP_FontAsset font, Sprite logo, bool useSceneBackdrop)
     {
-        Font = font != null ? font : throw new ArgumentNullException(nameof(font));
+        fallbackFont = font != null ? font : throw new ArgumentNullException(nameof(font));
         Logo = logo;
         UseSceneBackdrop = useSceneBackdrop;
     }

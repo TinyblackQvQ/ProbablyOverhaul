@@ -7,22 +7,22 @@ using UnityEngine.UI;
 namespace ProbablyOverhaul.Unity;
 
 // The registered window owns its controls. The skin contains only size, paint, font and layout data.
-internal sealed class TradeTabletArtwork
+public class TradeTabletArtwork
 {
-    internal readonly struct Bounds
+    public readonly struct Bounds
     {
-        internal readonly Vector2 Min, Max, Pivot, Position, Size;
-        internal Bounds(float left, float top, float width, float height)
+        public readonly Vector2 Min, Max, Pivot, Position, Size;
+        public Bounds(float left, float top, float width, float height)
         {
             Min = Max = Pivot = new Vector2(0, 1);
             Position = new Vector2(left, -top); Size = new Vector2(width, height);
         }
-        internal Bounds(RectTransform source)
+        public Bounds(RectTransform source)
         {
             Min = source.anchorMin; Max = source.anchorMax; Pivot = source.pivot;
             Position = source.anchoredPosition; Size = source.sizeDelta;
         }
-        internal RectTransform Create(RectTransform parent, string name)
+        public RectTransform Create(RectTransform parent, string name)
         {
             var rect = WindowUI.Box(parent, name, 0, 0, Size.x, Size.y);
             rect.anchorMin = Min; rect.anchorMax = Max; rect.pivot = Pivot;
@@ -30,9 +30,9 @@ internal sealed class TradeTabletArtwork
             return rect;
         }
     }
-    internal readonly struct Plate
+    public readonly struct Plate
     {
-        internal readonly Bounds Bounds;
+        public readonly Bounds Bounds;
         private readonly Color color;
         private readonly Sprite sprite;
         private readonly Image.Type mode;
@@ -41,7 +41,7 @@ internal sealed class TradeTabletArtwork
         private readonly int fillOrigin;
         private readonly float fillAmount;
         private readonly float pixelScale;
-        internal Plate(Image source)
+        public Plate(Image source)
         {
             Bounds = new Bounds(source.rectTransform); color = source.color; sprite = source.sprite;
             mode = source.type; center = source.fillCenter; aspect = source.preserveAspect;
@@ -49,7 +49,7 @@ internal sealed class TradeTabletArtwork
             fillMethod = source.fillMethod; fillOrigin = source.fillOrigin;
             clockwise = source.fillClockwise; fillAmount = source.fillAmount;
         }
-        internal Image Build(RectTransform parent, string name)
+        public Image Build(RectTransform parent, string name)
         {
             var image = WindowUI.Image(Bounds.Create(parent, name), sprite, color);
             image.type = mode; image.fillCenter = center; image.preserveAspect = aspect;
@@ -62,7 +62,7 @@ internal sealed class TradeTabletArtwork
             return image;
         }
     }
-    internal readonly struct Caption
+    public readonly struct Caption
     {
         private readonly Bounds bounds;
         private readonly float size, min, max;
@@ -75,14 +75,14 @@ internal sealed class TradeTabletArtwork
         private readonly TMP_SpriteAsset sprites;
         private readonly TextOverflowModes overflow;
         private readonly bool richText;
-        internal Caption(TMP_Text source, Func<TMP_FontAsset> font)
+        public Caption(TMP_Text source, Func<TMP_FontAsset> font)
         {
             this.font = font; sprites = source.spriteAsset; overflow = source.overflowMode; richText = source.richText;
             bounds = new Bounds(source.rectTransform); size = source.fontSize; min = source.fontSizeMin; max = source.fontSizeMax;
             autoSize = source.enableAutoSizing; wrap = source.enableWordWrapping; color = source.color;
             align = source.alignment; style = source.fontStyle; margin = source.margin;
         }
-        internal TMP_Text Build(RectTransform parent, string name)
+        public TMP_Text Build(RectTransform parent, string name)
         {
             var label = WindowUI.Label(bounds.Create(parent, name), font(), size, align);
             label.spriteAsset = sprites; label.overflowMode = overflow; label.richText = richText;
@@ -91,19 +91,19 @@ internal sealed class TradeTabletArtwork
             label.enableWordWrapping = wrap;
             return label;
         }
-        internal void RefreshFont(TMP_Text label) => label.font = font();
+        public void RefreshFont(TMP_Text label) => label.font = font();
     }
-    internal readonly struct Control
+    public readonly struct Control
     {
         private readonly Plate face;
         private readonly ColorBlock colors;
         private readonly SpriteState states;
         private readonly Selectable.Transition transition;
-        internal Control(Button source)
+        public Control(Button source)
         {
             face = new Plate(source.image); colors = source.colors; states = source.spriteState; transition = source.transition;
         }
-        internal Button Build(RectTransform parent, string name)
+        public Button Build(RectTransform parent, string name)
         {
             var image = face.Build(parent,name);
             image.raycastTarget = true;
@@ -113,35 +113,35 @@ internal sealed class TradeTabletArtwork
             return button;
         }
     }
-    internal Plate Shell, Screen, Frame, Header, Top, Bottom, Watermark, List, Track, Handle, Confirmation, ConfirmationFrame;
-    internal Bounds Section, Info, Footer, Buttons, Viewport, Rows, Scrollbar, SlidingArea, ConfirmButtons;
-    internal Caption Name, Subtitle, SectionTitle, ConfirmText;
-    internal Control Close, Resize, Bargain;
-    internal int Left { get; set; }
-    internal int Right { get; set; }
-    internal int TopPadding { get; set; }
-    internal int BottomPadding { get; set; }
-    internal float Spacing { get; set; }
-    internal float ScrollSensitivity { get; set; }
-    internal float Deceleration { get; set; }
-    internal bool Inertia { get; set; }
-    internal ContentSizeFitter.FitMode RowHeightFit, RowWidthFit;
-    internal UnityEngine.UI.Scrollbar.Direction ScrollDirection;
-    internal Selectable.Transition ScrollTransition;
-    internal ColorBlock ScrollColors;
-    internal SpriteState ScrollSprites;
-    internal ScrollRect.MovementType Movement;
-    internal TextAnchor RowAlignment;
-    internal bool ControlHeight { get; set; }
-    internal bool ControlWidth { get; set; }
-    internal bool ExpandHeight { get; set; }
-    internal bool ExpandWidth { get; set; }
-    internal Sprite Outline, Dots, InfoIcon, TagPlate;
-    internal Func<TMP_FontAsset> Regular, Heading;
-    internal Color Ink, Paper, Hover, Red, Green, Separator;
-    internal string Currency { get; set; }
+    public Plate Shell, Screen, Frame, Header, Top, Bottom, Watermark, List, Track, Handle, Confirmation, ConfirmationFrame;
+    public Bounds Section, Info, Footer, Buttons, Viewport, Rows, Scrollbar, SlidingArea, ConfirmButtons;
+    public Caption Name, Subtitle, SectionTitle, ConfirmText;
+    public Control Close, Resize, Bargain;
+    public int Left { get; set; }
+    public int Right { get; set; }
+    public int TopPadding { get; set; }
+    public int BottomPadding { get; set; }
+    public float Spacing { get; set; }
+    public float ScrollSensitivity { get; set; }
+    public float Deceleration { get; set; }
+    public bool Inertia { get; set; }
+    public ContentSizeFitter.FitMode RowHeightFit, RowWidthFit;
+    public UnityEngine.UI.Scrollbar.Direction ScrollDirection;
+    public Selectable.Transition ScrollTransition;
+    public ColorBlock ScrollColors;
+    public SpriteState ScrollSprites;
+    public ScrollRect.MovementType Movement;
+    public TextAnchor RowAlignment;
+    public bool ControlHeight { get; set; }
+    public bool ControlWidth { get; set; }
+    public bool ExpandHeight { get; set; }
+    public bool ExpandWidth { get; set; }
+    public Sprite Outline, Dots, InfoIcon, TagPlate;
+    public Func<TMP_FontAsset> Regular, Heading;
+    public Color Ink, Paper, Hover, Red, Green, Separator;
+    public string Currency { get; set; }
 
-    internal TradeTabletWidgets Build(RectTransform parent)
+    public TradeTabletWidgets Build(RectTransform parent)
     {
         var shell = Shell.Build(parent, "Trade tablet");
         shell.raycastTarget = true;

@@ -9,27 +9,27 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-internal sealed class InspectionArtwork
+public class InspectionArtwork
 {
-    internal struct Layer
+    public struct Layer
     {
-        internal Sprite Sprite;
-        internal Rect Bounds;
-        internal Color Tint;
-        internal Action<RectTransform,string> DrawContent;
-        internal void Draw(RectTransform parent,string text = null)
+        public Sprite Sprite;
+        public Rect Bounds;
+        public Color Tint;
+        public Action<RectTransform,string> DrawContent;
+        public void Draw(RectTransform parent,string text = null)
         {
             if (DrawContent != null) { DrawContent(parent,text); return; }
             if (Sprite == null) return;
             WindowUI.Image(WindowUI.Box(parent, Sprite.name, Bounds.x,Bounds.y,Bounds.width,Bounds.height),Sprite,Tint).raycastTarget = false;
         }
     }
-    internal Layer Paper, Lens, Mask, Backing, Close;
-    internal ShopPanelArtwork Confrontation, EstimateForm;
-    internal readonly System.Collections.Generic.List<int> EstimateSteps = new();
-    internal Action<Transform> ArrangeEstimate;
-    internal readonly System.Collections.Generic.Dictionary<Resources.ResourceId,(Layer Small,Layer Large)> Evidence = new();
-    internal Vector2 Size;
+    public Layer Paper, Lens, Mask, Backing, Close;
+    public ShopPanelArtwork Confrontation, EstimateForm;
+    public readonly System.Collections.Generic.List<int> EstimateSteps = new();
+    public Action<Transform> ArrangeEstimate;
+    public readonly System.Collections.Generic.Dictionary<Resources.ResourceId,(Layer Small,Layer Large)> Evidence = new();
+    public Vector2 Size;
 }
 
 /// <summary>Hosts one item's inspection drawing and any controls supplied by its inspection view.</summary>
@@ -37,12 +37,17 @@ public class InspectionWindow : IWindow, IWindowFocus, IPositionedWindow
 {
     internal static readonly Resources.ResourceId Exposed = new("ps","sound","inspection/exposed"), Rejected = new("ps","sound","inspection/rejected");
     private readonly Items.IGameItem target;
+    private readonly string title;
+    private TMPro.TMP_InputField estimateField;
+    private Shop.IAppraisalValue estimateValue;
+    private bool observingTarget;
+
     public InspectionWindow(Items.IGameItem target)
     {
         this.target = target ?? throw new ArgumentNullException(nameof(target));
         title = target.DisplayName;
     }
-    private readonly string title;
+    public Items.IGameItem Target => target;
     public RectTransform Surface { get; private set; }
     public void Mount(WindowHost host)
     {
@@ -108,6 +113,13 @@ public class InspectionWindow : IWindow, IWindowFocus, IPositionedWindow
         if (form.Slots.ContainsKey("placeholder")) field.placeholder=Part("placeholder").GetComponent<TMPro.TMP_Text>();
         field.targetGraphic=Part("field").GetComponent<Image>();
         field.targetGraphic.raycastTarget=true; field.contentType=TMPro.TMP_InputField.ContentType.IntegerNumber;
+        estimateField = field;
+        estimateValue = value;
+        if (!observingTarget)
+        {
+            target.Components.InformationChanged += OnTargetChanged;
+            observingTarget = true;
+        }
         field.text=value.Estimate.ToString();
         field.onValueChanged.AddListener(s=> { if(int.TryParse(s,out var amount)) value.Estimate=amount; });
         foreach (int step in art.EstimateSteps)
@@ -214,8 +226,28 @@ public class InspectionWindow : IWindow, IWindowFocus, IPositionedWindow
                 }
         });
     }
+    private void OnTargetChanged() => Invalidate();
+
+    public void Invalidate()
+    {
+        if (estimateField == null || estimateValue == null || Surface == null) return;
+        string expected = estimateValue.Estimate.ToString();
+        if (!string.Equals(estimateField.text, expected, StringComparison.Ordinal))
+            estimateField.SetTextWithoutNotify(expected);
+    }
+
     public void BringToFront() => Surface.SetAsLastSibling();
-    public void Unmount() { if (Surface != null) UnityEngine.Object.Destroy(Surface.gameObject); }
+    public void Unmount()
+    {
+        if (observingTarget)
+        {
+            target.Components.InformationChanged -= OnTargetChanged;
+            observingTarget = false;
+        }
+        estimateField = null;
+        estimateValue = null;
+        if (Surface != null) UnityEngine.Object.Destroy(Surface.gameObject);
+    }
 }
 
 internal sealed class InspectionLensDrag : MonoBehaviour, IBeginDragHandler, IDragHandler

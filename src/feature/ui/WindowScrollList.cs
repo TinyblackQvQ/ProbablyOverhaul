@@ -6,11 +6,11 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Presentation;
 
-internal sealed class WindowScrollSurface : ScrollRect
+public class WindowScrollSurface : ScrollRect
 {
     private readonly Vector3[] corners = new Vector3[4];
 
-    internal void Reveal(RectTransform target)
+    public void Reveal(RectTransform target)
     {
         if (target == null || content == null || viewport == null) return;
         target.GetWorldCorners(corners);
@@ -22,7 +22,7 @@ internal sealed class WindowScrollSurface : ScrollRect
         if (delta != 0) SetOffset(content.anchoredPosition.y + delta);
     }
 
-    internal void SetOffset(float offset)
+    public void SetOffset(float offset)
     {
         StopMovement();
         float limit = Mathf.Max(0, content.rect.height - viewport.rect.height);

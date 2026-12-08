@@ -6,7 +6,7 @@ using Newtonsoft.Json.Linq;
 
 namespace ProbablyOverhaul.Settings;
 
-public sealed class SettingGroup
+public class SettingGroup
 {
     private readonly List<SettingGroup> groups = new List<SettingGroup>();
     private readonly List<Setting> settings = new List<Setting>();
@@ -24,7 +24,7 @@ public sealed class SettingGroup
 }
 
 /// <summary>Startup metadata and explicit edit/apply/save operations. No Unity or filesystem access.</summary>
-public sealed class SettingsRegistry
+public class SettingsRegistry
 {
     private readonly List<Setting> settings = new List<Setting>();
     private readonly List<SettingGroup> groups = new List<SettingGroup>();

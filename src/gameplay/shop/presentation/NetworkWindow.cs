@@ -11,35 +11,35 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-internal sealed class NetworkArtwork
+public class NetworkArtwork
 {
-    internal ShopPanelArtwork Panel;
-    internal Sprite Tab, HoverTab, ActiveTab;
-    internal Sprite Card, Header, Slot, Inset, Border, HoverBorder, Owned, Cost, Unavailable, Connector, DefaultIcon;
-    internal Color IconBackground, HeadingInk, Recommended, RecommendedInk, TabInk, HoverTabInk;
-    internal Color UseInk, UnavailableUseInk, UseBorder, UnavailableUseBorder;
-    internal float EmptyAlpha { get; set; }
-    internal Color CostInk, UnavailableInk;
-    internal Color WarningInk, CooldownInk;
-    internal readonly HashSet<ResourceId> Hidden = new();
-    internal Func<ISet<ResourceId>,List<CardGroup>> Build;
-    internal sealed class CardGroup
+    public ShopPanelArtwork Panel;
+    public Sprite Tab, HoverTab, ActiveTab;
+    public Sprite Card, Header, Slot, Inset, Border, HoverBorder, Owned, Cost, Unavailable, Connector, DefaultIcon;
+    public Color IconBackground, HeadingInk, Recommended, RecommendedInk, TabInk, HoverTabInk;
+    public Color UseInk, UnavailableUseInk, UseBorder, UnavailableUseBorder;
+    public float EmptyAlpha { get; set; }
+    public Color CostInk, UnavailableInk;
+    public Color WarningInk, CooldownInk;
+    public readonly HashSet<ResourceId> Hidden = new();
+    public Func<ISet<ResourceId>,List<CardGroup>> Build;
+    public class CardGroup
     {
-        internal string Tab { get; set; }
-        internal string Title { get; set; }
-        internal bool Wide { get; set; }
-        internal int Rows { get; set; }
-        internal int Columns { get; set; }
-        internal readonly List<Cell> Cells = new();
+        public string Tab { get; set; }
+        public string Title { get; set; }
+        public bool Wide { get; set; }
+        public int Rows { get; set; }
+        public int Columns { get; set; }
+        public readonly List<Cell> Cells = new();
     }
-    internal sealed class Cell
+    public class Cell
     {
-        internal ResourceId Id;
-        internal int X { get; set; }
-        internal int Y { get; set; }
-        internal bool Link { get; set; }
-        internal Sprite Icon;
-        internal Func<string> Description, Subtitle, HeldMessage;
+        public ResourceId Id;
+        public int X { get; set; }
+        public int Y { get; set; }
+        public bool Link { get; set; }
+        public Sprite Icon;
+        public Func<string> Description, Subtitle, HeldMessage;
     }
 }
 

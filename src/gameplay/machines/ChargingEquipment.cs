@@ -220,7 +220,9 @@ internal sealed class Recharger : Workstation, IItemProcessor, IRechargerDisplay
             b.Add<IItemProcessor>(station);
             b.Add<IRechargerDisplay>(station);
             b.Add<IItemHandlingSound>(ChargingEquipment.Handling);
-            b.Add<IItemInventoryPanel>(new FarmPanel(() => station.Storage, new FarmPanel.Section(Tray, "mech_recharger_label_battery")));
+            var panel = FarmPanel.Create(() => station.Storage, () => station, new FarmPanel.Section(Tray, "mech_recharger_label_battery", sectionType: MachineSectionTypes.Power));
+            b.Add<IItemInventoryPanel>(panel);
+            b.Add<IMachineSectionLayout>(panel);
         });
         FarmArtwork.Stock(def, "Battery Recharger", 150, ChargingEquipment.Atlas, "recharger_base");
         foreach (var id in new[] { "machine", "container", "protected_property", "manufacture" }) def.AddCategory(writer.Categories.Get(StockItem.Category(id)));

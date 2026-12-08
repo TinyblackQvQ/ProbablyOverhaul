@@ -25,7 +25,7 @@ public interface ISectionGridArrangement
     bool TryRearrange(SlotGrid region, IReadOnlyList<GridMove> moves);
 }
 
-public sealed partial class SlotStorage
+public partial class SlotStorage
 {
     public bool TryRearrange(IReadOnlyList<GridMove> moves) => TryRearrange(moves, null);
 

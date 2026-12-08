@@ -5,7 +5,7 @@ using ProbablyOverhaul.I18n;
 
 namespace ProbablyOverhaul.Content;
 
-public sealed class SettingsWriter : ContentContext
+public class SettingsWriter : ContentContext
 {
     internal SettingsWriter(ContentContext context) : base(context) { }
 
@@ -32,14 +32,22 @@ public sealed class SettingsWriter : ContentContext
     public Setting<T> Register<T>(Setting<T> setting)
     {
         RequireActive();
+        if (setting != null && setting.OwnerModule == null)
+            setting.OwnerModule = Registration.CurrentMod;
         var current = Settings.RegisterDefinition(setting);
         Record(current.Id, current.Id, "Setting");
         return current;
     }
     public Setting<T> RegisterSetting<T>(string id, T defaultValue, Action<T> apply = null, SettingGroup group = null,
-        bool requiresRestart = false, Func<T, bool> validate = null, T[] allowedValues = null, SettingCodec<T> codec = null) =>
-        Register(new Setting<T>(new ResourceId(Source, "setting", id), defaultValue, apply, group, requiresRestart, validate, allowedValues, codec));
+        bool requiresRestart = false, Func<T, bool> validate = null, T[] allowedValues = null, SettingCodec<T> codec = null,
+        ISettingSlot slot = null) =>
+        Register(new Setting<T>(new ResourceId(Source, "setting", id), defaultValue, apply, group, requiresRestart, validate, allowedValues, codec)
+            { Slot = slot });
+    public Setting<T> RegisterSetting<T, TSlotData>(string id, T defaultValue, TSlotData slotData,
+        Action<T> apply = null, SettingGroup group = null, bool requiresRestart = false,
+        Func<T, bool> validate = null, T[] allowedValues = null, SettingCodec<T> codec = null) =>
+        RegisterSetting(id, defaultValue, apply, group, requiresRestart, validate, allowedValues, codec, new SettingSlot<TSlotData>(slotData));
     public Setting<T> RegisterEnumSetting<T>(string id, T defaultValue, T[] allowedValues,
-        Action<T> apply = null, SettingGroup group = null, bool requiresRestart = false) where T : struct, Enum =>
-        RegisterSetting(id, defaultValue, apply, group, requiresRestart, null, allowedValues, SettingCodecs.Enum(allowedValues));
+        Action<T> apply = null, SettingGroup group = null, bool requiresRestart = false, ISettingSlot slot = null) where T : struct, Enum =>
+        RegisterSetting(id, defaultValue, apply, group, requiresRestart, null, allowedValues, SettingCodecs.Enum(allowedValues), slot);
 }

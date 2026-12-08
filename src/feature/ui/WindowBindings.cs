@@ -7,10 +7,10 @@ namespace ProbablyOverhaul.Presentation;
 /// <summary>Register an invalidation callback for this opening. The registration owns its matching OnClose cleanup.</summary>
 public delegate void WindowChanges(WindowMount mount, Action invalidate);
 
-public sealed class WindowValue<T>
+public class WindowValue<T>
 {
     public Func<T> Read { get; }
-    internal WindowChanges Changes { get; }
+    public WindowChanges Changes { get; }
     public WindowValue(Func<T> read, WindowChanges changes = null)
     {
         Read = read ?? throw new ArgumentNullException(nameof(read));
@@ -35,7 +35,7 @@ public sealed class WindowValue<T>
     }
 }
 
-public sealed class WindowCaption
+public class WindowCaption
 {
     private readonly Func<WindowMount, string> read;
     private readonly WindowChanges changes;
@@ -57,7 +57,7 @@ public sealed class WindowCaption
 }
 
 /// <summary>Artwork for one window tree. Hosts may provide sprites from their own atlas.</summary>
-public sealed class WindowControlSkin
+public class WindowControlSkin
 {
     public Action ClickSound { get; set; }
     public Sprite Button, ButtonHover, ButtonPressed, RadioOn, RadioOff, RadioOnHover, RadioOffHover, RadioPressed;

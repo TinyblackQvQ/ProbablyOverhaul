@@ -23,6 +23,8 @@ public static class AgricultureFlows
     public static readonly ContentFlow<DefinitionWriter<RasRemediationRule>, PublishedDefinitions<RasRemediationRule>> RasRemediations =
         new(new ResourceId(ResourceId.VanillaSource, "flow", "ras_remediations"));
 
+    public static HandlerSlot<Action<AnimalEnclosureMoveContext>> EnclosureGrowOrMove { get; private set; }
+
     internal const string PlantKind = "plant_gene", AnimalKind = "animal_gene";
 
     internal static void Define(RegistrationPlan plan)
@@ -31,6 +33,10 @@ public static class AgricultureFlows
         plan.DefineDefinitions(FishSpecies).Before(BuiltInFlows.Items);
         plan.Define(PlantGenes, () => new Genes<IPlantGene>(PlantKind)).After(BuiltInFlows.Categories).Before(BuiltInFlows.Items);
         plan.Define(AnimalGenes, () => new Genes<IAnimalGene>(AnimalKind)).Before(BuiltInFlows.Items);
+        plan.OnRegister(BuiltInFlows.Items, static writer =>
+            EnclosureGrowOrMove = writer.DeclareFunction<Action<AnimalEnclosureMoveContext>>(
+                static ctx => ctx.Enclosure.GrowOrMoveCore(ctx.Item, ctx.Stage, ctx.WanderChance),
+                nameof(EnclosureGrowOrMove)));
     }
 
     private sealed class Genes<TGene> : IContentFlowHandler<GeneWriter<TGene>, IReadOnlyDictionary<ResourceId, TGene>>

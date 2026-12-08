@@ -7,7 +7,7 @@ using UnityEngine.UI;
 namespace ProbablyOverhaul.Unity;
 
 /// <summary>A scene-owned window using the installed machinery sprites and Unity input events.</summary>
-internal sealed class ShopFloatingWindow : Scenes.IWindow, Scenes.IWindowFocus, Presentation.IPositionedWindow
+public class ShopFloatingWindow : Scenes.IWindow, Scenes.IWindowFocus, Presentation.IPositionedWindow
 {
     private const int Padding = 8;
     private const int HeaderHeight = 20;
@@ -18,12 +18,12 @@ internal sealed class ShopFloatingWindow : Scenes.IWindow, Scenes.IWindowFocus, 
     private Scenes.WindowHost host;
     private readonly Action closeOwner;
     private bool hiding;
-    internal RectTransform Root { get; }
-    internal Action<Vector2> Moved;
+    public RectTransform Root { get; }
+    public Action<Vector2> Moved;
     public RectTransform Surface => Root;
-    internal RectTransform ContentSurface { get; }
+    public RectTransform ContentSurface { get; }
 
-    internal ShopFloatingWindow(RectTransform layer, RectTransform content, ShopViewResources resources, string title, Action close, bool panelRow = false, bool fixedWindow = false)
+    public ShopFloatingWindow(RectTransform layer, RectTransform content, ShopViewResources resources, string title, Action close, bool panelRow = false, bool fixedWindow = false)
     {
         closeOwner = close;
         contentBody = content; sectionRow = panelRow;
@@ -46,6 +46,7 @@ internal sealed class ShopFloatingWindow : Scenes.IWindow, Scenes.IWindowFocus, 
         if (!fixedWindow) header.gameObject.AddComponent<ShopWindowDrag>().Initialize(Root, (RectTransform)layer.parent, () => host?.Focus(this), position => Moved?.Invoke(position));
         Graphic("Window rule backing", 0, HeaderHeight, width, 1, null, resources.WindowPanelColor);
         Graphic("Window rule", 4, HeaderHeight, width - 8, 1, null, resources.WindowRuleColor);
+        Graphic("Window backing", 0, HeaderHeight + 1, width, height - HeaderHeight - 1, null, resources.WindowPanelColor);
         if (!panelRow)
         {
             Graphic("Window frame", 0, HeaderHeight + 1, width, height - HeaderHeight - 1, resources.WindowFrame, Color.white, sliced: true);
@@ -125,7 +126,10 @@ internal sealed class ShopFloatingWindow : Scenes.IWindow, Scenes.IWindowFocus, 
 
     internal void FitPanelRow(Vector2 size)
     {
-        Root.sizeDelta = new Vector2(Mathf.Max(HeaderMinimum,size.x),size.y + HeaderHeight + 1);
+        int width = Mathf.Max(HeaderMinimum, Mathf.CeilToInt(size.x));
+        int height = Mathf.CeilToInt(size.y) + HeaderHeight + 1;
+        Root.sizeDelta = new Vector2(width, height);
+        Place((RectTransform)Root.Find("Window backing"), 0, HeaderHeight + 1, width, height - HeaderHeight - 1);
         SetTitle(titleText.text);
     }
 
@@ -141,8 +145,12 @@ internal sealed class ShopFloatingWindow : Scenes.IWindow, Scenes.IWindowFocus, 
         Place((RectTransform)Root.Find("Window header"), 0, 0, width, HeaderHeight);
         Place((RectTransform)Root.Find("Window rule backing"), 0, HeaderHeight, width, 1);
         Place((RectTransform)Root.Find("Window rule"), 4, HeaderHeight, width - 8, 1);
-        Place((RectTransform)Root.Find("Window frame"), 0, HeaderHeight + 1, width, height - HeaderHeight - 1);
-        Place((RectTransform)Root.Find("Window intake"), 4, HeaderHeight + 5, width - 8, height - HeaderHeight - 9);
+        Place((RectTransform)Root.Find("Window backing"), 0, HeaderHeight + 1, width, height - HeaderHeight - 1);
+        if (!sectionRow)
+        {
+            Place((RectTransform)Root.Find("Window frame"), 0, HeaderHeight + 1, width, height - HeaderHeight - 1);
+            Place((RectTransform)Root.Find("Window intake"), 4, HeaderHeight + 5, width - 8, height - HeaderHeight - 9);
+        }
         Place((RectTransform)Root.Find("Window close"), width - 18, 2, 16, 16);
         SetTitle(titleText.text);
     }

@@ -43,6 +43,10 @@ public sealed class WineFermentation
     public int? EmptyValueAfterDiscard { get; }
     public bool IsCounterfeit { get; }
 
+    public WineFermentation With(int? initialScore = null, int? finishedScore = null, int? qualityTier = null, int? baseValue = null) =>
+        new(Duration, Power, initialScore ?? InitialScore, finishedScore ?? FinishedScore, qualityTier ?? QualityTier,
+            AlcoholStrength, baseValue ?? BaseValue, AgeValuePerDay, EmptyValueAfterDiscard, IsCounterfeit);
+
     public WineFermentation(int duration, int power, int initialScore, int finishedScore, int qualityTier,
         int alcoholStrength, int baseValue, int? ageValuePerDay = null, int? emptyValueAfterDiscard = null,
         bool isCounterfeit = false)

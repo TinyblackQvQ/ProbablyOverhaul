@@ -7,7 +7,7 @@ using ProbablyOverhaul.Dialogue;
 namespace ProbablyOverhaul.Shop;
 
 /// <summary>Lines recorded during this shop day in playback order, shared by all views of the recorder.</summary>
-public sealed class ShopDialogueHistory
+public class ShopDialogueHistory
 {
     private const int Limit = 100;
     private readonly Queue<string> entries = new();

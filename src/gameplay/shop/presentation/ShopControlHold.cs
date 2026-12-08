@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     private Image holdFill;
     private RectTransform holdRing;

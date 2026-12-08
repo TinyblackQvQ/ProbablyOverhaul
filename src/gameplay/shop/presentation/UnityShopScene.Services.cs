@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     private int weighedVersion, offerVersion;
     private const int ServicesPerPage = 4;

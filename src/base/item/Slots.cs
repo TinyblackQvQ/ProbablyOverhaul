@@ -96,7 +96,7 @@ public class LockableSlot : BasicSlot
     public LockableSlot(bool isLocked = true) { IsLocked = isLocked; }
 }
 
-public sealed class ModuleOccupy : ISlotBase
+public class ModuleOccupy : ISlotBase
 {
     public BasicSlot MainSlot { get; }
     public BasicSlot Slot { get; }
@@ -187,7 +187,7 @@ public static class ItemPlacement
 }
 
 /// <summary>One list, mechanical placement only. Its owning machine decides slot roles and lock policy.</summary>
-public sealed partial class SlotStorage : IFixedUpdatable
+public partial class SlotStorage : IFixedUpdatable
 {
     private sealed class Placement
     {
@@ -864,9 +864,9 @@ public sealed partial class SlotStorage : IFixedUpdatable
     }
 }
 
-internal sealed class ItemReferenceComparer : IEqualityComparer<IGameItem>
+public class ItemReferenceComparer : IEqualityComparer<IGameItem>
 {
-    internal static readonly ItemReferenceComparer Instance = new ItemReferenceComparer();
+    public static readonly ItemReferenceComparer Instance = new ItemReferenceComparer();
     public bool Equals(IGameItem x, IGameItem y) => ReferenceEquals(x, y);
     public int GetHashCode(IGameItem obj) => RuntimeHelpers.GetHashCode(obj);
 }

@@ -33,7 +33,7 @@ internal static class ShopConfirmationOverlay
     }
 }
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     private static readonly ResourceId ConfirmationLabels = new("ps", "interface", "confirmation");
     private RectTransform actionConfirmation;

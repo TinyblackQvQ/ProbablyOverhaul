@@ -176,7 +176,7 @@ public sealed class WaterTreatmentCatalog : ReadOnlyCollection<WaterTreatmentRul
         TryGetChemical(chemicalId, out var rule) ? rule.ParticleSize : null;
 
     public int? GetParticleSize(Chemical chemical) =>
-        TryGetChemical(chemical, out var rule) ? rule.ParticleSize : null;
+        TryGetChemical(chemical, out var rule) ? rule.ParticleSize : chemical?.ParticleSize;
 
     public IReadOnlyList<PurifierContaminant> CreatePurifierContaminants(ChemicalCatalog catalog,
         Predicate<WaterTreatmentRule> filter = null)

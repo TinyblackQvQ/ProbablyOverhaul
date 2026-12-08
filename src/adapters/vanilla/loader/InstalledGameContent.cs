@@ -48,12 +48,19 @@ public sealed class InstalledGameContent
     /// <summary>Contribute from IMod.OnEnable with ProbablyOverhaul as a prerequisite.</summary>
     public void Register(ContentMod content) => catalog.Runtime.Register(content);
 
+    internal bool TryGetModId(ContentMod module, string source, out string modId)
+    {
+        if (assets.TryGetModIdForModule(module, out modId)) return true;
+        return assets.TryGetModIdForSource(source, out modId);
+    }
+
     /// <summary>Associate a framework source with its installed package when the source differs from its native ID.</summary>
     public void Register(ContentMod content, ModManifest manifest)
     {
         if (manifest == null) throw new ArgumentNullException(nameof(manifest));
         catalog.Runtime.RequireOpen();
         if (content == null) throw new ArgumentNullException(nameof(content));
+        assets.BindModule(content, manifest.ID);
         assets.BindContributor(content.Source, manifest.ID);
         packaged.Add(content);
         catalog.Runtime.Register(content);

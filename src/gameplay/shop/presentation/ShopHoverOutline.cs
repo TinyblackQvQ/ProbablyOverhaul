@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-internal sealed class ShopHoverOutline : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+public class ShopHoverOutline : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 {
     private Outline outline;
     private Selectable control;
@@ -43,14 +43,14 @@ internal sealed class ShopHoverOutline : MonoBehaviour, IPointerEnterHandler, IP
 }
 
 /// <summary>One tinted silhouette behind the hovered sprite. It never participates in hit testing.</summary>
-internal sealed class ShopSpriteHighlight
+public class ShopSpriteHighlight
 {
     private readonly RectTransform root;
     private readonly Material silhouette;
     private Image rim;
     private Image target;
 
-    internal ShopSpriteHighlight(RectTransform root, Material silhouette)
+    public ShopSpriteHighlight(RectTransform root, Material silhouette)
     {
         this.root = root;
         this.silhouette = silhouette;
@@ -66,7 +66,7 @@ internal sealed class ShopSpriteHighlight
         rim.gameObject.SetActive(false);
     }
 
-    internal void Show(Image image)
+    public void Show(Image image)
     {
         if (image == null || (target == image && rim != null)) return;
         if (rim == null) CreateRim();
@@ -83,12 +83,15 @@ internal sealed class ShopSpriteHighlight
         rim.gameObject.SetActive(true);
     }
 
-    internal void Sync()
+    public void Sync()
     {
         if (rim == null) { target = null; return; }
         if (target == null || !target.isActiveAndEnabled)
         {
             if (rim.gameObject.activeSelf) { target = null; rim.gameObject.SetActive(false); }
+            if (target == null && root != null && rim.transform.parent != root &&
+                root.gameObject.activeInHierarchy && (rim.transform.parent == null || rim.transform.parent.gameObject.activeInHierarchy))
+                rim.transform.SetParent(root, false);
             return;
         }
         var rect = rim.rectTransform;
@@ -100,12 +103,14 @@ internal sealed class ShopSpriteHighlight
         if (rect.sizeDelta != target.rectTransform.sizeDelta) rect.sizeDelta = target.rectTransform.sizeDelta;
     }
 
-    internal void Hide(Image image)
+    public void Hide(Image image)
     {
         if (image == null || image != target) return;
         target = null;
         if (rim == null) return;
         rim.gameObject.SetActive(false);
-        rim.transform.SetParent(root, false);
+        if (root != null && root.gameObject.activeInHierarchy &&
+            (rim.transform.parent == null || rim.transform.parent.gameObject.activeInHierarchy))
+            rim.transform.SetParent(root, false);
     }
 }

@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace ProbablyOverhaul.Unity;
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     private readonly ConditionalWeakTable<IGameItem,int[]> lastStorageTabs = new();
 
@@ -32,9 +32,9 @@ public sealed partial class UnityShopScene
     private RectTransform StorageSurface(IGameItem item)
     {
         if (openInventories.TryGetValue(item,out var inventory)) return inventory.Frame.Surface;
-        if (customWindows.TryGetValue(item,out var panel)) return panel.Frame.Surface;
+        if (customWindows.TryGetValue(item,out var panel)) return panel.Surface;
         if (componentWindows.TryGetValue(item,out var window) && window.Window is IPositionedWindow hosted) return hosted.Surface;
-        return readingTarget?.Item == item ? (paperWindow as IPositionedWindow)?.Surface ?? documentWindow?.Root : null;
+        return readingTarget?.Item == item ? (customBookWindow as IPositionedWindow)?.Surface ?? (paperWindow as IPositionedWindow)?.Surface ?? documentWindow?.Root : null;
     }
     internal StoragePickResult CoordinatorPick(IGameItem owner,StoragePreset preset,IGameItem item,bool apply)
     {

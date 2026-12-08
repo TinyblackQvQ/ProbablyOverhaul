@@ -5,68 +5,190 @@ using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.I18n;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Manufacturing;
+using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Upgrades;
 
 namespace ProbablyOverhaul.Chemistry;
 
-internal sealed class ExpandableWaterTank : ItemComponent, ILiquidCapacity, IMaterialUpgradeTarget, IItemStateComponent, IItemStateReadComplete
+/// <summary>Open definition for expandable liquid tanks, exposing capacity limits and upgrade material yield rules.</summary>
+public sealed class WaterTankDefinition : ItemDefinition
 {
-    private const int Initial = 20_000_000, Maximum = 50_000_000;
-    private static readonly Resources.ResourceId Scrap = StockItem.Item("scrap_metal");
-    public int Microlitres { get; private set; } = Initial;
-    private readonly LiquidPourTarget pour;
-    private ExpandableWaterTank(LiquidPourTarget pour) => this.pour = pour;
-    protected override void OnCreated() => pour.OnDropItem.Subscribe(UseMaterial);
-    public ItemDropResult UseMaterial(IGameItem part, ItemDropPhase phase)
+    private readonly ChemicalScheduler chemistry;
+    private readonly TextRef contentsTitle, labelTitle;
+    private readonly Chemical water;
+    private int initialMicrolitres = ExpandableWaterTank.DefaultInitialMicrolitres;
+    private int maxMicrolitres = ExpandableWaterTank.DefaultMaxMicrolitres;
+
+    public int InitialMicrolitres
     {
-        bool scrap = part.Definition.Id.Equals(Scrap);
-        part.TryGet<IMetalMaterial>(out var ingot);
-        if (!scrap && ingot == null) return ItemDropResult.Pass;
-        if (Microlitres == Maximum || Owner.Components.Possession == null || !ReferenceEquals(Owner.Components.Possession, part.Components.Possession))
+        get => initialMicrolitres;
+        set
+        {
+            RequireEditable();
+            if (value <= 0 || value > maxMicrolitres) throw new ArgumentOutOfRangeException(nameof(value));
+            initialMicrolitres = value;
+        }
+    }
+
+    public int MaxMicrolitres
+    {
+        get => maxMicrolitres;
+        set
+        {
+            RequireEditable();
+            if (value < initialMicrolitres) throw new ArgumentOutOfRangeException(nameof(value));
+            maxMicrolitres = value;
+        }
+    }
+
+    /// <summary>Returns whole litres added by a dropped upgrade part, or 0/negative to pass.</summary>
+    public HandlerSlot<Func<IGameItem, int>> MaterialAdditionHandler { get; }
+
+    public WaterTankDefinition(ResourceId id, ChemicalScheduler chemistry, Chemical water, TextRef contentsTitle, TextRef labelTitle)
+        : base(id)
+    {
+        this.chemistry = chemistry ?? throw new ArgumentNullException(nameof(chemistry));
+        this.water = water ?? throw new ArgumentNullException(nameof(water));
+        this.contentsTitle = contentsTitle;
+        this.labelTitle = labelTitle;
+        MaterialAdditionHandler = CreateHandler<Func<IGameItem, int>>("material_addition", DefaultMaterialAddition);
+    }
+
+    public static int DefaultMaterialAddition(IGameItem part)
+    {
+        if (part.Definition.Id.Equals(ExpandableWaterTank.ScrapId)) return 2;
+        if (!part.TryGet<IMetalMaterial>(out var ingot)) return 0;
+        return ingot.Purity switch
+        {
+            MetalPurity.Low => 4,
+            MetalPurity.High => 8,
+            MetalPurity.VeryHigh => 10,
+            MetalPurity.Perfect => 14,
+            _ => 6
+        };
+    }
+
+    protected override void AssembleComponents(ItemBuilder b)
+    {
+        b.Add<IItemShape>(new ItemShape(ShapeGrid.Rectangle(4, 4)));
+        var pour = new LiquidPourTarget();
+        var tank = new ExpandableWaterTank(pour, this);
+        b.Add<ExpandableWaterTank>(tank);
+        b.Add<ILiquidCapacity>(tank);
+        b.Add<IMaterialUpgradeTarget>(tank);
+        b.Add<ILiquidPourTarget>(pour);
+        b.Add<IItemDropTarget>(pour);
+        new LiquidContainer(chemistry, maximumVolume: long.MaxValue, contentsTitle: contentsTitle, labelTitle: labelTitle).Register(b);
+        var mark = new WaterQualityLabel(water);
+        b.Add<IWaterQualityLabel>(mark);
+        b.Add<IWaterScanRecord>(mark);
+    }
+}
+
+public class ExpandableWaterTank : ItemComponent, ILiquidCapacity, IMaterialUpgradeTarget, IItemStateComponent, IItemStateReadComplete
+{
+    public const int DefaultInitialMicrolitres = 20_000_000, DefaultMaxMicrolitres = 50_000_000;
+    internal static readonly ResourceId ScrapId = StockItem.Item("scrap_metal");
+
+    private readonly WaterTankDefinition definition;
+    private readonly int configuredMax;
+    private readonly LiquidPourTarget pour;
+    private int bonusMaxMicrolitres;
+
+    public int InitialMicrolitres { get; }
+    public virtual int MaxMicrolitres => checked((definition?.MaxMicrolitres ?? configuredMax) + bonusMaxMicrolitres);
+    public int Microlitres { get; protected set; }
+
+    public ExpandableWaterTank(LiquidPourTarget pour, WaterTankDefinition definition)
+        : this(pour, definition?.InitialMicrolitres ?? throw new ArgumentNullException(nameof(definition)), definition.MaxMicrolitres)
+    {
+        this.definition = definition;
+    }
+
+    public ExpandableWaterTank(LiquidPourTarget pour, int initialMicrolitres = DefaultInitialMicrolitres, int maxMicrolitres = DefaultMaxMicrolitres)
+    {
+        if (initialMicrolitres <= 0) throw new ArgumentOutOfRangeException(nameof(initialMicrolitres));
+        if (maxMicrolitres < initialMicrolitres) throw new ArgumentOutOfRangeException(nameof(maxMicrolitres));
+        this.pour = pour ?? throw new ArgumentNullException(nameof(pour));
+        InitialMicrolitres = Microlitres = initialMicrolitres;
+        configuredMax = maxMicrolitres;
+    }
+
+    protected override void OnCreated() => pour.OnDropItem.Subscribe(UseMaterial);
+
+    protected virtual int CalculateAdditionLitres(IGameItem part) =>
+        definition != null ? definition.MaterialAdditionHandler.Value(part) : WaterTankDefinition.DefaultMaterialAddition(part);
+
+    /// <summary>Raise the maximum capacity limit for this tank instance (persisted per item).</summary>
+    public bool TryExpandLimit(int nextMaxMicrolitres, int? setMicrolitres = null)
+    {
+        Owner?.Runtime?.RequireMainThread();
+        int baseMax = definition?.MaxMicrolitres ?? configuredMax;
+        if (nextMaxMicrolitres <= MaxMicrolitres || nextMaxMicrolitres < baseMax) return false;
+        int nextCap = setMicrolitres ?? Microlitres;
+        if (nextCap < Microlitres || nextCap > nextMaxMicrolitres) return false;
+        bonusMaxMicrolitres = nextMaxMicrolitres - baseMax;
+        Microlitres = nextCap;
+        MarkDataChanged();
+        return true;
+    }
+
+    public virtual ItemDropResult UseMaterial(IGameItem part, ItemDropPhase phase)
+    {
+        int addition = CalculateAdditionLitres(part);
+        if (addition <= 0) return ItemDropResult.Pass;
+        int max = MaxMicrolitres;
+        if (Microlitres >= max || Owner.Components.Possession == null || !ReferenceEquals(Owner.Components.Possession, part.Components.Possession))
             return ItemDropResult.Reject;
         if (phase == ItemDropPhase.Preview) return ItemDropResult.Accept;
-        int addition = scrap ? 2 : ingot.Purity switch
-        { MetalPurity.Low => 4, MetalPurity.High => 8, MetalPurity.VeryHigh => 10, MetalPurity.Perfect => 14, _ => 6 };
         var price = (IItemValueOverride)Owner;
         long value = checked((price.CustomUnitValue ?? Owner.Definition.DefaultUnitValue) + part.UnitValue);
-        Microlitres = Math.Min(Maximum, Microlitres + addition * 1_000_000);
+        Microlitres = (int)Math.Min((long)max, (long)Microlitres + addition * 1_000_000L);
         price.CustomUnitValue = value;
         UpgradeMaterial.Consume(part);
-        ItemSound.Play(Owner,GameAudio.Ratchet);
+        ItemSound.Play(Owner, GameAudio.Ratchet);
         MarkDataChanged();
         return ItemDropResult.Accept;
     }
+
     public string StateKey => "ps::component/water_tank";
     public int SchemaVersion => 1;
-    public JObject SaveData() => new() { ["capacity"] = Microlitres };
-    public void ReadData(JObject data, int version)
+    public virtual JObject SaveData()
     {
+        var data = new JObject { ["capacity"] = Microlitres };
+        if (bonusMaxMicrolitres > 0) data["maxCapacity"] = MaxMicrolitres;
+        return data;
+    }
+
+    public virtual void ReadData(JObject data, int version)
+    {
+        if (version != 1 || data == null) throw new ArgumentException("Invalid tank capacity.");
+        int baseMax = definition?.MaxMicrolitres ?? configuredMax;
+        int max = data["maxCapacity"]?.Type == JTokenType.Integer ? data.Value<int>("maxCapacity") : baseMax;
+        if (max < baseMax) throw new ArgumentException("Invalid tank max capacity.");
         int value = data.Value<int>("capacity");
-        if (version != 1 || value < Initial || value > Maximum) throw new ArgumentException("Invalid tank capacity.");
+        if (value < InitialMicrolitres || value > max) throw new ArgumentException("Invalid tank capacity.");
+        bonusMaxMicrolitres = max - baseMax;
         Microlitres = value;
         MarkDataChanged();
     }
+
     void IItemStateReadComplete.AfterRead()
     {
         if (Owner.Get<ILiquidContainer>().Contents.Volume > Microlitres) throw new ArgumentException("Tank contents exceed its capacity.");
     }
+
     internal static void Register(ItemWriter w, TextRef contents, TextRef label)
     {
-        var water = w.Chemicals.Get(new Resources.ResourceId("ps","chemical","water"));
-        var chemistry = w.Chemistry;
-        StockItem.Define(w,"water_tank","Water Tank",350,StockItem.Art("water_tank"),4,4,b =>
+        var water = w.Chemicals.Get(new Resources.ResourceId("ps", "chemical", "water"));
+        var def = new WaterTankDefinition(StockItem.Item("water_tank"), w.Chemistry, water, contents, label)
         {
-            var pour = new LiquidPourTarget();
-            var tank = new ExpandableWaterTank(pour);
-            b.Add<ILiquidCapacity>(tank);
-            b.Add<IMaterialUpgradeTarget>(tank);
-            b.Add<ILiquidPourTarget>(pour);
-            b.Add<IItemDropTarget>(pour);
-            new LiquidContainer(chemistry, maximumVolume: Maximum, contentsTitle: contents, labelTitle: label).Register(b);
-            var mark = new WaterQualityLabel(water);
-            b.Add<IWaterQualityLabel>(mark);
-            b.Add<IWaterScanRecord>(mark);
-        }, "household_good");
+            DefaultName = "Water Tank",
+            DefaultUnitValue = 350
+        };
+        StockItem.Art("water_tank").Bind(def);
+        def.AddCategory(w.Categories.Get(StockItem.Category("household_good")));
+        w.Register(def);
     }
 }

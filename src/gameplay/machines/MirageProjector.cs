@@ -125,9 +125,12 @@ internal sealed class MirageProjector : Workstation, IMachinePowerDraw, IRecharg
             machine.BindModuleBay(b,modules);
             b.Add<IItemMachine>(machine); b.Add<IWorkstationAccess>(machine); b.Add<IItemContents>(machine); b.Add<ISocketStorage>(machine);
             b.Add<IMachinePowerDraw>(machine); b.Add<IRechargeableMachine>(machine); b.Add<IItemProcessor>(machine); b.Add<IItemInfoProvider>(machine);
-            b.Add<IItemInventoryPanel>(new FarmPanel(()=>machine.Slots,
-                new FarmPanel.Section(FarmPanel.Socket(0),null,FarmPanel.Battery,FarmPanel.Power),
-                new FarmPanel.Section(modules,"modules"),new FarmPanel.Section(FarmPanel.Socket(Manual),null,FarmPanel.Note,FarmPanel.NoteIcon)));
+            var panel = FarmPanel.Create(()=>machine.Slots, ()=>machine,
+                new FarmPanel.Section(FarmPanel.Socket(0),null,FarmPanel.Battery,FarmPanel.Power,MachineSectionTypes.Power),
+                new FarmPanel.Section(modules,"modules",sectionType:MachineSectionTypes.Modules),
+                new FarmPanel.Section(FarmPanel.Socket(Manual),null,FarmPanel.Note,FarmPanel.NoteIcon,MachineSectionTypes.Manual));
+            b.Add<IItemInventoryPanel>(panel);
+            b.Add<IMachineSectionLayout>(panel);
         }) { DefaultName="Mirage Projector", DefaultUnitValue=400 };
         StockItem.Art(Id.Id).Bind(def);
         foreach (var kind in new[] {"machine","container","standard_machine","protected_property"}) def.AddCategory(w.Categories.Get(StockItem.Category(kind)));

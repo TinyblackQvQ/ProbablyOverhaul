@@ -60,7 +60,7 @@ internal sealed class ItemDefinitions : IItemRegistry
     internal void Clear() { definitions.Clear(); assembly = null; }
 }
 
-public sealed class ItemRegistry : IItemRegistry
+public class ItemRegistry : IItemRegistry
 {
     private ItemDefinitions definitions = new ItemDefinitions();
     private CategoryRegistry catalogueCategories;

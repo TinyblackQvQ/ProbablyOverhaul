@@ -16,39 +16,39 @@ public interface IShopCalendarWindow : IWindow
 
 public interface IMorningReportWindow : IWindow { void ShowReport(); }
 
-internal sealed class CalendarLayout
+public class CalendarLayout
 {
-    internal GameObject UIPanel, calendarSection, nightlyReportSection, statusSection, landlordNoticeBox, mentorNoticeBox, redeemedTokenTitle;
-    internal Button calendarButton, nightlyReportButton, statusButton;
-    internal Button[] Close;
-    internal Color selectedColor, normalColor;
-    internal Sprite startAndFinish, startAndFinishTop, first, last, middle, firstTop, lastTop, middleTop;
-    internal TMP_Text detailNameTMP, detailDescriptionTMP, storeAttractivenessTMP, landlordTMP, mentorTMP, currentCreditTMP, totalWealthTMP, redeemedTokenTMP;
-    internal Image baseMeter, projectorMeter, trashMeter;
-    internal RectTransform ReportRows, PerkRows;
-    internal TradeTabletArtwork.Caption? ReportText;
-    internal Color Positive, Negative, Neutral;
-    internal Sprite PerkBackground;
-    internal Vector2 PerkSize;
-    internal Func<Perks.PerkDefinition,Sprite> PerkIcon;
-    internal Func<CalendarDay> CreateDay;
-    internal Action<TMP_Text> ApplyFont;
+    public GameObject UIPanel, calendarSection, nightlyReportSection, statusSection, landlordNoticeBox, mentorNoticeBox, redeemedTokenTitle;
+    public Button calendarButton, nightlyReportButton, statusButton;
+    public Button[] Close;
+    public Color selectedColor, normalColor;
+    public Sprite startAndFinish, startAndFinishTop, first, last, middle, firstTop, lastTop, middleTop;
+    public TMP_Text detailNameTMP, detailDescriptionTMP, storeAttractivenessTMP, landlordTMP, mentorTMP, currentCreditTMP, totalWealthTMP, redeemedTokenTMP;
+    public Image baseMeter, projectorMeter, trashMeter;
+    public RectTransform ReportRows, PerkRows;
+    public TradeTabletArtwork.Caption? ReportText;
+    public Color Positive, Negative, Neutral;
+    public Sprite PerkBackground;
+    public Vector2 PerkSize;
+    public Func<Perks.PerkDefinition,Sprite> PerkIcon;
+    public Func<CalendarDay> CreateDay;
+    public Action<TMP_Text> ApplyFont;
 }
-internal sealed class CalendarDay
+public class CalendarDay
 {
-    internal GameObject gameObject, todayBackground;
-    internal TMP_Text dayTMP;
-    internal Func<CalendarNote> CreateEvent;
-    internal readonly List<CalendarNote> eventElements = new();
+    public GameObject gameObject, todayBackground;
+    public TMP_Text dayTMP;
+    public Func<CalendarNote> CreateEvent;
+    public readonly List<CalendarNote> eventElements = new();
 }
-internal sealed class CalendarNote
+public class CalendarNote
 {
-    internal GameObject gameObject;
-    internal TMP_Text eventTMP;
-    internal Image backgroundImage, topImage;
+    public GameObject gameObject;
+    public TMP_Text eventTMP;
+    public Image backgroundImage, topImage;
 }
 
-internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWindow, IWindowFocus
+public class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWindow, IWindowFocus
 {
     private readonly ShopSession shop;
     private readonly CalendarLayout art;
@@ -320,7 +320,7 @@ internal sealed class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWi
     }
 }
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     private static readonly string[] week = { "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday" };
     private void DrawWall(long credits)

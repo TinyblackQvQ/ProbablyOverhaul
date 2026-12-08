@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace ProbablyOverhaul.Unity;
 
-internal sealed class CounterArrestView : IDisposable
+public class CounterArrestView : IDisposable
 {
     internal static readonly Resources.ResourceId Alarm = new("ps","sound","security/alarm");
     internal static readonly Resources.ResourceId GlassDoor = new("ps","sound","security/glass");

@@ -51,6 +51,9 @@ public abstract class WindowMount
 
     /// <summary>Release external subscriptions or resources when this opening closes.</summary>
     public void OnClose(Action release) => Lifetime.Add(release);
+
+    /// <summary>Closes the host window containing this mount, if supported.</summary>
+    public void Close() => Lifetime.CloseWindow?.Invoke();
 }
 
 internal sealed class UnityWindowMount : WindowMount
@@ -94,6 +97,7 @@ internal sealed class WindowLifetime : IDisposable
     internal WindowControlSkin Skin { get; }
     internal readonly Func<string, string, string> Translate;
     internal readonly WindowChanges LanguageChanged;
+    internal Action CloseWindow;
     private readonly Func<bool> canInteract;
     internal bool AcceptsInput => !closed && (canInteract?.Invoke() ?? true);
     internal bool TryClick(WindowValue<bool> enabled)

@@ -40,6 +40,16 @@ public abstract class ModuleStatReader : FunctionDefinition
         return null;
     }
 
+    /// <summary>Read effective contribution stats for an installed module item using universal or dedicated module contracts.</summary>
+    public static ModuleStats ReadContribution(IReadOnlyList<ModuleStatReader> readers, IGameItem item)
+    {
+        if (item == null) return default;
+        if (item.TryGet<IMachineModule>(out var generic)) return generic.Contribution;
+        if (readers == null) return default;
+        var reader = Resolve(readers, item, out var source);
+        return reader?.ReadBound(source) ?? default;
+    }
+
     internal static ModuleStats Permanent(IReadOnlyList<ModuleStatReader> readers, IGameItem item)
     {
         if (item.TryGet<IMachineModule>(out var generic)) return generic.BaseStats;

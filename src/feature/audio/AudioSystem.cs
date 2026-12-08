@@ -8,7 +8,7 @@ namespace ProbablyOverhaul.Audio;
 public interface IAudioChannel : IComponent { }
 
 /// <summary>Process-owned on the Unity main thread. Each registered contract is assembled once per host.</summary>
-public sealed class AudioSystem : IComponent, IComponentHost, IDisposable
+public class AudioSystem : IComponent, IComponentHost, IDisposable
 {
     private readonly int mainThread = Environment.CurrentManagedThreadId;
     private ComponentHost channels = new();

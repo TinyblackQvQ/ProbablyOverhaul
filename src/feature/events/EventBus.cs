@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace ProbablyOverhaul.Events;
 
 /// <summary>Synchronous delivery on the calling thread. Single-threaded use is required; no automatic runtime/Unity thread dispatch.</summary>
-public sealed class EventBus : IEventBus
+public class EventBus : IEventBus
 {
     private readonly Dictionary<Type, IDisposable> channels = new Dictionary<Type, IDisposable>();
     private Action<Exception> reportError;

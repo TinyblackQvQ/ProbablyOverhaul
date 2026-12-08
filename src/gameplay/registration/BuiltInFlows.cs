@@ -86,6 +86,8 @@ public static class BuiltInFlows
 
     public static readonly ContentFlow<DefinitionWriter<Machines.MachineManualDefinition>, Machines.MachineManualCatalog> MachineManuals =
         new(Id("machine_manuals"));
+    public static readonly ContentFlow<DefinitionWriter<Shop.MachineSectionType>, PublishedDefinitions<Shop.MachineSectionType>> MachineSectionTypes =
+        new(Id("machine_section_types"));
 
     public static readonly ContentFlow<DefinitionWriter<Manufacturing.KeycardProgramDefinition>, PublishedDefinitions<Manufacturing.KeycardProgramDefinition>> KeycardPrograms =
         new(Id("keycard_programs"));
@@ -119,6 +121,14 @@ public static class BuiltInFlows
 
     public static readonly ContentFlow<DefinitionWriter<TooltipBlockDefinition>, PublishedDefinitions<TooltipBlockDefinition>> TooltipBlocks =
         new(Id("tooltip_blocks"));
+
+    public static readonly ContentFlow<DefinitionWriter<CustomerTooltipBlockDefinition>, PublishedDefinitions<CustomerTooltipBlockDefinition>> CustomerTooltipBlocks =
+        new(Id("customer_tooltip_blocks"));
+
+    public static readonly ContentFlow<DefinitionWriter<ControlTooltipBlockDefinition>, PublishedDefinitions<ControlTooltipBlockDefinition>> ControlTooltipBlocks =
+        new(Id("control_tooltip_blocks"));
+    public static readonly ContentFlow<DefinitionWriter<TooltipPresenterDefinition>, PublishedDefinitions<TooltipPresenterDefinition>> TooltipPresenters =
+        new(Id("tooltip_presenters"));
 
     internal static void Define(FlowSchedule<ContentContext> schedule, ContentRegistration content, JObject savedSettings)
     {
@@ -160,6 +170,7 @@ public static class BuiltInFlows
         InSequence(Gameplay.ItemAppraisal.DefineFlow(plan));
         InSequence(plan.DefineDefinitions(RefrigeratedGoods));
         InSequence(plan.DefineDefinitions(MachineManuals, static entries => new Machines.MachineManualCatalog(entries)));
+        InSequence(plan.DefineDefinitions(MachineSectionTypes));
         InSequence(plan.DefineDefinitions(KeycardPrograms));
         InSequence(plan.DefineDefinitions(PrintPrograms));
         InSequence(plan.DefineDefinitions(BottlePrinterRecipes));
@@ -208,5 +219,8 @@ public static class BuiltInFlows
         AgricultureFlows.Define(plan);
         Shop.ShopLoot.Define(plan);
         InSequence(Presentation.TooltipBlocks.DefineFlow(plan));
+        InSequence(Presentation.CustomerTooltipBlocks.DefineFlow(plan));
+        InSequence(Presentation.ControlTooltipBlocks.DefineFlow(plan));
+        InSequence(plan.DefineDefinitions(TooltipPresenters));
     }
 }

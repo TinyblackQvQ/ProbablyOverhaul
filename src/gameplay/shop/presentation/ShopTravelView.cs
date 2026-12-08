@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace ProbablyOverhaul.Unity;
 
-public sealed partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatable
+public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatable
 {
     private static readonly ShapeGrid noBackpackChoice = ShapeGrid.Rectangle(3, 3);
     private SceneHost outsideHost;

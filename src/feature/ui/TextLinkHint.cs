@@ -6,7 +6,7 @@ using UnityEngine.EventSystems;
 namespace ProbablyOverhaul.Presentation;
 
 /// <summary>Bind hover text to links inside an existing TMP label. Each mounted hint belongs to its window.</summary>
-public sealed class TextLinkHint : MonoBehaviour, IPointerMoveHandler, IPointerEnterHandler, IPointerExitHandler
+public class TextLinkHint : MonoBehaviour, IPointerMoveHandler, IPointerEnterHandler, IPointerExitHandler
 {
     private TMP_Text source;
     private RectTransform window;

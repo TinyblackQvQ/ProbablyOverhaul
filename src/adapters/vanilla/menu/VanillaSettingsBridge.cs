@@ -1,0 +1,559 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Settings;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ProbablyOverhaul.Adapters.Vanilla;
+
+/// <summary>
+/// Projects PO <see cref="SettingsRegistry"/> settings into vanilla <see cref="ModConfig"/> entries
+/// (the Modding panel gear button), and optionally into vanilla <see cref="GameOptionRegistry"/>
+/// when a setting explicitly sets <see cref="Setting.ShowInGameOptions"/>.
+/// </summary>
+internal sealed class VanillaSettingsBridge : IDisposable
+{
+    private const string BridgeSource = "probablyoverhaul";
+
+    private sealed class BoundModEntry
+    {
+        internal Setting Setting;
+        internal ConfigEntry Entry;
+        internal Action PullFromConfig;
+        internal Action PushToConfig;
+        internal Action OnSettingChanged;
+    }
+
+    private readonly InstalledGameContent installed;
+    private readonly ContentRegistration content;
+    private readonly Action saveSettings;
+    private readonly List<Setting> textInputSettings = new();
+    private readonly Dictionary<string, string> groupSections = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<BoundModEntry>> modConfigs = new(StringComparer.Ordinal);
+    private readonly List<string> bridgedModIds = new();
+    private bool registered, syncing;
+
+    internal IReadOnlyList<string> BridgedModIds => bridgedModIds;
+
+    internal VanillaSettingsBridge(InstalledGameContent installed, Action saveSettings)
+    {
+        this.installed = installed ?? throw new ArgumentNullException(nameof(installed));
+        content = installed.Framework;
+        this.saveSettings = saveSettings ?? throw new ArgumentNullException(nameof(saveSettings));
+    }
+
+    internal void Register()
+    {
+        if (registered) return;
+        registered = true;
+        textInputSettings.Clear();
+        groupSections.Clear();
+        modConfigs.Clear();
+        bridgedModIds.Clear();
+
+        var ordered = new List<Setting>();
+        foreach (var setting in content.Settings.Settings)
+        {
+            if (IsBuiltInSkip(setting)) continue;
+            ordered.Add(setting);
+        }
+
+        ordered.Sort((a, b) =>
+        {
+            int src = StringComparer.Ordinal.Compare(a.Id.Source, b.Id.Source);
+            if (src != 0) return src;
+            string ga = a.Group?.Id.FullId ?? "";
+            string gb = b.Group?.Id.FullId ?? "";
+            int grp = StringComparer.Ordinal.Compare(ga, gb);
+            return grp != 0 ? grp : StringComparer.Ordinal.Compare(a.Id.Id, b.Id.Id);
+        });
+
+        foreach (var setting in ordered)
+        {
+            RegisterModConfigEntry(setting);
+
+            if (!setting.ShowInGameOptions) continue;
+
+            string sectionId = EnsureSectionKey(setting);
+            string optId = OptionKey(setting.Id);
+            Func<string> label = () => SettingLabel(setting);
+            Func<string> tip = setting.Description != null ? () => setting.Description.Value : null;
+
+            if (TryRegisterNative(setting, sectionId, optId, label, tip))
+                continue;
+
+            if (SupportsCustomInput(setting))
+                textInputSettings.Add(setting);
+        }
+
+        ModHook.OnModConfigApplied += OnModConfigApplied;
+    }
+
+    private void RegisterModConfigEntry(Setting setting)
+    {
+        string modId = ResolveModId(setting);
+        if (string.IsNullOrEmpty(modId)) return;
+
+        var config = ModConfig.For(modId);
+        if (config == null) return;
+
+        string key = setting.Id.FullId;
+        string section = ModConfigSectionTitle(setting);
+        Func<string> label = () => SettingLabel(setting);
+        Func<string> tip = setting.Description != null ? () => setting.Description.Value : null;
+
+        if (!modConfigs.TryGetValue(modId, out var list))
+        {
+            list = new List<BoundModEntry>();
+            modConfigs[modId] = list;
+            bridgedModIds.Add(modId);
+        }
+
+        ConfigEntry entry = null;
+        Action pull = null;
+        Action push = null;
+
+        if (setting is Setting<bool> b)
+        {
+            var typed = config.Define(key, b.DefaultValue, section, label, tip, setting.RequiresRestart);
+            entry = typed;
+            typed.Set(b.ConfiguredValue);
+            pull = () =>
+            {
+                if (b.SetValue(typed.Value)) saveSettings();
+            };
+            push = () => typed.Set(b.ConfiguredValue);
+        }
+        else if (setting.AllowedBoxedValues is { Count: > 0 } choices)
+        {
+            var choiceData = (setting.Slot as SettingSlot<ChoiceSetting>)?.Data;
+            string FormatOption(object v) => choiceData?.FormatOption != null
+                ? choiceData.FormatOption(v)
+                : v?.ToString() ?? "";
+            var labels = new string[choices.Count];
+            for (int i = 0; i < choices.Count; i++) labels[i] = FormatOption(choices[i]);
+            string CurrentChoice()
+            {
+                var cur = setting.BoxedConfiguredValue;
+                for (int i = 0; i < choices.Count; i++)
+                    if (Equals(choices[i], cur)) return labels[i];
+                return labels.Length > 0 ? labels[0] : "";
+            }
+            string defLabel = labels.Length > 0 ? labels[0] : "";
+            var typed = config.Define(key, defLabel, section, label, labels, tip, setting.RequiresRestart);
+            entry = typed;
+            typed.Set(CurrentChoice());
+            pull = () =>
+            {
+                string selected = typed.Value;
+                for (int i = 0; i < choices.Count; i++)
+                {
+                    string lbl = FormatOption(choices[i]);
+                    if (string.Equals(lbl, selected, StringComparison.Ordinal) ||
+                        string.Equals(labels[i], selected, StringComparison.Ordinal))
+                    {
+                        if (setting.TrySetBoxedValue(choices[i])) saveSettings();
+                        break;
+                    }
+                }
+            };
+            push = () => typed.Set(CurrentChoice());
+        }
+        else if (setting is Setting<int> intSetting)
+        {
+            var data = (setting.Slot as SettingSlot<IntSetting>)?.Data;
+            int? min = data is { HasProgressBarSlider: true } ? data.Min : null;
+            int? max = data is { HasProgressBarSlider: true } ? Math.Max(data.Min + 1, data.Max) : null;
+            var typed = config.Define(key, intSetting.DefaultValue, section, label, min, max, tip, setting.RequiresRestart);
+            entry = typed;
+            typed.Set(intSetting.ConfiguredValue);
+            pull = () =>
+            {
+                int v = typed.Value;
+                if (data != null) v = Mathf.Clamp(v, Math.Min(data.Min, data.Max), Math.Max(data.Min, data.Max));
+                if (intSetting.SetValue(v)) saveSettings();
+            };
+            push = () => typed.Set(intSetting.ConfiguredValue);
+        }
+        else if (setting is Setting<float> floatSetting)
+        {
+            var data = (setting.Slot as SettingSlot<FloatSetting>)?.Data;
+            float? min = data is { HasProgressBarSlider: true } ? data.Min : null;
+            float? max = data is { HasProgressBarSlider: true } ? Math.Max(data.Min + 0.01f, data.Max) : null;
+            var typed = config.Define(key, floatSetting.DefaultValue, section, label, min, max, tip, setting.RequiresRestart);
+            entry = typed;
+            typed.Set(floatSetting.ConfiguredValue);
+            pull = () =>
+            {
+                float v = typed.Value;
+                if (data != null) v = Mathf.Clamp(v, Math.Min(data.Min, data.Max), Math.Max(data.Min, data.Max));
+                if (floatSetting.SetValue(v)) saveSettings();
+            };
+            push = () => typed.Set(floatSetting.ConfiguredValue);
+        }
+        else if (setting is Setting<double> or Setting<decimal> or Setting<string>)
+        {
+            string initial = ReadInputValue(setting);
+            var typed = config.Define(key, initial, section, label, null, tip, setting.RequiresRestart);
+            entry = typed;
+            typed.Set(initial);
+            pull = () =>
+            {
+                if (ApplyInputValue(setting, typed.Value)) saveSettings();
+            };
+            push = () => typed.Set(ReadInputValue(setting));
+        }
+
+        if (entry == null) return;
+
+        Action onSettingChanged = () =>
+        {
+            if (syncing) return;
+            syncing = true;
+            try { push?.Invoke(); }
+            finally { syncing = false; }
+        };
+        var bound = new BoundModEntry
+        {
+            Setting = setting, Entry = entry, PullFromConfig = pull, PushToConfig = push,
+            OnSettingChanged = onSettingChanged
+        };
+        list.Add(bound);
+        setting.BoxedChanged += onSettingChanged;
+    }
+
+    private void OnModConfigApplied(string modId)
+    {
+        if (syncing || string.IsNullOrEmpty(modId) || !modConfigs.TryGetValue(modId, out var entries)) return;
+        syncing = true;
+        try
+        {
+            foreach (var item in entries)
+                item.PullFromConfig?.Invoke();
+        }
+        finally { syncing = false; }
+    }
+
+    private string ResolveModId(Setting setting)
+    {
+        if (installed.TryGetModId(setting.OwnerModule as ContentMod, setting.Id.Source, out var id))
+            return id;
+        return InstalledGameContent.ModId;
+    }
+
+    private static string ModConfigSectionTitle(Setting setting)
+    {
+        string groupTitle = setting.Group?.Label?.Value;
+        if (!string.IsNullOrEmpty(groupTitle)) return groupTitle;
+        return FormatSourceName(setting.Id.Source);
+    }
+
+    private static bool IsBuiltInSkip(Setting setting) =>
+        (setting.Id.Source == ResourceId.VanillaSource &&
+         (setting.Id.Id.StartsWith("scene_prototype/", StringComparison.Ordinal) ||
+          setting.Id.Id == "inventory/follow_layout")) ||
+        (setting.Label == null && setting.Slot == null && setting.Group == null);
+
+    private string EnsureSectionKey(Setting setting) => setting.Group != null
+        ? "po_" + SanitizeId(setting.Group.Id.FullId)
+        : "po_src_" + SanitizeId(setting.Id.Source);
+
+    private void EnsureNativeSection(Setting setting, string sectionId)
+    {
+        if (groupSections.ContainsKey(sectionId)) return;
+        groupSections[sectionId] = sectionId;
+        ModHelper.AddGameOptionSection(BridgeSource, sectionId, () => SectionTitle(setting));
+    }
+
+    private static string SectionTitle(Setting setting)
+    {
+        string sourceTitle = FormatSourceName(setting.Id.Source);
+        string groupTitle = setting.Group?.Label?.Value;
+        if (!string.IsNullOrEmpty(groupTitle))
+        {
+            if (!string.IsNullOrEmpty(sourceTitle) &&
+                !groupTitle.Contains(sourceTitle, StringComparison.OrdinalIgnoreCase))
+                return $"{sourceTitle} · {groupTitle}";
+            return groupTitle;
+        }
+        return !string.IsNullOrEmpty(sourceTitle) ? sourceTitle : "Mod Settings";
+    }
+
+    private static string FormatSourceName(string source)
+    {
+        if (string.IsNullOrEmpty(source)) return "Mod";
+        return source switch
+        {
+            "workshop.advancedui" => "AdvancedUI",
+            "workshop.presentation.appraisal" => "Appraisal Assistant",
+            "workshop.presentation.details" => "Item Details",
+            "workshop.presentation.luck" => "Lucky Perk Plus",
+            "workshop.presentation.machine_animations" => "Vanilla Machine Animations",
+            "pelican_workshop_port" => "Pelican Workshop",
+            "neon_workshop_port" => "Neon Undertow",
+            "ps" => "ProbablyOverhaul",
+            _ => source
+        };
+    }
+
+    private static string SettingLabel(Setting setting) =>
+        setting.Label?.Value ?? setting.Id.Id.Replace('_', ' ');
+
+    private static string OptionKey(ResourceId id) => SanitizeId(id.FullId);
+
+    private static string SanitizeId(string raw) =>
+        raw.Replace("::", "__").Replace('/', '_').Replace('.', '_');
+
+    private bool TryRegisterNative(Setting setting, string sectionId, string optId, Func<string> label, Func<string> tip)
+    {
+        if (setting is Setting<bool> b)
+        {
+            EnsureNativeSection(setting, sectionId);
+            ModHelper.AddGameOptionToggle(BridgeSource, sectionId, optId, label,
+                () => b.ConfiguredValue,
+                value => { b.SetValue(value); saveSettings(); },
+                tip);
+            return true;
+        }
+
+        if (setting is Setting<KeyCode> keySetting)
+        {
+            EnsureNativeSection(setting, sectionId);
+            ModHelper.AddGameOptionKeyBind(BridgeSource, sectionId, optId, label,
+                () => keySetting.ConfiguredValue,
+                value => { keySetting.SetValue(value); saveSettings(); },
+                tip);
+            return true;
+        }
+
+        if (setting.AllowedBoxedValues is { Count: > 0 } choices)
+        {
+            var choiceData = (setting.Slot as SettingSlot<ChoiceSetting>)?.Data;
+            EnsureNativeSection(setting, sectionId);
+            ModHelper.AddGameOptionDropdown(BridgeSource, sectionId, optId, label,
+                () =>
+                {
+                    var items = new string[choices.Count];
+                    for (int i = 0; i < choices.Count; i++)
+                        items[i] = choiceData?.FormatOption != null
+                            ? choiceData.FormatOption(choices[i])
+                            : choices[i]?.ToString() ?? "";
+                    return items;
+                },
+                () =>
+                {
+                    var current = setting.BoxedConfiguredValue;
+                    for (int i = 0; i < choices.Count; i++)
+                        if (Equals(choices[i], current)) return i;
+                    return 0;
+                },
+                idx =>
+                {
+                    if ((uint)idx < (uint)choices.Count && setting.TrySetBoxedValue(choices[idx]))
+                        saveSettings();
+                },
+                tip);
+            return true;
+        }
+
+        if (setting is Setting<int> intSetting)
+        {
+            var data = (setting.Slot as SettingSlot<IntSetting>)?.Data;
+            if (data != null && !data.HasProgressBarSlider && data.HasTextInput) return false;
+            int min = data?.Min ?? 0;
+            int max = Math.Max(min + 1, data?.Max ?? 100);
+            int step = Math.Max(1, data?.SliderStep ?? 1);
+            EnsureNativeSection(setting, sectionId);
+            ModHelper.AddGameOptionSlider(BridgeSource, sectionId, optId, label,
+                () => intSetting.ConfiguredValue,
+                raw =>
+                {
+                    int snapped = Mathf.Clamp(min + Mathf.RoundToInt((raw - min) / step) * step, min, max);
+                    intSetting.SetValue(snapped);
+                    saveSettings();
+                },
+                min, max, true, tip,
+                raw =>
+                {
+                    int snapped = Mathf.Clamp(min + Mathf.RoundToInt((raw - min) / step) * step, min, max);
+                    return data?.Format != null
+                        ? data.Format(snapped)
+                        : snapped.ToString(CultureInfo.InvariantCulture) + (data?.Suffix ?? "");
+                });
+            return true;
+        }
+
+        if (setting is Setting<float> f)
+            return RegisterRealSlider(setting, sectionId, optId, label, tip, () => f.ConfiguredValue, v => f.SetValue((float)v));
+        if (setting is Setting<double> d)
+            return RegisterRealSlider(setting, sectionId, optId, label, tip, () => (float)d.ConfiguredValue, v => d.SetValue(v));
+        if (setting is Setting<decimal> m)
+            return RegisterRealSlider(setting, sectionId, optId, label, tip, () => (float)m.ConfiguredValue, v => m.SetValue((decimal)Math.Round(v, 3)));
+
+        return false;
+    }
+
+    private bool RegisterRealSlider(Setting setting, string sectionId, string optId, Func<string> label, Func<string> tip,
+        Func<float> read, Func<double, bool> write)
+    {
+        var data = (setting.Slot as SettingSlot<FloatSetting>)?.Data;
+        if (data != null && !data.HasProgressBarSlider && data.HasTextInput) return false;
+        float min = data?.Min ?? 0f;
+        float max = Math.Max(min + 0.01f, data?.Max ?? 10f);
+        double step = data != null && data.Step > 0 ? data.Step : 0.1;
+        EnsureNativeSection(setting, sectionId);
+        ModHelper.AddGameOptionSlider(BridgeSource, sectionId, optId, label,
+            read,
+            raw =>
+            {
+                double snapped = Math.Clamp(min + Math.Round((raw - min) / step) * step, min, max);
+                write(snapped);
+                saveSettings();
+            },
+            min, max, false, tip,
+            raw =>
+            {
+                double snapped = Math.Clamp(min + Math.Round((raw - min) / step) * step, min, max);
+                return data?.FormatValue != null
+                    ? data.FormatValue((float)snapped)
+                    : ((float)snapped).ToString(data?.Format ?? "0.##", CultureInfo.InvariantCulture) + (data?.Suffix ?? "");
+            });
+        return true;
+    }
+
+    private static bool SupportsCustomInput(Setting setting) =>
+        setting is Setting<int> or Setting<float> or Setting<double> or Setting<decimal> or Setting<string>;
+
+    internal void PopulateExtraInputs(CustomUIWindow window, TMP_FontAsset font)
+    {
+        if (window?.ContentRoot == null || textInputSettings.Count == 0 || CustomUIManager.Instance == null) return;
+        var scroll = window.ContentRoot.GetComponentInChildren<ScrollRect>(true);
+        var targetRoot = scroll?.content != null ? scroll.content : window.ContentRoot;
+        if (targetRoot.Find("po_extra_mod_inputs") != null) return;
+
+        var builder = CustomUIManager.Instance.BuildInto(targetRoot, true, "po_extra_mod_inputs");
+        string currentSection = null;
+        var pendingApply = new List<Action>();
+
+        foreach (var setting in textInputSettings)
+        {
+            string title = SectionTitle(setting);
+            if (!string.Equals(currentSection, title, StringComparison.Ordinal))
+            {
+                currentSection = title;
+                builder.AddSeparator(null, 4);
+                builder.AddHeader(title, null);
+            }
+
+            builder.BeginRow(8f, TextAnchor.MiddleLeft);
+            string desc = setting.Description?.Value;
+            builder.AddLabel(SettingLabel(setting), null);
+            if (!string.IsNullOrEmpty(desc)) builder.WithTooltip(desc);
+
+            string initial = ReadInputValue(setting);
+            string edited = initial;
+            builder.AddInput("", initial, value => edited = value, null, value => edited = value);
+            if (builder.Last?.input != null)
+            {
+                if (setting is Setting<int>) builder.Last.input.contentType = TMP_InputField.ContentType.IntegerNumber;
+                else if (setting is Setting<float> or Setting<double> or Setting<decimal>)
+                    builder.Last.input.contentType = TMP_InputField.ContentType.DecimalNumber;
+                if (font != null)
+                {
+                    if (builder.Last.input.textComponent != null) builder.Last.input.textComponent.font = font;
+                    if (builder.Last.input.placeholder is TMP_Text ph) ph.font = font;
+                }
+            }
+            builder.End();
+
+            var captured = setting;
+            pendingApply.Add(() =>
+            {
+                if (ApplyInputValue(captured, edited)) saveSettings();
+            });
+        }
+
+        if (pendingApply.Count > 0)
+        {
+            foreach (var button in window.ContentRoot.GetComponentsInChildren<Button>(true))
+            {
+                if (button.transform.IsChildOf(targetRoot)) continue;
+                button.onClick.AddListener(() =>
+                {
+                    foreach (var apply in pendingApply) apply();
+                });
+            }
+        }
+    }
+
+    private static string ReadInputValue(Setting setting) => setting switch
+    {
+        Setting<int> i => i.ConfiguredValue.ToString(CultureInfo.InvariantCulture),
+        Setting<float> f => f.ConfiguredValue.ToString("0.###", CultureInfo.InvariantCulture),
+        Setting<double> d => d.ConfiguredValue.ToString("0.###", CultureInfo.InvariantCulture),
+        Setting<decimal> m => m.ConfiguredValue.ToString("0.###", CultureInfo.InvariantCulture),
+        Setting<string> s => s.ConfiguredValue ?? "",
+        _ => ""
+    };
+
+    private static bool ApplyInputValue(Setting setting, string raw)
+    {
+        if (setting is Setting<string> str)
+        {
+            var data = (setting.Slot as SettingSlot<TextSetting>)?.Data;
+            string value = raw ?? "";
+            if (data != null && data.MaxLength > 0 && value.Length > data.MaxLength)
+                value = value.Substring(0, data.MaxLength);
+            return str.SetValue(value);
+        }
+        if (setting is Setting<int> intSetting)
+        {
+            if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed)) return false;
+            var data = (setting.Slot as SettingSlot<IntSetting>)?.Data;
+            if (data != null) parsed = Mathf.Clamp(parsed, Math.Min(data.Min, data.Max), Math.Max(data.Min, data.Max));
+            return intSetting.SetValue(parsed);
+        }
+        if (setting is Setting<float> fSetting)
+        {
+            if (!float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed)) return false;
+            var data = (setting.Slot as SettingSlot<FloatSetting>)?.Data;
+            if (data != null) parsed = Mathf.Clamp(parsed, Math.Min(data.Min, data.Max), Math.Max(data.Min, data.Max));
+            return fSetting.SetValue(parsed);
+        }
+        if (setting is Setting<double> dSetting)
+        {
+            if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)) return false;
+            var data = (setting.Slot as SettingSlot<FloatSetting>)?.Data;
+            if (data != null) parsed = Math.Clamp(parsed, Math.Min(data.Min, data.Max), Math.Max(data.Min, data.Max));
+            return dSetting.SetValue(parsed);
+        }
+        if (setting is Setting<decimal> mSetting)
+        {
+            if (!decimal.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal parsed)) return false;
+            var data = (setting.Slot as SettingSlot<FloatSetting>)?.Data;
+            if (data != null) parsed = Math.Clamp(parsed, (decimal)Math.Min(data.Min, data.Max), (decimal)Math.Max(data.Min, data.Max));
+            return mSetting.SetValue(parsed);
+        }
+        return false;
+    }
+
+    public void Dispose()
+    {
+        if (!registered) return;
+        registered = false;
+        ModHook.OnModConfigApplied -= OnModConfigApplied;
+        foreach (var entries in modConfigs.Values)
+            foreach (var item in entries)
+                if (item.Setting != null && item.OnSettingChanged != null)
+                    item.Setting.BoxedChanged -= item.OnSettingChanged;
+        textInputSettings.Clear();
+        groupSections.Clear();
+        modConfigs.Clear();
+        bridgedModIds.Clear();
+        ModHelper.RemoveGameOptions(BridgeSource);
+    }
+}

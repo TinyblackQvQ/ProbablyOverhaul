@@ -22,13 +22,17 @@ internal sealed class InstalledRunMenu : MonoBehaviour
     private UnitySceneApplication app;
     private VanillaMenuPresentation menu;
     private VanillaInventoryPresentation inventory;
+    private VanillaSettingsBridge settingsBridge;
     private GameRun run;
     private bool transitioning;
     private Audio.AudioSystem audio;
     private Scene menuScene;
 
+    private InstalledGameContent installed;
+
     internal void StartHosting(InstalledGameContent installed, Audio.AudioSystem audio)
     {
+        this.installed = installed;
         var published = installed.Framework;
         this.audio = audio;
         if (published.NewGame.Difficulties.Count == 0) return;
@@ -91,6 +95,9 @@ internal sealed class InstalledRunMenu : MonoBehaviour
                     app.SaveSettings();
                     if (run!=null) run.Shop.FollowStorageLayout=enabled;
                 });
+            settingsBridge = new VanillaSettingsBridge(installed, () => app?.SaveSettings());
+            settingsBridge.Register();
+            VanillaOptionHints.ActiveBridge = settingsBridge;
             menu.BindNewGame(() => { if (!transitioning && app.Host.Active is MainMenuScene home) home.OpenNewGame(); });
             menu.BindLoadGame(() => { if (!transitioning && app.Host.Active is MainMenuScene home) home.Windows.Open(MainMenuScene.LoadGameWindowId); });
         }
@@ -215,8 +222,14 @@ internal sealed class InstalledRunMenu : MonoBehaviour
         finally { transitioning = false; }
     }
 
+    private void Update() => VanillaOptionHints.RefreshOpenModConfigWindows();
+
     private void ReleaseView()
     {
+        if (ReferenceEquals(VanillaOptionHints.ActiveBridge, settingsBridge))
+            VanillaOptionHints.ActiveBridge = null;
+        settingsBridge?.Dispose();
+        settingsBridge = null;
         ModHelper.RemoveGameOption("probablyoverhaul","inventory_follow_layout");
         ClearFade();
         menuScene = default;

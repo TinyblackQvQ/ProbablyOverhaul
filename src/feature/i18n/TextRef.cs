@@ -12,7 +12,7 @@ internal interface ITextLookup
 }
 
 /// <summary>One binding per definition/text field, retained across display calls and language changes.</summary>
-public sealed class TextRef
+public class TextRef
 {
     private readonly ITextLookup catalog;
     private sealed class Translation

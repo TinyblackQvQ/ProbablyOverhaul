@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ProbablyOverhaul.Presentation;
 
 /// <summary>Move a group of UI elements with a scene point while preserving their screen-space scale and spacing.</summary>
-public sealed class SceneUIAnchor
+public class SceneUIAnchor
 {
     private readonly RectTransform group, marker;
     private Vector2 home;

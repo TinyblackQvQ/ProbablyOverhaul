@@ -7,7 +7,7 @@ using UnityEngine.UI;
 namespace ProbablyOverhaul.Unity.Visuals;
 
 /// <summary>Composites item-local layer rectangles at the item's base resolution.</summary>
-internal sealed class UnityPrefixCompositor : IPrefixCompositor
+public class UnityPrefixCompositor : IPrefixCompositor
 {
     private readonly int itemWidth, itemHeight, maxTextureSize;
     private readonly List<Quad> quads = new List<Quad>();
@@ -15,7 +15,7 @@ internal sealed class UnityPrefixCompositor : IPrefixCompositor
     private CommandBuffer commands;
     private bool disposed;
 
-    internal UnityPrefixCompositor(int width, int height)
+    public UnityPrefixCompositor(int width, int height)
     {
         maxTextureSize = SystemInfo.maxTextureSize;
         if (width <= 0 || width > maxTextureSize) throw new ArgumentOutOfRangeException(nameof(width));
@@ -49,7 +49,7 @@ internal sealed class UnityPrefixCompositor : IPrefixCompositor
             commands.SetViewport(new Rect(0, 0, output.width, output.height));
             commands.ClearRenderTarget(false, true, Color.clear);
             commands.SetViewProjectionMatrices(Matrix4x4.identity,
-                GL.GetGPUProjectionMatrix(Matrix4x4.Ortho(0, 1, 0, 1, -1, 1), true));
+                GL.GetGPUProjectionMatrix(Matrix4x4.Ortho(0, 1, 0, 1, -1, 1), false));
             int draw = 0;
             for (int i = 0; i < layers.Count; i++)
             {

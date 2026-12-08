@@ -10,7 +10,7 @@ public interface ITextEffect
     ITextPlayback Start(TMP_Text label);
 }
 
-public sealed class TextEffect : ITextEffect
+public class TextEffect : ITextEffect
 {
     public static readonly TextEffect Typewriter = new(label => new RevealText(label, new TypewriterTiming(.025f)));
     public static readonly TextEffect Swing = new(label => new Sway(label));
@@ -155,7 +155,7 @@ public interface ITextPlayback : IDisposable
 }
 
 /// <summary>Effect lifetime belongs to this label. Hidden or finished text does no per-frame work.</summary>
-public sealed class TextPlayback : MonoBehaviour
+public class TextPlayback : MonoBehaviour
 {
     private ITextPlayback player;
     public bool IsPlaying => player != null && enabled;

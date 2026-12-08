@@ -11,7 +11,7 @@ using FileDirectory = System.IO.Directory;
 namespace ProbablyOverhaul.NewGame;
 
 /// <summary>A PO run slot. Revisions are ordered newest first, including the current save.</summary>
-public sealed class RunSaveSlot
+public class RunSaveSlot
 {
     public Guid Id { get; }
     public string Name { get; }
@@ -21,7 +21,7 @@ public sealed class RunSaveSlot
     { Id = id; Name = name; Revisions = revisions.AsReadOnly(); }
 }
 
-public sealed class RunSaveRevision
+public class RunSaveRevision
 {
     public Guid Id { get; }
     public DateTimeOffset SavedAt { get; }
@@ -42,7 +42,7 @@ public sealed class RunSaveRevision
 
 /// <summary>Stores immutable snapshots and atomically publishes a small manifest per slot.
 /// Browsing reads only those manifests. The caller selects the save directory and history limit.</summary>
-public sealed class RunSaveLibrary
+public class RunSaveLibrary
 {
     private readonly string root;
     private readonly Action<Exception> reportCleanupError;

@@ -50,11 +50,18 @@ public static partial class WindowUI
         ProbablyOverhaul.Unity.WindowControls.Bind(control, onClick);
         return control;
     }
+    public static TMP_FontAsset DefaultFont { get; internal set; }
+
+    /// <summary>Return the preferred font, or the active scene's localized font, or TMP's fallback font.</summary>
+    public static TMP_FontAsset ResolveFont(TMP_FontAsset preferred = null) =>
+        preferred != null ? preferred : DefaultFont != null ? DefaultFont : TMP_Settings.defaultFontAsset;
+
     /// <summary>Attach the framework's text control to a sized slot in a template or a custom element.</summary>
     public static TextMeshProUGUI Label(RectTransform slot, TMP_FontAsset font, float size, TextAlignmentOptions alignment)
     {
         var text = slot.gameObject.AddComponent<TextMeshProUGUI>();
-        if (font != null) text.font = font;
+        var resolved = ResolveFont(font);
+        if (resolved != null) text.font = resolved;
         text.fontSize = size; text.alignment = alignment; text.raycastTarget = false;
         return text;
     }

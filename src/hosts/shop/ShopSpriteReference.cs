@@ -8,7 +8,7 @@ namespace ProbablyOverhaul.Shop;
 public interface IItemSpriteVariant : IItemComponent { ShopSpriteReference Art { get; } }
 
 /// <summary>A shared art reference resolved by the shop host when the definition first appears.</summary>
-public sealed class ShopSpriteReference : ISharableComponent
+public class ShopSpriteReference : ISharableComponent
 {
     public ResourceId Id { get; }
     public ShopSpriteReference(ResourceId id) => Id = id.Kind == "sprite" ? id : throw new ArgumentException("Expected a sprite ID.", nameof(id));

@@ -8,7 +8,7 @@ using UnityEngine.UI;
 namespace ProbablyOverhaul.Unity;
 
 /// <summary>Connects the authored button, mask and sounds to the active shop session.</summary>
-public sealed class ShopShutter : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler,
+public class ShopShutter : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler,
     IPointerDownHandler, IPointerUpHandler
 {
     public bool IsOpen => open;
@@ -102,11 +102,13 @@ public sealed class ShopShutter : MonoBehaviour, IPointerClickHandler, IPointerE
     }
 }
 
-internal sealed class ShutterLayout
+public class ShutterLayout
 {
-    internal GameObject Control;
-    internal Transform Blocker;
-    internal RectTransform Mask;
-    internal SpriteRenderer Button;
-    internal Sprite Normal, Hover, Pressed;
+    public GameObject Control;
+    public Transform Blocker;
+    public RectTransform Mask;
+    public SpriteRenderer Button;
+    public Sprite Normal, Hover, Pressed;
+    public Transform ShutterFrame;
+    public SpriteRenderer StoreGlass;
 }

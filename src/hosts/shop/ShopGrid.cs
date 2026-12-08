@@ -15,7 +15,7 @@ public interface IShopFixture : IItemComponent
 }
 
 /// <summary>A single holder of item instances and any saved placements awaiting space.</summary>
-public sealed partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShapePolicy, IEquipmentWorkPolicy, IItemOverflowDestination, IItemPossessionSource, IInventoryTemperatureRoot
+public partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShapePolicy, IEquipmentWorkPolicy, IItemOverflowDestination, IItemPossessionSource, IInventoryTemperatureRoot
 {
     internal Gameplay.InventoryRegion InventoryRegion => new(slots, grid);
     bool IItemOverflowDestination.TryPlaceOverflow(IGameItem item) => Session?.TryPlaceProductionOverflow(this, item) == true;

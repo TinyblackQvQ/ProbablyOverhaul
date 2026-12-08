@@ -1,4 +1,6 @@
 using System;
+using ProbablyOverhaul.Presentation;
+using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Shop;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -6,21 +8,49 @@ using UnityEngine.EventSystems;
 namespace ProbablyOverhaul.Unity;
 
 // Authored shop fixtures supply either localized static text or a prompt derived from the live shop state.
-internal enum FixturePrompt { Caption, Bell, Dismiss, Shutter, Door, Bed, Calendar, Tablet, Transfer, Waiting, PC, Magnifier, Shotgun, Trash, Dossier, Tapes }
+public enum FixturePrompt { Caption, Bell, Dismiss, Shutter, Door, Bed, Calendar, Tablet, Transfer, Waiting, PC, Magnifier, Shotgun, Trash, Dossier, Tapes }
 
-internal sealed class ShopFixtureHint : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+public class ShopFixtureHint : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 {
-    internal FixturePrompt Prompt { get; set; }
-    internal Func<string> Caption;
-    internal Action<ShopFixtureHint, bool> Hover;
-    internal string ControlKey => GetComponentInParent<ShopFixtureDrop>()?.ControlKey ?? ("shop::fixture/" + Prompt);
+    public FixturePrompt Prompt { get; set; }
+    public ResourceId? CustomControlId { get; set; }
+    public Func<string> Caption;
+    public Func<ShopSession, string> ReadText;
+    public Action<ShopFixtureHint, bool> Hover;
+    public string ControlKey => GetComponentInParent<ShopFixtureDrop>()?.ControlKey ?? ResolveControlId().FullId;
+
+    public ResourceId ResolveControlId()
+    {
+        if (CustomControlId is { } custom) return custom;
+        if (GetComponentInParent<ShopFixtureDrop>() is { Facility: { } facility }) return facility;
+        return Prompt switch
+        {
+            FixturePrompt.Bell => ShopControls.Bell,
+            FixturePrompt.Dismiss => ShopControls.Dismiss,
+            FixturePrompt.Shutter => ShopControls.Shutter,
+            FixturePrompt.Door => ShopControls.Door,
+            FixturePrompt.Bed => ShopControls.Bed,
+            FixturePrompt.Calendar => ShopControls.Calendar,
+            FixturePrompt.Tablet => ShopControls.Tablet,
+            FixturePrompt.Transfer => ShopControls.Transfer,
+            FixturePrompt.Waiting => ShopControls.Waiting,
+            FixturePrompt.PC => ShopControls.PC,
+            FixturePrompt.Magnifier => ShopControls.Magnifier,
+            FixturePrompt.Shotgun => ShopControls.Shotgun,
+            FixturePrompt.Trash => ShopControls.Trash,
+            FixturePrompt.Dossier => ShopControls.Dossier,
+            FixturePrompt.Tapes => ShopControls.Tapes,
+            _ => ShopControls.Control(ResourceId.VanillaSource, gameObject != null ? gameObject.name : "caption")
+        };
+    }
 
     public void OnPointerEnter(PointerEventData data) => Hover?.Invoke(this, true);
     public void OnPointerExit(PointerEventData data) => Hover?.Invoke(this, false);
     private void OnDisable() => Hover?.Invoke(this, false);
 
-    internal (string Table, string Value, int Count) Read(ShopSession shop)
+    public (string Table, string Value, int Count) Read(ShopSession shop)
     {
+        if (ReadText != null) return (null, ReadText(shop), 0);
         string key = Prompt switch
         {
             FixturePrompt.Bell => !shop.IsShutterOpen ? "inte_bell_closed" : shop.CurrentVisit == null ? "inte_bell_next" :

@@ -101,6 +101,8 @@ public sealed class FinishingContext
 {
     public IGameItem Machine { get; }
     public IChemicalExportMachine Finisher { get; }
+    /// <summary>The live source container item held in the finisher bottle slot, if any.</summary>
+    public IGameItem Bottle { get; }
     public FinishingRecipe Recipe { get; }
     /// <summary>Working copy of remaining bottle liquid. Safe to mutate during both preview and commit preparation.</summary>
     public LiquidReaction Remaining { get; }
@@ -108,11 +110,12 @@ public sealed class FinishingContext
     public long BaseValue => Product?.DefaultUnitValue ?? 0;
     public bool IsPreview { get; }
 
-    internal FinishingContext(IGameItem machine, IChemicalExportMachine finisher, FinishingRecipe recipe,
+    internal FinishingContext(IGameItem machine, IChemicalExportMachine finisher, IGameItem bottle, FinishingRecipe recipe,
         LiquidReaction remaining, ItemDefinition product, bool isPreview)
     {
         Machine = machine;
         Finisher = finisher;
+        Bottle = bottle;
         Recipe = recipe;
         Remaining = remaining;
         Product = product;
@@ -294,6 +297,7 @@ internal static class LaboratoryEquipment
             b.Add<IItemContents>(station);
             b.Add<ISocketStorage>(station);
             b.Add<IItemInventoryPanel>(station.Panel);
+            b.Add<IMachineSectionLayout>(station.Panel);
             b.Add<IItemWindow>(station);
             b.Add<IItemSpriteVariant>(new FarmArtwork(_ => station.Bottle == null ? idle : loaded));
         }) { DefaultName = id.Replace('_',' '), DefaultUnitValue = value };

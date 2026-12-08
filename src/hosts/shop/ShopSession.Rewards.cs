@@ -6,7 +6,7 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed partial class ShopSession
+public partial class ShopSession
 {
     private readonly Dictionary<ResourceId, bool> introducedServices = new();
     internal Func<string, string, string> Localize { get; set; }

@@ -5,7 +5,7 @@ using ProbablyOverhaul.Items;
 namespace ProbablyOverhaul.Rendering;
 
 /// <summary>Text renderer for item information. Summary uses the original plain lines.</summary>
-public sealed class ItemInfoText : IItemInfoWriter
+public class ItemInfoText : IItemInfoWriter
 {
     private readonly ItemInfoView view;
     private string first;

@@ -40,7 +40,7 @@ public abstract class SceneDefinition : IContentDefinition
 }
 
 /// <summary>Factories and extensions execute on the host thread, once per scene entry, never per frame.</summary>
-public sealed class SceneDefinition<TScene> : SceneDefinition where TScene : class, IScene
+public class SceneDefinition<TScene> : SceneDefinition where TScene : class, IScene
 {
     private readonly List<Func<TScene, ISceneExtension>> extensions = new List<Func<TScene, ISceneExtension>>();
     public HandlerSlot<Func<TScene>> Factory { get; }

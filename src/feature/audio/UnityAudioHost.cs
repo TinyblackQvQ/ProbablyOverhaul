@@ -6,7 +6,7 @@ using UnityEngine.Audio;
 namespace ProbablyOverhaul.Audio;
 
 /// <summary>Reusable clip and authored mix settings. Playback state belongs to the channel.</summary>
-public sealed class AudioCue
+public class AudioCue
 {
     internal LocalAudio Stream { get; private set; }
     internal string StreamName { get; private set; }

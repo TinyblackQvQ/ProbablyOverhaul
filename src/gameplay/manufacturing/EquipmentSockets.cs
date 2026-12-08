@@ -71,6 +71,9 @@ public readonly struct EquipmentSlotSpec
     });
 
     public ResourceId SocketType { get; }
+    public IReadOnlyList<ResourceId> AcceptSocketTypes { get; }
+    public IReadOnlyList<ResourceId> AcceptCategories { get; }
+    public IReadOnlyList<ResourceId> AcceptItems { get; }
     public bool AllowDuplicateDefinition { get; }
     public bool ShiftBody { get; }
     public int LayerOrder { get; }
@@ -81,7 +84,10 @@ public readonly struct EquipmentSlotSpec
         bool allowDuplicateDefinition = false,
         bool shiftBody = false,
         int layerOrder = 50,
-        (float X, float Y) anchor = default)
+        (float X, float Y) anchor = default,
+        IEnumerable<ResourceId> acceptSocketTypes = null,
+        IEnumerable<ResourceId> acceptCategories = null,
+        IEnumerable<ResourceId> acceptItems = null)
     {
         if (socketType.Kind != "equipment_socket") throw new ArgumentException("Expected an equipment socket type.", nameof(socketType));
         SocketType = socketType;
@@ -89,6 +95,9 @@ public readonly struct EquipmentSlotSpec
         ShiftBody = shiftBody;
         LayerOrder = layerOrder;
         Anchor = anchor;
+        AcceptSocketTypes = NormalizeIds(acceptSocketTypes, "equipment_socket");
+        AcceptCategories = NormalizeIds(acceptCategories, "category");
+        AcceptItems = NormalizeIds(acceptItems, "item");
     }
 
     public EquipmentSlotSpec(
@@ -96,17 +105,68 @@ public readonly struct EquipmentSlotSpec
         bool allowDuplicateDefinition = false,
         bool? shiftBody = null,
         int? layerOrder = null,
-        (float X, float Y) anchor = default)
+        (float X, float Y) anchor = default,
+        IEnumerable<ResourceId> acceptSocketTypes = null,
+        IEnumerable<ResourceId> acceptCategories = null,
+        IEnumerable<ResourceId> acceptItems = null)
         : this(
             EquipmentSocketTypes.FromKind(kind),
             allowDuplicateDefinition,
             shiftBody ?? (kind == EquipmentSocketKind.Stock),
             layerOrder ?? DefaultLayerOrder(kind),
-            anchor)
+            anchor,
+            acceptSocketTypes,
+            acceptCategories,
+            acceptItems)
     { }
 
     public EquipmentSlotSpec WithAnchor(float x, float y) =>
-        new(SocketType, AllowDuplicateDefinition, ShiftBody, LayerOrder, (x, y));
+        new(SocketType, AllowDuplicateDefinition, ShiftBody, LayerOrder, (x, y), AcceptSocketTypes, AcceptCategories, AcceptItems);
+
+    public EquipmentSlotSpec WithSocketTypes(params ResourceId[] socketTypes) =>
+        new(SocketType, AllowDuplicateDefinition, ShiftBody, LayerOrder, Anchor, socketTypes, AcceptCategories, AcceptItems);
+
+    public EquipmentSlotSpec WithCategories(params ResourceId[] categories) =>
+        new(SocketType, AllowDuplicateDefinition, ShiftBody, LayerOrder, Anchor, AcceptSocketTypes, categories, AcceptItems);
+
+    public EquipmentSlotSpec WithItems(params ResourceId[] items) =>
+        new(SocketType, AllowDuplicateDefinition, ShiftBody, LayerOrder, Anchor, AcceptSocketTypes, AcceptCategories, items);
+
+    public bool AcceptsSocketType(ResourceId socketType)
+    {
+        if (SocketType.Equals(socketType)) return true;
+        if (AcceptSocketTypes == null) return false;
+        for (int i = 0; i < AcceptSocketTypes.Count; i++)
+            if (AcceptSocketTypes[i].Equals(socketType)) return true;
+        return false;
+    }
+
+    public bool AcceptsItem(IGameItem item, out IEquipmentAttachment attachment)
+    {
+        attachment = null;
+        if (item == null) return false;
+        if (item.TryGet(out attachment) && AcceptsSocketType(EquipmentSocketTypes.Resolve(attachment)))
+            return true;
+        if (AcceptItems != null)
+            for (int i = 0; i < AcceptItems.Count; i++)
+                if (AcceptItems[i].Equals(item.Definition.Id)) return true;
+        if (AcceptCategories != null)
+            for (int i = 0; i < AcceptCategories.Count; i++)
+                if (item.Categories.Contains(AcceptCategories[i])) return true;
+        return false;
+    }
+
+    private static IReadOnlyList<ResourceId> NormalizeIds(IEnumerable<ResourceId> ids, string expectedKind)
+    {
+        if (ids == null) return Array.Empty<ResourceId>();
+        var list = new List<ResourceId>();
+        foreach (var id in ids)
+        {
+            if (id.Kind != expectedKind) throw new ArgumentException($"Expected a {expectedKind} ID: {id}.");
+            if (!list.Contains(id)) list.Add(id);
+        }
+        return list.Count == 0 ? Array.Empty<ResourceId>() : Array.AsReadOnly(list.ToArray());
+    }
 
     private static int DefaultLayerOrder(EquipmentSocketKind kind) => kind switch
     {
@@ -367,7 +427,7 @@ public static class EquipmentWork
     }
 }
 
-public sealed class EquipmentSockets : ItemComponent, IItemSockets, Trading.ITradeContents, ISlotStorageOwner,
+public class EquipmentSockets : ItemComponent, IItemSockets, Trading.ITradeContents, ISlotStorageOwner,
     IItemDocumentStateComponent, IItemRuntimeLifecycle, IFixedUpdatable, IDynamicItemShape, IItemFlip
 {
     public static readonly ContentFlow<EquipmentSocketLayoutWriter, EquipmentSocketCatalog> Layouts =
@@ -509,15 +569,21 @@ public sealed class EquipmentSockets : ItemComponent, IItemSockets, Trading.ITra
             throw new InvalidOperationException("Removing this attachment produced an incompatible footprint.");
     }
 
-    private bool Fits(SlotStorage slots, int index, IGameItem item)
+    protected SlotStorage Slots => storage;
+
+    private bool Fits(SlotStorage slots, int index, IGameItem item) => FitsSlot(slots, index, item);
+
+    protected virtual bool FitsSlot(SlotStorage slots, int index, IGameItem item)
     {
-        if (item?.Lifecycle != ItemLifecycle.Alive || !item.TryGet<IEquipmentAttachment>(out var part) ||
-            !EquipmentSocketTypes.Resolve(part).Equals(layout[index].SocketType) || !part.Fits(Owner) || ContainsOwner(item)) return false;
+        if (item?.Lifecycle != ItemLifecycle.Alive || !layout[index].AcceptsItem(item, out var part) || ContainsOwner(item)) return false;
+        if (part != null && !part.Fits(Owner)) return false;
         bool checkDuplicate = !layout[index].AllowDuplicateDefinition;
         foreach (var other in slots.Items)
         {
             if (checkDuplicate && item.Definition.Id.Equals(other.Definition.Id)) return false;
-            if (part.ExclusiveGroup != null && part.ExclusiveGroup.Equals(other.Get<IEquipmentAttachment>().ExclusiveGroup)) return false;
+            if (part?.ExclusiveGroup != null && other.TryGet<IEquipmentAttachment>(out var otherPart) &&
+                part.ExclusiveGroup.Equals(otherPart.ExclusiveGroup))
+                return false;
         }
         return true;
     }
@@ -545,7 +611,7 @@ public sealed class EquipmentSockets : ItemComponent, IItemSockets, Trading.ITra
             var item = storage.GetSlot(slot).Item;
             if (item == null || item.Lifecycle != ItemLifecycle.Alive) continue;
             if (item.TryGet<EquipmentSuppressor>(out var sound) && sound.Level > suppression) suppression = sound.Level;
-            var part = item.Get<IEquipmentAttachment>();
+            if (!item.TryGet<IEquipmentAttachment>(out var part)) continue;
             for (int i = 0; i < percentages.Length; i++)
             {
                 percentages[i] += part.Percent((EquipmentRating)i);

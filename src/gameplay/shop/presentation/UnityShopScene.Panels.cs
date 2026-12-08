@@ -9,9 +9,11 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     private ShopFloatingWindow documentWindow;
+    private PageBookWindow pageBookWindow;
+    private CustomBookWindow customBookWindow;
     private RectTransform pageSurface;
     private Button previousPage, nextPage;
     private Action<RectTransform, int> drawPage;
@@ -83,16 +85,266 @@ public sealed partial class UnityShopScene
         Windows.Mount(window);
     }
 
-    private void OpenPages(Items.IGameItem item, int count, Action<RectTransform, int> draw, ShopWindowTarget target)
+    private void OpenPages(Items.IGameItem item, int count, Action<RectTransform, int> draw, ShopWindowTarget target, bool customFrame = false)
     {
         CloseDocument();
         drawPage = draw;
         readingTarget = target;
         pageCount = count;
+        if (customFrame)
+        {
+            customBookWindow = new CustomBookWindow(this, count, draw, target);
+            Windows.Mount(customBookWindow);
+            return;
+        }
+        if (visuals.PageHost != null)
+        {
+            pageBookWindow = new PageBookWindow(this, count, draw, target);
+            Windows.Mount(pageBookWindow);
+            return;
+        }
         documentWindow.SetTitle(item.DisplayName);
         OpenWindow(documentWindow);
         try { DrawPage(0); }
         catch { CloseDocument(); throw; }
+    }
+
+    private RectTransform ActivePagePlacementSurface => customBookWindow?.Surface ?? pageBookWindow?.Surface ?? documentWindow?.Root;
+
+    private sealed class CustomBookWindow : Scenes.IWindow, Scenes.IWindowFocus, Presentation.IPositionedWindow
+    {
+        private readonly UnityShopScene scene;
+        private readonly int pageCount;
+        private readonly Action<RectTransform, int> drawPage;
+        private readonly ShopWindowTarget readingTarget;
+        private RectTransform surface, pageBody;
+        private Button previous, next, close;
+        private int page;
+        public RectTransform Surface => surface;
+
+        internal CustomBookWindow(UnityShopScene scene, int pageCount, Action<RectTransform, int> drawPage, ShopWindowTarget readingTarget)
+        {
+            this.scene = scene;
+            this.pageCount = pageCount;
+            this.drawPage = drawPage;
+            this.readingTarget = readingTarget;
+        }
+
+        public void Mount(Scenes.WindowHost host)
+        {
+            int height = Mathf.Clamp(Mathf.FloorToInt(scene.root.rect.height) - 44, 240, 620);
+            int width = Mathf.RoundToInt(height * (314f / 402f));
+            surface = new GameObject("Custom paper book", typeof(RectTransform)).GetComponent<RectTransform>();
+            surface.SetParent(scene.WindowRoot, false);
+            surface.anchorMin = surface.anchorMax = new Vector2(0.5f, 0.5f);
+            surface.pivot = new Vector2(0.5f, 0.5f);
+            surface.sizeDelta = new Vector2(width, height);
+            surface.anchoredPosition = Vector2.zero;
+
+            WindowInput.BindSurface(surface, this);
+            surface.gameObject.AddComponent<ShopPaperDrag>().Focus = () => host.Focus(this);
+            surface.gameObject.AddComponent<MenuCancel>().Callback = () => host.Close(this);
+
+            pageBody = WindowUI.Stretch(surface, "Book content");
+
+            float sx = width / 314f, sy = height / 402f;
+            if (pageCount > 1)
+            {
+                previous = BuildPageArrow("Previous page", "<", 27 * sx, 373 * sy, 25 * sx, 19 * sy, () => Show(page - 1, true));
+                next = BuildPageArrow("Next page", ">", 264 * sx, 373 * sy, 25 * sx, 19 * sy, () => Show(page + 1, true));
+            }
+
+            var closeBox = WindowUI.Box(surface, "Close", width - 20, 4, 16, 16);
+            var closeImg = WindowUI.Image(closeBox, scene.visuals.WindowClose, Color.white);
+            closeImg.raycastTarget = true;
+            close = closeImg.gameObject.AddComponent<Button>();
+            close.targetGraphic = closeImg;
+            close.transition = scene.visuals.WindowCloseHover != null ? Selectable.Transition.SpriteSwap : Selectable.Transition.ColorTint;
+            if (scene.visuals.WindowCloseHover != null)
+                close.spriteState = new SpriteState
+                {
+                    highlightedSprite = scene.visuals.WindowCloseHover,
+                    selectedSprite = scene.visuals.WindowCloseHover,
+                    pressedSprite = scene.visuals.WindowClosePressed
+                };
+            close.onClick.AddListener(() => host.Close(this));
+
+            Show(0, false);
+            scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopDocumentWindow.Pickup);
+        }
+
+        private Button BuildPageArrow(string name, string caption, float x, float y, float w, float h, Action onClick)
+        {
+            var box = WindowUI.Box(surface, name, x, y, w, h);
+            var bg = WindowUI.Image(box, null, new Color32(86, 67, 81, 255));
+            bg.raycastTarget = true;
+            var btn = WindowUI.Button(bg, onClick);
+            var lbl = WindowUI.Label(WindowUI.Stretch(box, "Label"), WindowUI.ResolveFont(), Mathf.Max(8f, h * 0.55f), TextAlignmentOptions.Center);
+            lbl.color = new Color32(243, 237, 220, 255);
+            lbl.raycastTarget = false;
+            lbl.text = caption;
+            return btn;
+        }
+
+        private void Show(int index, bool sound)
+        {
+            if (!scene.shop.CanOpenWindow(readingTarget, readOnly: true) || index < 0 || index >= pageCount) return;
+            page = index;
+            for (int i = pageBody.childCount - 1; i >= 0; i--)
+            {
+                var child = pageBody.GetChild(i).gameObject;
+                child.SetActive(false);
+                UnityEngine.Object.Destroy(child);
+            }
+            drawPage(pageBody, page);
+            if (previous != null)
+            {
+                previous.gameObject.SetActive(pageCount > 1 && page > 0);
+                previous.transform.SetAsLastSibling();
+            }
+            if (next != null)
+            {
+                next.gameObject.SetActive(pageCount > 1 && page + 1 < pageCount);
+                next.transform.SetAsLastSibling();
+            }
+            close?.transform.SetAsLastSibling();
+            if (sound) scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopDocumentWindow.Flip);
+        }
+
+        public void BringToFront() => surface?.SetAsLastSibling();
+
+        public void Unmount()
+        {
+            if (ReferenceEquals(scene.customBookWindow, this))
+            {
+                scene.customBookWindow = null;
+                scene.readingTarget = null;
+                scene.drawPage = null;
+            }
+            if (previous != null) previous.onClick.RemoveAllListeners();
+            if (next != null) next.onClick.RemoveAllListeners();
+            if (close != null) close.onClick.RemoveAllListeners();
+            if (surface != null)
+            {
+                surface.gameObject.SetActive(false);
+                UnityEngine.Object.Destroy(surface.gameObject);
+            }
+            surface = null;
+            scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopDocumentWindow.Drop);
+        }
+    }
+
+    private sealed class PageBookWindow : Scenes.IWindow, Scenes.IWindowFocus, IPositionedWindow
+    {
+        private readonly UnityShopScene scene;
+        private readonly int pageCount;
+        private readonly Action<RectTransform, int> drawPage;
+        private readonly ShopWindowTarget readingTarget;
+        private RectTransform[] parts;
+        private RectTransform surface;
+        private Button left, right;
+        private TMP_Text indicator;
+        private int page;
+        public RectTransform Surface => parts?[0];
+
+        internal PageBookWindow(UnityShopScene scene, int pageCount, Action<RectTransform, int> drawPage, ShopWindowTarget readingTarget)
+        {
+            this.scene = scene;
+            this.pageCount = pageCount;
+            this.drawPage = drawPage;
+            this.readingTarget = readingTarget;
+        }
+
+        public void Mount(Scenes.WindowHost host)
+        {
+            var skin = scene.visuals.PageHost;
+            parts = skin.Build(scene.WindowRoot);
+            var paper = Surface.gameObject.AddComponent<PaperWindowLayout>();
+            paper.Bind(Surface, scene.WindowRoot, 1920);
+            WindowInput.BindSurface(Surface, this);
+            Surface.gameObject.AddComponent<ShopPaperDrag>().Focus = () => host.Focus(this);
+
+            Button BindBtn(RectTransform targetRect, Action click)
+            {
+                if (targetRect == null) return null;
+                var img = targetRect.GetComponent<Image>() ?? WindowUI.Image(targetRect, null, Color.clear);
+                img.raycastTarget = true;
+                var existing = targetRect.GetComponent<Button>();
+                if (existing != null)
+                {
+                    existing.targetGraphic = img;
+                    existing.onClick.RemoveAllListeners();
+                    existing.onClick.AddListener(() => click());
+                    return existing;
+                }
+                return WindowUI.Button(img, click);
+            }
+
+            var close = skin.Slots.ContainsKey("close") ? skin.Slot(parts, "close") : Surface.Find("CloseButton") as RectTransform;
+            BindBtn(close, () => host.Close(this));
+            if (Surface.Find("WindowButton") is RectTransform resize)
+            {
+                int step = 0;
+                BindBtn(resize, () => paper.SetZoom((++step % 3) switch { 1 => .75f, 2 => .5f, _ => 1f }));
+            }
+
+            surface = skin.Slots.ContainsKey("book") ? skin.Slot(parts, "book") : Surface;
+            surface.gameObject.SetActive(true);
+            left = skin.Slots.ContainsKey("left") ? BindBtn(skin.Slot(parts, "left"), () => Show(page - 1, true)) : null;
+            right = skin.Slots.ContainsKey("right") ? BindBtn(skin.Slot(parts, "right"), () => Show(page + 1, true)) : null;
+            indicator = skin.Slots.ContainsKey("page") ? skin.Slot(parts, "page").GetComponent<TMP_Text>() : null;
+            if (indicator != null) indicator.font = scene.visuals.Font;
+
+            if (left != null) left.transform.SetAsLastSibling();
+            if (right != null) right.transform.SetAsLastSibling();
+
+            LayoutRebuilder.ForceRebuildLayoutImmediate(Surface);
+            Show(0, false);
+            scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopDocumentWindow.Pickup);
+        }
+
+        private void Show(int index, bool sound)
+        {
+            if (!scene.shop.CanOpenWindow(readingTarget, readOnly: true) || index < 0 || index >= pageCount) return;
+            page = index;
+            for (int i = surface.childCount - 1; i >= 0; i--)
+            {
+                var child = surface.GetChild(i).gameObject;
+                child.SetActive(false);
+                UnityEngine.Object.Destroy(child);
+            }
+            drawPage(surface, page);
+            if (left != null) left.gameObject.SetActive(pageCount > 1 && page > 0);
+            if (right != null) right.gameObject.SetActive(pageCount > 1 && page + 1 < pageCount);
+            if (indicator != null)
+            {
+                indicator.gameObject.SetActive(pageCount > 1);
+                if (pageCount > 1)
+                    indicator.text = string.Format(scene.shop.Text("UI", "ui_page_indicator"), page + 1, pageCount);
+            }
+            if (sound) scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopDocumentWindow.Flip);
+        }
+
+        public void BringToFront() => Surface?.SetAsLastSibling();
+
+        public void Unmount()
+        {
+            if (ReferenceEquals(scene.pageBookWindow, this))
+            {
+                scene.pageBookWindow = null;
+                scene.readingTarget = null;
+                scene.drawPage = null;
+            }
+            if (left != null) left.onClick.RemoveAllListeners();
+            if (right != null) right.onClick.RemoveAllListeners();
+            if (Surface != null)
+            {
+                Surface.gameObject.SetActive(false);
+                UnityEngine.Object.Destroy(Surface.gameObject);
+            }
+            parts = null;
+            scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopDocumentWindow.Drop);
+        }
     }
 
     private void DrawPage(int index)
@@ -113,6 +365,8 @@ public sealed partial class UnityShopScene
     private void CloseDocument()
     {
         if (paperWindow != null) Windows.Close(paperWindow);
+        if (pageBookWindow != null) Windows.Close(pageBookWindow);
+        if (customBookWindow != null) Windows.Close(customBookWindow);
         drawPage = null;
         readingTarget = null;
         documentWindow.Hide();

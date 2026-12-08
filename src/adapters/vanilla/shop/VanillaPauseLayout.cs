@@ -4,9 +4,9 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Adapters.Vanilla;
 
-internal static class VanillaPauseLayout
+public static class VanillaPauseLayout
 {
-    internal static PauseLayout Read(EscapeUIManager source, StoreUIManager store)
+    public static PauseLayout Read(EscapeUIManager source, StoreUIManager store)
     {
         var result = new PauseLayout { Panel = source.menuPanel,
             ToggleHints = () => { var hints = store.controlHintOverlay; if (hints.activeInHierarchy) hints.SetActive(false); else VanillaShopSurface.Reveal(hints); },

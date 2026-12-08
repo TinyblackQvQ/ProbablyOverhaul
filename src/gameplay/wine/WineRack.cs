@@ -16,7 +16,7 @@ public sealed class WineRackDefinition : MachineDefinition
     public const int Battery = 0, Manual = 60;
     public int BasePower { get; }
     public HandlerSlot<Func<IGameItem, bool>> AcceptsBottle { get; }
-    public HandlerSlot<Action<IGameItem, int>> AgeBottle { get; }
+    public HandlerSlot<Action<IGameItem, ulong>> AgeBottle { get; }
     public HandlerSlot<Func<IGameItem, bool>> AcceptsManual { get; }
     public WineRackDefinition(ResourceId id, ShapeGrid shape, Func<IGameItem, bool> acceptsManual, int basePower = 24) : base(id, shape)
     {
@@ -25,7 +25,7 @@ public sealed class WineRackDefinition : MachineDefinition
         AcceptsManual = CreateHandler("input/manual", acceptsManual);
         AcceptsBottle = CreateHandler<Func<IGameItem, bool>>("input/wine", item =>
             item.TryGet<IWineBottle>(out var wine) && wine.Stage == WineStage.Finished && !wine.IsCounterfeit);
-        AgeBottle = CreateHandler<Action<IGameItem, int>>("age", (item, days) => item.Get<IWineBottle>().AdvanceAge(days));
+        AgeBottle = CreateHandler<Action<IGameItem, ulong>>("age", (item, days) => item.Get<IWineBottle>().AdvanceAge(days));
     }
     internal bool Accepts(IGameItem item, int slot) => slot switch
     {
@@ -45,7 +45,9 @@ public sealed class WineRackDefinition : MachineDefinition
         b.Add<IItemContents>(rack);
         b.Add<IItemProcessor>(rack);
         b.Add<IRechargeableMachine>(rack);
-        b.Add<IItemInventoryPanel>(new MachineServicePanel(() => rack.Slots, Modules, Bottles, Manual, "mech_evaporator_label_container"));
+        var panel = new MachineServicePanel(() => rack.Slots, Modules, Bottles, Manual, "mech_evaporator_label_container", processType: MachineSectionTypes.Container, transfer: () => rack);
+        b.Add<IItemInventoryPanel>(panel);
+        b.Add<IMachineSectionLayout>(panel);
         b.Add<IWineRackDisplay>(rack.Display);
     }
 }
@@ -127,7 +129,7 @@ internal sealed class WineRackMachine : Workstation, IMachinePowerDraw, IItemPro
             if (bottles == null) return false;
             int cost = Cost(stats);
             if (!power.TrySupply(cost)) return false;
-            int days = 1 + Math.Max(0, stats.Quality) / 125;
+            ulong days = (ulong)(1 + Math.Max(0, stats.Quality) / 125);
             foreach (var bottle in bottles)
                 if (bottle.Lifecycle == ItemLifecycle.Alive && Storage.ContainsItem(bottle)) rack.AgeBottle.Value(bottle, days);
             ModuleAffixes.AfterRun(Storage, WineRackDefinition.Modules);

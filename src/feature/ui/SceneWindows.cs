@@ -22,7 +22,7 @@ public interface IWindowScene : IScene
 }
 
 /// <summary>Window factories and open instances belong to one scene entry.</summary>
-public sealed class WindowHost : IDisposable
+public class WindowHost : IDisposable
 {
     private readonly List<IWindow> stack = new();
     private readonly Dictionary<ResourceId, Func<IWindow>> factories = new();

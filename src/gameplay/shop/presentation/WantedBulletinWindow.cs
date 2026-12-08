@@ -10,23 +10,23 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-internal sealed class WantedBulletinSkin
+public class WantedBulletinSkin
 {
-    internal Sprite Paper, Seal, Close, Resize, Frame, Cross;
-    internal TradeTabletArtwork.Bounds GridBounds = new(49, 123, 630, 658);
-    internal TradeTabletArtwork.Bounds TitleBounds = new(91.6f, 20.1f, 480, 110);
-    internal TradeTabletArtwork.Bounds PortraitBounds = new(26.5f, 1.7f, 125, 125);
-    internal TradeTabletArtwork.Bounds NameBounds = new(14, 193, 150, 30);
-    internal TradeTabletArtwork.Bounds RewardBounds = new(113, 21, 72, 28);
-    internal TradeTabletArtwork.Bounds CrossBounds = new(10, 28, 158, 160);
-    internal TradeTabletArtwork.Caption? TitleText, NameText, RewardText;
-    internal Color FrameTint;
-    internal Image.Type FrameMode;
-    internal Color Ink = new Color32(62, 56, 59, 255);
-    internal readonly Dictionary<string, Sprite> Portraits = new();
+    public Sprite Paper, Seal, Close, Resize, Frame, Cross;
+    public TradeTabletArtwork.Bounds GridBounds = new(49, 123, 630, 658);
+    public TradeTabletArtwork.Bounds TitleBounds = new(91.6f, 20.1f, 480, 110);
+    public TradeTabletArtwork.Bounds PortraitBounds = new(26.5f, 1.7f, 125, 125);
+    public TradeTabletArtwork.Bounds NameBounds = new(14, 193, 150, 30);
+    public TradeTabletArtwork.Bounds RewardBounds = new(113, 21, 72, 28);
+    public TradeTabletArtwork.Bounds CrossBounds = new(10, 28, 158, 160);
+    public TradeTabletArtwork.Caption? TitleText, NameText, RewardText;
+    public Color FrameTint;
+    public Image.Type FrameMode;
+    public Color Ink = new Color32(62, 56, 59, 255);
+    public readonly Dictionary<string, Sprite> Portraits = new();
 }
 
-internal sealed class WantedBulletinWindow : IWindow, IWindowFocus, IPositionedWindow
+public class WantedBulletinWindow : IWindow, IWindowFocus, IPositionedWindow
 {
     private readonly string title;
     private readonly IWantedBulletin source;

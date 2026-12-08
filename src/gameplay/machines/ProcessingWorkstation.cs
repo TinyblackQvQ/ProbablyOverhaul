@@ -35,7 +35,8 @@ public abstract class ProcessingWorkstation : Workstation, IMachinePowerDraw, II
         b.Add<IItemMachine>(this); b.Add<IWorkstationAccess>(this); b.Add<ISocketStorage>(this); b.Add<IItemContents>(this);
         b.Add<IItemProcessor>(this); b.Add<ITurboBoostTarget>(this); b.Add<IRechargeableMachine>(this);
         b.Add<IMachinePowerDraw>(this);
-        b.Add<IMachineWorkProgress>(this); b.Add<IItemInventoryPanel>(new FarmPanel(() => Storage,sections));
+        var panel = FarmPanel.Create(() => Storage, () => this, sections);
+        b.Add<IMachineWorkProgress>(this); b.Add<IItemInventoryPanel>(panel); b.Add<IMachineSectionLayout>(panel);
     }
     protected override bool IsBatterySocket(int index) => index == 0;
     protected IGameItem At(int index) => GetSlot(index)?.Item;

@@ -3,6 +3,7 @@ using ProbablyOverhaul.Unity;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.Localization.Settings;
 using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Adapters.Vanilla;
@@ -57,10 +58,18 @@ internal sealed class VanillaMenuPresentation : IDisposable
         if (Input == null || Input.gameObject.scene != scene || Input.transform.IsChildOf(controls.transform))
             throw new InvalidOperationException("The installed main menu has no independent scene input.");
 
-        var font = menu.versionTMP.font != null ? menu.versionTMP.font : TMP_Settings.defaultFontAsset;
+        var fallbackFont = menu.versionTMP.font != null ? menu.versionTMP.font : TMP_Settings.defaultFontAsset;
+        TMP_FontAsset CurrentFont()
+        {
+            var fonts = FontLoader.Instance;
+            var locale = LocalizationSettings.SelectedLocale;
+            return fonts && locale ? fonts.GetFontByRole(FontLoader.FontRole.Noto_Sans, locale) ?? fallbackFont : fallbackFont;
+        }
+        var font = CurrentFont();
         var logo = menu.logolessSprite != null ? menu.logolessSprite : menu.logoSprite;
         Resources = new MenuResources(font, logo, true)
         {
+            ResolveFont = CurrentFont,
             InstalledRoot = (RectTransform)controls.transform,
             WindowLayer = () => CustomUIManager.Instance.GetLayerRoot("menu"),
             InstalledNewGame = NewGame,

@@ -4,7 +4,7 @@ using UnityEngine;
 namespace ProbablyOverhaul.Presentation;
 
 /// <summary>The selection of one mounted Tabs control. Restoring it uses the normal tab change action.</summary>
-public sealed class WindowTabSelection : MonoBehaviour
+public class WindowTabSelection : MonoBehaviour
 {
     public int Selected { get; internal set; }
     private int count;

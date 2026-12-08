@@ -8,7 +8,7 @@ using UnityEngine.UI;
 namespace ProbablyOverhaul.Unity;
 
 /// <summary>The shop's paper window, layout and input controls. Obtain the active skin from UnityShopScene.PaperForm.</summary>
-public sealed class PaperFormControls
+public class PaperFormControls
 {
     internal PaperFormControls() { }
     internal ShopPanelArtwork Frame, Label, Toggle, Scroll, Button, Input, Remove;

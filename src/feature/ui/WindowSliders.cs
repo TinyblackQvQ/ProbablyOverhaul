@@ -35,7 +35,7 @@ public readonly struct WindowSliderScale
     }
 }
 
-internal sealed class WindowSliderThumb : Selectable, ISubmitHandler
+public class WindowSliderThumb : Selectable, ISubmitHandler
 {
     internal Action<int> MoveThumb;
     internal WindowSliderThumb Partner;
@@ -54,7 +54,7 @@ internal sealed class WindowSliderThumb : Selectable, ISubmitHandler
     }
 }
 
-internal sealed class WindowSliderTrack : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDragHandler,
+public class WindowSliderTrack : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDragHandler,
     IInitializePotentialDragHandler, IEndDragHandler
 {
     internal WindowSliderScale Scale;

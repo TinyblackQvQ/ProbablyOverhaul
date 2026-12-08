@@ -4,9 +4,9 @@ using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Unity;
 
-internal enum ShopQuickMove { Inventory, Showcase, Counter }
+public enum ShopQuickMove { Inventory, Showcase, Counter }
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     internal bool QuickTransfer(ShopInnerSlot slot) => slot.Item != null && openInventories.TryGetValue(slot.Target.Item,out var box) &&
         QuickTransfer(new InventorySurface(shop,box.Target,box.Layout,box.Storage,slot.Section),slot.Item);

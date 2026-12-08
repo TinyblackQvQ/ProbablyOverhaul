@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Presentation;
 
-internal sealed class WindowDropdownControl : TMP_Dropdown
+public class WindowDropdownControl : TMP_Dropdown
 {
     private readonly List<DropdownItem> shown = new();
     private static WindowDropdownControl expanded;

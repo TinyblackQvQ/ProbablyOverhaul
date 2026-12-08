@@ -5,13 +5,13 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-internal sealed class ConfirmationLayout
+public class ConfirmationLayout
 {
-    internal GameObject Panel;
-    internal (Button Button, bool Accept)[] Buttons;
+    public GameObject Panel;
+    public (Button Button, bool Accept)[] Buttons;
 }
 
-internal sealed class ShopShutterConfirmation : IWindow, IWindowFocus
+public class ShopShutterConfirmation : IWindow, IWindowFocus
 {
     private readonly ConfirmationLayout view;
     private readonly WindowPanel panel;

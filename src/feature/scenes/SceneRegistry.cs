@@ -5,7 +5,7 @@ using ProbablyOverhaul.Resources;
 namespace ProbablyOverhaul.Scenes;
 
 /// <summary>Small setup/transition catalog. Bind definitions before running; no ID queries in frame dispatch.</summary>
-public sealed class SceneRegistry
+public class SceneRegistry
 {
     private readonly List<SceneDefinition> definitions = new List<SceneDefinition>();
     private readonly Dictionary<ResourceId, int> indices = new();

@@ -5,7 +5,7 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Audio;
 
-public sealed class AudioCatalog
+public class AudioCatalog
 {
     private readonly Dictionary<ResourceId, (Type Contract, Action<AudioSystem> Mount)> channels = new();
     private readonly Dictionary<Type, ResourceId> contracts = new();

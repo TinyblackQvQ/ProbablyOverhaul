@@ -192,6 +192,7 @@ public class BottlePrinterDefinition : MachineDefinition, IDeclaresSharedCompone
         b.Add<IItemPutReceiver>(trays); b.Add<IItemMachine>(trays); b.Add<IWorkstationAccess>(trays); b.Add<IItemContents>(trays);
         var panel = new BottlePrinterPanel(trays, recipes);
         b.Add<IItemInventoryPanel>(panel);
+        b.Add<IMachineSectionLayout>(panel);
         b.Add<IBottlePrinter>(printer); b.Add<IManualMachineAction>(printer);
         b.Add<IItemDropTarget>(printer); b.Add<IItemCommands>(panel);
         ShabbyItemCondition.AttachTo(b, () => checked(DefaultUnitValue + printer.AddedValue));
@@ -402,16 +403,30 @@ public class BottlePrinter : ItemComponent, IBottlePrinter, IManualMachineAction
     }
 }
 
-public class BottlePrinterPanel : ItemComponent, IMachineInventoryPanel, IItemPanelCommands, IItemPanelCommandRevision
+public class BottlePrinterPanel : ItemComponent, IMachineInventoryPanel, IMachineSectionLayout, IItemPanelCommands, IItemPanelCommandRevision
 {
     private readonly BottleTrays trays;
     private readonly IReadOnlyList<BottlePrinterRecipeDefinition> recipes;
+    private MachineSectionLayout sectionLayout;
 
     public BottlePrinterPanel(BottleTrays trays, IReadOnlyList<BottlePrinterRecipeDefinition> recipes)
     {
         this.trays = trays;
         this.recipes = recipes;
     }
+
+    private MachineSectionLayout EnsureLayout() => sectionLayout ??= new MachineSectionLayout(new SlotsHandler[]
+    {
+        new GridSlotsHandler(() => trays.Slots, new SlotGrid(0, 1, 1), MachineSectionTypes.Power, null, () => trays),
+        new GridSlotsHandler(() => trays.Slots, BottleTrays.Output, MachineSectionTypes.Output, null, () => trays)
+    });
+
+    public IReadOnlyDictionary<MachineSectionType, SlotsHandler> Sections => EnsureLayout().Sections;
+    public IReadOnlyList<SlotsHandler> Handlers => EnsureLayout().Handlers;
+    public bool TryGetSection(MachineSectionType type, out SlotsHandler handler) => EnsureLayout().TryGetSection(type, out handler);
+    public bool TryGetSection(Resources.ResourceId typeId, out SlotsHandler handler) => EnsureLayout().TryGetSection(typeId, out handler);
+    public bool TryGetSectionForSlot(int rawSlotIndex, out MachineSectionType type, out SlotsHandler handler) =>
+        EnsureLayout().TryGetSectionForSlot(rawSlotIndex, out type, out handler);
 
     public int SectionCount => 2;
     private static readonly ShopSpriteReference PowerIcon = new("Window/machinery", "icon_power");

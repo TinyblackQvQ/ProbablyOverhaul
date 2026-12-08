@@ -4,7 +4,7 @@ using ProbablyOverhaul.Machines;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed partial class ShopSession
+public partial class ShopSession
 {
     private sealed class Pick : IDisposable
     {

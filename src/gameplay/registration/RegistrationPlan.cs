@@ -21,8 +21,10 @@ internal static class ContentHandlerBinding
 public sealed class RegistrationPlan
 {
     private FlowSchedule<ContentContext> schedule;
+    private readonly ContentMod module;
     public string Source { get; }
-    internal RegistrationPlan(FlowSchedule<ContentContext> schedule, string source) { this.schedule = schedule; Source = source; }
+    internal RegistrationPlan(FlowSchedule<ContentContext> schedule, string source, ContentMod module = null)
+    { this.schedule = schedule; Source = source; this.module = module; }
     internal FlowSchedule<ContentContext> Schedule
     {
         get
@@ -63,9 +65,23 @@ public sealed class RegistrationPlan
     }
 
     public void OnRegister<TWriter, TResult>(ContentFlow<TWriter, TResult> key, Action<TWriter, FlowResults> action) =>
-        Schedule.Subscribe(key, Source, false, action);
+        Schedule.Subscribe(key, Source, false, Wrap<TWriter, TResult>(action));
     public void OnPostRegister<TWriter, TResult>(ContentFlow<TWriter, TResult> key, Action<TWriter, FlowResults> action) =>
-        Schedule.Subscribe(key, Source, true, action);
+        Schedule.Subscribe(key, Source, true, Wrap<TWriter, TResult>(action));
+
+    private Action<TWriter, FlowResults> Wrap<TWriter, TResult>(Action<TWriter, FlowResults> action)
+    {
+        if (action == null) throw new ArgumentNullException(nameof(action));
+        if (module == null) return action;
+        return (writer, results) =>
+        {
+            var reg = writer is ContentContext ctx ? ctx.Registration : null;
+            var prev = reg?.CurrentMod;
+            if (reg != null) reg.CurrentMod = module;
+            try { action(writer, results); }
+            finally { if (reg != null) reg.CurrentMod = prev; }
+        };
+    }
     public void OnRegister<TWriter, TResult>(ContentFlow<TWriter, TResult> key, Action<TWriter> action)
     {
         if (action == null) throw new ArgumentNullException(nameof(action));

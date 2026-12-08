@@ -3,7 +3,7 @@ using ProbablyOverhaul.Items;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed partial class ShopSession
+public partial class ShopSession
 {
     internal SlotPutResult PreviewExchange(InventorySurface from, InventorySurface to, IGameItem item, int index, int? rotation = null, ShapeGrid footprint = null)
     {

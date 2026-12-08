@@ -11,7 +11,7 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     private sealed class ToolCandidate
     {

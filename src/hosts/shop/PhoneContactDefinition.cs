@@ -6,7 +6,7 @@ using ProbablyOverhaul.Resources;
 namespace ProbablyOverhaul.Shop;
 
 /// <summary>A directory call may open directly at the service choices.</summary>
-public sealed class PhoneContactDefinition : FunctionDefinition
+public class PhoneContactDefinition : FunctionDefinition
 {
     public long Number { get; }
     public HandlerSlot<Func<ShopSession, bool, IConversation>> Answer { get; }

@@ -5,11 +5,40 @@ using ProbablyOverhaul.Items;
 
 namespace ProbablyOverhaul.Machines;
 
-/// <summary>Checks or draws whole units of power from a source.</summary>
+/// <summary>Checks or draws whole units of power from a source, including partial draws up to <see cref="Available"/>.</summary>
 public interface IItemPower : IItemComponent
 {
+    int Available { get; }
     bool CanSupply(int amount);
     bool TrySupply(int amount);
+    int TrySupplyUpTo(int maxAmount);
+}
+
+public static class PowerSupply
+{
+    /// <summary>Atomically draw <paramref name="amount"/> across multiple power sources, only deducting if combined availability suffices.</summary>
+    public static bool TrySupplyAcross(IReadOnlyList<IItemPower> sources, int amount)
+    {
+        if (sources == null) throw new ArgumentNullException(nameof(sources));
+        if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
+        if (amount == 0) return true;
+        long total = 0;
+        for (int i = 0; i < sources.Count; i++)
+        {
+            var src = sources[i];
+            if (src != null) total += src.Available;
+            if (total >= amount) break;
+        }
+        if (total < amount) return false;
+        int remaining = amount;
+        for (int i = 0; i < sources.Count && remaining > 0; i++)
+        {
+            var src = sources[i];
+            if (src == null) continue;
+            remaining -= src.TrySupplyUpTo(remaining);
+        }
+        return remaining == 0;
+    }
 }
 
 /// <summary>Current energy required for one operation with the machine's installed configuration.
@@ -37,6 +66,8 @@ public class StoredItemPower : ItemComponent, IItemPower, IItemStateComponent
         Charge = initialCharge;
     }
 
+    public virtual int Available => released ? 0 : Charge;
+
     public bool CanSupply(int amount)
     {
         ValidateAmount(amount);
@@ -49,6 +80,16 @@ public class StoredItemPower : ItemComponent, IItemPower, IItemStateComponent
         if (!CanSupply(amount)) return false;
         SetCharge(Charge - amount);
         return true;
+    }
+
+    public int TrySupplyUpTo(int maxAmount)
+    {
+        Owner?.Runtime?.RequireMainThread();
+        ValidateAmount(maxAmount);
+        if (released || maxAmount == 0 || Charge == 0) return 0;
+        int supplied = Math.Min(Charge, maxAmount);
+        SetCharge(Charge - supplied);
+        return supplied;
     }
 
     protected int AddCharge(int amount)

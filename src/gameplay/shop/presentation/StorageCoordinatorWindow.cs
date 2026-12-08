@@ -365,7 +365,7 @@ internal sealed class StorageCoordinatorWindow : IWindow, IWindowFocus, IPositio
     }
 }
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     internal StorageCoordinatorWindow CoordinatorEditor { get; set; }
     private int secondaryConsumedFrame = -1;
@@ -396,7 +396,9 @@ public sealed partial class UnityShopScene
             consumeSecondaryRelease = Input.GetMouseButtonDown(1);
             return true;
         }
-        if (UnityEngine.EventSystems.EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>() is {isFocused:true})
+        var selectedControl = UnityEngine.EventSystems.EventSystem.current != null
+            ? UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject : null;
+        if (selectedControl != null && selectedControl.GetComponent<TMP_InputField>() is {isFocused:true})
             return true;
         if (CoordinatorEditor?.CaptureKeyboard() == true) return true;
         return HandleStorageHotkeys();

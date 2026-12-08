@@ -24,20 +24,22 @@ internal static class VanillaPanelArtwork
         return Read(root,null,slots);
     }
     internal static ShopPanelArtwork Read(RectTransform root, Transform dynamicContents, params (string Key, Component View)[] slots) =>
-        CaptureTree(root, dynamicContents, false, false, slots);
+        CaptureTree(root, dynamicContents, false, false, null, slots);
 
     internal static ShopPanelArtwork ReadForm(RectTransform root, params (string Key, Component View)[] slots) =>
-        CaptureTree(root, null, true, true, slots);
+        CaptureTree(root, null, true, true, null, slots);
 
     internal static ShopPanelArtwork ReadWithLayout(RectTransform root, Transform dynamicContents, params (string Key, Component View)[] slots) =>
-        CaptureTree(root, dynamicContents, false, true, slots);
+        CaptureTree(root, dynamicContents, false, true, null, slots);
 
-    private static ShopPanelArtwork CaptureTree(RectTransform root, Transform dynamicContents, bool form, bool layout, (string Key, Component View)[] slots)
+    private static ShopPanelArtwork CaptureTree(RectTransform root, Transform dynamicContents, bool form, bool layout,
+        HashSet<Transform> skipped, (string Key, Component View)[] slots)
     {
         var art = new ShopPanelArtwork();
         var indices = new Dictionary<Transform,int>();
         void Capture(RectTransform rect, int parent)
         {
+            if (skipped != null && skipped.Contains(rect)) return;
             int index = art.Layers.Count;
             indices.Add(rect,index);
             var layer = new ShopPanelArtwork.Layer { Name = rect.name, Parent = parent, Bounds = new(rect),
@@ -116,19 +118,23 @@ internal static class VanillaPanelArtwork
     }
 
     internal static ShopPanelArtwork ReadSheet(RectTransform root, Transform contents, params (string Key, Component View)[] slots)
-        => ReadSheet(root, contents, false, slots);
+        => ReadSheet(root, contents, false, null, slots);
+
+    internal static ShopPanelArtwork ReadSheet(RectTransform root, Transform contents, HashSet<Transform> skipped, params (string Key, Component View)[] slots)
+        => ReadSheet(root, contents, false, skipped, slots);
 
     internal static ShopPanelArtwork ReadLayoutSheet(RectTransform root, params (string Key, Component View)[] slots)
-        => ReadSheet(root, null, true, slots);
+        => ReadSheet(root, null, true, null, slots);
 
-    private static ShopPanelArtwork ReadSheet(RectTransform root, Transform contents, bool layout, (string Key, Component View)[] slots)
+    private static ShopPanelArtwork ReadSheet(RectTransform root, Transform contents, bool layout,
+        HashSet<Transform> skipped, (string Key, Component View)[] slots)
     {
         var controls = new List<(string Key,Component View)>(slots);
         foreach (var button in root.GetComponentsInChildren<Button>(true))
             for (int i = 0; i < button.onClick.GetPersistentEventCount(); i++)
                 if (button.onClick.GetPersistentMethodName(i) is "Close" or "CloseUI" or "CloseCard" or "ClosePanel" or "HideUI" or "ToggleUI" or "Toggle")
-                { controls.Add(("close",button)); return CaptureTree(root,contents,false,layout,controls.ToArray()); }
-        return CaptureTree(root,contents,false,layout,controls.ToArray());
+                { controls.Add(("close",button)); return CaptureTree(root,contents,false,layout,skipped,controls.ToArray()); }
+        return CaptureTree(root,contents,false,layout,skipped,controls.ToArray());
     }
     internal static ShopPanelArtwork ReadNews(NewsUIManager news)
     {

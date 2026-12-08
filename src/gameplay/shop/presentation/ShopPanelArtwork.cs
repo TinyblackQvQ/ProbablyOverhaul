@@ -6,31 +6,31 @@ using UnityEngine.UI;
 namespace ProbablyOverhaul.Unity;
 
 // A drawing in parent-first order. Only the window builder binds inputs and executes actions.
-internal sealed class ShopPanelArtwork
+public class ShopPanelArtwork
 {
-    internal sealed class Layer
+    public class Layer
     {
-        internal string Name { get; set; }
-        internal string Text { get; set; }
-        internal System.Func<string> LocalizedText;
-        internal int Parent { get; set; }
-        internal TradeTabletArtwork.Bounds Bounds;
-        internal TradeTabletArtwork.Plate? Image;
-        internal TradeTabletArtwork.Caption? Caption;
-        internal bool Visible { get; set; }
-        internal bool Clip { get; set; }
-        internal System.Action<RectTransform> BuildLayout;
-        internal Vector3 Scale;
-        internal Quaternion Rotation;
+        public string Name { get; set; }
+        public string Text { get; set; }
+        public System.Func<string> LocalizedText;
+        public int Parent { get; set; }
+        public TradeTabletArtwork.Bounds Bounds;
+        public TradeTabletArtwork.Plate? Image;
+        public TradeTabletArtwork.Caption? Caption;
+        public bool Visible { get; set; }
+        public bool Clip { get; set; }
+        public System.Action<RectTransform> BuildLayout;
+        public Vector3 Scale;
+        public Quaternion Rotation;
     }
-    internal float ScrollSensitivity { get; set; }
-    internal ScrollRect.MovementType ScrollMovement;
-    internal bool ScrollInertia { get; set; }
-    internal float ScrollDeceleration { get; set; }
-    internal Scrollbar.Direction BarDirection;
-    internal readonly List<Layer> Layers = new();
-    internal readonly Dictionary<string,int> Slots = new();
-    internal RectTransform[] Build(RectTransform parent)
+    public float ScrollSensitivity { get; set; }
+    public ScrollRect.MovementType ScrollMovement;
+    public bool ScrollInertia { get; set; }
+    public float ScrollDeceleration { get; set; }
+    public Scrollbar.Direction BarDirection;
+    public readonly List<Layer> Layers = new();
+    public readonly Dictionary<string,int> Slots = new();
+    public RectTransform[] Build(RectTransform parent)
     {
         var result = new RectTransform[Layers.Count];
         for (int i = 0; i < result.Length; i++)

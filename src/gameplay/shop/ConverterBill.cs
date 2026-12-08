@@ -18,6 +18,7 @@ public interface IShopElectricityAccount : IComponent
     long AmountDue { get; }
     bool Suspended { get; }
     bool CanRecord(int units, decimal unitRate);
+    int MaxRecordableUnits(decimal unitRate);
     bool TryRecord(int units, decimal unitRate);
     void Settle(bool paid);
 }
@@ -44,6 +45,17 @@ internal sealed class ConverterBill : IShopElectricityAccount, IHostStateCompone
     public bool CanRecord(int units, decimal rate) =>
         shop != null && !shop.Get<ShopNightServices>().GridBlackedOut && !Suspended && units >= 0 && rate >= 0 && (shop.Get<ShopNightServices>().IsOvernightProcessing ? NightUnits : DayUnits) <= long.MaxValue - units &&
         (units == 0 || rate <= long.MaxValue && rate * units <= long.MaxValue - accrued);
+
+    public int MaxRecordableUnits(decimal rate)
+    {
+        if (shop == null || shop.Get<ShopNightServices>().GridBlackedOut || Suspended || rate < 0) return 0;
+        long recorded = shop.Get<ShopNightServices>().IsOvernightProcessing ? NightUnits : DayUnits;
+        long byCount = Math.Max(0, long.MaxValue - recorded);
+        if (rate == 0) return (int)Math.Min(int.MaxValue, byCount);
+        if (rate > long.MaxValue || accrued >= long.MaxValue) return 0;
+        long byAccrued = (long)((long.MaxValue - accrued) / rate);
+        return (int)Math.Min(int.MaxValue, Math.Min(byCount, byAccrued));
+    }
 
     public bool TryRecord(int units, decimal rate)
     {

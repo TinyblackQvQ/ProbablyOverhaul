@@ -26,6 +26,7 @@ public static class ShopWindows
     internal static readonly ResourceId CashRegister = new("ps", "sound", "cash_register");
     public static readonly ResourceId Recorder = new("ps", "window", "shop_recorder");
     public static readonly ResourceId Clientele = new("ps", "window", "shop_clientele");
+    public static readonly ResourceId ModSettings = new("ps", "window", "mod_settings");
     public static event System.Action<UnityShopScene> DefaultsRegistered;
     public static void RegisterDefaults(UnityShopScene scene, Items.CategoryRegistry categories)
     {
@@ -51,13 +52,19 @@ public static class ShopWindows
         if (visuals.Phone != null) windows.Register(Phone, () => new ShopPhoneWindow(visuals.Phone, scene.WindowRoot, scene.Session, scene.Audio.Channel<Audio.EffectsChannel>()));
         if (visuals.PaperForm != null) windows.Register(AppraisalTypes, () => new AppraisalCertificateWindow());
         if (visuals.Network != null) windows.Register(Network, () => new NetworkWindow(scene,visuals.Network));
+        var settingsRegistry = scene.Session.Catalog.Results.Get(Content.BuiltInFlows.Settings);
+        if (settingsRegistry != null)
+            windows.Register(ModSettings, () => new Presentation.ModSettingsWindow(
+                settingsRegistry, scene.WindowRoot, () => visuals.Font,
+                () => settingsRegistry.ApplyChanges(),
+                null, visuals.Translate));
         DefaultsRegistered?.Invoke(scene);
     }
 }
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
-    internal ShopViewResources ViewResources => visuals;
+    public ShopViewResources ViewResources => visuals;
     internal void ShowScratchPayout(long credits) =>
         statusPanel.ShowMessage(shop.Texts.Bind(Shop.WeeklyLotteryContent.Ticket, "payout").Format(credits));
     internal void ShowOrderShortage() => statusPanel.ShowMessage(visuals.Ui("order_shortage"));

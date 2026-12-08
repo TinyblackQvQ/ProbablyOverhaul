@@ -8,14 +8,14 @@ namespace ProbablyOverhaul.Shop;
 
 /// <summary>Positive percentages discount the lot. Negative percentages charge a premium.</summary>
 public interface IWholesaleOffer : IComponent { int DiscountPercent { get; } }
-public sealed class WholesaleOffer : IWholesaleOffer
+public class WholesaleOffer : IWholesaleOffer
 {
     public int DiscountPercent { get; }
     public WholesaleOffer(int discountPercent) => DiscountPercent = discountPercent <= 100
         ? discountPercent : throw new ArgumentOutOfRangeException(nameof(discountPercent));
 }
 
-public sealed class WholesaleQuote
+public class WholesaleQuote
 {
     internal readonly TradeSession Session;
     internal readonly List<(IGameItem Item, long Ask, long Price)> Lines = new();
@@ -27,7 +27,7 @@ public sealed class WholesaleQuote
     { Session = session; DiscountPercent = discount; WeighedOnly = weighedOnly; }
 }
 
-public sealed partial class ShopSession
+public partial class ShopSession
 {
     public WholesaleQuote QuoteWholesale() => QuoteGoods(false);
     public WholesaleQuote QuoteWeighedPurchase() => QuoteGoods(true);

@@ -20,7 +20,7 @@ public readonly struct CompletedNightPhase
 }
 
 /// <summary>Frozen per catalog. Each phase receives the items owned at the start of that phase.</summary>
-public sealed class ShopNightSchedule
+public class ShopNightSchedule
 {
     public HandlerSlot<Action<ShopSession, IReadOnlyList<IGameItem>>> Early { get; }
     public HandlerSlot<Action<ShopSession, IReadOnlyList<IGameItem>>> Normal { get; }

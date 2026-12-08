@@ -4,7 +4,7 @@ using ProbablyOverhaul.Items;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed partial class ShopSession
+public partial class ShopSession
 {
     /// <summary>One-based page of the current merchant's front counter, at home or at a destination.</summary>
     public int MerchantStockPage => FrontCounter.StockPage;
@@ -26,7 +26,7 @@ public sealed partial class ShopSession
     internal bool IsPricedStock(IGameItem item) => consigned.TryGetValue(item, out var price) && price.HasValue;
 }
 
-public sealed partial class ShopGrid
+public partial class ShopGrid
 {
     internal int StockPage { get; private set; } = 1;
     internal int StockPageCount { get; private set; } = 1;

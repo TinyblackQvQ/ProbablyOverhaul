@@ -10,7 +10,7 @@ public interface IUnityWindowScene : Scenes.IWindowScene
 }
 
 /// <summary>Mount an authored RectTransform into the active window layer, preserving its on-screen bounds.</summary>
-public sealed class WindowPanel
+public class WindowPanel
 {
     private readonly RectTransform panel;
     private Transform previous;

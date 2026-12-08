@@ -14,7 +14,7 @@ public interface IItemInventoryPanel : IItemComponent
 }
 
 /// <summary>A standard single-grid view over the container's current placements.</summary>
-public sealed class GridInventoryPanel : IItemInventoryPanel
+public class GridInventoryPanel : IItemInventoryPanel
 {
     private readonly IItemGridStorage container;
     public GridInventoryPanel(IItemGridStorage container) =>

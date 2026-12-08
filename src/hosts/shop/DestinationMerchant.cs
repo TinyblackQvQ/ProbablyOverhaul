@@ -6,7 +6,7 @@ using ProbablyOverhaul.Resources;
 namespace ProbablyOverhaul.Shop;
 
 /// <summary>The registered merchant's arrival populates a fresh stock counter. Both parties use the normal trade session.</summary>
-public sealed class DestinationMerchant
+public class DestinationMerchant
 {
     public ResourceId Customer { get; }
     public int StockWidth { get; }
@@ -18,7 +18,7 @@ public sealed class DestinationMerchant
     }
 }
 
-public sealed partial class ShopSession
+public partial class ShopSession
 {
     private ShopGrid awayCounter, awayStock;
     public bool HasMerchantCounters => awayCounter != null;

@@ -130,7 +130,26 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
             matchInfo = info;
             matchVolatiles = volatiles;
             matchingRecipe = null;
-            if (sample == null || sample.Volume == 0) return null;
+            if (Bottle == null) return null;
+            if (sample == null)
+            {
+                if (Liquid != null) return null;
+                uint emptyTray = OccupiedCells();
+                foreach (var candidate in Choices)
+                {
+                    if (candidate.PrepareBatch == null) continue;
+                    var probe = new GameLiquid(impurity.Catalog);
+                    var batch = Prepare(candidate, probe, isPreview: true);
+                    uint tray = emptyTray;
+                    if (batch.Accepted && TryReserveOutputs(ref tray, batch.Outputs, null))
+                    {
+                        matchingRecipe = candidate;
+                        break;
+                    }
+                }
+                return matchingRecipe;
+            }
+            if (sample.Volume == 0) return null;
             uint occupied = OccupiedCells();
             bool wet = IsWet(sample), bestCanFinish = false;
             int bestAmount = 0;
@@ -208,10 +227,10 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
     private FinishingPreview CalculatePreview(IItemLiquid sample)
     {
         if (Selected == null) return new FinishingPreview("no_target");
-        if (sample == null) return new FinishingPreview("no_bottle");
-        if (sample.Volume == 0) return new FinishingPreview("empty");
-        var remaining = new GameLiquid(sample.Catalog);
-        remaining.CopyFrom(sample);
+        if (Bottle == null || (sample == null && Selected.PrepareBatch == null)) return new FinishingPreview("no_bottle");
+        if (sample != null && sample.Volume == 0 && Selected.PrepareBatch == null) return new FinishingPreview("empty");
+        var remaining = sample != null ? new GameLiquid(sample.Catalog) : new GameLiquid(impurity.Catalog);
+        if (sample != null) remaining.CopyFrom(sample);
         uint occupied = OccupiedCells();
         List<decimal> totals = null;
         decimal runningTotal = 0;
@@ -219,6 +238,8 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
         double purity = 0, reduction = 0;
         for (int i = 0; ; i++)
         {
+            if (sample == null && i > 0)
+                return new FinishingPreview("ready", first, purity, reduction, totals.ToArray());
             var batch = Prepare(Selected, remaining, isPreview: true);
             if (!batch.Accepted)
                 return i == 0
@@ -294,7 +315,7 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
     {
         products.TryGet(recipe.Product, out var product);
         var working = new LiquidReaction(remaining);
-        var context = new FinishingContext(Owner, this, recipe, working, product, isPreview);
+        var context = new FinishingContext(Owner, this, Bottle, recipe, working, product, isPreview);
         if (recipe.PrepareBatch != null)
             return recipe.PrepareBatch(context) ?? FinishingBatch.DeclineKeyed("insufficient");
         if (remaining.Volume == 0) return FinishingBatch.DeclineKeyed("empty");
@@ -315,7 +336,9 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
     {
         RequireRuntimeMutation();
         if (maxCount <= 0) throw new ArgumentOutOfRangeException(nameof(maxCount));
-        if (Busy || Selected == null || Liquid is not { } source) return false;
+        if (Busy || Selected == null) return false;
+        var source = Liquid;
+        if (source == null && (Bottle == null || Selected.PrepareBatch == null)) return false;
         Busy = true;
         int count = 0;
         List<Exception> errors = null;
@@ -334,9 +357,10 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
 
     private bool TryFinishSingle(ILiquidContainer source, ref List<Exception> errors)
     {
-        if (source.Contents.Volume == 0) return false;
-        var remaining = new GameLiquid(source.Contents.Catalog);
-        remaining.CopyFrom(source.Contents);
+        if (source == null && (Bottle == null || Selected.PrepareBatch == null)) return false;
+        if (source != null && source.Contents.Volume == 0 && Selected.PrepareBatch == null) return false;
+        var remaining = source != null ? new GameLiquid(source.Contents.Catalog) : new GameLiquid(impurity.Catalog);
+        if (source != null) remaining.CopyFrom(source.Contents);
         var batch = Prepare(Selected, remaining, isPreview: false);
         if (!batch.Accepted) return false;
         uint occupied = OccupiedCells();
@@ -348,7 +372,7 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
             for (int i = 0; i < batch.Outputs.Length; i++)
                 created[i] = factory.Create(batch.Outputs[i].Item, batch.Outputs[i].Initialize);
             var placedSlots = new List<int>(created.Length);
-            bool committed = source.SetContents(remaining, () =>
+            bool PlaceOutputs()
             {
                 for (int i = 0; i < created.Length; i++)
                 {
@@ -364,7 +388,8 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
                     placedSlots.Add(slot);
                 }
                 return true;
-            });
+            }
+            bool committed = source != null ? source.SetContents(remaining, PlaceOutputs) : PlaceOutputs();
             if (!committed) return false;
             if (batch.OnCommit != null)
             {

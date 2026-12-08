@@ -55,7 +55,7 @@ internal sealed class ShopTabletQuote
     }
 }
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     private void PlayTradeSound(ShopVisit visit, TradeDirection direction)
     {

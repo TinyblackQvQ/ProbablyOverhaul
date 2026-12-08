@@ -3,7 +3,7 @@ using System;
 namespace ProbablyOverhaul.Audio;
 
 /// <summary>One shared decode result. Its host completes or fails it on the Unity main thread.</summary>
-public sealed class DeferredSound
+public class DeferredSound
 {
     internal AudioCue Ready { get; private set; }
     public bool Failed { get; private set; }

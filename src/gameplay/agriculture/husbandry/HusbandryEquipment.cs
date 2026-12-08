@@ -10,10 +10,16 @@ namespace ProbablyOverhaul.Agriculture;
 public class HusbandryEquipmentDefinition : MachineDefinition
 {
     private readonly Action<ItemBuilder, HusbandryEquipmentDefinition> build;
+    public ProbablyOverhaul.Content.HandlerSlot<Func<WorkstationInputCheck, bool>> AcceptsInputHandler { get; }
     public HusbandryEquipmentDefinition(ResourceId id, Action<ItemBuilder, HusbandryEquipmentDefinition> build)
         : this(id, ShapeGrid.Rectangle(3, 3), build) { }
     public HusbandryEquipmentDefinition(ResourceId id, ShapeGrid bodyShape, Action<ItemBuilder, HusbandryEquipmentDefinition> build)
-        : base(id, bodyShape) { this.build = build ?? throw new ArgumentNullException(nameof(build)); }
+        : base(id, bodyShape)
+    {
+        this.build = build ?? throw new ArgumentNullException(nameof(build));
+        AcceptsInputHandler = CreateHandler<Func<WorkstationInputCheck, bool>>(
+            "husbandry_equipment/accepts_input", static check => check.AcceptedByWorkstation);
+    }
     protected override void AssembleComponents(ItemBuilder builder)
     {
         builder.Add<IItemShape>(new ItemShape(BodyShape));
@@ -42,10 +48,17 @@ public class EquipmentGrid : ItemMachine, IWorkstationAccess, IItemDocumentState
         for (int i = 0; i < count; i++) cells[i] = new BasicSlot();
         return cells;
     }
+    private bool Admits(IGameItem item, int index)
+    {
+        bool baseAccepted = accepts(item);
+        return Definition is HusbandryEquipmentDefinition equipment
+            ? equipment.AcceptsInputHandler.Value(new WorkstationInputCheck(item, index, baseAccepted))
+            : baseAccepted;
+    }
     public override bool CanPutItem(IGameItem item, int index, int? rotation = null, string side = null)
     {
         if (item?.Lifecycle != ItemLifecycle.Alive || item == Owner || !Area.Grid.ContainsIndex(index) ||
-            !accepts(item)) return false;
+            !Admits(item, index)) return false;
         return Storage.CanPutGrid(item, Area.Grid, index % Area.Grid.Width, index / Area.Grid.Width, rotation ?? item.Shape.Rotation);
     }
     public override bool TryPutItem(IGameItem item, int index, int? rotation = null, string side = null)
@@ -84,7 +97,7 @@ public class EquipmentGrid : ItemMachine, IWorkstationAccess, IItemDocumentState
                 var child = operation.Restore((JObject)p["item"]);
                 int rot = child.Shape.Rotation;
                 restored.Add((child, at, rot));
-                if (!Area.Grid.ContainsIndex(at) || !accepts(child) || !Put(layout, child, at, rot)) throw new ArgumentException("Invalid equipment placement.");
+                if (!Area.Grid.ContainsIndex(at) || !Admits(child, at) || !Put(layout, child, at, rot)) throw new ArgumentException("Invalid equipment placement.");
             }
             Storage.DestroyContents();
             if (Owner?.Lifecycle == ItemLifecycle.Alive) Storage.Start();

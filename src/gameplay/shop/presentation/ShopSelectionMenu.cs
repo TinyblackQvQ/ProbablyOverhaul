@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace ProbablyOverhaul.Unity;
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     /// <summary>Captures the current selection on request. Mutating the result cannot change the UI.</summary>
     public IReadOnlyList<IGameItem> SelectedItems => Array.AsReadOnly((selectedInventory?.Selection ?? group).ToArray());

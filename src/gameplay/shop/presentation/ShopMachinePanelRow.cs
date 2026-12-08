@@ -8,22 +8,22 @@ using UnityEngine.EventSystems;
 
 namespace ProbablyOverhaul.Unity;
 
-internal sealed class MachinePanelSkin
+public class MachinePanelSkin
 {
-    internal Sprite LabelPlate, Vent, Flat;
-    internal Color LabelTint, LabelText, DisabledTint, DisabledText, SocketColor;
-    internal int PanelPadding { get; set; }
-    internal int IntakePadding { get; set; }
-    internal int ContentTop { get; set; }
-    internal int LabelHeight { get; set; }
-    internal int LabelSize { get; set; }
-    internal int LabelMinimumWidth { get; set; }
-    internal int IconMinimumWidth { get; set; }
-    internal int LabelPadding { get; set; }
-    internal int ButtonHeight { get; set; }
-    internal int ButtonSize { get; set; }
-    internal int ButtonPadding { get; set; }
-    internal int StackGap { get; set; }
+    public Sprite LabelPlate, Vent, Flat;
+    public Color LabelTint, LabelText, DisabledTint, DisabledText, SocketColor;
+    public int PanelPadding { get; set; }
+    public int IntakePadding { get; set; }
+    public int ContentTop { get; set; }
+    public int LabelHeight { get; set; }
+    public int LabelSize { get; set; }
+    public int LabelMinimumWidth { get; set; }
+    public int IconMinimumWidth { get; set; }
+    public int LabelPadding { get; set; }
+    public int ButtonHeight { get; set; }
+    public int ButtonSize { get; set; }
+    public int ButtonPadding { get; set; }
+    public int StackGap { get; set; }
 
     internal Vector2Int MeasureSection(int labelWidth, int contentTop, bool inset, int width, int height)
     {
@@ -37,7 +37,7 @@ internal sealed class ShopMachinePanelRow
 {
     private sealed class Part
     {
-        internal RectTransform Frame, Label, Intake, Content, Separator, Rule;
+        internal RectTransform Backing, Frame, Label, Intake, Content, Separator, Rule;
         internal TMP_Text Title;
         internal int LabelWidth { get; set; }
         internal int Width { get; set; }
@@ -95,6 +95,7 @@ internal sealed class ShopMachinePanelRow
             part.Separator = Graphic(body, "Separator", skin.Flat, art.WindowPanelColor).rectTransform;
             part.Rule = Graphic(part.Separator, "Rule", skin.Flat, art.WindowRuleColor).rectTransform;
         }
+        part.Backing = Graphic(body, "Backing", skin.Flat, art.WindowPanelColor).rectTransform;
         part.Frame = Graphic(body, "Panel", art.WindowFrame, Color.white, true).rectTransform;
         if (title != null || icon != null)
         {
@@ -201,6 +202,7 @@ internal sealed class ShopMachinePanelRow
                 Place(part.Rule, 0, 0, 1, height - pad);
             }
             int top = part.ContentTop, width = part.FrameWidth;
+            Place(part.Backing, left, 0, width, height);
             Place(part.Frame, left, 0, width, height);
             if (part.Label != null) Place(part.Label, (width - part.LabelWidth) / 2, pad, part.LabelWidth, skin.LabelHeight);
             int innerHeight = height - top - pad;

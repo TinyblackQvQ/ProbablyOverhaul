@@ -6,7 +6,7 @@ using ProbablyOverhaul.Resources;
 namespace ProbablyOverhaul.I18n;
 
 /// <summary>One source's tables. Current/default references change only during writes or locale selection.</summary>
-public sealed class TextCatalog : ITextLookup
+public class TextCatalog : ITextLookup
 {
     long ITextLookup.Revision => Revision;
     IFormatProvider ITextLookup.Culture => Owner.Culture;

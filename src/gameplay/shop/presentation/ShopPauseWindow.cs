@@ -7,16 +7,16 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-internal enum PauseAction { Resume, Menu, Exit, Hints, Options }
-internal sealed class PauseLayout
+public enum PauseAction { Resume, Menu, Exit, Hints, Options }
+public class PauseLayout
 {
-    internal GameObject Panel;
-    internal readonly List<(Button Button, PauseAction Action)> Buttons = new();
-    internal readonly List<GameObject> VisibleChildren = new();
-    internal Action ToggleHints, OpenSettings;
-    internal Func<bool> CloseSettings;
+    public GameObject Panel;
+    public readonly List<(Button Button, PauseAction Action)> Buttons = new();
+    public readonly List<GameObject> VisibleChildren = new();
+    public Action ToggleHints, OpenSettings;
+    public Func<bool> CloseSettings;
 }
-internal sealed class ShopPauseWindow : IWindow, IWindowFocus
+public class ShopPauseWindow : IWindow, IWindowFocus
 {
     private readonly WindowPanel panel;
     private readonly PauseLayout layout;

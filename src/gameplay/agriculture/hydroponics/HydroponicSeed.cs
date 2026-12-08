@@ -169,11 +169,18 @@ public interface IItemHydroponicSeed : IItemComponent
 public sealed class ItemHydroponicSeed : ItemComponent, IItemHydroponicSeed, IItemInfoProvider, IItemStateComponent
 {
     private int target;
-    private readonly HydroponicCrop definition;
+    private HydroponicCrop definition;
     private readonly IPlantGeneHost genome;
     private HydroponicCrop effective;
     private int revision;
     public HydroponicCrop BaseCrop => definition;
+    public void SetBaseCrop(HydroponicCrop crop)
+    {
+        definition = crop ?? throw new ArgumentNullException(nameof(crop));
+        effective = null;
+        revision = -1;
+        MarkDataChanged();
+    }
     public HydroponicCrop Crop
     {
         get

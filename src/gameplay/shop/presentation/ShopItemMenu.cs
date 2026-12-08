@@ -17,7 +17,7 @@ public interface IShopItemMenu : IWindow
     void Show(IGameItem item, Vector2 screenPosition, IReadOnlyList<ItemContextAction> actions);
 }
 
-internal sealed class ShopItemMenu : IShopItemMenu
+public class ShopItemMenu : IShopItemMenu
 {
     private static readonly Color32 NormalColor = new(131, 151, 187, 255);
     private static readonly Color32 HoverColor = new(168, 190, 207, 255);
@@ -115,7 +115,7 @@ internal sealed class ShopItemMenu : IShopItemMenu
     public void Unmount() { layer.gameObject.SetActive(false); UnityEngine.Object.Destroy(layer.gameObject); }
 }
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     internal void ShowItemMenu(ShopInnerSlot slot, Vector2 position)
     {

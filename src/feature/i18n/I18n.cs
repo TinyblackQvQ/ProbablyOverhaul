@@ -6,7 +6,7 @@ using ProbablyOverhaul.Resources;
 namespace ProbablyOverhaul.I18n;
 
 /// <summary>In-memory localization. Resource identity and caller-supplied literal text remain outside this service.</summary>
-public sealed class I18n : IDisposable
+public class I18n : IDisposable
 {
     private readonly Dictionary<string, TextCatalog> sources = new Dictionary<string, TextCatalog>(StringComparer.Ordinal);
     private readonly List<RootRegistration> roots = new List<RootRegistration>();

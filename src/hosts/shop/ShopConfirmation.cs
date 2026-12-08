@@ -4,7 +4,7 @@ using ProbablyOverhaul.Dialogue;
 namespace ProbablyOverhaul.Shop;
 
 /// <summary>A pending player decision. Only the request currently shown by the shop can be answered.</summary>
-public sealed class ShopConfirmation
+public class ShopConfirmation
 {
     public DialogueText Message { get; }
     internal Func<bool> Execute { get; }
@@ -12,7 +12,7 @@ public sealed class ShopConfirmation
     { Message = message; Execute = execute; }
 }
 
-public sealed partial class ShopSession
+public partial class ShopSession
 {
     public ShopConfirmation PendingConfirmation { get; private set; }
     public event Action ConfirmationChanged;

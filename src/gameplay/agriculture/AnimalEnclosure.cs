@@ -17,6 +17,22 @@ public interface IAnimalRoamingArea : ProbablyOverhaul.Components.IComponent
     IReadOnlyList<AnimalEnclosure> OverflowAreas { get; }
 }
 
+public readonly struct AnimalEnclosureMoveContext
+{
+    public AnimalEnclosure Enclosure { get; }
+    public IGameItem Item { get; }
+    public int Stage { get; }
+    public int WanderChance { get; }
+
+    public AnimalEnclosureMoveContext(AnimalEnclosure enclosure, IGameItem item, int stage, int wanderChance)
+    {
+        Enclosure = enclosure;
+        Item = item;
+        Stage = stage;
+        WanderChance = wanderChance;
+    }
+}
+
 public readonly struct AnimalEnclosure
 {
     internal SlotStorage Storage { get; }
@@ -38,6 +54,16 @@ public readonly struct AnimalEnclosure
     }
 
     public void GrowOrMove(IGameItem item, int stage, int wanderChance)
+    {
+        if (AgricultureFlows.EnclosureGrowOrMove is { } slot)
+        {
+            slot.Value(new AnimalEnclosureMoveContext(this, item, stage, wanderChance));
+            return;
+        }
+        GrowOrMoveCore(item, stage, wanderChance);
+    }
+
+    public void GrowOrMoveCore(IGameItem item, int stage, int wanderChance)
     {
         if (!Contains(item) || item.Shape is not IAnimalGrowthShape shape) return;
         if (shape.Stage != stage)

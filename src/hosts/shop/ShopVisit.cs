@@ -11,7 +11,7 @@ using ProbablyOverhaul.Trading;
 namespace ProbablyOverhaul.Shop;
 
 /// <summary>One occurrence of a customer. Its serialized data travels from the queue to the counter.</summary>
-public sealed class ShopVisit : StatefulComponentHost
+public class ShopVisit : StatefulComponentHost
 {
     public ResourceId Customer { get; }
     /// <summary>The content which attracted this occurrence, such as a showcase category or a market event.</summary>
@@ -143,7 +143,7 @@ public sealed class ShopVisit : StatefulComponentHost
     }
 }
 
-public sealed partial class ShopSession
+public partial class ShopSession
 {
     private LinkedList<ShopVisit> waiting = new();
     public int WaitingCustomers => waiting.Count;

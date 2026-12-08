@@ -3,7 +3,7 @@ using System;
 namespace ProbablyOverhaul.Audio;
 
 /// <summary>One request, including any wait before it starts. Dispose stops only this request.</summary>
-public sealed class AudioPlayback : IDisposable
+public class AudioPlayback : IDisposable
 {
     private AudioChannel channel;
     internal int Index = -1;

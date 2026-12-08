@@ -101,15 +101,15 @@ public readonly struct RenderLayerContent
         && ReferenceEquals(Material, other.Material) && tint.Equals(other.tint) && Uv.Equals(other.Uv) && Nullable.Equals(Bounds, other.Bounds);
 }
 
-public sealed class RenderLayer
+public class RenderLayer
 {
     public string Id { get; }
     public IRenderable Content { get; }
-    internal Func<IGameItem, IRenderState> SelectState { get; }
+    public Func<IGameItem, IRenderState> SelectState { get; }
 
     public RenderLayer(string id, IRenderable content) : this(id, content, null) { }
 
-    internal RenderLayer(string id, IRenderable content, Func<IGameItem, IRenderState> selectState)
+    public RenderLayer(string id, IRenderable content, Func<IGameItem, IRenderState> selectState)
     {
         if (string.IsNullOrEmpty(id)) throw new ArgumentException("A layer ID is required.", nameof(id));
         Id = id;
@@ -119,9 +119,20 @@ public sealed class RenderLayer
 }
 
 /// <summary>Edits a definition during content setup. Build publishes a separate read-only snapshot.</summary>
-public sealed class ItemVisualBuilder
+public class ItemVisualBuilder
 {
     private readonly List<LayerEdit> layers = new List<LayerEdit>();
+
+    public IReadOnlyList<LayerEdit> Layers => layers;
+
+    public static ItemVisualBuilder From(IRenderAssets existing)
+    {
+        var builder = new ItemVisualBuilder();
+        if (existing?.Layers != null)
+            foreach (var layer in existing.Layers)
+                builder.layers.Add(new LayerEdit(layer));
+        return builder;
+    }
 
     public LayerEdit Layer(string id) => layers[FindLayer(id)];
 
@@ -159,13 +170,13 @@ public sealed class ItemVisualBuilder
         throw new KeyNotFoundException("Unknown render layer: " + id);
     }
 
-    public sealed class LayerEdit
+    public class LayerEdit
     {
         public string Id { get; }
-        internal IRenderable Content { get; private set; }
-        internal Func<IGameItem, IRenderState> SelectState { get; private set; }
+        public IRenderable Content { get; private set; }
+        public Func<IGameItem, IRenderState> SelectState { get; private set; }
 
-        internal LayerEdit(RenderLayer layer) { Id = layer.Id; Content = layer.Content; }
+        internal LayerEdit(RenderLayer layer) { Id = layer.Id; Content = layer.Content; SelectState = layer.SelectState; }
 
         public void SetContent(IRenderable renderable) =>
             Content = renderable ?? throw new ArgumentNullException(nameof(renderable));
@@ -174,9 +185,9 @@ public sealed class ItemVisualBuilder
         public void BindState(Func<IGameItem, IRenderState> selectState) => SelectState = selectState;
     }
 
-    private sealed class RenderAssets : IRenderAssets
+    public class RenderAssets : IRenderAssets
     {
         public IReadOnlyList<RenderLayer> Layers { get; }
-        internal RenderAssets(RenderLayer[] layers) => Layers = Array.AsReadOnly(layers);
+        public RenderAssets(params RenderLayer[] layers) => Layers = Array.AsReadOnly(layers ?? Array.Empty<RenderLayer>());
     }
 }

@@ -5,7 +5,7 @@ using UnityEngine;
 namespace ProbablyOverhaul.Unity;
 
 /// <summary>Runs the close-up using the installed scene's frames. All time belongs to the presentation.</summary>
-internal sealed class CounterShotView
+public class CounterShotView
 {
     private readonly Transform hand;
     private readonly Vector3 rest;
@@ -18,9 +18,9 @@ internal sealed class CounterShotView
     private float firedAt;
     private bool survives;
     private int woundFrame, fallFrame;
-    internal bool Playing { get; private set; }
+    public bool Playing { get; private set; }
 
-    internal CounterShotView(Transform hand,GameObject flash,Action playFlash,GameObject prompts,
+    public CounterShotView(Transform hand,GameObject flash,Action playFlash,GameObject prompts,
         SpriteRenderer wound,IReadOnlyList<Sprite> wounds,float woundTime,SpriteRenderer fall,
         IReadOnlyList<Sprite> falls,float fallTime,GameObject body,Color darken)
     {

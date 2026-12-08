@@ -15,8 +15,10 @@ public sealed partial class MainMenuScene : IUnityWindowScene, IUpdatable
 {
     public static readonly Resources.ResourceId NewGameWindowId = new("ps", "window", "new_game");
     public static readonly Resources.ResourceId LoadGameWindowId = new("ps", "window", "load_game");
+    public static readonly Resources.ResourceId ModSettingsWindowId = new("ps", "window", "mod_settings");
     public NewGame.NewGameSetup PrepareNewGame() => app.PrepareNewGame();
     public Content.ContentRegistration Content => app.Content;
+    public TMP_FontAsset Font => resources?.Font;
     public void StartRun(NewGame.NewGameRequest request) => app.StartNewGame(request);
     internal string UiText(string key) => resources.UiText(key);
     public NewGame.RunSaveLibrary SavedRuns => resources.SavedRuns;
@@ -37,6 +39,14 @@ public sealed partial class MainMenuScene : IUnityWindowScene, IUpdatable
         Windows = new WindowHost(this, WindowRoot.SetAsLastSibling);
         if (resources.NewGameWindow != null) Windows.Register(NewGameWindowId, () => resources.NewGameWindow(this));
         if (resources.LoadGameWindow != null) Windows.Register(LoadGameWindowId, () => resources.LoadGameWindow(this));
+        Windows.Register(ModSettingsWindowId, () => new ModSettingsWindow(
+            app.Content.Settings, WindowRoot, () => resources.Font,
+            () => app.SaveSettings(), null, (table, key) => UiText(key)));
+    }
+    public void OpenModSettings()
+    {
+        if (Windows != null && !Windows.Close(ModSettingsWindowId))
+            Windows.Open(ModSettingsWindowId);
     }
     public void OnUpdate(double elapsedSeconds)
     {
@@ -50,10 +60,16 @@ public sealed partial class MainMenuScene : IUnityWindowScene, IUpdatable
     }
     public RectTransform ActionsRoot { get; private set; }
     public RectTransform OverlayRoot { get; private set; }
-    internal void Attach(UnitySceneApplication app, MenuResources resources) { this.app = app; this.resources = resources; }
+    internal void Attach(UnitySceneApplication app, MenuResources resources)
+    {
+        this.app = app;
+        this.resources = resources;
+        WindowUI.DefaultFont = resources.Font;
+    }
     public void Mount(ItemRuntimeContext runtime)
     {
         runtime.RequireMainThread();
+        WindowUI.DefaultFont = resources.Font;
         var background = runtime.Get<Audio.AudioSystem>().Channel<Audio.BackgroundChannel>();
         if (background.Play(Gameplay.GameAudio.Menu) == null) background.Stop();
         if (resources.InstalledRoot != null)
@@ -130,6 +146,8 @@ public sealed partial class MainMenuScene : IUnityWindowScene, IUpdatable
             CloseSettings(false);
         });
         save.gameObject.AddComponent<MenuCancel>().Callback = () => CloseSettings(true);
+        var mods = resources.Button(column, "Mod Settings", () => { CloseSettings(true); OpenModSettings(); });
+        mods.gameObject.AddComponent<MenuCancel>().Callback = () => CloseSettings(true);
         var close = resources.Button(column, "Cancel", () => CloseSettings(true));
         close.gameObject.AddComponent<MenuCancel>().Callback = () => CloseSettings(true);
         settingsPanel.AddComponent<MenuFocus>().Preferred = slider;

@@ -6,7 +6,7 @@ using UnityEngine.EventSystems;
 namespace ProbablyOverhaul.Presentation;
 
 /// <summary>A scene target chooses its gesture when the press starts. The input host owns timing and cancellation.</summary>
-public sealed class SceneControl
+public class SceneControl
 {
     private static readonly Func<bool> AlwaysHold = () => true;
     public Action OnConfirm { get; }
@@ -25,7 +25,7 @@ public sealed class SceneControl
     }
 }
 
-public sealed class SceneControlInput : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
+public class SceneControlInput : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
 {
     private SceneControl action;
     private Action<float?> showProgress;

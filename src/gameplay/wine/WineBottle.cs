@@ -25,7 +25,7 @@ public interface IWineBottle : IItemComponent
     ResourceId? RecipeId { get; }
     ResourceId? ResultWineId { get; }
     bool IsCounterfeit { get; }
-    int AgeDays { get; }
+    ulong AgeDays { get; }
     long UnitValue { get; }
     int AlcoholStrength { get; }
     int UnplacedCount { get; }
@@ -36,7 +36,10 @@ public interface IWineBottle : IItemComponent
     bool TryTakeUnplacedIngredient(int index, out IGameItem ingredient);
     WineStartResult TryStartFermentation(List<IGameItem> returnedIngredients);
     void AdvanceNight();
-    void AdvanceAge(int days);
+    void AdvanceAge(ulong days);
+    void SetQualityTier(int qualityTier);
+    void SetScore(int score);
+    void SetBaseValue(int baseValue);
     bool TryEmptyUndrinkableWine();
 }
 
@@ -152,7 +155,7 @@ public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPour
     public bool IsCounterfeit => fermentation?.IsCounterfeit ?? false;
     public ResourceId? RecipeId { get; private set; }
     public ResourceId? ResultWineId { get; private set; }
-    public int AgeDays { get; private set; }
+    public ulong AgeDays { get; private set; }
     public int UnplacedCount => unplaced.Count;
     public SlotGrid IngredientGrid => definition.IngredientGrid;
     public string StateKey => "probablystolen::component/wine_bottle";
@@ -168,9 +171,20 @@ public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPour
             return (int)((long)fermentation.AlcoholStrength * Math.Min(remaining, originalAlcohol) / originalAlcohol);
         }
     }
-    public long UnitValue => Stage == WineStage.Finished
-        ? fermentation.BaseValue + (long)fermentation.AgeValuePerDay.GetValueOrDefault() * AgeDays
-        : reusedBottleValue ?? definition.DefaultUnitValue;
+    public long UnitValue
+    {
+        get
+        {
+            if (Stage != WineStage.Finished) return reusedBottleValue ?? definition.DefaultUnitValue;
+            ulong perDay = (ulong)Math.Max(0, fermentation.AgeValuePerDay.GetValueOrDefault());
+            ulong baseVal = (ulong)Math.Max(0, fermentation.BaseValue);
+            if (perDay == 0 || AgeDays == 0) return (long)baseVal;
+            ulong remaining = ulong.MaxValue - baseVal;
+            ulong ageBonus = AgeDays > remaining / perDay ? remaining : AgeDays * perDay;
+            ulong total = baseVal + ageBonus;
+            return total >= long.MaxValue ? long.MaxValue : (long)total;
+        }
+    }
     private int? reusedBottleValue;
 
     internal WineBottle(WineBottleDefinition definition, IItemFactory factory)
@@ -312,6 +326,12 @@ public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPour
         catch (Exception error) { (errors ??= new List<Exception>()).Add(error); }
         for (int i = 0; i < items.Length; i++)
         {
+            if (items[i].TryGet<IWineYeast>(out var yeast))
+                try { yeast.OnFermentationCommit(this); }
+                catch (Exception error) { (errors ??= new List<Exception>()).Add(error); }
+        }
+        for (int i = 0; i < items.Length; i++)
+        {
             if (uses[i] == WineIngredientUse.Return) returnedIngredients.Add(items[i]);
             if (uses[i] == WineIngredientUse.Consume)
                 try { items[i].Destroy(); }
@@ -373,12 +393,44 @@ public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPour
         return true;
     }
 
-    public void AdvanceAge(int days)
+    public void AdvanceAge(ulong days)
     {
         RequireMutation();
-        if (days < 0) throw new ArgumentOutOfRangeException(nameof(days));
         if (days == 0 || Stage != WineStage.Finished || fermentation.AgeValuePerDay == null) return;
         AgeDays = checked(AgeDays + days);
+        MarkDataChanged();
+    }
+
+    public void SetQualityTier(int qualityTier)
+    {
+        RequireMutation(allowDuringStart: true);
+        if (Stage == WineStage.Preparing || fermentation == null) throw new InvalidOperationException("Cannot change quality before fermentation starts.");
+        if (qualityTier < 0) throw new ArgumentOutOfRangeException(nameof(qualityTier));
+        if (fermentation.QualityTier == qualityTier) return;
+        fermentation = fermentation.With(qualityTier: qualityTier);
+        MarkDataChanged();
+        definition.UpdateStageCategories.Value(Owner, this);
+    }
+
+    public void SetScore(int score)
+    {
+        RequireMutation(allowDuringStart: true);
+        if (Stage == WineStage.Preparing || fermentation == null) throw new InvalidOperationException("Cannot change score before fermentation starts.");
+        if (Score == score && (Stage == WineStage.Finished ? fermentation.FinishedScore == score : fermentation.InitialScore == score && fermentation.FinishedScore == score)) return;
+        Score = score;
+        fermentation = Stage == WineStage.Finished
+            ? fermentation.With(finishedScore: score)
+            : fermentation.With(initialScore: score, finishedScore: score);
+        MarkDataChanged();
+    }
+
+    public void SetBaseValue(int baseValue)
+    {
+        RequireMutation(allowDuringStart: true);
+        if (Stage == WineStage.Preparing || fermentation == null) throw new InvalidOperationException("Cannot change base value before fermentation starts.");
+        if (baseValue < 0) throw new ArgumentOutOfRangeException(nameof(baseValue));
+        if (fermentation.BaseValue == baseValue) return;
+        fermentation = fermentation.With(baseValue: baseValue);
         MarkDataChanged();
     }
 
@@ -442,18 +494,19 @@ public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPour
         FermentationRemaining = 0;
         originalAlcohol = 0;
         wasDrinkable = false;
-        Score = AgeDays = 0;
+        Score = 0;
+        AgeDays = 0;
         FermentationPower = 1;
         reusedBottleValue = emptyValue;
         MarkDataChanged();
         definition.UpdateStageCategories.Value(Owner, this);
     }
 
-    private void RequireMutation()
+    private void RequireMutation(bool allowDuringStart = false)
     {
         if (Owner?.Lifecycle != ItemLifecycle.Alive) throw new InvalidOperationException("This wine bottle is not available.");
         Owner.Runtime?.RequireMainThread();
-        if (starting || Owner.MountState == ItemMountState.Mounting || Owner.MountState == ItemMountState.Unmounting)
+        if ((!allowDuringStart && starting) || Owner.MountState == ItemMountState.Mounting || Owner.MountState == ItemMountState.Unmounting)
             throw new InvalidOperationException("Cannot change wine during a fermentation or runtime transition.");
     }
 
@@ -511,11 +564,12 @@ public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPour
             data["counterfeit"]?.Type != JTokenType.Boolean)
             throw new ArgumentException("Invalid wine bottle state.", nameof(data));
         var stage = (WineStage)ReadInt(data, "stage");
-        int remaining = ReadInt(data, "remaining"), power = ReadInt(data, "power"), age = ReadInt(data, "age");
+        int remaining = ReadInt(data, "remaining"), power = ReadInt(data, "power");
+        ulong age = ReadULong(data, "age");
         int score = ReadInt(data, "score");
         int? emptyValue = ReadNullableInt(data, "emptyValue");
         bool counterfeit = data.Value<bool>("counterfeit");
-        if (stage < WineStage.Preparing || stage > WineStage.Finished || power <= 0 || age < 0 || emptyValue < 0 ||
+        if (stage < WineStage.Preparing || stage > WineStage.Finished || power <= 0 || emptyValue < 0 ||
             remaining < 0 || (stage == WineStage.Fermenting) != (remaining > 0) ||
             (stage == WineStage.Preparing && (score != 0 || counterfeit || power != 1)) ||
             (stage != WineStage.Finished && age != 0))
@@ -589,6 +643,16 @@ public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPour
 
     private static int ReadInt(JObject data, string name) => data[name]?.Type == JTokenType.Integer ? data.Value<int>(name) :
         throw new ArgumentException("Expected an integer for wine field " + name + ".", nameof(data));
+
+    private static ulong ReadULong(JObject data, string name)
+    {
+        if (data[name]?.Type != JTokenType.Integer)
+            throw new ArgumentException("Expected a non-negative integer for wine field " + name + ".", nameof(data));
+        decimal raw = data.Value<decimal>(name);
+        if (raw < 0 || raw > ulong.MaxValue)
+            throw new ArgumentException("Out-of-range integer for wine field " + name + ".", nameof(data));
+        return (ulong)raw;
+    }
 
     private static ResourceId ReadIdentifier(JObject data, string name, string kind)
     {

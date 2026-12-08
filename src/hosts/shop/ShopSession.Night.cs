@@ -5,7 +5,7 @@ using ProbablyOverhaul.Items;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed partial class ShopSession
+public partial class ShopSession
 {
     /// <summary>Collect ownership afresh for each phase. A child born or moved during a phase never runs twice in that phase.</summary>
     public void ProcessNightItems()

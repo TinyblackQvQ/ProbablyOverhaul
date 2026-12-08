@@ -8,7 +8,7 @@ namespace ProbablyOverhaul.Diagnostics;
 public enum RuntimeStat { None = 0, FPS = 1, TPS = 2, All = FPS | TPS }
 
 /// <summary>Visible series for the current application. The overlay observes this service on the main thread.</summary>
-public sealed class RuntimeStatsDisplay : IComponent
+public class RuntimeStatsDisplay : IComponent
 {
     private readonly ItemRuntimeContext runtime;
     public RuntimeStatsDisplay(ItemRuntimeContext runtime) => this.runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));

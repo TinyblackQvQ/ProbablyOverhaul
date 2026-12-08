@@ -12,11 +12,20 @@ public abstract class Setting
     public SettingGroup Group { get; set; }
     public TextRef Label { get; set; }
     public TextRef Description { get; set; }
+    public ISettingSlot Slot { get; set; }
     public bool RequiresRestart { get; set; }
+    public bool ShowInGameOptions { get; set; }
+    internal object OwnerModule { get; set; }
     public abstract Type ValueType { get; }
     public abstract bool HasAppliedValue { get; }
     public abstract bool HasPendingChange { get; }
     public bool NeedsRestart => RequiresRestart && HasAppliedValue && HasPendingChange;
+    public virtual IReadOnlyList<object> AllowedBoxedValues => Array.Empty<object>();
+    public virtual object BoxedConfiguredValue => null;
+    public virtual bool TrySetBoxedValue(object value) => false;
+    public virtual bool TryResetToDefault() => false;
+    public event Action BoxedChanged;
+    protected void NotifyBoxedChanged() => BoxedChanged?.Invoke();
     protected Setting(ResourceId id)
     {
         if (id.Kind != "setting" || string.IsNullOrEmpty(id.Id)) throw new ArgumentException("A setting resource ID is required.", nameof(id));
@@ -29,7 +38,7 @@ public abstract class Setting
 }
 
 /// <summary>Configured and applied values are distinct. Reading either is a direct typed field access.</summary>
-public sealed class Setting<T> : Setting
+public class Setting<T> : Setting
 {
     private T defaultValue, configured, applied;
     private bool hasApplied;
@@ -57,12 +66,31 @@ public sealed class Setting<T> : Setting
         this.defaultValue = configured = applied = defaultValue;
         Application = apply; Group = group; RequiresRestart = requiresRestart;
     }
+    public override IReadOnlyList<object> AllowedBoxedValues
+    {
+        get
+        {
+            if (allowed.Length == 0) return Array.Empty<object>();
+            var boxed = new object[allowed.Length];
+            for (int i = 0; i < allowed.Length; i++) boxed[i] = allowed[i];
+            return Array.AsReadOnly(boxed);
+        }
+    }
+    public override object BoxedConfiguredValue => configured;
+    public override bool TrySetBoxedValue(object value) => value is T typed && SetValue(typed);
+    public override bool TryResetToDefault() => ResetToDefault();
+    public Setting<T> WithSlot<TData>(TData data)
+    {
+        Slot = new SettingSlot<TData>(data);
+        return this;
+    }
     public bool SetValue(T value)
     {
         Validate(value);
         if (EqualityComparer<T>.Default.Equals(configured, value)) return false;
         configured = value;
         Changed?.Invoke(value);
+        NotifyBoxedChanged();
         return true;
     }
     public bool ResetToDefault() => SetValue(defaultValue);
@@ -92,6 +120,6 @@ public sealed class Setting<T> : Setting
         codec = other.codec; validate = other.validate; allowed = other.allowed; AllowedValues = other.AllowedValues;
         defaultValue = configured = applied = other.defaultValue; hasApplied = false;
         Application = other.Application; Group = other.Group; RequiresRestart = other.RequiresRestart;
-        Label = other.Label; Description = other.Description;
+        Label = other.Label; Description = other.Description; Slot = other.Slot;
     }
 }

@@ -5,7 +5,7 @@ using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Unity;
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     private void MountFixtures(ShopWindowLayout layout)
     {

@@ -6,7 +6,7 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed partial class ShopSession
+public partial class ShopSession
 {
     internal void SetConsoleDay(int day)
     {

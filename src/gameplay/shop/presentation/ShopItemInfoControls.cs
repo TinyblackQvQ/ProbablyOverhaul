@@ -8,12 +8,12 @@ using UnityEngine.UI;
 namespace ProbablyOverhaul.Unity;
 
 /// <summary>Mounted rows for a composition containing custom controls. Ordinary text keeps the shop's TMP pagination.</summary>
-internal sealed class ShopItemInfoControls
+public class ShopItemInfoControls
 {
     private static readonly ItemInfoRowRenderer LayoutRenderer = context =>
     {
         var layout = new UnityInfoView(context.Root, context.Font, context.TextColor,
-            context.Visuals?.TooltipFontSize ?? 16, UiTextAlignment.Left);
+            context.Visuals?.TooltipFontSize ?? 16, UiTextAlignment.Left, context.Visuals?.Assets);
         return new ItemInfoRowBinding(layout.Show);
     };
 
@@ -40,9 +40,9 @@ internal sealed class ShopItemInfoControls
     private readonly List<Slot> slots = new();
     private RectTransform viewport, content;
     private ScrollRect scroll;
-    internal bool Visible => viewport != null && viewport.gameObject.activeSelf;
+    public bool Visible => viewport != null && viewport.gameObject.activeSelf;
 
-    internal bool Apply(ShopItemInfoRows rows, TMP_Text status, bool newContext, ShopViewResources visuals = null)
+    public bool Apply(ShopItemInfoRows rows, TMP_Text status, bool newContext, ShopViewResources visuals = null)
     {
         while (slots.Count > rows.Count)
         {

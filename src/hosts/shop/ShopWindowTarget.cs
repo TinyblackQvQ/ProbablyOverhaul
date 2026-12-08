@@ -26,11 +26,12 @@ public readonly struct ShopItemCommandContext
 }
 
 /// <summary>The slot chain a player used to open a view. Recheck it before acting on a nested item.</summary>
-internal sealed class ShopWindowTarget
+public class ShopWindowTarget
 {
-    internal ShopArea Area { get; }
-    internal readonly IGameItem Item, Root;
-    internal OutingPocket? Pocket { get; }
+    public ShopArea Area { get; }
+    public IGameItem Item { get; }
+    public IGameItem Root { get; }
+    public OutingPocket? Pocket { get; }
     private readonly ShopGrid boundHome;
     internal bool IsBoundHome => boundHome != null;
     internal ShopGrid RootGrid(ShopSession shop) => boundHome ?? (Pocket == OutingPocket.Ground ? shop.OutingGround : Pocket.HasValue ? null : shop.GetGrid(Area));
@@ -43,28 +44,33 @@ internal sealed class ShopWindowTarget
     private readonly ShopWindowTarget parent;
     private readonly IItemStorageAccess container;
     private readonly int slot;
+    public ShopWindowTarget Parent => parent;
+    public IItemStorageAccess Container => container;
+    public int Slot => slot;
 
-    internal ShopWindowTarget(ShopArea area, IGameItem item) : this(area,item,null) { }
+    public ShopWindowTarget(ShopArea area, IGameItem item) : this(area, item, null) { }
     internal static ShopWindowTarget BoundHome(ShopArea area, IGameItem root, ShopGrid home) => new(area,root,home);
     private ShopWindowTarget(ShopArea area, IGameItem item, ShopGrid boundHome)
     {
+        if (item == null) throw new ArgumentNullException(nameof(item));
         this.boundHome = boundHome;
         Area = area;
         Item = Root = item;
     }
 
-    internal ShopWindowTarget(OutingPocket pocket, IGameItem item)
+    public ShopWindowTarget(OutingPocket pocket, IGameItem item)
     {
+        if (item == null) throw new ArgumentNullException(nameof(item));
         Pocket = pocket; Item = Root = item;
     }
 
-    internal ShopWindowTarget(ShopWindowTarget parent, IItemStorageAccess container, int slot, IGameItem item)
+    public ShopWindowTarget(ShopWindowTarget parent, IItemStorageAccess container, int slot, IGameItem item)
     {
-        this.parent = parent;
+        this.parent = parent ?? throw new ArgumentNullException(nameof(parent));
         boundHome = parent.boundHome;
-        this.container = container;
+        this.container = container ?? throw new ArgumentNullException(nameof(container));
         this.slot = slot;
-        Item = item;
+        Item = item ?? throw new ArgumentNullException(nameof(item));
         Pocket = parent.Pocket;
         Area = parent.Area;
         Root = parent.Root;

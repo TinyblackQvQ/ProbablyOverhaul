@@ -12,21 +12,21 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-internal sealed class PhoneLayout
+public class PhoneLayout
 {
-    internal GameObject Panel, Book, NamePlate;
-    internal bool? DragClampIgnored { get; set; }
-    internal TMP_Text Number, Status, Name;
-    internal (GameObject Root, TMP_Text Label) Caller, Player;
-    internal readonly List<(Button Button, int Digit)> Keys = new();
-    internal readonly List<Button> Close = new();
-    internal readonly List<GameObject> AuthoredContacts = new();
-    internal readonly List<(GameObject Root, TMP_Text Label)> Choices = new();
-    internal Func<(GameObject Root, TMP_Text Label)> AddChoice;
-    internal Func<(RectTransform Root, Button Dial, TMP_Text Name, TMP_Text Status)> CreateContact;
+    public GameObject Panel, Book, NamePlate;
+    public bool? DragClampIgnored { get; set; }
+    public TMP_Text Number, Status, Name;
+    public (GameObject Root, TMP_Text Label) Caller, Player;
+    public readonly List<(Button Button, int Digit)> Keys = new();
+    public readonly List<Button> Close = new();
+    public readonly List<GameObject> AuthoredContacts = new();
+    public readonly List<(GameObject Root, TMP_Text Label)> Choices = new();
+    public Func<(GameObject Root, TMP_Text Label)> AddChoice;
+    public Func<(RectTransform Root, Button Dial, TMP_Text Name, TMP_Text Status)> CreateContact;
 }
 
-internal sealed class ShopPhoneWindow : IWindow, IWindowFocus, IUpdatable
+public class ShopPhoneWindow : IWindow, IWindowFocus, IUpdatable
 {
     private readonly PhoneLayout view;
     private readonly WindowPanel panel;

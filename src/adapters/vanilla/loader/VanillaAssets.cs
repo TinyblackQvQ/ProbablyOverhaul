@@ -14,16 +14,32 @@ internal sealed class VanillaAssets : UnityAssetHost
 {
     private readonly Dictionary<string, LoadedMod> mods = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> contributors = new(StringComparer.Ordinal);
+    private readonly Dictionary<ContentMod, string> moduleOwners = new();
     private readonly Dictionary<ResourceId, AudioCue> soundCache = new();
     // The native loader fires once per LoadedMod and may outlive this host.
     private static readonly ConditionalWeakTable<LoadedMod, object> finished = new();
     private readonly List<(ResourceId Id, LoadedMod Mod, DeferredSound Sound)> waiting = new();
+
+    internal bool TryGetModIdForModule(ContentMod module, out string modId)
+    {
+        modId = null;
+        return module != null && moduleOwners.TryGetValue(module, out modId);
+    }
+
+    internal bool TryGetModIdForSource(string source, out string modId) =>
+        contributors.TryGetValue(source ?? "", out modId);
 
     internal VanillaAssets(Action<Exception> report) : base(report)
     {
         BindContributor(ResourceId.VanillaSource, InstalledGameContent.ModId);
         ModHook.OnModAssetsLoaded += OnLoaded;
     }
+    internal void BindModule(ContentMod module, string manifest)
+    {
+        if (module != null && !string.IsNullOrEmpty(manifest))
+            moduleOwners[module] = manifest;
+    }
+
     internal void BindContributor(string source, string manifest)
     {
         if (contributors.TryGetValue(source, out var previous) && previous != manifest)
@@ -112,6 +128,6 @@ internal sealed class VanillaAssets : UnityAssetHost
         ModHook.OnModAssetsLoaded -= OnLoaded;
         foreach (var entry in waiting) entry.Sound.Fail();
         base.Dispose();
-        waiting.Clear(); mods.Clear(); soundCache.Clear(); contributors.Clear();
+        waiting.Clear(); mods.Clear(); soundCache.Clear(); contributors.Clear(); moduleOwners.Clear();
     }
 }

@@ -71,45 +71,77 @@ public interface IEquipmentAttachmentOverlay : IItemComponent
     bool TryGetOverlay(IGameItem equipment, EquipmentSlotSpec slot, out EquipmentSpritePlacement overlay);
 }
 
+internal readonly struct PlacementData
+{
+    internal ResourceId Sprite { get; }
+    internal float OffsetX { get; }
+    internal float OffsetY { get; }
+    internal float BodyOffsetX { get; }
+
+    internal PlacementData(ResourceId sprite, float offsetX, float offsetY, float bodyOffsetX = 0)
+    {
+        if (sprite.Kind != "sprite") throw new ArgumentException("Expected a sprite asset ID.", nameof(sprite));
+        Sprite = sprite;
+        OffsetX = offsetX;
+        OffsetY = offsetY;
+        BodyOffsetX = bodyOffsetX;
+    }
+
+    internal PlacementData(EquipmentSpritePlacement placement)
+        : this(placement.Sprite, placement.Offset.x, placement.Offset.y, placement.BodyOffsetX) { }
+
+    internal EquipmentSpritePlacement ToPlacement() =>
+        new(Sprite, new Vector2(OffsetX, OffsetY), BodyOffsetX);
+}
+
 /// <summary>Sharable attachment artwork supporting a socket-anchored default placement and per-equipment overrides.</summary>
 public sealed class EquipmentAttachmentArtwork : IEquipmentAttachmentArtwork, IEquipmentAttachmentOverlay, ISharableComponent
 {
-    private readonly EquipmentSpritePlacement? defaultPlacement;
-    private readonly Dictionary<ResourceId, EquipmentSpritePlacement> perEquipment;
+    private readonly PlacementData? defaultPlacement;
+    private readonly Dictionary<ResourceId, PlacementData> perEquipment;
 
     public EquipmentAttachmentArtwork(EquipmentSpritePlacement defaultPlacement, IReadOnlyDictionary<ResourceId, EquipmentSpritePlacement> perEquipment = null)
-    {
-        this.defaultPlacement = defaultPlacement;
-        if (perEquipment != null) this.perEquipment = new Dictionary<ResourceId, EquipmentSpritePlacement>(perEquipment);
-    }
+        : this(new PlacementData(defaultPlacement), ConvertMap(perEquipment)) { }
 
     public EquipmentAttachmentArtwork(ResourceId sprite, Vector2 localOffset = default, float bodyOffsetX = 0,
         IReadOnlyDictionary<ResourceId, EquipmentSpritePlacement> perEquipment = null)
-        : this(new EquipmentSpritePlacement(sprite, localOffset, bodyOffsetX), perEquipment)
+        : this(new PlacementData(sprite, localOffset.x, localOffset.y, bodyOffsetX), ConvertMap(perEquipment))
     { }
 
     public EquipmentAttachmentArtwork(IReadOnlyDictionary<ResourceId, EquipmentSpritePlacement> perEquipment)
+        : this((PlacementData?)null, ConvertMap(perEquipment ?? throw new ArgumentNullException(nameof(perEquipment)))) { }
+
+    internal EquipmentAttachmentArtwork(PlacementData? defaultPlacement, Dictionary<ResourceId, PlacementData> perEquipment)
     {
-        if (perEquipment == null) throw new ArgumentNullException(nameof(perEquipment));
-        this.perEquipment = new Dictionary<ResourceId, EquipmentSpritePlacement>(perEquipment);
+        this.defaultPlacement = defaultPlacement;
+        this.perEquipment = perEquipment;
+    }
+
+    private static Dictionary<ResourceId, PlacementData> ConvertMap(IReadOnlyDictionary<ResourceId, EquipmentSpritePlacement> source)
+    {
+        if (source == null) return null;
+        var map = new Dictionary<ResourceId, PlacementData>(source.Count);
+        foreach (var entry in source) map[entry.Key] = new PlacementData(entry.Value);
+        return map;
     }
 
     public bool TryLocate(ResourceId equipment, out EquipmentSpritePlacement placement)
     {
-        if (perEquipment != null && perEquipment.TryGetValue(equipment, out placement)) return true;
-        if (defaultPlacement.HasValue) { placement = defaultPlacement.Value; return true; }
+        if (perEquipment != null && perEquipment.TryGetValue(equipment, out var exact))
+        { placement = exact.ToPlacement(); return true; }
+        if (defaultPlacement.HasValue) { placement = defaultPlacement.Value.ToPlacement(); return true; }
         placement = default;
         return false;
     }
 
     public bool TryGetOverlay(IGameItem equipment, EquipmentSlotSpec slot, out EquipmentSpritePlacement overlay)
     {
-        if (equipment != null && perEquipment != null && perEquipment.TryGetValue(equipment.Definition.Id, out overlay))
-            return true;
+        if (equipment != null && perEquipment != null && perEquipment.TryGetValue(equipment.Definition.Id, out var exact))
+        { overlay = exact.ToPlacement(); return true; }
         if (defaultPlacement.HasValue)
         {
             var baseArt = defaultPlacement.Value;
-            overlay = new EquipmentSpritePlacement(baseArt.Sprite, new Vector2(slot.Anchor.X, slot.Anchor.Y) + baseArt.Offset, baseArt.BodyOffsetX);
+            overlay = new EquipmentSpritePlacement(baseArt.Sprite, new Vector2(slot.Anchor.X + baseArt.OffsetX, slot.Anchor.Y + baseArt.OffsetY), baseArt.BodyOffsetX);
             return true;
         }
         overlay = default;
@@ -120,8 +152,8 @@ public sealed class EquipmentAttachmentArtwork : IEquipmentAttachmentArtwork, IE
 /// <summary>Writer for declaring default attachment overlay sprites and per-equipment placement overrides before publish.</summary>
 public sealed class EquipmentArtworkWriter
 {
-    private readonly Dictionary<ResourceId, EquipmentSpritePlacement> defaults = new();
-    private readonly Dictionary<(ResourceId Attachment, ResourceId Equipment), EquipmentSpritePlacement> overrides = new();
+    private readonly Dictionary<ResourceId, PlacementData> defaults = new();
+    private readonly Dictionary<(ResourceId Attachment, ResourceId Equipment), PlacementData> overrides = new();
     private bool frozen;
 
     private void RequireEditable()
@@ -134,68 +166,82 @@ public sealed class EquipmentArtworkWriter
         if (id.Kind != "item") throw new ArgumentException("Expected an item ID.", name);
     }
 
-    public EquipmentArtworkWriter SetDefault(ResourceId attachment, EquipmentSpritePlacement placement)
+    public EquipmentArtworkWriter SetDefault(ResourceId attachment, EquipmentSpritePlacement placement) =>
+        SetDefault(attachment, placement.Sprite, placement.Offset.x, placement.Offset.y, placement.BodyOffsetX);
+
+    public EquipmentArtworkWriter SetDefault(ResourceId attachment, ResourceId sprite, Vector2 localOffset = default, float bodyOffsetX = 0) =>
+        SetDefault(attachment, sprite, localOffset.x, localOffset.y, bodyOffsetX);
+
+    public EquipmentArtworkWriter SetDefault(ResourceId attachment, ResourceId sprite, float offsetX, float offsetY, float bodyOffsetX = 0)
     {
         RequireEditable();
         ValidateItemId(attachment, nameof(attachment));
-        defaults[attachment] = placement;
+        defaults[attachment] = new PlacementData(sprite, offsetX, offsetY, bodyOffsetX);
         return this;
     }
 
-    public EquipmentArtworkWriter SetDefault(ResourceId attachment, ResourceId sprite, Vector2 localOffset = default, float bodyOffsetX = 0) =>
-        SetDefault(attachment, new EquipmentSpritePlacement(sprite, localOffset, bodyOffsetX));
+    public EquipmentArtworkWriter SetPlacement(ResourceId attachment, ResourceId equipment, EquipmentSpritePlacement placement) =>
+        SetPlacement(attachment, equipment, placement.Sprite, placement.Offset.x, placement.Offset.y, placement.BodyOffsetX);
 
-    public EquipmentArtworkWriter SetPlacement(ResourceId attachment, ResourceId equipment, EquipmentSpritePlacement placement)
+    public EquipmentArtworkWriter SetPlacement(ResourceId attachment, ResourceId equipment, ResourceId sprite, Vector2 offset, float bodyOffsetX = 0) =>
+        SetPlacement(attachment, equipment, sprite, offset.x, offset.y, bodyOffsetX);
+
+    public EquipmentArtworkWriter SetPlacement(ResourceId attachment, ResourceId equipment, ResourceId sprite, float offsetX, float offsetY, float bodyOffsetX = 0)
     {
         RequireEditable();
         ValidateItemId(attachment, nameof(attachment));
         ValidateItemId(equipment, nameof(equipment));
-        overrides[(attachment, equipment)] = placement;
+        overrides[(attachment, equipment)] = new PlacementData(sprite, offsetX, offsetY, bodyOffsetX);
         return this;
     }
-
-    public EquipmentArtworkWriter SetPlacement(ResourceId attachment, ResourceId equipment, ResourceId sprite, Vector2 offset, float bodyOffsetX = 0) =>
-        SetPlacement(attachment, equipment, new EquipmentSpritePlacement(sprite, offset, bodyOffsetX));
 
     internal EquipmentArtworkCatalog Freeze()
     {
         RequireEditable();
         frozen = true;
         return new EquipmentArtworkCatalog(
-            new Dictionary<ResourceId, EquipmentSpritePlacement>(defaults),
-            new Dictionary<(ResourceId Attachment, ResourceId Equipment), EquipmentSpritePlacement>(overrides));
+            new Dictionary<ResourceId, PlacementData>(defaults),
+            new Dictionary<(ResourceId Attachment, ResourceId Equipment), PlacementData>(overrides));
     }
 }
 
 /// <summary>Published read-only registry of attachment overlay defaults and exact per-equipment overrides.</summary>
 public sealed class EquipmentArtworkCatalog
 {
-    private readonly Dictionary<ResourceId, EquipmentSpritePlacement> defaults;
-    private readonly Dictionary<(ResourceId Attachment, ResourceId Equipment), EquipmentSpritePlacement> overrides;
+    private readonly Dictionary<ResourceId, PlacementData> defaults;
+    private readonly Dictionary<(ResourceId Attachment, ResourceId Equipment), PlacementData> overrides;
 
     internal EquipmentArtworkCatalog(
-        Dictionary<ResourceId, EquipmentSpritePlacement> defaults,
-        Dictionary<(ResourceId Attachment, ResourceId Equipment), EquipmentSpritePlacement> overrides)
+        Dictionary<ResourceId, PlacementData> defaults,
+        Dictionary<(ResourceId Attachment, ResourceId Equipment), PlacementData> overrides)
     {
         this.defaults = defaults;
         this.overrides = overrides;
     }
 
-    public bool TryGetDefault(ResourceId attachment, out EquipmentSpritePlacement placement) =>
-        defaults.TryGetValue(attachment, out placement);
+    public bool TryGetDefault(ResourceId attachment, out EquipmentSpritePlacement placement)
+    {
+        if (defaults.TryGetValue(attachment, out var data)) { placement = data.ToPlacement(); return true; }
+        placement = default;
+        return false;
+    }
 
-    public bool TryGetPlacement(ResourceId attachment, ResourceId equipment, out EquipmentSpritePlacement placement) =>
-        overrides.TryGetValue((attachment, equipment), out placement);
+    public bool TryGetPlacement(ResourceId attachment, ResourceId equipment, out EquipmentSpritePlacement placement)
+    {
+        if (overrides.TryGetValue((attachment, equipment), out var data)) { placement = data.ToPlacement(); return true; }
+        placement = default;
+        return false;
+    }
 
     public IEquipmentAttachmentArtwork CreatePartArtwork(ResourceId attachment)
     {
-        Dictionary<ResourceId, EquipmentSpritePlacement> exact = null;
+        Dictionary<ResourceId, PlacementData> exact = null;
         foreach (var entry in overrides)
             if (entry.Key.Attachment.Equals(attachment))
-                (exact ??= new Dictionary<ResourceId, EquipmentSpritePlacement>())[entry.Key.Equipment] = entry.Value;
+                (exact ??= new Dictionary<ResourceId, PlacementData>())[entry.Key.Equipment] = entry.Value;
         if (defaults.TryGetValue(attachment, out var def))
             return new EquipmentAttachmentArtwork(def, exact);
-        return exact != null ? new EquipmentAttachmentArtwork(exact) : null;
+        return exact != null ? new EquipmentAttachmentArtwork(null, exact) : null;
     }
 
     public void PrepareSprites(ISpriteLayerSource sprites)
@@ -226,8 +272,8 @@ public static class EquipmentArtwork
             var id = StockItem.Item(part);
             var sprite = StockItem.Art(part, "installed").Id;
             float shift = part switch { "stock" => 32, "short_stock" => 16, _ => 0 };
-            writer.SetDefault(id, sprite, Vector2.zero, shift);
-            writer.SetPlacement(id, StockItem.Item(body), sprite, new Vector2(x, y), shift);
+            writer.SetDefault(id, sprite, 0f, 0f, shift);
+            writer.SetPlacement(id, StockItem.Item(body), sprite, x, y, shift);
         }
         void AddAll(string mod, float pgX, float pgY, float hpX, float hpY, float hhpX, float hhpY, float glockX, float glockY, float smgX, float smgY, float sgX, float sgY)
         {

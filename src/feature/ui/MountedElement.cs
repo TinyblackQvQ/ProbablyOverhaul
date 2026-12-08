@@ -5,7 +5,7 @@ using UnityEngine;
 namespace ProbablyOverhaul.Presentation;
 
 /// <summary>A live declaration on a scene or overlay. Dispose when replacing it or unmounting the scene.</summary>
-public sealed class MountedElement : IDisposable
+public class MountedElement : IDisposable
 {
     private readonly WindowLifetime lifetime;
     public RectTransform Root { get; }

@@ -145,6 +145,8 @@ public sealed class ItemPageWindow : ItemWindowContent
 {
     public int PageCount { get; }
     public Action<RectTransform, int> Draw { get; }
+    /// <summary>When true, mounts the author's drawn sheet directly without wrapping it in vanilla's notebook frame.</summary>
+    public bool CustomFrame { get; set; }
     public ItemPageWindow(int pageCount, Action<RectTransform, int> draw)
     {
         if (pageCount < 1) throw new ArgumentOutOfRangeException(nameof(pageCount));
@@ -157,6 +159,8 @@ public sealed class ItemPageWindow : ItemWindowContent
 public sealed class ItemPanelWindow : ItemWindowContent
 {
     public WindowElement Content { get; }
+    /// <summary>When true, mounts the custom panel without the default outer machinery frame and titlebar.</summary>
+    public bool Frameless { get; set; }
     public ItemPanelWindow(WindowElement content) => Content = content ?? throw new ArgumentNullException(nameof(content));
 
     public int Width { get; }

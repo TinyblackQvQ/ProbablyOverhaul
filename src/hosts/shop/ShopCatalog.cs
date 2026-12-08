@@ -6,7 +6,7 @@ using ProbablyOverhaul.Items;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed class CustomerDefinition : FunctionDefinition
+public class CustomerDefinition : FunctionDefinition
 {
     public string Name { get; }
     public HandlerSlot<Func<ShopSession, bool>> Available { get; }
@@ -81,7 +81,7 @@ public sealed class CustomerDefinition : FunctionDefinition
     }
 }
 
-public sealed class PhoneServiceDefinition : FunctionDefinition
+public class PhoneServiceDefinition : FunctionDefinition
 {
     public string Name { get; }
     public string Description { get; }
@@ -169,7 +169,7 @@ public readonly struct CustomerBudgetContext
 }
 
 /// <summary>Published definitions shared by shop sessions in the same content registration.</summary>
-public sealed class ShopCatalog : ProbablyOverhaul.Components.IComponent
+public class ShopCatalog : ProbablyOverhaul.Components.IComponent
 {
     internal I18n.I18n Texts { get; }
     public FlowResults Results { get; }

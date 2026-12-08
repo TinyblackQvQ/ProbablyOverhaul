@@ -5,7 +5,7 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed partial class ShopSession
+public partial class ShopSession
 {
     private ResourceId? pendingEnding, endingSound;
     private double endingSeconds;

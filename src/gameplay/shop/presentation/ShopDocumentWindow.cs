@@ -13,23 +13,23 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-internal sealed class DocumentLayout
+public class DocumentLayout
 {
-    internal GameObject Panel, Book;
-    internal IList<GameObject> Books;
-    internal Button Left, Right;
-    internal TMP_Text Page, Title, Body, Signature, Tested, Purity, Label;
-    internal Slider Opacity;
-    internal Image Logo;
-    internal Image Paper, Quality;
-    internal Sprite Background;
-    internal (Image Image, Sprite DefaultSprite)[] PageBackgrounds;
-    internal Button Match, Confront;
-    internal Button[] Close;
-    internal (GameObject Handle, bool IgnoreClamp)[] Drag;
+    public GameObject Panel, Book;
+    public IList<GameObject> Books;
+    public Button Left, Right;
+    public TMP_Text Page, Title, Body, Signature, Tested, Purity, Label;
+    public Slider Opacity;
+    public Image Logo;
+    public Image Paper, Quality;
+    public Sprite Background;
+    public (Image Image, Sprite DefaultSprite)[] PageBackgrounds;
+    public Button Match, Confront;
+    public Button[] Close;
+    public (GameObject Handle, bool IgnoreClamp)[] Drag;
 }
 
-internal sealed class ShopDocumentWindow : IWindow, IWindowFocus, Presentation.IPositionedWindow, Runtime.IUpdatable, I18n.ILanguageRoot
+public class ShopDocumentWindow : IWindow, IWindowFocus, Presentation.IPositionedWindow, Runtime.IUpdatable, I18n.ILanguageRoot
 {
     public RectTransform Surface => (RectTransform)view.Panel.transform;
     private readonly DocumentLayout view;

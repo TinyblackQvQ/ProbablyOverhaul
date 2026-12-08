@@ -6,7 +6,7 @@ using ProbablyOverhaul.Resources;
 namespace ProbablyOverhaul.Scenes;
 
 /// <summary>One active presentation, owned by its creating main thread. No Unity objects or implicit session ownership.</summary>
-public sealed class SceneHost : IRuntimeUpdates, IDisposable
+public class SceneHost : IRuntimeUpdates, IDisposable
 {
     private readonly SceneRegistry registry;
     private readonly Action<IScene> prepare;

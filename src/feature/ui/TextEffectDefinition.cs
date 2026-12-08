@@ -4,7 +4,7 @@ using ProbablyOverhaul.Presentation;
 
 namespace ProbablyOverhaul.Content;
 
-public sealed class TextEffectDefinition : IContentDefinition
+public class TextEffectDefinition : IContentDefinition
 {
     public ResourceId Id { get; }
     private readonly Lazy<ITextEffect> effect;
