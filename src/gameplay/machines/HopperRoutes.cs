@@ -99,7 +99,11 @@ internal sealed class HopperRoutes : IHostStateComponent, IHostComponentLifetime
         try
         {
             foreach (var port in work)
-                if (port.Destination(shop, origin) is { } dest && dest.TryPlace(product)) return true;
+            {
+                if (port.Destination(shop, origin) is not { } dest) continue;
+                Hopper.FlushDestination(dest);
+                if (dest.TryPlace(product)) return true;
+            }
             return false;
         }
         finally { running = false; }

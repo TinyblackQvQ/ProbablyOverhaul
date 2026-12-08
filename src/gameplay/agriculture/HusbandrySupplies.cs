@@ -43,7 +43,7 @@ internal static class HusbandrySupplies
             b.Add<IItemInfoProvider>(feeder);
             b.Add<LivestockFeedDispenser>(feeder);
             var blender = new FeedBlender(b.Factory, grid, feeder);
-            b.Add<IFeedBlender>(blender); b.Add<IManualMachineAction>(blender);
+            b.Add<IFeedBlender>(blender); b.Add<IAutoFlushStorage>(blender); b.Add<IManualMachineAction>(blender);
         });
         dispenser.AddCategory(writer.Categories.Get(new ResourceId(writer.Source, "category", "allowed_in_cage")));
         FarmArtwork.Stock(dispenser, "Livestock Feed Dispenser", 300, "Items/items_husbandry", "animal_feeder");

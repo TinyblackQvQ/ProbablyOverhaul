@@ -377,7 +377,9 @@ public sealed class ShopNightServices : IHostStateComponent
     private bool CanOfferInsurance => !UnderCartelProtection && !ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.InsuranceRefused);
     private bool BurglaryServiceAvailable => ownerShop.IsServiceUnlocked(Insurance) && CanOfferInsurance;
     private bool BurglaryGrace => ownerShop.SkipIntro && ownerShop.Day < 4;
-    internal bool CanArmAlarm => ownerShop.Get<AlarmWatch>().armedAlarm == null && BurglaryServiceAvailable && !BurglaryGrace;
+    private bool HiddenBurglaryGrace => ownerShop.SkipIntro && ownerShop.Day < 6;
+    internal bool CanArmAlarmSlot => ownerShop.Get<AlarmWatch>().armedAlarm == null;
+    internal bool CanArmAlarm => CanArmAlarmSlot && BurglaryServiceAvailable && !BurglaryGrace;
     internal bool NeedsBurglaryWatch => !insuredTonight && !ownerShop.Player.Properties.GetOrDefault(ShopPlayerProperties.Alert) &&
         !ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.BurglaryExemption);
 
@@ -385,12 +387,18 @@ public sealed class ShopNightServices : IHostStateComponent
     {
         var alarm = ownerShop.Get<AlarmWatch>().armedAlarm;
         ownerShop.Get<AlarmWatch>().armedAlarm = null;
+        if (alarm?.Owner?.Lifecycle == ItemLifecycle.Alive) alarm.Transmit(ownerShop);
         if (!BurglaryServiceAvailable) return;
         var coverage=ownerShop.Texts.Bind(Insurance,"paid");
         var uninsured=ownerShop.Texts.Bind(Insurance,"unpaid");
         var burglary=ownerShop.Texts.Bind(Insurance,"burglary");
-        if (BurglaryGrace) { AddNightReportLine(ownerShop.Texts.Bind(Insurance,"grace"),4-ownerShop.Day); return; }
-        if (alarm?.Owner?.Lifecycle==ItemLifecycle.Alive) alarm.Transmit(ownerShop);
+        if (BurglaryGrace)
+        {
+            int nightsLeft = 3 - ownerShop.Day;
+            if (nightsLeft <= 0) AddNightReportLine(ownerShop.Texts.Bind(Insurance, "grace_over"));
+            else AddNightReportLine(ownerShop.Texts.Bind(Insurance, "grace"), nightsLeft);
+            return;
+        }
         if (ownerShop.Player.Properties.TryGet(ShopPlayerProperties.Alert, out bool alert) && alert) return;
         UninsuredNights = paid ? 0 : (int)Math.Min(int.MaxValue, (long)UninsuredNights + 1);
         if (paid)
@@ -402,7 +410,7 @@ public sealed class ShopNightServices : IHostStateComponent
         {
             AddNightReportLine(uninsured, UninsuredNights);
             long chance = 33L + 5L * UninsuredNights + ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.BurglaryChanceAdjustment);
-            if (ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.BurglaryExemption) || GameplayRandom.Current.Next(100) >= chance) return;
+            if (HiddenBurglaryGrace || ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.BurglaryExemption) || GameplayRandom.Current.Next(100) >= chance) return;
         }
         if (!paid && alarm != null && GameplayRandom.Current.Next(100) <= ownerShop.Get<AlarmWatch>().preventionRate)
         { AddNightReportLine(ownerShop.Texts.Bind(Insurance,"stopped")); return; }

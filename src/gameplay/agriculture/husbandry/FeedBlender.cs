@@ -17,7 +17,7 @@ public interface IFeedBlender : IItemComponent
     void EmptyStoredFeed();
 }
 
-internal sealed class FeedBlender : ItemComponent, ProbablyOverhaul.Shop.IItemContextActions, IFeedBlender, IManualMachineAction, IFixedUpdatable, IItemRuntimeLifecycle, IItemStateComponent
+internal sealed class FeedBlender : ItemComponent, ProbablyOverhaul.Shop.IItemContextActions, IFeedBlender, IAutoFlushStorage, IManualMachineAction, IFixedUpdatable, IItemRuntimeLifecycle, IItemStateComponent
 {
     public bool Activate() => Blend();
     private readonly IItemFactory factory;
@@ -83,6 +83,13 @@ internal sealed class FeedBlender : ItemComponent, ProbablyOverhaul.Shop.IItemCo
         bool alreadyBlended = blendedDuringInsertion;
         blendedDuringInsertion = false;
         if (BlendExcept(null) || alreadyBlended) ItemSound.Play(Owner, GameAudio.Blender);
+    }
+    public bool FlushPending()
+    {
+        if (!pending || !AutoBlend || blending || Owner?.Lifecycle != ItemLifecycle.Alive) return false;
+        if (!BlendExcept(null)) return false;
+        blendedDuringInsertion = true;
+        return true;
     }
     public bool Blend()
     {

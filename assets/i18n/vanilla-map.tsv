@@ -90,6 +90,9 @@ probablystolen::localization/Mechanic:handler_btn_open	probablystolen::interface
 probablystolen::localization/Mechanic:handler_btn_use	probablystolen::interface/item_menu:use
 probablystolen::localization/Mechanic:handler_btn_equip	probablystolen::interface/item_menu:equip
 probablystolen::localization/Mechanic:handler_btn_activate	probablystolen::interface/item_menu:activate
+probablystolen::localization/Mechanic:handler_btn_cancel	probablystolen::interface/item_menu:cancel
+probablystolen::localization/Mechanic:mech_machine_cancel_confirm	probablystolen::interface/item_menu:cancel_confirm
+probablystolen::localization/Mechanic:mech_printer_cancel_confirm	probablystolen::interface/item_menu:printer_cancel_confirm
 probablystolen::localization/Mechanic:handler_btn_unload	probablystolen::interface/item_menu:unload
 probablystolen::localization/Mechanic:handler_btn_consume	probablystolen::interface/item_menu:consume
 probablystolen::localization/Mechanic:handler_btn_toggle	probablystolen::interface/item_menu:toggle
@@ -2212,6 +2215,7 @@ probablystolen::localization/Mechanic:service_butcher_hunting	probablystolen::st
 probablystolen::localization/Mechanic:service_debris_removal	probablystolen::store_service/debris_removal:name
 probablystolen::localization/Mechanic:mech_nightlog_cartel_protection	probablystolen::store_service/cartel_protection:protected
 probablystolen::localization/Mechanic:mech_nightlog_burglary_grace	probablystolen::store_service/insurance:grace
+probablystolen::localization/Mechanic:mech_nightlog_burglary_grace_over	probablystolen::store_service/insurance:grace_over
 probablystolen::localization/Mechanic:mech_nightlog_burglary_alarm_stopped	probablystolen::store_service/insurance:stopped
 probablystolen::localization/Mechanic:mech_nightlog_burglary_alarm_failed	probablystolen::store_service/insurance:alarm_failed
 probablystolen::localization/Mechanic:mech_nightlog_inspection_2days	probablystolen::store_service/security_informant:two_days

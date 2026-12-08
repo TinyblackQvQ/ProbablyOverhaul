@@ -61,10 +61,30 @@ internal sealed class DnaManipulator : ProcessingWorkstation, IPlantDnaManipulat
         KeepDisk = keep; MarkDataChanged();
         Gameplay.ItemSound.Play(Owner, Gameplay.GameAudio.MechanicalClick);
     }
+    public bool Cancel()
+    {
+        Owner.Runtime?.RequireMainThread();
+        if (Busy || !Active) return false;
+        Progress = Required = chance = 0;
+        applying = false;
+        selected = null;
+        MarkDataChanged();
+        Gameplay.ItemSound.Play(Owner, Gameplay.GameAudio.ModuleRemove);
+        return true;
+    }
     public void GetActions(IGameItem item, Player player, ICollection<ItemContextAction> actions)
     {
         bool Owned() => player.HeldItems.Contains(item);
         actions.Add(new ItemContextAction(ItemActionText.Toggle, () => { if (Owned()) SetKeepDisk(!KeepDisk); },Owned));
+        if (Owned())
+            actions.Add(new ItemContextAction(ItemActionText.Cancel, () =>
+            {
+                if (!Owned() || !Active) return;
+                if (player.Inventory?.Session is { } shop)
+                    shop.RequestConfirmation(ItemActionText.CancelConfirm, Cancel);
+                else
+                    Cancel();
+            }, () => Owned() && Active));
     }
     private DnaManipulator(WorkstationDefinition def, ItemBuilder b, IReadOnlyDictionary<ResourceId,IPlantGene> genes,
         IReadOnlyDictionary<ResourceId,I18n.TextRef> names, I18n.TextRef[] planText,

@@ -96,7 +96,7 @@ public interface IPrintJob : IItemComponent
     ResourceId? Product { get; }
 }
 
-public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, IPrintJob, ICheckedItemProcessor, ITurboBoostTarget, IRechargeableMachine, IItemDocumentStateComponent
+public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, IPrintJob, ICheckedItemProcessor, ITurboBoostTarget, IRechargeableMachine, Shop.IItemContextActions, IItemDocumentStateComponent
 {
     private readonly PrinterTrays trays;
     private readonly IItemFactory factory;
@@ -135,7 +135,34 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
     public Printer(PrinterTrays trays, IItemFactory factory, IItemRegistry items)
     {
         this.trays = trays; this.factory = factory; this.items = items;
-        trays.Locked = slot => Active && (slot == PrinterSlots.Chip || PrinterSlots.Modules.ContainsIndex(slot));
+        trays.Locked = slot => Active && (slot == PrinterSlots.Chip || PrinterSlots.Modules.ContainsIndex(slot) && CurrentWorkPerCycle() > 0);
+    }
+    private int CurrentWorkPerCycle()
+    {
+        var modules = new List<IPrinterModule>();
+        var (speed, efficiency) = ModuleRates(modules);
+        return ComputeWork(speed, efficiency, modules);
+    }
+    public bool Cancel()
+    {
+        Owner.Runtime?.RequireMainThread();
+        if (trays.Busy || !Active || remainingWork <= 0) return false;
+        remainingWork = 0; remainingOutputs = 0; quality = 0; product = default;
+        MarkDataChanged();
+        ItemSound.Play(Owner, GameAudio.ModuleRemove);
+        return true;
+    }
+    public void GetActions(IGameItem item, Players.Player player, ICollection<Shop.ItemContextAction> actions)
+    {
+        if (player?.HeldItems.Contains(item) != true) return;
+        actions.Add(new Shop.ItemContextAction(Dialogue.ItemActionText.Cancel, () =>
+        {
+            if (!player.HeldItems.Contains(item) || !Active || remainingWork <= 0) return;
+            if (player.Inventory?.Session is { } shop)
+                shop.RequestConfirmation(Dialogue.ItemActionText.PrinterCancelConfirm, Cancel);
+            else
+                Cancel();
+        }, () => player.HeldItems.Contains(item) && Active && remainingWork > 0));
     }
     public void Recharge(int amount) => PowerCharging.ChargeBattery(trays.GetSlot(PrinterSlots.Battery).Item, amount);
     public ProcessCheck CheckProcess(ItemProcessTrigger trigger) => Process(false, trigger);

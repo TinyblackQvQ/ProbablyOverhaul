@@ -824,7 +824,9 @@ public static class TradeFeedback
             foreach (var id in new[]
             {
                 "merchant", "shadyMerchant", "waterStockpiler", "lowLevelDoctor", "clinicNurse",
-                "hospitalAdmin", "street_dealer", "pharmacist", "officerLunShot"
+                "hospitalAdmin", "street_dealer", "pharmacist", "officerLunShot",
+                "wanted5", "wanted5morning", "louBombVisit", "louBoxDrop", "louBoxCollect",
+                "louDisguise", "louDemandCollect"
             })
                 policy.SetPersonalUse(OpeningSchedule.Customer(id), false);
 

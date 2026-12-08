@@ -118,7 +118,7 @@ internal sealed class FirearmLicensing : Components.IComponent
             shopkeeper.Extend(v => v.Set<IWholesaleOffer>(new WholesaleOffer(20)));
             CounterMerchants.Visitor(w, seller, "Retired gunsmith", CustomerPortraits.Citizen, 1, static shop => shop.Get<FirearmLicensing>().Stock(), new CustomerTrade(supplierMarkupPercent: shop => shop.Difficulty?.RetiredSupplierMarkup ?? 15));
             var visit = CounterMerchants.Visitor(w, officer, "Security officer", CustomerPortraits.Security, 4, static shop => shop.Get<FirearmLicensing>().Revoke(), dismissable: false,
-                nextLine: (shop, line) => line == 2 && !(shop.Get<CounterSecuritySession>().SidearmUnlocked && shop.Get<FirearmLicensing>().ShouldRevoke(1)) ? 4 : line + 1);
+                nextLine: (shop, line) => line == 2 && !(shop.Get<CounterSecuritySession>().SidearmUnlocked && !shop.Get<FirearmLicensing>().AugThreatActive() && shop.Get<FirearmLicensing>().ShouldRevoke(1)) ? 4 : line + 1);
             visit.RequiresVisitBeforeClosing = true;
         });
         plan.OnRegister(BuiltInFlows.StoryEvents, w => w.Register(StoryEventDefinition.Listen(
@@ -154,6 +154,11 @@ internal sealed class FirearmLicensing : Components.IComponent
         permits.Set(frames, 1, true);
         RestoreSidearm();
     }
+    private bool AugThreatActive()
+    {
+        var flags = shop.Player.Get<StoryFlags>();
+        return flags.Get<bool>(ShopStoryContent.AugIntroduced) && !flags.Get<bool>(AugmentationContent.Ended);
+    }
     private void RestoreSidearm()
     {
         var flags = shop.Player.Get<StoryFlags>();
@@ -173,7 +178,7 @@ internal sealed class FirearmLicensing : Components.IComponent
             permits.Set(ammo, level, true);
             permits.Set(frames, level, true);
         }
-        if (permits.Has(guns, 1)) RestoreSidearm();
+        if (permits.Has(guns, 1) || AugThreatActive()) RestoreSidearm();
     }
 
     private bool ShouldRevoke(int level) => shop.Player.Get<ITradePermits>().Has(guns, level)
@@ -191,7 +196,7 @@ internal sealed class FirearmLicensing : Components.IComponent
             permits.Set(frames, level, false);
             foreach (var item in shop.OwnedItems())
                 if (item.Definition.Id.Equals(documents[i])) { item.Destroy(); break; }
-            if (level == 1) shop.Player.Get<StoryFlags>().Set(ShopStoryContent.SidearmUnlocked, false);
+            if (level == 1 && !AugThreatActive()) shop.Player.Get<StoryFlags>().Set(ShopStoryContent.SidearmUnlocked, false);
         }
     }
 

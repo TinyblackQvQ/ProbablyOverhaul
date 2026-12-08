@@ -72,7 +72,7 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
     {
         if (item.TryGet<INotForResale>(out _)) return null;
         if (visit.RequireVariety && visit.BoughtKinds?.Contains(item.Definition.Id) == true ||
-            visit.RefusesContraband && item.LevelFor(seller as Players.Player) > 0 ||
+            visit.RefusesContraband && item.MaxLevelFor(seller as Players.Player) > 0 ||
             RefusesLuxuryItem(visit, item)) return null;
         if (customer.AgreedPayment.Value(visit, item) is long payment)
         {

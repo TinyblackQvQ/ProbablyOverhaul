@@ -38,20 +38,53 @@ public static class TradeRestrictions
     }
     public static int HeldRestriction(this IGameItem item) => item.LevelFor(item.Components.Possession?.Owner as Players.Player);
 
+    /// <summary>Evaluate the highest restriction level on the item or any physical child inside it.</summary>
+    public static int MaxLevelFor(this IGameItem item, Players.Player player)
+    {
+        if (item == null) return 0;
+        int highest = item.LevelFor(player);
+        if (item.Components.Contents?.PhysicalChildren is { } children)
+            foreach (var child in children)
+                highest = Math.Max(highest, MaxLevelFor(child, player));
+        return highest;
+    }
+
+    private static int MaxPermittedLevel(IGameItem item)
+    {
+        if (item == null) return 0;
+        int highest = item.TryGet<IContraband>(out var licensed) ? licensed.Level : 0;
+        if (item.Components.Contents?.PhysicalChildren is { } children)
+            foreach (var child in children)
+                highest = Math.Max(highest, MaxPermittedLevel(child));
+        return highest;
+    }
+
+    private static int MaxStolenBand(IGameItem item)
+    {
+        if (item == null) return 0;
+        int highest = StolenBand(item);
+        if (item.Components.Contents?.PhysicalChildren is { } children)
+            foreach (var child in children)
+                highest = Math.Max(highest, MaxStolenBand(child));
+        return highest;
+    }
+
     internal static int MarketPercent(IGameItem item, Players.Player player, bool buying, Action<TradePriceLine> explain = null)
     {
-        var illegal = item.LevelFor(player);
+        var illegal = item.MaxLevelFor(player);
         int markup = ContrabandMarkup(illegal);
         if (illegal > 0)
             TradeQuoteText.Percent(explain, TradePriceReasons.Illegal[Math.Min(illegal, 4)], buying ? -markup / 2 : markup);
         if (!buying)
         {
-            if (illegal != 0 || !item.TryGet<IContraband>(out var licensed)) return markup;
-            int permitted = licensed.Level switch { 1 => 17, 2 => 35, 3 => 50, _ => 0 };
-            if (permitted != 0) TradeQuoteText.Percent(explain, TradePriceReasons.Permit[licensed.Level], permitted);
+            if (illegal != 0) return markup;
+            int licensedLevel = MaxPermittedLevel(item);
+            if (licensedLevel <= 0) return markup;
+            int permitted = licensedLevel switch { 1 => 17, 2 => 35, 3 => 50, _ => 0 };
+            if (permitted != 0) TradeQuoteText.Percent(explain, TradePriceReasons.Permit[licensedLevel], permitted);
             return permitted;
         }
-        int heat = StolenBand(item);
+        int heat = MaxStolenBand(item);
         int stolen = heat == 0 ? 0 : -(5 + 5 * heat);
         if (heat != 0) TradeQuoteText.Percent(explain, TradePriceReasons.Stolen[heat], stolen);
         return -markup / 2 + stolen;
