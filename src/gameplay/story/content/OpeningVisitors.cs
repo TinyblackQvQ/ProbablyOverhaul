@@ -122,8 +122,10 @@ internal static class OpeningVisitors
         }
         foreach (var entry in Goods) Roll(entry.Item, entry.Chance, entry.Rolls);
         var flags = shop.Player.Get<StoryFlags>();
-        Roll("packet_red_cigarette", 15, 2, it => RandomPacket(it.Get<ICigaretteMarkings>(), flags.Get<bool>("tutorial.visualInspectionIntroduced")));
-        if (flags.Get<bool>(InspectionSupplies.InjectorsIntroduced))
+        if (!OutOfStockSign.IsInspectableKindTurnedAway(shop, OutOfStockSign.InspectableCigarette))
+            Roll("packet_red_cigarette", 15, 2, it => RandomPacket(it.Get<ICigaretteMarkings>(), flags.Get<bool>("tutorial.visualInspectionIntroduced")));
+        if (flags.Get<bool>(InspectionSupplies.InjectorsIntroduced) &&
+            !OutOfStockSign.IsInspectableKindTurnedAway(shop, OutOfStockSign.InspectableInjector))
             Roll("large_purple_injector",20,prepare:Immunivax.RandomOffer);
         Roll("water_test_container", 20, prepare: it => Fill(factory, it.Get<IItemStorageAccess>(), "water_test_strip", 10));
         Roll("water_tablet_container", 20, prepare: it => Fill(factory, it.Get<IItemStorageAccess>(), "water_tablet", 9));

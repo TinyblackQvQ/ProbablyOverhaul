@@ -36,7 +36,8 @@ internal static class OpeningSuppliers
                         });
                 }
                 Stolen("topical_bandage_item",2);
-                if (flags.Get<bool>(InspectionSupplies.InjectorsIntroduced) && Range(0,1) == 1)
+                if (flags.Get<bool>(InspectionSupplies.InjectorsIntroduced) &&
+                    !OutOfStockSign.IsInspectableKindTurnedAway(shop, OutOfStockSign.InspectableInjector) && Range(0,1) == 1)
                     Stolen("large_purple_injector",shop.Day >= 20 ? 2 : 1,Immunivax.RandomOffer);
                 else
                     Stolen("pink_injector",2 + (shop.Day >= 20 ? 1 : 0) + (shop.Day >= 40 ? 1 : 0) + (Range(1,100) <= 25 ? 1 : 0));

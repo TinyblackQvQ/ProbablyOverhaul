@@ -13,7 +13,7 @@ internal static partial class WaterMerchants
     private static readonly string[] commonModules = { "system_module_performance", "system_module_efficiancy", "system_module_quality" };
     private static readonly string[] advancedModules = { "system_module_overclock", "system_module_eco", "system_module_fineness" };
     private static readonly string[] farmModules = { "nutrifruit", "dream_cap", "kotton_loom", "nightmare_cap", "fillerweed_production", "hydroreed_filter", "smuggler" };
-    private static readonly string[] jacksonSigns = { "sign_water", "sign_food", "sign_medical", "sign_household", "sign_material" };
+    private static readonly string[] jacksonSigns = { "sign_water", "sign_food", "sign_medical", "sign_household", "sign_material", "sign_out_of_stock" };
 
     private static void OfferJacksonModule(ShopSession shop, string id) =>
         shop.OfferCounterItem(StockItem.Item(id), module => module.Get<IModuleLootRoll>().Roll(GameplayRandom.Current,

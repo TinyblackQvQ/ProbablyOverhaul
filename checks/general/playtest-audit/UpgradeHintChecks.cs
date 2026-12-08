@@ -67,8 +67,8 @@ internal sealed class UpgradeHintChecks
         {
             case "bottle_printer":
                 Contains(Mechanic("mech_bottle_printer_tooltip_print_small", 4));
-                Contains(Mechanic("mech_bottle_printer_tooltip_print_normal", 6), n >= 3);
-                Contains(Mechanic("mech_bottle_printer_tooltip_print_large", 11), n == 9);
+                Contains(Mechanic("mech_bottle_printer_tooltip_print_normal", 5), n >= 3);
+                Contains(Mechanic("mech_bottle_printer_tooltip_print_large", 9), n == 9);
                 if (n < 9) Contains(Mechanic("mech_bottle_printer_tooltip_upgrade", n < 3 ? n : n - 3, n < 3 ? 3 : 6));
                 else
                     foreach (int cap in new[] { 3, 6 })
@@ -175,14 +175,24 @@ internal sealed class UpgradeHintChecks
             }
         }
         using (var reactor = Create("makeshift_reactor"))
+        {
+            var r = reactor.Get<ILocalReactor>();
+            string[] decayNodes = { "integrity_1", "integrity_2", "integrity_3", "integrity_4" };
+            int nodeIdx = 0;
             for (int i = 0; i <= 18; i++)
             {
-                Read(reactor); Contains(Mechanic("mech_reactor_tooltip_upgrades", i, 18));
+                Read(reactor); Contains(Mechanic("mech_reactor_tooltip_upgrades", i, ProbablyOverhaul.Machines.ReactorUpgradeGraph.TotalLevels));
                 Contains(Mechanic("mech_reactor_tooltip_integrity", 100, 100));
                 Contains(Mechanic("mech_reactor_tooltip_decay", 18 - i));
-                Contains(Mechanic("mech_reactor_tooltip_charge", Math.Min(4, 1 + i / 5)));
-                Material(reactor, "common_electronic", i < 18);
+                Contains(Mechanic("mech_reactor_tooltip_charge", 1));
+                if (i < 18)
+                {
+                    Material(reactor, "common_electronic", true);
+                    while (!r.CanSpendPoint(decayNodes[nodeIdx])) nodeIdx++;
+                    Assert(r.TrySpendPoint(decayNodes[nodeIdx]), "spend point on reactor decay node");
+                }
             }
+        }
         using (var cell = Create("energy_credit_hyp"))
             for (int i = 0; i <= 2; i++)
             {

@@ -1,5 +1,6 @@
 using ProbablyOverhaul.Resources;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Items;
@@ -20,6 +21,8 @@ public interface IShopElectricityAccount : IComponent
     bool CanRecord(int units, decimal unitRate);
     int MaxRecordableUnits(decimal unitRate);
     bool TryRecord(int units, decimal unitRate);
+    long PreviewEnergyOffset(long availableUnits, out long offsetUnits);
+    long ApplyEnergyOffset(long availableUnits);
     void Settle(bool paid);
 }
 
@@ -39,6 +42,7 @@ internal sealed class ConverterBill : IShopElectricityAccount, IHostStateCompone
     public long DayUnits { get; private set; }
     public long OverdueCredits { get; private set; }
     public bool Suspended => OverdueCredits > 0;
+    private readonly SortedDictionary<decimal, decimal> rateBuckets = new();
     private decimal accrued;
     public long AmountDue => OverdueCredits + (long)decimal.Ceiling(accrued);
 
@@ -63,10 +67,69 @@ internal sealed class ConverterBill : IShopElectricityAccount, IHostStateCompone
         if (!CanRecord(units, rate)) return false;
         if (units == 0) return true;
         accrued += units * rate;
+        if (rate > 0m)
+        {
+            rateBuckets.TryGetValue(rate, out decimal existing);
+            rateBuckets[rate] = existing + units;
+        }
         if (shop.Get<ShopNightServices>().IsOvernightProcessing) NightUnits += units;
         else DayUnits += units;
         shop.Get<ShopNightServices>().InvalidateNightServiceQuotes();
         return true;
+    }
+
+    public long PreviewEnergyOffset(long availableUnits, out long offsetUnits)
+    {
+        offsetUnits = 0;
+        if (availableUnits <= 0 || rateBuckets.Count == 0 || accrued <= 0m) return AmountDue;
+        var rates = new decimal[rateBuckets.Count];
+        rateBuckets.Keys.CopyTo(rates, 0);
+        decimal remaining = availableUnits;
+        decimal reduction = 0m;
+        decimal usedTotal = 0m;
+        for (int i = rates.Length - 1; i >= 0 && remaining > 0m; i--)
+        {
+            decimal rate = rates[i];
+            if (rate <= 0m) continue;
+            decimal bucket = rateBuckets[rate];
+            if (bucket <= 0m) continue;
+            decimal take = bucket < remaining ? bucket : remaining;
+            remaining -= take;
+            usedTotal += take;
+            reduction += take * rate;
+        }
+        offsetUnits = usedTotal >= long.MaxValue ? long.MaxValue : (long)usedTotal;
+        decimal net = accrued > reduction ? accrued - reduction : 0m;
+        return OverdueCredits + (long)decimal.Ceiling(net);
+    }
+
+    public long ApplyEnergyOffset(long availableUnits)
+    {
+        Host.RequireSessionThread();
+        if (availableUnits <= 0 || rateBuckets.Count == 0 || accrued <= 0m) return 0;
+        var rates = new decimal[rateBuckets.Count];
+        rateBuckets.Keys.CopyTo(rates, 0);
+        decimal remaining = availableUnits;
+        decimal reduction = 0m;
+        decimal usedTotal = 0m;
+        for (int i = rates.Length - 1; i >= 0 && remaining > 0m; i--)
+        {
+            decimal rate = rates[i];
+            if (rate <= 0m) continue;
+            decimal bucket = rateBuckets[rate];
+            if (bucket <= 0m) continue;
+            decimal take = bucket < remaining ? bucket : remaining;
+            remaining -= take;
+            usedTotal += take;
+            reduction += take * rate;
+            if (take >= bucket) rateBuckets.Remove(rate);
+            else rateBuckets[rate] = bucket - take;
+        }
+        if (usedTotal <= 0m) return 0;
+        accrued = accrued > reduction ? accrued - reduction : 0m;
+        if (rateBuckets.Count == 0 && accrued < 0.000001m) accrued = 0m;
+        shop.Get<ShopNightServices>().InvalidateNightServiceQuotes();
+        return usedTotal >= long.MaxValue ? long.MaxValue : (long)usedTotal;
     }
 
     public void Settle(bool paid)
@@ -75,13 +138,27 @@ internal sealed class ConverterBill : IShopElectricityAccount, IHostStateCompone
         OverdueCredits = paid ? 0 : AmountDue;
         NightUnits = DayUnits = 0;
         accrued = 0;
+        rateBuckets.Clear();
         shop.Get<ShopNightServices>().InvalidateNightServiceQuotes();
     }
-    public JObject SaveState(IItemFactory factory) => new()
+    public JObject SaveState(IItemFactory factory)
     {
-        ["night"] = NightUnits, ["day"] = DayUnits,
-        ["accrued"] = accrued.ToString(CultureInfo.InvariantCulture), ["overdue"] = OverdueCredits
-    };
+        var buckets = new JArray();
+        foreach (var pair in rateBuckets)
+            if (pair.Key > 0m && pair.Value > 0m)
+                buckets.Add(new JObject
+                {
+                    ["r"] = pair.Key.ToString(CultureInfo.InvariantCulture),
+                    ["u"] = pair.Value.ToString(CultureInfo.InvariantCulture)
+                });
+        var state = new JObject
+        {
+            ["night"] = NightUnits, ["day"] = DayUnits,
+            ["accrued"] = accrued.ToString(CultureInfo.InvariantCulture), ["overdue"] = OverdueCredits
+        };
+        if (buckets.Count > 0) state["buckets"] = buckets;
+        return state;
+    }
     public void RestoreState(JObject row, IItemFactory factory)
     {
         Host.RequireSessionThread();
@@ -92,7 +169,24 @@ internal sealed class ConverterBill : IShopElectricityAccount, IHostStateCompone
         long night = (long)row["night"], day = (long)row["day"], overdue = (long)row["overdue"];
         if (night < 0 || day < 0 || overdue < 0 || cost < 0 || cost > long.MaxValue - overdue ||
             overdue > 0 && (day != 0 || night != 0 || cost != 0)) throw new ArgumentException("Invalid converter bill totals.");
+        var loadedBuckets = new SortedDictionary<decimal, decimal>();
+        if (row["buckets"] is JToken bucketsToken)
+        {
+            if (bucketsToken is not JArray buckets) throw new ArgumentException("Invalid converter bill buckets.");
+            foreach (var entry in buckets)
+            {
+                if (entry is not JObject obj || obj["r"]?.Type != JTokenType.String || obj["u"]?.Type != JTokenType.String ||
+                    !decimal.TryParse((string)obj["r"], NumberStyles.Number, CultureInfo.InvariantCulture, out decimal r) ||
+                    !decimal.TryParse((string)obj["u"], NumberStyles.Number, CultureInfo.InvariantCulture, out decimal u) ||
+                    r <= 0m || u <= 0m)
+                    throw new ArgumentException("Invalid converter bill bucket entry.");
+                loadedBuckets.TryGetValue(r, out decimal prev);
+                loadedBuckets[r] = prev + u;
+            }
+        }
         NightUnits = night; DayUnits = day; accrued = cost; OverdueCredits = overdue;
+        rateBuckets.Clear();
+        foreach (var pair in loadedBuckets) rateBuckets[pair.Key] = pair.Value;
         shop.Get<ShopNightServices>().InvalidateNightServiceQuotes();
     }
 }

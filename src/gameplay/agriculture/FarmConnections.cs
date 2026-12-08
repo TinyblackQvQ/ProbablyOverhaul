@@ -166,7 +166,7 @@ internal static class FarmConnections
         void Supplier(ResourceId upgrade, Func<SupplierAccess, bool> available, string id,string title,int weekday,Action<ShopSession> stock,bool nextDay = true)
         {
             new StoryVisit("supplier/"+id,id,title,(shop,_) => available(shop.Get<SupplierAccess>()) &&
-                (nextDay && shop.Get<NetworkAccount>().PurchasedYesterday(upgrade) || shop.Day > 0 && shop.Day%7 == weekday),
+                (nextDay && shop.Get<NetworkAccount>().PurchasedYesterday(upgrade) || shop.Day > 0 && shop.Day%7 == weekday && !OutOfStockSign.IsTurnedAway(shop, id)),
                 (shop,_,_) => new DialogueLine(StoryVisit.Name("name_"+id),StoryVisit.Text("dialog_retired_generic_1"),null,() => stock(shop)),
                 trade:new CustomerTrade(supplierMarkupPercent: s => s.Difficulty?.RetiredSupplierMarkup ?? 15),dismissable:true,recurring:true,
                 assemble:visit => visit.Set<IWholesaleOffer>(new WholesaleOffer(15)))

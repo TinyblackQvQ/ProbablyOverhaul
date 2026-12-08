@@ -173,6 +173,7 @@ public sealed class ShopNightServices : IHostStateComponent
     internal bool hiredCrew { get; set; }
     internal int lastVandalism { get; set; }
     internal int criminalNextNight { get; set; }
+    private long lastReactorSupply;
     public bool Vandalized { get; internal set; }
     internal void SettleServices()
     {
@@ -304,22 +305,50 @@ public sealed class ShopNightServices : IHostStateComponent
             DialogueText cutOff = serviceTexts.Bind(converter, "cut_off");
             var arrears = serviceTexts.Bind(converter, "arrears");
             var settled = serviceTexts.Bind(converter, "settled");
+            var reactorSupply = serviceTexts.Bind(converter, "reactor_supply",
+                "Your reactor supplied {0} kJ of stored charge to your Current Converters.");
+            DialogueText reactorOffsetRow = serviceTexts.Bind(converter, "reactor_offset", "Reactor stored charge");
             w.Register(new NightServiceDefinition(converter, serviceTexts.Bind(converter, "name", "Current converter electricity"),
-                s => s.Get<IShopElectricityAccount>().AmountDue, (s, _) =>
+                s => s.Get<IShopElectricityAccount>().PreviewEnergyOffset(Machines.LocalPower.AvailableStoredEnergy(s), out _),
+                (s, _) =>
                 {
+                    var night = s.Get<ShopNightServices>();
+                    if (night.lastReactorSupply > 0)
+                    {
+                        night.AddNightReportLine(reactorSupply, night.lastReactorSupply);
+                        night.lastReactorSupply = 0;
+                    }
                     var account = s.Get<IShopElectricityAccount>();
-                    if (account.Suspended) s.Get<ShopNightServices>().AddNightReportLine(arrears, account.OverdueCredits);
-                    else s.Get<ShopNightServices>().AddNightReportLine(settled);
+                    if (account.Suspended) night.AddNightReportLine(arrears, account.OverdueCredits);
+                    else night.AddNightReportLine(settled);
                 },
                 s => s.TryGet<IShopElectricityAccount>(out var account) && (account.DayUnits > 0 || account.NightUnits > 0 || account.AmountDue > 0),
-                selectedByDefault: true, settleAccount: (s, paid) => s.Get<IShopElectricityAccount>().Settle(paid),
+                selectedByDefault: true, settleAccount: (s, paid) =>
+                {
+                    var account = s.Get<IShopElectricityAccount>();
+                    var night = s.Get<ShopNightServices>();
+                    night.lastReactorSupply = 0;
+                    long available = Machines.LocalPower.AvailableStoredEnergy(s);
+                    if (available > 0)
+                    {
+                        account.PreviewEnergyOffset(available, out long wanted);
+                        if (wanted > 0)
+                        {
+                            long drawn = Machines.LocalPower.DrawStoredEnergy(s, wanted);
+                            if (drawn > 0) night.lastReactorSupply = account.ApplyEnergyOffset(drawn);
+                        }
+                    }
+                    account.Settle(paid);
+                },
                 describeBill: (s, paying, row) =>
                 {
                     var account = s.Get<IShopElectricityAccount>();
                     row(lastNight, account.NightUnits + " kJ");
                     row(daytime, account.DayUnits + " kJ");
+                    long net = account.PreviewEnergyOffset(Machines.LocalPower.AvailableStoredEnergy(s), out long offset);
+                    if (offset > 0) row(reactorOffsetRow, "-" + offset + " kJ");
                     if (account.Suspended) row(overdue, account.OverdueCredits.ToString());
-                    if (!paying && account.AmountDue > 0) row(cutOff, "");
+                    if (!paying && net > 0) row(cutOff, "");
                 }) { AllowArrears = true });
             var janitorial = new ResourceId("ps", "store_service", "janitorial");
             var cleaned = w.Texts.Bind(janitorial, "cleaned");

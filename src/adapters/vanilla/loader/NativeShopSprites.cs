@@ -47,6 +47,7 @@ internal static class NativeShopSprites
             "item/sign_food" => ("Items/items_sign", "food_sign"),
             "item/sign_water" => ("Items/items_sign", "water_sign"),
             "item/sign_household" => ("Items/items_sign", "household_sign"),
+            "item/sign_out_of_stock" => ("Items/items_sign", "out_of_stock_sign"),
             "item/joe_card" => ("Items/items_misc", "card_wild"),
             "item/intel_sec" => ("Items/items_misc", "intel_sec"),
             "item/exchange_directive" => ("Items/items_misc", "exchange_directive"),

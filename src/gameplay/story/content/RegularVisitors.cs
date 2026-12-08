@@ -174,7 +174,7 @@ internal sealed class RegularVisitors : IComponent
         foreach (var entry in entries)
         {
             var id = entry.Id;
-            if (!day.CanDrawRegular(id)) continue;
+            if (!day.CanDrawRegular(id) || OutOfStockSign.IsRandomCustomerTurnedAway(shop, id.Id)) continue;
             int weight = shop.Attractiveness < 400 ? entry.Early : shop.Attractiveness < 650 ? entry.Middle : entry.Late;
             if (weight > 0) { eligible.Add((id, weight)); total += weight; }
         }

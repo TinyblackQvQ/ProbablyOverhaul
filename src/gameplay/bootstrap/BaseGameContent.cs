@@ -72,6 +72,7 @@ internal sealed class BaseGameContent : ContentMod
         SalvageContent.Register(plan);
         WeeklyLotteryContent.Register(plan);
         RetailFacilityContent.Register(plan);
+        OutOfStockSign.Configure(plan);
         StorageBayExpansion.Register(plan);
         AdditionalShopOrders.Register(plan);
         FactionTradeReputation.Configure(plan);

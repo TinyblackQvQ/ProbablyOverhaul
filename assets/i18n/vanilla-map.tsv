@@ -278,7 +278,7 @@ probablystolen::localization/Item:item_hypertech_power_cell_desc	probablystolen:
 probablystolen::localization/Item:item_hypertech_power_cell_name	probablystolen::item/energy_credit_hyp:name
 probablystolen::localization/Item:item_lou_bomb_armed_desc	probablystolen::item/lou_bomb:description
 probablystolen::localization/Item:item_lou_bomb_armed_name	probablystolen::item/lou_bomb:name
-probablystolen::localization/Item:item_makeshift_reactor_desc	probablystolen::item/makeshift_reactor:description	[25,60,30,5]
+probablystolen::localization/Item:item_makeshift_reactor_desc_points	probablystolen::item/makeshift_reactor:description	[25,60,30,5]
 probablystolen::localization/Item:item_module_extractor_desc	probablystolen::item/module_extractor:description	[6]
 probablystolen::localization/Item:item_node_desc	probablystolen::item/node_medium:description
 probablystolen::localization/Item:item_node_desc	probablystolen::item/node_small:description
@@ -766,6 +766,22 @@ probablystolen::localization/Mechanic:mech_reactor_tooltip_upgrades	probablystol
 probablystolen::localization/Mechanic:mech_reactor_tooltip_charge	probablystolen::item/makeshift_reactor:charge
 probablystolen::localization/Mechanic:mech_nightlog_reactor_no_power	probablystolen::item/makeshift_reactor:no_power
 probablystolen::localization/Mechanic:mech_nightlog_reactor_critical	probablystolen::item/makeshift_reactor:critical
+probablystolen::localization/Mechanic:mech_reactor_points	probablystolen::item/makeshift_reactor:points
+probablystolen::localization/Mechanic:mech_reactor_tooltip_energy	probablystolen::item/makeshift_reactor:energy
+probablystolen::localization/Mechanic:mech_reactor_tooltip_generation	probablystolen::item/makeshift_reactor:generation
+probablystolen::localization/Mechanic:mech_reactor_tooltip_junk_loss	probablystolen::item/makeshift_reactor:junk_loss
+probablystolen::localization/Mechanic:mech_reactor_unlock_rule	probablystolen::item/makeshift_reactor:unlock_rule
+probablystolen::localization/Mechanic:mech_reactor_node_integrity	probablystolen::item/makeshift_reactor:node_integrity
+probablystolen::localization/Mechanic:mech_reactor_node_integrity_desc	probablystolen::item/makeshift_reactor:node_integrity_desc
+probablystolen::localization/Mechanic:mech_reactor_node_charge	probablystolen::item/makeshift_reactor:node_charge
+probablystolen::localization/Mechanic:mech_reactor_node_charge_desc	probablystolen::item/makeshift_reactor:node_charge_desc
+probablystolen::localization/Mechanic:mech_reactor_node_generation	probablystolen::item/makeshift_reactor:node_generation
+probablystolen::localization/Mechanic:mech_reactor_node_generation_desc	probablystolen::item/makeshift_reactor:node_generation_desc
+probablystolen::localization/Mechanic:mech_reactor_node_junk	probablystolen::item/makeshift_reactor:node_junk
+probablystolen::localization/Mechanic:mech_reactor_node_junk_desc	probablystolen::item/makeshift_reactor:node_junk_desc
+probablystolen::localization/Mechanic:mech_reactor_node_power	probablystolen::item/makeshift_reactor:node_power
+probablystolen::localization/Mechanic:mech_reactor_node_power_desc	probablystolen::item/makeshift_reactor:node_power_desc
+probablystolen::localization/Mechanic:mech_nightlog_reactor_converter_supply	probablystolen::store_service/current_converter:reactor_supply
 probablystolen::localization/Mechanic:mech_toolbox_label_slot	probablystolen::item/toolbox:slot
 probablystolen::localization/Mechanic:mech_toolbox_label_locked	probablystolen::item/toolbox:locked
 probablystolen::localization/Mechanic:mech_toolbox_tooltip_slots	probablystolen::item/toolbox:slots
@@ -3249,3 +3265,33 @@ probablystolen::localization/ClientName:name_hitman	probablystolen::customer/mor
 probablystolen::localization/ClientName:name_retired_water_merchant	probablystolen::customer/retired_water_merchant:name
 probablystolen::localization/Mechanic:mech_end_hitman_reason	probablystolen::ending/hitman:reason
 probablystolen::localization/Mechanic:mech_end_hitman_desc	probablystolen::ending/hitman:description
+probablystolen::localization/Item:item_sign_out_of_stock_name	probablystolen::item/sign_out_of_stock:name
+probablystolen::localization/Item:item_sign_out_of_stock_desc	probablystolen::item/sign_out_of_stock:description
+probablystolen::localization/UI:ui_out_of_stock_sign_section_merchants	probablystolen::item/sign_out_of_stock:section_merchants
+probablystolen::localization/UI:ui_out_of_stock_sign_section_buyers	probablystolen::item/sign_out_of_stock:section_buyers
+probablystolen::localization/UI:ui_out_of_stock_sign_section_sellers	probablystolen::item/sign_out_of_stock:section_sellers
+probablystolen::localization/UI:ui_out_of_stock_sign_section_special	probablystolen::item/sign_out_of_stock:section_special
+probablystolen::localization/UI:ui_out_of_stock_sign_section_items	probablystolen::item/sign_out_of_stock:section_items
+probablystolen::localization/UI:ui_out_of_stock_sign_section_items_tooltip	probablystolen::item/sign_out_of_stock:section_items_tooltip
+probablystolen::localization/UI:ui_out_of_stock_sign_none	probablystolen::item/sign_out_of_stock:none
+probablystolen::localization/UI:ui_out_of_stock_sign_visits	probablystolen::item/sign_out_of_stock:visits
+probablystolen::localization/UI:ui_out_of_stock_sign_visits_random	probablystolen::item/sign_out_of_stock:visits_random
+probablystolen::localization/UI:ui_appraisal_items_allowed	probablystolen::item/sign_out_of_stock:allowed
+probablystolen::localization/UI:ui_out_of_stock_sign_inspectable_seller	probablystolen::item/sign_out_of_stock:inspectable_seller
+probablystolen::localization/UI:ui_nego_title_info_dealer	probablystolen::item/sign_out_of_stock:info_dealer
+probablystolen::localization/UI:ui_out_of_stock_sign_scav_general	probablystolen::item/sign_out_of_stock:group_scav_general
+probablystolen::localization/UI:ui_out_of_stock_sign_bulk_food_seller	probablystolen::item/sign_out_of_stock:group_bulk_food_seller
+probablystolen::localization/UI:ui_out_of_stock_sign_water_sellers	probablystolen::item/sign_out_of_stock:group_water_sellers
+probablystolen::localization/UI:ui_out_of_stock_sign_material_sellers	probablystolen::item/sign_out_of_stock:group_material_sellers
+probablystolen::localization/UI:ui_out_of_stock_sign_medical_sellers	probablystolen::item/sign_out_of_stock:group_medical_sellers
+probablystolen::localization/UI:ui_out_of_stock_sign_barter	probablystolen::item/sign_out_of_stock:group_barter
+probablystolen::localization/UI:ui_out_of_stock_sign_food_buyers	probablystolen::item/sign_out_of_stock:group_food_buyers
+probablystolen::localization/UI:ui_out_of_stock_sign_weapon_buyers	probablystolen::item/sign_out_of_stock:group_weapon_buyers
+probablystolen::localization/UI:ui_out_of_stock_sign_household_buyers	probablystolen::item/sign_out_of_stock:group_household_buyers
+probablystolen::localization/Mechanic:mech_calendar_sunday	probablystolen::item/sign_out_of_stock:day_0
+probablystolen::localization/Mechanic:mech_calendar_monday	probablystolen::item/sign_out_of_stock:day_1
+probablystolen::localization/Mechanic:mech_calendar_tuesday	probablystolen::item/sign_out_of_stock:day_2
+probablystolen::localization/Mechanic:mech_calendar_wednesday	probablystolen::item/sign_out_of_stock:day_3
+probablystolen::localization/Mechanic:mech_calendar_thursday	probablystolen::item/sign_out_of_stock:day_4
+probablystolen::localization/Mechanic:mech_calendar_friday	probablystolen::item/sign_out_of_stock:day_5
+probablystolen::localization/Mechanic:mech_calendar_saturday	probablystolen::item/sign_out_of_stock:day_6

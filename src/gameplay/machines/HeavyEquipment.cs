@@ -17,8 +17,39 @@ namespace ProbablyOverhaul.Machines;
 public static class LocalPower
 {
     public static readonly HeldItemEffect Supplying = new();
+    public static readonly HeldItemEffect DoubledOutput = new();
+    public static readonly HeldItemEffect HasStoredEnergy = new();
     public static readonly PlayerPropertyKey<bool> OffGrid = new("ps::player_property/off_grid");
     internal static readonly ResourceId Reactor = StockItem.Item("makeshift_reactor");
+
+    public static bool HasDoubledOutput(ShopSession shop) =>
+        shop?.Player.HeldItems.Count(DoubledOutput) > 0;
+
+    public static long AvailableStoredEnergy(ShopSession shop)
+    {
+        if (shop == null || shop.Player.HeldItems.Count(HasStoredEnergy) == 0) return 0;
+        long total = 0;
+        foreach (var item in shop.OwnedItems())
+        {
+            if (item.TryGet<IStoredElectricityProvider>(out var provider) && provider.StoredEnergy > 0)
+                total = total > long.MaxValue - provider.StoredEnergy ? long.MaxValue : total + provider.StoredEnergy;
+        }
+        return total;
+    }
+
+    public static long DrawStoredEnergy(ShopSession shop, long amount)
+    {
+        if (shop == null || amount <= 0 || shop.Player.HeldItems.Count(HasStoredEnergy) == 0) return 0;
+        long remaining = amount;
+        foreach (var item in shop.OwnedItems())
+        {
+            if (remaining <= 0) break;
+            if (!item.TryGet<IStoredElectricityProvider>(out var provider) || provider.StoredEnergy <= 0) continue;
+            int request = (int)Math.Min(int.MaxValue, remaining);
+            remaining -= provider.DrawStoredEnergy(request);
+        }
+        return amount - remaining;
+    }
 }
 
 internal static class HeavyEquipment
@@ -58,12 +89,36 @@ internal static class HeavyEquipment
         plan.OnRegister(BuiltInFlows.Items, w =>
         {
             var id = LocalPower.Reactor;
-            var texts = Array.ConvertAll(new[] { "integrity", "decay", "upgrades", "charge", "no_power", "critical" },
-                field => w.Texts.Bind(id, field));
+            var texts = new Dictionary<string, TextRef>(StringComparer.Ordinal);
+            void Bind(string field, string fallback = null) =>
+                texts[field] = fallback == null ? w.Texts.Bind(id, field) : w.Texts.ForSource(id.Source).Bind(id, field, fallback);
+            Bind("integrity");
+            Bind("decay");
+            Bind("upgrades");
+            Bind("charge");
+            Bind("no_power");
+            Bind("critical");
+            Bind("points", "Upgrade points: {0}");
+            Bind("energy", "Stored charge: {0}/{1} kJ");
+            Bind("generation", "Stored charge gain per night: {0} kJ");
+            Bind("junk_loss", "Maximum integrity lost per junk repair: {0}");
+            Bind("unlock_rule", "A node unlocks once a connected node is fully upgraded.");
+            Bind("node_integrity", "Integrity {0}");
+            Bind("node_integrity_desc", "Each level lowers the integrity loss per night by {0}.");
+            Bind("node_charge", "Charge {0}");
+            Bind("node_charge_desc", "Charges adjacent batteries and machines by {0} more each night.");
+            Bind("node_generation", "Generation {0}");
+            Bind("node_generation_desc", "Each level raises the stored charge gain per night by {0} kJ.");
+            Bind("node_junk", "Junk Repair");
+            Bind("node_junk_desc", "Each level lowers the maximum integrity lost per junk repair by {0}.");
+            Bind("node_power", "Industrial Power");
+            Bind("node_power_desc", "The Recharger and PowerBloc charge {0}% quicker.");
             var electronics = w.Items.Get(StockItem.Item("common_electronic"));
             var def = new ItemDefinition(id, ShapeGrid.Rectangle(5, 3), b =>
             {
                 var reactor = new LocalReactor(electronics, texts);
+                b.Add<ILocalReactor>(reactor);
+                b.Add<IStoredElectricityProvider>(reactor);
                 b.Add<IReactorIntegrity>(reactor);
                 b.Add<INightPowerGenerator>(reactor);
                 b.Add<IEarlyItemProcessor>(reactor);
@@ -71,6 +126,7 @@ internal static class HeavyEquipment
                 b.Add<IItemInfoProvider>(reactor);
             });
             Register(w, def, "Makeshift Reactor", 0, "reactor", "machine", "protected_property");
+            w.SetWindowBuilder(def.Id, Unity.ReactorUpgradeWindow.Bind(texts));
             Toolbox.Register(w);
             HopperContent.Register(w);
             StorageCoordinator.Register(w);
@@ -92,100 +148,5 @@ internal static class HeavyEquipment
     {
         if (InventoryRegion.Of(device).TryPlace(product)) return;
         shop.RestoreItem(product);
-    }
-}
-
-internal sealed class LocalReactor : ItemComponent, IReactorIntegrity, INightPowerGenerator, IEarlyItemProcessor,
-    IItemDropTarget, IItemInfoProvider, IItemStateComponent
-{
-    private static readonly ResourceId waste = StockItem.Item("nuclear_waste");
-    private static readonly ResourceId ending = new("ps", "ending", "reactor");
-    private readonly ItemDefinition electronics;
-    private readonly TextRef[] text;
-    private int health = 100, capacity = 100, upgrades, wasteProgress;
-    private string[] readings;
-    private long revision = -1;
-    public ItemDropHandlers OnDropItem { get; }
-    internal LocalReactor(ItemDefinition electronics, TextRef[] text)
-    {
-        this.electronics = electronics;
-        this.text = text;
-        OnDropItem = new ItemDropHandlers(this, Upgrade, CanUpgrade);
-    }
-    private int Decay => 18 - upgrades;
-    private int Charge => Math.Min(4, 1 + upgrades / 5);
-    protected override void OnCreated() => UpdateState();
-    private void UpdateState()
-    {
-        readings = null;
-        LocalPower.Supplying.SetActive(Owner, health > 25);
-        MarkDataChanged();
-    }
-    private bool CanUpgrade(IGameItem material) => upgrades < 18 && material.Definition == electronics;
-    private bool Upgrade(IGameItem material)
-    {
-        if (!CanUpgrade(material)) return false;
-        upgrades++;
-        UpgradeMaterial.Consume(material);
-        UpdateState();
-        ItemSound.Play(Owner,GameAudio.Ratchet);
-        return true;
-    }
-    public bool CanRepair(int restored, int lost) => restored > 0 && lost >= 0 && health < capacity;
-    public bool TryRepair(int restored, int lost)
-    {
-        if (!CanRepair(restored, lost)) return false;
-        capacity = Math.Max(0, capacity - lost);
-        health = (int)Math.Min(capacity, (long)health + restored);
-        UpdateState();
-        return true;
-    }
-    public void SettleNightPower()
-    {
-        var shop = ChargingEquipment.ShopOf(Owner);
-        if (shop == null) return;
-        int lost = Math.Min(health, Decay);
-        health -= lost;
-        wasteProgress += lost;
-        UpdateState();
-        if (wasteProgress >= 160)
-        {
-            wasteProgress -= 160;
-            HeavyEquipment.ReturnProduct(Owner, shop, shop.ItemFactory.Create(waste));
-        }
-        if (health == 0) shop.FinishRun(ending);
-        else
-        {
-            if (health <= 25) shop.Get<ShopNightServices>().AddNightReportLine(text[4]);
-            if (health <= Decay) shop.Get<ShopNightServices>().AddNightReportLine(text[5]);
-        }
-    }
-    public void ProcessEarly(ItemProcessTrigger trigger)
-    {
-        if (trigger == ItemProcessTrigger.Overnight && health > 25) PowerCharging.ChargeAdjacent(Owner, Charge);
-    }
-    public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
-    {
-        if (readings == null || revision != text[0].Revision)
-        {
-            revision = text[0].Revision;
-            readings = new[] { text[0].Format(health, capacity), text[1].Format(Decay), text[2].Format(upgrades, 18), text[3].Format(Charge) };
-        }
-        foreach (string line in readings) output.Add(new ItemInfoEntry(line));
-        if (health <= 25) output.Add(new ItemInfoEntry(text[4].Value));
-        if (health <= Decay && Decay > 0) output.Add(new ItemInfoEntry(text[5].Value));
-    }
-    public string StateKey => "probablystolen::component/local_reactor";
-    public int SchemaVersion => 1;
-    public JObject SaveData() => new() { ["health"] = health, ["capacity"] = capacity, ["upgrades"] = upgrades, ["waste"] = wasteProgress };
-    public void ReadData(JObject data, int version)
-    {
-        if (version != 1 || data?["health"]?.Type != JTokenType.Integer || data["capacity"]?.Type != JTokenType.Integer ||
-            data["upgrades"]?.Type != JTokenType.Integer || data["waste"]?.Type != JTokenType.Integer)
-            throw new ArgumentException("Invalid reactor state.");
-        int cap = (int)data["capacity"], hp = (int)data["health"], mods = (int)data["upgrades"], progress = (int)data["waste"];
-        if ((uint)cap > 100 || hp < 0 || hp > cap || (uint)mods > 18 || (uint)progress >= 160) throw new ArgumentException("Invalid reactor state.");
-        capacity = cap; health = hp; upgrades = mods; wasteProgress = progress;
-        UpdateState();
     }
 }

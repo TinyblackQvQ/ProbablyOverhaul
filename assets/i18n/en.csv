@@ -133,3 +133,41 @@ item/hydroponic:nutrient_basis,Nutrients/contaminants use pure water ratio (anal
 setting_group/chemistry:label,Chemistry
 setting/chemistry/vanilla_boiling:label,Vanilla Boiling Behavior
 setting/chemistry/vanilla_boiling:description,Use vanilla percentage evaporation without latent heat or boiling-point clamping.
+store_service/current_converter:reactor_offset,Reactor stored charge
+store_service/current_converter:reactor_supply,Your reactor supplied {0} kJ of stored charge to your Current Converters.
+item/makeshift_reactor:points,Upgrade points: {0}
+item/makeshift_reactor:energy,Stored charge: {0}/{1} kJ
+item/makeshift_reactor:generation,Stored charge gain per night: {0} kJ
+item/makeshift_reactor:junk_loss,Maximum integrity lost per junk repair: {0}
+item/makeshift_reactor:unlock_rule,A node unlocks once a connected node is fully upgraded.
+item/makeshift_reactor:node_integrity,Integrity {0}
+item/makeshift_reactor:node_integrity_desc,Each level lowers the integrity loss per night by {0}.
+item/makeshift_reactor:node_charge,Charge {0}
+item/makeshift_reactor:node_charge_desc,Charges adjacent batteries and machines by {0} more each night.
+item/makeshift_reactor:node_generation,Generation {0}
+item/makeshift_reactor:node_generation_desc,Each level raises the stored charge gain per night by {0} kJ.
+item/makeshift_reactor:node_junk,Junk Repair
+item/makeshift_reactor:node_junk_desc,Each level lowers the maximum integrity lost per junk repair by {0}.
+item/makeshift_reactor:node_power,Industrial Power
+item/makeshift_reactor:node_power_desc,The Recharger and PowerBloc charge {0}% quicker.
+item/sign_out_of_stock:name,Out of Stock Sign
+item/sign_out_of_stock:description,"Can be configured to keep certain customers from visiting. It must be in the Display Case before the Shutter Door is opened to work. Some unique customers ignore this sign."
+item/sign_out_of_stock:section_merchants,Retired Merchants:
+item/sign_out_of_stock:section_buyers,Buyers:
+item/sign_out_of_stock:section_sellers,Sellers:
+item/sign_out_of_stock:section_special,Special:
+item/sign_out_of_stock:section_items,Inspectable Items:
+item/sign_out_of_stock:section_items_tooltip,An item that is not allowed is no longer brought by any random seller. A seller who only sells that item stops visiting.
+item/sign_out_of_stock:none,No retired merchant visits your store yet.
+item/sign_out_of_stock:visits,Visits: {0}
+item/sign_out_of_stock:visits_random,Visits: at random
+item/sign_out_of_stock:inspectable_seller,Inspectable item seller
+item/sign_out_of_stock:group_scav_general,General scavenger
+item/sign_out_of_stock:group_bulk_food_seller,Bulk food scavenger
+item/sign_out_of_stock:group_water_sellers,Water sellers
+item/sign_out_of_stock:group_material_sellers,Material sellers
+item/sign_out_of_stock:group_medical_sellers,Medical sellers
+item/sign_out_of_stock:group_barter,Barter customers
+item/sign_out_of_stock:group_food_buyers,Food buyers
+item/sign_out_of_stock:group_weapon_buyers,Weapon buyers
+item/sign_out_of_stock:group_household_buyers,Household goods buyers

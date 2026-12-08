@@ -113,7 +113,9 @@ internal static class StationInformant
             scope.On(shop.GeneratingCustomers,queue=>
             {
                 if (queue.Contains(Visitor)) { scope.State["last"]=queue.Day; return; }
-                if (shop.GetMarket() == null || !shop.SkipIntro && queue.Day <= 13 || !leads.Any(l=>!shop.GetMarket().OnCooldown(l.Event))) return;
+                if (shop.GetMarket() == null || !shop.SkipIntro && queue.Day <= 13 ||
+                    OutOfStockSign.IsTurnedAway(shop, OutOfStockSign.InfoDealer) ||
+                    !leads.Any(l=>!shop.GetMarket().OnCooldown(l.Event))) return;
                 int since=queue.Day-((int?)scope.State["last"] ?? 0);
                 if ((since>=7 || since>=4 && GameplayRandom.Current.Next(100)<25) && queue.TryEnqueue(new ShopVisit(Visitor))) scope.State["last"]=queue.Day;
             });

@@ -457,9 +457,9 @@ using (var shop = new ShopSession(player,factory))
         Check(shop.Storage.Place(expansion,6,0) && ShopSession.MayDropOn(expansion,bottlePrinter) &&
             shop.TryDropOn(ShopArea.Storage,6,0,ShopArea.Storage,0,0) &&
             expansion.Lifecycle == ItemLifecycle.Destroyed && printer.Upgrades == i+1, "expand through the shop and release material slot");
-        if (i == 2) Check(Read(bottlePrinter).Contains("中瓶耗电 6") && Read(bottlePrinter).Contains("扩容 0/6"), "second expansion threshold");
+        if (i == 2) Check(Read(bottlePrinter).Contains("中瓶耗电 5") && Read(bottlePrinter).Contains("扩容 0/6"), "second expansion threshold");
     }
-    Check(Read(bottlePrinter).Contains("大瓶耗电 11") && !Read(bottlePrinter).Contains("扩容"), "fully upgraded printer hints");
+    Check(Read(bottlePrinter).Contains("大瓶耗电 9") && !Read(bottlePrinter).Contains("扩容"), "fully upgraded printer hints");
     using var extra = Item("common_electronic");
     Check(shop.Storage.Place(extra,6,0) && !ShopSession.MayDropOn(extra,bottlePrinter) &&
         !shop.TryDropOn(ShopArea.Storage,6,0,ShopArea.Storage,0,0) && ReferenceEquals(shop.Storage.GetItem(6,0),extra),

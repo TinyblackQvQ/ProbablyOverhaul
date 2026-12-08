@@ -133,3 +133,41 @@ item/hydroponic:nutrient_basis,水培营养液与污染物按纯水体积计算�
 setting_group/chemistry:label,化学
 setting/chemistry/vanilla_boiling:label,原版沸腾蒸发模式
 setting/chemistry/vanilla_boiling:description,启用后按原版比例直接蒸发，不计算相变潜热且不在沸点钳位温度。
+store_service/current_converter:reactor_offset,反应堆储能抵扣
+store_service/current_converter:reactor_supply,你的反应堆为电流转换器提供了 {0} kJ 储存电量。
+item/makeshift_reactor:points,升级点数：{0}
+item/makeshift_reactor:energy,储存电量：{0}/{1} kJ
+item/makeshift_reactor:generation,每夜储能增量：{0} kJ
+item/makeshift_reactor:junk_loss,每次废料维修损失上限：{0}
+item/makeshift_reactor:unlock_rule,当任一相连前置节点满级后解锁该节点。
+item/makeshift_reactor:node_integrity,结构稳定 {0}
+item/makeshift_reactor:node_integrity_desc,每级使每夜完整度损失减少 {0}。
+item/makeshift_reactor:node_charge,邻格充能 {0}
+item/makeshift_reactor:node_charge_desc,每夜为相邻电池和机器额外充能 {0}。
+item/makeshift_reactor:node_generation,夜间发电 {0}
+item/makeshift_reactor:node_generation_desc,每级使每夜储存电量增量提高 {0} kJ。
+item/makeshift_reactor:node_junk,废料维修
+item/makeshift_reactor:node_junk_desc,每级使每次废料维修损失的最大完整度减少 {0}。
+item/makeshift_reactor:node_power,工业供电
+item/makeshift_reactor:node_power_desc,电池充电器与供电块的充能速度提高 {0}%。
+item/sign_out_of_stock:name,缺货霓虹灯
+item/sign_out_of_stock:description,可配置以阻止特定类型的顾客来访。必须在拉起卷帘门前放入展示柜才能生效。部分独特顾客会无视此招牌。
+item/sign_out_of_stock:section_merchants,退休商人：
+item/sign_out_of_stock:section_buyers,买家：
+item/sign_out_of_stock:section_sellers,卖家：
+item/sign_out_of_stock:section_special,特殊访客：
+item/sign_out_of_stock:section_items,可检视物品：
+item/sign_out_of_stock:section_items_tooltip,关闭某项物品后，所有随机卖家都不会再带来该物品；仅售卖该物品的卖家也会停止来访。
+item/sign_out_of_stock:none,目前还没有退休商人光顾你的店铺。
+item/sign_out_of_stock:visits,来访日：{0}
+item/sign_out_of_stock:visits_random,来访日：随机
+item/sign_out_of_stock:inspectable_seller,可检视物品卖家
+item/sign_out_of_stock:group_scav_general,普通拾荒者
+item/sign_out_of_stock:group_bulk_food_seller,大宗食品拾荒者
+item/sign_out_of_stock:group_water_sellers,售水商
+item/sign_out_of_stock:group_material_sellers,材料卖家
+item/sign_out_of_stock:group_medical_sellers,医疗物资卖家
+item/sign_out_of_stock:group_barter,以物易物顾客
+item/sign_out_of_stock:group_food_buyers,食品买家
+item/sign_out_of_stock:group_weapon_buyers,武器买家
+item/sign_out_of_stock:group_household_buyers,日用品买家

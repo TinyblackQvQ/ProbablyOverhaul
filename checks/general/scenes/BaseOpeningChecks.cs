@@ -1014,6 +1014,7 @@ internal static class BaseOpeningChecks
                 "the small-bottle button consumes four power and refreshes the tray");
             var output = machine.GetSlot(firstOutput).Item;
             Check(output?.Definition.Id.Id == "small_bottled_water" &&
+                output.TryGet<IItemCondition>(out var printedCond) && printedCond.Shabby &&
                 shop.TryEject(ShopArea.Storage, x, y, firstOutput, ShopArea.Storage, 7 * grid.Width + 3) &&
                 grid.GetItem(3,7) == output && machine.GetSlot(firstOutput).Item == null,
                 "the visible printed bottle can be taken from its exact output cell");
@@ -1023,7 +1024,7 @@ internal static class BaseOpeningChecks
                 Check(grid.Place(part, 12, 8) && Drop(grid.Position(part), printer), "upgrade through the counter interaction");
                 if (i == 2) Check(shop.TryExecuteCommand(ShopArea.Storage, x, y, 1), "third upgrade unlocks regular bottle");
             }
-            Check(shop.TryExecuteCommand(ShopArea.Storage, x, y, 2) && cell.CanSupply(4) && !cell.CanSupply(5), "ninth upgrade unlocks large bottle");
+            Check(shop.TryExecuteCommand(ShopArea.Storage, x, y, 2) && cell.CanSupply(7) && !cell.CanSupply(8), "ninth upgrade unlocks large bottle");
             snapshot = run.SaveData();
         }
         using (var restored = GameRun.Restore(snapshot, content))
@@ -1033,7 +1034,7 @@ internal static class BaseOpeningChecks
                 Find(grid, "water_test_strip").Item.Get<IWaterTestStrip>().PurityBasisPoints.HasValue &&
                 Find(grid, "portable_water_purifier").Item.Get<IPortablePurifier>().Remaining == 15 &&
                 Find(grid, "bottle_printer").Item.Get<IBottlePrinter>().Upgrades == 9 &&
-                Find(grid, "bottle_printer").Item.Get<IItemMachine>().GetSlot(0).Item.Get<IItemPower>().CanSupply(4), "used merchant equipment survives restore");
+                Find(grid, "bottle_printer").Item.Get<IItemMachine>().GetSlot(0).Item.Get<IItemPower>().CanSupply(7), "used merchant equipment survives restore");
         }
         using (var inspection = Start("water_merchant"))
         {

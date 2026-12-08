@@ -139,7 +139,9 @@ internal sealed class FirearmLicensing : Components.IComponent
                         if (licensing.ShouldRevoke(i)) { queue.TryEnqueue(new ShopVisit(officer)); break; }
                     if (queue.Day == 2 && shop.SkipIntro && shop.StartingScenarioId?.Equals(EquipmentSuppliers.Opening) == true)
                         queue.TryEnqueue(new ShopVisit(EquipmentSuppliers.Lower));
-                    if (shop.Get<NetworkAccount>().PurchasedYesterday(Gunsmith) || queue.Day % 7 == 4 && shop.Get<EquipmentSupplierAccess>().Workshop.Value) queue.TryEnqueue(new ShopVisit(seller));
+                    if (shop.Get<NetworkAccount>().PurchasedYesterday(Gunsmith) ||
+                        queue.Day % 7 == 4 && shop.Get<EquipmentSupplierAccess>().Workshop.Value && !OutOfStockSign.IsTurnedAway(shop, OutOfStockSign.Gunsmith))
+                        queue.TryEnqueue(new ShopVisit(seller));
                 });
             }, initiallyActive: true)));
     }

@@ -196,6 +196,7 @@ using (var shared = factory.Create("example::item/multifunction_module"))
         Check(consumer.Storage.TryExportItem(at, out _), "export shared module from " + id);
     }
 }
+Rev16Tier3Checks.Run(content, Check);
 Console.WriteLine($"Machine effect checks passed ({checks} assertions, {readBytes} B for 10,000 cached reads).");
 
 sealed class TooltipRows : List<ItemInfoEntry>, IItemInfoWriter { }
@@ -250,6 +251,9 @@ sealed class EffectContributor : ContentMod
                 b.Add<ISolventRecovery>(shared); b.Add<IAlarmTransmitter>(shared);
             }));
         });
+        plan.OnRegister(OutOfStockSign.Merchants, w => w.Register(new OutOfStockMerchantDefinition(
+            new("example", "out_of_stock_merchant", "example_merchant"), "example_merchant", 1,
+            _ => "Example Merchant", _ => true)));
         plan.OnRegister(ModuleAffixes.Definitions, writer =>
         {
             var definition = new ModuleAffixDefinition(Id);

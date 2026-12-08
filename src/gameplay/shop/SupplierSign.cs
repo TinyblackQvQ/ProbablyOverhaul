@@ -32,7 +32,8 @@ internal sealed class SupplierSign : IDisplayVisitor, ISharableComponent
         int chance = (large ? 50 : 25) + Math.Max(large ? -25 : -15, standing/2);
         int chance2 = 10 + Math.Max(-5, standing/5);
         bool winemaking = shop.Offers(static access => access.Wine.Value);
-        bool injectors = shop.Player.Get<StoryFlags>().Get<bool>(InspectionSupplies.InjectorsIntroduced);
+        bool injectors = shop.Player.Get<StoryFlags>().Get<bool>(InspectionSupplies.InjectorsIntroduced) &&
+            !OutOfStockSign.IsInspectableKindTurnedAway(shop, OutOfStockSign.InspectableInjector);
         void Offer(string id, int odds, int count = 1, bool? stolen = null)
         {
             for (int i=0; i<count; i++)

@@ -37,14 +37,18 @@ internal static class RegularGuestStock
     internal static void Marked(ShopSession s)
     {
         var flags = s.Player.Get<StoryFlags>();
-        var stock = new List<Action>(3);
-        if (flags.Get<bool>(ShopStoryContent.StampsIntroduced)) stock.Add(() => InspectionSupplies.OfferStamp(s));
+        var unlocked = new List<(string Kind, Action Offer)>(3);
+        if (flags.Get<bool>(ShopStoryContent.StampsIntroduced))
+            unlocked.Add((OutOfStockSign.InspectableStamp, () => InspectionSupplies.OfferStamp(s)));
         if (flags.Get<bool>("tutorial.visualInspectionIntroduced"))
-            stock.Add(() => s.OfferCounterItem(StockItem.Item("packet_red_cigarette"), it => OpeningVisitors.RandomPacket(it.Get<ICigaretteMarkings>(), true)));
+            unlocked.Add((OutOfStockSign.InspectableCigarette, () => s.OfferCounterItem(StockItem.Item("packet_red_cigarette"), it => OpeningVisitors.RandomPacket(it.Get<ICigaretteMarkings>(), true))));
         if (flags.Get<bool>(InspectionSupplies.InjectorsIntroduced))
-            stock.Add(() => s.OfferCounterItem(StockItem.Item("large_purple_injector"), Immunivax.RandomOffer));
-        if (stock.Count == 0) { Give(s, "nutrifruit", 5); return; }
-        var add = stock[GameplayRandom.Current.Next(stock.Count)];
+            unlocked.Add((OutOfStockSign.InspectableInjector, () => s.OfferCounterItem(StockItem.Item("large_purple_injector"), Immunivax.RandomOffer)));
+        if (unlocked.Count == 0) { Give(s, "nutrifruit", 5); return; }
+        var off = OutOfStockSign.GetTurnedAwayIds(s);
+        var active = off.Count == 0 ? unlocked : unlocked.FindAll(entry => !off.Contains(entry.Kind));
+        var pool = active.Count > 0 ? active : unlocked;
+        var add = pool[GameplayRandom.Current.Next(pool.Count)].Offer;
         add(); if (s.Day >= 15) add(); if (s.Day >= 40) add(); if (s.Day >= 75) add();
     }
     internal static void Water(ShopSession s)

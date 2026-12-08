@@ -94,7 +94,12 @@ public sealed class BottlePrinterRecipeDefinition : FunctionDefinition
         ButtonKey = buttonKey;
         ButtonFallback = buttonFallback;
         CreateBottleHandler = DefineFunction<Func<BottlePrintRecipeContext, IGameItem>>(
-            static ctx => ctx.Factory.Create(ctx.ProductId), "bottle_printer/create_bottle");
+            static ctx =>
+            {
+                var bottle = ctx.Factory.Create(ctx.ProductId);
+                if (bottle.TryGet<IItemCondition>(out var condition)) condition.SetShabby(true);
+                return bottle;
+            }, "bottle_printer/create_bottle");
     }
 }
 
@@ -111,14 +116,14 @@ public class BottlePrinterDefinition : MachineDefinition, IDeclaresSharedCompone
                 "mech_bottle_printer_btn_print_small", "Print small bottle (4)"));
             w.Register(new BottlePrinterRecipeDefinition(
                 new ResourceId(w.Source, "bottle_recipe", "normal"),
-                StockItem.Item("bottled_water"), 6, 3, 1,
+                StockItem.Item("bottled_water"), 5, 3, 1,
                 "print_normal", "Normal bottle: {0} power",
-                "mech_bottle_printer_btn_print_normal", "Print bottle (6)"));
+                "mech_bottle_printer_btn_print_normal", "Print bottle (5)"));
             w.Register(new BottlePrinterRecipeDefinition(
                 new ResourceId(w.Source, "bottle_recipe", "large"),
-                StockItem.Item("large_bottled_water"), 11, 9, 2,
+                StockItem.Item("large_bottled_water"), 9, 9, 2,
                 "print_large", "Large bottle: {0} power",
-                "mech_bottle_printer_btn_print_large", "Print large bottle (11)"));
+                "mech_bottle_printer_btn_print_large", "Print large bottle (9)"));
         });
         plan.OnRegister(BuiltInFlows.Items, w =>
         {
