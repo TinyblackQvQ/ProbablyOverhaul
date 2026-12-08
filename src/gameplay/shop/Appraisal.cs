@@ -90,6 +90,35 @@ public interface IAppraisalValue : IItemComponent
     int Estimate { get; set; }
 }
 
+/// <summary>Categorizes a single entry in an itemized appraisal valuation breakdown.</summary>
+public enum AppraisalBreakdownKind
+{
+    Adjustment,
+    Fixed,
+    Minimum
+}
+
+/// <summary>One read-only factor contributing to an item's <see cref="IAppraisalValue.TrueValue"/>.</summary>
+public readonly struct AppraisalBreakdownEntry
+{
+    public string Key { get; }
+    public int Amount { get; }
+    public AppraisalBreakdownKind Kind { get; }
+
+    public AppraisalBreakdownEntry(string key, int amount, AppraisalBreakdownKind kind = AppraisalBreakdownKind.Adjustment)
+    {
+        Key = key ?? string.Empty;
+        Amount = amount;
+        Kind = kind;
+    }
+}
+
+/// <summary>Exposes itemized read-only valuation factors that resolve to <see cref="IAppraisalValue.TrueValue"/>.</summary>
+public interface IAppraisalBreakdown : IItemComponent
+{
+    void WriteBreakdown(ICollection<AppraisalBreakdownEntry> entries);
+}
+
 /// <summary>Creates one detached commission item. Its components own all evidence, price and display state.</summary>
 public sealed class AppraisalTypeDefinition : FunctionDefinition
 {
@@ -128,7 +157,7 @@ public readonly struct AppraisalEstimatePreview
     public long PerfectMaxEstimate { get; }
     public int ProgressDelta { get; }
 
-    internal AppraisalEstimatePreview(int rank, int trueValue, int estimate, int grade, bool accepted,
+    public AppraisalEstimatePreview(int rank, int trueValue, int estimate, int grade, bool accepted,
         int feeRatePercent, long baseFee, long variableFee, long minAccepted, long maxAccepted,
         long perfectMin, long perfectMax, int progressDelta)
     {
@@ -156,6 +185,35 @@ public sealed class ShopAppraisal : IComponent
 
     internal void GiveOwnedItem(ResourceId id, ShopArea where) =>
         shop.RestoreItem(shop.ItemFactory.Create(id), where);
+
+    public int Rank => AppraisalClient.Rank(shop);
+
+    public int Progress => shop.Player.Get<StoryFlags>().Get<int>("appraisal.progress");
+
+    public int ProgressTarget
+    {
+        get
+        {
+            int rank = Rank;
+            if (rank >= 3) return 0;
+            var policy = shop.Catalog.Results.Get(BuiltInFlows.AppraisalPolicies).TryGet(AppraisalPolicyDefinition.DefaultId, out var def) ? def : null;
+            return policy != null && (uint)rank < (uint)policy.RankThresholds.Length
+                ? policy.RankThresholds[rank]
+                : (rank == 0 ? 100 : rank == 1 ? 150 : 250);
+        }
+    }
+
+    public IReadOnlyList<(AppraisalTypeDefinition Type, bool Allowed, bool CanBlock)> GetCommissionTypes()
+    {
+        var unlocked = AppraisalGuild.Unlocked(shop);
+        var result = new (AppraisalTypeDefinition, bool, bool)[unlocked.Length];
+        for (int i = 0; i < unlocked.Length; i++)
+        {
+            var t = unlocked[i];
+            result[i] = (t, !AppraisalGuild.Blocked(shop, t, unlocked), AppraisalGuild.CanBlock(shop, t, unlocked));
+        }
+        return result;
+    }
 
     public bool TryPreviewEstimate(IGameItem item, int estimate, out AppraisalEstimatePreview preview)
     {

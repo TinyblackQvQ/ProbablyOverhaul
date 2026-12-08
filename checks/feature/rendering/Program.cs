@@ -196,6 +196,23 @@ internal static class Program
 
         binding.Dispose();
         Check(string.Join(" ", log) == (useSecondEffect ? "dispose dispose" : "dispose"), "binding releases every prefix texture");
+        log.Clear();
+
+        var baseQueue = new ItemRenderQueue();
+        int baseReads = 0;
+        using var baseBinding = new ItemRenderBinding(item, baseQueue, () => new PrefixProbe(log),
+            () => { baseReads++; return new RenderLayerContent(null, new Rect(0, 0, 1, 1), uv: new Rect(9, 0, 1, 1)); });
+        var activate = typeof(ItemRenderBinding).GetMethod("ActivateView", BindingFlags.Instance | BindingFlags.NonPublic);
+        var deactivate = typeof(ItemRenderBinding).GetMethod("DeactivateView", BindingFlags.Instance | BindingFlags.NonPublic);
+        activate.Invoke(baseBinding, null);
+        baseQueue.Flush();
+        int before = baseReads;
+        log.Clear();
+        baseBinding.RequestBaseRedraw();
+        baseQueue.Flush();
+        Check(baseReads == before + 1 && string.Join(" ", log) == (useSecondEffect ? "compose9123 W compose45 X" : "compose9123 W"),
+            "base redraw schedules the queue even when no individual layer is pending");
+        deactivate.Invoke(baseBinding, null);
     }
 
     private sealed class PrefixContent : ContentMod

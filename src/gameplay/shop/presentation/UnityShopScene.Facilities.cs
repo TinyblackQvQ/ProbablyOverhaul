@@ -10,7 +10,7 @@ using ProbablyOverhaul.Presentation;
 
 namespace ProbablyOverhaul.Unity;
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     private sealed class FacilityFace
     {
@@ -20,13 +20,13 @@ public sealed partial class UnityShopScene
         internal Action Refresh;
     }
     private readonly Dictionary<ResourceId,FacilityFace> facilityFaces = new();
+    private readonly List<(Image Icon, GameObject Slot)> facilityDockSlots = new();
+    private RectTransform facilityDock;
     private int facilityLayoutVersion = -1;
     private bool facilityOutside;
     private void MountFacilities(ShopWindowLayout layout)
     {
         var view=AddGrid(ShopArea.Facilities,"Shop facilities",.2f,false);
-        view.Root.anchorMin=view.Root.anchorMax=view.Root.pivot=new Vector2(1,1);
-        view.Root.anchoredPosition=new Vector2(-12,-62);
         view.Root.gameObject.SetActive(false);
         foreach (var binding in visuals.Facilities)
         {
@@ -40,6 +40,15 @@ public sealed partial class UnityShopScene
             });
             if (binding.Value.Target != null && binding.Value.Target.GetComponent<ShopFixtureDrop>() == null)
                 binding.Value.Target.AddComponent<ShopFixtureDrop>().Facility = binding.Key;
+            if (binding.Value.Target != null && binding.Value.Target.GetComponent<ShopFixtureHint>() == null)
+            {
+                var hint = binding.Value.Target.AddComponent<ShopFixtureHint>();
+                hint.Prompt = FixturePrompt.Caption;
+                hint.CustomControlId = binding.Key;
+                hint.Caption = () => face.Item != null && !shop.IsOutside ? face.Item.DisplayName : null;
+                hint.Hover = HoverFixture;
+                customHints.Add(hint);
+            }
             facilityFaces.Add(face.Id,face);
         }
         if (shop.TryGet<ShopWaterSupply>(out var supply))
@@ -97,14 +106,97 @@ public sealed partial class UnityShopScene
             if (face.Item!=null) face.Item.Components.InformationChanged+=face.Refresh;
             face.Refresh();
         }
-        bool hasIndependentFacility=false;
+        view.ItemImages.Clear();
+        ClearFacilityDock();
+        var independent = new List<IGameItem>();
         foreach (var place in view.Grid.Placed)
-            if (!facilityFaces.ContainsKey(place.Item.Definition.Id)) { hasIndependentFacility=true; break; }
-        view.Root.gameObject.SetActive(hasIndependentFacility && !shop.IsOutside);
-        if (hasIndependentFacility) RefreshItems(view);
+            if (!facilityFaces.ContainsKey(place.Item.Definition.Id))
+                independent.Add(place.Item);
+        view.Root.gameObject.SetActive(false);
+        if (independent.Count > 0 && !shop.IsOutside)
+            BuildFacilityDock(view, independent);
     }
+
+    private void ClearFacilityDock()
+    {
+        foreach (var (icon, slot) in facilityDockSlots)
+        {
+            if (icon != null) itemLayers?.Show(icon, null);
+            if (slot != null)
+            {
+                slot.SetActive(false);
+                UnityEngine.Object.Destroy(slot);
+            }
+        }
+        facilityDockSlots.Clear();
+        if (facilityDock != null) facilityDock.gameObject.SetActive(false);
+    }
+
+    private void BuildFacilityDock(GridView view, List<IGameItem> items)
+    {
+        const int slotSize = 36, slotGap = 4, pad = 6;
+        if (facilityDock == null)
+        {
+            facilityDock = WindowUI.Box(root, "Shop facility dock", 0, 0, 0, 0);
+            facilityDock.anchorMin = facilityDock.anchorMax = facilityDock.pivot = new Vector2(1f, 0f);
+            facilityDock.anchoredPosition = new Vector2(-10f, 10f);
+            var backing = WindowUI.Image(WindowUI.Stretch(facilityDock, "Backing"), null, visuals.WindowPanelColor);
+            backing.raycastTarget = true;
+            if (visuals.WindowFrame != null)
+            {
+                var frame = WindowUI.Image(WindowUI.Stretch(facilityDock, "Frame"), visuals.WindowFrame, Color.white);
+                frame.type = Image.Type.Sliced;
+            }
+            facilityDock.gameObject.AddComponent<ShopPaperDrag>();
+            if (windowLayer != null && facilityDock.GetSiblingIndex() >= windowLayer.GetSiblingIndex())
+                facilityDock.SetSiblingIndex(Math.Max(0, windowLayer.GetSiblingIndex() - 1));
+        }
+
+        int totalWidth = pad * 2 + items.Count * slotSize + Math.Max(0, items.Count - 1) * slotGap;
+        int totalHeight = pad * 2 + slotSize;
+        facilityDock.sizeDelta = new Vector2(totalWidth, totalHeight);
+        facilityDock.gameObject.SetActive(true);
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            var facility = items[i];
+            int x = pad + i * (slotSize + slotGap);
+            var slot = RegionAt(facilityDock, "Facility " + facility.Definition.Id.Id, x, pad, slotSize, slotSize);
+            var cellBg = WindowUI.Image(slot, visuals.MachineSkin?.Flat, visuals.MachineSkin?.SocketColor ?? new Color(0.18f, 0.2f, 0.24f, 0.9f));
+            cellBg.raycastTarget = true;
+
+            var iconRect = WindowUI.Stretch(slot, "Icon");
+            iconRect.offsetMin = new Vector2(3, 3);
+            iconRect.offsetMax = new Vector2(-3, -3);
+            var icon = WindowUI.Image(iconRect, visuals.SpriteFor(facility), Color.white);
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+            view.ItemImages[facility] = icon;
+            itemLayers.Show(icon, facility);
+
+            slot.gameObject.AddComponent<ShopFixtureDrop>().Facility = facility.Definition.Id;
+            var hint = slot.gameObject.AddComponent<ShopFixtureHint>();
+            hint.CustomControlId = facility.Definition.Id;
+            hint.Caption = () => facility.DisplayName;
+            hint.Hover = HoverFixture;
+
+            var button = WindowUI.Button(slot, cellBg, () =>
+            {
+                if (shop.IsOutside || facility.Lifecycle != ItemLifecycle.Alive) return;
+                var itemTarget = new ShopWindowTarget(ShopArea.Facilities, facility);
+                if (TryUseQuickToolControl(facility.Definition.Id.FullId, itemTarget)) return;
+                if (quickTool != null) { shop.DropOn(quickTool, itemTarget); return; }
+                OpenItemWindow(ShopArea.Facilities, facility);
+            });
+            button.transition = Selectable.Transition.None;
+            ShopHoverOutline.Bind(button);
+            facilityDockSlots.Add((icon, slot.gameObject));
+        }
+    }
+
     private void UnbindFacilities()
     {
+        ClearFacilityDock();
         foreach (var face in facilityFaces.Values)
             if (face.Item!=null) face.Item.Components.InformationChanged-=face.Refresh;
         facilityFaces.Clear();

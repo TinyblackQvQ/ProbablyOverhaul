@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Dialogue;
@@ -8,11 +9,11 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Shop;
 
-internal sealed class RibwichEvidence : ItemComponent,IInspectionLayers,IAppraisalValue,IItemStateComponent
+internal sealed class RibwichEvidence : ItemComponent,IInspectionLayers,IAppraisalValue,IAppraisalBreakdown,IItemStateComponent
 {
-    private int year=425,month=1,facility=1,logo=-1,brand,bun,pickles,wrap;
+    private int year=425,month=1,facility=1,logo=-1,brand,bun,pickles,wrap,estimate=150;
     private bool doubleMeat, barcode=true, facilityMark=true;
-    public int Estimate { get; set; } = 150;
+    public int Estimate { get => estimate; set { if (estimate == value) return; estimate = value; MarkDataChanged(); } }
     private int Period => month is <1 or >12 ? 0 : year is >=425 and <=429 ? 1 : year is >=432 and <=438 ? 2 : 0;
     public int TrueValue
     {
@@ -24,6 +25,27 @@ internal sealed class RibwichEvidence : ItemComponent,IInspectionLayers,IApprais
             bool endMonth=year==425 && month==1 || year==438 && month==12;
             return 150+(doubleMeat?800:0)+(bun==1?300:0)+(endMonth?50:0)+(Period==1?80:0)+factoryBonus;
         }
+    }
+    public void WriteBreakdown(ICollection<AppraisalBreakdownEntry> entries)
+    {
+        if (entries == null) throw new ArgumentNullException(nameof(entries));
+        if (wrap != 0) { entries.Add(new AppraisalBreakdownEntry("damaged_wrap", 40, AppraisalBreakdownKind.Fixed)); return; }
+        if (Period == 0 || facility is <1 or >35 || brand != 0 || !barcode || !facilityMark ||
+            logo != (Period == 1 ? -1 : 0) || bun != pickles)
+        {
+            entries.Add(new AppraisalBreakdownEntry("counterfeit", 40, AppraisalBreakdownKind.Fixed));
+            return;
+        }
+        int total = 0;
+        void Add(string key, int amount) { if (amount == 0) return; entries.Add(new AppraisalBreakdownEntry(key, amount)); total += amount; }
+        Add("base", 150);
+        if (doubleMeat) Add("double_meat", 800);
+        if (bun == 1) Add("deluxe_edition", 300);
+        if (year == 425 && month == 1 || year == 438 && month == 12) Add("end_month", 50);
+        if (Period == 1) Add("first_run", 80);
+        int factoryBonus = facility switch { 1 or 2 or 5 or 8 or 21 or 34 => 50, 7 or 15 or 18 or 26 or 31 => -50, _ => 0 };
+        Add("facility", factoryBonus);
+        if (total < 40) entries.Add(new AppraisalBreakdownEntry("minimum", 40, AppraisalBreakdownKind.Minimum));
     }
     internal void Generate(Random random)
     {
@@ -73,12 +95,12 @@ internal sealed class RibwichEvidence : ItemComponent,IInspectionLayers,IApprais
     }
 }
 
-internal sealed class PlasmaEvidence : ItemComponent,IInspectionLayers,IAppraisalValue,IItemStateComponent
+internal sealed class PlasmaEvidence : ItemComponent,IInspectionLayers,IAppraisalValue,IAppraisalBreakdown,IItemStateComponent
 {
     private bool cracked,uncovered,reinforced;
-    private int wear;
+    private int wear,estimate=300;
     private string grade="Standard",seal="";
-    public int Estimate { get; set; }=300;
+    public int Estimate { get => estimate; set { if (estimate == value) return; estimate = value; MarkDataChanged(); } }
     public int TrueValue
     {
         get
@@ -92,6 +114,25 @@ internal sealed class PlasmaEvidence : ItemComponent,IInspectionLayers,IAppraisa
             int fuel=grade switch { "HighQuality"=>150,"Poor1" or "Poor2"=>-150,_=>0 };
             return Math.Max(90,300+bonus+fuel-45*wear-(cracked?150:0)-(uncovered?30:0)+(reinforced?60:0));
         }
+    }
+    public void WriteBreakdown(ICollection<AppraisalBreakdownEntry> entries)
+    {
+        if (entries == null) throw new ArgumentNullException(nameof(entries));
+        int total = 0;
+        void Add(string key, int amount) { if (amount == 0) return; entries.Add(new AppraisalBreakdownEntry(key, amount)); total += amount; }
+        Add("base", 300);
+        if (wear == 1) Add("wear", -45);
+        else if (wear > 1) Add("heavy_wear", -45 * wear);
+        if (cracked) Add("crack", -150);
+        if (uncovered) Add("screw", -30);
+        if (reinforced) Add("reinforced", 60);
+        if (grade is "Poor1" or "Poor2") Add("poor_color", -150);
+        else if (grade == "HighQuality") Add("high_color", 150);
+        if (seal == "LL" && grade != "HighQuality") Add("wld", 60);
+        else if (seal == "ZhongHua" && wear == 0 && !cracked && !uncovered && grade == "Standard") Add("zhs", 120);
+        else if (seal == "Republic" && !cracked && grade == "Standard") Add("rnr", 120);
+        else if (seal == "IgnitionLab" && !reinforced && wear == 0 && !cracked && !uncovered && grade == "HighQuality") Add("ign", 750);
+        if (total < 90) entries.Add(new AppraisalBreakdownEntry("minimum", 90, AppraisalBreakdownKind.Minimum));
     }
     internal void Generate(Random random)
     {
@@ -138,14 +179,14 @@ internal static class UpperRankCommissions
         Register("plasma_fuel",2,"Plasma fuel",300,"Items/items_ship","plasma_fuel_cell",4,2,"fuel_guide","manual1",
             () => new PlasmaEvidence(),(it,rng)=>it.Generate(rng));
         void Register<T>(string id,int rank,string name,int price,string atlas,string sprite,int width,int height,
-            string guide,string cover,Func<T> construct,Action<T,Random> generate) where T : ItemComponent,IAppraisalValue,IInspectionLayers
+            string guide,string cover,Func<T> construct,Action<T,Random> generate) where T : ItemComponent,IAppraisalValue,IAppraisalBreakdown,IInspectionLayers
         {
             plan.OnRegister(BuiltInFlows.Items,w=>
             {
                 StockItem.Define(w,id,name,price,atlas,sprite,width,height,b=>
                 {
                     var evidence=construct();
-                    b.Add<T>(evidence); b.Add<IAppraisalValue>(evidence); b.Add<IInspectionLayers>(evidence);
+                    b.Add<T>(evidence); b.Add<IAppraisalValue>(evidence); b.Add<IAppraisalBreakdown>(evidence); b.Add<IInspectionLayers>(evidence);
                 });
                 var reader=new ReadableDocument(StockItem.Document(guide));
                 StockItem.Define(w,guide,name+" guide",50,"Items/items_misc",cover,2,3,b=>b.Add<ReadableDocument>(reader),"document");

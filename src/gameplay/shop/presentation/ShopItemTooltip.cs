@@ -6,11 +6,11 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-internal sealed class ShopItemTooltip
+public class ShopItemTooltip
 {
     private readonly ShopItemInfoRows rows = new();
     private readonly ShopItemInfoControls controls = new();
-    private readonly RectTransform layer, panel;
+    private readonly RectTransform layer, panel, body;
     private readonly TextMeshProUGUI label;
     private readonly System.Collections.Generic.List<TextMeshProUGUI> columns = new();
     private int visibleColumns = 1, pages = 1, firstPage = 1;
@@ -19,6 +19,18 @@ internal sealed class ShopItemTooltip
     private readonly Image plate, border;
     private readonly ShopViewResources visuals;
     private readonly Canvas canvas;
+    public float? MaxWidthOverride { get; set; }
+    public float? FontSizeOverride { get; set; }
+    public float? ScaleOverride { get; set; }
+    public RectTransform Layer => layer;
+    public RectTransform Panel => panel;
+    public RectTransform Body => body;
+    public TextMeshProUGUI Label => label;
+    public Canvas Canvas => canvas;
+    public ShopItemInfoRows Rows => rows;
+    public ShopItemInfoControls Controls => controls;
+    public ShopViewResources Visuals => visuals;
+    public event System.Action Hidden;
 
     private readonly ItemPossession viewer;
     private readonly Shop.ShopSession shop;
@@ -43,7 +55,7 @@ internal sealed class ShopItemTooltip
         border.raycastTarget = false;
         plate.raycastTarget = false;
         panel.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
-        var body = WindowUI.Stretch(panel, "Tooltip contents");
+        body = WindowUI.Stretch(panel, "Tooltip contents");
         body.offsetMin = new Vector2(8, 8);
         body.offsetMax = new Vector2(-8, -8);
         label = WindowUI.Label(body, visuals.Font, visuals.TooltipFontSize, TextAlignmentOptions.TopLeft);
@@ -55,18 +67,26 @@ internal sealed class ShopItemTooltip
         panel.gameObject.SetActive(false);
     }
 
-    internal void Show(IGameItem item, ItemInfoView view, Vector2 point, bool unpaid = false, ItemInfo extra = default, int extraVersion = 0) =>
-        ShowCore(item, view, point, visuals.ItemTooltipOffset, unpaid, extra, extraVersion);
+    public void Show(IGameItem item, ItemInfoView view, Vector2 point, bool unpaid = false, ItemInfo extra = default, int extraVersion = 0, float scrollDelta = 0f) =>
+        ShowCore(item, view, point, visuals.ItemTooltipOffset, unpaid, extra, extraVersion, false, scrollDelta);
 
-    internal void ShowInfo(ItemInfo info, Vector2 point, Vector2 offset, int extraVersion = 0)
+    public void ShowInfo(ItemInfo info, Vector2 point, Vector2 offset, int extraVersion = 0, float scrollDelta = 0f)
     {
         if (info.IsEmpty) { Hide(); return; }
-        ShowCore(null, ItemInfoView.Details, point, offset, unpaid: false, info, extraVersion);
+        ShowCore(null, ItemInfoView.Details, point, offset, unpaid: false, info, extraVersion, false, scrollDelta);
     }
 
-    private float MeasureTextWidth(string text) => label.GetPreferredValues(text).x;
+    public void ShowControlInfo(ItemInfo info, string plainHint, int extraVersion = 0, float scrollDelta = 0f)
+    {
+        if (info.IsEmpty) { Hide(); return; }
+        if (plainHint != null) { ShowControlHint(plainHint); return; }
+        ShowCore(null, ItemInfoView.Details, Vector2.zero, Vector2.zero, unpaid: false, info, extraVersion, placeControl: true, scrollDelta);
+    }
 
-    private static ItemInfoModifiers ReadModifiers(bool dragging)
+    public float CurrentMaxWidth => Mathf.Max(8, MaxWidth(layer.rect) - 16);
+    public float MeasureTextWidth(string text) => label.GetPreferredValues(text).x;
+
+    internal static ItemInfoModifiers ReadModifiers(bool dragging)
     {
         var modifiers = dragging ? ItemInfoModifiers.Dragging : ItemInfoModifiers.None;
         if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) modifiers |= ItemInfoModifiers.Expand;
@@ -75,16 +95,20 @@ internal sealed class ShopItemTooltip
         return modifiers;
     }
 
-    private void ShowCore(IGameItem item, ItemInfoView view, Vector2 point, Vector2 offset, bool unpaid, ItemInfo extra, int extraVersion)
+    private void ShowCore(IGameItem item, ItemInfoView view, Vector2 point, Vector2 offset, bool unpaid, ItemInfo extra, int extraVersion, bool placeControl = false, float scrollDelta = 0f)
     {
         var bounds = layer.rect;
         if (fixtureText != null) { fixtureText = null; invalidate = true; }
+        float targetFontSize = FontSizeOverride ?? visuals.TooltipFontSize;
+        if (!Mathf.Approximately(label.fontSize, targetFontSize)) { label.fontSize = targetFontSize; invalidate = true; }
+        float targetScale = ScaleOverride ?? 1f;
+        if (!Mathf.Approximately(panel.localScale.x, targetScale)) panel.localScale = Vector3.one * targetScale;
         float maxWidth = MaxWidth(bounds);
         bool rebind = invalidate || !ReferenceEquals(item, rows.SelectedItem) || view != rows.View || lastViewport != bounds.size;
         if (rows.Read(item, view, rebind, includeItemText: item != null, visuals: visuals, unpaid: unpaid,
             unscaledTime: Time.unscaledTime, viewer: viewer, extra: extra, extraVersion: extraVersion,
             shop: shop, maxWidth: Mathf.Max(8, maxWidth - 16), measureWidth: MeasureTextWidth,
-            modifiers: ReadModifiers(item == null && !extra.IsEmpty)))
+            modifiers: ReadModifiers(item == null && !extra.IsEmpty), scrollDelta: scrollDelta))
         {
             panel.gameObject.SetActive(true);
             ResetColumns();
@@ -97,6 +121,7 @@ internal sealed class ShopItemTooltip
                 if (preferredWidth > 0)
                     panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, Mathf.Clamp(preferredWidth + 16, 24, maxWidth));
                 label.text = "";
+                LayoutRebuilder.ForceRebuildLayoutImmediate(panel);
                 height = controls.MeasureHeight();
             }
             else
@@ -145,27 +170,32 @@ internal sealed class ShopItemTooltip
             lastViewport = bounds.size;
             invalidate = false;
         }
-        Position(point, bounds, offset);
+        if (placeControl)
+            WindowPlacement.PlaceTooltip(panel, canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera, visuals.ControlTooltipPosition);
+        else
+            Position(point, bounds, offset);
     }
 
     // Measure in this canvas and font. Screen-pixel settings grow twice when the canvas itself is scaled.
-    private float MaxWidth(Rect bounds) => Mathf.Max(24, Mathf.Min(16 + 40 * label.GetPreferredValues("0").x, bounds.width * .5f));
+    private float MaxWidth(Rect bounds) => MaxWidthOverride is { } forced && forced > 24f
+        ? Mathf.Min(forced, bounds.width - 8f)
+        : Mathf.Max(24, Mathf.Min(16 + 40 * label.GetPreferredValues("0").x, bounds.width * .5f));
 
     private string fixtureText;
-    internal void ShowHint(string text, Vector2 point, Vector2 offset)
+    public void ShowHint(string text, Vector2 point, Vector2 offset)
     {
         LayoutHint(text, layer.rect);
         Position(point, layer.rect, offset);
     }
 
-    internal void ShowControlHint(string text)
+    public void ShowControlHint(string text)
     {
         LayoutHint(text, layer.rect);
         WindowPlacement.PlaceTooltip(panel, canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera,
             visuals.ControlTooltipPosition);
     }
 
-    private void LayoutHint(string text, Rect bounds)
+    public void LayoutHint(string text, Rect bounds)
     {
         if (invalidate || fixtureText != text || lastViewport != bounds.size)
         {
@@ -182,9 +212,10 @@ internal sealed class ShopItemTooltip
         }
     }
 
-    private void Position(Vector2 point, Rect bounds, Vector2 offset)
+    public void Position(Vector2 point, Rect bounds, Vector2 offset)
     {
-        var size = panel.sizeDelta;
+        var scale = panel.localScale;
+        var size = new Vector2(panel.sizeDelta.x * Mathf.Abs(scale.x), panel.sizeDelta.y * Mathf.Abs(scale.y));
         var position = point + offset;
         if (position.x + size.x > bounds.xMax) position.x = point.x - offset.x - size.x;
         if (position.y - size.y < bounds.yMin) position.y += size.y + 2 * offset.y;
@@ -193,7 +224,7 @@ internal sealed class ShopItemTooltip
         if (panel.anchoredPosition != position) panel.anchoredPosition = position;
     }
 
-    internal void Scroll(float delta)
+    public void Scroll(float delta)
     {
         if (delta == 0 || !panel.gameObject.activeSelf) return;
         if (controls.Visible) controls.Scroll(delta);
@@ -218,7 +249,7 @@ internal sealed class ShopItemTooltip
 
     internal void Invalidate(TMP_FontAsset font) { label.font = font; rows.InvalidateLanguage(); invalidate = true; }
 
-    internal void Hide()
+    public void Hide()
     {
         if (!panel.gameObject.activeSelf) return;
         panel.gameObject.SetActive(false);
@@ -226,5 +257,6 @@ internal sealed class ShopItemTooltip
         controls.Clear();
         label.text = "";
         invalidate = true;
+        Hidden?.Invoke();
     }
 }

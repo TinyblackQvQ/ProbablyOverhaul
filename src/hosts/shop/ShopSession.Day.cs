@@ -55,7 +55,7 @@ public readonly struct ShopCustomerDeparted
     internal ShopCustomerDeparted(ShopVisit visit) => Visit = visit;
 }
 
-public sealed class GenerateShopCustomers
+public class GenerateShopCustomers
 {
     private readonly ShopSession shop;
     private HashSet<ResourceId> invitations;
@@ -117,6 +117,77 @@ public sealed class GenerateShopCustomers
         return shop.Enqueue(queue, visit, false, index);
     }
 
+    public ShopVisit this[int index] => TryGetAt(index, out var visit)
+        ? visit
+        : throw new ArgumentOutOfRangeException(nameof(index));
+
+    public bool TryGetAt(int index, out ShopVisit visit)
+    {
+        if (invitations == null) throw new InvalidOperationException("Customer generation has finished.");
+        if ((uint)index >= (uint)queue.Count) { visit = null; return false; }
+        var node = NodeAt(index);
+        visit = node.Value;
+        return true;
+    }
+
+    public bool TryReplace(int index, ShopVisit replacement, bool disposeReplaced = false)
+    {
+        if (invitations == null) throw new InvalidOperationException("Customer generation has finished.");
+        if (replacement == null) throw new ArgumentNullException(nameof(replacement));
+        if ((uint)index >= (uint)queue.Count) return false;
+        var node = NodeAt(index);
+        if (!CanReplaceNode(node, replacement)) return false;
+        var old = node.Value;
+        replacement.Attraction ??= Attraction;
+        node.Value = replacement;
+        if (disposeReplaced && !ReferenceEquals(old, replacement)) old.Dispose();
+        return true;
+    }
+
+    public bool TryReplace(ResourceId customer, ShopVisit replacement, bool disposeReplaced = false)
+    {
+        if (invitations == null) throw new InvalidOperationException("Customer generation has finished.");
+        if (replacement == null) throw new ArgumentNullException(nameof(replacement));
+        for (var node = queue.First; node != null; node = node.Next)
+        {
+            if (!node.Value.Customer.Equals(customer)) continue;
+            if (!CanReplaceNode(node, replacement)) return false;
+            var old = node.Value;
+            replacement.Attraction ??= Attraction;
+            node.Value = replacement;
+            if (disposeReplaced && !ReferenceEquals(old, replacement)) old.Dispose();
+            return true;
+        }
+        return false;
+    }
+
+    public bool TryRemoveAt(int index, bool disposeRemoved = false)
+    {
+        if (invitations == null) throw new InvalidOperationException("Customer generation has finished.");
+        if ((uint)index >= (uint)queue.Count) return false;
+        var node = NodeAt(index);
+        var old = node.Value;
+        queue.Remove(node);
+        if (disposeRemoved) old.Dispose();
+        return true;
+    }
+
+    private LinkedListNode<ShopVisit> NodeAt(int index)
+    {
+        var node = queue.First;
+        for (int i = 0; i < index; i++) node = node.Next;
+        return node;
+    }
+
+    private bool CanReplaceNode(LinkedListNode<ShopVisit> node, ShopVisit replacement)
+    {
+        if (!shop.Catalog.TryGetCustomer(replacement.Customer, out var definition) || !definition.Available.Value(shop))
+            return false;
+        for (var other = queue.First; other != null; other = other.Next)
+            if (!ReferenceEquals(other, node) && other.Value.Customer.Equals(replacement.Customer)) return false;
+        return true;
+    }
+
     public void Offer(ResourceId customer)
     {
         if (invitations == null) throw new InvalidOperationException("Customer generation has finished.");
@@ -144,7 +215,7 @@ public sealed class GenerateShopCustomers
     }
 }
 
-public sealed partial class ShopSession
+public partial class ShopSession
 {
     private GameRun run;
     public IRunWorldCalendar WorldCalendar => run?.Calendar;
@@ -187,7 +258,7 @@ public sealed partial class ShopSession
     public int GarbageLevel { get; internal set; }
     public int TrashPenalty => GarbageLevel <= 2 ? 0 : (int)(AttractionBase.Value * (GarbageLevel * .05));
     public int Attractiveness => (int)Math.Clamp((long)AttractionBase.Value - TrashPenalty + AttractionAdjustment.Value, int.MinValue, int.MaxValue);
-    internal int RetailMarkupPercent => run?.Difficulty?.RetailMarkupPercent ?? 0;
+    public int RetailMarkupPercent => run?.Difficulty?.RetailMarkupPercent ?? 0;
     public int Day => run?.Day ?? 1;
     internal NewGame.DifficultyDefinition Difficulty => run?.Difficulty;
     public string Ending => run?.Ending;

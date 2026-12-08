@@ -14,7 +14,7 @@ using UnityEngine.UI;
 namespace ProbablyOverhaul.Unity;
 
 /// <summary>Shop controls on the installed window canvas. Placements are owned by the new session.</summary>
-public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILanguageRoot
+public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILanguageRoot
 {
     /// <summary>Original shop paper styling for windows mounted through this scene's window host.</summary>
     public PaperFormControls PaperForm => visuals.PaperForm;
@@ -38,16 +38,52 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
     private bool quickToolSticky;
     private ShopSpriteHighlight spriteHighlight;
     private ShopItemLayers itemLayers;
-    internal ShopItemLayers ItemLayers => itemLayers;
+    private readonly Dictionary<Resources.ResourceId, SceneAnchorEntry> anchors = new();
+    private static KeyCode[] dispatchableKeys;
+    private ShopInputEvent inputEvent;
+    private int scrollConsumedFrame = -1;
+    public ShopItemLayers ItemLayers => itemLayers;
+    public ShopSpriteHighlight SpriteHighlight => spriteHighlight;
+    public ShopItemTooltip Tooltip => tooltip;
+    public IReadOnlyDictionary<Resources.ResourceId, SceneAnchorEntry> Anchors => anchors;
+    public bool TryGetAnchor(Resources.ResourceId id, out SceneAnchorEntry anchor) => anchors.TryGetValue(id, out anchor);
+    public void RegisterAnchor(SceneAnchorEntry anchor)
+    {
+        if (anchor == null) throw new ArgumentNullException(nameof(anchor));
+        anchors[anchor.Id] = anchor;
+    }
+    /// <summary>Mounts a GameObject under the requested scene anchor (e.g., <see cref="ShopAnchors.ShutterFrame"/>) copying its sorting layer.</summary>
+    public GameObject MountWorldBanner(string name, Resources.ResourceId anchorId, int sortingOffset = -1, Resources.ResourceId? sortingSourceAnchor = null)
+    {
+        if (!TryGetAnchor(anchorId, out var anchor) || anchor.Transform == null) return null;
+        var go = new GameObject(string.IsNullOrEmpty(name) ? "ShopBanner" : name, typeof(UnityEngine.Rendering.SortingGroup));
+        go.transform.SetParent(anchor.Transform, false);
+        go.layer = anchor.GameObjectLayer;
+        var sort = anchor;
+        if (sortingSourceAnchor is { } srcId && TryGetAnchor(srcId, out var srcAnchor)) sort = srcAnchor;
+        var sg = go.GetComponent<UnityEngine.Rendering.SortingGroup>();
+        sg.sortingLayerID = sort.SortingLayerID;
+        sg.sortingOrder = sort.SortingOrder + sortingOffset;
+        return go;
+    }
 
-    internal GameObject ViewRoot => root != null ? root.gameObject : null;
+    public GameObject ViewRoot => root != null ? root.gameObject : null;
     public ShopSession Session => shop;
+    public bool IsMounted => root != null;
+    public bool IsDraggingItem => moving || dragInventory != null;
+    public bool IsAlternateCounterView => counterMode != CounterViewMode.Shop;
+    public bool IsQuickToolActive => quickTool != null;
+    public bool TryEquipQuickTool(ShopWindowTarget target, bool sticky = false) => SetQuickTool(target, sticky);
     public WindowHost Windows { get; private set; }
     public RectTransform WindowRoot => windowLayer;
     public ShopShutter Shutter => shutter;
+    /// <summary>Raised at the end of <see cref="Mount"/>, before <see cref="SceneDefinition{TScene}.Extend"/> extensions mount. Extensions should initialize in <see cref="ISceneExtension.Mount"/> instead of subscribing here.</summary>
     public event Action<UnityShopScene> SceneMounted;
     public event Action<UnityShopScene> SceneUnmounting;
     public event Action<bool> ShutterChanged;
+    public event Action<IGameItem> HoveredItemChanged;
+    public event Action SceneTicked;
+    public IGameItem CurrentHoveredItem { get; private set; }
     public Audio.AudioSystem Audio { get; private set; }
     private IDisposable shopSounds, languageRoot;
     internal UnityShopScene() { }
@@ -66,6 +102,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
     public void Mount(ItemRuntimeContext runtime)
     {
         runtime.RequireMainThread();
+        WindowUI.DefaultFont = visuals.Font;
         if (visuals.Dialogue == null) throw new InvalidOperationException("Shop dialogue layout is missing.");
         if (visuals.Pause == null) throw new InvalidOperationException("Shop pause layout is missing.");
         shop.Localize = visuals.Translate;
@@ -93,6 +130,16 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
         frontCounterInput = frontCounter.Root.gameObject.AddComponent<CanvasGroup>();
         var counter = AddGrid(ShopArea.Counter, "Back counter", .15f, false);
         var storage = AddGrid(ShopArea.Storage, "Player storage", 1f, true);
+        anchors.Clear();
+        foreach (var pair in visuals.Anchors) anchors[pair.Key] = pair.Value;
+        RegisterAnchor(new SceneAnchorEntry(ShopAnchors.FrontCounter, frontCounter.Root) { Canvas = visuals.Canvas, Camera = visuals.CounterCamera });
+        RegisterAnchor(new SceneAnchorEntry(ShopAnchors.BackCounter, counter.Root) { Canvas = visuals.Canvas, Camera = visuals.CounterCamera });
+        RegisterAnchor(new SceneAnchorEntry(ShopAnchors.Storage, storage.Root) { Canvas = visuals.Canvas, Camera = visuals.CounterCamera });
+        RegisterAnchor(new SceneAnchorEntry(ShopAnchors.WindowRoot, windowLayer) { Canvas = visuals.Canvas });
+        if (visuals.OverlayCanvas != null)
+            RegisterAnchor(new SceneAnchorEntry(ShopAnchors.OverlayCanvas, visuals.OverlayCanvas.transform) { Canvas = visuals.OverlayCanvas });
+        if (pointerLayer != null)
+            RegisterAnchor(new SceneAnchorEntry(ShopAnchors.PointerLayer, pointerLayer) { Canvas = pointerCanvas });
         var layout = root.gameObject.AddComponent<ShopWindowLayout>();
         layout.Storage = storage.Root;
         layout.Counter = counter.Root;
@@ -168,8 +215,16 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
             return;
         }
         if (console.Visible) return;
-        if (!keyboardConsumed && quickTool != null &&
-            EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>() == null)
+        bool scrollConsumed = false;
+        if (Mathf.Abs(Input.mouseScrollDelta.y) > 0.001f && DispatchShopScrollInput(Input.mouseScrollDelta.y))
+        {
+            scrollConsumed = true;
+            scrollConsumedFrame = Time.frameCount;
+        }
+        if (!keyboardConsumed && Input.anyKeyDown && DispatchShopInput()) keyboardConsumed = true;
+        if (!keyboardConsumed && (Input.GetMouseButtonUp(0) || Input.GetMouseButtonUp(1) || Input.GetMouseButtonUp(2)))
+            DispatchShopPointerUp();
+        if (!keyboardConsumed && quickTool != null && !IsTextInputFocused())
         {
             if (Input.anyKeyDown)
             {
@@ -183,7 +238,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
                     DispatchEquippedInput(Gameplay.ItemInputKind.KeyDown, (int)KeyCode.Escape, KeyCode.Escape.ToString()) == Gameplay.ItemInputResult.Block)
                     keyboardConsumed = true;
             }
-            if (!keyboardConsumed && Mathf.Abs(Input.mouseScrollDelta.y) > 0.001f)
+            if (!keyboardConsumed && !scrollConsumed && Mathf.Abs(Input.mouseScrollDelta.y) > 0.001f)
                 DispatchEquippedInput(Gameplay.ItemInputKind.Scroll, scrollDelta: Input.mouseScrollDelta.y);
         }
         if (!keyboardConsumed && Input.GetKeyDown(KeyCode.F5)) Save();
@@ -195,7 +250,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
         if (!keyboardConsumed && !moving && !banding && dragInventory == null && quickTool != null && Input.GetMouseButtonDown(0) &&
             PickEmptyBackground(Input.mousePosition)) return;
         if (!keyboardConsumed && Input.GetKeyDown(KeyCode.S) && !moving && dragInventory == null && quickTool == null && HoveredItem() == null &&
-            EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>() == null)
+            !IsTextInputFocused())
         {
             if (hoverInnerSlot != null) ShowItemMenu(hoverInnerSlot,Input.mousePosition);
             else if (hoverSurface != null)
@@ -205,7 +260,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
             }
         }
         if (!keyboardConsumed && Input.anyKeyDown && !shop.Conversation.IsActive && !Input.GetMouseButtonDown(0) &&
-            EventSystem.current?.currentSelectedGameObject?.GetComponent<TMP_InputField>() == null)
+            !IsTextInputFocused())
             for (int i=0; i<9; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i)))
                 {
@@ -226,8 +281,78 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
         if ((watchingPut || nestedPreviewValid && (TargetChanged || previewPolicyVersion != shop.PlacementPolicyVersion)) && (innerPointer ?? dragPointer) is { } activeDrag) PreviewInventoryDrag(activeDrag);
         RefreshFacilities();
         DrawItemHover();
+        SceneTicked?.Invoke();
         counterConversation.Draw(serviceWindow != null && serviceWindow.Root.gameObject.activeSelf);
         spriteHighlight.Sync();
+    }
+
+    private static bool IsTextInputFocused()
+    {
+        var es = EventSystem.current;
+        if (es == null) return false;
+        var selected = es.currentSelectedGameObject;
+        return selected != null && selected.GetComponent<TMP_InputField>() != null;
+    }
+
+    private bool DispatchShopScrollInput(float scrollDelta)
+    {
+        bool textInput = IsTextInputFocused();
+        var modifiers = ShopItemTooltip.ReadModifiers(false);
+        var hovered = HoveredItem();
+        var controlId = hovered == null ? fixtureHint?.ResolveControlId() : null;
+        var pos = Input.mousePosition;
+        inputEvent ??= new ShopInputEvent(shop);
+        inputEvent.Reset(ShopInputKind.Scroll, KeyCode.None, -1, scrollDelta, pos.x, pos.y, modifiers, hovered, controlId, textInput);
+        shop.Events.Publish(inputEvent);
+        return inputEvent.Consumed;
+    }
+
+    private bool DispatchShopInput()
+    {
+        dispatchableKeys ??= BuildDispatchableKeys();
+        bool textInput = IsTextInputFocused();
+        var modifiers = ShopItemTooltip.ReadModifiers(false);
+        var hovered = HoveredItem();
+        var controlId = hovered == null ? fixtureHint?.ResolveControlId() : null;
+        var pos = Input.mousePosition;
+        inputEvent ??= new ShopInputEvent(shop);
+        for (int i = 0; i < dispatchableKeys.Length; i++)
+        {
+            var key = dispatchableKeys[i];
+            if (!Input.GetKeyDown(key)) continue;
+            inputEvent.Reset(key, modifiers, hovered, textInput, controlId, pos.x, pos.y);
+            shop.Events.Publish(inputEvent);
+            if (inputEvent.Consumed) return true;
+        }
+        return false;
+    }
+
+    private void DispatchShopPointerUp()
+    {
+        bool textInput = IsTextInputFocused();
+        var modifiers = ShopItemTooltip.ReadModifiers(false);
+        var hovered = HoveredItem();
+        var controlId = hovered == null ? fixtureHint?.ResolveControlId() : null;
+        var pos = Input.mousePosition;
+        inputEvent ??= new ShopInputEvent(shop);
+        for (int button = 0; button <= 2; button++)
+        {
+            if (!Input.GetMouseButtonUp(button)) continue;
+            inputEvent.Reset(ShopInputKind.PointerUp, KeyCode.Mouse0 + button, button, 0f, pos.x, pos.y, modifiers, hovered, controlId, textInput);
+            shop.Events.Publish(inputEvent);
+        }
+    }
+
+    private static KeyCode[] BuildDispatchableKeys()
+    {
+        var all = (KeyCode[])Enum.GetValues(typeof(KeyCode));
+        var keys = new List<KeyCode>(all.Length);
+        for (int i = 0; i < all.Length; i++)
+        {
+            var k = all[i];
+            if (k > KeyCode.None && !keys.Contains(k)) keys.Add(k);
+        }
+        return keys.ToArray();
     }
 
     private RectTransform endingOverlay;
@@ -495,7 +620,12 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
             bool pruned = group.RemoveWhere(item => !view.Grid.Contains(item)) > 0;
             if (pruned || placementChanged)
             {
-                if (group.Count == 0) ClearGroup();
+                if (group.Count == 0 || (pruned && moving))
+                {
+                    bool hadRemaining = group.Count != 0;
+                    ClearGroup();
+                    if (!hadRemaining && pruned) SelectionChanged?.Invoke();
+                }
                 else
                 {
                     SetSelectionCells(view, !moving || group.Count > 1);
@@ -535,6 +665,7 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
 
     void ILanguageRoot.OnLanguageChanged(LanguageChange change)
     {
+        WindowUI.DefaultFont = visuals.Font;
         WindowLanguageChanged?.Invoke();
         if (actionConfirmation) RefreshActionConfirmation();
         shownDay = 0;
@@ -591,6 +722,9 @@ public sealed partial class UnityShopScene : IUnityWindowScene, IShopWindowScene
             if (view != null) view.Grid.LayoutChanged -= InvalidateGrids;
         gridsChanged = false;
         foreach (var hint in visuals.Hints) if (hint != null) hint.Hover = null;
+        foreach (var hint in customHints) if (hint != null) hint.Hover = null;
+        customHints.Clear();
+        anchors.Clear();
         fixtureHint = null;
         hoverSurface = null;
         hoverInnerSlot = null;

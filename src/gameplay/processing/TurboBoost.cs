@@ -9,6 +9,15 @@ public interface ITurboBoostTarget : IItemComponent { }
 /// <summary>Marks tools that activate a machine's turbo cycle and are excluded from printer stock.</summary>
 public interface ITurboBooster : IItemTargetTool { }
 
+/// <summary>Exposes read-only charge state for accumulating turbo boosters.</summary>
+public interface ITurboBoosterCharge : IItemComponent
+{
+    long Charge { get; }
+    int ChargeThreshold { get; }
+    int ChargeRate { get; }
+    bool AccumulatesCharges { get; }
+}
+
 public static class TurboBoost
 {
     public static bool IsEligible(IGameItem target) =>

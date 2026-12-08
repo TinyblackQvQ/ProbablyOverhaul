@@ -79,8 +79,14 @@ internal sealed class LimitedOutputCell : ItemComponent,IItemDropTarget,IItemPow
         ItemSound.Play(Owner,GameAudio.Ratchet);
         return true;
     }
+    public int Available => Owner?.Lifecycle == ItemLifecycle.Alive ? Output : 0;
     public bool CanSupply(int amount) => Owner?.Lifecycle == ItemLifecycle.Alive && (uint)amount <= Output;
     public bool TrySupply(int amount) => CanSupply(amount);
+    public int TrySupplyUpTo(int maxAmount)
+    {
+        if (maxAmount < 0) throw new ArgumentOutOfRangeException(nameof(maxAmount));
+        return Owner?.Lifecycle == ItemLifecycle.Alive ? Math.Min(Output, maxAmount) : 0;
+    }
     public void WriteInfo(in ItemInfoContext context, IItemInfoWriter writer)
     {
     var item = context.Item;
@@ -131,7 +137,7 @@ internal sealed class LimitedOutputCell : ItemComponent,IItemDropTarget,IItemPow
         upgrades=n; value=v;
     }
 }
-internal sealed class AccumulatingBooster : Workstation,IMachinePowerDraw,ITurboBooster,IBoosterUpgrade,IItemProcessor,IRechargeableMachine,ISocketStorage,IItemInfoProvider
+internal sealed class AccumulatingBooster : Workstation,IMachinePowerDraw,ITurboBooster,ITurboBoosterCharge,IBoosterUpgrade,IItemProcessor,IRechargeableMachine,ISocketStorage,IItemInfoProvider
 {
     private static readonly ResourceId BoostSound = new("ps", "sound", "turbo");
     private readonly bool hypertech;
@@ -139,6 +145,10 @@ internal sealed class AccumulatingBooster : Workstation,IMachinePowerDraw,ITurbo
     private int rate = 5;
     public int PowerDraw => rate;
     private long charge;
+    public long Charge => charge;
+    public int ChargeThreshold => 15;
+    public int ChargeRate => rate;
+    public bool AccumulatesCharges => hypertech;
     private (long charge, int rate, long language)? lastReading;
     private ItemInfoEntry statusLine, progressLine, storedLine, rateLine, upgradeLine;
     private AccumulatingBooster(WorkstationDefinition d,ItemBuilder b,bool hypertech,LaboratoryText text)
@@ -162,10 +172,12 @@ internal sealed class AccumulatingBooster : Workstation,IMachinePowerDraw,ITurbo
             var tool = new AccumulatingBooster(def,b,hypertech,text);
             b.Add<IItemInfoProvider>(tool);
             b.Add<IMachinePowerDraw>(tool);
-            b.Add<ITurboBooster>(tool); b.Add<IItemTargetTool>(tool); b.Add<IItemProcessor>(tool); b.Add<IItemMachine>(tool);
+            b.Add<ITurboBooster>(tool); b.Add<ITurboBoosterCharge>(tool); b.Add<IItemTargetTool>(tool); b.Add<IItemProcessor>(tool); b.Add<IItemMachine>(tool);
             b.Add<IWorkstationAccess>(tool); b.Add<IItemContents>(tool); b.Add<IRechargeableMachine>(tool); b.Add<ISocketStorage>(tool);
             if (hypertech) b.Add<IBoosterUpgrade>(tool);
-            b.Add<IItemInventoryPanel>(new FarmPanel(() => tool.Slots,new FarmPanel.Section(FarmPanel.Socket(0),backdrop:FarmPanel.Battery,icon:FarmPanel.Power)));
+            var panel = FarmPanel.Create(() => tool.Slots, () => tool, new FarmPanel.Section(FarmPanel.Socket(0), backdrop: FarmPanel.Battery, icon: FarmPanel.Power, sectionType: MachineSectionTypes.Power));
+            b.Add<IItemInventoryPanel>(panel);
+            b.Add<IMachineSectionLayout>(panel);
             if (!hypertech)
             {
                 ShabbyItemCondition.AttachTo(b);

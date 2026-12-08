@@ -152,6 +152,8 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
         finally { affixes.Clear(); BaseStatsChanged = null; }
     }
     public long UnitValue => Math.Max(1,(long)(Owner.Definition.DefaultUnitValue * (form switch { 0 => 1f, 3 => .85f, _ => .92f })) + priceAdjustment);
+    /// <summary>Returns a defensive copy of the persistent state object stored for the affix at <paramref name="index"/>.</summary>
+    public JObject ReadAffixData(int index) => (uint)index < (uint)affixes.Count ? (JObject)affixes[index].Data?.DeepClone() : null;
     public string StateKey => "ps::component/system_module";
     public int SchemaVersion => 2;
     public JObject SaveData()

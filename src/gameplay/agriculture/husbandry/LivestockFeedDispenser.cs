@@ -74,6 +74,30 @@ public sealed class LivestockFeedDispenser : ItemComponent, IFeedTarget, IFeedDi
     public int Total { get; private set; }
     public int StoredCalories => Total;
     public int CapacityCalories => Capacity;
+    public void ReadStoredBreakdown(out int mysteryMeat, out int otherFood, out int pellets, out int industrial, IDictionary<string, int> speciesMeat = null)
+    {
+        mysteryMeat = otherFood = pellets = industrial = 0;
+        foreach (var bin in bins)
+        {
+            switch (bin.Kind)
+            {
+                case FoodKind.Meat:
+                    if (!string.IsNullOrEmpty(bin.Species))
+                    {
+                        if (speciesMeat != null)
+                        {
+                            string key = texts.ResolveSpecies(bin.Species);
+                            speciesMeat[key] = speciesMeat.TryGetValue(key, out int cur) ? cur + bin.Calories : bin.Calories;
+                        }
+                    }
+                    else mysteryMeat += bin.Calories;
+                    break;
+                case FoodKind.Other: otherFood += bin.Calories; break;
+                case FoodKind.Pellets: pellets += bin.Calories; break;
+                case FoodKind.Industrial: industrial += bin.Calories; break;
+            }
+        }
+    }
     public LivestockFeedDispenser() : this(null) { }
     internal LivestockFeedDispenser(FeedDispenserTexts info) => texts = info ?? FeedDispenserTexts.CreateFallback();
     public void SetTarget(int percent)

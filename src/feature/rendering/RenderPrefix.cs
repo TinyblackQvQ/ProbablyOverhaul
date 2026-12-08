@@ -11,17 +11,22 @@ public interface IPrefixCompositor : IDisposable
     RenderLayerContent Compose(IReadOnlyList<RenderLayerContent> layers, Rect bounds);
 }
 
-internal sealed class RenderPrefix : IDisposable
+public class RenderPrefix : IDisposable
 {
     private readonly Stage[] stages;
     private readonly Func<IPrefixCompositor> createCompositor;
+    private readonly Func<RenderLayerContent> readBaseLayer;
     private int firstDirty = int.MaxValue;
     private bool disposed;
+    internal bool IncludesBase => stages.Length > 0 && stages[0].IncludeBase;
+    internal bool HasDirty => firstDirty < stages.Length;
     public int FirstVisibleLayer { get; }
 
-    internal RenderPrefix(RenderLayerBinding[] layers, Func<IPrefixCompositor> createCompositor)
+    internal RenderPrefix(RenderLayerBinding[] layers, Func<IPrefixCompositor> createCompositor,
+        Func<RenderLayerContent> readBaseLayer = null)
     {
         this.createCompositor = createCompositor;
+        this.readBaseLayer = readBaseLayer;
         var entries = new List<Stage>();
         int start = 0;
         for (int i = 0; i < layers.Length; i++)
@@ -34,11 +39,18 @@ internal sealed class RenderPrefix : IDisposable
             var inputs = new RenderLayerBinding[i - start];
             Array.Copy(layers, start, inputs, 0, inputs.Length);
             foreach (var input in inputs) input.NextPrefixIndex = entries.Count;
-            entries.Add(new Stage(layer, inputs));
+            bool includeBase = entries.Count == 0 && readBaseLayer != null;
+            entries.Add(new Stage(layer, inputs, includeBase));
             start = i;
         }
         stages = entries.ToArray();
         FirstVisibleLayer = start;
+    }
+
+    internal void InvalidateBase()
+    {
+        if (stages.Length == 0 || !stages[0].IncludeBase) return;
+        InvalidateInput(0);
     }
 
     internal void Invalidate(RenderLayerBinding layer)
@@ -73,10 +85,19 @@ internal sealed class RenderPrefix : IDisposable
                 if (stage.InputDirty)
                 {
                     Rect? bounds = null;
+                    int offset = 0;
+                    if (stage.IncludeBase)
+                    {
+                        var baseContent = readBaseLayer();
+                        stage.Contents[0] = baseContent;
+                        offset = 1;
+                        if (baseContent.Bounds.HasValue || baseContent.Texture != null || baseContent.Material != null)
+                            bounds = baseContent.Bounds ?? RenderLayerContent.ItemBounds;
+                    }
                     for (int j = 0; j < stage.Inputs.Length; j++)
                     {
                         var content = stage.Inputs[j].Current;
-                        stage.Contents[j] = content;
+                        stage.Contents[offset + j] = content;
                         if (!content.Bounds.HasValue && content.Texture == null && content.Material == null) continue;
                         var rect = content.Bounds ?? RenderLayerContent.ItemBounds;
                         bounds = bounds is Rect combined
@@ -133,16 +154,18 @@ internal sealed class RenderPrefix : IDisposable
         internal readonly RenderLayerBinding Layer;
         internal readonly RenderLayerBinding[] Inputs;
         internal readonly RenderLayerContent[] Contents;
+        internal readonly bool IncludeBase;
         internal IPrefixCompositor Compositor;
         internal RenderLayerContent Prefix;
         internal bool Dirty;
         internal bool InputDirty = true;
 
-        internal Stage(RenderLayerBinding layer, RenderLayerBinding[] inputs)
+        internal Stage(RenderLayerBinding layer, RenderLayerBinding[] inputs, bool includeBase)
         {
             Layer = layer;
             Inputs = inputs;
-            Contents = new RenderLayerContent[inputs.Length];
+            IncludeBase = includeBase;
+            Contents = new RenderLayerContent[inputs.Length + (includeBase ? 1 : 0)];
         }
     }
 }

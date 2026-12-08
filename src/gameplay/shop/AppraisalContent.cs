@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
@@ -11,19 +12,38 @@ using ProbablyOverhaul.Story.Content;
 
 namespace ProbablyOverhaul.Shop;
 
-internal sealed class ProstheticHand : ItemComponent,IInspectionLayers,IAppraisalValue,IItemSpriteVariant,IItemStateComponent
+internal sealed class ProstheticHand : ItemComponent,IInspectionLayers,IAppraisalValue,IAppraisalBreakdown,IItemSpriteVariant,IItemStateComponent
 {
     // Material, interface and condition use the same indices as their authored image sets.
-    private int material, connector, wear;
+    private int material, connector, wear, estimate = 100;
     private bool symbol, armor, blade;
     private static readonly ShopSpriteReference[] sprites = new[] {"hand_steel","hand_carbon","hand_gold"}.Select(s=>new ShopSpriteReference("Items/items_inspectable",s)).ToArray();
     public ShopSpriteReference Art => sprites[material];
-    public int Estimate { get; set; } = 100;
+    public int Estimate { get => estimate; set { if (estimate == value) return; estimate = value; MarkDataChanged(); } }
     public int TrueValue => Math.Max(50,100 + (material == 2 ? 200 : material == 1 ? 50 : 0)
         + (connector == 2 ? 120 : connector == 1 ? 45 : connector < 0 ? -60 : 0)
         - (wear == 1 ? 35 : wear == 2 ? 85 : 0) + (armor ? 50 : 0) + (blade ? 80 : 0)
         + (material == 1 && connector >= 1 && wear == 0 && armor && blade ? 100 : 0)
         + (material == 2 && connector == 2 && wear == 0 ? 200 : 0));
+    public void WriteBreakdown(ICollection<AppraisalBreakdownEntry> entries)
+    {
+        if (entries == null) throw new ArgumentNullException(nameof(entries));
+        int total = 0;
+        void Add(string key, int amount) { if (amount == 0) return; entries.Add(new AppraisalBreakdownEntry(key, amount)); total += amount; }
+        Add("base", 100);
+        if (material == 2) Add("gold", 200);
+        else if (material == 1) Add("carbon", 50);
+        if (connector == 2) Add("neural", 120);
+        else if (connector == 1) Add("emg_plus", 45);
+        else if (connector < 0) Add("unspecified", -60);
+        if (wear == 1) Add("wear", -35);
+        else if (wear == 2) Add("damage", -85);
+        if (armor) Add("armor", 50);
+        if (blade) Add("blade", 80);
+        if (material == 1 && connector >= 1 && wear == 0 && armor && blade) Add("tactical", 100);
+        if (material == 2 && connector == 2 && wear == 0) Add("deluxe_set", 200);
+        if (total < 50) entries.Add(new AppraisalBreakdownEntry("minimum", 50, AppraisalBreakdownKind.Minimum));
+    }
     internal void Generate(Random rng)
     {
         bool Chance(int p) => rng.Next(100)<p;
@@ -83,7 +103,7 @@ internal static class AppraisalContent
             }));
         plan.OnRegister(BuiltInFlows.Items,w => {
             StockItem.Define(w,"hand","Prosthetic Hand",100,"Items/items_inspectable","hand_steel",2,3,b => {
-                var hand=new ProstheticHand(); b.Add<ProstheticHand>(hand); b.Add<IInspectionLayers>(hand); b.Add<IAppraisalValue>(hand); b.Add<IItemSpriteVariant>(hand);
+                var hand=new ProstheticHand(); b.Add<ProstheticHand>(hand); b.Add<IInspectionLayers>(hand); b.Add<IAppraisalValue>(hand); b.Add<IAppraisalBreakdown>(hand); b.Add<IItemSpriteVariant>(hand);
             });
         });
         plan.OnRegister(BuiltInFlows.AppraisalTypes,w => w.Register(new AppraisalTypeDefinition(HandType,0,ctx => {

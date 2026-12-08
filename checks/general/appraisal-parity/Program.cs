@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
@@ -63,6 +64,20 @@ internal static class Program
                 var quote=item.Get<IAppraisalValue>();
                 int native=Reference(item.Definition.Id.Id,((IItemStateComponent)quote).SaveData());
                 if (quote.TrueValue!=native) throw new Exception(item.Definition.Id+" framework "+quote.TrueValue+" native "+native);
+                if (!item.TryGet<IAppraisalBreakdown>(out var breakdown)) throw new Exception(item.Definition.Id+" missing IAppraisalBreakdown");
+                var entries=new List<AppraisalBreakdownEntry>();
+                breakdown.WriteBreakdown(entries);
+                int sum=0;
+                foreach (var entry in entries)
+                {
+                    sum=entry.Kind switch
+                    {
+                        AppraisalBreakdownKind.Fixed => entry.Amount,
+                        AppraisalBreakdownKind.Minimum => Math.Max(sum, entry.Amount),
+                        _ => sum + entry.Amount
+                    };
+                }
+                if (entries.Count==0 || sum!=quote.TrueValue) throw new Exception(item.Definition.Id+" breakdown "+sum+" true "+quote.TrueValue);
             }
             Console.WriteLine(type.Id+" 128 generated items matched the REV13 pricing method.");
         }

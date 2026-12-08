@@ -8,7 +8,7 @@ using UnityEngine.UI;
 namespace ProbablyOverhaul.Unity.Visuals;
 
 /// <summary>Get the application's queue from the mounted runtime. All its views share the PO clock.</summary>
-public sealed class ItemRenderQueue : IRuntimeUpdates, Components.IComponent
+public class ItemRenderQueue : IRuntimeUpdates, Components.IComponent
 {
     private readonly int threadId = Environment.CurrentManagedThreadId;
     private readonly Queue<ItemRenderBinding> pending = new Queue<ItemRenderBinding>();
@@ -64,7 +64,7 @@ public sealed class ItemRenderQueue : IRuntimeUpdates, Components.IComponent
 }
 
 /// <summary>One binding per item. Attach all of that item's active views to it on the Unity thread.</summary>
-public sealed class ItemRenderBinding : IDisposable
+public class ItemRenderBinding : IDisposable
 {
     private readonly IGameItem item;
     private readonly ItemRenderQueue queue;
@@ -80,13 +80,19 @@ public sealed class ItemRenderBinding : IDisposable
 
     public IReadOnlyList<RenderLayerBinding> Layers { get; }
     internal int FirstVisibleLayer => prefix?.FirstVisibleLayer ?? 0;
+    internal bool IncludesBaseInPrefix => prefix != null && prefix.IncludesBase && FirstVisibleLayer > 0;
 
-    public ItemRenderBinding(IGameItem item, ItemRenderQueue queue) : this(item, queue, null) { }
+    public ItemRenderBinding(IGameItem item, ItemRenderQueue queue) : this(item, queue, null, null) { }
 
     public ItemRenderBinding(IGameItem item, ItemRenderQueue queue, int prefixWidth, int prefixHeight)
-        : this(item, queue, () => new UnityPrefixCompositor(prefixWidth, prefixHeight)) { }
+        : this(item, queue, () => new UnityPrefixCompositor(prefixWidth, prefixHeight), null) { }
 
-    public ItemRenderBinding(IGameItem item, ItemRenderQueue queue, Func<IPrefixCompositor> createCompositor)
+    public ItemRenderBinding(IGameItem item, ItemRenderQueue queue, int prefixWidth, int prefixHeight,
+        Func<RenderLayerContent> readBaseLayer)
+        : this(item, queue, () => new UnityPrefixCompositor(prefixWidth, prefixHeight), readBaseLayer) { }
+
+    public ItemRenderBinding(IGameItem item, ItemRenderQueue queue, Func<IPrefixCompositor> createCompositor,
+        Func<RenderLayerContent> readBaseLayer = null)
     {
         this.item = item ?? throw new ArgumentNullException(nameof(item));
         this.queue = queue ?? throw new ArgumentNullException(nameof(queue));
@@ -99,7 +105,8 @@ public sealed class ItemRenderBinding : IDisposable
             layers[i] = new RenderLayerBinding(this, assets.Layers[i], i);
             hasPrefix |= layers[i].PrefixEffect != null;
         }
-        if (hasPrefix) prefix = new RenderPrefix(layers, createCompositor);
+        if (hasPrefix) prefix = new RenderPrefix(layers, createCompositor,
+            item.TryGet<IReplacesBaseSprite>(out _) ? null : readBaseLayer);
         Layers = Array.AsReadOnly(layers);
         try
         {
@@ -177,7 +184,16 @@ public sealed class ItemRenderBinding : IDisposable
     public void RequestRedraw()
     {
         RequireThread();
+        prefix?.InvalidateBase();
         for (int i = 0; i < Layers.Count; i++) Layers[i].RequestRedraw();
+    }
+
+    public void RequestBaseRedraw()
+    {
+        RequireThread();
+        if (disposed || prefix == null) return;
+        prefix.InvalidateBase();
+        Schedule();
     }
 
     public void Flush()
@@ -242,7 +258,7 @@ public sealed class ItemRenderBinding : IDisposable
 
     private void Schedule()
     {
-        if (scheduled || disposed || activeViews == 0 || pending.Count == 0) return;
+        if (scheduled || disposed || activeViews == 0 || (pending.Count == 0 && prefix?.HasDirty != true)) return;
         scheduled = true;
         queue.Enqueue(this);
     }
@@ -277,7 +293,7 @@ public sealed class ItemRenderBinding : IDisposable
     }
 }
 
-public sealed class RenderLayerBinding
+public class RenderLayerBinding
 {
     private readonly ItemRenderBinding owner;
     private readonly RenderLayer definition;
@@ -313,7 +329,7 @@ public sealed class RenderLayerBinding
     internal void Release() => Changed = null;
 }
 
-public sealed class ItemRenderView : MonoBehaviour, IDisposable
+public class ItemRenderView : MonoBehaviour, IDisposable
 {
     private readonly List<ViewLayer> layers = new List<ViewLayer>();
     private ItemRenderBinding binding;
