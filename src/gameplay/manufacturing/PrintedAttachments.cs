@@ -273,8 +273,8 @@ internal static partial class PrintingContent
         }
         Part("silencer2", "Silencer2", 90, "111", EquipmentSocketKind.Barrel,
             new[] { 0, 40, 0, 25, -10, 0 }, new[] { 0, 12, 0, 8, -3, 0 }, footprint: barrel, suppression: SuppressionLevel.Regular);
-        Part("barrel", "Barrel", 60, "11", EquipmentSocketKind.Barrel,
-            new[] { 0, 0, 0, 0, -20, 25 }, new[] { 0, 0, 0, 0, -6, 8 }, footprint: barrel, accepts: m => CompactMagazine.Equals(m.MagazineType));
+        Part("barrel", "Barrel", 80, "11", EquipmentSocketKind.Barrel,
+            new[] { 15, 0, -5, 0, -20, 25 }, new[] { 5, 0, -2, 0, -6, 8 }, footprint: barrel, accepts: m => CompactMagazine.Equals(m.MagazineType));
         Part("compensator", "Compensator", 50, "1", EquipmentSocketKind.Barrel,
             new[] { 0, 10, 0, 30, -5, 0 }, new[] { 0, 3, 0, 9, -2, 0 }, footprint: barrel);
         Part("mag_10mm_smg", "Mag 10Mm Smg", 55, "1/1", EquipmentSocketKind.Magazine,

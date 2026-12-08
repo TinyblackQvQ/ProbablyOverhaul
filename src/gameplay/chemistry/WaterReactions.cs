@@ -26,19 +26,21 @@ internal static class WaterReactions
         var mush = Get("coffee_mush");
         var caffeine = Get("caffeine");
         var residue = Get("plant_matter");
-        void Extract(string id, int order, Chemical solvent, double temperature, double fraction, double yield)
+        void Extract(string id, int order, Chemical solvent, double temperature, double fraction, double efficiencySlice, double yield)
         {
             writer.RegisterChemicalRecipe(id, order, new[] { mush, solvent }, liquid =>
             {
-                int processed = Math.Max(1, (int)Math.Round(liquid.GetAmount(mush) * fraction));
-                double available = Math.Min(1, liquid.GetAmount(solvent) / (5.0 * processed));
+                int currentMush = liquid.GetAmount(mush);
+                int processed = Math.Max(1, (int)Math.Round(currentMush * fraction));
+                int slice = Math.Max(1, (int)Math.Round(currentMush * efficiencySlice));
+                double available = Math.Min(1, liquid.GetAmount(solvent) / (5.0 * slice));
                 int extracted = (int)Math.Round(processed * yield * available);
                 liquid.TryConvert(mush, processed, caffeine, extracted);
                 liquid.AddAmount(residue, processed - extracted);
             }, new ChemicalRecipeEntryTemperature(NumberRelation.MoreOrEqual, temperature));
         }
-        Extract("coffee_extraction_solvent", 50, alcohol, 50, .15, .75);
-        Extract("coffee_extraction_water", 60, Get("water"), 80, .05, .125);
+        Extract("coffee_extraction_solvent", 50, alcohol, 50, .20, .15, .75);
+        Extract("coffee_extraction_water", 60, Get("water"), 80, .20, .05, .125);
 
         writer.RegisterChemicalRecipe("organic_waste_mineralization", 120, new[] { waste }, liquid =>
         {
@@ -58,6 +60,18 @@ internal static class WaterReactions
             liquid.TryConvert(protein, amount, debris, amount);
             liquid.TryConsume(difference > 0 ? acid : alkali, amount);
         });
+        if (writer.Chemicals.TryGet(new ResourceId(ResourceId.VanillaSource, "chemical", "sugar"), out var sugar))
+        {
+            writer.RegisterChemicalRecipe("sugar_precipitation", 155, new[] { sugar }, liquid =>
+            {
+                int difference = liquid.GetAmount(acid) - liquid.GetAmount(alkali);
+                int available = Math.Min(Math.Abs(difference), liquid.GetAmount(sugar));
+                if (available == 0) return;
+                int amount = Math.Min(available, Math.Max(1, (int)(available * 0.2)));
+                liquid.TryConvert(sugar, amount, debris, amount);
+                liquid.TryConsume(difference > 0 ? acid : alkali, amount);
+            });
+        }
         writer.RegisterChemicalRecipe("acid_base_neutralization", 170, new[] { acid, alkali }, liquid =>
         {
             int available = Math.Min(liquid.GetAmount(acid), liquid.GetAmount(alkali));

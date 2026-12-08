@@ -43,11 +43,23 @@ public sealed class PurifierDefinition : MachineDefinition
     public static readonly SlotGrid ModuleGrid = new SlotGrid(2, 7, 5);
     internal I18n.TextRef RemovedText, PurityText;
     private readonly List<PurifierContaminant> contaminants = new();
+    private PurifierRemovalMode removalMode;
     private PurifierTreatment treatment;
     private bool assembled;
     public Chemical Water { get; }
     public IReadOnlyList<PurifierContaminant> Contaminants => contaminants;
-    public PurifierTreatment Treatment => treatment ??= new PurifierTreatment(Water, contaminants);
+    public PurifierRemovalMode RemovalMode
+    {
+        get => removalMode;
+        set
+        {
+            RequireEditableContaminants();
+            if (removalMode == value) return;
+            removalMode = value;
+            treatment = null;
+        }
+    }
+    public PurifierTreatment Treatment => treatment ??= new PurifierTreatment(Water, contaminants, removalMode);
     public int PowerUse { get; }
     /// <summary>Read-only rule for the budget and target. Both status previews and actual cycles call it.</summary>
     public HandlerSlot<Func<PurifierCycleInput, PurifierCycleLimits>> TreatmentLimitsHandler { get; }
@@ -57,12 +69,14 @@ public sealed class PurifierDefinition : MachineDefinition
 
     public PurifierDefinition(ResourceId id, ShapeGrid shape, Chemical water,
         IEnumerable<PurifierContaminant> contaminants, Func<PurifierCycleInput, PurifierCycleLimits> treatmentLimits,
-        Func<IGameItem, bool> acceptsNote = null, int powerUse = 4)
+        Func<IGameItem, bool> acceptsNote = null, int powerUse = 4,
+        PurifierRemovalMode removalMode = PurifierRemovalMode.Proportional)
         : base(id, shape)
     {
         if (powerUse < 0) throw new ArgumentOutOfRangeException(nameof(powerUse));
         Water = water ?? throw new ArgumentNullException(nameof(water));
         PowerUse = powerUse;
+        this.removalMode = removalMode;
         SetContaminants(contaminants ?? throw new ArgumentNullException(nameof(contaminants)));
         TreatmentLimitsHandler = CreateHandler("treatment/limits", treatmentLimits ?? throw new ArgumentNullException(nameof(treatmentLimits)));
         NoteInputHandler = CreateHandler<Func<IGameItem, bool>>("input/note", acceptsNote ?? (_ => false));

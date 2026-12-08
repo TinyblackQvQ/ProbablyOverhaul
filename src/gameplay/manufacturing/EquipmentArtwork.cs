@@ -284,8 +284,8 @@ public static class EquipmentArtwork
             Position("smg", mod, smgX, smgY);
             Position("shotgun", mod, sgX, sgY);
         }
-        AddAll("rds", 16, 4, 16, 5, 16, 4, 16, 4, 32, 5, 32, 4);
-        AddAll("rds_makeshift", 17, 5, 16, 7, 16, 5, 20, 5, 32, 5, 38, 5);
+        AddAll("rds", 15, 4, 15, 5, 15, 4, 15, 4, 31, 5, 31, 4);
+        AddAll("rds_makeshift", 17, 5, 16, 6, 16, 5, 20, 5, 32, 6, 38, 5);
         AddAll("silencer", 62, -3, 60, -1, 62, -3, 63, -4, 109, -6, 109, -4);
         AddAll("silencer2", 62, -5, 60, -2, 61, -4, 62, -5, 109, -6, 109, -5);
         AddAll("silencer_makeshift", 62, -2, 61, -1, 62, -2, 62, -3, 109, -3, 109, -3);

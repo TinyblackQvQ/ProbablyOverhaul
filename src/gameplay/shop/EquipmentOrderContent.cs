@@ -104,7 +104,11 @@ internal static partial class EquipmentOrderContent
                 customer.LocalizedName = name;
                 customer.Trade = new CustomerTrade((visit, item) => visit.Get<IEquipmentOrder>().Bid(item),
                     acceptsRetailMarkup: true, refuseContrabandChance: _ => 0,
-                    agreedPayment: (visit, item) => visit.Get<IEquipmentOrder>().Payment(item)) { AllowsBargaining = false };
+                    agreedPayment: (visit, item) => visit.Get<IEquipmentOrder>().Payment(item))
+                {
+                    AllowsBargaining = false,
+                    AllowsBargainingFor = visit => visit.TryGet<IEquipmentOrder>(out var order) && !order.Pending
+                };
                 CustomerReception.Configure(customer);
                 customer.Extend(i == 0 ? CustomerPortraits.Scavenger : i == 1 ? CustomerPortraits.Mercenary : CustomerPortraits.Upper);
                 customer.Extend((shop, visit) =>

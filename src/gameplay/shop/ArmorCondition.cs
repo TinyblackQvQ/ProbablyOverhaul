@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Dialogue;
@@ -22,8 +23,9 @@ public interface IArmorCondition : IItemComponent
     void SetCondition(int remaining, int capacity);
 }
 
-internal sealed class ArmorCondition : ItemComponent, IArmorCondition, IItemUnitValue, IItemStateComponent, IItemInfoProvider
+public class ArmorCondition : ItemComponent, IArmorCondition, IItemUnitValue, IItemStateComponent, IItemInfoProvider
 {
+    private static readonly ResourceId BackpackCategory = StockItem.Category("backpack");
     private readonly int original;
     private readonly TextRef[] labels;
     private readonly string[] readings;
@@ -33,14 +35,18 @@ internal sealed class ArmorCondition : ItemComponent, IArmorCondition, IItemUnit
     public int Mitigation { get; }
     public int AccuracyModifier { get; }
     public int DodgeModifier { get; }
+    public bool ShowInTooltip { get; set; }
     public long UnitValue => Owner.Definition.DefaultUnitValue + (Remaining + (long)Capacity) * Efficiency / 100;
-    internal ArmorCondition(TextRef[] labels, int capacity, int efficiency, int mitigation, int accuracy, int dodge)
+    public ArmorCondition(TextRef[] labels, int capacity, int efficiency, int mitigation, int accuracy, int dodge, bool showInTooltip = true)
     {
         this.labels = labels;
         Remaining = Capacity = original = capacity;
         Efficiency = efficiency; Mitigation = mitigation; AccuracyModifier = accuracy; DodgeModifier = dodge;
-        readings = new[] { capacity + "/" + capacity, efficiency + "%", mitigation + "%", accuracy.ToString(), dodge.ToString() };
+        ShowInTooltip = showInTooltip;
+        readings = new[] { capacity + "/" + capacity, efficiency + "%", mitigation + "%", FormatModifier(accuracy), FormatModifier(dodge) };
     }
+    public static string FormatModifier(int value) =>
+        value > 0 ? "+" + value.ToString(CultureInfo.InvariantCulture) : value.ToString(CultureInfo.InvariantCulture);
     public void SetCondition(int remaining, int capacity)
     {
         Owner?.Runtime?.RequireMainThread();
@@ -52,7 +58,7 @@ internal sealed class ArmorCondition : ItemComponent, IArmorCondition, IItemUnit
     }
     public void WriteInfo(in ItemInfoContext context, IItemInfoWriter writer)
     {
-        if (Capacity == 0) return;
+        if (Capacity == 0 || !ShowInTooltip || Owner.Categories.Contains(BackpackCategory)) return;
         for (int i = 0; i < (Mitigation == 0 ? 2 : readings.Length); i++)
             writer.Add(new ItemInfoEntry(readings[i], labels[i].Value));
     }
@@ -83,17 +89,17 @@ internal static class ArmorStock
             var id = new ResourceId(w.Source, "component", "armor_condition");
             var labels = Array.ConvertAll(new[] { "armor", "efficiency", "mitigation", "accuracy", "dodge" },
                 field => text.Bind(id, field, char.ToUpperInvariant(field[0]) + field.Substring(1)));
-            void Apply(ResourceId item, int capacity, int efficiency, int mitigation, int accuracy, int dodge)
+            void Apply(ResourceId item, int capacity, int efficiency, int mitigation, int accuracy, int dodge, bool showInTooltip = true)
             {
                 w.Items.Get(item).Extend(b =>
                 {
-                    var condition = new ArmorCondition(labels, capacity, efficiency, mitigation, accuracy, dodge);
+                    var condition = new ArmorCondition(labels, capacity, efficiency, mitigation, accuracy, dodge, showInTooltip);
                     b.Add<IArmorCondition>(condition); b.Add<IItemInfoProvider>(condition); b.Add<IItemUnitValue>(condition);
                 });
             }
             Apply(lining, 100, 4, 0, 0, 0);
-            Apply(StockItem.Item("backpack_medium_military"), 200, 5, 50, -3, -2);
-            Apply(StockItem.Item("backpack_large_military"), 200, 10, 50, -4, -3);
+            Apply(StockItem.Item("backpack_medium_military"), 200, 5, 50, -3, -2, showInTooltip: false);
+            Apply(StockItem.Item("backpack_large_military"), 200, 10, 50, -4, -3, showInTooltip: false);
         });
         plan.OnRegister(BuiltInFlows.Customers, w =>
         {

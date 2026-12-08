@@ -107,7 +107,7 @@ internal sealed class OutOfStockSignWindow : IWindow, IWindowFocus, IPositionedW
 
             if (unlockedInspectables.Count > 0)
             {
-                AddSectionHeader(labels["section_items"].Value, first: false, tooltip: labels["section_items_tooltip"].Value);
+                AddSectionHeader(labels["section_items"].Value);
                 foreach (var kind in unlockedInspectables)
                     AddToggleRow(kind.EntryId, kind.ResolveName(shop), labels["allowed"].Value);
             }

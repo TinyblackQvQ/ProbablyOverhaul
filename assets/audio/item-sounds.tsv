@@ -9,7 +9,7 @@ probablystolen::item/alarm_module_transmitter	probablystolen::sound/move_item_de
 probablystolen::item/ammo_display	probablystolen::sound/plastic_machinery_drag	probablystolen::sound/plastic_machinery_drop	probablystolen::sound/open_machine_light	probablystolen::sound/close_machine_light	-	-	-	-	-
 probablystolen::item/animal_cage	probablystolen::sound/metal_machine_drag	probablystolen::sound/metal_machine_drop	probablystolen::sound/open_machine	probablystolen::sound/close_machine	-	-	-	-	-
 probablystolen::item/aquascan	probablystolen::sound/scanner_drag	probablystolen::sound/scanner_drop	probablystolen::sound/light_click	-	-	probablystolen::sound/scanner_activate	-	-	-
-probablystolen::item/armor_lining	probablystolen::sound/armour_drag2	probablystolen::sound/armour_drag	probablystolen::sound/light_click	-	-	-	-	-	-
+probablystolen::item/armor_lining	probablystolen::sound/textile_drag	probablystolen::sound/textile_drop	probablystolen::sound/light_click	-	-	-	-	-	-
 probablystolen::item/aug_id_guide	probablystolen::sound/move_item_default	-	probablystolen::sound/light_click	-	-	-	-	-	-
 probablystolen::item/aug_scanner	probablystolen::sound/move_item_default	-	probablystolen::sound/light_click	-	-	-	-	-	-
 probablystolen::item/auto_butcher	probablystolen::sound/metal_machine_drag	probablystolen::sound/metal_machine_drop	probablystolen::sound/open_machine	probablystolen::sound/close_machine	-	-	-	-	-

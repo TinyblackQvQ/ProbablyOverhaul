@@ -29,6 +29,9 @@ public class CustomerTrade
     internal Func<ShopVisit, IGameItem, long?> AgreedPayment { get; }
     internal Func<ShopSession, long?> StartingBudget { get; }
     public bool AllowsBargaining { get; set; } = true;
+    /// <summary>Optional per-visit override controlling when bargaining becomes available (e.g., after an order is completed).</summary>
+    public Func<ShopVisit, bool> AllowsBargainingFor { get; set; }
+    public bool AllowsBargainingOn(ShopVisit visit) => AllowsBargainingFor != null ? AllowsBargainingFor(visit) : AllowsBargaining;
     internal Func<ShopSession, int> SupplierMarkupPercent { get; }
     /// <summary>Item-specific adjustment in percentage points in the ordinary market price calculation.</summary>
     internal Func<ShopVisit, IGameItem, int> BidAdjustmentPercent { get; }

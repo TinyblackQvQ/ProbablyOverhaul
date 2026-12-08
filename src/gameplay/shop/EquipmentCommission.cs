@@ -13,7 +13,7 @@ using static ProbablyOverhaul.Shop.EquipmentOrderContent;
 
 namespace ProbablyOverhaul.Shop;
 
-internal interface IEquipmentOrder : ICounterCommission, IServiceSaleMaterials
+public interface IEquipmentOrder : ICounterCommission, IServiceSaleMaterials
 {
     long? Bid(IGameItem item);
     long? Payment(IGameItem item);

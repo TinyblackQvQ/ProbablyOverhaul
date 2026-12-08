@@ -52,7 +52,7 @@ internal static class HopperContent
                 b.Add<IItemWindow>(port); b.Add<IItemDropTarget>(port); b.Add<IItemInfoProvider>(port);
                 b.Add<IItemSpriteVariant>(new FarmArtwork(_ => sprites[port.Color]));
             });
-            HeavyEquipment.Register(w,def,intake ? "Intake Hopper" : "Outlet Hopper",300,graphic,"protected_property");
+            HeavyEquipment.Register(w,def,intake ? "Intake Hopper" : "Outlet Hopper",100,graphic,"protected_property");
         }
     }
 }

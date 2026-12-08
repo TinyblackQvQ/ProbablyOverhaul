@@ -119,9 +119,38 @@ static class Program
             "The selected liquid can refresh once when the treatment changes its contents.");
         Check(TurboBoost.IsEligible(root) && machine.LastRemovedMicroliters == 5100 && power.Charge == 4,
             "The 99.01 percent cap leaves 9900 microliters of impurities and debits four charge.");
-        Check(liquid.Contents.GetAmount(water) == 990100 && liquid.Contents.GetAmount(grit) == 1813 &&
-            liquid.Contents.GetAmount(dust) == 1087 && liquid.Contents.GetAmount(mineral) == 7000,
-            "Equal-size contaminants apportion the cap-limited amount in catalog order before delayed minerals.");
+        Check(liquid.Contents.GetAmount(water) == 990100 && liquid.Contents.GetAmount(grit) == 3300 &&
+            liquid.Contents.GetAmount(dust) == 1980 && liquid.Contents.GetAmount(mineral) == 4620,
+            "101-rev2 default proportional purifier apportions cap-limited removal across all removable contaminants.");
+        // Verify PriorityGroups opt-in mode preserves legacy grouped ordering, and Proportional tie-breaks remainders to largest leftover.
+        var groupedTreatment = new PurifierTreatment(water, new[]
+        {
+            new PurifierContaminant(mineral, 1000, removeLast: true),
+            new PurifierContaminant(dust, 40),
+            new PurifierContaminant(grit, 40)
+        }, PurifierRemovalMode.PriorityGroups);
+        var groupedSample = new GameLiquid(catalog, 22, new[]
+        {
+            new ChemicalAmount(water, 985000), new ChemicalAmount(grit, 5000),
+            new ChemicalAmount(dust, 3000), new ChemicalAmount(mineral, 7000)
+        });
+        Check(groupedTreatment.Evaluate(groupedSample, 0, 0, PurifierRules.GetPurifierLimits, true, out var groupedNext, out int groupedRemoved).CanRun &&
+            groupedRemoved == 5100 && groupedNext.GetAmount(grit) == 1813 && groupedNext.GetAmount(dust) == 1087 && groupedNext.GetAmount(mineral) == 7000,
+            "PriorityGroups removal mode retains ordered group apportionment before delayed minerals.");
+        var tieTreatment = new PurifierTreatment(water, new[]
+        {
+            new PurifierContaminant(dust, 40),
+            new PurifierContaminant(grit, 40),
+            new PurifierContaminant(mineral, 1000, removeLast: true)
+        }, PurifierRemovalMode.Proportional);
+        var tieSample = new GameLiquid(catalog, 22, new[]
+        {
+            new ChemicalAmount(water, 1000), new ChemicalAmount(dust, 100),
+            new ChemicalAmount(grit, 100), new ChemicalAmount(mineral, 101)
+        });
+        Check(tieTreatment.Evaluate(tieSample, 0, 0, _ => new PurifierCycleLimits(2, 10000), true, out var tieNext, out int tieRemoved).CanRun &&
+            tieRemoved == 2 && tieNext.GetAmount(mineral) == 100 && tieNext.GetAmount(dust) + tieNext.GetAmount(grit) == 199,
+            "Proportional rounding remainder goes to the contaminant with the largest remaining amount.");
         Check(liquid.Contents.Volume == 1_000_000 && liquid.Contents.Temperature == 22 &&
             notices == 1 && observedCharge == 4 && machine.LastRemovedMicroliters == 5100,
             "One observable treatment preserves total volume and temperature and publishes after the power debit.");
@@ -215,9 +244,9 @@ static class Program
             machine.TryPutItem(battery, PurifierDefinition.BatteryIndex) && machine.TryPutItem(bottle, PurifierDefinition.ContainerIndex) &&
             processor.CheckProcess(ItemProcessTrigger.Overnight).CanRun, "stock inputs clear the machine's preflight");
         shop.ProcessNightItems();
-        Check(machine.LastRemovedMicroliters == 5100 && liquid.Contents.GetAmount(dirt) == 1900 &&
-            liquid.Contents.GetAmount(mineral) == 8000 && ((ItemPower)battery.Components.Get<IItemPower>()).Charge == 96,
-            "shop night processes the published purifier once, before delayed minerals");
+        Check(machine.LastRemovedMicroliters == 5100 && liquid.Contents.GetAmount(dirt) == 4620 &&
+            liquid.Contents.GetAmount(mineral) == 5280 && ((ItemPower)battery.Components.Get<IItemPower>()).Charge == 96,
+            "shop night processes the published purifier proportionally across removable contaminants");
         using var nextPlayer = Player.Restore(content.Perks, player.SaveData(), factory);
         using var restored = new ShopSession(nextPlayer, factory);
         restored.ReadData(shop.SaveData());

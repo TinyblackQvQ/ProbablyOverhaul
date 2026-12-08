@@ -142,7 +142,7 @@ public static class OutOfStockSign
             }
             Add(Aquafarmer, 2, "Retired Aquafarmer", s => s.Offers(static a => a.Fish.Value));
             Add(Chemist, 2, "Retired Chemist", s => s.Offers(static a => a.Reagents.Value));
-            Add(Junker, 3, "Retired Junker", s => s.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(RuinedMachineUpgrade, out _) &&
+            Add(Junker, 1, "Retired Junker", s => s.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(RuinedMachineUpgrade, out _) &&
                 s.Get<NetworkAccount>().HasNetworkUpgrade(RuinedMachineUpgrade));
             Add(WaterMerchant, 3, "Retired Water Merchant", s => s.Offers(static a => a.Water.Value));
             Add(Gunsmith, 4, "Retired Gunsmith", s => s.TryGet<EquipmentSupplierAccess>(out var access) && access.Workshop.Value);
@@ -163,7 +163,7 @@ public static class OutOfStockSign
             Add("random_bulk_food_seller", OutOfStockSection.Sellers, "group_bulk_food_seller", "Bulk food scavenger", "scavCrate");
             Add("random_water_seller", OutOfStockSection.Sellers, "group_water_sellers", "Water sellers", "waterSeller");
             Add("random_material_seller", OutOfStockSection.Sellers, "group_material_sellers", "Material sellers", "junker", "miner");
-            Add("random_medical_seller", OutOfStockSection.Sellers, "group_medical_sellers", "Medical sellers", "shadyPharma");
+            Add("random_medical_seller", OutOfStockSection.Sellers, "group_medical_sellers", "Medical sellers", "shadyPharma", "lowerLevelChemist");
             Add("random_barter", OutOfStockSection.Special, "group_barter", "Barter customers", "addictGeneralBarter", "normalFoodBarter");
             Add("random_food_buyer", OutOfStockSection.Buyers, "group_food_buyers", "Food buyers", "spacerFood", "spacerFoodVariety", "foodBankBuyer");
             Add("random_weapon_buyer", OutOfStockSection.Buyers, "group_weapon_buyers", "Weapon buyers", "mercenaryBuyer");
@@ -206,7 +206,7 @@ public static class OutOfStockSign
             string[] days = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
             for (int i = 0; i < 7; i++) Bind("day_" + i, days[i]);
 
-            var def = StockItem.Define(w, "sign_out_of_stock", "Out of Stock Sign", 400,
+            var def = StockItem.Define(w, "sign_out_of_stock", "Out of Stock Neon Sign", 400,
                 StockItem.Art("sign_out_of_stock"), 2, 2,
                 b => b.Add<IOutOfStockSign>(new OutOfStockSignComponent()),
                 "protected_property", "dossier_item");
@@ -280,7 +280,7 @@ public static class OutOfStockSign
     }
 }
 
-internal sealed class OutOfStockSignComponent : ItemComponent, IOutOfStockSign, IItemStateComponent
+public class OutOfStockSignComponent : ItemComponent, IOutOfStockSign, IItemStateComponent
 {
     private readonly HashSet<string> turnedAway = new(StringComparer.Ordinal);
     public IReadOnlyCollection<string> TurnedAwayIds => turnedAway;

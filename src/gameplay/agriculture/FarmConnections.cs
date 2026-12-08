@@ -72,7 +72,7 @@ internal static class FarmConnections
                 RanchStock(r.Factory,(id,prep) => r.Add(Item(id),prep),false);
                 r.Add(Item("processed_meat"),count:3);
             });
-            Add(Water, static access => access.Water,300,r =>
+            Add(Water, static access => access.Water,350,r =>
             {
                 r.Add(Item("water_guide"));
                 r.Add(Item("water_test_container"),it => Fill(r.Factory,it.Get<IItemStorageAccess>(),"water_test_strip",10));
@@ -156,12 +156,16 @@ internal static class FarmConnections
         }, nextDay: false);
         Supplier(Aqua, static access => access.Fish.Value,"retired_aquafarmer","Retired Aquafarmer",2,shop =>
         {
-            bool StockEquipment() => !shop.Offers(static access => access.AdvancedFish.Value) || GameplayRandom.Current.Next(100) < 25;
-            if (StockEquipment()) shop.OfferCounterItem(Item("ras"),it => Install(shop.ItemFactory,it,"ras_water_tank"));
-            foreach (var id in new[] { "livestock_feed_dispenser","auto_butcher","marking_pen" })
-                if (StockEquipment()) Stock(shop,id);
+            void StockEquipment()
+            {
+                shop.OfferCounterItem(Item("ras"),it => Install(shop.ItemFactory,it,"ras_water_tank"));
+                Stock(shop,"livestock_feed_dispenser","auto_butcher","marking_pen","kitchen_cleaver");
+            }
+            bool advanced = shop.Offers(static access => access.AdvancedFish.Value);
+            if (!advanced) StockEquipment();
             Stock(shop,"water_filter","industrial_fish_feed");
             shop.OfferCounterItem(Item("tilapia_roe"),Fertilize);
+            if (advanced) StockEquipment();
         });
         void Supplier(ResourceId upgrade, Func<SupplierAccess, bool> available, string id,string title,int weekday,Action<ShopSession> stock,bool nextDay = true)
         {

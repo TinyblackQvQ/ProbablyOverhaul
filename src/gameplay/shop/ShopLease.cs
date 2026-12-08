@@ -76,8 +76,13 @@ public sealed class ShopLease
         Arrears = debt;
         return true;
     }
-    private (long Rent, int Day) NextPeriod(int day) =>
-        (checked((long)(WeeklyRent * IncreaseMultiplier)), checked(day + 7));
+    private (long Rent, int Day) NextPeriod(int day)
+    {
+        long next = checked((long)(WeeklyRent * IncreaseMultiplier));
+        if (IncreaseMultiplier > 1 && WeeklyRent > 0 && next <= WeeklyRent)
+            next = checked(WeeklyRent + 1);
+        return (next, checked(day + 7));
+    }
 
     public long PayoffAmount => IsMortgaged ? checked(WeeksRemaining * MortgagePayment) : 0;
     public bool TryPayOff(Player player, int day)

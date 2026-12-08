@@ -24,7 +24,7 @@ internal static class StockDirectoryChecks
             int slot = slots.FindInput(item);
             if (slot < 0 || !slots.TryPutItem(item, slot)) throw new Exception($"Cannot load {item.Definition.Id} into {machine.Definition.Id}");
         }
-        check(content.Chemistry.RecipeCount == 22 && content.Chemicals.Count == 36, "REV13 stock chemistry directory");
+        check(content.Chemistry.RecipeCount == 23 && content.Chemicals.Count == 36, "101-rev2 stock chemistry directory");
 
         using (var player = Player.CreateNew(content.Perks))
         using (var shop = new ShopSession(player, content.ItemFactory))
@@ -73,6 +73,61 @@ internal static class StockDirectoryChecks
             hot.GetAmount(Matter("reducing_agent")) == 8875 && hot.Temperature == 100, "thermal conversion followed by latent-heat boiling");
         var evaporated = React(130, ("water", 50), ("fanta", 1000));
         check(evaporated.GetAmount(Matter("water")) == 0 && evaporated.GetAmount(Matter("fanta")) == 980 && evaporated.Temperature > 100, "hot degradation boils trace water cleanly using latent heat");
+
+        // 101-rev2 chemistry & Tier 1/2 parity regressions
+        var coffeeAlc = React(50, ("coffee_mush", 1000), ("alcohol", 750));
+        check(coffeeAlc.GetAmount(Matter("coffee_mush")) == 800 && coffeeAlc.GetAmount(Matter("caffeine")) == 150 &&
+            coffeeAlc.GetAmount(Matter("plant_matter")) == 50, "coffee alcohol extraction processes 20% with 15% solvent slice");
+        var coffeeWat = React(80, ("coffee_mush", 1000), ("water", 250));
+        check(coffeeWat.GetAmount(Matter("coffee_mush")) == 800 && coffeeWat.GetAmount(Matter("caffeine")) == 25 &&
+            coffeeWat.GetAmount(Matter("plant_matter")) == 175, "coffee water extraction processes 20% with 5% solvent slice");
+        var sugarPrecip = React(20, ("sugar", 1000), ("acid", 600), ("base", 100));
+        check(sugarPrecip.GetAmount(Matter("sugar")) == 900 && sugarPrecip.GetAmount(Matter("debris")) == 100 &&
+            sugarPrecip.GetAmount(Matter("acid")) == 400 && sugarPrecip.GetAmount(Matter("base")) == 0,
+            "sugar precipitation converts 20% of min(sugar, |acid-base|) into debris before neutralization");
+
+        string ReadDetails(IGameItem target)
+        {
+            var lines = new System.Text.StringBuilder();
+            ItemInformation.Write(target, ItemInfoView.Details, new InfoCollector(lines));
+            return lines.ToString();
+        }
+        using (var barrel = Item("barrel"))
+        using (var intake = Item("intake_hopper"))
+        using (var backpack = Item("backpack_medium_military"))
+        using (var lining = Item("armor_lining"))
+        {
+            check(barrel.Definition.DefaultUnitValue == 80, "barrel base value updated to 80");
+            check(intake.Definition.DefaultUnitValue == 100, "hopper base value updated to 100");
+            check(!ReadDetails(backpack).Contains("200/200", StringComparison.Ordinal), "military backpack suppresses armor condition tooltip");
+            check(ReadDetails(lining).Contains("100/100", StringComparison.Ordinal), "armor_lining still displays armor condition tooltip");
+            check(ArmorCondition.FormatModifier(3) == "+3" && ArmorCondition.FormatModifier(0) == "0" && ArmorCondition.FormatModifier(-2) == "-2",
+                "ArmorCondition.FormatModifier prepends plus sign on positive values");
+        }
+        var lease = new ShopLease(weeklyRent: 5, dueDay: 7, increaseMultiplier: 1.05f);
+        lease.Defer(7);
+        check(lease.WeeklyRent == 6, "ShopLease prevents small rent stalling under truncation");
+        var microSample = new GameLiquid(content.Chemicals, components: new[] { new ChemicalAmount(Matter("water"), 50) });
+        var microDef = new ItemDefinition(new ResourceId("test", "item", "micro_dropper"), ShapeGrid.SingleCell, b =>
+        {
+            b.Add<ILiquidCapacity>(new LiquidCapacity(100));
+            new LiquidContainer(content.Chemistry, microSample, 100).Register(b);
+        });
+        var microReg = new ItemRegistry();
+        microReg.Register(microDef);
+        using (var micro = new ItemFactory(microReg).Create(microDef))
+            check(ReadDetails(micro).Contains("0.05mL/0.10mL", StringComparison.Ordinal), "sub-1mL liquid containers format with F2");
+        check(content.Results.Get(BuiltInFlows.NetworkUpgrades)[ResourceId.Parse("ps::network_upgrade/water_trader")].Price.Value == 350,
+            "WaterTrader network upgrade costs 350");
+        check(content.Results.Get(OutOfStockSign.Merchants)[ResourceId.Parse("ps::out_of_stock_merchant/retired_junker")].Weekday == 1,
+            "Retired Junker weekday moved to Monday (1)");
+        check(content.Results.Get(OutOfStockSign.RandomGroups)[ResourceId.Parse("ps::out_of_stock_group/random_medical_seller")].Matches("lowerLevelChemist"),
+            "random_medical_seller includes lowerLevelChemist");
+        var tradeTerms = new CustomerTrade { AllowsBargaining = false, AllowsBargainingFor = v => v.Data.Value<bool>("done") };
+        var mockVisit = new ShopVisit(new ResourceId("ps", "customer", "thief"));
+        check(!tradeTerms.AllowsBargainingOn(mockVisit), "AllowsBargainingFor denies bargaining before completion");
+        mockVisit.Data["done"] = true;
+        check(tradeTerms.AllowsBargainingOn(mockVisit), "AllowsBargainingFor enables bargaining after completion");
 
         foreach (var entry in new (string Chip, string Product, int Count, bool Metal, bool Cnc)[] {
             ("pistol","printed_gun",1,false,false), ("pistol_double","printed_gun",2,false,false),
@@ -168,5 +223,12 @@ internal static class StockDirectoryChecks
                     (expectedArt == "meal_cap_l"), "meal module changes food category and blender yield");
             if (expectedArt == "nutrifruit_xl") check(restored.Components.Get<IItemCalories>().Calories == 960, "ranked nutrition on huge fruit");
         }
+    }
+
+    private sealed class InfoCollector : IItemInfoWriter
+    {
+        private readonly System.Text.StringBuilder output;
+        internal InfoCollector(System.Text.StringBuilder output) => this.output = output;
+        public void Add(ItemInfoEntry entry) { output.Append(entry.Title).Append(' ').AppendLine(entry.Text); }
     }
 }

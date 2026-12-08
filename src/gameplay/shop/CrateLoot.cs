@@ -439,7 +439,6 @@ internal static class CrateLoot
             Cell(-1, "energy_credit_ext", 0, 125),
             Item(50, "screwdriver"),
             Item(50, "wire_cutter"),
-            Item(50, "crowbar"),
             Item(50, "welder"),
             Item(25, "module_extractor", 2),
             Item(12, "module_extractor_advanced"),
@@ -457,6 +456,7 @@ internal static class CrateLoot
             Item(33, "system_module_fineness"),
             Item(33, "common_electronic", 3),
             Item(33, "nuts_metal", 2),
-            Item(50, "flux_agent", 3));
+            Item(50, "flux_agent", 3),
+            Item(50, "crowbar"));
     }
 }
