@@ -99,7 +99,7 @@ internal static class SpecialtyVisitors
             .Register(plan, CustomerPortraits.Fixed("case_enjoyer"));
 
         CustomerTrade returningTrade = new((_, item) => getInterests().Accepts(item) ? TradeValue.Of(item) : (long?)null,
-            _ => 1000);
+            _ => 1000, acceptsRetailMarkup: true);
 
         new StoryVisit("customer/case_enjoyer_returning", "caseEnjoyerReturning", "Case Enjoyer",
             (shop, _) =>
@@ -124,23 +124,22 @@ internal static class SpecialtyVisitors
 
     private static void RegisterNellis(RegistrationPlan plan, Func<CustomerInterests> treatFood, Func<CustomerInterests> treatAlcohol)
     {
-        void RegisterBuyer(string storyId, string customerId, int dayOffset, string prefix, int lines, long budget,
+        void RegisterBuyer(string storyId, string customerId, string prefix, int lines, long budget,
             Func<CustomerInterests> getInterests)
         {
-            CustomerTrade trade = new((_, item) => getInterests().Accepts(item) ? TradeValue.Of(item) : (long?)null, _ => budget);
-            new StoryVisit(storyId, customerId, "Chief Engineer Nellis",
-                (shop, scope) => !shop.Endless && shop.Day == CharacterCalendar.Start(scope, "nellis") + dayOffset,
+            CustomerTrade trade = new((_, item) => getInterests().Accepts(item) ? TradeValue.Of(item) : (long?)null, _ => budget, acceptsRetailMarkup: true);
+            // Disabled in REV13 parity: CheckStoryLineNellis exists in upstream source but is never called by the daily scheduler.
+            new StoryVisit(storyId, customerId, "Chief Engineer Nellis", null,
                 StoryVisit.Lines("name_nellis", prefix, lines),
                 trade: trade, dismissable: true,
                 assemble: visit => visit.Set<ICustomerInterests>(getInterests()))
                 .Register(plan, CustomerPortraits.Fixed("nellis"));
         }
 
-        RegisterBuyer("nellis/visit_1", "nellis1", 0, "dialog_nellis1_", 12, 120, treatFood);
-        RegisterBuyer("nellis/visit_2", "nellis2", 4, "dialog_nellis2_", 12, 140, treatAlcohol);
+        RegisterBuyer("nellis/visit_1", "nellis1", "dialog_nellis1_", 12, 120, treatFood);
+        RegisterBuyer("nellis/visit_2", "nellis2", "dialog_nellis2_", 12, 140, treatAlcohol);
 
-        new StoryVisit("nellis/visit_3", "nellis3", "Chief Engineer Nellis",
-            (shop, scope) => !shop.Endless && shop.Day == CharacterCalendar.Start(scope, "nellis") + 8,
+        new StoryVisit("nellis/visit_3", "nellis3", "Chief Engineer Nellis", null,
             StoryVisit.Lines("name_nellis", "dialog_nellis3_", 3, (line, shop, _) =>
             {
                 if (line != 3) return;
@@ -151,7 +150,7 @@ internal static class SpecialtyVisitors
             assemble: visit => visit.Set<IWholesaleOffer>(new WholesaleOffer(50)))
             .Register(plan, CustomerPortraits.Fixed("nellis"));
 
-        RegisterBuyer("nellis/visit_4", "nellis4", 12, "dialog_nellis4_", 7, 160, treatAlcohol);
+        RegisterBuyer("nellis/visit_4", "nellis4", "dialog_nellis4_", 7, 160, treatAlcohol);
     }
 
     private static void RegisterScalper(RegistrationPlan plan)
@@ -192,7 +191,8 @@ internal static class SpecialtyVisitors
             def.LocalizedName = StoryVisit.Name("name_shady_buyer");
             def.Trade = new CustomerTrade(
                 (_, item) => getInterests().Accepts(item) ? TradeValue.Of(item) : (long?)null,
-                _ => GameplayRandom.Current.Next(150, 250));
+                _ => GameplayRandom.Current.Next(150, 251),
+                acceptsRetailMarkup: true);
             CustomerReception.Configure(def);
             def.Extend(CustomerPortraits.BlackMarket);
             def.Extend(visit =>
@@ -211,8 +211,9 @@ internal static class SpecialtyVisitors
     {
         internal static readonly FoodieArrestConversation Instance = new();
         public IConversation OpenArrest(ShopSession shop, ShopVisit visit, SecurityOutcome outcome, string cursor) =>
-            new Conversation(cursor == "alarm" ? "client" : cursor, key =>
+            new Conversation(cursor, key =>
             {
+                if (key == "alarm") return new DialogueLine("SEC", "", "client", () => visit.Data["arrest.line"] = "client");
                 bool client = key == "client";
                 string next = client ? "sec" : null;
                 return new DialogueLine(client ? "CLIENT" : "SEC",
@@ -228,7 +229,7 @@ internal static class SpecialtyVisitors
         internal FoodiePlacedObserver(CustomerInterests interests) => this.interests = interests;
         public void OnCounterItem(ShopSession shop, ShopVisit visit, IGameItem item)
         {
-            if (shop.IsCustomerStock(item) || shop.Conversation.IsActive ||
+            if (!shop.Counter.Contains(item) || shop.IsCustomerStock(item) || shop.Conversation.IsActive ||
                 ReferenceEquals(lastReacted, item) || !interests.Accepts(item)) return;
             lastReacted = item;
             shop.Conversation.Open(new Conversation("0", _ => new DialogueLine(
@@ -242,10 +243,15 @@ internal static class SpecialtyVisitors
         private readonly ITradeConversation ordinary;
         internal CaseOpeningScene(ITradeConversation ordinary) => this.ordinary = ordinary;
 
+        private static bool IsUnderSecurityEncounter(ShopVisit visit) =>
+            visit == null || visit.Data["arrest.line"] != null || visit.Data.Value<bool>("arrest.shot");
+
         public bool Intercept(ShopSession shop, ShopVisit visit)
         {
-            if ((bool?)visit.Data["case.sceneDone"] == true) return false;
+            if ((bool?)visit.Data["case.sceneDone"] == true || IsUnderSecurityEncounter(visit)) return false;
             visit.Data["case.scene"] ??= "1";
+            if (shop.Conversation.IsActive && shop.Conversation.Current.AllowsTrade)
+                shop.Conversation.Close();
             Resume(shop);
             return true;
         }
@@ -263,11 +269,16 @@ internal static class SpecialtyVisitors
         public void Resume(ShopSession shop)
         {
             var visit = shop.CurrentVisit;
-            if (visit == null || shop.Conversation.IsActive) return;
+            if (visit == null || shop.Conversation.IsActive || IsUnderSecurityEncounter(visit)) return;
             if (visit.Data["case.scene"] == null)
             {
                 ordinary?.Resume(shop);
                 return;
+            }
+            if (visit.TryGet<ICounterSecuritySubject>(out var security))
+            {
+                security.Profile.NonShootable = true;
+                security.Profile.Arrestable = false;
             }
             var speaker = StoryVisit.Name("name_case_enjoyer");
             shop.Conversation.Open(new Conversation(visit.Data["case.scene"].ToString(), key =>
@@ -278,8 +289,13 @@ internal static class SpecialtyVisitors
                 {
                     if (i == 2 && !visit.Data.Value<bool>("case.shivGiven"))
                     {
+                        if (!shop.GiveCounterItem(ShivId, ShopArea.FrontCounter))
+                        {
+                            var shiv = shop.ItemFactory.Create(ShivId);
+                            try { shop.RestoreItem(shiv, ShopArea.Storage); }
+                            catch { if (shiv.Lifecycle == ItemLifecycle.Alive && !shiv.IsHeld()) shiv.Destroy(); throw; }
+                        }
                         visit.Data["case.shivGiven"] = true;
-                        shop.GiveCounterItem(ShivId, ShopArea.FrontCounter);
                     }
                     if (next != null) visit.Data["case.scene"] = next;
                 });

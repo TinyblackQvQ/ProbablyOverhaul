@@ -85,11 +85,13 @@ internal static class FacilityTransfers
             var to = new InventorySurface(shop, targetWindow, panel, access, section);
             if (!shop.MayTransfer(from, to, item)) continue;
             single.Clear(); single.Add(item);
-            int origin = placement.OriginIndex - from.Region.Start;
+            var srcRegion = from.RegionFor(placement.OriginIndex);
+            if (srcRegion.Width <= 0 || to.Region.Width <= 0) continue;
+            int origin = placement.OriginIndex - srcRegion.Start;
             int offset = slot - to.Region.Start;
             if (shop.TryPlaceSelection(from, to, single, default,
-                (to.IsSocket ? 0 : offset % to.Region.Width) - origin % from.Region.Width,
-                (to.IsSocket ? 0 : offset / to.Region.Width) - origin / from.Region.Width)) count++;
+                (to.IsSocket ? 0 : offset % to.Region.Width) - origin % srcRegion.Width,
+                (to.IsSocket ? 0 : offset / to.Region.Width) - origin / srcRegion.Width)) count++;
         }
         return count;
     }

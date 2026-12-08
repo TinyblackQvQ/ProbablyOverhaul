@@ -62,12 +62,14 @@ internal static class VisitTradeRegistration
     private sealed class LuxuryWaterCounterObserver : ICounterItemObserver
     {
         private readonly ICounterItemObserver inner;
+        private IGameItem lastReacted;
         internal LuxuryWaterCounterObserver(ICounterItemObserver inner) => this.inner = inner;
         public void OnCounterItem(ShopSession shop, ShopVisit visit, IGameItem item)
         {
             inner?.OnCounterItem(shop, visit, item);
-            if (shop.IsCustomerStock(item) || shop.Conversation.IsActive ||
-                !CustomerTradeAbility.RefusesLuxuryItem(visit, item)) return;
+            if (!shop.Counter.Contains(item) || shop.IsCustomerStock(item) || shop.Conversation.IsActive ||
+                ReferenceEquals(lastReacted, item) || !CustomerTradeAbility.RefusesLuxuryItem(visit, item)) return;
+            lastReacted = item;
             var speaker = shop.CurrentCustomerName;
             shop.Conversation.Open(new Conversation("0",
                 _ => new DialogueLine(speaker, noLuxuryLine) { AllowsTrade = true }, allowsDismiss: true));

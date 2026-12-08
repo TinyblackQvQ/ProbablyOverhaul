@@ -58,7 +58,7 @@ public static class FactionRanks
                 Rank("ul_gossip", 60, b => b.Modify(UpperMarketIntelligence, true)),
                 Rank("ul_household_name", 80, b => b.Modify(UpperGuestChance, 20), 20, 1),
                 Rank("ul_top_review", 100, b => b.Modify(ReviewBudgetPercent, 25), 25),
-                Rank("ul_hitman", -100, b => b.Modify(UpperHitmanSummons, true)),
+                // ul_hitman is defined in REV13 source but omitted from StoreReputation.CreatePerks("FACTION_UPPER_LEVEL").
             },
             "security" => new[] {
                 Rank("sec_requisition", 0, b => b.Modify(RequisitionVisits, true)),

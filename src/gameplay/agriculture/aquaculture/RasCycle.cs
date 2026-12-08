@@ -53,13 +53,13 @@ public sealed partial class RasMachine : IRechargeableMachine, ICheckedItemProce
 
     public void Recharge(int amount) => PowerCharging.ChargeBattery(GetSlot(0).Item, amount);
     public AnimalEnclosure Enclosure => new AnimalEnclosure(Storage, SlotsDefinition.Tank);
-    internal void GetTankCondition(out bool hasWater, out float waterRatio, out float wastePercent, out bool powered)
+    internal void GetTankCondition(out bool hasWaterTank, out float waterRatio, out float wastePercent, out bool powered)
     {
         var waterItem = GetSlot(1).Item;
+        hasWaterTank = waterItem != null;
         ILiquidContainer liquid = null;
         waterItem?.TryGet(out liquid);
         long waterMl = liquid?.Contents.Volume / 1000 ?? 0;
-        hasWater = waterMl > 0;
         long demand = 0;
         foreach (var p in Storage.Contents)
             if (p.IsGrid && SlotsDefinition.Tank.ContainsIndex(p.OriginIndex) &&

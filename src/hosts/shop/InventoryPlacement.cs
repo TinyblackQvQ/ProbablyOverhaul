@@ -11,7 +11,7 @@ public interface IInventoryPlacementPolicy
     IReadOnlyList<GridMove> Suggest(IRearrangeableGrid destination, SlotGrid page, IReadOnlyList<IGameItem> arriving);
 }
 
-public sealed partial class ShopSession
+public partial class ShopSession
 {
     private IInventoryPlacementPolicy placementPolicy = new ShelfPlacement();
     internal int PlacementPolicyVersion { get; private set; }
@@ -50,12 +50,14 @@ public sealed partial class ShopSession
         {
             if (move.Item == null || !selected.Contains(move.Item) || !to.Region.ContainsIndex(move.Origin) ||
                 (uint)move.Rotation > 3 || !from.Locate(move.Item, out var old) || !MayTransfer(from, to, move.Item)) continue;
-            int before = old.OriginIndex - from.Region.Start, after = move.Origin - to.Region.Start;
+            var srcRegion = from.RegionFor(old.OriginIndex);
+            if (srcRegion.Width <= 0 || to.Region.Width <= 0) continue;
+            int before = old.OriginIndex - srcRegion.Start, after = move.Origin - to.Region.Start;
             var shape = move.Item.Shape;
             bool flip = move.Flipped != (shape.Flip?.Flipped == true);
             if (flip && shape.Flip == null) continue;
             var form = new ShopFormation(0, 0, move.Rotation - (flip ? -shape.Rotation : shape.Rotation), flip);
-            var transformed = form.Project(shape, before % from.Region.Width, before / from.Region.Width);
+            var transformed = form.Project(shape, before % srcRegion.Width, before / srcRegion.Width);
             int x = after % to.Region.Width, y = after / to.Region.Width;
             one.Clear(); one.Add(move.Item);
             if (TryPlaceSelection(from, to, one, form, x - transformed.X, y - transformed.Y, allowExchange: false)) placed++;

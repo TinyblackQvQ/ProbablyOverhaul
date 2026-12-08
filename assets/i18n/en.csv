@@ -123,3 +123,6 @@ item/current_converter:meter,This billing period: {0} kJ
 item/current_converter:suspended,Supply suspended until the outstanding electricity bill is paid.
 category/cigarette:name,Cigarette
 item/hydroponic:nutrient_basis,Nutrients/contaminants use pure water ratio (analyzers show % of total mixture).
+setting_group/chemistry:label,Chemistry
+setting/chemistry/vanilla_boiling:label,Vanilla Boiling Behavior
+setting/chemistry/vanilla_boiling:description,Use vanilla percentage evaporation without latent heat or boiling-point clamping.

@@ -89,15 +89,16 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
             {
                 Gameplay.ShabbyItemCondition.AttachTo(b);
                 var trays = new BlenderTrays(d, b.Factory);
-                var panel = new FarmPanel(() => trays.Slots,
-                    new FarmPanel.Section(Modules, "mech_blender_label_module"),
-                    new FarmPanel.Section(Input, "mech_blender_label_input"),
-                    new FarmPanel.Section(FarmPanel.Socket(Bottle), "mech_blender_label_container", containerBackdrop));
+                var panel = FarmPanel.Create(() => trays.Slots, () => trays,
+                    new FarmPanel.Section(Modules, "mech_blender_label_module", sectionType: MachineSectionTypes.Modules),
+                    new FarmPanel.Section(Input, "mech_blender_label_input", sectionType: MachineSectionTypes.Input),
+                    new FarmPanel.Section(FarmPanel.Socket(Bottle), "mech_blender_label_container", containerBackdrop, sectionType: MachineSectionTypes.Container));
                 b.Add<IItemMachine>(trays);
                 b.Add<IWorkstationAccess>(trays);
                 b.Add<IItemContents>(trays);
                 b.Add<ISocketStorage>(trays);
                 b.Add<IItemInventoryPanel>(panel);
+                b.Add<IMachineSectionLayout>(panel);
                 b.Add<ShopSpriteReference>(machineArt);
                 b.Add<IItemSpriteVariant>(new FarmArtwork(_ => trays.GetSlot(Bottle).Item == null ? machineArt : loadedArt));
                 var action = new Blender(trays, panel, contentLost, startLabel);
@@ -105,7 +106,6 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
                 b.Add<IManualMachineAction>(action);
                 b.Add<IItemWindow>(action);
                 b.Add<IItemCommands>(action);
-                b.Add<IItemInfoProvider>(action);
             }) { DefaultName = "Blender", DefaultUnitValue = 200,
                 DefaultDescription = "Load a bottle and ingredients, then double-click to blend. Right-click to collect the bottle." };
             machine.AddCategory(w.Categories.Get(ResourceId.Parse("ps::category/container")));

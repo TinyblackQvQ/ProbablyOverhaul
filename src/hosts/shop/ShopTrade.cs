@@ -21,7 +21,7 @@ public readonly struct SupplierQuote
 }
 
 /// <summary>Prices from the customer's perspective. A null bid declines the item. A null budget is unlimited.</summary>
-public sealed class CustomerTrade
+public class CustomerTrade
 {
     internal Func<ShopVisit, IGameItem, long?> Bid { get; }
     public bool BuysItems { get; set; }
@@ -90,7 +90,7 @@ public readonly struct ShopTradeCompleted
 }
 
 /// <summary>One newly placed offer. A subscriber may purchase it at an agreed price during this callback.</summary>
-public sealed class ShopStockOffer
+public class ShopStockOffer
 {
     private ShopSession shop;
     public IGameItem Item { get; }
@@ -100,7 +100,7 @@ public sealed class ShopStockOffer
     internal void Close() => shop = null;
 }
 
-public sealed partial class ShopSession
+public partial class ShopSession
 {
     // Only the current visitor's outstanding offers need records. Moving an item between counters keeps its title.
     private readonly struct StockPrice
@@ -323,6 +323,34 @@ public sealed partial class ShopSession
         consigned.Clear();
         pricedGoods = 0;
         CommissionWorkpiece = null;
+    }
+
+    /// <summary>Transfer a player-supplied barter payment off the weighing counter and record it for next-day feedback and crime checks.</summary>
+    internal bool TryAcceptBarterPayment(IGameItem item, long appraisedValue)
+    {
+        using var possessionTransfer = ItemPossession.BeginTransfer();
+        RequireAccess();
+        var visit = CurrentVisit;
+        if (visit == null || item == null || item.Lifecycle != ItemLifecycle.Alive || IsCustomerStock(item) ||
+            !Counter.Contains(item) || appraisedValue < 0) return false;
+        var position = Counter.Position(item);
+        changing = true;
+        bool exported;
+        try { exported = Counter.Export(item); }
+        catch
+        {
+            if (item.Lifecycle == ItemLifecycle.Alive && !Counter.Contains(item))
+                Counter.KeepPending(item, position.OriginIndex % Counter.Width, position.OriginIndex / Counter.Width);
+            throw;
+        }
+        finally { changing = false; }
+        if (!exported) return false;
+        ItemPossession.Transfer(item, null);
+        visit.Receive(item, appraisedValue, Day);
+        var receipt = new TradeReceipt(visit, Player, item, appraisedValue, appraisedValue);
+        SaleSettled?.Invoke(visit, receipt);
+        ActiveTrade?.UpdateItem(visit, item);
+        return true;
     }
 
     /// <summary>Place an item from either counter into the visitor's custody without offering it for sale.</summary>

@@ -27,7 +27,7 @@ internal sealed partial class HeatingPlate : LaboratoryStation, IHeatingPlate, I
     public int MaximumTarget => ModuleCount == 0 ? BasicTarget : UpgradedTarget;
     public bool CanAdjustTarget => ModuleCount >= 2;
     public int Target => CanAdjustTarget ? selectedTemperature : MaximumTarget;
-    public double? BottleTemperature => Liquid?.Contents.Temperature;
+    public double? BottleTemperature => Bottle?.TryGet<IItemTemperature>(out var temp) == true ? temp.Temperature : null;
     internal static void Register(ItemWriter w)
     {
         var texts = new LaboratoryText(w,StockItem.Item("heating_plate"),("container","Container"),("modules","Modules"),
@@ -58,13 +58,13 @@ internal sealed partial class HeatingPlate : LaboratoryStation, IHeatingPlate, I
     }
     public TemperatureConditions? AtSlot(int index)
     {
-        if (index != 0 || Mode == HeatingMode.Off || Liquid?.Contents is not { Volume: > 0 } sample) return null;
+        if (index != 0 || Mode == HeatingMode.Off || Bottle?.TryGet<IItemTemperature>(out var temp) != true || !temp.HasThermalMass) return null;
         int target = Target;
-        double difference = target - sample.Temperature;
+        double difference = target - temp.Temperature;
         if (difference < 0) return null;
         int multiplier = ModuleCount >= 4 ? 16 : ModuleCount == 3 ? 4 : 1;
         double speed = 1 + difference * (Mode == HeatingMode.High ? 30 : 10) * multiplier / 350.0;
-        return new TemperatureConditions(target,speed);
+        return new TemperatureConditions(target, speed, ThermalZones.HeatingPlate, 100_000.0 * speed);
     }
     public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {

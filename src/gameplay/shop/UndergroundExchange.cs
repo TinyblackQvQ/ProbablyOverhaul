@@ -105,9 +105,11 @@ internal sealed class UndergroundExchange : IHostStateComponent, IHostComponentL
     {
         if (!Unlocked || lastNight == session.Day || session.Player.Properties.GetOrDefault(ShopReputationProperties.MarketContrabandRefused)) return null;
         lastNight = session.Day;
+        var retainedWaste = new ResourceId("ps", "category", "retained_in_trash");
         var source = new List<IGameItem>();
         void Visit(IGameItem item)
         {
+            if (item.Categories.Contains(retainedWaste)) return;
             source.Add(item);
             if (item.Components.Contents?.PhysicalChildren is { } children)
                 foreach (var child in children) Visit(child);

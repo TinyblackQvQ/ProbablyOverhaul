@@ -4,6 +4,7 @@ using ProbablyOverhaul.Chemistry;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Manufacturing;
 using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Settings;
 using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Gameplay;
@@ -28,9 +29,22 @@ internal sealed class BaseGameContent : ContentMod
             writer.Define(ShopPlayerProperties.Luck, 0, static (left, right) => checked(left + right)));
         plan.OnRegister(BuiltInFlows.Settings, context=>
         {
+            var texts = context.Texts.ForSource(context.Source);
+            var chemistry = context.Chemistry;
             var inventory=context.RegisterSettingGroup("inventory");
             context.RegisterSetting("inventory/follow_layout",false,group:inventory);
+            var chemGroup = context.RegisterSettingGroup("chemistry",
+                label: texts.Bind(new ResourceId(context.Source, "setting_group", "chemistry"), "label", "Chemistry"));
+            var vanillaBoiling = context.RegisterSetting("chemistry/vanilla_boiling", false,
+                apply: enabled => chemistry.UseVanillaBoiling = enabled,
+                group: chemGroup,
+                slot: new SettingSlot<BoolSetting>(new BoolSetting()));
+            vanillaBoiling.Label = texts.Bind(vanillaBoiling.Id, "label", "Vanilla Boiling Behavior");
+            vanillaBoiling.Description = texts.Bind(vanillaBoiling.Id, "description",
+                "Use vanilla percentage evaporation without latent heat or boiling-point clamping.");
+            vanillaBoiling.ShowInGameOptions = true;
         });
+        plan.OnRegister(BuiltInFlows.MachineSectionTypes, w => Shop.MachineSectionTypes.RegisterDefaults(w.Register));
         StandardTextEffects.Configure(plan);
         plan.OnRegister(BuiltInFlows.Assets, writer => GameDataFiles.Declare(writer.RegisterFile));
         GameAudio.Configure(plan);
@@ -96,6 +110,9 @@ internal sealed class BaseGameContent : ContentMod
         Manufacturing.Furnace.Configure(plan);
         ItemTooltipText.Configure(plan, openingText);
         Presentation.TooltipBlocks.Configure(plan);
+        Presentation.CustomerTooltipBlocks.Configure(plan);
+        Presentation.ControlTooltipBlocks.Configure(plan);
+        Presentation.ShopTooltipPresenters.Configure(plan);
         configurePresentation?.Invoke(plan);
     }
 }

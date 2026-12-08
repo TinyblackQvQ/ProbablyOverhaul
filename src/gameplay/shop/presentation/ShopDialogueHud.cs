@@ -8,11 +8,11 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-internal sealed class DialogueBubbleView
+public class DialogueBubbleView
 {
-    internal GameObject gameObject;
-    internal TMP_Text Text;
-    internal Func<TypewriterTiming> Timing;
+    public GameObject gameObject;
+    public TMP_Text Text;
+    public Func<TypewriterTiming> Timing;
     private LayoutElement width;
     private float authoredWidth;
 
@@ -32,11 +32,11 @@ internal sealed class DialogueBubbleView
         LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)gameObject.transform);
     }
 }
-internal sealed class DialogueChoiceView
+public class DialogueChoiceView
 {
-    internal GameObject gameObject;
-    internal TMP_Text TMP;
-    internal Button Button;
+    public GameObject gameObject;
+    public TMP_Text TMP;
+    public Button Button;
     internal void SetInteractable(bool enabled)
     {
         var group = gameObject.GetComponent<CanvasGroup>() ?? gameObject.AddComponent<CanvasGroup>();
@@ -45,19 +45,19 @@ internal sealed class DialogueChoiceView
         Button.interactable = enabled;
     }
 }
-internal sealed class CounterDialogueLayout
+public class CounterDialogueLayout
 {
-    internal DialogueBubbleView clientBubble, playerBubble, secBubble;
-    internal GameObject clientNameBubble, secNameBubble;
-    internal TMP_Text clientNameTMP;
-    internal List<DialogueChoiceView> dialogChoiceBubbles;
-    internal Func<DialogueChoiceView> AddChoice;
-    internal Func<bool> AdvancePressed;
-    internal Func<bool> AutoAdvance;
-    internal Func<float> LineDelay;
-    internal Func<float> Scale;
+    public DialogueBubbleView clientBubble, playerBubble, secBubble;
+    public GameObject clientNameBubble, secNameBubble;
+    public TMP_Text clientNameTMP;
+    public List<DialogueChoiceView> dialogChoiceBubbles;
+    public Func<DialogueChoiceView> AddChoice;
+    public Func<bool> AdvancePressed;
+    public Func<bool> AutoAdvance;
+    public Func<float> LineDelay;
+    public Func<float> Scale;
 }
-internal sealed class ShopDialogueHud : ICounterDialogueView
+public class ShopDialogueHud : ICounterDialogueView
 {
     private readonly CounterDialogueLayout layout;
     private readonly ShopViewResources visuals;
@@ -182,7 +182,7 @@ internal sealed class ShopDialogueHud : ICounterDialogueView
         string text = line.Text.Resolve(translate);
         bubble.Fit(text);
         playback = WindowUI.Text(bubble.Text, text, typewriter ? effect : null);
-        for (int i = choices.Count; i < line.Choices.Count && choices.Count > 0; i++)
+        for (int i = choices.Count; i < line.Choices.Count && choices.Count > 0 && layout.AddChoice != null; i++)
         {
             var last = choices[i-1];
             var copy = layout.AddChoice();

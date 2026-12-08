@@ -24,6 +24,8 @@ using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Story;
 using ProbablyOverhaul.Story.Content;
 using ProbablyOverhaul.Trading;
+using ProbablyOverhaul.Upgrades;
+using ProbablyOverhaul.Dialogue;
 
 using var bus = new EventBus(error => throw error);
 {
@@ -192,6 +194,7 @@ CheckManufacturingAndMachineHooks(bus);
 CheckStoryTradeSecurityAndUiHooks(bus);
 CheckPlaytestRestorations(bus);
 CheckBatchAndVisitorRestorations(bus);
+CheckOpenFrameworkExtensionsBatch5(bus);
 CheckFailedPublication(bus);
 CheckItemWindows(bus);
 CheckDefinitionCatalogue(bus);
@@ -2340,10 +2343,14 @@ partial class Program
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
             if (!shop.CustomerBudget.HasValue || shop.CustomerBudget.Value < 50)
                 throw new InvalidOperationException("Returning euphoric buyer has no valid budget.");
+            // H9: chemical_returning_buyer must award faction reputation on purchase.
+            double repBeforeReturningBuy = shop.Player.Reputation.ForFaction(FactionRanks.Lower).Amount;
             using var returnBuy = reg.ItemFactory.Create(StockItem.Item("bottled_water"));
             if (!shop.Counter.PlaceInFirstSpace(returnBuy) ||
                 !shop.ActiveTrade.TryTrade(shop.CurrentVisit, returnBuy, null, true))
                 throw new InvalidOperationException("Returning euphoric buyer refused to purchase bottled_water.");
+            if (shop.Player.Reputation.ForFaction(FactionRanks.Lower).Amount <= repBeforeReturningBuy)
+                throw new InvalidOperationException("Returning euphoric buyer did not award faction reputation (H9).");
             shop.TryDismissCustomer();
 
             // 2. Bloomberry (wine_berry) Magnifier inspection
@@ -2520,16 +2527,48 @@ partial class Program
         using (var roe = reg.ItemFactory.Create(StockItem.Item("tilapia_roe")))
         using (var fry = reg.ItemFactory.Create(StockItem.Item("tilapia_fry")))
         using (var fish = reg.ItemFactory.Create(StockItem.Item("electric_eel")))
-        using (var deadFish = reg.ItemFactory.Create(StockItem.Item("sturgeon")))
+        using (var sturgeon = reg.ItemFactory.Create(StockItem.Item("sturgeon")))
         {
             roe.Get<FishStock>().State.Fertilized = true;
-            deadFish.Get<FishStock>().State.Dead = true;
-            deadFish.Get<FishStock>().State.CarcassKcal = 120;
-            if (!ReadEntries(roe).Any(e => e.Text.Contains("Fertilized")) ||
-                !ReadEntries(fry).Any(e => e.Text.Contains("Raise only")) ||
-                !ReadEntries(fish).Any(e => e.Text.Contains("Age:") || e.Text.Contains("Power")) ||
-                !ReadEntries(deadFish).Any(e => e.Text.Contains("120")))
-                throw new InvalidOperationException("FishStock tooltip verification failed.");
+            var roeEntries = ReadEntries(roe);
+            if (!roeEntries.Any(e => e.Text.Contains("Fertilized")) ||
+                roeEntries.Any(e => e.Text.Contains("Suffocating")) ||
+                !roeEntries.Any(e => e.Text.Contains("Health:")))
+                throw new InvalidOperationException("Roe FishStock tooltip verification failed.");
+
+            var fryEntries = ReadEntries(fry);
+            if (!fryEntries.Any(e => e.Text.Contains("Suffocating")) ||
+                fryEntries.Any(e => e.Text.Contains("Raise only")))
+                throw new InvalidOperationException("Fry FishStock tooltip verification failed (H6).");
+
+            var eelStock = fish.Get<FishStock>();
+            eelStock.State.Age = eelStock.Species.Days[2]; // Stage 2 juvenile eel outputs 1 kJ/night
+            var eelEntries = ReadEntries(fish);
+            if (!eelEntries.Any(e => e.Text.Contains("Age:")) ||
+                !eelEntries.Any(e => e.Text.Contains("Power 1 kJ")) ||
+                !eelEntries.Any(e => e.Text.Contains("Suffocating")))
+                throw new InvalidOperationException("Juvenile electric_eel tooltip verification failed (H6).");
+
+            var stStock = sturgeon.Get<FishStock>();
+            stStock.State.Age = stStock.Species.Days[4]; // adult
+            stStock.State.Health = stStock.Species.MaxHealth * 0.5f;
+            var injuredSturgeon = ReadEntries(sturgeon);
+            if (!injuredSturgeon.Any(e => e.Text.Contains("Recovering")) ||
+                !injuredSturgeon.Any(e => e.Text.Contains("paused until healed")))
+                throw new InvalidOperationException("Injured adult sturgeon tooltip missing Recovering/paused state (H6).");
+            stStock.State.EggGrams = stStock.Species.Weights[4];
+            var gravidSturgeon = ReadEntries(sturgeon);
+            if (!gravidSturgeon.Any(e => e.Text.Contains("Gravid")) ||
+                !gravidSturgeon.Any(e => e.Text.Contains("full")))
+                throw new InvalidOperationException("Gravid sturgeon tooltip must show Gravid and EggsFull before paused (H6).");
+
+            stStock.State.Dead = true;
+            stStock.State.CarcassKcal = 120;
+            var deadEntries = ReadEntries(sturgeon);
+            if (!deadEntries.Any(e => e.Text.Contains("Dead")) ||
+                !deadEntries.Any(e => e.Text.Contains("Age:")) ||
+                !deadEntries.Any(e => e.Text.Contains("120")))
+                throw new InvalidOperationException("Carcass FishStock tooltip verification failed.");
         }
 
         // 2. Water luxury refusal (dialogue_no_luxury), PortablePurifier failure feedback, Sentinel Scalper, Ret. Water Merchant, Foodie, CaseEnjoyer, Nellis, Hitman, PoisonBuyer
@@ -2756,43 +2795,606 @@ partial class Program
             }
             if (!sawFoodieReturn) throw new InvalidOperationException("foodieTouristReturning did not appear on Day 15.");
 
-            // Day 21 -> 25 -> 29 -> 33: nellis1..4
-            int[] nellisDays = { 21, 25, 29, 33 };
-            for (int n = 0; n < 4; n++)
+            // Nellis storyline is unreachable in REV13 (CheckStoryLineNellis never called) and must remain unscheduled.
+            AdvanceToDay(21);
+            while (shop.TryCallNextCustomer())
             {
-                AdvanceToDay(nellisDays[n]);
-                if (n == 2) foreach (var clutter in shop.FrontCounter.Placed.ToArray()) clutter.Item.Destroy();
-                string expected = "nellis" + (n + 1);
-                bool sawNellis = false;
-                while (shop.TryCallNextCustomer())
-                {
-                    if (shop.CurrentVisit.Customer.Id == expected)
-                    {
-                        sawNellis = true;
-                        FinishDialogue();
-                        if (n == 2 && shop.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Id == "system_module_corrupt") != 3)
-                            throw new InvalidOperationException("nellis3 did not offer 3 corrupt system modules.");
-                    }
-                    else FinishDialogue();
-                    shop.TryDismissCustomer();
-                }
-                if (!sawNellis) throw new InvalidOperationException(expected + " did not appear on Day " + nellisDays[n] + ".");
+                if (shop.CurrentVisit.Customer.Id == "nellis1")
+                    throw new InvalidOperationException("nellis1 should stay disabled for REV13 parity.");
+                FinishDialogue();
+                shop.TryDismissCustomer();
             }
 
-            // UL_HITMAN (-100 upper_level -> morningULHitman -> hitman ending)
+            // UL_HITMAN is unreachable in REV13 (omitted from CreatePerks("FACTION_UPPER_LEVEL")) and must remain disabled.
             shop.Player.Reputation.ForFaction(FactionRanks.Upper).ChangeRaw(-200);
-            AdvanceToDay(34);
-            if (!shop.TryCallNextCustomer() || shop.CurrentVisit.Customer.Id != "morningULHitman")
-                throw new InvalidOperationException("Expected morningULHitman at Upper Level -100 reputation.");
-            FinishDialogue();
-            if (shop.Ending != "hitman")
-                throw new InvalidOperationException("Expected hitman ending after morningULHitman, got: " + shop.Ending);
+            AdvanceToDay(22);
+            while (shop.TryCallNextCustomer())
+            {
+                if (shop.CurrentVisit.Customer.Id == "morningULHitman")
+                    throw new InvalidOperationException("morningULHitman should stay disabled for REV13 parity.");
+                FinishDialogue();
+                shop.TryDismissCustomer();
+            }
+            if (shop.Ending == "hitman")
+                throw new InvalidOperationException("hitman ending should stay disabled for REV13 parity.");
         }
         finally
         {
             run.Unmount();
         }
         Console.WriteLine("Batch tooltip, luxury water, portable purifier feedback, and Category 4 visitor checks passed.");
+    }
+
+    private sealed class CustomExpandableTank : ExpandableWaterTank
+    {
+        public CustomExpandableTank(LiquidPourTarget pour) : base(pour, 10_000_000, 80_000_000) { }
+        public override int MaxMicrolitres => 90_000_000;
+    }
+
+    private sealed class CustomSocketsSubclass : EquipmentSockets
+    {
+        public CustomSocketsSubclass(IItemFactory factory, ShapeGrid body, IReadOnlyList<EquipmentSlotSpec> slots)
+            : base(factory, body, slots) { }
+        protected override bool FitsSlot(SlotStorage slots, int index, IGameItem item) =>
+            base.FitsSlot(slots, index, item);
+    }
+
+    private static void CheckOpenFrameworkExtensionsBatch5(EventBus bus)
+    {
+        var registry = new ItemRegistry();
+        var reg = new ContentRegistration(registry, bus);
+        var modChemId = new ResourceId("batch5", "chemical", "reagent");
+        var modJuiceId = new ResourceId("batch5", "chemical", "juice");
+        var modRecipeId = new ResourceId("batch5", "chemical_recipe", "fridge_check");
+        var finishRecipeId = new ResourceId("batch5", "finishing_recipe", "check_bottle");
+        var customTankId = new ResourceId("batch5", "item", "custom_tank");
+        var plainAddonCat = new ResourceId("batch5", "category", "addon_cat");
+        var customHostId = new ResourceId("batch5", "item", "custom_socket_host");
+        var customPartId = new ResourceId("batch5", "item", "custom_category_part");
+        var specialYeastId = new ResourceId("batch5", "item", "special_yeast");
+        var finishBottleId = new ResourceId("batch5", "item", "finish_bottle");
+        var finishProductId = new ResourceId("batch5", "item", "finish_product");
+        var batteryId = new ResourceId("batch5", "item", "small_battery");
+        var outingDestId = new ResourceId("batch5", "outside_destination", "multi_outing");
+        var replaceVisitorId = new ResourceId("batch5", "customer", "replacement_visitor");
+        var customerTipId = new ResourceId("batch5", "customer_tooltip_block", "visitor_badge");
+        var controlCalTipId = new ResourceId("batch5", "control_tooltip_block", "calendar_card");
+        var controlFacTipId = new ResourceId("batch5", "control_tooltip_block", "faucet_info");
+
+        bool sawContainerContext = false, sawFridgeZone = false, sawFinishBottle = false;
+        int yeastCommits = 0, enclosureHooks = 0, outingsEntered = 0;
+
+        var ext = new Mod("batch5", plan =>
+        {
+            plan.OnRegister(BuiltInFlows.Categories, w => w.RegisterCategory("addon_cat"));
+            plan.OnRegister(BuiltInFlows.Chemicals, w =>
+            {
+                var reagent = w.RegisterChemical(modChemId, boilingPoint: 80, freezingPoint: -5, density: 1, specificHeatCapacity: 1);
+                reagent.ParticleSize = 42;
+                reagent.DisappearOnBoiling = true;
+                w.RegisterChemical(modJuiceId, density: 1, specificHeatCapacity: 1);
+            });
+            plan.OnPostRegister(BuiltInFlows.Items, (w, results) =>
+            {
+                var waterTankDef = (WaterTankDefinition)w.Items.Get(StockItem.Item("water_tank"));
+                waterTankDef.MaxMicrolitres = 100_000_000;
+
+                w.Register(new ItemDefinition(customTankId, ShapeGrid.Rectangle(2, 2), b =>
+                {
+                    var pour = new LiquidPourTarget();
+                    var tank = new CustomExpandableTank(pour);
+                    b.Add<ILiquidCapacity>(tank);
+                    b.Add<IMaterialUpgradeTarget>(tank);
+                    b.Add<ILiquidPourTarget>(pour);
+                    b.Add<IItemDropTarget>(pour);
+                    new LiquidContainer(w.Chemistry, maximumVolume: long.MaxValue).Register(b);
+                }) { DefaultUnitValue = 100 });
+
+                var slotSpecs = new[]
+                {
+                    new EquipmentSlotSpec(EquipmentSocketTypes.Special).WithCategories(plainAddonCat)
+                };
+                w.Register(new ItemDefinition(customHostId, ShapeGrid.Rectangle(2, 1), b =>
+                    b.Add<IItemSockets>(new CustomSocketsSubclass(b.Factory, ShapeGrid.Rectangle(2, 1), slotSpecs))));
+
+                var partDef = new ItemDefinition(customPartId, ShapeGrid.SingleCell, _ => { });
+                partDef.AddCategory(w.Categories.Get(plainAddonCat));
+                w.Register(partDef);
+
+                w.Register(new ItemDefinition(specialYeastId, ShapeGrid.SingleCell, b =>
+                    b.Add<IWineYeast>(new WineYeast(2, onCommit: bottle =>
+                    {
+                        yeastCommits++;
+                        bottle.SetQualityTier(5);
+                        bottle.SetScore(9);
+                        bottle.SetBaseValue(250);
+                    }))));
+
+                w.Register(new ItemDefinition(batteryId, ShapeGrid.SingleCell, b =>
+                    b.Add<IItemPower>(new ItemPower(10, 10))));
+
+                w.Register(new ItemDefinition(finishProductId, ShapeGrid.SingleCell, _ => { }));
+
+                w.Register(new ItemDefinition(finishBottleId, ShapeGrid.SingleCell, b =>
+                    new LiquidContainer(w.Chemistry, maximumVolume: 100_000).Register(b)));
+            });
+            plan.OnRegister(BuiltInFlows.ChemicalRecipes, w =>
+            {
+                var reagent = w.Chemicals.Get(modChemId);
+                w.RegisterChemicalRecipe("fridge_check", 0, new[] { reagent }, sample =>
+                {
+                    if (sample.Container != null) sawContainerContext = true;
+                    if (sample.EnvironmentZone.Equals(ThermalZones.FridgeFreeze)) sawFridgeZone = true;
+                });
+            });
+            plan.OnRegister(FinishingRecipe.Definitions, (w, results) =>
+            {
+                var reagent = w.Chemicals.Get(modChemId);
+                var texts = w.Texts.ForSource("batch5");
+                var labelText = texts.Bind(finishRecipeId, "name", "Custom");
+                var gradeText = texts.Bind(finishRecipeId, "grade", "A");
+                w.Register(new FinishingRecipe(finishRecipeId, finishProductId, labelText,
+                    10_000, false, reagent, new ShopSpriteReference(ResourceId.Parse("ps::sprite/Items/items_tool/bottle")), ShapeGrid.SingleCell,
+                    (liq, baseVal) => new FinishingQuote(gradeText, baseVal))
+                {
+                    PrepareBatch = ctx =>
+                    {
+                        if (ctx.Bottle != null && ctx.Bottle.Definition.Id.Equals(finishBottleId)) sawFinishBottle = true;
+                        var dose = ctx.WithdrawDose(ctx.Recipe.Volume);
+                        return FinishingBatch.Produce(ctx.Recipe.Quote(dose.Contents, ctx.BaseValue), dose.Contents, ctx.Recipe.ActiveIngredient, ctx.Output());
+                    }
+                });
+            });
+            plan.OnPostRegister(BuiltInFlows.Items, w =>
+            {
+                w.Edit(AgricultureFlows.EnclosureGrowOrMove).RegBefore((ref FunctionCall<AnimalEnclosureMoveContext, ValueTuple> call) =>
+                    enclosureHooks++);
+            });
+            plan.OnRegister(BuiltInFlows.Customers, w =>
+            {
+                var rep = CustomerDefinition.Invited(replaceVisitorId, "Replacement Visitor", _ => { });
+                var hiText = w.Texts.ForSource("batch5").Bind(replaceVisitorId, "hi", "Hi");
+                rep.Extend((shop, visit) => visit.Set<IConversation>(new Conversation("hi", _ => new DialogueLine(null, hiText))));
+                w.Register(rep);
+            });
+            plan.OnRegister(BuiltInFlows.OutsideDestinations, w =>
+            {
+                w.Register(new OutsideDestinationDefinition(outingDestId, "Multi Outing", _ => outingsEntered++));
+                w.Edit(w.Shop.OpenTransit).RegAfter((ref FunctionCall<ShopSession, bool> call) =>
+                {
+                    if (call.Arguments.OutingRestNightsLeft == 0) call.Result = true;
+                });
+            });
+            plan.OnRegister(BuiltInFlows.CustomerTooltipBlocks, w =>
+            {
+                w.Register(new ProbablyOverhaul.Presentation.CustomerTooltipBlockDefinition(customerTipId, 10, (ctx, writer) =>
+                {
+                    writer.Add(new ItemInfoEntry("Visit: " + ctx.Visit.Customer.Id));
+                    ((ItemInfo)ProbablyOverhaul.Presentation.UI.Row(
+                        ProbablyOverhaul.Presentation.UI.Icon(ResourceId.Parse("ps::sprite/Items/items_tool/bottle"), 12, 12),
+                        ProbablyOverhaul.Presentation.UI.Text(ctx.IsExpanded ? "expanded" : "compact")))
+                        .Write(ItemInfoView.Details, writer);
+                }));
+            });
+            plan.OnPostRegister(BuiltInFlows.ControlTooltipBlocks, w =>
+            {
+                w.Register(new ProbablyOverhaul.Presentation.ControlTooltipBlockDefinition(controlCalTipId, 200, (ctx, writer) =>
+                {
+                    if (!ctx.ControlId.Equals(ProbablyOverhaul.Presentation.ShopControls.Calendar)) return;
+                    ctx.FollowPointer = true;
+                    ctx.PointerOffset = new UnityEngine.Vector2(32, 0);
+                    int page = ctx.ScrollDelta > 0 ? 2 : 1;
+                    if (ctx.ScrollDelta != 0) ctx.ConsumeScroll();
+                    ctx.Version = page;
+                    writer.Add(new ItemInfoEntry($"Calendar day {ctx.Shop.Day} page {page}"));
+                }));
+                w.Register(new ProbablyOverhaul.Presentation.ControlTooltipBlockDefinition(controlFacTipId, 210, (ctx, writer) =>
+                {
+                    if (!ctx.ControlId.Equals(ProbablyOverhaul.Presentation.ShopControls.Faucet) || ctx.FacilityItem == null) return;
+                    writer.Add(new ItemInfoEntry("Facility: " + ctx.FacilityItem.Definition.Id.FullId));
+                }));
+            });
+            plan.OnRegister(BuiltInFlows.MachineSectionTypes, w =>
+            {
+                w.Register(new MachineSectionType(MachineSectionTypes.Custom("batch5", "catalyst"), isService: true));
+            });
+            plan.OnRegister(BuiltInFlows.Settings, w =>
+            {
+                w.RegisterSetting("test_int_slot", 10, new ProbablyOverhaul.Settings.IntSetting
+                {
+                    Min = 0,
+                    Max = 50,
+                    HasProgressBarSlider = true,
+                    HasTextInput = true,
+                    SliderStep = 5
+                });
+                w.RegisterSetting("test_float_slot", 1.5f, new ProbablyOverhaul.Settings.FloatSetting
+                {
+                    Min = 0.5f,
+                    Max = 4.0f,
+                    Step = 0.1f,
+                    HasProgressBarSlider = true,
+                    HasTextInput = true
+                });
+            });
+        });
+
+        var baseContent = new BaseGameContent();
+        reg.Load(new ContentMod[] { baseContent, ext });
+        var factory = reg.ItemFactory;
+        var chemicals = reg.Chemicals;
+        var waterTreatments = reg.Results.Get(BuiltInFlows.WaterTreatments);
+        var waterChem = chemicals.Get(new ResourceId("ps", "chemical", "water"));
+
+        // 1. Chemical.ParticleSize fallback
+        if (waterTreatments.GetParticleSize(chemicals.Get(modChemId)) != 42)
+            throw new InvalidOperationException("WaterTreatmentCatalog did not fall back to Chemical.ParticleSize.");
+
+        // 2. WaterTankDefinition + ExpandableWaterTank subclass + TryExpandLimit + save/load
+        using (var tankItem = factory.Create(StockItem.Item("water_tank")))
+        {
+            var custom = (ExpandableWaterTank)tankItem.Get<ILiquidCapacity>();
+            if (custom.MaxMicrolitres != 100_000_000 || !custom.TryExpandLimit(120_000_000, 60_000_000))
+                throw new InvalidOperationException("WaterTankDefinition / TryExpandLimit failed.");
+            var saved = factory.Save(tankItem);
+            using var restored = factory.Restore(saved);
+            var rTank = (ExpandableWaterTank)restored.Get<ILiquidCapacity>();
+            if (rTank.Microlitres != 60_000_000 || rTank.MaxMicrolitres != 120_000_000)
+                throw new InvalidOperationException("Restored WaterTank lost expanded limit or capacity.");
+        }
+        using (var subTank = factory.Create(customTankId))
+            if (((ExpandableWaterTank)subTank.Get<ILiquidCapacity>()).MaxMicrolitres != 90_000_000)
+                throw new InvalidOperationException("ExpandableWaterTank subclass MaxMicrolitres override failed.");
+
+        // 3. EquipmentSlotSpec.WithCategories + EquipmentSockets subclass + non-attachment item
+        using (var eqHost = factory.Create(customHostId))
+        using (var eqPart = factory.Create(customPartId))
+        {
+            var socket = eqHost.Get<IItemSockets>().Sockets[0];
+            if (!socket.CanInstall(eqPart) || !socket.TryInstall(eqPart) || !ReferenceEquals(socket.Installed, eqPart))
+                throw new InvalidOperationException("Category-whitelisted EquipmentSlotSpec install failed.");
+            ((EquipmentSockets)eqHost.Get<IItemSockets>()).Modifiers(EquipmentRating.Accuracy, out _, out _);
+        }
+
+        // 4. LiquidContainer environment context (FridgeFreeze) + ILiquidPhaseEvents (Boil + Freeze)
+        var reagentChem = chemicals.Get(modChemId);
+        var phaseEvents = new List<LiquidPhaseChangeEvent>();
+        using (var fridge = factory.Create(StockItem.Item("fridge")))
+        using (var fridgeBat = factory.Create(batteryId))
+        using (var flask = factory.Create(finishBottleId))
+        {
+            var flaskPhase = flask.Get<ILiquidPhaseEvents>();
+            flaskPhase.PhaseChanged += (_, ev) => phaseEvents.Add(ev);
+            var flaskLiq = flask.Get<ILiquidContainer>();
+            var initSample = new GameLiquid(chemicals, 95, new[] { new ChemicalAmount(reagentChem, 20_000) });
+            flaskLiq.SetContents(initSample);
+            ((LiquidContainer)flaskLiq).ReactToEnd(1); // settles superheated boiling (>80 C) and fires Boil PhaseChanged
+            if (!phaseEvents.Any(e => e.Transition == LiquidPhaseTransition.Boil && e.Chemical == reagentChem && e.ConsumedMicrolitres > 0))
+                throw new InvalidOperationException("Superheated boiling did not emit ILiquidPhaseEvents.PhaseChanged.");
+
+            var fSlots = fridge.Get<IWorkstationAccess>();
+            fSlots.TryPutItem(fridgeBat, 0);
+            int freezeIdx = fridge.Get<IRefrigerator>().Zone(RefrigeratorZone.Freeze).Start;
+            fSlots.TryPutItem(flask, freezeIdx);
+            var scope = new ItemRuntimeContext(bus);
+            fridge.Mount(scope);
+            for (int i = 0; i < 4; i++) fridge.OnFixedUpdate(1.0);
+            if (!sawContainerContext || !sawFridgeZone)
+                throw new InvalidOperationException("ChemicalRecipe did not observe LiquidReaction Container and ThermalZones.FridgeFreeze.");
+            fridge.Unmount();
+        }
+
+        // 5. FinishingContext.Bottle check via ChemicalFinisher
+        using (var finisherItem = factory.Create(StockItem.Item("chem_finisher")))
+        using (var bottleItem = factory.Create(finishBottleId))
+        {
+            bottleItem.Get<ILiquidContainer>().SetContents(new GameLiquid(chemicals, 20, new[] { new ChemicalAmount(reagentChem, 20_000) }));
+            finisherItem.Get<IWorkstationAccess>().TryPutItem(bottleItem, 0);
+            var finisher = finisherItem.Get<IChemicalFinisher>();
+            var recipe = finisher.Choices.First(r => r.Id.Equals(finishRecipeId));
+            finisher.Select(recipe.Id);
+            if (!finisher.TryFinish() || !sawFinishBottle)
+                throw new InvalidOperationException("FinishingContext.Bottle was not exposed inside PrepareBatch.");
+        }
+
+        // 6. IItemPower partial draw & PowerSupply.TrySupplyAcross
+        using (var b1Item = factory.Create(batteryId))
+        using (var b2Item = factory.Create(batteryId))
+        {
+            var b1 = b1Item.Get<IItemPower>();
+            var b2 = b2Item.Get<IItemPower>();
+            b1.TrySupply(3); b2.TrySupply(5); // 7 and 5 left
+            var pool = new[] { b1, b2 };
+            if (PowerSupply.TrySupplyAcross(pool, 15) || b1.Available != 7 || b2.Available != 5)
+                throw new InvalidOperationException("TrySupplyAcross leaked charge on insufficient total.");
+            if (!PowerSupply.TrySupplyAcross(pool, 10) || b1.Available != 0 || b2.Available != 2)
+                throw new InvalidOperationException("TrySupplyAcross partial draw across multiple batteries failed.");
+        }
+
+        // 7. Wine: IWineYeast.OnFermentationCommit, SetQualityTier/SetScore/SetBaseValue, ulong AgeDays + persistence
+        using (var wBottle = factory.Create(StockItem.Item("wine_bottle")))
+        using (var wBerry = factory.Create(WineRecipes.Berry))
+        using (var wYeast = factory.Create(specialYeastId))
+        {
+            var wine = wBottle.Get<IWineBottle>();
+            wine.TryPutIngredient(wBerry, 0, 0);
+            wine.TryPutIngredient(wYeast, 2, 0);
+            var ret = new List<IGameItem>();
+            if (wine.TryStartFermentation(ret) != WineStartResult.InsufficientLiquid || yeastCommits != 0)
+                throw new InvalidOperationException("IWineYeast.OnFermentationCommit fired when fermentation failed to start.");
+            wBottle.Get<ILiquidContainer>().SetContents(new GameLiquid(chemicals, 20, new[] { new ChemicalAmount(waterChem, 750_000) }));
+            if (wine.TryStartFermentation(ret) != WineStartResult.Started || yeastCommits != 1 || wine.QualityTier != 5 || wine.Score != 9)
+                throw new InvalidOperationException("IWineYeast.OnFermentationCommit or wine tier/score update failed.");
+            for (int d = 0; d < 4; d++) wine.AdvanceNight();
+            wine.AdvanceAge(3_000_000_000UL);
+            var savedWine = factory.Save(wBottle);
+            using var restoredWine = factory.Restore(savedWine);
+            var rw = restoredWine.Get<IWineBottle>();
+            if (rw.AgeDays != 3_000_000_002UL || rw.QualityTier != 5 || restoredWine.UnitValue <= 250)
+                throw new InvalidOperationException($"Wine ulong AgeDays or QualityTier failed to persist: age={rw.AgeDays}, tier={rw.QualityTier}, val={restoredWine.UnitValue}.");
+        }
+
+        // 8. Agriculture: PlantGenome.SetInitialRank, IHarvestBaseComposition.ModifyBaseComposition, ItemHydroponicSeed.SetBaseCrop, EnclosureGrowOrMove
+        using (var seedItem = factory.Create(BloomberryContent.SeedId))
+        using (var fruitItem = factory.Create(WineRecipes.Berry))
+        using (var tankItem = factory.Create(RasRules.RasId))
+        using (var fishItem = factory.Create(ResourceId.Parse("ps::item/tilapia")))
+        {
+            var genome = seedItem.Get<IPlantGeneHost>();
+            var traitsCatalog = reg.Results.Get(AgricultureFlows.PlantGenes);
+            var fastGrow = traitsCatalog[ResourceId.Parse("ps::plant_gene/fast_grower")];
+            genome.SetInitialRank(fastGrow, 2);
+            if (!genome.InitialTraits.Any(t => ReferenceEquals(t.Gene, fastGrow) && t.Rank == 2))
+                throw new InvalidOperationException("PlantGenome.SetInitialRank failed.");
+            var seedComp = (ItemHydroponicSeed)seedItem.Get<IItemHydroponicSeed>();
+            seedComp.SetBaseCrop(new HydroponicCrop(WineRecipes.Berry, 12, 4, 50));
+            if (seedComp.BaseCrop.GrowthRequired != 12)
+                throw new InvalidOperationException("ItemHydroponicSeed.SetBaseCrop failed.");
+
+            var harvestComp = fruitItem.Get<IHarvestBaseComposition>();
+            harvestComp.ModifyBaseComposition(g => g.SetAmount(chemicals.Get(modJuiceId), 1234));
+            if (fruitItem.Get<IBlendableIngredient>().Composition.GetAmount(chemicals.Get(modJuiceId)) != 1234)
+                throw new InvalidOperationException("IHarvestBaseComposition.ModifyBaseComposition did not affect IBlendableIngredient.");
+
+            var enclosure = tankItem.Get<IAquaticHabitat>().Enclosure;
+            if (enclosure.TryPlace(fishItem)) enclosure.GrowOrMove(fishItem, fishItem.Get<FishStock>().Stage, 0);
+            if (enclosureHooks == 0)
+                throw new InvalidOperationException("AgricultureFlows.EnclosureGrowOrMove HandlerSlot did not run.");
+        }
+
+        // 9. Shop: GenerateShopCustomers.TryReplace/TryRemoveAt, OpenTransit multi-outing, TryUseOn(IGameItem,IGameItem), ShopKeyInput, UI.Icon, CustomerTooltipBlocks
+        var runtime = new ItemRuntimeContext(bus, 50);
+        var setup = new NewGameSetup(reg.NewGame, reg.Perks, false);
+        if (!setup.TrySelectScenario(ResourceId.Parse("ps::scenario/gunsmith")))
+            throw new InvalidOperationException("Failed to select scenario.");
+        setup.SelectDifficulty(ResourceId.Parse("ps::difficulty/normal"));
+        using var run = GameRun.Create(setup.CreateRequest(), reg);
+        var shop = run.Shop;
+        run.Mount(runtime);
+        shop.Mount(runtime);
+        try
+        {
+            shop.Events.Subscribe<GenerateShopCustomers>(q =>
+            {
+                if (q.PendingCount > 0)
+                {
+                    int before = q.PendingCount;
+                    var replacement = new ShopVisit(replaceVisitorId);
+                    if (!q.TryReplace(0, replacement, disposeReplaced: true) || q.PendingCount != before || !q[0].Customer.Equals(replaceVisitorId))
+                        throw new InvalidOperationException("GenerateShopCustomers.TryReplace failed.");
+                    if (before > 1 && !q.TryRemoveAt(1, disposeRemoved: true))
+                        throw new InvalidOperationException("GenerateShopCustomers.TryRemoveAt failed.");
+                }
+            });
+            shop.SetShutterOpen(true);
+            if (!shop.TryCallNextCustomer() || !shop.CurrentVisit.Customer.Equals(replaceVisitorId))
+                throw new InvalidOperationException("Replaced customer did not arrive.");
+            var cInfo = ProbablyOverhaul.Presentation.CustomerTooltipBlocks.Build(shop, shop.CurrentVisit,
+                modifiers: ItemInfoModifiers.Expand);
+            if (cInfo.IsEmpty)
+                throw new InvalidOperationException("CustomerTooltipBlocks.Build produced empty info.");
+            shop.TryDismissCustomer();
+            for (int i = 0; i < 64 && !shop.CanCloseShutter && !shop.ClosedForDay; i++)
+            {
+                if (shop.CurrentVisit == null) { if (!shop.TryCallNextCustomer()) break; }
+                else if (!shop.TryDismissCustomer())
+                {
+                    if (!shop.Conversation.IsActive) break;
+                    if (shop.Conversation.Current.Choices.Count > 0) shop.Conversation.Choose(0);
+                    else shop.Conversation.Advance();
+                }
+            }
+            shop.SetShutterOpen(false);
+
+            // Multiple outings same night via OpenTransit override (while respecting tutorial/injury gates)
+            shop.Player.Get<StoryFlags>().Set("tutorial.afterhoursIntroduced", true);
+            if (!shop.ClosedForDay || !shop.TryTravelTo(outingDestId) || !shop.TryReturnFromOutside() ||
+                shop.LastOutingDay != shop.Day ||
+                !shop.TryTravelTo(outingDestId) || !shop.TryReturnFromOutside() || outingsEntered != 2)
+                throw new InvalidOperationException($"OpenTransit override did not allow multiple outings on the same night: closed={shop.ClosedForDay}, canTransit={shop.CanOpenTransit}, entered={outingsEntered}.");
+
+            // Public CanUseOn / TryUseOn + owned WaterTank material upgrade beyond 50 L
+            var tankItem = factory.Create(StockItem.Item("water_tank"));
+            var scrap = factory.Create(StockItem.Item("scrap_metal"));
+            var expandTank = (ExpandableWaterTank)tankItem.Get<ILiquidCapacity>();
+            if (!shop.Storage.PlaceInFirstSpace(tankItem) || !shop.Storage.PlaceInFirstSpace(scrap) ||
+                !expandTank.TryExpandLimit(120_000_000, 60_000_000) ||
+                tankItem.Get<IMaterialUpgradeTarget>().UseMaterial(scrap, ItemDropPhase.Use) != ItemDropResult.Accept ||
+                expandTank.Microlitres != 62_000_000)
+                throw new InvalidOperationException("Owned WaterTank upgrade beyond 50 L failed.");
+
+            var scanner = factory.Create(StockItem.Item("aquascan"));
+            var flask = factory.Create(finishBottleId);
+            flask.Get<ILiquidContainer>().SetContents(new GameLiquid(chemicals, 20, new[] { new ChemicalAmount(waterChem, 10_000) }));
+            if (!shop.Counter.PlaceInFirstSpace(scanner) || !shop.Counter.PlaceInFirstSpace(flask) ||
+                !shop.CanUseOn(scanner, flask) || !shop.TryUseOn(scanner, flask))
+                throw new InvalidOperationException("Public ShopSession.CanUseOn/TryUseOn(IGameItem, IGameItem) failed.");
+
+            // EventBus universal input event dispatch (keyboard, middle mouse button, scroll)
+            bool gotKey = false, gotMiddleClick = false, gotScroll = false;
+            using var keySub = shop.Events.Subscribe<ShopInputEvent>(e =>
+            {
+                if (e.Kind == ShopInputKind.KeyDown && e.Key == UnityEngine.KeyCode.F7) { gotKey = true; e.Consume(); }
+                else if (e.Kind == ShopInputKind.PointerDown && e.PointerButton == 2 && e.Key == UnityEngine.KeyCode.Mouse2) { gotMiddleClick = true; e.Consume(); }
+                else if (e.Kind == ShopInputKind.Scroll && e.ScrollDelta > 0) { gotScroll = true; e.Consume(); }
+            });
+            var inputEv = new ShopInputEvent(shop);
+            inputEv.Reset(UnityEngine.KeyCode.F7, ItemInfoModifiers.None);
+            shop.Events.Publish(inputEv);
+            if (!gotKey || !inputEv.Consumed)
+                throw new InvalidOperationException("ShopInputEvent KeyDown dispatch failed.");
+            inputEv.Reset(UnityEngine.KeyCode.Mouse2, ItemInfoModifiers.None);
+            shop.Events.Publish(inputEv);
+            if (!gotMiddleClick || !inputEv.Consumed)
+                throw new InvalidOperationException("ShopInputEvent Mouse2 PointerDown dispatch failed.");
+            inputEv.Reset(ShopInputKind.Scroll, scrollDelta: 1f);
+            shop.Events.Publish(inputEv);
+            if (!gotScroll || !inputEv.Consumed)
+                throw new InvalidOperationException("ShopInputEvent Scroll dispatch failed.");
+
+            // ControlTooltipBlocks: scene control hover tooltip (calendar follow-pointer + scroll, facility item lookup)
+            var calResult = ProbablyOverhaul.Presentation.ControlTooltipBlocks.Build(shop, ProbablyOverhaul.Presentation.ShopControls.Calendar,
+                "Calendar default", scrollDelta: 1f);
+            if (calResult.Info.IsEmpty || !calResult.FollowPointer || calResult.PointerOffset != new UnityEngine.Vector2(32, 0) ||
+                !calResult.ScrollConsumed || calResult.Version != 2)
+                throw new InvalidOperationException("ControlTooltipBlocks.Build failed for calendar control.");
+            var faucetResult = ProbablyOverhaul.Presentation.ControlTooltipBlocks.Build(shop, ProbablyOverhaul.Presentation.ShopControls.Faucet, "Tap");
+            if (faucetResult.Info.IsEmpty || faucetResult.FollowPointer)
+                throw new InvalidOperationException("ControlTooltipBlocks.Build failed for faucet facility control.");
+
+            // MachineSectionTypes & SlotsHandler (physical GridSlotsHandler + virtual non-SlotStorage buffer)
+            var sectionTypes = reg.Results.Get(BuiltInFlows.MachineSectionTypes);
+            var chemBufferId = MachineSectionTypes.Custom("batch5", "catalyst");
+            if (!sectionTypes.TryGet(MachineSectionTypes.PowerId, out _) || !sectionTypes.TryGet(chemBufferId, out var chemType))
+                throw new InvalidOperationException("MachineSectionTypes flow did not publish defaults and custom section.");
+            using (var blender = factory.Create(StockItem.Item("blender")))
+            {
+                if (!blender.TryGetSectionLayout(out var secLayout) ||
+                    !secLayout.TryGetSection(MachineSectionTypes.Input, out var inputSlice) ||
+                    !(inputSlice is GridSlotsHandler) || inputSlice.PhysicalRegion == null ||
+                    !secLayout.TryGetSection(MachineSectionTypes.Modules, out _))
+                    throw new InvalidOperationException("Blender did not expose IMachineSectionLayout GridSlotsHandler sections.");
+                using var berry = factory.Create(StockItem.Item("wine_berry"));
+                if (!inputSlice.TryPut(berry) || !inputSlice.Items.Any() ||
+                    !inputSlice.TryPull(out var pulledBerry) || !ReferenceEquals(pulledBerry, berry))
+                    throw new InvalidOperationException("GridSlotsHandler TryPut/TryPull failed.");
+            }
+            var virtualBuffer = new VirtualChemicalBufferHandler(chemType, 50_000);
+            if (virtualBuffer.PhysicalRegion != null || virtualBuffer.SlotCount != 0)
+                throw new InvalidOperationException("Virtual buffer SlotsHandler must not require a physical SlotGrid.");
+            if (!virtualBuffer.TryPut(new ChemicalAmount(waterChem, 12_000)) || virtualBuffer.Stored != 12_000)
+                throw new InvalidOperationException("Virtual SlotsHandler.TryPut<ChemicalAmount> failed.");
+            if (!virtualBuffer.TryPull(5_000, out ChemicalAmount pulledChem) || pulledChem.Amount != 5_000 || virtualBuffer.Stored != 7_000)
+                throw new InvalidOperationException("Virtual SlotsHandler.TryPull<int, ChemicalAmount> failed.");
+            if (!virtualBuffer.CanPut(flask) || !virtualBuffer.TryPut(flask) || virtualBuffer.Stored != 17_000 ||
+                flask.Get<ILiquidContainer>().Contents.Volume != 0)
+                throw new InvalidOperationException("Virtual SlotsHandler.TryPut(IGameItem liquid container) failed.");
+
+            // SettingSlot<IntSetting> & SettingSlot<FloatSetting>
+            var intSlotSetting = reg.Settings.Get<int>(ResourceId.Parse("batch5::setting/test_int_slot"));
+            if (!(intSlotSetting.Slot is ProbablyOverhaul.Settings.SettingSlot<ProbablyOverhaul.Settings.IntSetting> intDesc) ||
+                intDesc.Data.Max != 50 || !intDesc.Data.HasProgressBarSlider ||
+                !intSlotSetting.TrySetBoxedValue(25) || (int)intSlotSetting.BoxedConfiguredValue != 25 ||
+                !intSlotSetting.TryResetToDefault() || intSlotSetting.ConfiguredValue != 10)
+                throw new InvalidOperationException("SettingSlot<IntSetting> boxed/reset checks failed.");
+
+            // TooltipPresenters flow & ShopAnchors
+            var presenters = reg.Results.Get(BuiltInFlows.TooltipPresenters);
+            if (!presenters.TryGet(ProbablyOverhaul.Presentation.ShopTooltipPresenters.Default, out _))
+                throw new InvalidOperationException("Default TooltipPresenter was not registered.");
+            var glassAnchor = new ProbablyOverhaul.Presentation.SceneAnchorEntry(ProbablyOverhaul.Presentation.ShopAnchors.StoreGlass);
+            var vendingAnchor = new ProbablyOverhaul.Presentation.SceneAnchorEntry(ProbablyOverhaul.Presentation.ShopAnchors.VendingMachine);
+            var fountainAnchor = new ProbablyOverhaul.Presentation.SceneAnchorEntry(ProbablyOverhaul.Presentation.ShopAnchors.VendingFountain);
+            if (!glassAnchor.Id.Equals(ProbablyOverhaul.Presentation.ShopAnchors.StoreGlass) ||
+                !vendingAnchor.Id.Equals(ProbablyOverhaul.Presentation.ShopAnchors.VendingMachine) ||
+                !fountainAnchor.Id.Equals(ProbablyOverhaul.Presentation.ShopAnchors.VendingFountain))
+                throw new InvalidOperationException("SceneAnchorEntry StoreGlass/VendingMachine/VendingFountain failed.");
+
+            using (var hand = factory.Create(StockItem.Item("hand")))
+            {
+                int handChanges = 0;
+                hand.Components.InformationChanged += () => handChanges++;
+                var appraisalVal = hand.Get<IAppraisalValue>();
+                int nextEstimate = appraisalVal.Estimate + 25;
+                appraisalVal.Estimate = nextEstimate;
+                if (handChanges != 1 || appraisalVal.Estimate != nextEstimate)
+                    throw new InvalidOperationException("IAppraisalValue.Estimate setter did not fire InformationChanged.");
+            }
+            var visualBuilder = ProbablyOverhaul.Unity.Visuals.ItemVisualBuilder.From(null);
+            if (visualBuilder.Build().Layers.Count != 0)
+                throw new InvalidOperationException("ItemVisualBuilder.From failed.");
+        }
+        finally
+        {
+            run.Unmount();
+        }
+
+        Console.WriteLine("Open framework Batch 5 checks passed (tank, sockets, particle fallback, fridge zone, phase events, finisher bottle, multi-battery draw, wine hooks/age64, plant/enclosure hooks, customer queue, multi-outing, TryUseOn, ShopKeyInput, UI.Icon, CustomerTooltipBlocks, ControlTooltipBlocks).");
+    }
+
+    private class VirtualChemicalBufferHandler : SlotsHandler,
+        ISlotContentSink<ChemicalAmount>, ISlotContentQuerySource<int, ChemicalAmount>
+    {
+        private readonly int capacity;
+        private Chemical storedChemical;
+        private int revision;
+        public int Stored { get; private set; }
+        public override int Revision => revision;
+
+        public VirtualChemicalBufferHandler(MachineSectionType type, int capacity) : base(type) => this.capacity = capacity;
+
+        public bool CanPut(ChemicalAmount content, string side = null) =>
+            content.Chemical != null && content.Amount > 0 &&
+            (storedChemical == null || ReferenceEquals(storedChemical, content.Chemical)) &&
+            Stored + content.Amount <= capacity;
+
+        public bool TryPut(ChemicalAmount content, string side = null)
+        {
+            if (!CanPut(content, side)) return false;
+            storedChemical = content.Chemical;
+            Stored += content.Amount;
+            revision++;
+            return true;
+        }
+
+        public bool TryPull(int amount, out ChemicalAmount content, string side = null)
+        {
+            if (amount <= 0 || storedChemical == null || Stored <= 0) { content = default; return false; }
+            int taken = Math.Min(amount, Stored);
+            Stored -= taken;
+            content = new ChemicalAmount(storedChemical, taken);
+            if (Stored == 0) storedChemical = null;
+            revision++;
+            return true;
+        }
+
+        private static bool TryReadSinglePart(ILiquidContainer liquid, out ChemicalAmount part)
+        {
+            part = default;
+            if (liquid == null || liquid.Contents.Volume <= 0) return false;
+            var catalog = liquid.Contents.Catalog;
+            for (int i = 0; i < catalog.Count; i++)
+            {
+                var chem = catalog.GetAt(i);
+                int amt = liquid.Contents.GetAmount(chem);
+                if (amt <= 0) continue;
+                if (part.Chemical != null) return false;
+                part = new ChemicalAmount(chem, amt);
+            }
+            return part.Chemical != null;
+        }
+
+        public override bool CanPut(IGameItem item, string side = null) =>
+            item != null && item.TryGet<ILiquidContainer>(out var liquid) && TryReadSinglePart(liquid, out var part) &&
+            CanPut(part, side);
+
+        public override bool TryPut(IGameItem item, string side = null)
+        {
+            if (item == null || !item.TryGet<ILiquidContainer>(out var liquid) || !TryReadSinglePart(liquid, out var part)) return false;
+            if (!TryPut(part, side)) return false;
+            liquid.SetAmount(part.Chemical, 0);
+            return true;
+        }
     }
 
     private sealed class InfoCollector : IItemInfoWriter

@@ -34,7 +34,8 @@ internal sealed class FeedBlender : ItemComponent, ProbablyOverhaul.Shop.IItemCo
         Intake = grid.Area;
         grid.Inserted = OnInserted;
     }
-    internal static bool Accepts(IGameItem item) => item.TryGet<IHarvestableStock>(out _) ||
+    internal static bool Accepts(IGameItem item) => item.TryGet<IGridAccessory>(out _) ||
+        item.TryGet<IHarvestableStock>(out _) ||
         item.TryGet<IItemCalories>(out var edible) && edible.Calories.HasValue;
 
     public void GetActions(IGameItem item, Players.Player player, System.Collections.Generic.ICollection<Shop.ItemContextAction> actions) =>
@@ -109,7 +110,7 @@ internal sealed class FeedBlender : ItemComponent, ProbablyOverhaul.Shop.IItemCo
             ProcessStock(StockHabitat.Land);
             ProcessStock(StockHabitat.Water);
             foreach (var item in Intake.Residents())
-                if (item != except && !item.TryGet<IHarvestableStock>(out _)) changed |= dispenser.TryLoad(item);
+                if (item != except && !item.TryGet<IHarvestableStock>(out _) && !item.TryGet<IGridAccessory>(out _)) changed |= dispenser.TryLoad(item);
             return changed;
         }
         finally { blending = false; }

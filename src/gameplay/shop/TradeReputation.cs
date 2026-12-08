@@ -56,6 +56,28 @@ public sealed class FactionTradeReputation : ITradeStandingForecast, ITradeReput
         public ResourceId Faction { get; } = new("ps","faction","tourist");
         public ReputationStanding GetStanding(Player player) => null;
     }
+
+    private static readonly TouristFaction SharedTourist = new();
+
+    internal static void Attach(ShopVisit visit, ResourceId factionId, double customerFactor = 1)
+    {
+        if (visit == null || factionId.Source == null) return;
+        if (string.Equals(factionId.Id, "tourist", StringComparison.Ordinal))
+        {
+            visit.Set<ICustomerFaction>(SharedTourist);
+            return;
+        }
+        double factor = factionId.Id switch
+        {
+            "lower_level" => .66,
+            "upper_level" => 1.2000000476837158,
+            _ => 1
+        };
+        var standing = new FactionTradeReputation(factionId, factor) { BuyFactor = customerFactor, SellFactor = customerFactor };
+        visit.Set<ICustomerFaction>(standing);
+        visit.Set<ITradeReputation>(standing);
+        visit.Set<ITradeStandingForecast>(standing);
+    }
     internal static void Configure(RegistrationPlan plan)
     {
         plan.OnPostRegister(BuiltInFlows.Customers, w =>
@@ -93,7 +115,7 @@ public sealed class FactionTradeReputation : ITradeStandingForecast, ITradeReput
             Group("upper_level", 1.2000000476837158, "upperLevelVisitorMinor upperLevelCitizenPowerBuying");
             Group("lower_level", .66, "foodBankBuyer", 3);
             Group("lower_level", .66, "supplier supplierIntro");
-            Group("lower_level", .66, "iceMiner foreman scavengerHousehold panicBuyer corporateBuyer generic_water_buyer foodBuyer pharmacist farmerSeedBuyer lynching_citizen lowerLevelCitizenPowerBuying lowerLevelCitizenMaintenanceBuying panickedShopkeeperWeaponBuyer clinicVolunteer desperateAddict shadyFarmer nellis1 nellis2 nellis3 nellis4 caseEnjoyer caseEnjoyerReturning retired_water_merchant");
+            Group("lower_level", .66, "iceMiner foreman scavengerHousehold panicBuyer corporateBuyer generic_water_buyer foodBuyer pharmacist farmerSeedBuyer lynching_citizen lowerLevelCitizenPowerBuying lowerLevelCitizenMaintenanceBuying panickedShopkeeperWeaponBuyer clinicVolunteer desperateAddict shadyFarmer nellis1 nellis2 nellis3 nellis4 caseEnjoyer caseEnjoyerReturning retired_water_merchant waterSpace2 thirstySpacer scavWaterShopper");
             Group("lower_level", .66, "food_shortage_client food_surplus_client medical_shortage_client medical_surplus_client substance_shortage_client substance_surplus_client material_shortage_client material_surplus_client weapon_armor_shortage_client weapon_armor_surplus_client");
             var tourist = new TouristFaction();
             foreach (var key in new[] { "cluelessTouristBuyer","touristWeaponSouvenirBuyer","touristJunkSouvenirBuyer","foodieTourist","foodieTouristReturning" })

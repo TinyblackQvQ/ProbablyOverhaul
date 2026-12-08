@@ -20,11 +20,11 @@ internal sealed class MachineStatusRow : IItemInfoPresentation
 
     internal static ItemInfoEntry From(ProcessCheck check)
     {
-        if (check.MessageKey != null) return new ItemInfoEntry(check.MessageKey, "tooltip_machine_status", keyed)
+        if (check.MessageKey != null) return new ItemInfoEntry(check.MessageKey, "Status", keyed)
             .WithContent(check.Message == null ? (object)check.Argument : new KeyedContent(check.Message, check.Argument));
-        if (!string.IsNullOrEmpty(check.Message)) return new ItemInfoEntry(check.Message, "tooltip_machine_status", literal);
-        return check.CanRun ? new ItemInfoEntry("tooltip_machine_ready", "tooltip_machine_status", ready)
-            : new ItemInfoEntry("tooltip_machine_blocked", "tooltip_machine_status", blocked);
+        if (!string.IsNullOrEmpty(check.Message)) return new ItemInfoEntry(check.Message, "Status", literal);
+        return check.CanRun ? new ItemInfoEntry("Ready for the overnight cycle.", "Status", ready)
+            : new ItemInfoEntry("The machine cannot run.", "Status", blocked);
     }
 
     internal ItemInfoEntry Translate(ItemInfoEntry entry, Func<string, string> translate)

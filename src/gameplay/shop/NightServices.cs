@@ -347,10 +347,18 @@ public sealed class ShopNightServices : IHostStateComponent
                     }
                     var trash = s.GetGrid(ShopArea.Trash);
                     var deliveries = s.Get<UndergroundExchange>().Settle(s, trash);
+                    static bool PreservedInTrash(IGameItem root)
+                    {
+                        if (root.Categories.Contains(HazardousWaste) || root.Categories.Contains(RetainedWaste)) return true;
+                        if (root.Components.Contents?.PhysicalChildren is { } children)
+                            foreach (var child in children)
+                                if (PreservedInTrash(child)) return true;
+                        return false;
+                    }
                     foreach (var placement in trash.Placed.ToArray())
                     {
                         var item = placement.Item;
-                        if (item.Categories.Contains(HazardousWaste) || item.Categories.Contains(RetainedWaste)) continue;
+                        if (PreservedInTrash(item)) continue;
                         if (trash.Export(item)) item.Destroy();
                     }
                     if (deliveries != null) s.RestoreItems(deliveries, ShopArea.Trash);

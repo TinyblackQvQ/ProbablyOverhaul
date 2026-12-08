@@ -148,6 +148,30 @@ for (int i = 0; i < 50; i++) speedClock.Update(.02, .02, true);
 Check(speedProbe.Ticks == 200 && Math.Abs(simAccumulated - 4.0) < 1e-10 && speedClock.ActualTicksPerSecond == 200,
     "raising TPS to 200 on a 50 Hz baseline runs simulation lifecycles at 4x speed");
 
+// H5: Reject TPS that overflows SimulationSpeed relative to a tiny baselineRate, and clamp OnUpdate/OnLateUpdate delta when frameBudget saturates.
+var tinyBase = new RuntimeContext(1e-200).Loop;
+tinyBase.Bind(new Probe(), null);
+try { tinyBase.SetTickRate(1e200); throw new Exception("accepted rate overflowing SimulationSpeed"); }
+catch (ArgumentOutOfRangeException) { }
+
+var clampProbe = new Probe();
+var clampClock = new RuntimeContext(50).Loop;
+clampClock.Bind(clampProbe, null);
+clampClock.SetTickRate(1e10);
+clampClock.Update(1.0, 1.0, true);
+clampClock.LateUpdate(1.0);
+Check(clampProbe.Ticks == 256 && double.IsFinite(clampProbe.FrameSeconds) && Math.Abs(clampProbe.FrameSeconds - 256.0 / 50.0) < 1e-9 &&
+    clampProbe.LateSeconds == clampProbe.FrameSeconds,
+    "frameBudget cap clamps OnUpdate and OnLateUpdate simulationFrameSeconds consistently");
+
+// L1: Mid-frame SetTickRate inside OnFixedUpdate uses consistent start-of-frame speed for OnUpdate.
+var midProbe = new Probe();
+var midClock = new RuntimeContext(20).Loop;
+midClock.Bind(midProbe, null);
+midProbe.DuringTick = () => midClock.SetTickRate(200);
+midClock.Update(0.05, 0.05, true);
+Check(Math.Abs(midProbe.FrameSeconds - 0.05) < 1e-12, "mid-frame SetTickRate keeps consistent start-of-frame speed for OnUpdate");
+
 static void Check(bool passed, string message)
 {
     if (!passed) throw new Exception(message);

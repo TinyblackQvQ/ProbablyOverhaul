@@ -116,7 +116,7 @@ internal static class BarterGuests
                                     if (pack.Value<string>("condition") is string state)
                                         item.Get<IImmunivax>().SetCondition(state == "expired" ? InjectorCondition.Expired : InjectorCondition.Genuine);
                                 }
-                                if (shop.TryTakeCustody(payment)) shop.RestoreItems(rewards, ShopArea.FrontCounter);
+                                if (shop.TryAcceptBarterPayment(payment, Trading.TradeValue.Of(payment))) shop.RestoreItems(rewards, ShopArea.FrontCounter);
                             }
                             finally
                             {

@@ -104,7 +104,6 @@ internal static class FactionVisitors
         void First(string id) => day.Enqueue(new ShopVisit(OpeningSchedule.Customer(id)), next: true);
         if (shop.Player.Properties.GetOrDefault(ShopReputationProperties.MobLeaderSummons)) First("morningMobLeader");
         if (shop.Player.Properties.GetOrDefault(ShopReputationProperties.ArrestSummons)) First("morningSecLeader");
-        if (shop.Player.Properties.GetOrDefault(ShopReputationProperties.UpperHitmanSummons)) First("morningULHitman");
         if (shop.Player.Properties.GetOrDefault(ShopReputationProperties.RevolutionHitOrdered)) LouVisits.BeginEnding(shop, "bombed");
         if (shop.Player.Properties.Get(ShopPlayerProperties.CartelAccess) && shop.Player.Properties.GetOrDefault(ShopReputationProperties.CartelRetirementSummons)) First("cartelRetired");
         int weekday = day.Day % 7;

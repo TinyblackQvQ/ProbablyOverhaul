@@ -1,6 +1,7 @@
 using System;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Components;
+using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Items;
 
@@ -27,18 +28,36 @@ public readonly struct TemperatureConditions
     public double Target { get; }
     /// <summary>Active heating or cooling speed. Zero uses the body's ambient retention.</summary>
     public double DegreesPerSecond { get; }
-    public TemperatureConditions(double target, double degreesPerSecond = 0)
+    /// <summary>Optional zone tag describing the thermal slot or fixture enclosing the body.</summary>
+    public ResourceId? Zone { get; }
+    /// <summary>Optional thermal energy budget in mJ/s supplied toward Target (0 derives energy from DegreesPerSecond or ambient retention).</summary>
+    public double HeatMillijoulesPerSecond { get; }
+    public TemperatureConditions(double target, double degreesPerSecond = 0, ResourceId? zone = null, double heatMillijoulesPerSecond = 0)
     {
         Validate(target);
         Validate(degreesPerSecond);
+        Validate(heatMillijoulesPerSecond);
         if (degreesPerSecond < 0) throw new ArgumentOutOfRangeException(nameof(degreesPerSecond));
+        if (heatMillijoulesPerSecond < 0) throw new ArgumentOutOfRangeException(nameof(heatMillijoulesPerSecond));
+        if (zone.HasValue && zone.Value.Kind != "thermal_zone")
+            throw new ArgumentException("Expected a thermal_zone resource ID.", nameof(zone));
         Target = target;
         DegreesPerSecond = degreesPerSecond;
+        Zone = zone;
+        HeatMillijoulesPerSecond = heatMillijoulesPerSecond;
     }
     internal static void Validate(double value)
     {
         if (double.IsNaN(value) || double.IsInfinity(value)) throw new ArgumentOutOfRangeException(nameof(value));
     }
+}
+
+/// <summary>Well-known thermal zone tags published by built-in thermal fixtures.</summary>
+public static class ThermalZones
+{
+    public static readonly ResourceId FridgeChill = new(ResourceId.VanillaSource, "thermal_zone", "fridge_chill");
+    public static readonly ResourceId FridgeFreeze = new(ResourceId.VanillaSource, "thermal_zone", "fridge_freeze");
+    public static readonly ResourceId HeatingPlate = new(ResourceId.VanillaSource, "thermal_zone", "heating_plate");
 }
 
 /// <summary>A uniform ambient environment, suitable for a shop or a whole container.</summary>

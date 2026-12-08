@@ -69,6 +69,9 @@ public sealed class RuntimeLoop
     {
         runtime.RequireMainThread();
         ValidateRate(ticksPerSecond);
+        double speed = ticksPerSecond / baselineRate;
+        if (!(speed > 0) || double.IsInfinity(speed))
+            throw new ArgumentOutOfRangeException(nameof(ticksPerSecond), "TPS produces an invalid simulation speed multiplier.");
         if (TargetTicksPerSecond == ticksPerSecond) return;
         TargetTicksPerSecond = ticksPerSecond;
         period = 1 / ticksPerSecond;
@@ -132,6 +135,10 @@ public sealed class RuntimeLoop
         {
             bool pausedAtStart = IsPaused;
             uint frameRevision = rootRevision;
+            double currentSpeed = SimulationSpeed;
+            int frameBudget = pausedAtStart
+                ? MaxTicksPerFrame
+                : (int)Math.Clamp(Math.Ceiling(MaxTicksPerFrame * currentSpeed), MaxTicksPerFrame, MaxScaledTicksPerFrame);
             double steppedSeconds = 0;
             simulationFrameSeconds = 0;
             if (!active)
@@ -141,12 +148,8 @@ public sealed class RuntimeLoop
             }
             else if (pausedAtStart || gameSeconds > 0)
             {
-                double currentSpeed = SimulationSpeed;
                 double tickPeriod = period;
                 double elapsed = baselineStep;
-                int frameBudget = pausedAtStart
-                    ? MaxTicksPerFrame
-                    : (int)Math.Clamp(Math.Ceiling(MaxTicksPerFrame * currentSpeed), MaxTicksPerFrame, MaxScaledTicksPerFrame);
                 // Retain at most one further frame's catch-up budget after this frame.
                 if (!pausedAtStart) pendingSeconds = Math.Min(pendingSeconds + gameSeconds, tickPeriod * (2 * frameBudget));
                 for (int i = 0; i < frameBudget && simulation != null; i++)
@@ -178,7 +181,17 @@ public sealed class RuntimeLoop
                 }
             }
             if (frameRevision == rootRevision && active)
-                simulationFrameSeconds = pausedAtStart || IsPaused ? steppedSeconds : gameSeconds * SimulationSpeed;
+            {
+                if (pausedAtStart || IsPaused) simulationFrameSeconds = steppedSeconds;
+                else
+                {
+                    double maxFrameSim = frameBudget * baselineStep;
+                    double scaled = gameSeconds * currentSpeed;
+                    simulationFrameSeconds = !(scaled >= 0) || double.IsInfinity(scaled)
+                        ? maxFrameSim
+                        : Math.Min(scaled, maxFrameSim);
+                }
+            }
             simulation?.OnUpdate(simulationFrameSeconds);
             presentation?.OnUpdate(realSeconds);
         }

@@ -9,8 +9,16 @@ using ProbablyOverhaul.Unity;
 
 namespace ProbablyOverhaul.Presentation;
 
+internal interface IOrderedTooltipBlock : IContentDefinition
+{
+    int Order { get; }
+    bool Enabled { get; }
+    IList<ResourceId> Before { get; }
+    IList<ResourceId> After { get; }
+}
+
 /// <summary>Ordered section contributed to item tooltips and hover summaries.</summary>
-public sealed class TooltipBlockDefinition : IContentDefinition
+public class TooltipBlockDefinition : IOrderedTooltipBlock
 {
     public ResourceId Id { get; }
     public int Order { get; set; }
@@ -29,8 +37,85 @@ public sealed class TooltipBlockDefinition : IContentDefinition
     }
 }
 
+/// <summary>Ordered section contributed to counter visitor hover tooltips.</summary>
+public class CustomerTooltipBlockDefinition : IOrderedTooltipBlock
+{
+    public ResourceId Id { get; }
+    public int Order { get; set; }
+    public bool Enabled { get; set; } = true;
+    public IList<ResourceId> Before { get; } = new List<ResourceId>();
+    public IList<ResourceId> After { get; } = new List<ResourceId>();
+    public Action<CustomerTooltipContext, IItemInfoWriter> Write { get; set; }
+
+    public CustomerTooltipBlockDefinition(ResourceId id, int order, Action<CustomerTooltipContext, IItemInfoWriter> write)
+    {
+        if (id.Kind != "customer_tooltip_block" || string.IsNullOrEmpty(id.Id))
+            throw new ArgumentException("Expected a customer_tooltip_block resource ID.", nameof(id));
+        Id = id;
+        Order = order;
+        Write = write ?? throw new ArgumentNullException(nameof(write));
+    }
+}
+
+/// <summary>Read-only context passed to each registered customer tooltip block while hovering a counter visitor.</summary>
+public class CustomerTooltipContext
+{
+    public ShopSession Shop { get; }
+    public ShopVisit Visit { get; }
+    public ItemInfoModifiers Modifiers { get; }
+    public bool IsExpanded => (Modifiers & ItemInfoModifiers.Expand) != 0;
+
+    public CustomerTooltipContext(ShopSession shop, ShopVisit visit, ItemInfoModifiers modifiers = ItemInfoModifiers.None)
+    {
+        Shop = shop ?? throw new ArgumentNullException(nameof(shop));
+        Visit = visit ?? throw new ArgumentNullException(nameof(visit));
+        Modifiers = modifiers;
+    }
+}
+
+/// <summary>Built-in customer hover tooltip block registry and headless builder.</summary>
+public static class CustomerTooltipBlocks
+{
+    private sealed class ListWriter : IItemInfoWriter
+    {
+        internal readonly List<ItemInfoEntry> Entries = new();
+        public void Add(ItemInfoEntry entry) { if (entry.Text != null) Entries.Add(entry); }
+    }
+
+    internal static FlowOrdering DefineFlow(RegistrationPlan plan) =>
+        plan.Define(BuiltInFlows.CustomerTooltipBlocks, static () => new BlockCatalogue());
+
+    internal static void Configure(RegistrationPlan plan) =>
+        plan.OnRegister(BuiltInFlows.CustomerTooltipBlocks, static _ => { });
+
+    public static ItemInfo Build(ShopSession shop, ShopVisit visit,
+        IReadOnlyList<CustomerTooltipBlockDefinition> blocks = null,
+        ItemInfoModifiers modifiers = ItemInfoModifiers.None)
+    {
+        if (shop == null || visit == null) return default;
+        var active = blocks ?? shop.Catalog.Results.Get(BuiltInFlows.CustomerTooltipBlocks);
+        if (active == null || active.Count == 0) return default;
+        var context = new CustomerTooltipContext(shop, visit, modifiers);
+        var writer = new ListWriter();
+        for (int i = 0; i < active.Count; i++)
+        {
+            var block = active[i];
+            if (block != null && block.Enabled) block.Write?.Invoke(context, writer);
+        }
+        return writer.Entries.Count == 0 ? default : new ItemInfo(writer.Entries.ToArray());
+    }
+
+    private sealed class BlockCatalogue : IContentFlowHandler<DefinitionWriter<CustomerTooltipBlockDefinition>, PublishedDefinitions<CustomerTooltipBlockDefinition>>
+    {
+        private readonly Dictionary<ResourceId, CustomerTooltipBlockDefinition> entries = new();
+        public DefinitionWriter<CustomerTooltipBlockDefinition> OpenWriter(ContentContext context) =>
+            new(context, def => entries[def.Id] = def, null);
+        public PublishedDefinitions<CustomerTooltipBlockDefinition> Complete() => TooltipBlocks.SortAndPublish(entries);
+    }
+}
+
 /// <summary>Read-only context passed to each registered tooltip block during tooltip construction.</summary>
-public sealed class TooltipBlockContext
+public class TooltipBlockContext
 {
     private readonly ShopItemInfoRows host;
 
@@ -49,6 +134,9 @@ public sealed class TooltipBlockContext
     public bool IsExpanded => (Modifiers & ItemInfoModifiers.Expand) != 0;
     public bool IncludeItemText { get; private set; }
     public float MaxWidth { get; private set; } = float.PositiveInfinity;
+    public float FontSize => Visuals != null && Visuals.TooltipFontSize > 0f ? Visuals.TooltipFontSize : 12f;
+    public float ScrollDelta { get; private set; }
+    public bool ScrollConsumed { get; private set; }
     public ItemInfo Extra { get; private set; }
     public bool HasProviders { get; set; }
 
@@ -59,7 +147,7 @@ public sealed class TooltipBlockContext
 
     internal void Bind(IGameItem item, ItemInfoView view, ItemPossession viewer, bool isUnpaid, ShopSession shop,
         ItemInfoModifiers modifiers, bool includeItemText, float maxWidth, Func<string, float> measureWidth,
-        ItemInfo extra, bool rebind, float unscaledTime, ShopViewResources visuals)
+        ItemInfo extra, bool rebind, float unscaledTime, ShopViewResources visuals, float scrollDelta = 0f)
     {
         Item = item;
         View = view;
@@ -69,6 +157,8 @@ public sealed class TooltipBlockContext
         Modifiers = modifiers;
         IncludeItemText = includeItemText;
         MaxWidth = maxWidth > 0 ? maxWidth : float.PositiveInfinity;
+        ScrollDelta = scrollDelta;
+        ScrollConsumed = false;
         MeasureWidthDelegate = measureWidth;
         Extra = extra;
         HasProviders = false;
@@ -76,6 +166,8 @@ public sealed class TooltipBlockContext
         UnscaledTime = unscaledTime;
         Visuals = visuals;
     }
+
+    public void ConsumeScroll() => ScrollConsumed = true;
 
     public float MeasureWidth(string text)
     {
@@ -118,6 +210,9 @@ public sealed class TooltipBlockContext
 
     public bool TryReadOpenHint(out ItemInfoEntry entry) =>
         host.TryReadOpenHintEntry(Item, Visuals, Rebind, out entry);
+
+    /// <summary>Normalize framework-translated entries (such as machine status rows and animal alleles) before custom layout wrapping.</summary>
+    public ItemInfoEntry PrepareEntry(ItemInfoEntry entry) => host.PrepareEntry(entry);
 
     /// <summary>Emit left and right on one horizontal row if their measured widths fit within <see cref="MaxWidth"/>, otherwise stack as separate rows.</summary>
     public void WriteInlineOrStacked(IItemInfoWriter output, string leftText, string rightText,
@@ -231,10 +326,11 @@ public static class TooltipBlocks
                 writer.Add(new ItemInfoEntry(ctx.Shop.Text("Mechanic", "mech_tooltip_locked"), null, ItemHintStyle.Warning));
             }
             bool locksSlots = ctx.Item.TryGet<Machines.IMachineWorkProgress>(out var machineWork) && machineWork.Required > 0 ||
-                ctx.Item.TryGet<Machines.HydroponicMachine>(out var hydro) &&
-                ((Machines.IWorkstationAccess)hydro).GetSlot(Machines.HydroponicDefinition.SeedSlot).Item?.TryGet<Machines.IItemHydroponicSeed>(out var growingSeed) == true &&
+                ctx.Item.TryGet<Machines.IHydroponicMachine>(out _) &&
+                ctx.Item.TryGet<Machines.IWorkstationAccess>(out var hydroWork) &&
+                hydroWork.GetSlot(Machines.HydroponicDefinition.SeedSlot).Item?.TryGet<Machines.IItemHydroponicSeed>(out var growingSeed) == true &&
                 growingSeed.IsGrowing ||
-                ctx.Item.TryGet<Manufacturing.Printer>(out var printer) && printer.Product != null;
+                ctx.Item.TryGet<Manufacturing.IPrintJob>(out var printer) && printer.Product != null;
             if (locksSlots)
                 writer.Add(new ItemInfoEntry(ctx.Shop.Text("Mechanic", "mech_tooltip_locked_machine"), null, ItemHintStyle.Warning));
         }),
@@ -247,13 +343,14 @@ public static class TooltipBlocks
                 if (ctx.Item.TryGet<Machines.IItemHydroponicSeed>(out var seed))
                 {
                     var crop = seed.Crop;
-                    writer.Add(new ItemInfoEntry(string.Format(culture, ctx.Shop.Text("Mechanic", "mech_seed_required_work"), crop.GrowthRequired), null, ItemHintStyle.Progress));
+                    int requiredWork = seed.IsEstablished && crop.RefruitRequired > 0 ? crop.RefruitRequired : crop.GrowthRequired;
+                    writer.Add(new ItemInfoEntry(string.Format(culture, ctx.Shop.Text("Mechanic", "mech_seed_required_work"), requiredWork), null, ItemHintStyle.Progress));
                     writer.Add(new ItemInfoEntry(string.Format(culture, ctx.Shop.Text("Mechanic", "mech_seed_harvest_quantity"), crop.HarvestCount), null, ItemHintStyle.Progress));
                     writer.Add(new ItemInfoEntry(string.Format(culture, ctx.Shop.Text("Mechanic", "mech_seed_water_use_rate"), crop.WaterPerNight / 1000), null, ItemHintStyle.Progress));
                     writer.Add(new ItemInfoEntry(ctx.Shop.Texts.ForSource("ps").Bind(new ResourceId("ps", "item", "hydroponic"), "nutrient_basis",
                         "Hydroponic ratio uses mineral/pure water, while analyzers show % of total mixture volume.").Value, null, ItemHintStyle.Muted));
                 }
-                if (ctx.Item.TryGet<Machines.HydroponicMachine>(out _))
+                if (ctx.Item.TryGet<Machines.IHydroponicMachine>(out _))
                 {
                     writer.Add(new ItemInfoEntry(ctx.Shop.Texts.ForSource("ps").Bind(new ResourceId("ps", "item", "hydroponic"), "nutrient_basis",
                         "Hydroponic ratio uses mineral/pure water, while analyzers show % of total mixture volume.").Value, null, ItemHintStyle.Muted));
@@ -292,9 +389,10 @@ public static class TooltipBlocks
         })
     });
 
-    internal static PublishedDefinitions<TooltipBlockDefinition> SortAndPublish(Dictionary<ResourceId, TooltipBlockDefinition> entries)
+    internal static PublishedDefinitions<T> SortAndPublish<T>(Dictionary<ResourceId, T> entries)
+        where T : class, IOrderedTooltipBlock
     {
-        var list = new List<TooltipBlockDefinition>(entries.Values);
+        var list = new List<T>(entries.Values);
         var byId = new Dictionary<ResourceId, int>(list.Count);
         for (int i = 0; i < list.Count; i++) byId[list[i].Id] = i;
 
@@ -354,7 +452,7 @@ public static class TooltipBlocks
             return order != 0 ? order : a.CompareTo(b);
         }
 
-        var ordered = new Dictionary<ResourceId, TooltipBlockDefinition>(list.Count);
+        var ordered = new Dictionary<ResourceId, T>(list.Count);
         while (ready.Count > 0)
         {
             ready.Sort(CompareReady);
@@ -370,7 +468,7 @@ public static class TooltipBlocks
         if (ordered.Count != list.Count)
             throw new InvalidOperationException("Circular Before/After dependency detected among tooltip blocks.");
 
-        return new PublishedDefinitions<TooltipBlockDefinition>(ordered);
+        return new PublishedDefinitions<T>(ordered);
     }
 
     private sealed class BlockCatalogue : IContentFlowHandler<DefinitionWriter<TooltipBlockDefinition>, PublishedDefinitions<TooltipBlockDefinition>>

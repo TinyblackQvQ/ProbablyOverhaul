@@ -1,10 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Runtime;
 using Newtonsoft.Json.Linq;
 
 namespace ProbablyOverhaul.Chemistry;
+
+/// <summary>Phase transition notifications (evaporation / freezing) committed on a liquid container.</summary>
+public interface ILiquidPhaseEvents : IItemComponent
+{
+    event Action<ILiquidContainer, LiquidPhaseChangeEvent> PhaseChanged;
+}
 
 /// <summary>Usable liquid capacity of this item, including installed tank expansions.</summary>
 public interface ILiquidCapacity : IItemComponent { int Microlitres { get; } }
@@ -56,7 +63,7 @@ public readonly struct ChemicalRunResult
 }
 
 /// <summary>Owns sample data and reaction timing. Its holder, not a global chemical scheduler, drives updates.</summary>
-public sealed class LiquidContainer : ItemComponent, ILiquidContainer, IItemTemperature, IThermalExchangeBody, IItemDocumentStateComponent, IFixedUpdatable, ISimulatedItemUpdate, IItemInfoProvider
+public sealed class LiquidContainer : ItemComponent, ILiquidContainer, ILiquidPhaseEvents, IItemTemperature, IThermalExchangeBody, IItemDocumentStateComponent, IFixedUpdatable, ISimulatedItemUpdate, IItemInfoProvider
 {
     private ItemInfoEntry contentsInfo;
     private ILiquidCapacity capacity;
@@ -67,8 +74,11 @@ public sealed class LiquidContainer : ItemComponent, ILiquidContainer, IItemTemp
         BuildDetails(Owner, null, contents, label);
     private CultureInfo shownCulture;
     public const int DefaultMaximumRounds = 120;
+    private const double AmbientPhaseFloorMillijoulesPerKelvin = 5_000.0;
     private readonly ChemicalScheduler scheduler;
     private LiquidReaction work;
+    private TemperatureConditions? environment;
+    private List<LiquidPhaseChangeEvent> phaseBuffer;
     private double elapsedSinceRound;
     private double pendingPhaseHeat;
     private bool released;
@@ -97,10 +107,12 @@ public sealed class LiquidContainer : ItemComponent, ILiquidContainer, IItemTemp
     public void Register(ItemBuilder builder)
     {
         builder.Add<ILiquidContainer>(this);
+        builder.Add<ILiquidPhaseEvents>(this);
         builder.Add<IItemTemperature>(this);
     }
     public bool NeedsReaction { get; private set; } = true;
     public event Action<ILiquidContainer> Changed;
+    public event Action<ILiquidContainer, LiquidPhaseChangeEvent> PhaseChanged;
     public string StateKey => "probablystolen::component/item_liquid";
     public int SchemaVersion => 2;
 
@@ -182,15 +194,105 @@ public sealed class LiquidContainer : ItemComponent, ILiquidContainer, IItemTemp
         Notify(volumeChanged: false);
         return true;
     }
+    void IThermalExchangeBody.ObserveEnvironment(TemperatureConditions? conditions) => environment = conditions;
+
     bool IThermalExchangeBody.ExchangeTo(double nextTemperature)
     {
         EnsureAvailable();
+        if (Contents.Volume == 0) { pendingPhaseHeat = 0; return false; }
         long previousVolume = Contents.Volume;
-        if (!LiquidThermodynamics.TransferHeatWithPhaseChange(Contents, nextTemperature, VolumeLimit, ref pendingPhaseHeat))
+        var collector = PhaseChanged != null ? (phaseBuffer ??= new List<LiquidPhaseChangeEvent>()) : null;
+        collector?.Clear();
+        bool explicitOnly = scheduler.UseVanillaBoiling;
+        bool changed;
+        if (environment is { DegreesPerSecond: 0 } env && HasActivePhaseTransition(Contents.Temperature, env.Target, explicitOnly))
+        {
+            double delta = Math.Abs(env.Target - Contents.Temperature);
+            double sensible = Math.Abs(nextTemperature - Contents.Temperature) * Contents.HeatCapacityMillijoulesPerKelvin;
+            double floor = delta * (1.0 - AmbientRetentionPerSecond) * AmbientPhaseFloorMillijoulesPerKelvin;
+            double budget = Math.Max(sensible, floor);
+            if (double.IsInfinity(budget)) budget = double.MaxValue;
+            changed = LiquidThermodynamics.ExchangeHeat(Contents, env.Target, budget, VolumeLimit, ref pendingPhaseHeat, collector, explicitOnly);
+        }
+        else
+        {
+            changed = LiquidThermodynamics.TransferHeatWithPhaseChange(Contents, nextTemperature, VolumeLimit, ref pendingPhaseHeat, collector, explicitOnly);
+        }
+        if (!changed) return false;
+        NeedsReaction = true;
+        Notify(volumeChanged: Contents.Volume != previousVolume);
+        EmitPhaseChanges(collector);
+        return true;
+    }
+
+    bool IThermalExchangeBody.ExchangeHeat(double sourceTemperature, double heatMillijoules)
+    {
+        EnsureAvailable();
+        if (Contents.Volume == 0) { pendingPhaseHeat = 0; return false; }
+        double current = Contents.Temperature;
+        if (sourceTemperature == current) return false;
+        long previousVolume = Contents.Volume;
+        var collector = PhaseChanged != null ? (phaseBuffer ??= new List<LiquidPhaseChangeEvent>()) : null;
+        collector?.Clear();
+        bool explicitOnly = scheduler.UseVanillaBoiling;
+        double budget = heatMillijoules;
+        if (environment is { DegreesPerSecond: > 0 } env)
+        {
+            double sensibleStep = Math.Min(Math.Abs(sourceTemperature - current), env.DegreesPerSecond);
+            double sensibleBudget = sensibleStep * Contents.HeatCapacityMillijoulesPerKelvin;
+            if (double.IsInfinity(sensibleBudget)) sensibleBudget = double.MaxValue;
+            bool applyFloor = !explicitOnly || HasExplicitPhaseProduct(sourceTemperature > current);
+            budget = applyFloor ? Math.Max(sensibleBudget, heatMillijoules) : sensibleBudget;
+        }
+        if (!LiquidThermodynamics.ExchangeHeat(Contents, sourceTemperature, budget, VolumeLimit, ref pendingPhaseHeat, collector, explicitOnly))
             return false;
         NeedsReaction = true;
         Notify(volumeChanged: Contents.Volume != previousVolume);
+        EmitPhaseChanges(collector);
         return true;
+    }
+
+    private bool HasExplicitPhaseProduct(bool heating)
+    {
+        var list = heating ? Contents.Catalog.VolatileChemicals : Contents.Catalog.FreezingChemicals;
+        for (int i = 0; i < list.Length; i++)
+        {
+            var chem = list[i];
+            if (Contents.GetAmount(chem) <= 0) continue;
+            if (heating ? chem.BoilingProduct != null : chem.FreezingProduct != null) return true;
+        }
+        return false;
+    }
+
+    private bool HasActivePhaseTransition(double current, double target, bool explicitOnly)
+    {
+        if (target > current)
+        {
+            var volatiles = Contents.Catalog.VolatileChemicals;
+            for (int i = 0; i < volatiles.Length; i++)
+            {
+                var chem = volatiles[i];
+                if (Contents.GetAmount(chem) <= 0) continue;
+                if (chem.BoilingProduct == null && (explicitOnly || !chem.DisappearOnBoiling)) continue;
+                double bp = chem.BoilingPoint.Value;
+                if (bp <= target && bp >= current) return true;
+                if (current > bp) return true;
+            }
+        }
+        else if (target < current)
+        {
+            var freezers = Contents.Catalog.FreezingChemicals;
+            for (int i = 0; i < freezers.Length; i++)
+            {
+                var chem = freezers[i];
+                if (Contents.GetAmount(chem) <= 0) continue;
+                if (chem.FreezingProduct == null && (explicitOnly || !chem.DisappearOnFreezing)) continue;
+                double fp = chem.FreezingPoint.Value;
+                if (fp >= target && fp <= current) return true;
+                if (current < fp) return true;
+            }
+        }
+        return false;
     }
     public bool AddEnergyMillijoules(long delta)
     {
@@ -249,31 +351,55 @@ public sealed class LiquidContainer : ItemComponent, ILiquidContainer, IItemTemp
         elapsedSinceRound = limit == 1 && elapsedSinceRound >= 2 * interval
             ? elapsedSinceRound % interval
             : elapsedSinceRound - rounds * interval;
+        work.BindContext(Owner, environment, VolumeLimit, pendingPhaseHeat);
         work.Load(Contents);
-        for (int round = 0; round < rounds && NeedsReaction; round++)
-            NeedsReaction = scheduler.CalculateNext(work) && work.Volume != 0;
-        if (!NeedsReaction) elapsedSinceRound = 0;
-        if (Contents.CopyFrom(work.Contents)) Notify();
+        try
+        {
+            for (int round = 0; round < rounds && NeedsReaction; round++)
+                NeedsReaction = scheduler.CalculateNext(work) && work.Volume != 0;
+            if (!NeedsReaction) elapsedSinceRound = 0;
+            bool changed = Contents.CopyFrom(work.Contents);
+            if (work.RetainPendingPhaseHeat) pendingPhaseHeat = work.PendingPhaseHeat;
+            else if (changed) pendingPhaseHeat = 0;
+            if (changed) Notify();
+            EmitPhaseChanges(work.PhaseChanges);
+        }
+        finally { work.BindContext(null, null); }
     }
     /// <summary>Explicit batch operation (for example a static simulation), never called from a read.</summary>
     public ChemicalRunResult ReactToEnd(int maximumRounds = DefaultMaximumRounds)
     {
         EnsureAvailable();
         if (maximumRounds <= 0) throw new ArgumentOutOfRangeException(nameof(maximumRounds));
+        work.BindContext(Owner, environment, VolumeLimit, pendingPhaseHeat);
         work.Load(Contents);
-        int rounds = 0;
-        bool reacted = work.Volume != 0;
-        while (reacted && rounds < maximumRounds)
+        try
         {
-            reacted = scheduler.CalculateNext(work);
-            rounds++;
-            if (work.Volume == 0) reacted = false;
+            int rounds = 0;
+            bool reacted = work.Volume != 0;
+            while (reacted && rounds < maximumRounds)
+            {
+                reacted = scheduler.CalculateNext(work);
+                rounds++;
+                if (work.Volume == 0) reacted = false;
+            }
+            NeedsReaction = reacted;
+            elapsedSinceRound = 0;
+            bool changed = Contents.CopyFrom(work.Contents);
+            if (work.RetainPendingPhaseHeat) pendingPhaseHeat = work.PendingPhaseHeat;
+            else if (changed) pendingPhaseHeat = 0;
+            if (changed) Notify();
+            EmitPhaseChanges(work.PhaseChanges);
+            return new ChemicalRunResult(rounds, !reacted, changed);
         }
-        NeedsReaction = reacted;
-        elapsedSinceRound = 0;
-        bool changed = Contents.CopyFrom(work.Contents);
-        if (changed) Notify();
-        return new ChemicalRunResult(rounds, !reacted, changed);
+        finally { work.BindContext(null, null); }
+    }
+    private void EmitPhaseChanges(List<LiquidPhaseChangeEvent> events)
+    {
+        if (events == null || events.Count == 0) return;
+        if (PhaseChanged != null)
+            for (int i = 0; i < events.Count; i++) PhaseChanged.Invoke(this, events[i]);
+        events.Clear();
     }
     private void InvalidateAndNotify() { NeedsReaction = true; Notify(); }
     private void Notify(bool volumeChanged = true)
@@ -286,7 +412,7 @@ public sealed class LiquidContainer : ItemComponent, ILiquidContainer, IItemTemp
         Changed?.Invoke(this);
     }
     protected override void OnCreated() { Owner.TryGet(out capacity); NeedsReaction = true; }
-    protected override void OnDestroyed() { released = true; Changed = null; work = null; }
+    protected override void OnDestroyed() { released = true; Changed = null; PhaseChanged = null; phaseBuffer = null; work = null; }
     private void EnsureAvailable()
     {
         if (released) throw new ObjectDisposedException(nameof(LiquidContainer));
@@ -301,7 +427,10 @@ public sealed class LiquidContainer : ItemComponent, ILiquidContainer, IItemTemp
     private JObject SaveData(ItemDataDocument document)
     {
         EnsureAvailable();
-        return LiquidSampleData.Write(Contents, document);
+        var result = LiquidSampleData.Write(Contents, document);
+        if (Contents.Volume > 0 && pendingPhaseHeat != 0 && !double.IsNaN(pendingPhaseHeat) && !double.IsInfinity(pendingPhaseHeat))
+            result["pendingPhaseHeat"] = pendingPhaseHeat;
+        return result;
     }
 
     public void ReadData(JObject data, int schemaVersion) => ReadData(data, schemaVersion, new ItemDataDocument(data));
@@ -312,7 +441,17 @@ public sealed class LiquidContainer : ItemComponent, ILiquidContainer, IItemTemp
         if (schemaVersion != SchemaVersion) throw new ArgumentException("Unsupported liquid schema version.", nameof(schemaVersion));
         var restored = LiquidSampleData.Read(data, Contents.Catalog, document);
         if (restored.Volume > maximumVolume) throw new ArgumentException("Saved contents exceed container capacity.", nameof(data));
+        double savedPending = 0;
+        if (data.TryGetValue("pendingPhaseHeat", out var pendingToken) && pendingToken.Type != JTokenType.Null)
+        {
+            if (pendingToken.Type != JTokenType.Float && pendingToken.Type != JTokenType.Integer)
+                throw new ArgumentException("Pending phase heat must be numeric.", nameof(data));
+            savedPending = pendingToken.Value<double>();
+            if (double.IsNaN(savedPending) || double.IsInfinity(savedPending))
+                throw new ArgumentException("Pending phase heat must be finite.", nameof(data));
+        }
         ReplaceContents(restored, null);
+        pendingPhaseHeat = restored.Volume == 0 ? 0 : savedPending;
     }
 }
 

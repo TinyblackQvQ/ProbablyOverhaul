@@ -12,6 +12,7 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
 {
     private static readonly ResourceId WaterCategory = new("ps", "category", "water");
     private static readonly ResourceId LuxuryCategory = new("ps", "category", "luxury_item");
+    private static readonly ResourceId FirearmCategory = new("ps", "category", "firearm");
     private static readonly ResourceId TouristFaction = new("ps", "faction", "tourist");
     private readonly ShopVisit visit;
     private readonly int visitDay, markup;
@@ -41,6 +42,7 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
     private static bool ContainsLuxury(IGameItem item)
     {
         if (item.Categories.Contains(LuxuryCategory)) return true;
+        if (item.Categories.Contains(FirearmCategory)) return false;
         if (item.Storage is not ILockableStorage { IsLocked: true } && item.Components.Contents is { } contents)
             foreach (var child in contents.ContainedItems)
                 if (ContainsLuxury(child)) return true;

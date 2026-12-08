@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Content;
 
@@ -31,6 +32,16 @@ public readonly struct ChemicalRecipeEntryTemperature
 public sealed class LiquidReaction
 {
     public GameLiquid Contents { get; }
+    /// <summary>Optional container item owning this liquid sample during scheduled reactions.</summary>
+    public IGameItem Container { get; private set; }
+    /// <summary>Optional thermal conditions of the container's active slot or shop environment.</summary>
+    public TemperatureConditions? Environment { get; private set; }
+    /// <summary>Optional thermal zone tag (for example <see cref="ThermalZones.FridgeFreeze"/>).</summary>
+    public ResourceId? EnvironmentZone => Environment?.Zone;
+    internal List<LiquidPhaseChangeEvent> PhaseChanges { get; } = new();
+    internal long VolumeLimit { get; private set; } = long.MaxValue;
+    internal double PendingPhaseHeat { get; set; }
+    internal bool RetainPendingPhaseHeat { get; set; }
     public long Volume => Contents.Volume;
     public long EnergyMillijoules => Contents.EnergyMillijoules;
     public double Temperature
@@ -41,6 +52,16 @@ public sealed class LiquidReaction
     internal long WriteVersion { get; private set; }
     public LiquidReaction(ChemicalCatalog catalog) { Contents = new GameLiquid(catalog); }
     internal LiquidReaction(GameLiquid workingSample) { Contents = workingSample; }
+    internal void BindContext(IGameItem container, TemperatureConditions? environment, long volumeLimit = long.MaxValue, double pendingPhaseHeat = 0)
+    {
+        Container = container;
+        Environment = environment;
+        VolumeLimit = volumeLimit;
+        PendingPhaseHeat = pendingPhaseHeat;
+        RetainPendingPhaseHeat = false;
+        PhaseChanges.Clear();
+    }
+    internal void RecordPhaseChange(LiquidPhaseChangeEvent change) => PhaseChanges.Add(change);
     public void Load(IItemLiquid source) { if (Contents.CopyFrom(source)) WriteVersion++; }
     public int GetAmount(Chemical chemical) => Contents.GetAmount(chemical);
     public void SetAmount(Chemical chemical, int amount)
@@ -148,6 +169,8 @@ public sealed class ChemicalScheduler : Items.IItemSimulationRate
         get => maximumRoundsPerUpdate;
         set => maximumRoundsPerUpdate = value >= 1 && value <= 64 ? value : throw new ArgumentOutOfRangeException(nameof(value));
     }
+    /// <summary>When true, volatiles without an explicit BoilingProduct/FreezingProduct use vanilla REV13 percentage evaporation without latent heat or temperature clamping.</summary>
+    public bool UseVanillaBoiling { get; set; }
     public double ReactionInterval => baseDuration / speed;
     public ChemicalScheduler(ChemicalCatalog catalog) : this(catalog, false) { }
     internal ChemicalScheduler(ChemicalCatalog catalog, bool contentManaged)

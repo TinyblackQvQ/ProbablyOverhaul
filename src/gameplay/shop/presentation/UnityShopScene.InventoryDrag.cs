@@ -9,7 +9,7 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     private UnitySceneApplication inventorySettings;
     internal void BindInventorySettings(UnitySceneApplication settings)
@@ -114,7 +114,8 @@ public sealed partial class UnityShopScene
             RefreshItems(GetView(from.Area)); if (from.Area!=to.Area) RefreshItems(GetView(to.Area));
             UpdateInventories(); return;
         }
-        if (items.Count > 1 && from.Window != to.Window && !formation.Changed && !PreciseModifier())
+        bool multiSection = from.Section < 0;
+        if (items.Count > 1 && (multiSection || from.Window != to.Window && !formation.Changed && !PreciseModifier()))
             shop.PackSelection(from, to, items);
         else shop.TryPlaceSelection(from, to, items, formation, delta.x, delta.y);
         RefreshItems(GetView(from.Area));
@@ -144,6 +145,7 @@ public sealed partial class UnityShopScene
                 if (!from.Locate(item, out var placed) || !shop.MayTransfer(from, to, item))
                 { put = SlotPutResult.Reject("transfer_unavailable"); break; }
                 var srcRegion = from.RegionFor(placed.OriginIndex);
+                if (srcRegion.Width <= 0) { put = SlotPutResult.Reject("transfer_unavailable"); break; }
                 int origin = placed.OriginIndex - srcRegion.Start;
                 var p = formation.Project(item.Shape, origin % srcRegion.Width, origin / srcRegion.Width, delta.x, delta.y);
                 if (checkExchange) put = shop.PreviewExchange(from, to, item, slot.Index, p.Rotation, p.Grid);
@@ -201,7 +203,7 @@ public sealed partial class UnityShopScene
         }
         if (suggestedLayout)
         { PaintSuggested(to,LayoutPreview(from,to,items)); return; }
-        if (!precise && from.Window != to.Window)
+        if (!precise && (from.Window != to.Window || multiSection))
         {
             bool accepts = false;
             foreach (var item in items)
@@ -215,6 +217,7 @@ public sealed partial class UnityShopScene
         {
             if (!from.Locate(item, out var original)) continue;
             var srcRegion = from.RegionFor(original.OriginIndex);
+            if (srcRegion.Width <= 0) continue;
             int origin = original.OriginIndex - srcRegion.Start;
             var p = formation.Project(item.Shape, origin % srcRegion.Width, origin / srcRegion.Width, delta.x, delta.y);
             bool admitted = shop.MayTransfer(from,to,item) && (!checkPut || put.Accepted || put.Status == SlotPutStatus.InsufficientSpace);

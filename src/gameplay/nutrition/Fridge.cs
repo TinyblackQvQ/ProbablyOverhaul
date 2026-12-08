@@ -191,7 +191,8 @@ public class Fridge : Workstation, IMachinePowerDraw, IRefrigerator, IEnvironmen
         batch.Clear();
         foreach (var entry in Storage.Contents) if (entry.OriginIndex != 0) batch.Add(entry);
     }
-    private static readonly TemperatureConditions chilled = new(3, .5), frozen = new(-18, 1);
+    private static readonly TemperatureConditions chilled = new(3, .5, ThermalZones.FridgeChill, 50_000),
+        frozen = new(-18, 1, ThermalZones.FridgeFreeze, 100_000);
     public TemperatureConditions? AtSlot(int originIndex)
     {
         if (originIndex <= 0 || Power?.CanSupply(1) != true) return null;

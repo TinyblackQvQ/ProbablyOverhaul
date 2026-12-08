@@ -14,7 +14,19 @@ public sealed class Chemical
     private Chemical boilingProduct, freezingProduct;
     private bool disappearOnBoiling = true, disappearOnFreezing;
     private double density = 1, specificHeatCapacity = 1;
+    private int? particleSize;
     public ResourceId Id { get; }
+    /// <summary>Optional default particle size when no water-treatment rule overrides this chemical.</summary>
+    public int? ParticleSize
+    {
+        get => particleSize;
+        set
+        {
+            RequireThermalSetup();
+            if (value < 0) throw new ArgumentOutOfRangeException(nameof(value));
+            particleSize = value;
+        }
+    }
     public double Euphoria { get; private set; }
     public double Toxicity { get; private set; }
     public void SetScannerEffects(double euphoria, double toxicity)
@@ -60,13 +72,13 @@ public sealed class Chemical
     public double? LatentHeatOfVaporization
     {
         get => latentHeatOfVaporization;
-        set { RequireThermalSetup(); ValidateLatentHeat(value); latentHeatOfVaporization = value; }
+        set { RequireThermalSetup(); ValidateLatentHeat(value, density); latentHeatOfVaporization = value; }
     }
     /// <summary>Optional latent heat of fusion in J/g. Unset derives from SpecificHeatCapacity using DefaultFreezingHeatRatio.</summary>
     public double? LatentHeatOfFusion
     {
         get => latentHeatOfFusion;
-        set { RequireThermalSetup(); ValidateLatentHeat(value); latentHeatOfFusion = value; }
+        set { RequireThermalSetup(); ValidateLatentHeat(value, density); latentHeatOfFusion = value; }
     }
     /// <summary>Optional conversion target when boiling. Null removes the vaporized substance if DisappearOnBoiling is true.</summary>
     public Chemical BoilingProduct
@@ -75,8 +87,12 @@ public sealed class Chemical
         set
         {
             RequireThermalSetup();
-            if (value != null && !ReferenceEquals(value.Catalog, Catalog))
-                throw new ArgumentException("Product chemical must belong to the same catalog.", nameof(value));
+            if (value != null)
+            {
+                if (!ReferenceEquals(value.Catalog, Catalog))
+                    throw new ArgumentException("Product chemical must belong to the same catalog.", nameof(value));
+                ValidateNoCycle(value, static c => c.boilingProduct, nameof(value));
+            }
             boilingProduct = value;
         }
     }
@@ -87,8 +103,12 @@ public sealed class Chemical
         set
         {
             RequireThermalSetup();
-            if (value != null && !ReferenceEquals(value.Catalog, Catalog))
-                throw new ArgumentException("Product chemical must belong to the same catalog.", nameof(value));
+            if (value != null)
+            {
+                if (!ReferenceEquals(value.Catalog, Catalog))
+                    throw new ArgumentException("Product chemical must belong to the same catalog.", nameof(value));
+                ValidateNoCycle(value, static c => c.freezingProduct, nameof(value));
+            }
             freezingProduct = value;
         }
     }
@@ -115,6 +135,11 @@ public sealed class Chemical
     internal void SetThermalProperties(double density, double specificHeatCapacity)
     {
         ValidateThermalProperties(density, specificHeatCapacity);
+        ValidateLatentHeat(latentHeatOfVaporization, density);
+        ValidateLatentHeat(latentHeatOfFusion, density);
+        if (double.IsInfinity((latentHeatOfVaporization ?? DefaultBoilingHeatRatio * specificHeatCapacity) * density) ||
+            double.IsInfinity((latentHeatOfFusion ?? DefaultFreezingHeatRatio * specificHeatCapacity) * density))
+            throw new ArgumentOutOfRangeException(nameof(density), "Derived volumetric latent heat must be finite.");
         this.density = density; this.specificHeatCapacity = specificHeatCapacity;
         VolumetricHeatCapacity = density * specificHeatCapacity;
     }
@@ -123,11 +148,23 @@ public sealed class Chemical
         double product = density * specificHeatCapacity;
         if (!(density > 0) || !(specificHeatCapacity > 0) || !(product > 0) || double.IsInfinity(product))
             throw new ArgumentOutOfRangeException(nameof(density), "Density and specific heat must be positive and finite.");
+        if (double.IsInfinity(DefaultBoilingHeatRatio * product) || double.IsInfinity(DefaultFreezingHeatRatio * product))
+            throw new ArgumentOutOfRangeException(nameof(density), "Derived volumetric latent heat must be finite.");
     }
-    private static void ValidateLatentHeat(double? value)
+    private static void ValidateLatentHeat(double? value, double currentDensity)
     {
-        if (value.HasValue && (double.IsNaN(value.Value) || double.IsInfinity(value.Value) || value.Value < 0))
-            throw new ArgumentOutOfRangeException(nameof(value), "Latent heat must be non-negative and finite.");
+        if (!value.HasValue) return;
+        double v = value.Value;
+        if (double.IsNaN(v) || double.IsInfinity(v) || v < 0 || double.IsInfinity(v * currentDensity))
+            throw new ArgumentOutOfRangeException(nameof(value), "Latent heat and volumetric latent heat must be non-negative and finite.");
+    }
+    private void ValidateNoCycle(Chemical candidate, Func<Chemical, Chemical> next, string paramName)
+    {
+        if (ReferenceEquals(candidate, this))
+            throw new ArgumentException("A chemical cannot convert into itself.", paramName);
+        for (var cur = candidate; cur != null; cur = next(cur))
+            if (ReferenceEquals(cur, this))
+                throw new ArgumentException("Phase product chain cannot contain a cycle.", paramName);
     }
     private void RequireThermalSetup()
     { if (Catalog.IsReady) throw new InvalidOperationException("Thermal properties are configured before chemical publication."); }

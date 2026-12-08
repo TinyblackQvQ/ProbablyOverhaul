@@ -12,14 +12,66 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     private static readonly Resources.ResourceId ControlClick = new("ps","sound","interface_click");
     private void PlayControlClick() => Audio.Channel<Audio.EffectsChannel>().Play(ControlClick);
     private readonly Dictionary<IGameItem, InventoryWindow> openInventories = new(ItemReferenceComparer.Instance);
     private readonly List<IGameItem> closedInventories = new();
 
-    private readonly Dictionary<IGameItem, (ShopFloatingWindow Frame, ShopWindowTarget Target, WindowLifetime Lifetime)> customWindows = new(ItemReferenceComparer.Instance);
+    private sealed class FramelessPanelWindow : Scenes.IWindow, Scenes.IWindowFocus, Presentation.IPositionedWindow
+    {
+        private readonly RectTransform layer;
+        private Scenes.WindowHost host;
+        private readonly Action closeOwner;
+        public RectTransform Surface { get; }
+        public RectTransform Root => Surface;
+
+        internal FramelessPanelWindow(RectTransform layer, RectTransform body, Action close)
+        {
+            this.layer = layer;
+            closeOwner = close;
+            Surface = new GameObject("Custom item panel", typeof(RectTransform)).GetComponent<RectTransform>();
+            Surface.SetParent(layer, false);
+            Surface.anchorMin = Surface.anchorMax = new Vector2(0, 1);
+            Surface.pivot = new Vector2(0, 1);
+            Surface.sizeDelta = body.sizeDelta;
+            WindowInput.BindSurface(Surface, this);
+            Surface.gameObject.AddComponent<ShopPaperDrag>().Focus = () => host?.Focus(this);
+
+            body.SetParent(Surface, false);
+            body.anchorMin = Vector2.zero;
+            body.anchorMax = Vector2.one;
+            body.offsetMin = body.offsetMax = Vector2.zero;
+
+            var cancel = Surface.gameObject.AddComponent<MenuCancel>();
+            cancel.Callback = () => closeOwner?.Invoke();
+            Surface.gameObject.SetActive(false);
+        }
+
+        internal void FitContent(Vector2 size) => Surface.sizeDelta = size;
+
+        public void Mount(Scenes.WindowHost windowHost)
+        {
+            host = windowHost;
+            Surface.gameObject.SetActive(true);
+        }
+
+        public void BringToFront() => Surface.SetAsLastSibling();
+
+        public void Unmount()
+        {
+            if (closeOwner != null) closeOwner();
+            else Hide();
+        }
+
+        internal void Hide()
+        {
+            if (Surface != null) Surface.gameObject.SetActive(false);
+        }
+    }
+
+    private readonly Dictionary<IGameItem, (Scenes.IWindow Window, RectTransform Surface, Action Hide, Action<Vector2> Fit, ShopWindowTarget Target, WindowLifetime Lifetime)> customWindows = new(ItemReferenceComparer.Instance);
 
     private readonly Dictionary<IGameItem, (ShopWindowTarget Target, Scenes.IWindow Window, bool ReadOnly)> componentWindows = new(ItemReferenceComparer.Instance);
 
@@ -85,6 +137,24 @@ public sealed partial class UnityShopScene
     public bool OpenItemWindow(ShopArea area, IGameItem item, WindowPlacement? placement = null) =>
         PresentItemWindow(new ShopWindowTarget(area, item), placement: placement);
 
+    public bool IsItemWindowOpen(IGameItem item) =>
+        item != null && (openInventories.ContainsKey(item) || customWindows.ContainsKey(item) || componentWindows.ContainsKey(item));
+
+    public int OpenItemWindowSignature
+    {
+        get
+        {
+            unchecked
+            {
+                int hash = 17;
+                foreach (var key in openInventories.Keys) hash = hash * 31 + key.GetHashCode();
+                foreach (var key in customWindows.Keys) hash = hash * 31 + key.GetHashCode();
+                foreach (var key in componentWindows.Keys) hash = hash * 31 + key.GetHashCode();
+                return hash;
+            }
+        }
+    }
+
     private bool ToggleItemWindow(ShopWindowTarget target, RectTransform anchor, Vector2? screenPoint)
     {
         var item = target.Item;
@@ -99,21 +169,29 @@ public sealed partial class UnityShopScene
         item.TryGet<IItemWindow>(out var window) && (window is ITargetToolWindow report
             ? report.HasResult(item) : item.TryGet<Gameplay.IItemInspectionTool>(out _));
 
-    private void PresentInspection(ShopWindowTarget target)
+    public void PresentInspection(ShopWindowTarget target)
     {
-        if (componentWindows.TryGetValue(target.Item, out var existing)) Windows.Close(existing.Window);
+        if (componentWindows.TryGetValue(target.Item, out var existing))
+        {
+            if (existing.Window is InspectionWindow inspection && shop.CanOpenWindow(existing.Target, existing.ReadOnly) && Windows.Focus(existing.Window))
+            {
+                inspection.Invalidate();
+                return;
+            }
+            Windows.Close(existing.Window);
+        }
         if (customWindows.ContainsKey(target.Item)) CloseCustomWindow(target.Item);
         PresentItemWindow(target);
     }
 
-    internal bool PresentItemWindow(ShopWindowTarget target, RectTransform anchor = null, WindowPlacement? placement = null,
+    public bool PresentItemWindow(ShopWindowTarget target, RectTransform anchor = null, WindowPlacement? placement = null,
         Vector2? screenPoint = null)
     {
         var item = target.Item;
         if (!shop.CanOpenWindow(target, readOnly: true)) return false;
         if (customWindows.TryGetValue(item, out var custom))
         {
-            if (shop.CanOpenWindow(custom.Target)) { Windows.Focus(custom.Frame); return true; }
+            if (shop.CanOpenWindow(custom.Target)) { Windows.Focus(custom.Window); return true; }
             CloseCustomWindow(item);
         }
         if (openInventories.TryGetValue(item, out var existing))
@@ -154,16 +232,19 @@ public sealed partial class UnityShopScene
                 placement?.Apply((RectTransform)layout.Panel.transform, Windows);
                 return true;
             case ItemPageWindow pages:
-                OpenPages(item, pages.PageCount, pages.Draw, target);
-                placement?.Apply(documentWindow.Root, Windows);
+                OpenPages(item, pages.PageCount, pages.Draw, target, pages.CustomFrame);
+                if (ActivePagePlacementSurface != null) placement?.Apply(ActivePagePlacementSurface, Windows);
                 return true;
             case ItemInventoryWindow inventory:
                 return OpenItemInventory(target, inventory, placement, screenPoint);
             case ItemPanelWindow panel:
                 if (!shop.CanOpenWindow(target)) return false;
                 var body = new GameObject("Item panel", typeof(RectTransform)).GetComponent<RectTransform>();
-                ShopFloatingWindow frame = null;
+                Scenes.IWindow customWindow = null;
+                RectTransform panelSurface = null;
+                Action<Vector2> fitCustom = null;
                 var lifetime = ItemWindowLifetime(target);
+                lifetime.CloseWindow = () => CloseCustomWindow(item);
                 try
                 {
                     if (panel.Content != null)
@@ -171,24 +252,45 @@ public sealed partial class UnityShopScene
                         body.sizeDelta = Vector2.zero;
                         var mount = new UnityWindowMount(body, "Panel content", visuals.Font, lifetime, size =>
                         {
-                            if (frame == null) body.sizeDelta = size;
-                            else frame.FitContent(body, size);
+                            if (fitCustom == null) body.sizeDelta = size;
+                            else fitCustom(size);
                         });
                         panel.Content(mount);
                     }
                     else body.sizeDelta = new Vector2(panel.Width, panel.Height);
-                    frame = new ShopFloatingWindow(windowLayer, body, visuals, item.DisplayName, () => CloseCustomWindow(item));
-                    if (panel.Content != null) frame.FitContent(body, body.sizeDelta);
-                    else panel.Mount(body);
-                    customWindows.Add(item, (frame, target, lifetime));
-                    OpenWindow(frame);
-                    placement?.Apply(frame.Root, Windows);
+
+                    if (panel.Frameless)
+                    {
+                        var frameless = new FramelessPanelWindow(windowLayer, body, () => CloseCustomWindow(item));
+                        customWindow = frameless;
+                        panelSurface = frameless.Surface;
+                        fitCustom = frameless.FitContent;
+                        if (panel.Content != null) frameless.FitContent(body.sizeDelta);
+                        else panel.Mount(body);
+                        customWindows.Add(item, (frameless, panelSurface, frameless.Hide, fitCustom, target, lifetime));
+                        CancelSelection();
+                        var size = panelSurface.sizeDelta;
+                        panelSurface.anchoredPosition = new Vector2((root.rect.width - size.x) / 2, (size.y - root.rect.height) / 2);
+                        Windows.Mount(frameless);
+                    }
+                    else
+                    {
+                        var frame = new ShopFloatingWindow(windowLayer, body, visuals, item.DisplayName, () => CloseCustomWindow(item));
+                        customWindow = frame;
+                        panelSurface = frame.Root;
+                        fitCustom = size => frame.FitContent(body, size);
+                        if (panel.Content != null) frame.FitContent(body, body.sizeDelta);
+                        else panel.Mount(body);
+                        customWindows.Add(item, (frame, panelSurface, frame.Hide, fitCustom, target, lifetime));
+                        OpenWindow(frame);
+                    }
+                    placement?.Apply(panelSurface, Windows);
                 }
                 catch
                 {
                     customWindows.Remove(item);
                     try { lifetime.Dispose(); }
-                    finally { UnityEngine.Object.Destroy(frame == null ? body.gameObject : frame.Root.gameObject); }
+                    finally { UnityEngine.Object.Destroy(panelSurface == null ? body.gameObject : panelSurface.gameObject); }
                     throw;
                 }
                 return true;
@@ -200,12 +302,12 @@ public sealed partial class UnityShopScene
     private void CloseCustomWindow(IGameItem item)
     {
         if (!customWindows.Remove(item, out var window)) return;
-        RememberStorageTabs(item,window.Frame?.Surface);
+        RememberStorageTabs(item, window.Surface);
         try { window.Lifetime.Dispose(); }
         finally
         {
-            window.Frame.Hide();
-            UnityEngine.Object.Destroy(window.Frame.Root.gameObject);
+            window.Hide?.Invoke();
+            if (window.Surface != null) UnityEngine.Object.Destroy(window.Surface.gameObject);
         }
     }
 
@@ -444,7 +546,7 @@ public sealed partial class UnityShopScene
         data.eligibleForClick = false;
         dragInventory = view; innerStart = slot; innerBand = slot.Item == null;
         if (innerBand || !view.Selection.Contains(slot.Item)) view.Selection.Clear();
-        else view.Selection.RemoveWhere(it => !CanExportFromInventory(view, it));
+        else if (view.Selection.RemoveWhere(it => !CanExportFromInventory(view, it)) > 0) SelectionChanged?.Invoke();
         if (innerBand) { selectionBand.gameObject.SetActive(true); selectionBand.SetAsLastSibling(); }
         else
         {
@@ -520,6 +622,7 @@ public sealed partial class UnityShopScene
     private void UpdateInnerOrientation()
     {
         var view = dragInventory;
+        if (EffectiveInnerSection(view, innerStart.Section) < 0) return;
         bool slid = CenterSingleGhost();
         if (!ReadDragOrientation(view.Selection, innerPivot.x, innerPivot.y))
         {
@@ -531,6 +634,7 @@ public sealed partial class UnityShopScene
         {
             if (!view.ContentsIcons.ContainsKey(child) || !view.Layout.TryGetPlacement(child, out var place)) continue;
             var region = view.Layout.Region(FindInventorySection(view.Layout, place.OriginIndex, innerStart.Section));
+            if (region.Width <= 0) continue;
             int index = place.OriginIndex - region.Start;
             var p = formation.Project(child.Shape, index % region.Width, index / region.Width);
             var rect = ghostImages[i++].rectTransform;
@@ -845,7 +949,8 @@ public sealed partial class UnityShopScene
         foreach (var cell in view.Cells)
             if (cell.Item != null) view.ContentsIcons.TryGetValue(cell.Item, out cell.Icon);
         for (int i = icons; i < view.Icons.Count; i++) { itemLayers.Show(view.Icons[i], null); view.Icons[i].gameObject.SetActive(false); }
-        view.Selection.RemoveWhere(it => !view.ContentsIcons.ContainsKey(it));
+        if (view.Selection.RemoveWhere(it => !view.ContentsIcons.ContainsKey(it) || !CanExportFromInventory(view, it)) > 0)
+            SelectionChanged?.Invoke();
         PaintInnerSelection(view);
     }
 

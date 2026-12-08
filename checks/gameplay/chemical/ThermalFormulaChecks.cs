@@ -218,6 +218,106 @@ static class ThermalFormulaChecks
         Near(openContainer.Temperature, 0, "cooling across freezing point clamps at 0C while FreezingProduct forms");
         Check(openContainer.Contents.GetAmount(solidIce) > 0 && openContainer.Contents.GetAmount(aq) + openContainer.Contents.GetAmount(solidIce) == 50,
             "freezing converts liquid using latent heat of fusion");
+
+        // C1: Multi-stage heating with insufficient remaining heat must NOT teleport to second boiling point.
+        var multiCat = new ChemicalCatalog();
+        var eth = multiCat.Register(Id("chemical", "eth"), boilingPoint: 78.37, specificHeatCapacity: 1);
+        var h2o = multiCat.Register(Id("chemical", "h2o"), boilingPoint: 100, specificHeatCapacity: 1);
+        multiCat.CompleteRegistration();
+        var multiSample = new GameLiquid(multiCat, 70, new[] { new ChemicalAmount(eth, 150_000), new ChemicalAmount(h2o, 1_000_000) });
+        double pending = 0;
+        double needEthSensible = (78.37 - 70.0) * 1_150_000.0;
+        double needEthLatent = 150_000.0 * 540.0;
+        double extraForWater = 12_874_500.0; // raises 1,000,000 uL water by +12.8745 C -> ~91.2445 C (< 100 C)
+        LiquidThermodynamics.ExchangeHeat(multiSample, 160, needEthSensible + needEthLatent + extraForWater, long.MaxValue, ref pending);
+        Check(multiSample.GetAmount(eth) == 0 && multiSample.GetAmount(h2o) == 1_000_000, "multi-stage boils ethanol completely without touching water");
+        Check(Math.Abs(multiSample.Temperature - (78.37 + 12.8745)) < 0.05 && pending == 0,
+            $"multi-stage stops at physical temperature (~91.24C) instead of teleporting to 100C (got {multiSample.Temperature})");
+
+        // C2 & C3: Expanding boiling product clamped to VolumeLimit & int.MaxValue in O(log N), never corrupting save capacity.
+        var expCat = new ChemicalCatalog();
+        var heavy = expCat.Register(Id("chemical", "heavy"), boilingPoint: 50, density: 10, specificHeatCapacity: 1);
+        var light = expCat.Register(Id("chemical", "light"), density: 1, specificHeatCapacity: 1);
+        var coVol = expCat.Register(Id("chemical", "covol"), boilingPoint: 50, density: 1, specificHeatCapacity: 1);
+        heavy.BoilingProduct = light;
+        light.DisappearOnBoiling = false;
+        // H2: Self-product and cycle rejection.
+        Expect<ArgumentException>(() => heavy.BoilingProduct = heavy);
+        Expect<ArgumentException>(() => light.BoilingProduct = heavy);
+        // H3: Infinite latent * density rejection.
+        Expect<ArgumentOutOfRangeException>(() => { var bad = expCat.Register(Id("chemical", "bad_lat"), boilingPoint: 50, density: 1e300, specificHeatCapacity: 1); bad.LatentHeatOfVaporization = 1e100; });
+        // H3: Zero latent heat allows instantaneous conversion.
+        var instant = expCat.Register(Id("chemical", "instant"), boilingPoint: 40, specificHeatCapacity: 1);
+        instant.LatentHeatOfVaporization = 0;
+        expCat.CompleteRegistration();
+        var expSched = new ChemicalScheduler(expCat);
+        expSched.Register(new ChemicalRecipe(Id("chemical_recipe", "boil"), 1, Array.Empty<ProbablyOverhaul.Chemistry.Chemical>(),
+            static s => LiquidThermodynamics.SettleSuperheatedBoiling(s)));
+        expSched.CompleteRegistration();
+        var saveReg = new ItemRegistry();
+        var cappedDef = new ItemDefinition(Id("item", "capped"), ShapeGrid.SingleCell, b =>
+            new LiquidContainer(expSched, new GameLiquid(expCat, 100,
+                new[] { new ChemicalAmount(heavy, 100), new ChemicalAmount(coVol, 10) }), maximumVolume: 110).Register(b));
+        saveReg.Register(cappedDef);
+        var saveItems = new ItemFactory(saveReg);
+        using var cappedVial = saveItems.Create(cappedDef);
+        var capped = (LiquidContainer)cappedVial.Components.Get<ILiquidContainer>();
+        capped.ReactToEnd();
+        Check(capped.Contents.Volume <= 110, "SettleSuperheatedBoiling respects VolumeLimit");
+        Check(capped.Contents.GetAmount(coVol) == 0, "blocked expanding chemical does not starve co-boiling volatile (H1)");
+        var cappedSave = saveItems.Save(cappedVial);
+        using var cappedRestored = saveItems.Restore(cappedSave);
+        Check(cappedRestored.Components.Get<ILiquidContainer>().Contents.Volume <= 110, "restored container stays within maximumVolume");
+
+        // C3 performance: int.MaxValue clamp completes immediately via binary search.
+        var bigSample = new GameLiquid(expCat, 60, new[] { new ChemicalAmount(heavy, 1_000_000_000), new ChemicalAmount(light, int.MaxValue - 5) });
+        double bigPending = 0;
+        var sw = Stopwatch.StartNew();
+        LiquidThermodynamics.ExchangeHeat(bigSample, 160, 1e15, long.MaxValue, ref bigPending);
+        sw.Stop();
+        Check(sw.ElapsedMilliseconds < 200 && bigSample.GetAmount(light) <= int.MaxValue, "ClampConversion handles near-int.MaxValue in O(log N)");
+
+        // H3: Zero latent heat boils instantly at boiling point.
+        var instSample = new GameLiquid(expCat, 39, new[] { new ChemicalAmount(instant, 500), new ChemicalAmount(light, 500) });
+        double instPending = 0;
+        LiquidThermodynamics.ExchangeHeat(instSample, 50, 2000, long.MaxValue, ref instPending);
+        Check(instSample.GetAmount(instant) == 0, "zero latent heat volatile boils off cleanly");
+
+        // H4: ExchangeHeat floor boils a 1 mL drop rapidly; UseVanillaBoiling skips latent heat and temp clamp.
+        var dropCat = new ChemicalCatalog();
+        var dropWater = dropCat.Register(Id("chemical", "w"), boilingPoint: 100, specificHeatCapacity: 1);
+        dropCat.CompleteRegistration();
+        var dropSched = new ChemicalScheduler(dropCat);
+        dropSched.CompleteRegistration();
+        using var dropItem = items.Create(new ItemDefinition(Id("item", "drop"), ShapeGrid.SingleCell, b =>
+            new LiquidContainer(dropSched, new GameLiquid(dropCat, 100, new[] { new ChemicalAmount(dropWater, 1000) })).Register(b)));
+        var dropContainer = (LiquidContainer)dropItem.Components.Get<ILiquidContainer>();
+        var dropEx = (IThermalExchangeBody)dropContainer;
+        dropEx.ObserveEnvironment(new TemperatureConditions(160, 6.0, null, 600_000.0));
+        dropEx.ExchangeHeat(160, 600_000.0);
+        Check(dropContainer.Contents.Volume == 0, "1 mL drop on heating plate boils dry in one second via heat budget floor");
+
+        // M2: Sub-microlitre pendingPhaseHeat persists across save/load and clears to omitted when zero.
+        var pendDef = new ItemDefinition(Id("item", "pend"), ShapeGrid.SingleCell, b =>
+            new LiquidContainer(dropSched, new GameLiquid(dropCat, 100, new[] { new ChemicalAmount(dropWater, 10) })).Register(b));
+        saveReg.Register(pendDef);
+        using var pendItem = saveItems.Create(pendDef);
+        var pendContainer = (LiquidContainer)pendItem.Components.Get<ILiquidContainer>();
+        var pendEx = (IThermalExchangeBody)pendContainer;
+        pendEx.ExchangeHeat(160, 300.0); // < 540 mJ/uL -> stored in pendingPhaseHeat
+        Check(pendContainer.Contents.GetAmount(dropWater) == 10, "sub-microlitre heat holds liquid at boiling point");
+        var pendSaved = saveItems.Save(pendItem);
+        using var pendRestored = saveItems.Restore(pendSaved);
+        var pendRestoredContainer = (LiquidContainer)pendRestored.Components.Get<ILiquidContainer>();
+        ((IThermalExchangeBody)pendRestoredContainer).ExchangeHeat(160, 300.0); // 300 + 300 = 600 >= 540 -> boils 1 uL
+        Check(pendRestoredContainer.Contents.GetAmount(dropWater) == 9, "restored pendingPhaseHeat combines with next heat step");
+
+        // Vanilla boiling toggle: no latent clamp on untargeted volatile.
+        dropSched.UseVanillaBoiling = true;
+        pendRestoredContainer.SetTemperature(99);
+        ((IThermalExchangeBody)pendRestoredContainer).ObserveEnvironment(new TemperatureConditions(160, 10.0, null, 1_000_000.0));
+        ((IThermalExchangeBody)pendRestoredContainer).ExchangeHeat(160, 1_000_000.0);
+        Near(pendRestoredContainer.Temperature, 109, "UseVanillaBoiling heats at exact DegreesPerSecond without clamping at 100C");
     }
     private sealed class PhaseChangeMod : ContentMod
     {

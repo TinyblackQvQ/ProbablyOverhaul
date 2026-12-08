@@ -43,7 +43,7 @@ public readonly struct ShopPlacementRequest
 }
 
 /// <summary>Coordinates player storage and the holders belonging to the shop.</summary>
-public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
+public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
 {
     internal ItemTemperatureScope Temperatures { get; }
     public IEnvironmentTemperature EnvironmentTemperature
@@ -365,8 +365,40 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         source != null && CanInteractWith(source) && source.CanTake() &&
         (!source.Item.TryGet<IItemToolAvailability>(out var availability) || availability.CanSelect);
 
-    internal bool CanSelectTool(ShopWindowTarget source) => ToolAvailable(source) &&
+    public bool CanSelectTool(ShopWindowTarget source) => ToolAvailable(source) &&
         (TargetTool(source.Item, out _) != null || source.Item.TryGet<IItemInspectionTool>(out _));
+
+    public ShopWindowTarget ResolveTarget(IGameItem item)
+    {
+        if (item == null || item.Lifecycle != ItemLifecycle.Alive) return null;
+        var holder = item.ImmediateHolder();
+        if (holder is ShopGrid grid)
+        {
+            if (IsOutside && ReferenceEquals(grid, OutingGround))
+                return new ShopWindowTarget(OutingPocket.Ground, item);
+            if (ReferenceEquals(grid.Session, this) && ReferenceEquals(grid, GetGrid(grid.Area)))
+                return new ShopWindowTarget(grid.Area, item);
+            return null;
+        }
+        if (ReferenceEquals(holder, Player.Carry))
+        {
+            foreach (var pocket in equippedPockets)
+                if (ReferenceEquals(Player.Carry[Hand(pocket)], item)) return new ShopWindowTarget(pocket, item);
+            return null;
+        }
+        if (holder is not IItemOwnedComponent { Owner: { } parent } || parent.Storage is not { } storage) return null;
+        int slot = -1;
+        if (item.Slots()?.TryGetPlacement(item, out var placement) == true) slot = placement.MainIndex;
+        else if (storage is IItemMachine machine)
+        {
+            for (int i = 0; i < machine.SlotCount; i++)
+                if (ReferenceEquals(machine.GetSlot(i)?.Item, item)) { slot = i; break; }
+        }
+        else if (storage is ISocketStorage && ReferenceEquals(storage.GetSlot(0)?.Item, item))
+            slot = 0;
+        if (slot < 0 || ResolveTarget(parent) is not { } parentTarget) return null;
+        return new ShopWindowTarget(parentTarget, storage, slot, item);
+    }
 
     private ShopWindowTarget HeldToolPosition(IGameItem item)
     {
@@ -398,11 +430,17 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         return false;
     }
 
-    internal bool CanUseOn(ShopWindowTarget source, ShopWindowTarget target) => UseSelectedTool(source, target, false, out _);
+    public bool CanUseOn(IGameItem source, IGameItem target) =>
+        ResolveTarget(source) is { } s && ResolveTarget(target) is { } t && CanUseOn(s, t);
 
-    internal bool TryUseOn(ShopWindowTarget source, ShopWindowTarget target) => TryUseOn(source, target, out _);
+    public bool TryUseOn(IGameItem source, IGameItem target) =>
+        ResolveTarget(source) is { } s && ResolveTarget(target) is { } t && TryUseOn(s, t);
 
-    internal bool TryUseOn(ShopWindowTarget source, ShopWindowTarget target, out bool opensWindow)
+    public bool CanUseOn(ShopWindowTarget source, ShopWindowTarget target) => UseSelectedTool(source, target, false, out _);
+
+    public bool TryUseOn(ShopWindowTarget source, ShopWindowTarget target) => TryUseOn(source, target, out _);
+
+    public bool TryUseOn(ShopWindowTarget source, ShopWindowTarget target, out bool opensWindow)
     {
         RequireAccess();
         return UseSelectedTool(source, target, true, out opensWindow);
@@ -592,7 +630,11 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
     private sealed class PreviewReasonWriter : IItemInfoWriter
     {
         public string FirstLine { get; private set; }
-        public void Add(ItemInfoEntry entry) => FirstLine ??= entry.Text;
+        public void Add(ItemInfoEntry entry)
+        {
+            if (string.IsNullOrEmpty(FirstLine) && !string.IsNullOrEmpty(entry.Text))
+                FirstLine = entry.Text;
+        }
     }
 
     private bool RunToolAction(ShopWindowTarget source, Func<bool> apply, Action complete = null)
@@ -761,8 +803,16 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
                 if (!InventoryOrganization.IsPinned(item) && grid.TryGetPlacement(item,out var p)) return p.MainIndex;
         return -1;
     }
-    internal bool HasExport(ShopWindowTarget target) => CanOpenWindow(target) &&
+    public bool HasExport(ShopWindowTarget target) => CanOpenWindow(target) &&
         (FindSocket(target.Item, null, true)?.Installed != null || NextUnpinned(target.Item.Storage) >= 0);
+
+    public bool TryUnload(ShopWindowTarget target)
+    {
+        RequireAccess();
+        if (target == null || !HasExport(target)) return false;
+        Unload(target);
+        return true;
+    }
 
     internal void Unload(ShopWindowTarget target)
     {
@@ -886,10 +936,10 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         var item = CanAccess(area) ? GetGrid(area).GetItem(x, y) : null;
         return item != null && TryActivate(new ShopWindowTarget(area,item));
     }
-    internal bool TryActivate(ShopWindowTarget target)
+    public bool TryActivate(ShopWindowTarget target)
     {
         RequireAccess();
-        if (!CanInteractWith(target)) return false;
+        if (target == null || !CanInteractWith(target)) return false;
         var item = target.Item;
         changing = true;
         try
@@ -904,10 +954,10 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         finally { changing = false; }
     }
 
-    internal bool TryExecutePanelCommand(ShopWindowTarget window, IItemCommands commands, int index)
+    public bool TryExecutePanelCommand(ShopWindowTarget window, IItemCommands commands, int index)
     {
         RequireAccess();
-        if (!CanOpenWindow(window) || index < 0 || index >= commands.Count || !commands.CanExecute(index)) return false;
+        if (window == null || commands == null || !CanOpenWindow(window) || index < 0 || index >= commands.Count || !commands.CanExecute(index)) return false;
         changing = true;
         try { return ExecuteInGrid(commands, index, window); }
         finally { changing = false; }
@@ -973,10 +1023,11 @@ public sealed partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         finally { changing = false; }
     }
 
-    internal bool CanOpenWindow(ShopWindowTarget window, bool readOnly = false) =>
+    public bool CanOpenWindow(ShopWindowTarget window, bool readOnly = false) =>
         CanInteractWith(window, readOnly) && window.Item.Storage is not ILockableStorage { IsLocked: true };
 
-    internal bool CanInteractWith(ShopWindowTarget window, bool readOnly = false) =>
+    public bool CanInteractWith(ShopWindowTarget window, bool readOnly = false) =>
+        window != null &&
         (window.IsBoundHome ? Ending == null && window.HasOwnedPath(this) : window.Pocket.HasValue ? Ending == null : CanAccess(window.Area)) && window.IsPresent(this) &&
         (readOnly || !IsCustomerStock(window.Root) && !IsCustomerStock(window.Item));
 

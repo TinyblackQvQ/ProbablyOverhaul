@@ -92,6 +92,19 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlay
         OnDropItem = new ItemDropHandlers(this, Drop, AcceptsUpgrade);
     }
 
+    public int Available
+    {
+        get
+        {
+            var account = Account;
+            if (!Enabled || account == null) return 0;
+            long today = account.BillingDay;
+            long used = period == today ? units : 0;
+            long byPeriod = Math.Max(0, long.MaxValue - used);
+            return (int)Math.Min(byPeriod, account.MaxRecordableUnits(RateFor(account)));
+        }
+    }
+
     public bool CanSupply(int amount)
     {
         if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
@@ -111,6 +124,12 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlay
         period = today; units = used + amount;
         MarkDataChanged();
         return true;
+    }
+    public int TrySupplyUpTo(int maxAmount)
+    {
+        if (maxAmount < 0) throw new ArgumentOutOfRangeException(nameof(maxAmount));
+        int draw = Math.Min(Available, maxAmount);
+        return draw > 0 && TrySupply(draw) ? draw : 0;
     }
     public void SetEnabled(bool enabled)
     {
@@ -188,7 +207,15 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlay
                 if (connectedLine.Text == null || displayedDraw != draw || hostName != name || displayedRate != key.Item1)
                 {
                     connectedLine = new ItemInfoEntry(connected.Format(name, draw));
-                    costLine = new ItemInfoEntry(nightlyCost.Format((long)Math.Ceiling(draw * key.Item1)));
+                    long estimatedCost;
+                    if (draw <= 0 || key.Item1 <= 0m) estimatedCost = 0L;
+                    else if (key.Item1 > long.MaxValue / (decimal)draw) estimatedCost = long.MaxValue;
+                    else
+                    {
+                        decimal ceiled = Math.Ceiling(draw * key.Item1);
+                        estimatedCost = ceiled >= long.MaxValue ? long.MaxValue : (long)ceiled;
+                    }
+                    costLine = new ItemInfoEntry(nightlyCost.Format(estimatedCost));
                 }
                 displayedDraw = draw;
                 displayedRate = key.Item1;

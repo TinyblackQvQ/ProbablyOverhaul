@@ -3167,6 +3167,7 @@ probablystolen::localization/Mechanic:mech_blender_btn_start	probablystolen::ite
 probablystolen::localization/Mechanic:mech_current_converter_connected	probablystolen::item/current_converter:connected
 probablystolen::localization/Mechanic:mech_current_converter_nightly_cost	probablystolen::item/current_converter:nightly_cost
 probablystolen::localization/Dialogue:dialogue_no_luxury	probablystolen::dialogue/trade:no_luxury
+probablystolen::localization/Mechanic:mech_wine_start_fermenting	probablystolen::machine/wine:start_fermenting
 probablystolen::localization/Mechanic:mech_wine_no_ingredients	probablystolen::machine/wine:no_ingredients
 probablystolen::localization/Mechanic:mech_wine_no_water	probablystolen::machine/wine:no_water
 probablystolen::localization/Mechanic:mech_wine_fermenting_status	probablystolen::machine/wine:fermenting_status

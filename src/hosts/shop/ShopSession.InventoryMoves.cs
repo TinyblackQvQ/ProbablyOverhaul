@@ -103,7 +103,7 @@ internal readonly struct InventorySurface
         storage.TryPutItem(item, index);
 }
 
-public sealed partial class ShopSession
+public partial class ShopSession
 {
     private sealed class InventoryMove
     {
@@ -204,12 +204,14 @@ public sealed partial class ShopSession
     {
         using var possessionTransfer = ItemPossession.BeginTransfer();
         var moves = new List<InventoryMove>(items.Count);
+        HashSet<int> claimed = items.Count > 1 ? new HashSet<int>() : null;
         foreach (var item in items)
         {
             if (!MayTransfer(from, to, item) || !from.Locate(item, out var old)) return false;
             var shape = item.Shape;
             if (formation.Flip && shape.Flip == null) return false;
             var srcRegion = from.RegionFor(old.OriginIndex);
+            if (srcRegion.Width <= 0 || to.Region.Width <= 0) return false;
             int origin = old.OriginIndex - srcRegion.Start;
             var p = formation.Project(shape, origin % srcRegion.Width, origin / srcRegion.Width, dx, dy);
             int x = to.IsSocket ? 0 : p.X, y = to.IsSocket ? 0 : p.Y;
@@ -224,6 +226,7 @@ public sealed partial class ShopSession
                     if (!to.IsSocket && !p.Grid.Contains(sx, sy, p.Rotation)) continue;
                     var occupied = to.At(x + sx, y + sy);
                     if (occupied != null && !items.Contains(occupied)) return false;
+                    if (claimed != null && !claimed.Add(to.Region.Index(x + sx, y + sy))) return false;
                 }
             if (!from.Outing && !to.Outing)
             {

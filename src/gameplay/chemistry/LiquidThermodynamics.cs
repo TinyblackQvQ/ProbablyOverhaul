@@ -1,6 +1,30 @@
 using System;
+using System.Collections.Generic;
 
 namespace ProbablyOverhaul.Chemistry;
+
+public enum LiquidPhaseTransition { Boil, Freeze }
+
+public readonly struct LiquidPhaseChangeEvent
+{
+    public LiquidPhaseTransition Transition { get; }
+    public Chemical Chemical { get; }
+    public int ConsumedMicrolitres { get; }
+    public Chemical Product { get; }
+    public int ProducedMicrolitres { get; }
+    public double Temperature { get; }
+
+    public LiquidPhaseChangeEvent(LiquidPhaseTransition transition, Chemical chemical, int consumedMicrolitres,
+        Chemical product, int producedMicrolitres, double temperature)
+    {
+        Transition = transition;
+        Chemical = chemical ?? throw new ArgumentNullException(nameof(chemical));
+        ConsumedMicrolitres = consumedMicrolitres;
+        Product = product;
+        ProducedMicrolitres = producedMicrolitres;
+        Temperature = temperature;
+    }
+}
 
 /// <summary>Neumaier compensation retains small heat capacities when large components are later removed.</summary>
 internal readonly struct HeatCapacitySum
@@ -79,212 +103,356 @@ public static class LiquidThermodynamics
         return sample.ApplyThermal(AtEnergy(sample.ThermalState.HeatCapacity, energy, sample.Temperature));
     }
 
-    internal static bool TransferHeatWithPhaseChange(GameLiquid sample, double targetTemperature, long volumeLimit, ref double pendingPhaseHeat)
+    /// <summary>Transfer up to <paramref name="heatMillijoules"/> toward <paramref name="sourceTemperature"/> while resolving boiling and freezing phase transitions without crossing <paramref name="sourceTemperature"/>.</summary>
+    public static bool ExchangeHeat(GameLiquid sample, double sourceTemperature, double heatMillijoules, long volumeLimit,
+        ref double pendingPhaseHeat, List<LiquidPhaseChangeEvent> phaseChanges = null, bool explicitProductsOnly = false)
+    {
+        if (sample == null) throw new ArgumentNullException(nameof(sample));
+        GameLiquid.ValidateTemperature(sourceTemperature);
+        if (double.IsNaN(heatMillijoules) || double.IsInfinity(heatMillijoules) || heatMillijoules < 0)
+            throw new ArgumentOutOfRangeException(nameof(heatMillijoules), "Heat budget must be non-negative and finite.");
+        if (sample.Volume == 0) { pendingPhaseHeat = 0; return false; }
+        double current = sample.Temperature;
+        double delta = sourceTemperature - current;
+        if (delta == 0 || heatMillijoules == 0) return false;
+        if (delta > 0) return HeatWithPhaseChange(sample, current, sourceTemperature, heatMillijoules, volumeLimit, ref pendingPhaseHeat, phaseChanges, explicitProductsOnly);
+        return CoolWithPhaseChange(sample, current, sourceTemperature, heatMillijoules, volumeLimit, ref pendingPhaseHeat, phaseChanges, explicitProductsOnly);
+    }
+
+    internal static bool TransferHeatWithPhaseChange(GameLiquid sample, double targetTemperature, long volumeLimit,
+        ref double pendingPhaseHeat, List<LiquidPhaseChangeEvent> phaseChanges = null, bool explicitProductsOnly = false)
     {
         if (sample.Volume == 0) { pendingPhaseHeat = 0; return false; }
         double current = sample.Temperature;
-        double delta = targetTemperature - current;
+        double delta = Math.Abs(targetTemperature - current);
         if (delta == 0) return false;
-        if (delta > 0) return HeatWithPhaseChange(sample, current, targetTemperature, volumeLimit, ref pendingPhaseHeat);
-        return CoolWithPhaseChange(sample, current, targetTemperature, volumeLimit, ref pendingPhaseHeat);
+        double budget = delta * sample.HeatCapacityMillijoulesPerKelvin;
+        if (double.IsInfinity(budget)) budget = double.MaxValue;
+        return ExchangeHeat(sample, targetTemperature, budget, volumeLimit, ref pendingPhaseHeat, phaseChanges, explicitProductsOnly);
     }
 
-    private static bool HeatWithPhaseChange(GameLiquid sample, double current, double targetTemperature, long volumeLimit, ref double pendingPhaseHeat)
+    private static bool CanBoil(Chemical candidate, bool explicitProductsOnly) =>
+        candidate.BoilingProduct != null || (!explicitProductsOnly && candidate.DisappearOnBoiling);
+
+    private static bool CanFreeze(Chemical candidate, bool explicitProductsOnly) =>
+        candidate.FreezingProduct != null || (!explicitProductsOnly && candidate.DisappearOnFreezing);
+
+    private static bool IsValidLatent(double latentPerUl) =>
+        latentPerUl >= 0 && !double.IsNaN(latentPerUl) && !double.IsInfinity(latentPerUl);
+
+    private static bool HeatWithPhaseChange(GameLiquid sample, double current, double sourceTemperature, double heatRemaining,
+        long volumeLimit, ref double pendingPhaseHeat, List<LiquidPhaseChangeEvent> phaseChanges, bool explicitProductsOnly)
     {
-        if (pendingPhaseHeat < 0) pendingPhaseHeat = 0;
-        double heatRemaining = (targetTemperature - current) * sample.HeatCapacityMillijoulesPerKelvin;
+        if (double.IsNaN(pendingPhaseHeat) || double.IsInfinity(pendingPhaseHeat) || pendingPhaseHeat < 0) pendingPhaseHeat = 0;
         bool changed = false;
         var volatiles = sample.Catalog.VolatileChemicals;
-        while (sample.Volume > 0 && heatRemaining > 0)
+        double skippedThrough = double.NegativeInfinity;
+        int maxIterations = volatiles.Length * 2 + 16;
+        while (sample.Volume > 0 && heatRemaining >= 0 && maxIterations-- > 0)
         {
             Chemical boiling = null;
             for (int i = 0; i < volatiles.Length; i++)
             {
                 var candidate = volatiles[i];
-                if (sample.GetAmount(candidate) > 0 &&
-                    (candidate.BoilingProduct != null || candidate.DisappearOnBoiling) &&
-                    candidate.EffectiveVolumetricVaporizationHeat > 0)
+                if (candidate.BoilingPoint.Value <= skippedThrough) continue;
+                if (sample.GetAmount(candidate) > 0 && CanBoil(candidate, explicitProductsOnly) &&
+                    IsValidLatent(candidate.EffectiveVolumetricVaporizationHeat))
                 { boiling = candidate; break; }
             }
-            if (boiling == null || boiling.BoilingPoint.Value > Math.Max(current, targetTemperature)) break;
+            if (boiling == null) break;
             double boilTemp = boiling.BoilingPoint.Value;
+            if (boilTemp > Math.Max(current, sourceTemperature)) break;
+            double curCap = sample.HeatCapacityMillijoulesPerKelvin;
             if (current < boilTemp)
             {
-                heatRemaining -= (boilTemp - current) * sample.HeatCapacityMillijoulesPerKelvin;
+                double need = (boilTemp - current) * curCap;
+                if (heatRemaining < need)
+                {
+                    if (heatRemaining > 0 && curCap > 0)
+                        current = Math.Min(boilTemp, current + heatRemaining / curCap);
+                    heatRemaining = 0;
+                    pendingPhaseHeat = 0;
+                    break;
+                }
+                heatRemaining -= need;
                 current = boilTemp;
                 pendingPhaseHeat = 0;
             }
             else if (current > boilTemp)
             {
-                heatRemaining += (current - boilTemp) * sample.HeatCapacityMillijoulesPerKelvin;
+                double release = (current - boilTemp) * curCap;
+                heatRemaining = double.IsInfinity(heatRemaining + release) ? double.MaxValue : heatRemaining + release;
                 current = boilTemp;
             }
-            double availableLatent = heatRemaining + pendingPhaseHeat;
+
+            double availableLatent = double.IsInfinity(heatRemaining + pendingPhaseHeat) ? double.MaxValue : heatRemaining + pendingPhaseHeat;
+            bool starved = false;
+            bool blocked = false;
+            bool progressed = false;
             for (int i = 0; i < volatiles.Length; i++)
             {
                 var chem = volatiles[i];
                 if (chem.BoilingPoint.Value != boilTemp) continue;
                 int avail = sample.GetAmount(chem);
-                if (avail <= 0 || chem.BoilingProduct == null && !chem.DisappearOnBoiling) continue;
+                if (avail <= 0 || !CanBoil(chem, explicitProductsOnly)) continue;
                 double latentPerUl = chem.EffectiveVolumetricVaporizationHeat;
-                if (!(latentPerUl > 0)) continue;
-                int consume = (int)Math.Min(avail, Math.Floor(availableLatent / latentPerUl));
+                if (!IsValidLatent(latentPerUl)) continue;
+                int rawConsume = latentPerUl == 0 ? avail : (int)Math.Min(avail, Math.Floor(availableLatent / latentPerUl));
+                int consume = rawConsume;
                 int produced = 0;
                 if (consume > 0 && chem.BoilingProduct is { } product)
                     ClampConversion(sample, chem, ref consume, product, out produced, volumeLimit);
                 if (consume > 0)
                 {
                     ApplyPhaseStep(sample, chem, consume, chem.BoilingProduct, produced, boilTemp);
-                    availableLatent -= consume * latentPerUl;
+                    phaseChanges?.Add(new LiquidPhaseChangeEvent(LiquidPhaseTransition.Boil, chem, consume, chem.BoilingProduct, produced, boilTemp));
+                    if (latentPerUl > 0) availableLatent = Math.Max(0, availableLatent - consume * latentPerUl);
                     changed = true;
+                    progressed = true;
                 }
                 if (sample.GetAmount(chem) > 0)
                 {
-                    changed |= sample.SetTemperature(boilTemp);
-                    pendingPhaseHeat = availableLatent;
-                    return changed;
+                    if (consume < rawConsume) blocked = true;
+                    else starved = true;
                 }
+            }
+            if (sample.Volume == 0) { pendingPhaseHeat = 0; return true; }
+            if (starved)
+            {
+                changed |= sample.SetTemperature(boilTemp);
+                pendingPhaseHeat = Math.Max(0, availableLatent);
+                return changed;
             }
             heatRemaining = availableLatent;
             pendingPhaseHeat = 0;
-            if (sample.Volume == 0) return true;
+            if (blocked && !progressed) skippedThrough = boilTemp;
+            else if (heatRemaining <= 0 && current <= boilTemp) break;
         }
         if (sample.Volume == 0) { pendingPhaseHeat = 0; return changed; }
         double cap = sample.HeatCapacityMillijoulesPerKelvin;
-        double finalTemp = cap > 0 ? Math.Min(targetTemperature, current + heatRemaining / cap) : targetTemperature;
+        double finalTemp = cap > 0 && heatRemaining > 0
+            ? Math.Min(sourceTemperature, current + heatRemaining / cap)
+            : Math.Min(sourceTemperature, current);
         pendingPhaseHeat = 0;
         changed |= sample.SetTemperature(finalTemp);
         return changed;
     }
 
-    private static bool CoolWithPhaseChange(GameLiquid sample, double current, double targetTemperature, long volumeLimit, ref double pendingPhaseHeat)
+    private static bool CoolWithPhaseChange(GameLiquid sample, double current, double sourceTemperature, double heatToRemove,
+        long volumeLimit, ref double pendingPhaseHeat, List<LiquidPhaseChangeEvent> phaseChanges, bool explicitProductsOnly)
     {
-        if (pendingPhaseHeat > 0) pendingPhaseHeat = 0;
-        double heatToRemove = (current - targetTemperature) * sample.HeatCapacityMillijoulesPerKelvin;
+        if (double.IsNaN(pendingPhaseHeat) || double.IsInfinity(pendingPhaseHeat) || pendingPhaseHeat > 0) pendingPhaseHeat = 0;
         bool changed = false;
         var freezers = sample.Catalog.FreezingChemicals;
-        while (sample.Volume > 0 && heatToRemove > 0)
+        double skippedThrough = double.PositiveInfinity;
+        int maxIterations = freezers.Length * 2 + 16;
+        while (sample.Volume > 0 && heatToRemove >= 0 && maxIterations-- > 0)
         {
             Chemical freezing = null;
             for (int i = 0; i < freezers.Length; i++)
             {
                 var candidate = freezers[i];
-                if (sample.GetAmount(candidate) > 0 &&
-                    (candidate.FreezingProduct != null || candidate.DisappearOnFreezing) &&
-                    candidate.EffectiveVolumetricFusionHeat > 0)
+                if (candidate.FreezingPoint.Value >= skippedThrough) continue;
+                if (sample.GetAmount(candidate) > 0 && CanFreeze(candidate, explicitProductsOnly) &&
+                    IsValidLatent(candidate.EffectiveVolumetricFusionHeat))
                 { freezing = candidate; break; }
             }
-            if (freezing == null || freezing.FreezingPoint.Value < Math.Min(current, targetTemperature)) break;
+            if (freezing == null) break;
             double freezeTemp = freezing.FreezingPoint.Value;
+            if (freezeTemp < Math.Min(current, sourceTemperature)) break;
+            double curCap = sample.HeatCapacityMillijoulesPerKelvin;
             if (current > freezeTemp)
             {
-                heatToRemove -= (current - freezeTemp) * sample.HeatCapacityMillijoulesPerKelvin;
+                double need = (current - freezeTemp) * curCap;
+                if (heatToRemove < need)
+                {
+                    if (heatToRemove > 0 && curCap > 0)
+                        current = Math.Max(freezeTemp, current - heatToRemove / curCap);
+                    heatToRemove = 0;
+                    pendingPhaseHeat = 0;
+                    break;
+                }
+                heatToRemove -= need;
                 current = freezeTemp;
                 pendingPhaseHeat = 0;
             }
             else if (current < freezeTemp)
             {
-                heatToRemove += (freezeTemp - current) * sample.HeatCapacityMillijoulesPerKelvin;
+                double release = (freezeTemp - current) * curCap;
+                heatToRemove = double.IsInfinity(heatToRemove + release) ? double.MaxValue : heatToRemove + release;
                 current = freezeTemp;
             }
-            double availableLatent = heatToRemove + (-pendingPhaseHeat);
+
+            double stored = -pendingPhaseHeat;
+            double availableLatent = double.IsInfinity(heatToRemove + stored) ? double.MaxValue : heatToRemove + stored;
+            bool starved = false;
+            bool blocked = false;
+            bool progressed = false;
             for (int i = 0; i < freezers.Length; i++)
             {
                 var chem = freezers[i];
                 if (chem.FreezingPoint.Value != freezeTemp) continue;
                 int avail = sample.GetAmount(chem);
-                if (avail <= 0 || chem.FreezingProduct == null && !chem.DisappearOnFreezing) continue;
+                if (avail <= 0 || !CanFreeze(chem, explicitProductsOnly)) continue;
                 double latentPerUl = chem.EffectiveVolumetricFusionHeat;
-                if (!(latentPerUl > 0)) continue;
-                int consume = (int)Math.Min(avail, Math.Floor(availableLatent / latentPerUl));
+                if (!IsValidLatent(latentPerUl)) continue;
+                int rawConsume = latentPerUl == 0 ? avail : (int)Math.Min(avail, Math.Floor(availableLatent / latentPerUl));
+                int consume = rawConsume;
                 int produced = 0;
                 if (consume > 0 && chem.FreezingProduct is { } product)
                     ClampConversion(sample, chem, ref consume, product, out produced, volumeLimit);
                 if (consume > 0)
                 {
                     ApplyPhaseStep(sample, chem, consume, chem.FreezingProduct, produced, freezeTemp);
-                    availableLatent -= consume * latentPerUl;
+                    phaseChanges?.Add(new LiquidPhaseChangeEvent(LiquidPhaseTransition.Freeze, chem, consume, chem.FreezingProduct, produced, freezeTemp));
+                    if (latentPerUl > 0) availableLatent = Math.Max(0, availableLatent - consume * latentPerUl);
                     changed = true;
+                    progressed = true;
                 }
                 if (sample.GetAmount(chem) > 0)
                 {
-                    changed |= sample.SetTemperature(freezeTemp);
-                    pendingPhaseHeat = -availableLatent;
-                    return changed;
+                    if (consume < rawConsume) blocked = true;
+                    else starved = true;
                 }
+            }
+            if (sample.Volume == 0) { pendingPhaseHeat = 0; return true; }
+            if (starved)
+            {
+                changed |= sample.SetTemperature(freezeTemp);
+                pendingPhaseHeat = -Math.Max(0, availableLatent);
+                return changed;
             }
             heatToRemove = availableLatent;
             pendingPhaseHeat = 0;
-            if (sample.Volume == 0) return true;
+            if (blocked && !progressed) skippedThrough = freezeTemp;
+            else if (heatToRemove <= 0 && current >= freezeTemp) break;
         }
         if (sample.Volume == 0) { pendingPhaseHeat = 0; return changed; }
         double cap = sample.HeatCapacityMillijoulesPerKelvin;
-        double finalTemp = cap > 0 ? Math.Max(targetTemperature, current - heatToRemove / cap) : targetTemperature;
+        double finalTemp = cap > 0 && heatToRemove > 0
+            ? Math.Max(sourceTemperature, current - heatToRemove / cap)
+            : Math.Max(sourceTemperature, current);
         pendingPhaseHeat = 0;
         changed |= sample.SetTemperature(finalTemp);
         return changed;
     }
 
-    internal static void SettleSuperheatedBoiling(LiquidReaction sample)
+    internal static void SettleSuperheatedBoiling(LiquidReaction sample, bool explicitProductsOnly = false)
     {
         var volatiles = sample.Contents.Catalog.VolatileChemicals;
-        while (sample.Volume > 0)
+        double skippedThrough = double.NegativeInfinity;
+        int maxIterations = volatiles.Length * 2 + 16;
+        while (sample.Volume > 0 && maxIterations-- > 0)
         {
             Chemical boiling = null;
             for (int i = 0; i < volatiles.Length; i++)
             {
                 var candidate = volatiles[i];
+                if (candidate.BoilingPoint.Value <= skippedThrough) continue;
                 if (sample.GetAmount(candidate) > 0 && sample.Temperature > candidate.BoilingPoint.Value &&
-                    (candidate.BoilingProduct != null || candidate.DisappearOnBoiling) &&
-                    candidate.EffectiveVolumetricVaporizationHeat > 0)
+                    CanBoil(candidate, explicitProductsOnly) &&
+                    IsValidLatent(candidate.EffectiveVolumetricVaporizationHeat))
                 { boiling = candidate; break; }
             }
             if (boiling == null) break;
             double boilTemp = boiling.BoilingPoint.Value;
             double excess = (sample.Temperature - boilTemp) * sample.Contents.HeatCapacityMillijoulesPerKelvin;
-            bool clamped = false;
+            if (sample.PendingPhaseHeat > 0) excess = double.IsInfinity(excess + sample.PendingPhaseHeat) ? double.MaxValue : excess + sample.PendingPhaseHeat;
+            bool starved = false;
+            bool blocked = false;
+            bool progressed = false;
             for (int i = 0; i < volatiles.Length; i++)
             {
                 var chem = volatiles[i];
                 if (chem.BoilingPoint.Value != boilTemp) continue;
                 int avail = sample.GetAmount(chem);
-                if (avail <= 0 || chem.BoilingProduct == null && !chem.DisappearOnBoiling) continue;
+                if (avail <= 0 || !CanBoil(chem, explicitProductsOnly)) continue;
                 double latentPerUl = chem.EffectiveVolumetricVaporizationHeat;
-                if (!(latentPerUl > 0)) continue;
-                int consume = (int)Math.Min(avail, Math.Floor(excess / latentPerUl));
+                if (!IsValidLatent(latentPerUl)) continue;
+                int rawConsume = latentPerUl == 0 ? avail : (int)Math.Min(avail, Math.Floor(excess / latentPerUl));
+                int consume = rawConsume;
+                int produced = 0;
+                if (consume > 0 && chem.BoilingProduct is { } product)
+                    ClampConversion(sample.Contents, chem, ref consume, product, out produced, sample.VolumeLimit);
                 if (consume > 0)
                 {
-                    if (chem.BoilingProduct is { } product)
+                    bool applied = chem.BoilingProduct is { } dst
+                        ? sample.TryConvert(chem, consume, dst, produced)
+                        : sample.TryConsume(chem, consume);
+                    if (applied)
                     {
-                        int produced = Math.Max(1, (int)Math.Min(int.MaxValue - sample.GetAmount(product), Math.Round(consume * chem.Density / product.Density)));
-                        sample.TryConvert(chem, consume, product, produced);
+                        sample.RecordPhaseChange(new LiquidPhaseChangeEvent(LiquidPhaseTransition.Boil, chem, consume, chem.BoilingProduct, produced, boilTemp));
+                        if (latentPerUl > 0) excess = Math.Max(0, excess - consume * latentPerUl);
+                        progressed = true;
                     }
-                    else sample.TryConsume(chem, consume);
-                    excess -= consume * latentPerUl;
+                    else blocked = true;
                 }
-                if (sample.GetAmount(chem) > 0) { clamped = true; break; }
+                if (sample.GetAmount(chem) > 0)
+                {
+                    if (consume < rawConsume) blocked = true;
+                    else starved = true;
+                }
             }
-            if (sample.Volume == 0) return;
+            if (sample.Volume == 0) { sample.PendingPhaseHeat = 0; return; }
             double cap = sample.Contents.HeatCapacityMillijoulesPerKelvin;
-            sample.Temperature = clamped || !(cap > 0) ? boilTemp : boilTemp + Math.Max(0, excess) / cap;
-            if (clamped) return;
+            if (starved)
+            {
+                sample.Temperature = boilTemp;
+                sample.PendingPhaseHeat = Math.Max(0, excess);
+                sample.RetainPendingPhaseHeat = true;
+                return;
+            }
+            sample.PendingPhaseHeat = 0;
+            if (blocked && !progressed)
+            {
+                skippedThrough = boilTemp;
+                continue;
+            }
+            sample.Temperature = !(cap > 0) ? boilTemp : boilTemp + Math.Max(0, excess) / cap;
         }
+    }
+
+    private static bool ConversionFits(int candidate, double ratio, long maxAddByInt, long maxNetByVolume, out int produced)
+    {
+        if (candidate <= 0) { produced = 0; return true; }
+        double raw = Math.Round(candidate * ratio);
+        if (double.IsNaN(raw) || double.IsInfinity(raw)) { produced = 0; return false; }
+        if (raw < 1.0) raw = 1.0;
+        if (raw > maxAddByInt || raw > int.MaxValue) { produced = 0; return false; }
+        long want = (long)raw;
+        if (want - candidate > maxNetByVolume) { produced = 0; return false; }
+        produced = (int)want;
+        return true;
     }
 
     private static void ClampConversion(GameLiquid sample, Chemical source, ref int consume, Chemical target, out int produced, long volumeLimit)
     {
+        if (consume <= 0) { consume = 0; produced = 0; return; }
         if (ReferenceEquals(source, target)) { produced = consume; return; }
         double ratio = source.Density / target.Density;
-        long want = Math.Max(1L, (long)Math.Round(consume * ratio));
-        int currentTarget = sample.GetAmount(target);
-        long maxAddByInt = (long)int.MaxValue - currentTarget;
-        long maxNetByVolume = volumeLimit == long.MaxValue ? long.MaxValue : volumeLimit - sample.Volume;
-        while (consume > 0 && (want > maxAddByInt || want - consume > maxNetByVolume))
+        if (double.IsNaN(ratio) || double.IsInfinity(ratio) || ratio <= 0)
         {
-            consume--;
-            want = consume == 0 ? 0 : Math.Max(1L, (long)Math.Round(consume * ratio));
+            consume = 0; produced = 0; return;
         }
-        produced = (int)want;
+        long maxAddByInt = (long)int.MaxValue - sample.GetAmount(target);
+        long maxNetByVolume = volumeLimit == long.MaxValue ? long.MaxValue : volumeLimit - sample.Volume;
+        if (maxAddByInt <= 0) { consume = 0; produced = 0; return; }
+        if (ConversionFits(consume, ratio, maxAddByInt, maxNetByVolume, out produced)) return;
+        if (maxNetByVolume < 0 && ratio >= 1.0) { consume = 0; produced = 0; return; }
+        int lo = 0, hi = consume, best = 0, bestProduced = 0;
+        while (lo <= hi)
+        {
+            int mid = lo + ((hi - lo) >> 1);
+            if (ConversionFits(mid, ratio, maxAddByInt, maxNetByVolume, out int midProduced))
+            {
+                best = mid;
+                bestProduced = midProduced;
+                lo = mid + 1;
+            }
+            else hi = mid - 1;
+        }
+        consume = best;
+        produced = bestProduced;
     }
 
     private static void ApplyPhaseStep(GameLiquid sample, Chemical source, int consume, Chemical target, int produced, double temperature)

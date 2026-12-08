@@ -19,7 +19,9 @@ internal interface ISimulatedItemUpdate
 
 internal interface IThermalExchangeBody
 {
+    void ObserveEnvironment(TemperatureConditions? conditions);
     bool ExchangeTo(double nextTemperature);
+    bool ExchangeHeat(double sourceTemperature, double heatMillijoules);
 }
 
 internal interface IInventoryTemperatureRoot
@@ -94,6 +96,8 @@ internal sealed class ItemHeatExchange : IFixedUpdatable
         mutableHost = host is GameItem ? null : host;
         slot = origin;
         settledAt = double.NaN;
+        if (body is IThermalExchangeBody exchange)
+            exchange.ObserveEnvironment(local?.AtSlot(slot) ?? scope?.Environment.AtSlot(-1));
         if (Scope == scope) return;
         Scope?.Remove(ScopeIndex);
         Scope = scope;
@@ -143,6 +147,7 @@ internal sealed class ItemHeatExchange : IFixedUpdatable
         {
             if (mutableHost != null) mutableHost.TryGet(out local);
             var conditions = local?.AtSlot(slot) ?? Scope?.Environment.AtSlot(-1);
+            if (body is IThermalExchangeBody bodyExchange) bodyExchange.ObserveEnvironment(conditions);
             if (conditions is { } c)
             {
                 double current = body.Temperature;
@@ -158,14 +163,15 @@ internal sealed class ItemHeatExchange : IFixedUpdatable
                     }
                     else next = current + Math.Clamp(c.Target - current, -c.DegreesPerSecond, c.DegreesPerSecond);
                     settledAt = next == c.Target ? next : double.NaN;
-                    if (next != current)
+                    if (next != current || (c.HeatMillijoulesPerSecond > 0 && current != c.Target))
                     {
                         if (body is IThermalExchangeBody exchange)
                         {
-                            exchange.ExchangeTo(next);
+                            if (c.HeatMillijoulesPerSecond > 0) exchange.ExchangeHeat(c.Target, c.HeatMillijoulesPerSecond);
+                            else exchange.ExchangeTo(next);
                             if (body.Temperature != c.Target) settledAt = double.NaN;
                         }
-                        else body.SetTemperature(next);
+                        else if (next != current) body.SetTemperature(next);
                     }
                 }
             }

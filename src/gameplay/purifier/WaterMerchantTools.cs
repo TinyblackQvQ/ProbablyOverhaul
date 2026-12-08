@@ -152,7 +152,7 @@ public sealed class PortablePurifier : ItemComponent, IPortablePurifier, IEquipp
         if (Check(target.Item, out _, out _, out _, out var reason)) return EquippablePreview.Allow();
         return reason != null ? EquippablePreview.Deny(new ItemInfo(new ItemInfoEntry(reason.Value))) : EquippablePreview.Deny();
     }
-    public bool TryUseOnTarget(ToolTarget target) => target.Kind == ToolTargetKind.Item && TryUseOn(target.Item);
+    public bool TryUseOnTarget(ToolTarget target) => target.Kind == ToolTargetKind.Item && !target.IsReadOnly && TryUseOn(target.Item);
     public bool CanUseOn(IGameItem target) => Check(target, out _, out _, out _, out _);
     public bool TryUseOn(IGameItem target)
     {

@@ -9,7 +9,7 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     private readonly HashSet<IGameItem> group = new HashSet<IGameItem>(ItemReferenceComparer.Instance);
     private readonly List<Image> ghostImages = new List<Image>();
@@ -20,6 +20,17 @@ public sealed partial class UnityShopScene
     private ShopFixtureHint fixtureHint;
     private (string Table, string Value, int Count) lastHint;
     private string hintText;
+    private readonly List<ShopFixtureHint> customHints = new();
+
+    internal void BindControlTooltip(GameObject target, Resources.ResourceId controlId, Func<ShopSession, string> defaultText)
+    {
+        var hint = target.GetComponent<ShopFixtureHint>() ?? target.AddComponent<ShopFixtureHint>();
+        hint.Prompt = FixturePrompt.Caption;
+        hint.CustomControlId = controlId;
+        hint.ReadText = defaultText;
+        hint.Hover = HoverFixture;
+        if (!customHints.Contains(hint)) customHints.Add(hint);
+    }
 
     private void HoverFixture(ShopFixtureHint source, bool entering)
     {
@@ -28,6 +39,23 @@ public sealed partial class UnityShopScene
         lastHint = default;
         hintText = null;
         HideItemHover();
+    }
+
+    private void PresentTooltip(ShopTooltipRequest request)
+    {
+        var list = visuals?.TooltipPresenters ?? shop?.Catalog.Results.Get(Content.BuiltInFlows.TooltipPresenters);
+        if (list != null)
+        {
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                if (list[i] != null)
+                {
+                    list[i].Assemble.Value(request);
+                    return;
+                }
+            }
+        }
+        request.RenderDefault();
     }
 
     private void DrawFixtureHint()
@@ -39,8 +67,33 @@ public sealed partial class UnityShopScene
             hintText = value.Value == null ? "" : fixtureHint.Prompt == FixturePrompt.Waiting && visuals.WaitingHint != null
                 ? visuals.WaitingHint(value.Count) : value.Table == null ? value.Value : shop.Text(value.Table, value.Value);
         }
-        if (hintText.Length == 0) tooltip.Hide();
-        else tooltip.ShowControlHint(hintText);
+        var controlId = fixtureHint.ResolveControlId();
+        float scrollDelta = scrollConsumedFrame == Time.frameCount ? 0f : Input.mouseScrollDelta.y;
+        var modifiers = ShopItemTooltip.ReadModifiers(false);
+        var built = ControlTooltipBlocks.Build(shop, controlId, hintText, visuals.ControlTooltipBlocks,
+            modifiers, scrollDelta, tooltip.CurrentMaxWidth, tooltip.MeasureTextWidth, visuals.ItemTooltipOffset);
+        if (built.Info.IsEmpty)
+        {
+            tooltip.Hide();
+            return;
+        }
+        int version = HashCode.Combine(controlId, hintText, built.Version);
+        var point = PointerPoint(Input.mousePosition);
+        var request = new ShopTooltipRequest(
+            ShopTooltipTargetKind.Control, shop, tooltip,
+            () =>
+            {
+                if (built.FollowPointer)
+                    tooltip.ShowInfo(built.Info, point, built.PointerOffset, version, scrollDelta);
+                else
+                    tooltip.ShowControlInfo(built.Info, built.PlainHint, version, scrollDelta);
+                if (!built.ScrollConsumed && scrollDelta != 0)
+                    tooltip.Scroll(scrollDelta);
+            },
+            controlId: controlId, plainHint: built.PlainHint, modifiers: modifiers, scrollDelta: scrollDelta,
+            screenPoint: point, pointerOffset: built.PointerOffset, followPointer: built.FollowPointer,
+            extra: built.Info, extraVersion: version);
+        PresentTooltip(request);
     }
     private ShopGridPointer hoverSurface;
     private ShopInnerSlot hoverInnerSlot;
@@ -78,8 +131,17 @@ public sealed partial class UnityShopScene
         if (pointer == null) HideItemHover();
     }
 
+    private void SetCurrentHoveredItem(IGameItem item)
+    {
+        if (item != null && item.Lifecycle != ItemLifecycle.Alive) item = null;
+        if (ReferenceEquals(CurrentHoveredItem, item)) return;
+        CurrentHoveredItem = item;
+        HoveredItemChanged?.Invoke(item);
+    }
+
     private void HideItemHover()
     {
+        SetCurrentHoveredItem(null);
         if (hoveredIcon != null) spriteHighlight.Hide(hoveredIcon);
         hoveredIcon = null;
         lastHoverInteractionItem = null;
@@ -89,6 +151,7 @@ public sealed partial class UnityShopScene
 
     private void ShowItemHover(IGameItem item, Image icon, Vector2 screenPoint, bool unpaid, ShopWindowTarget hoveredTarget = null)
     {
+        SetCurrentHoveredItem(item);
         if (!ReferenceEquals(lastHoverInteractionItem, item))
         {
             lastHoverInteractionItem = item;
@@ -110,7 +173,15 @@ public sealed partial class UnityShopScene
             if (icon != null) spriteHighlight.Show(icon);
         }
         var extra = ResolveQuickToolPreview(Gameplay.ToolTarget.ForItem(item, unpaid), hoveredTarget);
-        tooltip.Show(item, ItemInfoView.Details, PointerPoint(screenPoint), unpaid, extra.Tooltip, extra.Version);
+        float scrollDelta = scrollConsumedFrame == Time.frameCount ? 0f : Input.mouseScrollDelta.y;
+        var point = PointerPoint(screenPoint);
+        var request = new ShopTooltipRequest(
+            ShopTooltipTargetKind.Item, shop, tooltip,
+            () => tooltip.Show(item, ItemInfoView.Details, point, unpaid, extra.Tooltip, extra.Version, scrollDelta),
+            item: item, view: ItemInfoView.Details, unpaid: unpaid, modifiers: ShopItemTooltip.ReadModifiers(false),
+            scrollDelta: scrollDelta, screenPoint: point, pointerOffset: visuals.ItemTooltipOffset, followPointer: true,
+            extra: extra.Tooltip, extraVersion: extra.Version);
+        PresentTooltip(request);
     }
 
     private IGameItem HoveredItem()
@@ -164,11 +235,21 @@ public sealed partial class UnityShopScene
         }
         if (fixtureHint != null && hoverInnerSlot == null && hoverSurface == null && !moving && !banding)
         {
+            SetCurrentHoveredItem(null);
+            var controlId = fixtureHint.ResolveControlId();
             var control = ResolveQuickToolPreview(Gameplay.ToolTarget.ForControl(fixtureHint.ControlKey));
             if (!control.Tooltip.IsEmpty)
             {
                 if (hoveredIcon != null) { spriteHighlight.Hide(hoveredIcon); hoveredIcon = null; }
-                tooltip.ShowInfo(control.Tooltip, PointerPoint(Input.mousePosition), visuals.ItemTooltipOffset, control.Version);
+                var point = PointerPoint(Input.mousePosition);
+                float scrollDelta = scrollConsumedFrame == Time.frameCount ? 0f : Input.mouseScrollDelta.y;
+                var request = new ShopTooltipRequest(
+                    ShopTooltipTargetKind.Control, shop, tooltip,
+                    () => tooltip.ShowInfo(control.Tooltip, point, visuals.ItemTooltipOffset, control.Version, scrollDelta),
+                    controlId: controlId, modifiers: ShopItemTooltip.ReadModifiers(false), scrollDelta: scrollDelta,
+                    screenPoint: point, pointerOffset: visuals.ItemTooltipOffset, followPointer: true,
+                    extra: control.Tooltip, extraVersion: control.Version);
+                PresentTooltip(request);
                 return;
             }
             DrawFixtureHint();
@@ -176,8 +257,17 @@ public sealed partial class UnityShopScene
         }
         if (!string.IsNullOrEmpty(hoverControlHint) && hoverInnerSlot == null && hoverSurface == null && !moving && !banding)
         {
+            SetCurrentHoveredItem(null);
             if (hoveredIcon != null) { spriteHighlight.Hide(hoveredIcon); hoveredIcon = null; }
-            tooltip.ShowControlHint(hoverControlHint);
+            var point = PointerPoint(Input.mousePosition);
+            float scrollDelta = scrollConsumedFrame == Time.frameCount ? 0f : Input.mouseScrollDelta.y;
+            string hint = hoverControlHint;
+            var request = new ShopTooltipRequest(
+                ShopTooltipTargetKind.Control, shop, tooltip,
+                () => tooltip.ShowControlHint(hint),
+                plainHint: hint, modifiers: ShopItemTooltip.ReadModifiers(false), scrollDelta: scrollDelta,
+                screenPoint: point, pointerOffset: visuals.ItemTooltipOffset, followPointer: false);
+            PresentTooltip(request);
             return;
         }
         if (hoverInnerSlot != null && hoverPointer != null && !hoverPointer.dragging && !moving && !banding)
@@ -208,6 +298,25 @@ public sealed partial class UnityShopScene
             ShowEmptyQuickToolHover(point);
             return;
         }
+        if (counterConversation?.CustomerHovered == true && shop.CurrentVisit is { } hoveredVisit && !moving && !banding)
+        {
+            var modifiers = ShopItemTooltip.ReadModifiers(false);
+            var customerInfo = CustomerTooltipBlocks.Build(shop, hoveredVisit, visuals.CustomerTooltipBlocks, modifiers);
+            if (!customerInfo.IsEmpty)
+            {
+                if (hoveredIcon != null) { spriteHighlight.Hide(hoveredIcon); hoveredIcon = null; }
+                var point = PointerPoint(Input.mousePosition);
+                int version = Time.frameCount;
+                float scrollDelta = scrollConsumedFrame == Time.frameCount ? 0f : Input.mouseScrollDelta.y;
+                var request = new ShopTooltipRequest(
+                    ShopTooltipTargetKind.Customer, shop, tooltip,
+                    () => tooltip.ShowInfo(customerInfo, point, visuals.ItemTooltipOffset, version, scrollDelta),
+                    visit: hoveredVisit, modifiers: modifiers, scrollDelta: scrollDelta, screenPoint: point,
+                    pointerOffset: visuals.ItemTooltipOffset, followPointer: true, extra: customerInfo, extraVersion: version);
+                PresentTooltip(request);
+                return;
+            }
+        }
         if (!moving && !banding && !IsPointerOccludedByUi(Input.mousePosition))
         {
             ShowEmptyQuickToolHover(Input.mousePosition);
@@ -218,15 +327,27 @@ public sealed partial class UnityShopScene
 
     private void ShowEmptyQuickToolHover(Vector2 screenPoint)
     {
+        SetCurrentHoveredItem(null);
         var empty = ResolveQuickToolPreview(Gameplay.ToolTarget.Empty);
         if (empty.Tooltip.IsEmpty) { HideItemHover(); return; }
         if (hoveredIcon != null) { spriteHighlight.Hide(hoveredIcon); hoveredIcon = null; }
         lastHoverInteractionItem = null;
         hoverInteractionBlocked = false;
-        tooltip.ShowInfo(empty.Tooltip, PointerPoint(screenPoint), visuals.ItemTooltipOffset, empty.Version);
+        var point = PointerPoint(screenPoint);
+        float scrollDelta = scrollConsumedFrame == Time.frameCount ? 0f : Input.mouseScrollDelta.y;
+        var request = new ShopTooltipRequest(
+            ShopTooltipTargetKind.Control, shop, tooltip,
+            () => tooltip.ShowInfo(empty.Tooltip, point, visuals.ItemTooltipOffset, empty.Version, scrollDelta),
+            modifiers: ShopItemTooltip.ReadModifiers(false), scrollDelta: scrollDelta,
+            screenPoint: point, pointerOffset: visuals.ItemTooltipOffset, followPointer: true,
+            extra: empty.Tooltip, extraVersion: empty.Version);
+        PresentTooltip(request);
     }
 
-    internal void ScrollItemHover(float delta) => tooltip?.Scroll(delta);
+    public void ScrollItemHover(float delta)
+    {
+        if (scrollConsumedFrame != Time.frameCount) tooltip?.Scroll(delta);
+    }
     internal RectTransform SelectionOutline => selectionBand;
     private ShopArea groupArea;
     private Vector2Int grab;
@@ -1009,6 +1130,7 @@ public sealed partial class UnityShopScene
             var cell = highlightedCells[i];
             if ((uint)cell.x >= (uint)width || (uint)cell.y >= (uint)height) continue;
             var image = highlightedView.Cells[cell.x, cell.y].image;
+            if (image == null || placementCells.Contains(image)) continue;
             image.sprite = visuals.Highlight;
             image.color = visuals.CellInk;
             image.enabled = false;

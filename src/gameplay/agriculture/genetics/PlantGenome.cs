@@ -25,6 +25,8 @@ public interface IPlantGeneHost : ICreatureGeneHost, IItemOwnedComponent, IPlant
     void SetRank(IPlantGene gene, int rank);
     void SetHeat(int heat);
     void Inherit(IPlantTraits parent);
+    void SetInitialTraits(IEnumerable<(IPlantGene Gene, int Rank)> traits);
+    void SetInitialRank(IPlantGene gene, int rank);
 }
 
 public interface IPlantGrowthGene : IPlantGene
@@ -45,14 +47,19 @@ public interface IPlantProduceGene : IPlantGene
 public interface IEdiblePlantGene : IPlantProduceGene { }
 
 // Produce receives harvest traits but cannot be used as a seed by genetics equipment.
-public interface IHarvestedPlantTraits : IItemOwnedComponent { void Inherit(IPlantTraits parent); }
+public interface IHarvestedPlantTraits : IItemOwnedComponent
+{
+    void Inherit(IPlantTraits parent);
+    void SetInitialTraits(IEnumerable<(IPlantGene Gene, int Rank)> traits);
+    void SetInitialRank(IPlantGene gene, int rank);
+}
 
 public sealed class PlantGenome : ItemComponent, IPlantGeneHost, IHarvestedPlantTraits, IItemStateComponent
 {
     private readonly IReadOnlyDictionary<ResourceId, IPlantGene> catalog;
     private List<(IPlantGene Gene, int Rank)> traits;
     public IReadOnlyList<(IPlantGene Gene, int Rank)> Traits { get; private set; }
-    public IReadOnlyList<(IPlantGene Gene, int Rank)> InitialTraits { get; }
+    public IReadOnlyList<(IPlantGene Gene, int Rank)> InitialTraits { get; private set; }
     public long Complexity { get; private set; }
     private long ComplexityOf(IPlantGene gene, int rank)
     {
@@ -108,6 +115,39 @@ public sealed class PlantGenome : ItemComponent, IPlantGeneHost, IHarvestedPlant
     {
         Owner?.Runtime?.RequireMainThread();
         Replace(Copy(parent?.Traits ?? throw new ArgumentNullException(nameof(parent))), 0);
+        MarkDataChanged();
+    }
+
+    public void SetInitialTraits(IEnumerable<(IPlantGene Gene, int Rank)> initialTraits)
+    {
+        Owner?.Runtime?.RequireMainThread();
+        var copy = Copy(initialTraits ?? throw new ArgumentNullException(nameof(initialTraits)));
+        InitialTraits = copy.AsReadOnly();
+        Replace(new List<(IPlantGene, int)>(copy), Heat);
+        MarkDataChanged();
+    }
+
+    public void SetInitialRank(IPlantGene gene, int rank)
+    {
+        Owner?.Runtime?.RequireMainThread();
+        Verify(gene);
+        if (rank < 0) throw new ArgumentOutOfRangeException(nameof(rank));
+        var nextInitial = new List<(IPlantGene Gene, int Rank)>(InitialTraits.Count + 1);
+        foreach (var entry in InitialTraits)
+        {
+            if (ReferenceEquals(entry.Gene, gene)) continue;
+            if (rank > 0 && gene is IGroupedPlantGene grouped && grouped.ConflictGroup != null &&
+                entry.Gene is IGroupedPlantGene other && grouped.ConflictGroup.Equals(other.ConflictGroup))
+                continue;
+            nextInitial.Add(entry);
+        }
+        if (rank > 0) nextInitial.Add((gene, rank));
+        InitialTraits = nextInitial.AsReadOnly();
+        int index = traits.FindIndex(t => ReferenceEquals(t.Gene, gene));
+        if (index < 0 && rank > 0) traits.Add((gene, rank));
+        else if (index >= 0 && rank == 0) traits.RemoveAt(index);
+        else if (index >= 0) traits[index] = (gene, rank);
+        Replace(new List<(IPlantGene, int)>(traits), Heat);
         MarkDataChanged();
     }
 
@@ -170,28 +210,55 @@ public sealed class PlantGenome : ItemComponent, IPlantGeneHost, IHarvestedPlant
 public sealed class PlantGeneDefinition
 {
     private readonly IReadOnlyDictionary<ResourceId, IPlantGene> catalog;
-    private readonly (IPlantGene Gene, int Rank)[] initial;
+    private readonly List<(IPlantGene Gene, int Rank)> initial;
+    public IReadOnlyDictionary<ResourceId, IPlantGene> Catalog => catalog;
+    public IReadOnlyList<(IPlantGene Gene, int Rank)> InitialTraits => initial.AsReadOnly();
+
     public PlantGeneDefinition(IReadOnlyDictionary<ResourceId, IPlantGene> catalog, params (IPlantGene Gene, int Rank)[] initial)
     {
         this.catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
-        this.initial = ((IPlantGene, int)[])(initial ?? throw new ArgumentNullException(nameof(initial))).Clone();
+        if (initial == null) throw new ArgumentNullException(nameof(initial));
+        this.initial = new List<(IPlantGene, int)>(initial);
     }
+
+    public PlantGeneDefinition SetTrait(IPlantGene gene, int rank)
+    {
+        if (gene == null) throw new ArgumentNullException(nameof(gene));
+        if (rank < 0) throw new ArgumentOutOfRangeException(nameof(rank));
+        if (rank == 0) { RemoveTrait(gene); return this; }
+        if (!catalog.TryGetValue(gene.Id, out var known) || !ReferenceEquals(known, gene))
+            throw new ArgumentException("Gene is not registered: " + gene.Id, nameof(gene));
+        int index = initial.FindIndex(x => ReferenceEquals(x.Gene, gene) || x.Gene.Id.Equals(gene.Id));
+        if (index >= 0) initial[index] = (gene, rank);
+        else initial.Add((gene, rank));
+        return this;
+    }
+
+    public bool RemoveTrait(IPlantGene gene)
+    {
+        if (gene == null) return false;
+        int index = initial.FindIndex(x => ReferenceEquals(x.Gene, gene) || x.Gene.Id.Equals(gene.Id));
+        if (index < 0) return false;
+        initial.RemoveAt(index);
+        return true;
+    }
+
+    public void ClearTraits() => initial.Clear();
 
     public PlantGenome BindSeed(ItemBuilder builder, ChemicalCatalog chemicals, HydroponicCrop crop)
     {
-        var genome = new PlantGenome(catalog, initial);
+        var genome = new PlantGenome(catalog, initial.ToArray());
         builder.Add<ICreatureGeneHost>(genome);
         builder.Add<IPlantGeneHost>(genome);
         var seed = new ItemHydroponicSeed(crop, genome);
         builder.Add<IItemHydroponicSeed>(seed);
-        builder.Add<IItemInfoProvider>(seed);
         builder.Add<IPlantWaterTreatment>(new PlantWaterTreatment(chemicals, genome));
         return genome;
     }
 
     public PlantGenome BindProduce(ItemBuilder builder)
     {
-        var genome = new PlantGenome(catalog, initial);
+        var genome = new PlantGenome(catalog, initial.ToArray());
         builder.Add<IHarvestedPlantTraits>(genome);
         return genome;
     }

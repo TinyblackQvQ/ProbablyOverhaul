@@ -123,3 +123,6 @@ item/current_converter:meter,本期用电：{0} 千焦
 item/current_converter:suspended,电费欠缴，供电已暂停。
 category/cigarette:name,香烟
 item/hydroponic:nutrient_basis,水培营养液与污染物按纯水体积计算比例（分析仪显示的是占混合液总体积的百分比）。
+setting_group/chemistry:label,化学
+setting/chemistry/vanilla_boiling:label,原版沸腾蒸发模式
+setting/chemistry/vanilla_boiling:description,启用后按原版比例直接蒸发，不计算相变潜热且不在沸点钳位温度。
