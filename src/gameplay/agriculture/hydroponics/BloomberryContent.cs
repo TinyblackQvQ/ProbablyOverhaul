@@ -26,9 +26,13 @@ internal static class BloomberryContent
         var chemicals = writer.Chemicals;
         var innate = CropTraits.Bind(genes, ("perennial", 1), ("edible", 1));
         var crop = new HydroponicCrop(WineRecipes.Berry, 18, 8, 100,
-            harvest => new[] { new HydroponicHarvestOutput(WineRecipes.Berry, Math.Max(1, harvest.DefaultCount),
-                item => BloomberryFruit.GradeHarvest(item, harvest.HealthPercent)) },
-            nutrientLevel: 200, nutrientRange: 75, mineralUsePerStep: 50, contaminantEffect: 1.25, refruitRequired: 10);
+            harvest => new[]
+            {
+                new HydroponicHarvestOutput(SeedId, 1),
+                new HydroponicHarvestOutput(WineRecipes.Berry, Math.Max(1, harvest.DefaultCount),
+                    item => BloomberryFruit.GradeHarvest(item, harvest.HealthPercent))
+            },
+            nutrientLevel: 200, nutrientRange: 75, mineralUsePerStep: 50, contaminantEffect: 1.25, refruitRequired: 10, returnsSeeds: true);
         var seedShape = ShapeGrid.Rectangle(1, 1);
         var seed = new ItemDefinition(SeedId, b => {
             b.Add<IItemShape>(new ItemShape(seedShape));

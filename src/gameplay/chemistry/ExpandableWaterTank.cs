@@ -61,6 +61,7 @@ public sealed class WaterTankDefinition : ItemDefinition
         if (!part.TryGet<IMetalMaterial>(out var ingot)) return 0;
         return ingot.Purity switch
         {
+            MetalPurity.VeryLow => 3,
             MetalPurity.Low => 4,
             MetalPurity.High => 8,
             MetalPurity.VeryHigh => 10,

@@ -71,6 +71,7 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
     private long? Appraise(IComponentHost seller, IGameItem item, Action<TradePriceLine> explain)
     {
         if (item.TryGet<INotForResale>(out _)) return null;
+        if (seller is Players.Player && InventoryOrganization.IsPinned(item)) return null;
         if (visit.RequireVariety && visit.BoughtKinds?.Contains(item.Definition.Id) == true ||
             visit.RefusesContraband && item.MaxLevelFor(seller as Players.Player) > 0 ||
             RefusesLuxuryItem(visit, item)) return null;
@@ -94,7 +95,8 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
         int variety = visit.RequireVariety ? 15 : 0;
         TradeQuoteText.Percent(explain, TradePriceReasons.Variety, variety);
         decimal percent = (decimal)retail + perfume + tips + variety;
-        decimal marketRate = (market?.PricePercent(item, explain) ?? 0) + TradeRestrictions.MarketPercent(item, seller as Players.Player, false, explain);
+        decimal eventRate = market?.PricePercent(item, explain) ?? 0;
+        decimal marketRate = eventRate + TradeRestrictions.MarketPercent(item, seller as Players.Player, false, explain);
         int adjustment = customer.BidAdjustmentPercent.Value(visit, item);
         TradeQuoteText.Percent(explain, terms.BidAdjustmentLabel ?? TradeQuoteText.Discount, adjustment);
         marketRate += adjustment;
@@ -105,7 +107,18 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
         decimal negotiated = visit.TryGet<IBargaining>(out var bargaining) ? bargaining.PriceFactor(TradeDirection.PlayerSells, explain) : 1;
         decimal factor = priceEffects?.SaleMultiplier ?? 1m;
         TradeQuoteText.Percent(explain, TradeQuoteText.Multiplier, (factor - 1) * 100);
-        decimal raw = bid.Value * Math.Max(0,100m + percent - penalty + marketRate)/100m * negotiated;
+        decimal raw;
+        if (eventRate != 0 && item.TryGet<Chemistry.IBottledLiquidValuation>(out var bottle) && bottle.IsFilled && bottle.ContainerSaleValue > 0)
+        {
+            long shell = Math.Min(bid.Value, bottle.ContainerSaleValue);
+            long contents = Math.Max(0, bid.Value - shell);
+            raw = (contents * Math.Max(0, 100m + percent - penalty + marketRate) / 100m +
+                   shell * Math.Max(0, 100m + percent - penalty + (marketRate - eventRate)) / 100m) * negotiated;
+        }
+        else
+        {
+            raw = bid.Value * Math.Max(0,100m + percent - penalty + marketRate)/100m * negotiated;
+        }
         if (raw <= 0 || factor == 0) return 0;
         if (factor >= 1 && raw >= long.MaxValue / factor) return long.MaxValue;
         var result = decimal.Round(raw * factor, MidpointRounding.ToEven);

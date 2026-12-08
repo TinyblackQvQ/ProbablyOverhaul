@@ -243,7 +243,17 @@ public sealed partial class WorldMarketCalendar : NewGame.IRunWorldCalendar
         return total;
     }
     internal IReadOnlyList<MarketEventDefinition> ActivePriceEvents => activeDefinitions;
-    internal long Value(IGameItem item, long value) => (long)Math.Clamp(decimal.Round(value * Math.Max(0,100m + PricePercent(item)) / 100m),0,long.MaxValue);
+    internal long Value(IGameItem item, long value)
+    {
+        decimal eventPct = PricePercent(item);
+        if (eventPct != 0 && item.TryGet<Chemistry.IBottledLiquidValuation>(out var bottle) && bottle.IsFilled && bottle.ContainerSaleValue > 0)
+        {
+            long shell = Math.Min(value, bottle.ContainerSaleValue);
+            long contents = Math.Max(0, value - shell);
+            return (long)Math.Clamp(decimal.Round(contents * Math.Max(0, 100m + eventPct) / 100m + shell), 0, long.MaxValue);
+        }
+        return (long)Math.Clamp(decimal.Round(value * Math.Max(0, 100m + eventPct) / 100m), 0, long.MaxValue);
+    }
     internal void GenerateVisitors(ShopSession shop, GenerateShopCustomers queue)
     {
         foreach (var definition in activeDefinitions)

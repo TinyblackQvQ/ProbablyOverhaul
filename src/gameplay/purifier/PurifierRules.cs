@@ -89,7 +89,7 @@ public static class PurifierRules
         double remaining = qualityBonus switch
         {
             >= 200 => 0,
-            >= 100 => .1,
+            >= 100 => .09,
             >= 75 => .2,
             >= 50 => .35,
             >= 25 => .65,

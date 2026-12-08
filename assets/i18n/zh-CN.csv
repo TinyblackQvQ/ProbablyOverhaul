@@ -94,6 +94,9 @@ interface/item_menu:cancel,取消
 interface/item_menu:cancel_confirm,确定要取消吗？
 interface/item_menu:printer_cancel_confirm,确定要取消吗？本次打印消耗的材料将会丢失。
 store_service/insurance:grace_over,窃贼最后一次放过了你的新店：新手保护期已结束。
+customer/landlord_vending:decline_forever,[永久拒绝]
+customer/landlord_vending:never_1,你的损失。以后不会再提了。
+customer/loan_shark:payoff,[一次性结清全部贷款（{0} 信用点）]
 window/trade:wholesale_markup,批发加价：{0}%
 store_service/current_converter:last_night,昨夜用电
 store_service/current_converter:daytime,今日用电

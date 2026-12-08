@@ -47,11 +47,11 @@ internal static class OpeningSupplies
             var medicine = In("medical"); var narcotic = In("narcotic");
             var chemical = In("chemical_supplies"); var waterSupply = In("water_purification_supply");
             var chemicalEquipment = In("chemical_equipment");
-            var ammo = In("ammunition"); var firearm = In("firearm"); var attachment = In("gun_mod");
+            var ammo = In("ammunition"); var firearm = In("firearm"); var attachment = In("gun_mod"); var frame = In("firearm_frame");
             var gunsmithSupply = In("gunsmith_supply");
             bool chemicals(IGameItem item) => item.TryGet<Chemistry.ILiquidContainer>(out _) || item.TryGet<Chemistry.IChemistryModule>(out _) ||
                 chemical(item) || medicine(item) || narcotic(item) || waterSupply(item) || chemicalEquipment(item);
-            bool gunSupplies(IGameItem item) => ammo(item) || firearm(item) || attachment(item) || gunsmithSupply(item);
+            bool gunSupplies(IGameItem item) => ammo(item) || firearm(item) || attachment(item) || frame(item) || gunsmithSupply(item);
             RegisterMachineBays(w);
             Box(w, "tutorial_book", "Mentor's Handbook", 0, "Items/itematlas", 2, 3, 10, 10, notebook, false, "document", "dossier_item");
             StorageBayExpansion.Define(w, "storage_bay", "Storage Bay", 300, 3, 3, 10, 10, null, 2);

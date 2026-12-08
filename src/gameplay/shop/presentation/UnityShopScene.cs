@@ -249,6 +249,7 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
         if (Windows.IsOpen(ShopWindows.Pause)) return;
         if (!keyboardConsumed && !moving && !banding && dragInventory == null && quickTool != null && Input.GetMouseButtonDown(0) &&
             PickEmptyBackground(Input.mousePosition)) return;
+        StepOutsideBand(keyboardConsumed);
         if (!keyboardConsumed && Input.GetKeyDown(KeyCode.S) && !moving && dragInventory == null && quickTool == null && HoveredItem() == null &&
             !IsTextInputFocused())
         {

@@ -72,22 +72,38 @@ internal static class MortgageVisits
         if (key == "2")
         {
             bool repo = s.Get<ShopNightServices>().Collateral(lease.MortgagePayment) != null;
-            return new DialogueLine(T(s, "name"), T(s, "collect_2"), choices: new[]{
-                new DialogueChoice(T(s,"pay",lease.MortgagePayment),lease.WeeksRemaining==1?"last1":"regular1",
-                    allowed:()=>s.Player.Credits>=lease.MortgagePayment),
-                new DialogueChoice(T(s,"no_pay"),repo?"repo1":"loss1") });
+            var choices = new List<DialogueChoice>
+            {
+                new(T(s, "pay", lease.MortgagePayment), lease.WeeksRemaining == 1 ? "last1" : "regular1",
+                    allowed: () => s.Player.Credits >= lease.MortgagePayment)
+            };
+            if (lease.WeeksRemaining > 1)
+                choices.Add(new DialogueChoice(T(s, "payoff", lease.PayoffAmount), "payoff1",
+                    allowed: () => s.Player.Credits >= lease.PayoffAmount));
+            choices.Add(new DialogueChoice(T(s, "no_pay"), repo ? "repo1" : "loss1"));
+            return new DialogueLine(T(s, "name"), T(s, "collect_2"), choices: choices.ToArray());
         }
-        string prefix = key.TrimEnd('1', '2', '3', '4', '5'); int n = key[^1] - '0';
+        bool isPayoff = key == "payoff1";
+        string effective = isPayoff ? "last1" : key;
+        string prefix = effective.TrimEnd('1', '2', '3', '4', '5'); int n = effective[^1] - '0';
         int count = prefix switch { "regular" => 3, "repo" => 4, _ => 5 };
-        var line = new DialogueLine(T(s, "name"), T(s, key), n < count ? prefix + (n + 1) : null, leave: key switch
+        var line = new DialogueLine(T(s, "name"), T(s, effective), n < count ? prefix + (n + 1) : null, leave: effective switch
         {
             "repo2" => () => s.Get<ShopNightServices>().RepossessCollateral(),
             "last5" => () => s.FinishRun(ShopLease.MortgagePaid),
             "loss5" => () => s.FinishRun(ShopLease.Repossessed),
             _ => null
         });
-        if (key == "regular1" || key == "last1") line.Enter = () => { if (!lease.TryPay(s.Player, s.Day)) throw new InvalidOperationException("Mortgage payment failed."); };
-        if (key == "last4") line.Enter = () => s.GiveCounterItem(StockItem.Item("deed"), ShopArea.FrontCounter, nearCenter: true);
+        if (key == "regular1" || key == "last1" || isPayoff)
+            line.Enter = () =>
+            {
+                var visit = s.CurrentVisit;
+                if (visit != null && visit.Data.Value<bool>("mortgage.settled")) return;
+                bool ok = isPayoff ? lease.TryPayOff(s.Player, s.Day) : lease.TryPay(s.Player, s.Day);
+                if (!ok) throw new InvalidOperationException("Mortgage payment failed.");
+                if (visit != null) visit.Data["mortgage.settled"] = true;
+            };
+        if (effective == "last4") line.Enter = () => s.GiveCounterItem(StockItem.Item("deed"), ShopArea.FrontCounter, nearCenter: true);
         return line;
     }
 }

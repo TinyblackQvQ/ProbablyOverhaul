@@ -79,6 +79,19 @@ public sealed class ShopLease
     private (long Rent, int Day) NextPeriod(int day) =>
         (checked((long)(WeeklyRent * IncreaseMultiplier)), checked(day + 7));
 
+    public long PayoffAmount => IsMortgaged ? checked(WeeksRemaining * MortgagePayment) : 0;
+    public bool TryPayOff(Player player, int day)
+    {
+        if (!IsMortgaged || player == null) return false;
+        long total = PayoffAmount;
+        if (player.Credits < total) return false;
+        int nextDue = checked(day + 7);
+        player.AddCredits(-total);
+        WeeksRemaining = 0;
+        Purchased = true;
+        DueDay = nextDue;
+        return true;
+    }
     internal bool Buy(Player buyer, int day, long price)
     {
         if (!Due(day) || buyer.Credits < price || price < 0) return false;

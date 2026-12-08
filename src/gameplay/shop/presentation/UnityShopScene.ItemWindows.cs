@@ -591,7 +591,8 @@ public partial class UnityShopScene
         view.Selection.Clear();
         foreach (var cell in view.Cells)
         {
-            if (cell.Item == null || !cell.gameObject.activeInHierarchy || !CanExportFromInventory(view, cell.Item)) continue;
+            if (cell.Item == null || !cell.gameObject.activeInHierarchy || !CanExportFromInventory(view, cell.Item) ||
+                InventoryOrganization.IsPinned(cell.Item)) continue;
             var rect = (RectTransform)cell.transform;
             Vector2 Corner(Vector2 local) => PointerPoint(RectTransformUtility.WorldToScreenPoint(data.pressEventCamera, rect.TransformPoint(local)));
             var min = Corner(rect.rect.min); var max = Corner(rect.rect.max);

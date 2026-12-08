@@ -138,7 +138,8 @@ public class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow
         {
             observed.Add(line.Item.Components);
             line.Item.Components.InformationChanged += InvalidateQuote;
-            var row = frame.AddRow(line.Item.DisplayName, line.Price.HasValue ? frame.Credits(line.Price.Value) : T("ui_nego_row_not_interested"),
+            string refusedLabel = !quote.Merchant && InventoryOrganization.IsPinned(line.Item) ? T("ui_nego_row_pinned") : T("ui_nego_row_not_interested");
+            var row = frame.AddRow(line.Item.DisplayName, line.Price.HasValue ? frame.Credits(line.Price.Value) : refusedLabel,
                 !line.Price.HasValue, () => { expanded = expanded == line.Item ? null : line.Item; Play(ShopSounds.PanelButton); Refresh(); });
             if (expanded == line.Item)
             {

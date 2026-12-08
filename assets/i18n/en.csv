@@ -94,6 +94,9 @@ interface/item_menu:cancel,Cancel
 interface/item_menu:cancel_confirm,Are you sure you want to cancel?
 interface/item_menu:printer_cancel_confirm,Are you sure you want to cancel? The materials used for this print are lost.
 store_service/insurance:grace_over,Burglars left your new shop alone one last time: the grace period is over.
+customer/landlord_vending:decline_forever,[Decline for good]
+customer/landlord_vending:never_1,Your loss. I will not bring it up again.
+customer/loan_shark:payoff,[Pay off the whole loan ({0} Credits)]
 window/trade:wholesale_markup,Wholesale surcharge: {0}%
 store_service/current_converter:last_night,Last night's usage
 store_service/current_converter:daytime,Today's usage

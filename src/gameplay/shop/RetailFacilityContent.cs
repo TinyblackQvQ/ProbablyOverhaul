@@ -10,6 +10,7 @@ using ProbablyOverhaul.I18n;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Machines;
 using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Story;
 using ProbablyOverhaul.Story.Content;
 
 namespace ProbablyOverhaul.Shop;
@@ -135,13 +136,15 @@ internal static class RetailFacilityContent
     private static void RegisterLandlord(RegistrationPlan plan)
     {
         ResourceId landlord=new("ps","customer","landlord_vending");
+        const string DeclinedForGood = "landlord.vending.declined_for_good";
         TextRef speaker=null; TextRef[] lines=null;
         plan.OnRegister(BuiltInFlows.Customers,w=>
         {
             speaker=w.Texts.Bind(landlord,"name");
-            lines=new[]{"intro_1","intro_2","intro_3","offer","water","machine","decline","yes_1","yes_2","no_1","no_2"}.Select(k=>w.Texts.Bind(landlord,k)).ToArray();
+            lines=new[]{"intro_1","intro_2","intro_3","offer","water","machine","decline","yes_1","yes_2","no_1","no_2","decline_forever","never_1"}.Select(k=>w.Texts.Bind(landlord,k)).ToArray();
         });
         new StoryVisit("shop/landlord_facilities",landlord.Id,"Landlord",(shop,_)=>
+            !shop.Player.Get<StoryFlags>().Get<bool>(DeclinedForGood) &&
             shop.Day>=43 && shop.Day<=85 && (shop.Day-43)%14==0 && shop.GetLease() is { Purchased:false } &&
             (!shop.Get<NetworkAccount>().HasNetworkUpgrade(VendorAccess)||!shop.Get<NetworkAccount>().HasNetworkUpgrade(FountainAccess)),
             (s,_,key)=>
@@ -152,10 +155,14 @@ internal static class RetailFacilityContent
                     var choices=new List<DialogueChoice>();
                     if (!s.Get<NetworkAccount>().HasNetworkUpgrade(FountainAccess)) choices.Add(new DialogueChoice(lines[4],"water"));
                     if (!s.Get<NetworkAccount>().HasNetworkUpgrade(VendorAccess)) choices.Add(new DialogueChoice(lines[5],"machine"));
-                    choices.Add(new DialogueChoice(lines[6],"decline")); return new DialogueLine(speaker,lines[3],choices:choices.ToArray());
+                    choices.Add(new DialogueChoice(lines[6],"decline"));
+                    choices.Add(new DialogueChoice(lines[11],"decline_forever"));
+                    return new DialogueLine(speaker,lines[3],choices:choices.ToArray());
                 }
                 bool fountain=key.StartsWith("water",StringComparison.Ordinal);
                 if(key=="decline") return new DialogueLine("PLAYER",lines[6],"no_1");
+                if(key=="decline_forever") return new DialogueLine("PLAYER",lines[11],"never_1") { Enter = () => s.Player.Get<StoryFlags>().Set(DeclinedForGood, true) };
+                if(key=="never_1") return new DialogueLine(speaker,lines[12],"no_2");
                 if(key=="no_1") return new DialogueLine(speaker,lines[9],"no_2");
                 if(key=="no_2") return new DialogueLine(speaker,lines[10]);
                 if(key=="machine" || key=="water") return new DialogueLine("PLAYER",lines[fountain?4:5],key+"_1");

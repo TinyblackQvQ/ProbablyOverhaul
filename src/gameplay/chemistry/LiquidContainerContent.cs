@@ -128,8 +128,11 @@ public static class LiquidContainerContent
             builder.Add<IWaterQualityLabel>(label);
             builder.Add<IWaterScanRecord>(label);
             var trade = new BottledLiquidTrade(emptyCategory, filledCategory, options.LiquidMicrolitresPerUnitValue);
+            builder.Add<IBottledLiquidValuation>(trade);
             builder.Add<IItemUnitValue>(trade);
             builder.Add<Trading.IItemValueBasis>(trade);
+            if (!builder.TryGet<Gameplay.IItemCondition>(out _))
+                builder.Add<Gameplay.IItemCondition>(new Gameplay.ShabbyItemCondition());
             if (layers != null)
             {
                 builder.Add<ProbablyOverhaul.Unity.Visuals.IRenderAssets>(layers);
@@ -370,12 +373,21 @@ public sealed class WaterQualityLabel : ItemComponent, IWaterQualityLabel, IWate
     }
 }
 
-public sealed class BottledLiquidTrade : ItemComponent, IItemUnitValue, Trading.IItemValueBasis
+/// <summary>Splits a liquid vessel's valuation between its empty shell (wear-discounted, exempt from market price events when filled) and its liquid contents.</summary>
+public interface IBottledLiquidValuation : IItemComponent
+{
+    bool IsFilled { get; }
+    long ContainerSaleValue { get; }
+    long LiquidSaleValue { get; }
+}
+
+public sealed class BottledLiquidTrade : ItemComponent, IBottledLiquidValuation, IItemUnitValue, Trading.IItemValueBasis
 {
     private readonly ItemCategoryDefinition household, water;
     private readonly int microlitresPerUnitValue;
     private ILiquidContainer liquid;
     private bool filled;
+    public bool IsFilled => filled;
     public BottledLiquidTrade(ItemCategoryDefinition emptyCategory, ItemCategoryDefinition filledCategory, int microlitresPerUnitValue = 25_000)
     {
         if (microlitresPerUnitValue <= 0) throw new ArgumentOutOfRangeException(nameof(microlitresPerUnitValue));
@@ -400,11 +412,27 @@ public sealed class BottledLiquidTrade : ItemComponent, IItemUnitValue, Trading.
         int index = WaterTestStrip.Band(label.DisplayPurity);
         return WaterQualityLabel.DefaultGrades[index];
     }
-    public long UnitValue => !filled ? BaseValue : checked(Owner.Definition.DefaultUnitValue + (long)decimal.Round(
-        LiquidValue * (100m + ResolveGrade().PriceModifierPercent) / 100m));
+    public long ContainerSaleValue
+    {
+        get
+        {
+            long shell = Owner.Definition.DefaultUnitValue;
+            if (shell <= 0) return 0;
+            int wear = 0;
+            if (Owner.TryGet<Gameplay.IItemCondition>(out var cond) && cond.Shabby) wear -= 75;
+            if (Owner.TryGet<Shop.ISecondHandItem>(out var used) && used.IsSecondHand) wear -= 50;
+            if (wear == 0) return shell;
+            return (long)Math.Round(shell * Math.Max(0.0, 1.0 + wear / 100.0), MidpointRounding.AwayFromZero);
+        }
+    }
+    public long LiquidSaleValue => !filled ? 0 : (long)decimal.Round(
+        LiquidValue * (100m + ResolveGrade().PriceModifierPercent) / 100m);
+    public long UnitValue => checked(ContainerSaleValue + LiquidSaleValue);
     public long BaseValue => checked(Owner.Definition.DefaultUnitValue + LiquidValue);
     public void ExplainValue(Action<Trading.TradePriceLine> record)
     {
+        if (Owner.TryGet<Gameplay.IItemCondition>(out var cond) && cond.Shabby)
+            Trading.TradeQuoteText.Percent(record, Trading.TradePriceReasons.Shabby, -75);
         if (!filled) return;
         var grade = ResolveGrade();
         // The modifier applies to the water, excluding the bottle.

@@ -720,6 +720,8 @@ probablystolen::localization/Dialogue:dialog_landlord_vending_last	probablystole
 probablystolen::localization/Dialogue:dialog_landlord_vending_player_machine	probablystolen::customer/landlord_vending:machine
 probablystolen::localization/Dialogue:dialog_landlord_vending_player_water	probablystolen::customer/landlord_vending:water
 probablystolen::localization/Dialogue:dialog_landlord_vending_player_decline	probablystolen::customer/landlord_vending:decline
+probablystolen::localization/Dialogue:dialog_landlord_vending_player_decline_for_good	probablystolen::customer/landlord_vending:decline_forever
+probablystolen::localization/Dialogue:dialog_landlord_vending_never_1	probablystolen::customer/landlord_vending:never_1
 probablystolen::localization/Dialogue:dialog_landlord_vending_yes_1	probablystolen::customer/landlord_vending:yes_1
 probablystolen::localization/Dialogue:dialog_landlord_vending_yes_2	probablystolen::customer/landlord_vending:yes_2
 probablystolen::localization/Dialogue:dialog_landlord_vending_no_1	probablystolen::customer/landlord_vending:no_1
@@ -2432,6 +2434,7 @@ probablystolen::localization/Dialogue:dialog_loan_shark2_player_agree	probablyst
 probablystolen::localization/Dialogue:dialog_loan_shark2_player_decline	probablystolen::customer/loan_shark:decline
 probablystolen::localization/Dialogue:dialog_loan_shark2_player_soon	probablystolen::customer/loan_shark:later
 probablystolen::localization/Dialogue:dialog_loan_shark_collect_player_pay	probablystolen::customer/loan_shark:pay
+probablystolen::localization/Dialogue:dialog_loan_shark_collect_player_payoff	probablystolen::customer/loan_shark:payoff
 probablystolen::localization/Dialogue:dialog_loan_shark_collect_player_no	probablystolen::customer/loan_shark:no_pay
 probablystolen::localization/Dialogue:dialog_loan_shark2_yes_1	probablystolen::customer/loan_shark:yes1
 probablystolen::localization/Dialogue:dialog_loan_shark2_yes_2	probablystolen::customer/loan_shark:yes2

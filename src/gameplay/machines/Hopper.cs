@@ -154,6 +154,7 @@ internal sealed partial class Hopper : ItemComponent, IHopperIntake, IItemTarget
         var eligible = source.Residents();
         var counts = new Dictionary<ItemDefinition,int>();
         eligible.RemoveAll(item => !shop.Player.HeldItems.Contains(item) || item.TryGet<IGridAccessory>(out _) ||
+            InventoryOrganization.IsPinned(item) ||
             source.Storage.Holder is IItemExportPolicy policy && !policy.CanExportItem(item) || !Passes(item));
         foreach (var item in eligible) counts[item.Definition] = counts.GetValueOrDefault(item.Definition) + 1;
         int moved = 0;

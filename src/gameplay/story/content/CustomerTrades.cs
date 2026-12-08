@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Globalization;
+using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Content;
@@ -10,6 +12,9 @@ using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Trading;
 
 namespace ProbablyOverhaul.Story.Content;
+
+/// <summary>Marks a visit that immediately places a replacement empty container on the counter whenever the player buys one.</summary>
+public interface IEmptyBottleRestocker : IComponent { }
 
 internal static class CustomerTrades
 {
@@ -160,6 +165,20 @@ internal static class CustomerTrades
         WaterBuyer("scavWaterShopper","name_scav","dialog_hydration_seeker_",2,120,30,0,0,2,true,"small_bottled_water","bottled_water");
         WaterBuyer("waterSpace2","name_spacer","dialog_water_shopper_",3,145,50,4,1,2,true,"small_bottled_water","bottled_water","large_bottled_water");
         WaterBuyer("waterStockpiler","name_water_stockpiler","dialog_water_stockpiler_",4,500,100,1,0,1,false,"water_jug","large_bottled_water");
+
+        var restockWaterBuyers = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "panicBuyer", "corporateBuyer", "generic_water_buyer", "scavWaterMinor",
+            "waterScavenger", "thirstySpacer", "scavWaterShopper", "waterSpace2", "waterStockpiler"
+        };
+        plan.OnRegister(BuiltInFlows.Customers, writer => writer.OnShopCreated(shop =>
+            shop.TradeCompleted.Subscribe(trade =>
+            {
+                if (trade.Direction != TradeDirection.PlayerBuys || trade.Visit == null) return;
+                if (!restockWaterBuyers.Contains(trade.Visit.Customer.Id) && !trade.Visit.TryGet<IEmptyBottleRestocker>(out _)) return;
+                if (trade.Item.TryGet<Chemistry.ILiquidContainer>(out var lc) && lc.Contents.Volume == 0)
+                    shop.OfferCounterItem(trade.Item.Definition.Id);
+            })));
 
         void Buyer(string id, string customer, string name, Action<ShopVisit> portrait, string speaker, string lines, int count, long budget, string[] accepts,
             bool variety = false, ResourceId? alsoAccept = null, string exclude = null, int extraBudget = 0, int budgetLine = 0,
