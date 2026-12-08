@@ -7,9 +7,9 @@ using UnityEngine.UI;
 
 namespace ProbablyOverhaul.Unity;
 
-internal enum CounterViewMode { Shop, Armed, Viewport }
+public enum CounterViewMode { Shop, Armed, Viewport }
 
-public sealed partial class UnityShopScene
+public partial class UnityShopScene
 {
     private CanvasGroup shopSurface;
     private RectTransform closeupLayer;
@@ -45,8 +45,30 @@ public sealed partial class UnityShopScene
         return CounterViewMode.Shop;
     }
 
+    private int? pendingAutoCallDay;
+    private float pendingAutoCallDelay;
+
     private bool UpdateCounterView()
     {
+        if (pendingAutoCallDay is int callDay)
+        {
+            bool counterEmpty = shop.Day == callDay && shop.CurrentVisit == null && shop.IsShutterOpen && !shop.IsOutside && shop.Ending == null;
+            if (!counterEmpty) pendingAutoCallDay = null;
+            else if (pendingAutoCallDelay < 0f)
+            {
+                if (counterMode == CounterViewMode.Shop && CanAdvanceVisit())
+                    pendingAutoCallDelay = .5f;
+            }
+            else
+            {
+                pendingAutoCallDelay -= Time.deltaTime;
+                if (pendingAutoCallDelay <= 0f)
+                {
+                    pendingAutoCallDay = null;
+                    PerformVisitAction(shop.TryCallNextCustomer);
+                }
+            }
+        }
         if (visuals.ShowCounterView == null) return false;
         var wanted = RequestedCounterView();
         if (counterMode == CounterViewMode.Shop && wanted == counterMode)
@@ -60,7 +82,10 @@ public sealed partial class UnityShopScene
                 counterConversation.UpdateAimReaction();
                 counterConversation.ProjectSceneAnchors();
                 if (!fading && MousePressed(1) && CounterAct(CounterAction.Holster) && shop.CurrentVisit == null && shop.WaitingCustomers > 0)
-                    closeupTransition.StartCoroutine(CallAfterDeparture(shop.Day));
+                {
+                    pendingAutoCallDay = shop.Day;
+                    pendingAutoCallDelay = -1f;
+                }
             }
             visuals.ShotView?.Update(visuals.Actor, onCollapse ??= PlayCollapse);
             if (visuals.ShotView?.Playing == true) return true;
@@ -87,15 +112,6 @@ public sealed partial class UnityShopScene
     {
         var source = EventSystem.current?.currentInputModule?.inputOverride;
         return source ? source.GetMouseButtonDown(button) : Input.GetMouseButtonDown(button);
-    }
-
-    private System.Collections.IEnumerator CallAfterDeparture(int day)
-    {
-        bool CounterIsEmpty() => shop.Day == day && shop.CurrentVisit == null && shop.IsShutterOpen && !shop.IsOutside && shop.Ending == null;
-        while (CounterIsEmpty() && (counterMode != CounterViewMode.Shop || !CanAdvanceVisit())) yield return null;
-        if (!CounterIsEmpty()) yield break;
-        yield return new WaitForSeconds(.5f);
-        if (CounterIsEmpty()) PerformVisitAction(shop.TryCallNextCustomer);
     }
 
     private void SwitchCounterView()

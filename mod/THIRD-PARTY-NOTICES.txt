@@ -21,8 +21,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-NLayer 2.0.1 (https://github.com/naudio/NLayer)
+NLayer 2.0.1 (https://github.com/naudio/NLayer, commit 191c104a9fef8be13521d3956e537599b493a573)
 MIT License
+Note: Decoder/MpegStreamReader.cs (ReadToEnd) modified to stop pre-buffering when a non-seekable stream reaches maxAllocation instead of calling Task.Delay.
 
 Copyright (c) 2018 Mark Heath, Andrew Ward & Contributors
 

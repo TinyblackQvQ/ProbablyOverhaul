@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Threading;
 using UnityEngine;
 
 namespace ProbablyOverhaul.Adapters.Vanilla;
@@ -17,6 +19,7 @@ public sealed class ProbablyOverhaulMod : IMod
     public void OnEnable()
     {
         if (content != null) return;
+        Runtime.BackgroundWork.SetRunner(RunInBackground);
         content = new InstalledGameContent(Debug.LogException);
         try
         {
@@ -57,9 +60,13 @@ public sealed class ProbablyOverhaulMod : IMod
         }
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool RunInBackground(System.Action<CancellationToken> work) =>
+        ModHelper.RunInBackground(modId, work, onFinished: null);
+
     public void OnDisable()
     {
-        if (content == null) return;
+        if (content == null) { Runtime.BackgroundWork.SetRunner(null); return; }
         try
         {
             if (startup != null) { startup.Begin = null; startup.Publish = null; }
@@ -68,6 +75,7 @@ public sealed class ProbablyOverhaulMod : IMod
         }
         finally
         {
+            Runtime.BackgroundWork.SetRunner(null);
             if (root != null) Object.Destroy(root);
             root = null; startup = null; content = null;
         }

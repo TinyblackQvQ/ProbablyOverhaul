@@ -89,7 +89,7 @@ internal abstract class UnityAssetHost : IAssetHost
         foreach (var entry in decoding)
         {
             entry.Sound.Fail();
-            _ = entry.Task.ContinueWith(t => { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
+            if (entry.Task.IsFaulted) _ = entry.Task.Exception;
         }
         for (int i = owned.Count - 1; i >= 0; i--) Object.Destroy(owned[i]);
         decoding.Clear(); owned.Clear();

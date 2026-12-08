@@ -33,6 +33,8 @@ jobs:
         run: dotnet run --project checks/core/runtime/CoreRuntime.csproj -c Release
       - name: Build NVorbis
         run: dotnet build third_party/NVorbis/NVorbis.csproj -c Release
+      - name: Build NLayer
+        run: dotnet build third_party/NLayer/NLayer.csproj -c Release
       - name: Build ContentGenerator
         run: dotnet build generators/ProbablyOverhaul.ContentGenerator.csproj -c Release
 

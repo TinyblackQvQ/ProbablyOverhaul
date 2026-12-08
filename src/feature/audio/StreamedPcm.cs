@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using System.Threading;
-using System.Threading.Tasks;
+using ProbablyOverhaul.Runtime;
 
 namespace ProbablyOverhaul.Audio;
 
@@ -29,14 +29,22 @@ internal sealed class StreamedPcm : IDisposable
     }
     internal bool Pump()
     {
+        bool runSynchronously = false;
         lock (gate)
         {
             if (error != null) throw new InvalidDataException("Stream decoder failed.", error);
             if (!disposed && !working && !eof && count <= ring.Length / 2)
             {
                 working = true;
-                _ = Task.Run(Fill);
+                if (!BackgroundWork.TryRun(_ => Fill()))
+                    runSynchronously = true;
             }
+            if (!runSynchronously) return count >= ring.Length / 2 || eof;
+        }
+        Fill();
+        lock (gate)
+        {
+            if (error != null) throw new InvalidDataException("Stream decoder failed.", error);
             return count >= ring.Length / 2 || eof;
         }
     }

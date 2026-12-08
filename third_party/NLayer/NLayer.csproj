@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- NLayer v2.0.1 sources, commit 191c104a9fef8be13521d3956e537599b493a573 (MIT).
+       Modified Decoder/MpegStreamReader.cs ReadToEnd to break on non-seekable buffer cap instead of calling Task.Delay. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <Version>2.0.1</Version>
+    <NoWarn>$(NoWarn);1591</NoWarn>
+  </PropertyGroup>
+</Project>

@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../ProbablyOverhaul.csproj" />
+    <Compile Include="OfflineBackgroundRunner.cs" />
     <Compile Include="$(CheckSuite)/*.cs" Condition="'$(CheckSuite)'!=''" />
     <Reference Include="Newtonsoft.Json">
       <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>

@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading.Tasks;
 using ProbablyOverhaul.Audio;
 using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Runtime;
 using UnityEngine;
 
 namespace ProbablyOverhaul.Resources;
@@ -20,7 +21,7 @@ internal interface IAssetHost : IDisposable
     void UpdateSounds();
 }
 
-public sealed class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.ISpriteLayerSource
+public class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.ISpriteLayerSource
 {
     private sealed class Graphic
     {
@@ -35,18 +36,124 @@ public sealed class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.I
     private readonly Dictionary<ResourceId, string> fileSources = new();
     private readonly Dictionary<ResourceId, object> native = new();
     private readonly List<ResourceId> precursors = new();
+    private sealed class WorkQueue
+    {
+        private readonly object gate = new();
+        private readonly Queue<(Action<CancellationToken> Run, Action Cancel)> pending = new();
+        private readonly int maxWorkers;
+        private readonly Action onDrained;
+        private int activeWorkers;
+        private bool closed;
+
+        internal WorkQueue(int maxWorkers, Action onDrained)
+        {
+            this.maxWorkers = maxWorkers;
+            this.onDrained = onDrained;
+        }
+
+        internal bool HasActiveWorkers { get { lock (gate) return activeWorkers > 0; } }
+
+        internal void Enqueue(Action<CancellationToken> run, Action cancel)
+        {
+            bool runInline = false;
+            bool startWorker = false;
+            lock (gate)
+            {
+                if (closed) { cancel(); return; }
+                pending.Enqueue((run, cancel));
+                if (activeWorkers < maxWorkers)
+                {
+                    activeWorkers++;
+                    startWorker = true;
+                }
+            }
+            if (!startWorker) return;
+            if (!BackgroundWork.TryRun(Drain))
+            {
+                runInline = true;
+            }
+            if (runInline) Drain(CancellationToken.None);
+        }
+
+        private void Drain(CancellationToken hostToken)
+        {
+            try
+            {
+                while (true)
+                {
+                    (Action<CancellationToken> Run, Action Cancel) item;
+                    lock (gate)
+                    {
+                        if (pending.Count == 0) return;
+                        item = pending.Dequeue();
+                        if (closed || hostToken.IsCancellationRequested)
+                        {
+                            item.Cancel();
+                            continue;
+                        }
+                    }
+                    try { item.Run(hostToken); }
+                    catch { item.Cancel(); }
+                }
+            }
+            finally
+            {
+                bool notify;
+                lock (gate)
+                {
+                    activeWorkers--;
+                    notify = closed && activeWorkers == 0;
+                }
+                if (notify) onDrained();
+            }
+        }
+
+        internal void Close()
+        {
+            List<Action> toCancel = null;
+            bool notify;
+            lock (gate)
+            {
+                if (closed) return;
+                closed = true;
+                if (pending.Count > 0)
+                {
+                    toCancel = new List<Action>(pending.Count);
+                    while (pending.Count > 0) toCancel.Add(pending.Dequeue().Cancel);
+                }
+                notify = activeWorkers == 0;
+            }
+            if (toCancel != null)
+                foreach (var cancel in toCancel) cancel();
+            if (notify) onDrained();
+        }
+    }
+
+    private readonly object lifetimeGate = new();
     private readonly CancellationTokenSource lifetime = new();
-    private readonly SemaphoreSlim graphicReaders = new(4), soundReaders = new(2);
+    private readonly WorkQueue graphicReaders, soundReaders;
     private readonly int mainThread = Environment.CurrentManagedThreadId;
     private readonly IAssetHost host;
     private readonly IReadOnlyDictionary<string, string> packageRoots;
     private (ResourceId Id, Graphic Graphic, Task<byte[]> Read)[] uploads;
     private Task reads;
-    private bool disposed, preparing;
+    private bool disposed, preparing, lifetimeDisposed;
     internal AssetCatalog(IAssetHost host = null, IReadOnlyDictionary<string, string> packageRoots = null)
     {
         this.host = host;
         this.packageRoots = packageRoots;
+        graphicReaders = new WorkQueue(4, TryDisposeLifetime);
+        soundReaders = new WorkQueue(2, TryDisposeLifetime);
+    }
+
+    private void TryDisposeLifetime()
+    {
+        lock (lifetimeGate)
+        {
+            if (lifetimeDisposed || !disposed || graphicReaders.HasActiveWorkers || soundReaders.HasActiveWorkers) return;
+            lifetimeDisposed = true;
+            lifetime.Dispose();
+        }
     }
     internal bool HasHost => host != null;
 
@@ -149,14 +256,46 @@ public sealed class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.I
 
     internal Task<T> RunSound<T>(Func<CancellationToken, T> work) => Run(soundReaders, work);
 
-    private Task<T> Run<T>(SemaphoreSlim readers, Func<CancellationToken, T> work)
+    private Task<T> Run<T>(WorkQueue queue, Func<CancellationToken, T> work)
     {
-        var token = lifetime.Token;
-        return Task.Run(async () => {
-            await readers.WaitAsync(token).ConfigureAwait(false);
-            try { token.ThrowIfCancellationRequested(); return work(token); }
-            finally { readers.Release(); }
-        }, token);
+        var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken catalogToken;
+        lock (lifetimeGate)
+        {
+            if (disposed) { tcs.TrySetCanceled(); return tcs.Task; }
+            catalogToken = lifetime.Token;
+        }
+        queue.Enqueue(hostToken =>
+        {
+            CancellationTokenSource linked = null;
+            try
+            {
+                CancellationToken token = hostToken.CanBeCanceled
+                    ? (linked = CancellationTokenSource.CreateLinkedTokenSource(catalogToken, hostToken)).Token
+                    : catalogToken;
+                token.ThrowIfCancellationRequested();
+                var value = work(token);
+                lock (lifetimeGate)
+                {
+                    if (disposed || token.IsCancellationRequested) tcs.TrySetCanceled();
+                    else tcs.TrySetResult(value);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                tcs.TrySetCanceled();
+            }
+            catch (Exception error)
+            {
+                lock (lifetimeGate)
+                {
+                    if (disposed) tcs.TrySetCanceled();
+                    else tcs.TrySetException(error);
+                }
+            }
+            finally { linked?.Dispose(); }
+        }, () => tcs.TrySetCanceled());
+        return tcs.Task;
     }
 
     private Task<byte[]> ReadGraphic(string source, string path)
@@ -254,12 +393,20 @@ public sealed class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.I
     {
         if (disposed) return;
         RequireMainThread();
-        disposed = true;
-        lifetime.Cancel();
+        lock (lifetimeGate)
+        {
+            disposed = true;
+            lifetime.Cancel();
+            if (reads != null && reads.IsFaulted) _ = reads.Exception;
+            if (uploads != null)
+                foreach (var entry in uploads)
+                    if (entry.Read.IsFaulted) _ = entry.Read.Exception;
+        }
+        graphicReaders.Close();
+        soundReaders.Close();
         host?.Dispose();
         declarations.Clear(); aliases.Clear(); files.Clear(); fileSources.Clear(); native.Clear(); precursors.Clear();
-        if (reads != null) _ = reads.ContinueWith(task => { _ = task.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
         reads = null; uploads = null;
-        lifetime.Dispose();
+        TryDisposeLifetime();
     }
 }
