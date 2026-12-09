@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Unity.Visuals;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -86,7 +87,7 @@ public class ShopSpriteHighlight
     public void Sync()
     {
         if (rim == null) { target = null; return; }
-        if (target == null || !target.isActiveAndEnabled)
+        if (!IsTargetVisible(target))
         {
             if (rim.gameObject.activeSelf) { target = null; rim.gameObject.SetActive(false); }
             if (target == null && root != null && rim.transform.parent != root &&
@@ -102,6 +103,10 @@ public class ShopSpriteHighlight
         if (rect.anchoredPosition != target.rectTransform.anchoredPosition) rect.anchoredPosition = target.rectTransform.anchoredPosition;
         if (rect.sizeDelta != target.rectTransform.sizeDelta) rect.sizeDelta = target.rectTransform.sizeDelta;
     }
+
+    private static bool IsTargetVisible(Image image) =>
+        image != null && image.gameObject.activeInHierarchy &&
+        (image.enabled || (image.sprite != null && image.GetComponentInChildren<ItemRenderView>(false) != null));
 
     public void Hide(Image image)
     {

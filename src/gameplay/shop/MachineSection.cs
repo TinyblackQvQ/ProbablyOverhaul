@@ -60,11 +60,12 @@ public class MachineSection
     public static MachineSection Actions(IItemCommands commands) =>
         new(controls => controls.CommandButtons(), (commands as IItemPanelCommands)?.TitleKey, inset: false);
 
-    internal static MachineSection[] Standard(IMachineInventoryPanel layout, IItemCommands commands)
+    public static MachineSection[] Standard(IMachineInventoryPanel layout, IItemCommands commands)
     {
-        var result = new MachineSection[layout.SectionCount + (commands == null ? 0 : 1)];
+        bool hasCommands = commands != null && commands.Count > 0;
+        var result = new MachineSection[layout.SectionCount + (hasCommands ? 1 : 0)];
         for (int i = 0; i < layout.SectionCount; ++i) result[i] = Inventory(layout, i);
-        if (commands != null) result[layout.SectionCount] = Actions(commands);
+        if (hasCommands) result[layout.SectionCount] = Actions(commands);
         return result;
     }
 }
