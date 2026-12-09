@@ -53,12 +53,14 @@ internal static class OpeningSupplies
                 chemical(item) || medicine(item) || narcotic(item) || waterSupply(item) || chemicalEquipment(item);
             bool gunSupplies(IGameItem item) => ammo(item) || firearm(item) || attachment(item) || gunsmithSupply(item);
             RegisterMachineBays(w);
+            var standardBay = ContainerNesting.ForStorageBay(w.Categories);
+            var smugglerBay = ContainerNesting.ForSmugglerBay(w.Categories);
             Box(w, "tutorial_book", "Mentor's Handbook", 0, "Items/itematlas", 2, 3, 10, 10, notebook, false, "document", "dossier_item");
-            StorageBayExpansion.Define(w, "storage_bay", "Storage Bay", 300, 3, 3, 10, 10, null, 2);
+            StorageBayExpansion.Define(w, "storage_bay", "Storage Bay", 300, 3, 3, 10, 10, standardBay, 2);
             Box(w, "nutrifruit_seed_packet", "Nutrifruit Seed Packet", 1, "Items/items_hydroponic_plant", 2, 2, 3, 3, In("seed"), false, "container", "storable_package");
             Box(w, "nutrient_tablet_container", "Nutrient Tablet Container", 1, "Items/items_hydroponic_plant", 1, 2, 1, 9, Only("nutrient_tablet"), false, "container", "storable_package");
-            Box(w, "smuggler_bay", "Smuggler Bay", 250, "Items/items_ship", 3, 3, 5, 5, null, true, "storage", "inspection_concealed");
-            var hiddenBay = DefineGrid(w, "smuggler_bay_mod", "Modified Smuggler Bay", 400, Art("smuggler_bay_mod"), 3, 3, 8, 8, null, (layout, b) =>
+            Box(w, "smuggler_bay", "Smuggler Bay", 250, "Items/items_ship", 3, 3, 5, 5, smugglerBay, true, "storage", "container", "inspection_concealed");
+            var hiddenBay = DefineGrid(w, "smuggler_bay_mod", "Modified Smuggler Bay", 400, Art("smuggler_bay_mod"), 3, 3, 8, 8, smugglerBay, (layout, b) =>
             {
                 var grid = new ItemGridContainer(b.Factory, layout);
                 grid.BindInventory(b);
@@ -68,11 +70,11 @@ internal static class OpeningSupplies
             Define(w, "pack_condom", "Pack of Condoms", 35, Art("pack_condom"), 2, 3, null, "household_good");
             var charge = Define(w, "c4", "Breaching Charge", 250, Art("c4"), 3, 3, null, "weapon", "munition");
             Contraband.Mark(charge, w.Categories.Get(Category("contraband")), 3);
-            Box(w, "smuggler_bay_mini", "Smuggler Bay Mini", 150, "Items/items_ship", 2, 2, 3, 3, null, true, "storage", "inspection_concealed");
-            StorageBayExpansion.Define(w, "storage_bay_large", "Storage Bay Large", 850, 3, 3, 17, 10, null, 1);
+            Box(w, "smuggler_bay_mini", "Smuggler Bay Mini", 150, "Items/items_ship", 2, 2, 3, 3, smugglerBay, true, "storage", "container", "inspection_concealed");
+            StorageBayExpansion.Define(w, "storage_bay_large", "Storage Bay Large", 850, 3, 3, 17, 10, standardBay, 1);
             Box(w, "beerCase", "Beer Case", 1, "Items/beer_case", 5, 4, 8, 4, Only("red_beer"), false, "container", "substance", "alcohol", "brevage");
-            StorageBayExpansion.Define(w, "storage_bay_chem", "Chemical Storage Bay", 400, 3, 3, 17, 10, chemicals, 2);
-            StorageBayExpansion.Define(w, "storage_bay_gun", "Storage Bay Gun", 400, 3, 3, 17, 10, gunSupplies, 2);
+            StorageBayExpansion.Define(w, "storage_bay_chem", "Chemical Storage Bay", 400, 3, 3, 17, 10, ContainerNesting.ForStorageBay(w.Categories, chemicals), 2);
+            StorageBayExpansion.Define(w, "storage_bay_gun", "Storage Bay Gun", 400, 3, 3, 17, 10, ContainerNesting.ForStorageBay(w.Categories, gunSupplies), 2);
             Box(w, "water_test_container", "Water Testing Kit", 1, "Items/items_amenities", 1, 2, 10, 2, In("water_testing_strip"), false, "household_good", "water_purification_supply");
             Box(w, "water_tablet_container", "Purification Tablet Container", 1, "Items/items_amenities", 1, 3, 1, 9, In("water_purification_tablet"), false, "household_good", "water_purification_supply");
             Define(w, "paper_towel", "Paper Towel", 35, "Items/items_amenities", "paper_towel", 2, 3, null, "household_good");
@@ -174,12 +176,7 @@ internal static class OpeningSupplies
 
     private static void RegisterMachineBays(ItemWriter w)
     {
-        var backpack = w.Categories.Get(Category("backpack"));
-        var storage = w.Categories.Get(Category("storage"));
-        var nestable = w.Categories.Get(Category("nestable_device"));
-        var package = w.Categories.Get(Category("storable_package"));
-        bool Accepts(IGameItem item) => !item.Categories.Contains(backpack) &&
-            (!item.Categories.Contains(storage) || item.Categories.Contains(nestable) || item.Categories.Contains(package));
+        var Accepts = ContainerNesting.ForMachineBay(w.Categories);
 
         const string atlas = "Items/items_tool2";
         var forms = Array.ConvertAll(new[] { 0, 1, 2, 3, 4 }, level => new ShopSpriteReference(atlas, "machine_bay" + level));

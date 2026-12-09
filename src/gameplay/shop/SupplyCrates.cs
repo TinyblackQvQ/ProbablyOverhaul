@@ -37,12 +37,7 @@ internal static class SupplyCrates
         var crate = w.Categories.Get(StockItem.Category("supply_crate"));
         var contraband = w.Categories.Get(StockItem.Category("contraband"));
         var important = w.Categories.Get(StockItem.Category("protected_property"));
-        var container = w.Categories.Get(StockItem.Category("container"));
-        var backpack = w.Categories.Get(StockItem.Category("backpack"));
-        var storage = w.Categories.Get(StockItem.Category("storage"));
-        var package = w.Categories.Get(StockItem.Category("storable_package"));
-        bool Accepts(IGameItem item) => !item.Categories.Contains(storage) && !item.Categories.Contains(backpack) &&
-            (!item.Categories.Contains(container) || item.Categories.Contains(package));
+        var Accepts = ContainerNesting.ForStorageBay(w.Categories);
 
         void Box(string id, string name, CrateLockType type, int price, int restriction = 0)
         {

@@ -1076,16 +1076,46 @@ internal static class BaseOpeningChecks
             var shop = run.Shop;
             var grid = run.Player.Inventory;
             var bay = Find(grid, "storage_bay");
-            var outer = new ShopWindowTarget(ShopArea.Storage, bay.Item);
-            var baySlots = bay.Item.Get<IItemStorageAccess>();
+            var storageSlots = bay.Item.Get<IItemStorageAccess>();
             using var printer = content.ItemFactory.Create(Id("item/bottle_printer"));
+            using (var satchel = content.ItemFactory.Create(Id("item/satchel")))
+            using (var extraBay = content.ItemFactory.Create(Id("item/storage_bay")))
+            using (var smuggler = content.ItemFactory.Create(Id("item/smuggler_bay")))
+            using (var cage = content.ItemFactory.Create(Id("item/animal_cage")))
+            using (var hyperBay = content.ItemFactory.Create(Id("item/hypertech_bay")))
+            using (var toolbox = content.ItemFactory.Create(Id("item/toolbox")))
+            using (var trap = content.ItemFactory.Create(Id("item/mouse_trap")))
+            using (var chemBay = content.ItemFactory.Create(Id("item/storage_bay_chem")))
+            using (var purifier = content.ItemFactory.Create(Id("item/water_purifier")))
+            {
+                Check(storageSlots.FindInput(printer) < 0 && storageSlots.FindInput(satchel) < 0 && storageSlots.FindInput(extraBay) < 0,
+                    "storage_bay rejects machines, backpacks, and other storage bays");
+                Check(storageSlots.FindInput(toolbox) >= 0 && storageSlots.FindInput(trap) >= 0,
+                    "storage_bay accepts nestable devices matching upstream");
+                var satchelSlots = satchel.Get<IItemStorageAccess>();
+                Check(satchelSlots.FindInput(extraBay) < 0 && satchelSlots.FindInput(printer) < 0 && satchelSlots.FindInput(toolbox) >= 0,
+                    "backpacks reject storage bays and machines while allowing nestable devices");
+                var smugglerSlots = smuggler.Get<IItemStorageAccess>();
+                Check(smugglerSlots.FindInput(extraBay) < 0 && smugglerSlots.FindInput(satchel) < 0 && smugglerSlots.FindInput(cage) < 0,
+                    "smuggler_bay rejects storage bays, backpacks, and animal cages");
+                var hyperSlots = hyperBay.Get<IItemStorageAccess>();
+                Check(hyperSlots.FindInput(printer) >= 0 && hyperSlots.FindInput(satchel) < 0 && hyperSlots.FindInput(extraBay) < 0,
+                    "hypertech_bay accepts machines while rejecting backpacks and other storage bays");
+                Check(chemBay.Get<IItemStorageAccess>().FindInput(purifier) < 0,
+                    "specialized storage bays enforce base container nesting rules");
+            }
+            using var machineBay = content.ItemFactory.Create(Id("item/machine_bay"));
+            Check(grid.PlaceInFirstSpace(machineBay), "place machine_bay in shop storage");
+            var machinePlacement = grid.Position(machineBay);
+            var outer = new ShopWindowTarget(ShopArea.Storage, machineBay);
+            var baySlots = machineBay.Get<IItemStorageAccess>();
             int slot = baySlots.FindInput(printer);
-            Check(slot >= 0 && baySlots.TryPutItem(printer, slot), "place printer inside the bay");
+            Check(slot >= 0 && baySlots.TryPutItem(printer, slot), "place printer inside the machine bay");
             var target = new ShopWindowTarget(outer, baySlots, slot, printer);
             var controls = ((ItemInventoryWindow)ItemWindows.Build(printer)).Commands;
             run.Mount(runtime); shop.Mount(runtime);
             const ShopArea area = ShopArea.Storage;
-            int x = bay.MainIndex % grid.Width, y = bay.MainIndex / grid.Width;
+            int x = machinePlacement.MainIndex % grid.Width, y = machinePlacement.MainIndex / grid.Width;
             using var cell = content.ItemFactory.Create(Id("item/energy_credit"));
             Check(grid.Place(cell, 12, 8), "place cell for the nested printer");
             Check(shop.DropOn(new ShopWindowTarget(area, cell), target, 0) == ItemDropResult.Accept, "insert cell through the nested window");
