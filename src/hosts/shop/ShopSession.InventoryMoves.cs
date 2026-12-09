@@ -98,6 +98,31 @@ internal readonly struct InventorySurface
     internal bool Remove(SlotPlacement p) => Storage == null ? Root.Export(p.Item) : Storage.TryExportItem(p.MainIndex, out _);
     internal bool Put(IGameItem item, int index) => Storage == null ? Root.Place(item,index % Region.Width,index / Region.Width) :
         PutWithoutReplacement(Storage,item,index);
+    internal bool Restore(SlotPlacement p) =>
+        Put(p.Item, p.OriginIndex) ||
+        Storage is IItemSlotRestore restore && restore.TryRestoreItem(p.Item, p, RegionFor(p.OriginIndex));
+    internal bool IsExtractOnlySlot(int index) =>
+        Window?.Item?.TryGet<IMachineSectionLayout>(out var layout) == true &&
+        layout.TryGetSectionForSlot(index, out var type, out _) &&
+        type.IsOutput && !type.IsInput && !type.IsService;
+    internal bool CanAcceptAt(IGameItem item, int index, int rotation, ShapeGrid footprint, bool overlapsSelection, bool flippedChanged = false)
+    {
+        if (Storage == null) return true;
+        if (Storage is IItemPutReceiver receiver)
+        {
+            var preview = receiver.PreviewPut(new SlotPutRequest(item, index, rotation, allowReplacement: false, previewFootprint: footprint), overlapsSelection ? item : null);
+            return preview.Accepted || overlapsSelection && preview.Status == SlotPutStatus.InsufficientSpace;
+        }
+        if (Storage is ISlotItemCompatibility compat && !compat.AcceptsSlotItem(item, index))
+            return false;
+        if (Storage is IItemSlotAdmission admission)
+        {
+            if (!overlapsSelection && (!flippedChanged || IsSocket)) return admission.CanPutItem(item, index, rotation);
+            if (Storage is ISlotItemCompatibility) return true;
+            return !IsExtractOnlySlot(index);
+        }
+        return true;
+    }
     internal static bool PutWithoutReplacement(IItemSlotTransfer storage, IGameItem item, int index) =>
         storage is IItemPutReceiver receiver ? receiver.TryPut(new SlotPutRequest(item, index, allowReplacement: false)).Accepted :
         storage.TryPutItem(item, index);
@@ -220,23 +245,34 @@ public partial class ShopSession
             if (allowExchange && !from.Outing && !to.Outing && items.Count == 1 && to.Storage is IItemPutReceiver && to.At(x,y) is IGameItem occupant && occupant != item)
                 return Exchange(from, to, new InventoryMove { From = old, To = to.Region.Index(x,y), Rotation = p.Rotation, Flipped = p.Flipped,
                     OldRotation = shape.Rotation, OldFlipped = shape.Flip?.Flipped == true });
+            bool overlapsSelection = false;
             for (int sy = 0; sy < h; sy++)
                 for (int sx = 0; sx < w; sx++)
                 {
                     if (!to.IsSocket && !p.Grid.Contains(sx, sy, p.Rotation)) continue;
                     var occupied = to.At(x + sx, y + sy);
-                    if (occupied != null && !items.Contains(occupied)) return false;
+                    if (occupied != null)
+                    {
+                        if (!items.Contains(occupied)) return false;
+                        overlapsSelection = true;
+                    }
                     if (claimed != null && !claimed.Add(to.Region.Index(x + sx, y + sy))) return false;
                 }
+            int targetIndex = to.Region.Index(x, y);
+            bool flippedChanged = p.Flipped != (shape.Flip?.Flipped == true);
+            if (!to.CanAcceptAt(item, targetIndex, p.Rotation, p.Grid, overlapsSelection, flippedChanged)) return false;
             if (!from.Outing && !to.Outing)
             {
                 int source = from.Window == null ? old.MainIndex : from.Root.Position(from.Window.Root).MainIndex;
-                int target = to.Window == null ? to.Region.Index(x,y) : to.Root.Position(to.Window.Root).MainIndex;
+                int target = to.Window == null ? targetIndex : to.Root.Position(to.Window.Root).MainIndex;
                 if (!AllowsMove(item, from.Area, source % from.Root.Width, source / from.Root.Width, to.Area, target % to.Root.Width, target / to.Root.Width)) return false;
             }
-            moves.Add(new InventoryMove { From = old, To = to.Region.Index(x,y), Rotation = p.Rotation, Flipped = p.Flipped,
+            moves.Add(new InventoryMove { From = old, To = targetIndex, Rotation = p.Rotation, Flipped = p.Flipped,
                 OldRotation = shape.Rotation, OldFlipped = shape.Flip?.Flipped == true });
         }
+        if (from.Root == to.Root && ReferenceEquals(from.Storage, to.Storage) && from.Window == to.Window &&
+            moves.TrueForAll(m => m.To == m.From.OriginIndex && m.Rotation == m.OldRotation && m.Flipped == m.OldFlipped))
+            return false;
         bool complete = false;
         try
         {
@@ -272,15 +308,14 @@ public partial class ShopSession
         {
             var item = move.From.Item;
             if (!move.Removed || item.Lifecycle != ItemLifecycle.Alive || from.Locate(item,out _) || to.Locate(item,out _)) continue;
-            try { move.Orient(true); from.Put(item,move.From.OriginIndex); }
+            try { move.Orient(true); from.Restore(move.From); }
             catch (System.Exception e) { (errors ??= new()).Add(e); }
             finally
             {
                 if (item.Lifecycle == ItemLifecycle.Alive && !from.Locate(item,out _))
                 {
-                    int origin = from.Window != null && from.Root.Contains(from.Window.Root) ?
-                        from.Root.Position(from.Window.Root).OriginIndex : move.From.OriginIndex;
-                    from.Root.KeepPending(item,origin % from.Root.Width,origin / from.Root.Width);
+                    if (from.Window != null) from.Root.RestoreDetached(item);
+                    else from.Root.KeepPending(item, move.From.OriginIndex % from.Root.Width, move.From.OriginIndex / from.Root.Width);
                 }
             }
         }

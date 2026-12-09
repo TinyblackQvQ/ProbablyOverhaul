@@ -473,10 +473,23 @@ public partial class UnityShopScene
     private Image tapeFrame;
     private Items.IGameItem framedCassette;
     private int framedVersion = -1;
+    private bool deckSuspended;
     private void UpdateDeck()
     {
         var player = shop.Get<ShopCassettePlayer>();
         player.Refresh();
+        bool suspended = Audio.Channel<Audio.BackgroundChannel>().IsPlayingOtherThan(Gameplay.GameAudio.Shop);
+        if (suspended != deckSuspended)
+        {
+            deckSuspended = suspended;
+            if (suspended) deck?.Pause();
+            else if (player.State == CassettePlayback.Playing && startedTrack == player.PlayRequest) deck?.Resume();
+        }
+        if (suspended)
+        {
+            UpdateTapeFrame(player);
+            return;
+        }
         if (lastPlayback == CassettePlayback.Playing && player.State == CassettePlayback.Playing &&
             startedTrack == player.PlayRequest && deck?.Finished == true && !AudioListener.pause)
             player.Step(true);
@@ -495,6 +508,11 @@ public partial class UnityShopScene
             else if (player.State == CassettePlayback.Playing) deck?.Resume();
             else deck?.Stop();
         }
+        UpdateTapeFrame(player);
+        lastPlayback = player.State;
+    }
+    private void UpdateTapeFrame(ShopCassettePlayer player)
+    {
         var tape = player.PlayingCassette;
         var view = GetView(ShopArea.CassetteDeck);
         if (view != null && (framedVersion != view.DrawnPlacementVersion || tape != framedCassette || lastPlayback != player.State))
@@ -513,6 +531,5 @@ public partial class UnityShopScene
             }
             else if (tapeFrame != null) tapeFrame.gameObject.SetActive(false);
         }
-        lastPlayback = player.State;
     }
 }

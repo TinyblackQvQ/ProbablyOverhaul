@@ -179,7 +179,8 @@ public static class OutOfStockSign
                     id, _ => label.Value, unlocked));
             }
             Add(InspectableStamp, "food_stamp", "Food Stamp",
-                s => s.Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.StampsIntroduced));
+                s => s.Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.StampsIntroduced) &&
+                     s.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess));
             Add(InspectableCigarette, "packet_red_cigarette", "Red Cigarettes",
                 s => s.Player.Get<StoryFlags>().Get<bool>("tutorial.visualInspectionIntroduced"));
             Add(InspectableInjector, "large_purple_injector", "Immunivax",

@@ -66,13 +66,21 @@ internal static partial class Rev13ReviewChecks
             s.QueueCustomer(new ShopVisit(Id("customer/louBoxCollect")), next: true);
             Check(s.TryCallNextCustomer(), "Collect box after restoring references");
             Speak(s);
-            Check(s.Conversation.Current?.Choices.Count == 4 && s.CurrentVisit.Data.Value<string>("box") == "untouched" &&
+            Check(s.CurrentVisit.TryGet<ICounterBarter>(out var gift) && gift.Pending && gift.IsFreeReward && gift.OfferCount == 4 &&
+                s.CurrentVisit.Data.Value<string>("box") == "untouched" &&
                 s.Player.Get<StoryFlags>().Get<int>("probablystolen::story_flag/lou/captured") == 16 &&
-                s.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/small_pistol_ammo"))),
-                "Capture through the box, return foreign goods and offer four rewards");
-            Check(s.Conversation.Choose(3), "Select two module kits");
+                s.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/small_pistol_ammo"))) &&
+                s.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/turbo_booster_adv")) && s.IsCustomerStock(p.Item)),
+                "Capture through the box, return foreign goods and place first reward offer on counter");
+            Check(gift.TryCycleOffer(3) &&
+                s.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Equals(Id("item/module_bay_expansion_kit")) && s.IsCustomerStock(p.Item)) == 2 &&
+                !s.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/turbo_booster_adv"))),
+                "Cycle counter reward offer to two module kits");
+            Check(gift.TryAccept(), "Accept two module kits through barter tablet");
             Speak(s);
-            Check(s.CurrentVisit == null && s.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Equals(Id("item/module_bay_expansion_kit"))) == 2,
+            int kits = s.Counter.Placed.Count(p => p.Item.Definition.Id.Equals(Id("item/module_bay_expansion_kit"))) +
+                s.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Equals(Id("item/module_bay_expansion_kit")));
+            Check(s.CurrentVisit == null && kits == 2,
                 "Gift committed once");
         }
         using (var peek = GameRun.Restore(snapshot, content))

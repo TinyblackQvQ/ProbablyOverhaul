@@ -252,7 +252,8 @@ public class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWindow, IWi
     {
         SetText(art.currentCreditTMP, funds);
         SetText(art.totalWealthTMP, wealth);
-        bool showCredit = shop.Player.Get<Story.StoryFlags>().Get<bool>(Story.Content.ShopStoryContent.StampsIntroduced);
+        bool showCredit = shop.Player.Get<Story.StoryFlags>().Get<bool>(Story.Content.ShopStoryContent.StampsIntroduced) &&
+            shop.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess);
         art.redeemedTokenTMP.gameObject.SetActive(showCredit);
         art.redeemedTokenTitle.SetActive(showCredit);
         if (showCredit) SetText(art.redeemedTokenTMP, shop.Texts.Bind(CalendarId,"tokens").Format(shop.Player.Properties.Get(CommissaryStock.Credit)));

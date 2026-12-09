@@ -164,18 +164,35 @@ public partial class ShopSession
     }
     public TradeSession ActiveTrade { get; private set; }
     public event Action<TradeSession> TradeOpened;
+    /// <summary>Raised when a counter interaction (such as a free reward choice or placing a barter item) should open the trade tablet if closed.</summary>
+    public event Action TradeTabletRequested;
+    public void RequestTradeTablet() => TradeTabletRequested?.Invoke();
     private bool committingTrade => ActiveTrade?.Busy == true;
 
-    public bool PlaceCustomerProperty(IGameItem item)
+    public bool PlaceCustomerProperty(IGameItem item) => PlaceCustomerProperty(item, false);
+
+    public bool PlaceCustomerProperty(IGameItem item, bool nearCenter)
     {
         using var possessionTransfer = ItemPossession.BeginTransfer();
         RequireAccess();
         if (CurrentVisit == null || item?.Lifecycle != ItemLifecycle.Alive || item.IsMounted ||
-            item.Components.InventoryHolder != null || item.Components.Possession != null || IsCustomerStock(item)) return false;
+            item.Components.InventoryHolder != null || item.Components.Possession != null || IsCustomerStock(item) ||
+            !Accepts(item, ShopArea.FrontCounter)) return false;
         SetStock(item, null);
-        try { RestoreItem(item, ShopArea.FrontCounter); }
-        finally { if (!FrontCounter.Owns(item)) RemoveStockTitle(item); }
-        ActiveTrade?.UpdateItem(CurrentVisit,item);
+        bool prior = changing;
+        changing = true;
+        try
+        {
+            if (!nearCenter || !PlaceDetached(FrontCounter, item, nearCenter: true))
+                FrontCounter.RestoreDetached(item);
+        }
+        finally
+        {
+            changing = prior;
+            if (!FrontCounter.Owns(item)) RemoveStockTitle(item);
+        }
+        if (!FrontCounter.Owns(item)) return false;
+        ActiveTrade?.UpdateItem(CurrentVisit, item);
         return true;
     }
     public event Action<ShopVisit, TradeReceipt> SaleSettled;
@@ -233,7 +250,6 @@ public partial class ShopSession
             shopEvents.Publish(new ShopTradeCompleted(visit, receipt.Item,
                 ReferenceEquals(Player, receipt.Buyer) ? TradeDirection.PlayerBuys : TradeDirection.PlayerSells, receipt.Price));
         };
-        var observer = visit.TryGet<ICounterItemObserver>(out var listener) ? listener : null;
         session.ItemChanged += (actor, item) =>
         {
             if (!ReferenceEquals(actor, Player)) return;
@@ -241,7 +257,8 @@ public partial class ShopSession
             if (item != null && (Counter.Contains(item) || FrontCounter.Contains(item)))
             {
                 Inspect(item);
-                observer?.OnCounterItem(this, visit, item);
+                if (visit.TryGet<ICounterItemObserver>(out var observer))
+                    observer.OnCounterItem(this, visit, item);
             }
         };
         ActiveTrade = session;
@@ -329,7 +346,7 @@ public partial class ShopSession
     }
 
     /// <summary>Transfer a player-supplied barter payment off the weighing counter and record it for next-day feedback and crime checks.</summary>
-    internal bool TryAcceptBarterPayment(IGameItem item, long appraisedValue)
+    public bool TryAcceptBarterPayment(IGameItem item, long appraisedValue)
     {
         using var possessionTransfer = ItemPossession.BeginTransfer();
         RequireAccess();
@@ -354,6 +371,111 @@ public partial class ShopSession
         SaleSettled?.Invoke(visit, receipt);
         ActiveTrade?.UpdateItem(visit, item);
         return true;
+    }
+
+    /// <summary>Remove and destroy unpriced non-commission customer offers on both trading counters, returning any nested player items first.</summary>
+    public void ClearCustomerOffers()
+    {
+        RequireAccess();
+        foreach (var item in consigned.Keys.ToArray())
+        {
+            if (ReferenceEquals(item, CommissionWorkpiece) || IsPricedStock(item)) continue;
+            if (!FrontCounter.RemoveStock(item)) Counter.RemoveStock(item);
+            RemoveStockTitle(item);
+            ReturnPlayerContents(item);
+            item.Destroy();
+        }
+        ActiveTrade?.UpdateItem(CurrentVisit, null);
+    }
+
+    /// <summary>Commit a counter barter by taking distinct player-owned payments from the weighing counter and releasing unpriced customer offers to the player.</summary>
+    public bool TryAcceptCounterBarter(IReadOnlyList<IGameItem> payments = null, bool moveToCounter = true)
+    {
+        using var possessionTransfer = ItemPossession.BeginTransfer();
+        RequireServiceAccess();
+        var visit = CurrentVisit;
+        if (visit == null || !TradingCounterOpen || !CanDiscussTrade) return false;
+        if (payments != null && payments.Count > 0)
+        {
+            var staged = new List<(IGameItem Item, SlotPlacement Origin, long Value)>(payments.Count);
+            var seen = new HashSet<IGameItem>(ItemReferenceComparer.Instance);
+            for (int i = 0; i < payments.Count; i++)
+            {
+                var payment = payments[i];
+                if (payment == null || payment.Lifecycle != ItemLifecycle.Alive || IsCustomerStock(payment) ||
+                    !Counter.Contains(payment) || !ShopGrid.CanLift(payment) || !seen.Add(payment))
+                    return false;
+                long value = TradeValue.Of(payment);
+                if (value < 0) return false;
+                staged.Add((payment, Counter.Position(payment), value));
+            }
+            var exported = new List<(IGameItem Item, SlotPlacement Origin, long Value)>(staged.Count);
+            int attempted = 0;
+            void RollbackExported()
+            {
+                for (int r = Math.Min(attempted, staged.Count - 1); r >= 0; r--)
+                {
+                    var back = staged[r];
+                    if (back.Item.Lifecycle == ItemLifecycle.Alive && !Counter.Contains(back.Item) &&
+                        !Counter.Place(back.Item, back.Origin.OriginIndex % Counter.Width, back.Origin.OriginIndex / Counter.Width))
+                        Counter.KeepPending(back.Item, back.Origin.OriginIndex % Counter.Width, back.Origin.OriginIndex / Counter.Width);
+                }
+            }
+            bool prior = changing;
+            changing = true;
+            try
+            {
+                for (int i = 0; i < staged.Count; i++)
+                {
+                    attempted = i;
+                    if (!Counter.Export(staged[i].Item))
+                    {
+                        RollbackExported();
+                        return false;
+                    }
+                    exported.Add(staged[i]);
+                }
+            }
+            catch
+            {
+                RollbackExported();
+                throw;
+            }
+            finally { changing = prior; }
+
+            for (int i = 0; i < exported.Count; i++)
+            {
+                var taken = exported[i];
+                ItemPossession.Transfer(taken.Item, null);
+                visit.Receive(taken.Item, taken.Value, Day);
+                SaleSettled?.Invoke(visit, new TradeReceipt(visit, Player, taken.Item, taken.Value, taken.Value));
+                ActiveTrade?.UpdateItem(visit, taken.Item);
+            }
+            if (CurrentVisit != visit) return false;
+        }
+        var offered = new List<IGameItem>();
+        foreach (var item in consigned.Keys)
+            if (item.Lifecycle == ItemLifecycle.Alive && !ReferenceEquals(item, CommissionWorkpiece) && !IsPricedStock(item))
+                offered.Add(item);
+        for (int i = 0; i < offered.Count; i++)
+        {
+            var reward = offered[i];
+            RemoveStockTitle(reward);
+            if (moveToCounter && FrontCounter.Contains(reward))
+            {
+                var origin = FrontCounter.Position(reward);
+                changing = true;
+                try
+                {
+                    if (FrontCounter.Export(reward) && !Counter.PlaceInFirstSpace(reward))
+                        if (!FrontCounter.Place(reward, origin.OriginIndex % FrontCounter.Width, origin.OriginIndex / FrontCounter.Width))
+                            FrontCounter.RestoreDetached(reward);
+                }
+                finally { changing = false; }
+            }
+            ActiveTrade?.UpdateItem(visit, reward);
+        }
+        return FinishDeal(visit, TradeDirection.PlayerBuys, true);
     }
 
     /// <summary>Place an item from either counter into the visitor's custody without offering it for sale.</summary>

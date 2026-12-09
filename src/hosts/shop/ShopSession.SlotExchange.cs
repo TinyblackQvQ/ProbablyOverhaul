@@ -56,6 +56,7 @@ public partial class ShopSession
         var receiver = (IItemPutReceiver)to.Storage;
         var request = new SlotPutRequest(item, move.To, move.Rotation);
         var previous = preview.ReturnedItem;
+        to.Locate(previous, out var previousPlacement);
         bool completed = false, attempted = false;
         try
         {
@@ -84,32 +85,29 @@ public partial class ShopSession
                     if (attempted && previous != null && previous.Lifecycle == ItemLifecycle.Alive)
                     {
                         if (from.Locate(previous, out var returned)) from.Remove(returned);
-                        if (!to.Locate(previous, out _)) RestoreAt(to, previous, move.To);
+                        if (!to.Locate(previous, out _)) RestoreAt(to, previousPlacement.Item == previous ? previousPlacement : new SlotPlacement(previous, move.To, move.To, false));
                     }
                 }
                 finally
                 {
                     move.Orient(true);
-                    if (!to.Locate(item, out _)) RestoreAt(from, item, original.OriginIndex);
+                    if (!to.Locate(item, out _)) RestoreAt(from, original);
                 }
             }
         }
     }
 
-    private static void RestoreAt(InventorySurface surface, IGameItem item, int origin)
+    private static void RestoreAt(InventorySurface surface, SlotPlacement placement)
     {
-        if (item.Lifecycle != ItemLifecycle.Alive) return;
-        try { surface.Put(item, origin); }
+        var item = placement.Item;
+        if (item == null || item.Lifecycle != ItemLifecycle.Alive) return;
+        try { surface.Restore(placement); }
         finally
         {
             if (!surface.Locate(item, out _))
             {
-                if (surface.Window != null && !surface.Root.Contains(surface.Window.Root)) surface.Root.KeepForNextSpace(item);
-                else
-                {
-                    int rootIndex = surface.Window == null ? origin : surface.Root.Position(surface.Window.Root).OriginIndex;
-                    surface.Root.KeepPending(item, rootIndex % surface.Root.Width, rootIndex / surface.Root.Width);
-                }
+                if (surface.Window != null) surface.Root.RestoreDetached(item);
+                else surface.Root.KeepPending(item, placement.OriginIndex % surface.Root.Width, placement.OriginIndex / surface.Root.Width);
             }
         }
     }

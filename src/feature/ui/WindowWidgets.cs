@@ -32,10 +32,11 @@ public static partial class WindowUI
         return image;
     }
     // A bounded panel or viewport receives pointer input across its full rectangle, including unpainted areas.
-    internal static void ReceivePointer(RectTransform surface)
+    public static void ReceivePointer(RectTransform surface)
     {
         if (!surface.TryGetComponent<Graphic>(out var face)) face = Image(surface, null, Color.clear);
         face.raycastTarget = true;
+        face.canvasRenderer.cullTransparentMesh = false;
     }
 
     public static Button Button(Image face, Action onClick)
@@ -45,6 +46,7 @@ public static partial class WindowUI
     }
     public static Button Button(RectTransform target, Image face, Action onClick)
     {
+        if (face != null && face.color.a <= 0f) face.canvasRenderer.cullTransparentMesh = false;
         var control = target.GetComponent<Button>() ?? target.gameObject.AddComponent<Button>();
         control.targetGraphic = face;
         ProbablyOverhaul.Unity.WindowControls.Bind(control, onClick);

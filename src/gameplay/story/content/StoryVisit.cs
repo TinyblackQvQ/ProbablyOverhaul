@@ -36,11 +36,11 @@ internal sealed class StoryVisit
         this.priority = priority;
     }
 
-    internal void Register(RegistrationPlan plan, Action<ShopVisit> portrait, Action<ShopSession, ShopVisit> configure = null, Action<ShopSession> depart = null, int revisitDays = 1)
+    internal void Register(RegistrationPlan plan, Action<ShopVisit> portrait, Action<ShopSession, ShopVisit> configure = null, Action<ShopSession> depart = null, int revisitDays = 1, Func<ShopSession, bool> available = null)
     {
         plan.OnRegister(BuiltInFlows.Customers, w =>
         {
-            var definition = CustomerDefinition.Invited(Customer, name, _ => { }, depart);
+            var definition = CustomerDefinition.Invited(Customer, name, _ => { }, depart, available);
             definition.RevisitDays = revisitDays;
             if (portrait != null) definition.Extend(portrait);
             definition.Trade = trade;

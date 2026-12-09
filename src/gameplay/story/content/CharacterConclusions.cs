@@ -129,11 +129,36 @@ internal static class CharacterConclusions
         {
             if (key == "1") return new DialogueLine("PLAYER", StoryVisit.Text("dialog_eleanor_warned_player"), "2");
             int n = int.Parse(key) - 1;
-            return n == 5 ? new DialogueLine(Eleanor, StoryVisit.Text("dialog_eleanor_warned_5"), choices: new[] {
-                Reward(shop, "portable_water_purifier", 1, it => it.Get<IPortablePurifier>().SetRemaining(175)),
-                Reward(shop, "pheromone_perfume", 1) }) :
-                new DialogueLine(Eleanor, StoryVisit.Text("dialog_eleanor_warned_" + n), (n + 2).ToString());
-        }, onArrival: (shop, _) => Flags(shop).Set("eleanor.warnedDay", shop.Day)).Register(plan, CustomerPortraits.Fixed("eleanor2"));
+            return new DialogueLine(Eleanor, StoryVisit.Text("dialog_eleanor_warned_" + n), n == 5 ? null : (n + 2).ToString());
+        }, onArrival: (shop, _) => Flags(shop).Set("eleanor.warnedDay", shop.Day),
+            onEnd: (shop, _) =>
+            {
+                if (shop.CurrentVisit?.TryGet<CounterBarter>(out var barter) == true)
+                    barter.InstantiateOffer();
+            }, trade: new CustomerTrade { AllowsBargaining = false }, dismissable: true)
+            .Register(plan, CustomerPortraits.Fixed("eleanor2"), (shop, visit) =>
+            {
+                var bundles = new[]
+                {
+                    RewardBundle("portable_water_purifier", 1, it => it.Get<IPortablePurifier>().SetRemaining(175)),
+                    RewardBundle("pheromone_perfume", 1)
+                };
+                visit.TryGet<ICounterItemObserver>(out var innerObserver);
+                visit.TryGet<ITradeConversation>(out var innerConversation);
+                var barter = new CounterBarter(
+                    shop,
+                    visit,
+                    Eleanor,
+                    () => shop.Text("UI", "ui_eleanor_reward_body"),
+                    bundles,
+                    isFreeReward: true,
+                    nearCenter: true,
+                    completionLines: () => new[] { StoryVisit.Text("dialog_eleanor_warned_leave") },
+                    innerObserver: innerObserver,
+                    innerConversation: innerConversation);
+                barter.Attach();
+                visit.Set(barter);
+            });
     }
 
     private static void Shabby(IGameItem item) => item.Get<IItemCondition>().SetShabby(true);
@@ -171,8 +196,16 @@ internal static class CharacterConclusions
         }
     }
 
-    private static DialogueChoice Reward(ShopSession shop, string id, int count, Action<IGameItem> prepare = null) =>
-        new(new DialogueText("Item", "item_" + id + "_name"), null, () => Give(shop, id, count, prepare));
+    private static CounterBarterBundle RewardBundle(string id, int count, Action<IGameItem> prepare = null) =>
+        new((shop, output) =>
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var item = shop.ItemFactory.Create(Item(id));
+                output.Add(item);
+                prepare?.Invoke(item);
+            }
+        });
 
     private static void RegisterLun(RegistrationPlan plan)
     {
@@ -202,20 +235,47 @@ internal static class CharacterConclusions
             int choice = Flags(shop).Get<int>("serpico.documentChoice");
             string branch = choice == 1 ? "rev" : choice == 3 ? "sec" : "bm";
             var actor = StoryVisit.Name("name_serpico");
-            DialogueChoice Prize(string id, int count) => new(shop.Texts.Bind(Item(id), "name"), "accept", () => Give(shop, id, count, Shabby));
-            if (key == "accept") return new DialogueLine(actor, shop.Texts.Bind(shop.CurrentVisit.Customer, "reward_accepted"), "done");
-            if (key == "done") return new DialogueLine(actor, shop.Texts.Bind(shop.CurrentVisit.Customer, "reward_complete"));
             int n = int.Parse(key), last = choice == 2 ? 5 : 6;
-            return n == last ? new DialogueLine(StoryVisit.Name("name_serpico"), StoryVisit.Text("dialog_serpico_end_bm_5"), choices: new[] {
-                Prize("storage_bay_large", 1), Prize("module_bay_expansion_kit", 4), Prize("current_converter", 2) }) :
-                new DialogueLine(StoryVisit.Name("name_serpico"), StoryVisit.Text("dialog_serpico_end_" + branch + "_" + key), (n + 1).ToString());
+            return n == last
+                ? new DialogueLine(actor, StoryVisit.Text("dialog_serpico_end_bm_5"))
+                : new DialogueLine(actor, StoryVisit.Text("dialog_serpico_end_" + branch + "_" + key), (n + 1).ToString());
         }, onArrival: (shop, _) =>
         {
             int choice = Flags(shop).Get<int>("serpico.documentChoice");
             var faction = choice == 1 ? FactionRanks.Revolution : choice == 3 ? FactionRanks.Security : FactionRanks.Market;
             shop.Player.Reputation.ForFaction(faction).Change(12);
-        }, dismissable: true).Register(plan, null, (shop, visit) =>
+        }, onEnd: (shop, _) =>
         {
+            if (shop.CurrentVisit?.TryGet<CounterBarter>(out var barter) == true)
+                barter.InstantiateOffer();
+        }, trade: new CustomerTrade { AllowsBargaining = false }, dismissable: true).Register(plan, null, (shop, visit) =>
+        {
+            var actor = StoryVisit.Name("name_serpico");
+            var bundles = new[]
+            {
+                RewardBundle("storage_bay_large", 1, Shabby),
+                RewardBundle("module_bay_expansion_kit", 4, Shabby),
+                RewardBundle("current_converter", 2, Shabby)
+            };
+            visit.TryGet<ICounterItemObserver>(out var innerObserver);
+            visit.TryGet<ITradeConversation>(out var innerConversation);
+            var barter = new CounterBarter(
+                shop,
+                visit,
+                actor,
+                () => shop.Text("UI", "ui_serpico_reward_body"),
+                bundles,
+                isFreeReward: true,
+                nearCenter: true,
+                completionLines: () => new DialogueText[]
+                {
+                    shop.Texts.Bind(visit.Customer, "reward_accepted"),
+                    shop.Texts.Bind(visit.Customer, "reward_complete")
+                },
+                innerObserver: innerObserver,
+                innerConversation: innerConversation);
+            barter.Attach();
+            visit.Set(barter);
             int choice = Flags(shop).Get<int>("serpico.documentChoice");
             if (visit.Data["conclusion.branch"] != null) choice = (int)visit.Data["conclusion.branch"];
             else visit.Data["conclusion.branch"] = choice;
