@@ -92,17 +92,6 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
             if ((completed || baseChanged) && Owner?.Components.InformationVersion == before) MarkDataChanged();
         }
     }
-    private sealed class AffixReadout : IItemInfoProvider, ISharableComponent
-    {
-        internal static readonly AffixReadout Instance = new();
-        public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
-        {
-    var item = context.Item; var view = context.View;
-            var affixes = item.Get<IModuleAffixes>();
-            for (int i = 0; i < affixes.Count; i++)
-                affixes.GetAffix(i).BuildInfo.Value().Write(view, output);
-        }
-    }
     private sealed class ModuleNode : IModuleNode, ISharableComponent
     {
         internal static readonly ModuleNode Instance = new();
@@ -295,7 +284,7 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
         module.fixedShape = fixedShape;
         b.Add<IConfigurableModuleStats>(module); b.Add<IModuleLootRoll>(module); b.Add<IMachineModule>(module); b.Add<IModuleAffixes>(module);
         b.Add<IModuleOnUse>(module); b.Add<IModuleFastening>(module);
-        b.Add<IItemInfoProvider>(AffixReadout.Instance);
+        b.Add<IModuleAffixInfoProvider>(ModuleAffixInfoProvider.Instance);
         b.Add<IDynamicItemShape>(module); b.Add<IItemUnitValue>(module); b.Add<IItemSpriteVariant>(module);
     }
 
