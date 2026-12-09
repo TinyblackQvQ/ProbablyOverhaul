@@ -149,10 +149,11 @@ public sealed class LiquidContainer : ItemComponent, ILiquidContainer, ILiquidPh
     private void RebuildContentsInfo(CultureInfo culture, string label)
     {
         long volume = Contents.Volume;
-        string amount = (volume / 1000m).ToString("F0", culture) + "mL";
+        string format = capacity != null && capacity.Microlitres < 1000 ? "F2" : "F0";
+        string amount = (volume / 1000m).ToString(format, culture) + "mL";
         string suffix = volume > 0 && !string.IsNullOrEmpty(label) ? " " + label : "";
         contentsInfo = capacity != null
-            ? new ItemInfoEntry(amount + "/" + (capacity.Microlitres / 1000m).ToString("F0", culture) + "mL" + suffix,
+            ? new ItemInfoEntry(amount + "/" + (capacity.Microlitres / 1000m).ToString(format, culture) + "mL" + suffix,
                 volume, capacity.Microlitres, shownTitle)
             : new ItemInfoEntry(amount + suffix, shownTitle);
         contentsInfo = contentsInfo.OnlyIn(ItemInfoView.Details);
