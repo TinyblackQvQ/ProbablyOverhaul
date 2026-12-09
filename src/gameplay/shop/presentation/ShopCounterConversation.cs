@@ -41,7 +41,7 @@ internal sealed class ShopCounterConversation
     {
         this.shop = shop; this.visuals = visuals; this.audio = audio;
         shop.Conversation.LineEntered += OfficerLine;
-        if (visuals.Arrest != null) shop.Get<CounterSecuritySession>().ReportEscortRequested += visuals.Arrest.Escort;
+        shop.Get<CounterSecuritySession>().ReportEscortRequested += HandleReportEscort;
         normalRoot = canvas;
         var dialogueRoot = WindowUI.Stretch(canvas, "Counter dialogue");
         context = new CounterDialogueContext(dialogueRoot, () =>
@@ -125,10 +125,16 @@ internal sealed class ShopCounterConversation
         if (Time.time >= advanceAt && (aimLine+1 == aimLines.Length || visuals.Dialogue.AutoAdvance())) AdvanceAim();
     }
     internal void Invalidate() => view.Invalidate();
+    private void HandleReportEscort(ShopVisit visit)
+    {
+        visuals.Actor?.Show(null, null, leaveByEntrance: true);
+        if (visuals.Arrest != null) visuals.Arrest.Escort(visit);
+        else shop.Get<CounterSecuritySession>().FinishReportEscort(visit);
+    }
     internal void Unmount()
     {
         shop.Conversation.LineEntered -= OfficerLine;
-        if (visuals.Arrest != null) shop.Get<CounterSecuritySession>().ReportEscortRequested -= visuals.Arrest.Escort;
+        shop.Get<CounterSecuritySession>().ReportEscortRequested -= HandleReportEscort;
         visuals.Arrest?.Dispose();
         view.Dispose();
     }
@@ -153,8 +159,9 @@ internal sealed class ShopCounterConversation
             portrait.gameObject.SetActive(portrait.sprite != null);
         }
         bool escorting = visuals.Arrest?.Escorting ?? false;
+        bool escortDeparture = visuals.Arrest?.EscortDeparture ?? false;
         if (fallen) visuals.Actor?.HideImmediately();
-        else if (escaped || escorting) visuals.Actor?.Show(null, null, leaveByEntrance: true);
+        else if (escaped || escortDeparture) visuals.Actor?.Show(null, null, leaveByEntrance: true);
         else visuals.Actor?.Show(visit, portrait.sprite);
         bool visible = !escorting && visit != null && !servicesOpen && (escaped ? (string)visit.Data["arrest.line"] != "alarm" &&
             visuals.Arrest?.WaitingForOfficer != true : visuals.Actor == null || portrait.sprite == null || visuals.Actor.AtCounter);
