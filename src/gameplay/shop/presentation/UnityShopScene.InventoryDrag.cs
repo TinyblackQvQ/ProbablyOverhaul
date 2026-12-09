@@ -220,7 +220,23 @@ public partial class UnityShopScene
             if (srcRegion.Width <= 0) continue;
             int origin = original.OriginIndex - srcRegion.Start;
             var p = formation.Project(item.Shape, origin % srcRegion.Width, origin / srcRegion.Width, delta.x, delta.y);
-            bool admitted = shop.MayTransfer(from,to,item) && (!checkPut || put.Accepted || put.Status == SlotPutStatus.InsufficientSpace);
+            bool overlapsSelection = false;
+            int pw = to.IsSocket ? 1 : p.Grid.GetWidth(p.Rotation), ph = to.IsSocket ? 1 : p.Grid.GetHeight(p.Rotation);
+            bool inBounds = to.IsSocket || p.X >= 0 && p.Y >= 0 && pw <= to.Width - p.X && ph <= to.Region.Height - p.Y;
+            if (!to.IsSocket && inBounds)
+            {
+                for (int sy = 0; sy < ph && !overlapsSelection; sy++)
+                    for (int sx = 0; sx < pw; sx++)
+                        if (p.Grid.Contains(sx, sy, p.Rotation) && to.At(p.X + sx, p.Y + sy) is { } held && items.Contains(held))
+                        { overlapsSelection = true; break; }
+            }
+            bool admitted = inBounds && shop.MayTransfer(from, to, item) && (!checkPut || put.Accepted || overlapsSelection && put.Status == SlotPutStatus.InsufficientSpace);
+            if (admitted && !checkPut && to.Storage != null)
+            {
+                int targetIndex = to.IsSocket ? slot.Index : to.Region.Index(p.X, p.Y);
+                bool flippedChanged = p.Flipped != (item.Shape.Flip?.Flipped == true);
+                admitted = to.CanAcceptAt(item, targetIndex, p.Rotation, p.Grid, overlapsSelection, flippedChanged);
+            }
             if (to.IsSocket)
             {
                 PaintInventoryCell(to,0,0,admitted && items.Count == 1 && (checkPut ? put.Accepted : to.FindPackInput(item) >= 0 || items.Contains(to.At(0,0))));

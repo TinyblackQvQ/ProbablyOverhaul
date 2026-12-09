@@ -737,7 +737,7 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         finally
         {
             if (item.Lifecycle == ItemLifecycle.Alive && !ReferenceEquals(socket.Installed, item) && !origin.Locate(item, out _))
-                RestoreAt(origin, item, placement.OriginIndex);
+                RestoreAt(origin, placement);
         }
     }
 
@@ -756,6 +756,8 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
                     Rotation = shape.Rotation, OldRotation = shape.Rotation, Flipped = flipped, OldFlipped = flipped });
             }
         }
+        else if (to.Storage is IItemSlotAdmission admission && !admission.CanPutItem(item, index))
+            return false;
         bool placed = false;
         try
         {
@@ -765,7 +767,7 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         finally
         {
             if (!placed && item.Lifecycle == ItemLifecycle.Alive && !to.Locate(item, out _) && !from.Locate(item, out _))
-                RestoreAt(from, item, placement.OriginIndex);
+                RestoreAt(from, placement);
         }
     }
 

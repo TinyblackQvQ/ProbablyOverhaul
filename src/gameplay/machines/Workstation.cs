@@ -79,7 +79,7 @@ public class WorkstationDefinition : MachineDefinition
 }
 
 /// <summary>Workstations with individual sockets and rectangular trays. Recipes own the processing rules.</summary>
-public class Workstation : ItemMachine, IItemDocumentStateComponent, IWorkstationAccess
+public class Workstation : ItemMachine, IItemDocumentStateComponent, IWorkstationAccess, ISlotItemCompatibility
 {
     private readonly IItemFactory factory;
     private readonly SlotGrid[] grids;
@@ -155,6 +155,7 @@ public class Workstation : ItemMachine, IItemDocumentStateComponent, IWorkstatio
             ? workstation.AcceptsInputHandler.Value(new WorkstationInputCheck(item, index, accepted))
             : accepted;
     }
+    public virtual bool AcceptsSlotItem(IGameItem item, int index) => AdmitsItem(item, index, null);
     public override bool CanPutItem(IGameItem item, int index, int? rotation = null, string side = null) =>
         AdmitsItem(item, index, side) && Place(Storage, item, index, rotation ?? item.Shape.Rotation, false);
     public override bool TryPutItem(IGameItem item, int index, int? rotation = null, string side = null)
