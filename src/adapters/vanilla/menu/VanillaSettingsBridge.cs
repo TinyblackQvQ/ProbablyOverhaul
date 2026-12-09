@@ -26,6 +26,7 @@ internal sealed class VanillaSettingsBridge : IDisposable
         internal string SectionKey;
         internal Func<string> ResolveSection;
         internal Func<float, string> FormatSliderValue;
+        internal Func<float, float> SnapSliderValue;
         internal Action PullFromConfig;
         internal Action PushToConfig;
         internal Action OnSettingChanged;
@@ -119,6 +120,7 @@ internal sealed class VanillaSettingsBridge : IDisposable
         ConfigEntry entry = null;
         Func<string> resolveSection = () => ModConfigSectionTitle(setting);
         Func<float, string> formatSliderValue = null;
+        Func<float, float> snapSliderValue = null;
         Action pull = null;
         Action push = null;
 
@@ -177,6 +179,7 @@ internal sealed class VanillaSettingsBridge : IDisposable
             Func<string> entryLabel = label;
             if (isSlider)
             {
+                snapSliderValue = raw => SnapInt(data, Mathf.RoundToInt(raw));
                 formatSliderValue = raw => FormatIntValue(data, SnapInt(data, Mathf.RoundToInt(raw)));
                 entryLabel = () => FormatSliderLabel(SettingLabel(setting), FormatIntValue(data, intSetting.ConfiguredValue));
             }
@@ -200,6 +203,7 @@ internal sealed class VanillaSettingsBridge : IDisposable
             Func<string> entryLabel = label;
             if (isSlider)
             {
+                snapSliderValue = raw => (float)SnapReal(data, raw);
                 formatSliderValue = raw => FormatFloatValue(data, (float)SnapReal(data, raw));
                 entryLabel = () => FormatSliderLabel(SettingLabel(setting), FormatFloatValue(data, floatSetting.ConfiguredValue));
             }
@@ -239,7 +243,7 @@ internal sealed class VanillaSettingsBridge : IDisposable
         var bound = new BoundModEntry
         {
             Setting = setting, Entry = entry, SectionKey = entry.Section,
-            ResolveSection = resolveSection, FormatSliderValue = formatSliderValue,
+            ResolveSection = resolveSection, FormatSliderValue = formatSliderValue, SnapSliderValue = snapSliderValue,
             PullFromConfig = pull, PushToConfig = push,
             OnSettingChanged = onSettingChanged
         };
@@ -297,7 +301,14 @@ internal sealed class VanillaSettingsBridge : IDisposable
             slider.onValueChanged.AddListener(UpdateLabel);
             (refreshSliders ??= new List<Action>()).Add(() =>
             {
-                if (slider != null) UpdateLabel(slider.value);
+                if (slider == null) return;
+                if (capturedItem.SnapSliderValue != null)
+                {
+                    float snapped = capturedItem.SnapSliderValue(slider.value);
+                    if (Math.Abs(slider.value - snapped) > 0.0001f)
+                        slider.SetValueWithoutNotify(snapped);
+                }
+                UpdateLabel(slider.value);
             });
         }
 
@@ -306,6 +317,12 @@ internal sealed class VanillaSettingsBridge : IDisposable
             var reset = window.Get("reset");
             if (reset?.button != null)
                 reset.button.onClick.AddListener(() =>
+                {
+                    for (int i = 0; i < refreshSliders.Count; i++) refreshSliders[i]();
+                });
+            var apply = window.Get("apply");
+            if (apply?.button != null)
+                apply.button.onClick.AddListener(() =>
                 {
                     for (int i = 0; i < refreshSliders.Count; i++) refreshSliders[i]();
                 });

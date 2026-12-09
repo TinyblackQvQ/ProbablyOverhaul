@@ -108,26 +108,6 @@ internal static class VanillaReputationLayout
         scroll.inertia = true;
         scroll.decelerationRate = 0.135f;
         scroll.scrollSensitivity = 48f;
-
-        var wheel = viewportObj.AddComponent<ReputationHorizontalWheel>();
-        wheel.Scroll = scroll;
         return (scroll, layoutRect);
-    }
-}
-
-internal sealed class ReputationHorizontalWheel : MonoBehaviour, UnityEngine.EventSystems.IScrollHandler
-{
-    internal ScrollRect Scroll;
-
-    public void OnScroll(UnityEngine.EventSystems.PointerEventData eventData)
-    {
-        if (Scroll == null || !Scroll.horizontal || Scroll.vertical || Scroll.content == null || Scroll.viewport == null)
-            return;
-        float delta = Mathf.Abs(eventData.scrollDelta.x) > 0.001f ? eventData.scrollDelta.x : -eventData.scrollDelta.y;
-        if (Mathf.Abs(delta) <= 0.001f) return;
-        float overflow = Scroll.content.rect.width - Scroll.viewport.rect.width;
-        if (overflow <= 0.5f) return;
-        float step = delta * Scroll.scrollSensitivity / overflow;
-        Scroll.horizontalNormalizedPosition = Mathf.Clamp01(Scroll.horizontalNormalizedPosition + step);
     }
 }
