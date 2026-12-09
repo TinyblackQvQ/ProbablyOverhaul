@@ -133,9 +133,10 @@ public static class WaterFilterContent
         WaterFilterDefinition def = null;
         def = DefineFilter(writer, id, width, height, b =>
         {
-            var filterComponent = new WaterFilter(bound, durability, recovery, recoveryPerNight, def);
+            var filterComponent = new WaterFilter(bound, durability, recovery, recoveryPerNight, def, minimumParticleSize);
             b.Add<IWaterFilter>(filterComponent);
             b.Add<IInletWaterFilter>(filterComponent);
+            b.Add<IWaterFilterRules>(filterComponent);
             b.Add<IWaterFilterWear>(filterComponent);
             if (cropCapacity) b.Add<IHarvestFilterCapacity>(filterComponent);
             if (priceByWear) b.Add<IItemUnitValue>(filterComponent);
@@ -182,13 +183,16 @@ public static class WaterFilterContent
         }
     }
 
-    public sealed class WaterFilter : ItemComponent, IInletWaterFilter, IWaterFilterWear, IHarvestFilterCapacity, IItemProcessor, IItemStateComponent, IItemUnitValue, IItemInfoProvider
+    public sealed class WaterFilter : ItemComponent, IInletWaterFilter, IWaterFilterRules, IWaterFilterWear, IHarvestFilterCapacity, IItemProcessor, IItemStateComponent, IItemUnitValue, IItemInfoProvider
     {
         private readonly WaterFilterRule[] rules;
+        private readonly IReadOnlyList<WaterFilterRule> readOnlyRules;
         private readonly WaterFilterDefinition definition;
         private readonly int recoveryPerNight;
         private int capacity;
         private readonly I18n.TextRef recovery;
+        public int? MinimumParticleSize { get; }
+        public IReadOnlyList<WaterFilterRule> Rules => readOnlyRules;
         public bool Regenerates => recovery != null;
         public ItemInfoEntry RecoveryHint => new(recovery.Value, null, Presentation.ItemHintStyle.Recovery);
         private int durability;
@@ -227,8 +231,16 @@ public static class WaterFilterContent
         }
         public WaterFilter(WaterFilterRule[] rules, int capacity, I18n.TextRef recovery = null,
             int recoveryPerNight = 50, WaterFilterDefinition definition = null)
+            : this(rules, capacity, recovery, recoveryPerNight, definition, minimumParticleSize: null) { }
+
+        public WaterFilter(WaterFilterRule[] rules, int capacity, I18n.TextRef recovery,
+            int recoveryPerNight, WaterFilterDefinition definition, int? minimumParticleSize)
         {
-            this.rules = rules ?? throw new ArgumentNullException(nameof(rules));
+            if (rules == null) throw new ArgumentNullException(nameof(rules));
+            var copy = (WaterFilterRule[])rules.Clone();
+            this.rules = copy;
+            readOnlyRules = Array.AsReadOnly(copy);
+            MinimumParticleSize = minimumParticleSize;
             this.definition = definition;
             this.recoveryPerNight = Math.Max(0, recoveryPerNight);
             durability = this.capacity = capacity;
