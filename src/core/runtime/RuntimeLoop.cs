@@ -37,6 +37,12 @@ public sealed class RuntimeLoop
     public double? ActualTicksPerSecond { get; private set; }
     public double? ActualFramesPerSecond { get; private set; }
     public bool IsPaused { get; private set; }
+    /// <summary>True while <see cref="RuntimeLoop"/> is dispatching a frame update.</summary>
+    public bool IsUpdating => updating;
+    /// <summary>True while <see cref="RuntimeLoop"/> is executing the per-frame fixed-step batch.</summary>
+    public bool IsInFixedStep { get; private set; }
+    /// <summary>Unscaled wall seconds supplied to the current or most recent frame update.</summary>
+    public double RealFrameSeconds { get; private set; }
     public event Action SampleCompleted;
     public event Action TickRateChanged;
 
@@ -105,6 +111,8 @@ public sealed class RuntimeLoop
         sampleTicks = sampleFrames = 0;
         requestedSteps = 0;
         IsPaused = false;
+        IsInFixedStep = false;
+        RealFrameSeconds = 0;
         simulationFrameSeconds = 0;
         ActualTicksPerSecond = null;
         ActualFramesPerSecond = null;
@@ -130,6 +138,7 @@ public sealed class RuntimeLoop
         if (overrun < boundaryTolerance) overrun = 0;
         double gameAfterBoundary = overrun > 0 ? gameSeconds * Math.Min(1, overrun / realSeconds) : 0;
         int nextSampleTicks = 0;
+        RealFrameSeconds = realSeconds;
         updating = true;
         try
         {
@@ -152,33 +161,38 @@ public sealed class RuntimeLoop
                 double elapsed = baselineStep;
                 // Retain at most one further frame's catch-up budget after this frame.
                 if (!pausedAtStart) pendingSeconds = Math.Min(pendingSeconds + gameSeconds, tickPeriod * (2 * frameBudget));
-                for (int i = 0; i < frameBudget && simulation != null; i++)
+                IsInFixedStep = true;
+                try
                 {
-                    if (pausedAtStart != IsPaused) break;
-                    if (pausedAtStart)
+                    for (int i = 0; i < frameBudget && simulation != null; i++)
                     {
-                        if (requestedSteps == 0) break;
-                        requestedSteps--;
+                        if (pausedAtStart != IsPaused) break;
+                        if (pausedAtStart)
+                        {
+                            if (requestedSteps == 0) break;
+                            requestedSteps--;
+                        }
+                        else
+                        {
+                            // Repeated subtraction can put an exact boundary a few ulps below its period.
+                            if (tickPeriod - pendingSeconds > tickPeriod * 1e-12) break;
+                            pendingSeconds = Math.Max(0, pendingSeconds - tickPeriod);
+                        }
+                        // After consuming this tick, pendingSeconds is its distance from frame end
+                        // in game time. Manual steps happen at dispatch and have no scheduled time.
+                        bool afterBoundary = overrun > 0 &&
+                            (pausedAtStart || pendingSeconds + tickPeriod * 1e-12 < gameAfterBoundary);
+                        uint revision = rootRevision;
+                        simulation.OnFixedUpdate(elapsed);
+                        if (revision != rootRevision || simulation == null) break;
+                        presentation?.OnFixedUpdate(elapsed);
+                        if (revision != rootRevision || simulation == null) break;
+                        steppedSeconds += elapsed;
+                        sampleTicks++;
+                        if (afterBoundary) nextSampleTicks++;
                     }
-                    else
-                    {
-                        // Repeated subtraction can put an exact boundary a few ulps below its period.
-                        if (tickPeriod - pendingSeconds > tickPeriod * 1e-12) break;
-                        pendingSeconds = Math.Max(0, pendingSeconds - tickPeriod);
-                    }
-                    // After consuming this tick, pendingSeconds is its distance from frame end
-                    // in game time. Manual steps happen at dispatch and have no scheduled time.
-                    bool afterBoundary = overrun > 0 &&
-                        (pausedAtStart || pendingSeconds + tickPeriod * 1e-12 < gameAfterBoundary);
-                    uint revision = rootRevision;
-                    simulation.OnFixedUpdate(elapsed);
-                    if (revision != rootRevision || simulation == null) break;
-                    presentation?.OnFixedUpdate(elapsed);
-                    if (revision != rootRevision || simulation == null) break;
-                    steppedSeconds += elapsed;
-                    sampleTicks++;
-                    if (afterBoundary) nextSampleTicks++;
                 }
+                finally { IsInFixedStep = false; }
             }
             if (frameRevision == rootRevision && active)
             {
@@ -219,6 +233,7 @@ public sealed class RuntimeLoop
     internal void LateUpdate(double realSeconds)
     {
         runtime.RequireMainThread();
+        RealFrameSeconds = realSeconds;
         simulation?.OnLateUpdate(simulationFrameSeconds);
         presentation?.OnLateUpdate(realSeconds);
     }

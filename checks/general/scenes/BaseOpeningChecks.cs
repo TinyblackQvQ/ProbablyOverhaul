@@ -1128,6 +1128,29 @@ internal static class BaseOpeningChecks
                 !shop.CanOpenWindow(target) && !shop.TryExecutePanelCommand(target, controls, 0),
                 "removing a nested item revokes the old window's access");
         }
+        using (var jug = content.ItemFactory.Create(Id("item/water_jug")))
+        {
+            var container = jug.Get<ILiquidContainer>();
+            var waterChem = container.Contents.Catalog.Get(Id("chemical/water"));
+            void FillMl(int ml)
+            {
+                var next = new GameLiquid(container.Contents.Catalog);
+                next.SetAmount(waterChem, ml * 1000);
+                container.SetContents(next);
+            }
+            FillMl(1000);
+            var rows = new ProbablyOverhaul.Unity.ShopItemInfoRows();
+            Check(rows.Read(jug, ItemInfoView.Details, force: true, includeItemText: true, unscaledTime: 1.0f) &&
+                rows.FormatText().Contains("1000mL", StringComparison.Ordinal), "initial liquid tooltip displays 1000mL");
+            FillMl(2000);
+            Check(rows.Read(jug, ItemInfoView.Details, includeItemText: true, unscaledTime: 1.02f) &&
+                rows.FormatText().Contains("2000mL", StringComparison.Ordinal), "first liquid change after bind updates immediately");
+            FillMl(3000);
+            Check(!rows.Read(jug, ItemInfoView.Details, includeItemText: true, unscaledTime: 1.05f),
+                "rapid consecutive InformationVersion updates are paced within the 0.1s tooltip window");
+            Check(rows.Read(jug, ItemInfoView.Details, includeItemText: true, unscaledTime: 1.13f) &&
+                rows.FormatText().Contains("3000mL", StringComparison.Ordinal), "settled liquid volume renders once the pacing interval elapses");
+        }
         Console.WriteLine("BASE OPENINGS PASS days 1–3 visits, wholesale, inspection and a continuous apprentice run through first rent; eviction, water, printing and upgrades.");
     }
 }

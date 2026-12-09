@@ -79,12 +79,12 @@ public static partial class WindowUI
             keyboard.Surface = scroll;
             var list = new WindowListRows<T>(mount, scroll, bar, rows, drawRow, gap);
             mount.OnClose(list.Close);
-            changed?.Invoke(mount, list.Refresh);
+            changed?.Invoke(mount, mount.Coalesce(list.Refresh));
             list.Refresh();
             if (reveal != null)
             {
                 void Reveal() => list.Reveal(reveal.Read());
-                reveal.Changes?.Invoke(mount, Reveal);
+                reveal.Changes?.Invoke(mount, mount.Coalesce(Reveal));
                 Reveal();
             }
         };
@@ -143,7 +143,7 @@ internal sealed class WindowListRows<T>
         internal bool Visible;
         internal Row(WindowMount parent, RectTransform content, Action<Vector2> resize)
         {
-            Lifetime = new WindowLifetime(parent.Skin, () => parent.AcceptsInput, parent.Lifetime.Translate, parent.Lifetime.LanguageChanged);
+            Lifetime = new WindowLifetime(parent.Skin, () => parent.AcceptsInput, parent.Lifetime.Translate, parent.Lifetime.LanguageChanged, parent.Lifetime.Coalescer);
             Mount = new UnityWindowMount(content, "Row", parent.Font, Lifetime, resize);
         }
         internal void Close()

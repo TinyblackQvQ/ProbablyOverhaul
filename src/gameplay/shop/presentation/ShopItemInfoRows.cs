@@ -17,7 +17,8 @@ public class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
     private int written;
     private int readVersion, holderVersion, holderInformationVersion, itemCategoryVersion, baseCategoryVersion;
     private bool showAlleles, lastUnpaid;
-    private float nextProviderRead;
+    private const float MinChangedReadInterval = 0.1f;
+    private float nextProviderRead, nextChangedRead, lastReadTime;
     private bool rebind;
     private System.Func<string, string> translate;
     private ItemInfoEntry statusSource, translatedStatus;
@@ -242,16 +243,23 @@ public class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
             int holderInformation = (storage?.Holder as IItemOwnedComponent)?.Owner?.Components.InformationVersion ?? 0;
             int categories = item.Categories.Revision, definition = item.Definition.CategoryRevision;
             // A component may read the clock or change externally without notifying its host.
-            // Only the currently hovered item is polled, at most four times per second while unchanged.
-            if (!rebind && readVersion == version && holderVersion == holder && holderInformationVersion == holderInformation && lastUnpaid == unpaid &&
-                scanned == showAlleles && itemCategoryVersion == categories && baseCategoryVersion == definition &&
-                unscaledTime < nextProviderRead) return false;
+            // Poll unchanged hovers at 4 Hz and pace continuous InformationVersion bursts at 10 Hz.
+            bool infoChanged = readVersion != version || holderInformationVersion != holderInformation;
+            bool stateChanged = holderVersion != holder || lastUnpaid != unpaid ||
+                scanned != showAlleles || itemCategoryVersion != categories || baseCategoryVersion != definition;
+            if (!rebind && !stateChanged)
+            {
+                if (!infoChanged && unscaledTime < nextProviderRead) return false;
+                if (infoChanged && unscaledTime > lastReadTime && unscaledTime < nextChangedRead) return false;
+            }
             readVersion = version;
             holderVersion = holder;
             holderInformationVersion = holderInformation;
             itemCategoryVersion = categories;
             baseCategoryVersion = definition;
             lastUnpaid = unpaid;
+            lastReadTime = unscaledTime;
+            nextChangedRead = rebind ? unscaledTime : unscaledTime + MinChangedReadInterval;
             nextProviderRead = unscaledTime + .25f;
         }
         else if (!rebind && item == null && rows.Count == 0) return false;

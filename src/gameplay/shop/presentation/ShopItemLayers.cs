@@ -35,51 +35,60 @@ public class ShopItemLayers : IDisposable
         internal void Sync()
         {
             if (Host == null || Icon == null) return;
+            Vector2 min, max;
             if (!Icon.preserveAspect || Icon.sprite == null)
             {
-                Host.anchorMin = Vector2.zero;
-                Host.anchorMax = Vector2.one;
-                Host.offsetMin = Host.offsetMax = Vector2.zero;
-                return;
-            }
-            var rect = Icon.rectTransform.rect;
-            var spriteSize = Icon.sprite.rect.size;
-            if (rect.width <= 0f || rect.height <= 0f || spriteSize.x <= 0f || spriteSize.y <= 0f)
-            {
-                Host.anchorMin = Vector2.zero;
-                Host.anchorMax = Vector2.one;
-                Host.offsetMin = Host.offsetMax = Vector2.zero;
-                return;
-            }
-            float rectRatio = rect.width / rect.height;
-            float spriteRatio = spriteSize.x / spriteSize.y;
-            if (spriteRatio > rectRatio)
-            {
-                float h = rectRatio / spriteRatio;
-                float pad = (1f - h) * 0.5f;
-                Host.anchorMin = new Vector2(0f, pad);
-                Host.anchorMax = new Vector2(1f, 1f - pad);
+                min = Vector2.zero;
+                max = Vector2.one;
             }
             else
             {
-                float w = spriteRatio / rectRatio;
-                float pad = (1f - w) * 0.5f;
-                Host.anchorMin = new Vector2(pad, 0f);
-                Host.anchorMax = new Vector2(1f - pad, 1f);
+                var rect = Icon.rectTransform.rect;
+                var spriteSize = Icon.sprite.rect.size;
+                if (rect.width <= 0f || rect.height <= 0f || spriteSize.x <= 0f || spriteSize.y <= 0f)
+                {
+                    min = Vector2.zero;
+                    max = Vector2.one;
+                }
+                else
+                {
+                    float rectRatio = rect.width / rect.height;
+                    float spriteRatio = spriteSize.x / spriteSize.y;
+                    if (spriteRatio > rectRatio)
+                    {
+                        float pad = (1f - rectRatio / spriteRatio) * 0.5f;
+                        min = new Vector2(0f, pad);
+                        max = new Vector2(1f, 1f - pad);
+                    }
+                    else
+                    {
+                        float pad = (1f - spriteRatio / rectRatio) * 0.5f;
+                        min = new Vector2(pad, 0f);
+                        max = new Vector2(1f - pad, 1f);
+                    }
+                }
             }
-            Host.offsetMin = Host.offsetMax = Vector2.zero;
+            if (Host.anchorMin != min) Host.anchorMin = min;
+            if (Host.anchorMax != max) Host.anchorMax = max;
+            if (Host.offsetMin != Vector2.zero) Host.offsetMin = Vector2.zero;
+            if (Host.offsetMax != Vector2.zero) Host.offsetMax = Vector2.zero;
         }
     }
 
     private readonly ShopViewResources resources;
     private readonly ItemRenderQueue queue;
+    private readonly Func<Action, Action> coalesce;
     private readonly Dictionary<IGameItem, Shared> items = new(ItemReferenceComparer.Instance);
     private readonly Dictionary<Image, Entry> views = new();
 
     public ShopItemLayers(ItemRenderQueue queue, ShopViewResources resources)
+        : this(queue, resources, null) { }
+
+    public ShopItemLayers(ItemRenderQueue queue, ShopViewResources resources, Func<Action, Action> coalesce)
     {
         this.resources = resources;
         this.queue = queue;
+        this.coalesce = coalesce;
     }
 
     public void Show(Image icon, IGameItem item)
@@ -144,13 +153,17 @@ public class ShopItemLayers : IDisposable
         Action refresh = null;
         if (state != null)
         {
-            refresh = () =>
+            Action apply = () =>
             {
                 queue.RequireThread();
-                icon.sprite = resources.Art(variant.Art) ?? resources.UnknownItem;
+                if (icon == null || !views.TryGetValue(icon, out var current) || !ReferenceEquals(current.Item, item)) return;
+                var next = resources.Art(variant.Art) ?? resources.UnknownItem;
+                if (ReferenceEquals(icon.sprite, next)) return;
+                icon.sprite = next;
                 aspectHost?.Sync();
                 sharedBinding?.Binding.RequestBaseRedraw();
             };
+            refresh = coalesce != null ? coalesce(apply) : apply;
             state.Changed += refresh;
         }
         views.Add(icon, new Entry

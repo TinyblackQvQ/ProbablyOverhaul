@@ -37,8 +37,22 @@ public class WindowHost : IDisposable
     }
     public IWindowScene Scene { get; }
     private readonly Action raiseLayer;
+    private readonly Func<Action, Action> coalesceUi;
     public WindowHost(IWindowScene scene, Action raiseLayer = null)
-    { Scene = scene ?? throw new ArgumentNullException(nameof(scene)); this.raiseLayer = raiseLayer; }
+        : this(scene, raiseLayer, null) { }
+    public WindowHost(IWindowScene scene, Action raiseLayer, Func<Action, Action> coalesceUi)
+    {
+        Scene = scene ?? throw new ArgumentNullException(nameof(scene));
+        this.raiseLayer = raiseLayer;
+        this.coalesceUi = coalesceUi;
+    }
+
+    /// <summary>Wrap a UI invalidation callback so bursts raised during fixed-step simulation flush once per frame.</summary>
+    public Action Coalesce(Action refresh)
+    {
+        if (refresh == null) throw new ArgumentNullException(nameof(refresh));
+        return coalesceUi != null ? coalesceUi(refresh) : refresh;
+    }
 
     public bool IsMounted(IWindow window) => Index(window) >= 0;
     public IWindow Top => stack.Count == 0 ? null : stack[stack.Count - 1];

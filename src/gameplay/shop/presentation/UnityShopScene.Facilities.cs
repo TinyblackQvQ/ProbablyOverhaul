@@ -72,14 +72,17 @@ public partial class UnityShopScene
         var hint = rect.gameObject.AddComponent<ShopFixtureHint>();
         hint.Caption = () => face.Item == null ? null : caption(face.Item);
         hint.Hover = HoverFixture;
-        face.Refresh = () =>
+        face.Refresh = CoalesceUi(() =>
         {
+            if (rect == null) return;
             surrounding?.Invoke(face.Item != null);
-            rect.gameObject.SetActive(face.Item != null && !shop.IsOutside);
+            bool visible = face.Item != null && !shop.IsOutside;
+            if (rect.gameObject.activeSelf != visible) rect.gameObject.SetActive(visible);
             if (face.Item == null) return;
-            icon.sprite = visuals.SpriteFor(face.Item);
-            if (icon.sprite != null) rect.sizeDelta = icon.sprite.rect.size;
-        };
+            var sprite = visuals.SpriteFor(face.Item);
+            if (!ReferenceEquals(icon.sprite, sprite)) icon.sprite = sprite;
+            if (sprite != null && rect.sizeDelta != sprite.rect.size) rect.sizeDelta = sprite.rect.size;
+        });
         var button = WindowUI.Button(rect,icon,() =>
         {
             var itemTarget = face.Item != null ? new ShopWindowTarget(ShopArea.Facilities, face.Item) : null;

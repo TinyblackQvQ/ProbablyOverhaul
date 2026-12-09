@@ -81,7 +81,7 @@ public partial class UnityShopScene
         {
             WindowLanguageChanged += refresh;
             mount.OnClose(() => WindowLanguageChanged -= refresh);
-        });
+        }, CoalesceUi);
 
     private void ReleaseComponentWindow(Scenes.IWindow window)
     {

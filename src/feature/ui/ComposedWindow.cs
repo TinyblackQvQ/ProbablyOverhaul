@@ -31,7 +31,7 @@ public class ComposedWindow : UnityWindow, IPositionedWindow
 
     protected override void Build(RectTransform root)
     {
-        lifetime = new WindowLifetime(skin, canInteract, translate, languageChanged);
+        lifetime = new WindowLifetime(skin, canInteract, translate, languageChanged, Host != null ? Host.Coalesce : null);
         var surface = new GameObject("Window input surface", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
         surface.color = Color.clear;
         surface.canvasRenderer.cullTransparentMesh = false;
