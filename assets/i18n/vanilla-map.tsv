@@ -2555,6 +2555,7 @@ probablystolen::localization/Mechanic:mech_condition_ghostwater	probablystolen::
 probablystolen::localization/Mechanic:mech_condition_rustwater	probablystolen::interface/shop:liquid_rust
 probablystolen::localization/Mechanic:mech_condition_gutterflow	probablystolen::interface/shop:liquid_gutter
 probablystolen::localization/Mechanic:mech_printer_label_power	probablystolen::interface/shop:power
+probablystolen::localization/Mechanic:mech_moisture_farm_label_note	probablystolen::interface/shop:note
 probablystolen::localization/Mechanic:item_feature_category_water_purity	probablystolen::interface/shop:tooltip_water_purity
 probablystolen::localization/Mechanic:item_feature_category_water_purity	probablystolen::tooltip/item:water_purity
 probablystolen::localization/UI:ui_nego_condition	probablystolen::interface/shop:tooltip_condition

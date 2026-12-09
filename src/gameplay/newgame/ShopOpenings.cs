@@ -18,9 +18,9 @@ using ProbablyOverhaul.Story;
 
 namespace ProbablyOverhaul.NewGame;
 
-internal static class ShopOpenings
+public static class ShopOpenings
 {
-    private static readonly PlayerPropertyKey<bool> StandardStartingTapes = new("ps::player_property/standard_starting_tapes");
+    public static readonly PlayerPropertyKey<bool> StandardStartingTapes = new("ps::player_property/standard_starting_tapes");
     private class PropertyPerk<T> : Perks.PerkDefinition
     {
         private readonly PlayerPropertyKey<T> key;
@@ -317,19 +317,22 @@ internal static class ShopOpenings
         });
         plan.OnRegister(BuiltInFlows.StartingScenarios, w =>
         {
+            var factory = w.Registration.ItemFactory;
             w.OnStartingRun(run =>
             {
-                if (!run.SkipIntro) return;
-                var flags = run.Player.Get<StoryFlags>();
-                flags.Set("tutorial.afterhoursIntroduced", true);
-                flags.Set("tutorial.displayCaseIntroduced", true);
-                flags.Set("tutorial.stolenIntroduced", true);
-                flags.Set(Story.Content.ShopStoryContent.JacksonIntroduced, true);
-                flags.Set("tutorial.contrabandIntroduced", true);
-                flags.Set("tutorial.visualInspectionIntroduced", true);
-                flags.Set(InspectionSupplies.InjectorsIntroduced, true);
+                if (run.SkipIntro)
+                {
+                    var flags = run.Player.Get<StoryFlags>();
+                    flags.Set("tutorial.afterhoursIntroduced", true);
+                    flags.Set("tutorial.displayCaseIntroduced", true);
+                    flags.Set("tutorial.stolenIntroduced", true);
+                    flags.Set(Story.Content.ShopStoryContent.JacksonIntroduced, true);
+                    flags.Set("tutorial.contrabandIntroduced", true);
+                    flags.Set("tutorial.visualInspectionIntroduced", true);
+                    flags.Set(InspectionSupplies.InjectorsIntroduced, true);
+                }
+                GrantStandardOpeningKit(run, factory, run.Scenario.IncludeStandardDossier, run.Scenario.IncludeStandardSupplies);
             });
-            var factory = w.Registration.ItemFactory;
             Scenario("apprentice", "generalist", "Apprentice", "Start with a storage bay, food and household goods.", Apprentice);
             Scenario("rancher", "rancher", "Rancher", "Raise livestock.", run => FarmConnections.StartRanch(run,factory));
             Scenario("aquafarmer", "aquafarmer", "Aquafarmer", "Breed fish in recirculating aquaculture systems.", run => FarmConnections.StartAquaculture(run,factory));
@@ -392,49 +395,61 @@ internal static class ShopOpenings
             {
                 var id = new ResourceId("ps", "scenario", key);
                 w.Register(new StartingScenarioDefinition(id, Label(w, id, "title", textKey, title),
-                    Label(w, id, "description", textKey + "_body", description), forceSkipIntro: skipIntro, confirmOnFirstRun: key != "apprentice", initializeNew: run =>
-                    {
-                        run.Shop.AddStartingItem(StockItem.Item("mentor_contract"), ShopArea.Dossier);
-                        if (run.SkipIntro)
-                        {
-                            void Dossier(string id) => run.Shop.AddStartingItem(StockItem.Item(id), ShopArea.Dossier);
-                            Dossier("joe_card");
-                            Dossier("intel_sec");
-                            if (run.Player.Properties.Get(ShopPlayerProperties.PostedFugitivesVisit)) Dossier("wanted_paper");
-                            if (key != "rock_bottom")
-                            {
-                                foreach (string id in new[] { "magnifier", "labeler", "topical_bandage_item" })
-                                    run.Shop.AddStartingItem(StockItem.Item(id));
-                                run.Shop.AddStartingItem(StockItem.Item("fanny_pack"));
-                                Dossier("cigarette_guide");
-                                Dossier("cigarette_color");
-                            }
-                            var flags = run.Player.Get<StoryFlags>();
-                            if (key != "rock_bottom" && !run.Player.Properties.Get(ShopPlayerProperties.Sentinel))
-                                run.Shop.AddStartingItem(StockItem.Item("injector_guide"), ShopArea.Dossier);
-                            if (run.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess))
-                            {
-                                flags.Set(Story.Content.ShopStoryContent.StampsIntroduced, true);
-                                if (key != "rock_bottom") { Dossier("stamp_guide"); Dossier("logo_checker"); }
-                            }
-                            run.Shop.AddStartingItem(StockItem.Item("tutorial_book"), ShopArea.Dossier, book =>
-                            {
-                                var storage = book.Get<IItemStorageAccess>();
-                                bool banned = !run.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess);
-                                foreach (string topic in Story.Content.MentorPages.HandbookTopics)
-                                {
-                                    if (banned && topic is "commissary" or "stamp") continue;
-                                    StockItem.Fill(factory, storage, "tutorial_page", 1, page => Story.Content.MentorPages.Print(page, topic));
-                                }
-                            });
-                        }
-                        if (key != "rock_bottom" && run.Player.Properties.Get(StandardStartingTapes))
-                            foreach (var tape in new[] { "cassette3d", "cassette4d", "cassette5d", "cassette6d" })
-                                run.Shop.AddStartingItem(StockItem.Item(tape), ShopArea.CassetteStorage);
-                        start(run);
-                    }));
+                    Label(w, id, "description", textKey + "_body", description), forceSkipIntro: skipIntro, confirmOnFirstRun: key != "apprentice", initializeNew: start)
+                {
+                    IncludeStandardSupplies = key != "rock_bottom"
+                });
             }
         });
+    }
+
+    /// <summary>Grants the standard base-game opening dossier documents, starter tools/guides, and cassettes for a new run.</summary>
+    public static void GrantStandardOpeningKit(GameRun run, IItemFactory factory, bool includeDossier = true, bool includeSupplies = true)
+    {
+        if (run == null) throw new ArgumentNullException(nameof(run));
+        if (factory == null) throw new ArgumentNullException(nameof(factory));
+        if (includeDossier)
+            run.Shop.AddStartingItem(StockItem.Item("mentor_contract"), ShopArea.Dossier);
+        if (run.SkipIntro)
+        {
+            void Dossier(string id) => run.Shop.AddStartingItem(StockItem.Item(id), ShopArea.Dossier);
+            if (includeDossier)
+            {
+                Dossier("joe_card");
+                Dossier("intel_sec");
+                if (run.Player.Properties.Get(ShopPlayerProperties.PostedFugitivesVisit)) Dossier("wanted_paper");
+            }
+            if (includeSupplies)
+            {
+                foreach (string id in new[] { "magnifier", "labeler", "topical_bandage_item" })
+                    run.Shop.AddStartingItem(StockItem.Item(id));
+                run.Shop.AddStartingItem(StockItem.Item("fanny_pack"));
+                Dossier("cigarette_guide");
+                Dossier("cigarette_color");
+            }
+            var flags = run.Player.Get<StoryFlags>();
+            if (includeSupplies && !run.Player.Properties.Get(ShopPlayerProperties.Sentinel))
+                run.Shop.AddStartingItem(StockItem.Item("injector_guide"), ShopArea.Dossier);
+            if (run.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess))
+            {
+                if (includeDossier) flags.Set(Story.Content.ShopStoryContent.StampsIntroduced, true);
+                if (includeSupplies) { Dossier("stamp_guide"); Dossier("logo_checker"); }
+            }
+            if (includeDossier)
+                run.Shop.AddStartingItem(StockItem.Item("tutorial_book"), ShopArea.Dossier, book =>
+                {
+                    var storage = book.Get<IItemStorageAccess>();
+                    bool banned = !run.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess);
+                    foreach (string topic in Story.Content.MentorPages.HandbookTopics)
+                    {
+                        if (banned && topic is "commissary" or "stamp") continue;
+                        StockItem.Fill(factory, storage, "tutorial_page", 1, page => Story.Content.MentorPages.Print(page, topic));
+                    }
+                });
+        }
+        if (includeSupplies && run.Player.Properties.Get(StandardStartingTapes))
+            foreach (var tape in new[] { "cassette3d", "cassette4d", "cassette5d", "cassette6d" })
+                run.Shop.AddStartingItem(StockItem.Item(tape), ShopArea.CassetteStorage);
     }
 
     private static void Apprentice(GameRun run)

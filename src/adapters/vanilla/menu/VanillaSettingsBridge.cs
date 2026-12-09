@@ -23,6 +23,9 @@ internal sealed class VanillaSettingsBridge : IDisposable
     {
         internal Setting Setting;
         internal ConfigEntry Entry;
+        internal string SectionKey;
+        internal Func<string> ResolveSection;
+        internal Func<float, string> FormatSliderValue;
         internal Action PullFromConfig;
         internal Action PushToConfig;
         internal Action OnSettingChanged;
@@ -114,6 +117,8 @@ internal sealed class VanillaSettingsBridge : IDisposable
         }
 
         ConfigEntry entry = null;
+        Func<string> resolveSection = () => ModConfigSectionTitle(setting);
+        Func<float, string> formatSliderValue = null;
         Action pull = null;
         Action push = null;
 
@@ -166,32 +171,46 @@ internal sealed class VanillaSettingsBridge : IDisposable
         else if (setting is Setting<int> intSetting)
         {
             var data = (setting.Slot as SettingSlot<IntSetting>)?.Data;
-            int? min = data is { HasProgressBarSlider: true } ? data.Min : null;
-            int? max = data is { HasProgressBarSlider: true } ? Math.Max(data.Min + 1, data.Max) : null;
-            var typed = config.Define(key, intSetting.DefaultValue, section, label, min, max, tip, setting.RequiresRestart);
+            bool isSlider = data is { HasProgressBarSlider: true };
+            int? min = isSlider ? data.Min : null;
+            int? max = isSlider ? Math.Max(data.Min + 1, data.Max) : null;
+            Func<string> entryLabel = label;
+            if (isSlider)
+            {
+                formatSliderValue = raw => FormatIntValue(data, SnapInt(data, Mathf.RoundToInt(raw)));
+                entryLabel = () => FormatSliderLabel(SettingLabel(setting), FormatIntValue(data, intSetting.ConfiguredValue));
+            }
+            var typed = config.Define(key, intSetting.DefaultValue, section, entryLabel, min, max, tip, setting.RequiresRestart);
             entry = typed;
             typed.Set(intSetting.ConfiguredValue);
             pull = () =>
             {
-                int v = typed.Value;
-                if (data != null) v = Mathf.Clamp(v, Math.Min(data.Min, data.Max), Math.Max(data.Min, data.Max));
+                int v = data != null ? (isSlider ? SnapInt(data, typed.Value) : Mathf.Clamp(typed.Value, Math.Min(data.Min, data.Max), Math.Max(data.Min, data.Max))) : typed.Value;
                 if (intSetting.SetValue(v)) saveSettings();
+                if (typed.Value != v) typed.Set(v);
             };
             push = () => typed.Set(intSetting.ConfiguredValue);
         }
         else if (setting is Setting<float> floatSetting)
         {
             var data = (setting.Slot as SettingSlot<FloatSetting>)?.Data;
-            float? min = data is { HasProgressBarSlider: true } ? data.Min : null;
-            float? max = data is { HasProgressBarSlider: true } ? Math.Max(data.Min + 0.01f, data.Max) : null;
-            var typed = config.Define(key, floatSetting.DefaultValue, section, label, min, max, tip, setting.RequiresRestart);
+            bool isSlider = data is { HasProgressBarSlider: true };
+            float? min = isSlider ? data.Min : null;
+            float? max = isSlider ? Math.Max(data.Min + 0.01f, data.Max) : null;
+            Func<string> entryLabel = label;
+            if (isSlider)
+            {
+                formatSliderValue = raw => FormatFloatValue(data, (float)SnapReal(data, raw));
+                entryLabel = () => FormatSliderLabel(SettingLabel(setting), FormatFloatValue(data, floatSetting.ConfiguredValue));
+            }
+            var typed = config.Define(key, floatSetting.DefaultValue, section, entryLabel, min, max, tip, setting.RequiresRestart);
             entry = typed;
             typed.Set(floatSetting.ConfiguredValue);
             pull = () =>
             {
-                float v = typed.Value;
-                if (data != null) v = Mathf.Clamp(v, Math.Min(data.Min, data.Max), Math.Max(data.Min, data.Max));
+                float v = data != null ? (isSlider ? (float)SnapReal(data, typed.Value) : Mathf.Clamp(typed.Value, Math.Min(data.Min, data.Max), Math.Max(data.Min, data.Max))) : typed.Value;
                 if (floatSetting.SetValue(v)) saveSettings();
+                if (Math.Abs(typed.Value - v) > 0.0001f) typed.Set(v);
             };
             push = () => typed.Set(floatSetting.ConfiguredValue);
         }
@@ -219,7 +238,9 @@ internal sealed class VanillaSettingsBridge : IDisposable
         };
         var bound = new BoundModEntry
         {
-            Setting = setting, Entry = entry, PullFromConfig = pull, PushToConfig = push,
+            Setting = setting, Entry = entry, SectionKey = entry.Section,
+            ResolveSection = resolveSection, FormatSliderValue = formatSliderValue,
+            PullFromConfig = pull, PushToConfig = push,
             OnSettingChanged = onSettingChanged
         };
         list.Add(bound);
@@ -237,6 +258,90 @@ internal sealed class VanillaSettingsBridge : IDisposable
         }
         finally { syncing = false; }
     }
+
+    internal void EnhanceModConfigWindow(string modId, CustomUIWindow window)
+    {
+        if (window == null || !window.IsAlive || string.IsNullOrEmpty(modId) || !modConfigs.TryGetValue(modId, out var entries))
+            return;
+
+        var updatedSections = new HashSet<string>(StringComparer.Ordinal);
+        List<Action> refreshSliders = null;
+        for (int i = 0; i < entries.Count; i++)
+        {
+            var item = entries[i];
+            if (!string.IsNullOrEmpty(item.SectionKey) && updatedSections.Add(item.SectionKey))
+            {
+                var header = window.Get("section_" + item.SectionKey);
+                string localized = item.ResolveSection?.Invoke();
+                if (header?.text != null && !string.IsNullOrEmpty(localized))
+                    header.text.text = localized;
+            }
+
+            if (item.FormatSliderValue == null || item.Entry == null) continue;
+            var sliderElement = window.Get(item.Entry.Key);
+            var labelElement = window.Get("label_" + item.Entry.Key);
+            if (sliderElement?.slider == null || labelElement?.text == null) continue;
+
+            var capturedItem = item;
+            var slider = sliderElement.slider;
+            var labelText = labelElement.text;
+            string linkSuffix = capturedItem.Entry.Tooltip != null
+                ? $" <link=\"modcfg:{modId}:{capturedItem.Entry.Key}\"><sprite name=\"info\" tint=1></link>"
+                : "";
+            void UpdateLabel(float raw)
+            {
+                if (labelText == null) return;
+                labelText.text = FormatSliderLabel(SettingLabel(capturedItem.Setting), capturedItem.FormatSliderValue(raw)) + linkSuffix;
+            }
+            UpdateLabel(slider.value);
+            slider.onValueChanged.AddListener(UpdateLabel);
+            (refreshSliders ??= new List<Action>()).Add(() =>
+            {
+                if (slider != null) UpdateLabel(slider.value);
+            });
+        }
+
+        if (refreshSliders != null)
+        {
+            var reset = window.Get("reset");
+            if (reset?.button != null)
+                reset.button.onClick.AddListener(() =>
+                {
+                    for (int i = 0; i < refreshSliders.Count; i++) refreshSliders[i]();
+                });
+        }
+    }
+
+    internal static string FormatSliderLabel(string baseLabel, string formattedValue) =>
+        string.IsNullOrEmpty(formattedValue) ? baseLabel : $"{baseLabel} ({formattedValue})";
+
+    private static int SnapInt(IntSetting data, int raw)
+    {
+        int min = Math.Min(data.Min, data.Max);
+        int max = Math.Max(data.Min, data.Max);
+        int step = Math.Max(1, data.SliderStep);
+        return step <= 1
+            ? Mathf.Clamp(raw, min, max)
+            : Mathf.Clamp(min + Mathf.RoundToInt((raw - min) / (float)step) * step, min, max);
+    }
+
+    private static string FormatIntValue(IntSetting data, int value) =>
+        data?.Format != null
+            ? data.Format(value)
+            : value.ToString(CultureInfo.InvariantCulture) + (data?.Suffix ?? "");
+
+    private static double SnapReal(FloatSetting data, float raw)
+    {
+        float min = Math.Min(data.Min, data.Max);
+        float max = Math.Max(min + 0.01f, Math.Max(data.Min, data.Max));
+        double step = data != null && data.Step > 0 ? data.Step : 0.1;
+        return Math.Clamp(min + Math.Round((raw - min) / step) * step, min, max);
+    }
+
+    private static string FormatFloatValue(FloatSetting data, float value) =>
+        data?.FormatValue != null
+            ? data.FormatValue(value)
+            : value.ToString(data?.Format ?? "0.##", CultureInfo.InvariantCulture) + (data?.Suffix ?? "");
 
     private string ResolveModId(Setting setting)
     {
