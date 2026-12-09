@@ -13,7 +13,7 @@
 在项目根目录运行以下命令。需要对应 REV13 安装、仓库本地反编译基线、.NET SDK 和 Python 的 UnityPy 包。输出目录可替换。检查会构建并加载当前 PO，读取游戏安装的 Unity 语言包，全程离线。
 
 ```powershell
-python checks/general/playtest-audit/audit.py --game-data "F:/Steam/steamapps/common/Probably Stolen/Probably Stolen_Data" --output dist/playtest-audit
+python checks/general/playtest-audit/audit.py --game-data "<GameDir>/Probably Stolen_Data" --output dist/playtest-audit
 ```
 
 脚本枚举 11 套语言资源、当前映射表、575 个原版物品工厂，以及当前 PO 实际装配的 453 种物品。默认实例以英文生成摘要和详情。机器升级提示在每种已安装语言下，使用实际 PO 物品、升级操作及 Tooltip 生成器逐级与 REV13 原文比较。原版缺译的字段沿用英文。商店定向验证另覆盖两种教程设置、四种首日供应商、暗灯及电话付款。
@@ -34,7 +34,7 @@ python checks/general/playtest-audit/audit.py --game-data "F:/Steam/steamapps/co
 
 ## 2026-12-01 反馈逐项记录
 
-把当前的悬停检查指向反馈时隔离游戏实际安装的旧 Runtime DLL，中文和英文的 906 次悬停检出 42 处差异。记录在 `dist/playtest-audit/prior-install/shop-hover-differences.jsonl`，包括电子元件的 `[material]`、暗灯的 `thief`、发报器的 `{0}` 和动物笼的耐久行。修正后同一检查覆盖 453 种物品、11 种语言，共 4,983 次。正文与原版之间任意新增或漏掉的一句普通文字，需要两侧实际取文后比较；运行期采集参见 [悬停全文对照](../../experiments/tooltip-parity/README.md)。
+把当前的悬停检查指向反馈时隔离游戏实际安装的旧 Runtime DLL，中文和英文的 906 次悬停检出 42 处差异。记录在 `dist/playtest-audit/prior-install/shop-hover-differences.jsonl`，包括电子元件的 `[material]`、暗灯的 `thief`、发报器的 `{0}` 和动物笼的耐久行。修正后同一检查覆盖 453 种物品、11 种语言，共 4,983 次。正文与原版之间任意新增或漏掉的一句普通文字，需要两侧实际取文后比较；运行期采集参见本地开发目录 `experiments/tooltip-parity/README.md`（未纳入仓库跟踪）。
 
 王尔德电话在旧版玩家日志中两次触发 `KeyNotFoundException`，找不到 `probablystolen::window/wild_network`。已从随场景保留的原版窗口管理器读取网络面板资源，并在窗口打开成功后收起电话。六种电话操作通过离线验证。在启用了正式包的中文 REV13 游戏中，通过柜台电话快拨 8376 并点击「浏览王尔德的服务」，实测选取、阅读与购买红魔鬼酿酒厂引荐，余额从 50,000 降为 49,800。最终包已复验可购价格深字、锁定价格浅字及本地化顶栏。画面记录在 `dist/playtest-audit/unity-wild-network.jpg` 和 `unity-wild-network-paid.jpg`。
 
@@ -79,7 +79,7 @@ python checks/general/playtest-audit/audit.py --game-data "F:/Steam/steamapps/co
 
 ```powershell
 dotnet build checks/Validation.csproj -c Release -p:CheckSuite=general/playtest-audit
-dotnet dist/bin/Validation/Release/general/playtest-audit/net7.0/ProbablyOverhaul.Validation.dll "F:/Steam/steamapps/common/Probably Stolen/Probably Stolen_Data/Managed" --shop-only dist/playtest-audit/en.json
+dotnet dist/bin/Validation/Release/general/playtest-audit/net7.0/ProbablyOverhaul.Validation.dll "<GameDir>/Probably Stolen_Data/Managed" --shop-only dist/playtest-audit/en.json
 ```
 
 | 物品或目标 | 已对照的可见状态 |
@@ -115,7 +115,7 @@ Georgio 的两次开场来访逐句推进至交货，从柜台获取废铁和大
 从安装目录中的 `level1` 和关联贴图导出原始场景及交互控件坐标：
 
 ```powershell
-python checks/general/playtest-audit/jackson_scene.py "F:/Steam/steamapps/common/Probably Stolen/Probably Stolen_Data" dist/baselines/rev13-src dist/playtest-audit/rev13-jackson
+python checks/general/playtest-audit/jackson_scene.py "<GameDir>/Probably Stolen_Data" dist/baselines/rev13-src dist/playtest-audit/rev13-jackson
 ```
 
 `rev13-jackson-stage.png` 是场景文件引用的 960×540 底图。人物、墙上的售货单和桌面蓝纸均在这张图中。货架中的货物、余额、按钮及柜台网格由游戏运行时绘制。`rev13-scene.json` 记录原版返回按钮、余额文字、提示气泡、画布和售货单碰撞区域的来源与坐标。Unity 检查另行通过返回按钮观察结账后的物品及其精灵。离线库存检查保留一个可用空格，并验证较大的已购货物在腾出后柜台空间后即可取回。

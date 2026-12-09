@@ -39,7 +39,7 @@
 
 ### 1. 构建主工程与 Mod 发布包
 
-需要 **.NET SDK 7.0**（`7.0.401`）以及本机安装好的《Probably Stolen》（也可通过 `-p:GameDir=<目录>` 显式指定）：
+需要 **.NET SDK 7.0**（`7.0.401`）以及本机安装好的《Probably Stolen》。复制仓库根目录的 `.env.example` 为 `.env` 并填写 `GAME_DIR`（也可通过环境变量 `GAME_DIR` / `MANAGED_DIR` 或 `-p:GameDir=<目录>` / `-p:ManagedDir=<目录>` 显式指定）：
 
 ```powershell
 # 编译独立辅助工程
@@ -59,7 +59,7 @@ dotnet build mod/ProbablyOverhaul.Mod.csproj -c Release
 - 固定版本的日期、台词和目录数量对照放在 `checks/general/temp-parity/`，标记目标版本后手动运行。
 - 旧契约已经撤销时，可先停用对应套件并记录原因，待模块迁移时决定保留或删除。
 
-在仓库根目录可单独运行组件生命周期或任一已迁移的套件。完整分类与命令见 [checks/README.md](https://github.com/TinyblackQvQ/ProbablyOverhaul/blob/master/checks/README.md)。
+在仓库根目录可单独运行组件生命周期或任一已迁移的套件。完整分类与命令见 [checks/README.md](https://github.com/TinyblackQvQ/ProbablyOverhaul/blob/stable/100-rev13/checks/README.md)。
 
 ```powershell
 dotnet run --project checks/core/components/CoreComponents.csproj -c Release

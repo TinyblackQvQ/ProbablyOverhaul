@@ -24,7 +24,7 @@ ProbablyOverhaul 模组使用标准 C# 类库（目标框架 `netstandard2.1`）
 
   <PropertyGroup>
     <!-- 修改为本机实际安装目录 -->
-    <GameDir>F:\Steam\steamapps\common\Probably Stolen</GameDir>
+    <GameDir>PATH_TO_STEAM\steamapps\common\Probably Stolen</GameDir>
     <ManagedDir>$(GameDir)\Probably Stolen_Data\Managed</ManagedDir>
     <FrameworkModDir>$(GameDir)\Mods\ProbablyOverhaul</FrameworkModDir>
   </PropertyGroup>
