@@ -898,9 +898,14 @@ public partial class UnityShopScene
         selectionBand.anchoredPosition = (a + b) * .5f;
         selectionBand.sizeDelta = Vector2.Max(a, b) - Vector2.Min(a, b);
 
-        var view = GetView(groupArea);
-        var start = GridPoint(view, pointer.pressPosition, pointer.pressEventCamera);
-        var end = GridPoint(view, pointer.position, pointer.pressEventCamera);
+        UpdateBandForArea(groupArea, pointer.pressPosition, pointer.position, pointer.pressEventCamera);
+    }
+
+    private void UpdateBandForArea(ShopArea area, Vector2 pressScreen, Vector2 currentScreen, Camera camera)
+    {
+        var view = GetView(area);
+        var start = GridPoint(view, pressScreen, camera);
+        var end = GridPoint(view, currentScreen, camera);
         var min = Vector2.Max(Vector2.zero, Vector2.Min(start, end));
         var max = Vector2.Min(new Vector2(view.Grid.Width, view.Grid.Height), Vector2.Max(start, end));
         var low = Vector2Int.FloorToInt(min);
@@ -912,7 +917,7 @@ public partial class UnityShopScene
         foreach (var cell in bounds.allPositionsWithin)
         {
             var item = view.Grid.GetItem(cell.x, cell.y);
-            if (item != null) group.Add(item);
+            if (item != null && !InventoryOrganization.IsPinned(item)) group.Add(item);
         }
         SetSelectionCells(view, true); SelectionChanged?.Invoke();
     }
@@ -1187,6 +1192,7 @@ public partial class UnityShopScene
             group.Clear(); SelectionChanged?.Invoke();
         }
         moving = banding = false;
+        ClearOutsideBand();
         dragPointer = null;
         if (dragGhost != null)
         {
