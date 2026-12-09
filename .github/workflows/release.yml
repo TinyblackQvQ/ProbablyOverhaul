@@ -1,0 +1,157 @@
+name: Build Draft Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag matching v{version}[-{postfix}]+{stable|beta}.{game_version}'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+
+jobs:
+  release:
+    name: Build and Stage Draft Release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Parse release tag
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $tag = if ($env:EVENT_NAME -eq 'workflow_dispatch') { $env:INPUT_TAG } else { $env:REF_NAME }
+          if (-not $tag.StartsWith('v')) {
+            throw "Release tag must start with 'v': $tag"
+          }
+          $version = $tag.Substring(1)
+          $pattern = '^\d+\.\d+\.\d+(?:-(?<pre>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+(?<meta>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$'
+          $m = [regex]::Match($version, $pattern)
+          if (-not $m.Success) {
+            throw "Release tag is not valid SemVer 2.0.0: $tag"
+          }
+          $isPrerelease = if ($m.Groups['pre'].Success) { 'true' } else { 'false' }
+          $meta = $m.Groups['meta'].Value
+          $channel = if ($meta -match '^(beta)(?:\.|$)') { 'beta' } else { 'stable' }
+          $gameTarget = if ([string]::IsNullOrEmpty($meta)) { 'unspecified' } else { $meta }
+          $fileVersion = $version -replace '\+', '-'
+          "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
+          "RELEASE_VERSION=$version" >> $env:GITHUB_ENV
+          "FILE_VERSION=$fileVersion" >> $env:GITHUB_ENV
+          "IS_PRERELEASE=$isPrerelease" >> $env:GITHUB_ENV
+          "RELEASE_CHANNEL=$channel" >> $env:GITHUB_ENV
+          "GAME_TARGET=$gameTarget" >> $env:GITHUB_ENV
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify framework resource names and localization declarations
+        run: python checks/general/playtest-audit/resource_contracts.py
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '7.0.401'
+
+      - name: Run standalone core checks
+        shell: pwsh
+        run: |
+          foreach ($proj in @(
+            'checks/general/layers/MemberAudit/MemberAudit.csproj',
+            'checks/core/components/CoreComponents.csproj',
+            'checks/core/registration/CoreRegistration.csproj',
+            'checks/core/runtime/CoreRuntime.csproj'
+          )) {
+            dotnet run --project $proj -c Release
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Unpack Managed dependencies
+        shell: pwsh
+        env:
+          GAME_MANAGED_ARCHIVE_B64: ${{ secrets.GAME_MANAGED_ARCHIVE_B64 }}
+          GAME_MANAGED_BETA_ARCHIVE_B64: ${{ secrets.GAME_MANAGED_BETA_ARCHIVE_B64 }}
+        run: |
+          $isBeta = $env:RELEASE_CHANNEL -eq 'beta'
+          $secretName = if ($isBeta) { 'GAME_MANAGED_BETA_ARCHIVE_B64' } else { 'GAME_MANAGED_ARCHIVE_B64' }
+          $archiveB64 = if ($isBeta) { $env:GAME_MANAGED_BETA_ARCHIVE_B64 } else { $env:GAME_MANAGED_ARCHIVE_B64 }
+          if ([string]::IsNullOrWhiteSpace($archiveB64)) {
+            throw "Missing repository secret $secretName required to package channel '$env:RELEASE_CHANNEL'."
+          }
+          $managedDir = Join-Path $env:RUNNER_TEMP 'game/Probably Stolen_Data/Managed'
+          New-Item -ItemType Directory -Force -Path $managedDir | Out-Null
+          $zip = Join-Path $env:RUNNER_TEMP 'managed.zip'
+          [IO.File]::WriteAllBytes($zip, [Convert]::FromBase64String($archiveB64))
+          Expand-Archive -Path $zip -DestinationPath $managedDir -Force
+          "MANAGED_DIR=$managedDir" >> $env:GITHUB_ENV
+
+      - name: Package player mod, SDK, and checksums
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File .github/scripts/package-release.ps1 `
+            -Version "$env:RELEASE_VERSION" `
+            -ManagedDir "$env:MANAGED_DIR" `
+            -OutputDir dist/releases
+
+      - name: Generate draft release notes
+        shell: pwsh
+        run: |
+          $notes = @(
+            "## ProbablyOverhaul $env:RELEASE_VERSION"
+            ""
+            "- 目标游戏基线：``$env:GAME_TARGET``"
+            "- 兼容性说明：未在Linux环境下测试，如果遇到使用问题请提交Issue反馈"
+            ""
+            "### 产物清单"
+            "- ``ProbablyOverhaul-$env:FILE_VERSION.zip``：玩家安装包（解压后将 ``ProbablyOverhaul/`` 放入游戏 ``Mods/`` 目录）"
+            "- ``ProbablyOverhaul-SDK-$env:FILE_VERSION.zip``：模组开发引用包（含 ``ProbablyOverhaul.Runtime.dll``、XML 注释文档与 ``ProbablyOverhaul.ContentGenerator.dll``）"
+            "- ``SHA256SUMS.txt``：上述压缩包的 SHA-256 校验值"
+            ""
+            "### 变更摘要"
+            "<!-- 发布草稿前请补充本版变更说明与 ModScanner 校验结果 -->"
+          ) -join "`n"
+          $utf8NoBom = [Text.UTF8Encoding]::new($false)
+          $notesPath = Join-Path (Get-Location).Path 'dist/releases/release-notes.md'
+          [IO.File]::WriteAllText($notesPath, $notes + "`n", $utf8NoBom)
+
+      - name: Create or update draft GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          $files = @(
+            "dist/releases/ProbablyOverhaul-$env:FILE_VERSION.zip",
+            "dist/releases/ProbablyOverhaul-SDK-$env:FILE_VERSION.zip",
+            'dist/releases/SHA256SUMS.txt'
+          )
+          $title = "ProbablyOverhaul $env:RELEASE_VERSION"
+          $existingDraft = gh release view "$env:RELEASE_TAG" --json isDraft --jq .isDraft 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            if ($existingDraft.Trim() -ne 'true') {
+              throw "Release $env:RELEASE_TAG is already published; refusing to overwrite assets."
+            }
+            gh release upload "$env:RELEASE_TAG" @files --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $editArgs = @('release', 'edit', $env:RELEASE_TAG, '--title', $title, '--notes-file', 'dist/releases/release-notes.md', '--draft')
+            if ($env:IS_PRERELEASE -eq 'true') { $editArgs += '--prerelease' } else { $editArgs += '--prerelease=false' }
+            gh @editArgs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            $createArgs = @('release', 'create', $env:RELEASE_TAG) + $files + @('--title', $title, '--notes-file', 'dist/releases/release-notes.md', '--draft', '--target', $env:RELEASE_SHA)
+            if ($env:IS_PRERELEASE -eq 'true') { $createArgs += '--prerelease' }
+            gh @createArgs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

@@ -16,9 +16,9 @@
   <Target Name="PackageOrdinaryMod" AfterTargets="Build">
     <ItemGroup>
       <PackageFile Include="$(TargetPath);$(TargetDir)ProbablyOverhaul.Runtime.dll;$(TargetDir)NVorbis.dll;$(TargetDir)NLayer.dll;$(MSBuildProjectDirectory)/THIRD-PARTY-NOTICES.txt;$(MSBuildProjectDirectory)/manifest.xml" />
-      <PackageAsset Include="$(MSBuildThisFileDirectory)../assets/**/*" />
+      <PackageAsset Include="$(MSBuildThisFileDirectory)../assets/**/*" Exclude="$(MSBuildThisFileDirectory)../assets/**/*.svg" />
     </ItemGroup>
-    <Delete Files="$(ModPackageDir)/ProbablyOverhaul.dll" />
+    <Delete Files="$(ModPackageDir)/ProbablyOverhaul.dll;$(ModPackageDir)/assets/drawable/sort-ascending.svg;$(ModPackageDir)/assets/drawable/sort-descending.svg" />
     <RemoveDir Directories="$(ModPackageDir)/Localization" />
     <Copy SourceFiles="@(PackageAsset)" DestinationFiles="@(PackageAsset->'$(ModPackageDir)/assets/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(PackageFile)" DestinationFolder="$(ModPackageDir)" />

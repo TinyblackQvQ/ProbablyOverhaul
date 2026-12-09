@@ -1,0 +1,64 @@
+name: Sync Stable Into Beta
+
+on:
+  push:
+    branches:
+      - stable
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-stable-to-beta
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Merge stable into beta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Merge origin/stable into beta
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! git ls-remote --exit-code --heads origin stable >/dev/null 2>&1; then
+            echo "Remote branch 'stable' does not exist; skipping sync." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if ! git ls-remote --exit-code --heads origin beta >/dev/null 2>&1; then
+            echo "Remote branch 'beta' does not exist yet; skipping sync." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git fetch origin stable beta
+          git checkout -B beta origin/beta
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git merge --no-edit origin/stable; then
+            git push origin HEAD:beta
+            echo "Merged origin/stable into beta successfully." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            conflicts="$(git diff --name-only --diff-filter=U || true)"
+            git merge --abort || true
+            {
+              echo "### Auto-merge from \`stable\` into \`beta\` stopped due to conflicts"
+              echo ""
+              echo '```text'
+              echo "$conflicts"
+              echo '```'
+              echo ""
+              echo "Resolve locally without force-pushing:"
+              echo ""
+              echo '```bash'
+              echo "git fetch origin"
+              echo "git checkout beta"
+              echo "git merge origin/stable"
+              echo "git push origin beta"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
