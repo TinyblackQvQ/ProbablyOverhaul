@@ -30,14 +30,50 @@ public class RunSaveRevision
     public ResourceId Scenario { get; }
     public string Version { get; }
     public string Locale { get; }
-    internal RunSaveRevision(Guid id, DateTimeOffset savedAt, int day, long credits, ResourceId scenario, string version, string locale)
-    { Id = id; SavedAt = savedAt; Day = day; Credits = credits; Scenario = scenario; Version = version; Locale = locale; }
+    public string FrameworkVersion { get; }
+    public IReadOnlyList<SavedModEntry> Mods { get; }
+    public SaveEnvironment Environment { get; }
+    internal RunSaveRevision(Guid id, DateTimeOffset savedAt, int day, long credits, ResourceId scenario, string version, string locale,
+        string frameworkVersion = null, IReadOnlyList<SavedModEntry> mods = null)
+    {
+        Id = id; SavedAt = savedAt; Day = day; Credits = credits; Scenario = scenario; Version = version; Locale = locale;
+        Environment = new SaveEnvironment(version, frameworkVersion, mods);
+        FrameworkVersion = Environment.FrameworkVersion;
+        Mods = Environment.Mods;
+    }
 
-    internal JObject Metadata() => new() { ["id"] = Id, ["utc"] = SavedAt.UtcDateTime.Ticks, ["day"] = Day,
-        ["credits"] = Credits, ["scenario"] = Scenario.FullId, ["version"] = Version, ["locale"] = Locale };
-    internal static RunSaveRevision Read(JObject o) => new(Guid.Parse((string)o["id"]),
-        new DateTimeOffset((long)o["utc"], TimeSpan.Zero), (int)o["day"], (long)o["credits"],
-        ResourceId.Parse((string)o["scenario"]), (string)o["version"], (string)o["locale"]);
+    internal JObject Metadata()
+    {
+        var meta = new JObject
+        {
+            ["id"] = Id, ["utc"] = SavedAt.UtcDateTime.Ticks, ["day"] = Day,
+            ["credits"] = Credits, ["scenario"] = Scenario.FullId, ["version"] = Version, ["locale"] = Locale
+        };
+        if (FrameworkVersion.Length > 0) meta["poVersion"] = FrameworkVersion;
+        if (Mods != null)
+            meta["mods"] = new JArray(Mods.Select(m => new JObject { ["id"] = m.Id, ["name"] = m.Name, ["version"] = m.Version }));
+        return meta;
+    }
+
+    internal static RunSaveRevision Read(JObject o)
+    {
+        List<SavedModEntry> mods = null;
+        if (o["mods"] is JArray array)
+        {
+            mods = new List<SavedModEntry>(array.Count);
+            foreach (var token in array)
+            {
+                if (token is not JObject item) continue;
+                string id = (string)item["id"];
+                if (string.IsNullOrWhiteSpace(id)) continue;
+                mods.Add(new SavedModEntry(id, (string)item["name"], (string)item["version"]));
+            }
+        }
+        return new(Guid.Parse((string)o["id"]),
+            new DateTimeOffset((long)o["utc"], TimeSpan.Zero), (int)o["day"], (long)o["credits"],
+            ResourceId.Parse((string)o["scenario"]), (string)o["version"], (string)o["locale"],
+            (string)o["poVersion"], mods);
+    }
 }
 
 /// <summary>Stores immutable snapshots and atomically publishes a small manifest per slot.
@@ -139,7 +175,11 @@ public class RunSaveLibrary
         }
         catch { Clean(() => FileDirectory.Delete(staging, true)); throw; }
     }
-    public void Save(Guid slot, JObject snapshot, int day, long credits, ResourceId scenario, string version, string locale, int keep)
+    public void Save(Guid slot, JObject snapshot, int day, long credits, ResourceId scenario, string version, string locale, int keep) =>
+        Save(slot, snapshot, day, credits, scenario, version, locale, keep, null, null);
+
+    public void Save(Guid slot, JObject snapshot, int day, long credits, ResourceId scenario, string version, string locale, int keep,
+        string frameworkVersion, IReadOnlyList<SavedModEntry> mods)
     {
         if (slot == Guid.Empty) throw new ArgumentException("A slot identifier is required.", nameof(slot));
         if (keep < 1) throw new ArgumentOutOfRangeException(nameof(keep));
@@ -149,7 +189,7 @@ public class RunSaveLibrary
         Clean(CollectUnpublished);
         var old = FileDirectory.Exists(folder) ? ReadSlot(slot, folder) : null;
         var entry = new RunSaveRevision(Guid.NewGuid(), DateTimeOffset.UtcNow, day,
-            credits, scenario, version, old?.Latest.Locale ?? locale);
+            credits, scenario, version, old?.Latest.Locale ?? locale, frameworkVersion, mods);
         if (old == null)
         {
             PublishNew(slot, staging =>

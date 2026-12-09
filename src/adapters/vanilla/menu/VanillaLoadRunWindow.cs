@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Unity;
@@ -13,6 +14,9 @@ namespace ProbablyOverhaul.Adapters.Vanilla;
 internal sealed class VanillaLoadRunWindow : VanillaRunPage
 {
     private const float Pitch = NewGameStyle.LOAD_PLATE_H + NewGameStyle.LOAD_PLATE_GAP;
+    private const int MaxListedMods = 5;
+    private static readonly Color DangerColor = new(0.906f, 0.533f, 0.522f, 1f);
+    private static readonly Color NoticeColor = new(0.859f, 0.659f, 0.451f, 1f);
     private sealed class Slot
     {
         internal RunSaveSlot Save;
@@ -34,6 +38,8 @@ internal sealed class VanillaLoadRunWindow : VanillaRunPage
 
     private readonly RunSaveLibrary saves;
     private readonly Action<Guid, Guid> load;
+    private readonly Func<SaveEnvironment> readEnvironment;
+    private SaveEnvironment currentEnvironment;
     private readonly Dictionary<int, Plate> visible = new();
     private readonly Stack<Plate> pool = new();
     private Slot[] slots = Array.Empty<Slot>();
@@ -48,8 +54,9 @@ internal sealed class VanillaLoadRunWindow : VanillaRunPage
     private bool layingOut;
     private readonly Vector3[] corners = new Vector3[4];
 
-    internal VanillaLoadRunWindow(MainMenuScene scene, RunSaveLibrary saves, Action<Guid, Guid> load) : base(scene)
-    { this.saves = saves; this.load = load; }
+    internal VanillaLoadRunWindow(MainMenuScene scene, RunSaveLibrary saves, Action<Guid, Guid> load,
+        Func<SaveEnvironment> readEnvironment = null) : base(scene)
+    { this.saves = saves; this.load = load; this.readEnvironment = readEnvironment; }
 
     protected override void OpenPage()
     {
@@ -59,6 +66,9 @@ internal sealed class VanillaLoadRunWindow : VanillaRunPage
         if (frame.content.TryGetComponent<ContentSizeFitter>(out var fit)) fit.enabled = false;
         listInput = frame.scroll.GetComponent<CanvasGroup>() ?? frame.scroll.gameObject.AddComponent<CanvasGroup>();
         frame.dialogRoot.SetActive(false);
+        frame.dialogText.enableAutoSizing = true;
+        frame.dialogText.fontSizeMax = frame.dialogText.fontSize > 13 ? frame.dialogText.fontSize : 20;
+        frame.dialogText.fontSizeMin = 13;
         frame.dialogConfirm.label.text = MenuText("confirm");
         frame.dialogCancel.label.text = MenuText("load_cancel");
         frame.dialogConfirm.WireHover("confirm");
@@ -74,10 +84,32 @@ internal sealed class VanillaLoadRunWindow : VanillaRunPage
     }
 
     private string ModText(string key) => Scene.UiText(key);
+    private string ModFormat(string key, params object[] args) => string.Format(CultureInfo.CurrentCulture, ModText(key), args);
     private float ViewHeight => frame.scroll.viewport.rect.height > 0 ? frame.scroll.viewport.rect.height : NewGameStyle.LOAD_LIST_H;
+
+    private Color VersionColor(RunSaveRevision revision) =>
+        SaveCompatibility.Compare(revision.Environment, currentEnvironment).Severity switch
+        {
+            SaveCompatibilitySeverity.Danger => DangerColor,
+            SaveCompatibilitySeverity.Notice => NoticeColor,
+            _ => NewGameStyle.LOAD_VERSION_COLOR
+        };
+
+    private static string EscapeRichText(string value) =>
+        string.IsNullOrEmpty(value) ? "" : value.Replace("<", "<noparse><</noparse>");
+
+    private string FormatModSummary(string key, IReadOnlyList<string> items)
+    {
+        int shown = Math.Min(items.Count, MaxListedMods);
+        var parts = new List<string>(shown + 1);
+        for (int i = 0; i < shown; i++) parts.Add(EscapeRichText(items[i]));
+        if (items.Count > shown) parts.Add(EscapeRichText(ModFormat("load_compat_more", items.Count - shown)));
+        return ModFormat(key, string.Join(", ", parts));
+    }
 
     private void Refresh(bool opening = false, bool discover = false)
     {
+        currentEnvironment = readEnvironment?.Invoke();
         Guid? previous = expanded >= 0 ? slots[expanded].Save.Id : null;
         var old = slots;
         bool damaged = false;
@@ -231,6 +263,7 @@ internal sealed class VanillaLoadRunWindow : VanillaRunPage
         plate.Info.text = Info(latest);
         plate.Date.text = Date(latest);
         plate.Version.text = MenuText("load_version", latest.Version);
+        plate.Version.color = VersionColor(latest);
         if (!slot.IconLoaded)
         {
             slot.Icon = VanillaNewRunWindow.ScenarioIcon(Scene, latest.Scenario);
@@ -264,7 +297,8 @@ internal sealed class VanillaLoadRunWindow : VanillaRunPage
             float y = (i - 1) * 74;
             var rev = slot.Revisions[i];
             Text(frame, rows, "Info", 0, y + 25, 308, 27, Info(rev), 20, NewGameStyle.LOAD_INFO_COLOR, TextAlignmentOptions.MidlineLeft);
-            Text(frame, rows, "Date", 228, y + 25, 260, 25, Date(rev), 18, NewGameStyle.LOAD_DATE_COLOR, TextAlignmentOptions.MidlineRight);
+            Text(frame, rows, "Date", 228, y + 9, 260, 24, Date(rev), 18, NewGameStyle.LOAD_DATE_COLOR, TextAlignmentOptions.MidlineRight);
+            Text(frame, rows, "Version", 228, y + 36, 260, 22, MenuText("load_version", rev.Version), 16, VersionColor(rev), TextAlignmentOptions.MidlineRight);
             NewGameUIElements.NewImage(rows, "Rule", 504, y, 2, 64, null, NewGameStyle.SEPARATOR);
             var button = NewGameCommonButton.Build(frame, rows, "Load", 522, y + 12, 192, 42, MenuText("load_button"), () => Load(slot, rev));
             plate.Older.Add(button.button);
@@ -373,9 +407,41 @@ internal sealed class VanillaLoadRunWindow : VanillaRunPage
         if (editing != null || frame.dialogRoot.activeSelf) return;
         NewGameUIElements.PlayClick();
         void Accept() { Host.Close(this); load(slot.Id, revision.Id); }
+        var active = readEnvironment?.Invoke() ?? currentEnvironment;
+        var report = SaveCompatibility.Compare(revision.Environment, active);
+        var lines = new List<string>();
+        void AddVersionLine(VersionRelation relation, string saved, string current, string downgradeKey, string upgradeKey, string differentKey)
+        {
+            string s = EscapeRichText(saved);
+            string c = EscapeRichText(current);
+            if (relation == VersionRelation.Downgrade)
+                lines.Add("<color=#e78885><b>" + ModFormat(downgradeKey, s, c) + "</b></color>");
+            else if (relation == VersionRelation.Upgrade)
+                lines.Add("<color=#dba873>" + ModFormat(upgradeKey, s, c) + "</color>");
+            else if (relation == VersionRelation.Different)
+                lines.Add("<color=#dba873>" + ModFormat(differentKey, s, c) + "</color>");
+        }
+        AddVersionLine(report.GameVersion, revision.Environment.GameVersion, active?.GameVersion,
+            "load_compat_game_downgrade", "load_compat_game_upgrade", "load_compat_game_different");
+        AddVersionLine(report.FrameworkVersion, revision.Environment.FrameworkVersion, active?.FrameworkVersion,
+            "load_compat_po_downgrade", "load_compat_po_upgrade", "load_compat_po_different");
+        if (report.MissingMods.Count > 0)
+            lines.Add("<color=#dba873>" + FormatModSummary("load_compat_mods_missing", report.MissingMods.Select(m => m.DisplayName).ToList()) + "</color>");
+        if (report.AddedMods.Count > 0)
+            lines.Add(FormatModSummary("load_compat_mods_added", report.AddedMods.Select(m => m.DisplayName).ToList()));
+        if (report.ChangedMods.Count > 0)
+            lines.Add("<color=#dba873>" + FormatModSummary("load_compat_mods_changed",
+                report.ChangedMods.Select(m => $"{m.DisplayName} ({m.SavedVersion} -> {m.CurrentVersion})").ToList()) + "</color>");
         string locale = LocHelper.GetCurrentLocaleCode();
         if (!string.IsNullOrEmpty(revision.Locale) && revision.Locale != locale)
-            Dialog(MenuText("load_game"), MenuText("load_locale_mismatch_warning", revision.Locale, locale), Accept);
+            lines.Add(EscapeRichText(MenuText("load_locale_mismatch_warning", revision.Locale, locale)));
+        if (lines.Count > 0)
+        {
+            string title = report.Severity == SaveCompatibilitySeverity.Danger
+                ? ModText("load_compat_danger_title")
+                : MenuText("load_game");
+            Dialog(title, string.Join("\n", lines), Accept, richText: true);
+        }
         else Accept();
     }
     private void Duplicate(Slot slot)
@@ -396,11 +462,12 @@ internal sealed class VanillaLoadRunWindow : VanillaRunPage
         try { operation(); }
         catch (Exception error) { Debug.LogException(error); Dialog(MenuText("load_game"), errorText); }
     }
-    private void Dialog(string title, string body, Action accept = null)
+    private void Dialog(string title, string body, Action accept = null, bool richText = false)
     {
         dialogOrigin = EventSystem.current?.currentSelectedGameObject?.GetComponent<Selectable>();
         confirm = accept;
         frame.dialogTitle.text = title;
+        frame.dialogText.richText = richText;
         frame.dialogText.text = body;
         frame.dialogCancel.button.gameObject.SetActive(accept != null);
         frame.dialogRoot.SetActive(true);
