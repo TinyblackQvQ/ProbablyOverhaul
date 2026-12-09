@@ -162,6 +162,7 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
         shop.Player.Get<Story.StoryFlags>().Changed += OnStoryFlagChanged;
         BindServices();
         shop.DealAccepted += PlayTradeSound;
+        shop.TradeTabletRequested += EnsureTradeOpen;
         UpdateShutter(false);
 
         actions = WindowUI.Column(root, "Shop actions", 220, 170);
@@ -737,9 +738,10 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
         soundListener?.Dispose();
         stopDeckFeedback?.Invoke(); stopDeckFeedback = null;
         stopTapeStorageFeedback?.Invoke(); stopTapeStorageFeedback = null;
-        deck?.Stop(); deck = null;
+        deck?.Stop(); deck = null; deckSuspended = false;
         shopSounds?.Dispose(); shopSounds = null;
         shop.DealAccepted -= PlayTradeSound;
+        shop.TradeTabletRequested -= EnsureTradeOpen;
         UnbindFacilities();
         shop.Get<ShopOrderBoard>().OrdersChanged -= RefreshOrderMail;
         shop.NetworkServicesRequested -= OpenNetwork;

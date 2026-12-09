@@ -46,6 +46,7 @@ internal static class VanillaTradeLayout
             ScrollTransition = f.scrollbar.transition, ScrollColors = f.scrollbar.colors, ScrollSprites = f.scrollbar.spriteState,
             Movement = f.scroll.movementType, Inertia = f.scroll.inertia, Deceleration = f.scroll.decelerationRate,
             ScrollSensitivity = f.scroll.scrollSensitivity, Outline = f.frame2, Dots = f.dottedLine, InfoIcon = f.infoCream, TagPlate = f.tagRounded,
+            PrevArrow = f.prevNormal, PrevArrowHover = f.prevHover, NextArrow = f.nextNormal, NextArrowHover = f.nextHover,
             Regular = () => Font(FontLoader.FontRole.Noto_Sans, regular), Heading = () => Font(FontLoader.FontRole.Lubrifont, heading),
             Currency = GeneralHelper.CreditIcon(), Ink = TabletStyle.INK, Paper = TabletStyle.SCREEN, Hover = TabletStyle.INK_HOVER,
             Red = TabletStyle.RED, Green = TabletStyle.GREEN, Separator = TabletStyle.ROW_SEPARATOR

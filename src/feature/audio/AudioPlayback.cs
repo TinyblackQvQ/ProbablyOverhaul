@@ -7,6 +7,7 @@ public class AudioPlayback : IDisposable
 {
     private AudioChannel channel;
     internal int Index = -1;
+    private readonly AudioCue requestedCue;
     private AudioCue cue;
     private IAudioVoice voice;
     private double start, remainingWait;
@@ -15,9 +16,13 @@ public class AudioPlayback : IDisposable
     private float gain = 1, appliedVolume = -1;
     private bool paused, started;
     public bool Finished { get; private set; }
+    internal AudioCue RequestedCue => requestedCue;
+    internal AudioCue Cue => cue;
+    internal bool Paused => paused;
+    internal bool IsEnding => !double.IsPositiveInfinity(fadeOutAt);
 
     internal AudioPlayback(AudioChannel channel, AudioCue cue, double start, double fadeIn)
-    { this.channel = channel; this.cue = cue; this.start = start; this.fadeIn = fadeIn; }
+    { this.channel = channel; requestedCue = cue; this.cue = cue; this.start = start; this.fadeIn = fadeIn; }
     public float Gain
     {
         get => gain;

@@ -85,6 +85,7 @@ internal static partial class LouVisits
                     if (key == "louOperativeQuestioning") Stamp(s, "questioned");
                 }, onEnd: (s, _) =>
                 {
+                    if (s.CurrentVisit?.TryGet<ICounterBarter>(out var pendingBarter) == true && pendingBarter.Pending) return;
                     if (terms != null && (key != "wanted5" || s.CurrentVisit.Data.Value<bool>("revealed"))) s.TryDismissCustomer();
                 }, trade: terms, dismissable: key is "wanted5" or "louDisguise", recurring: true)
                 .Register(plan, CustomerPortraits.Fixed(sprite), (s, v) =>
@@ -116,6 +117,42 @@ internal static partial class LouVisits
                         if (c.Outcome == SecurityOutcome.SurvivedShot && Day(s, "shot") < 0) Stamp(s, "shot");
                     };
                     v.Set<ICounterDismissal>(new LouDismissal());
+                    if (key == "louBoxCollect")
+                    {
+                        var bundles = gifts.Select((id, i) => new CounterBarterBundle((activeShop, output) =>
+                        {
+                            int count = i == 3 ? 2 : 1;
+                            for (int c = 0; c < count; c++)
+                            {
+                                var item = activeShop.ItemFactory.Create(id);
+                                output.Add(item);
+                                SetShabby(item);
+                            }
+                        })).ToArray();
+                        v.TryGet<ICounterItemObserver>(out var innerObserver);
+                        v.TryGet<ITradeConversation>(out var innerConversation);
+                        var reward = new CounterBarter(
+                            s,
+                            v,
+                            s.Texts.Bind(LouName, "name"),
+                            () =>
+                            {
+                                string body = s.Text("UI", "ui_lou_reward_body");
+                                return body == "ui_lou_reward_body" ? "Lou's thank-you gift: pick one." : body;
+                            },
+                            bundles,
+                            isFreeReward: true,
+                            nearCenter: true,
+                            completionLines: () => new[]
+                            {
+                                Say(s, "lou_box_gift_accept"),
+                                Say(s, v.Data.Value<string>("box") == "peeked" ? "lou_box_peeked_4" : "lou_box_see_you")
+                            },
+                            innerObserver: innerObserver,
+                            innerConversation: innerConversation);
+                        reward.Attach();
+                        v.Set(reward);
+                    }
                 });
         }
     }
@@ -144,9 +181,10 @@ internal static partial class LouVisits
                     taken && i == last ? () => BeginEnding(s, "lou_bombed") : null);
             }
             if (cursor == "gift")
-                return new DialogueLine(lou, Say(s, "lou_box_gift"), null, null,
-                    gifts.Select((id, i) => new DialogueChoice(s.Texts.Bind(id, "name").Value + (i == 3 ? " ×2" : ""), "gift_taken",
-                        () => { Give(s, id.Id, SetShabby); if (i == 3) Give(s, id.Id, SetShabby); })).ToArray());
+                return new DialogueLine(lou, Say(s, "lou_box_gift"), null, () =>
+                {
+                    if (v.TryGet<CounterBarter>(out var reward)) reward.InstantiateOffer();
+                });
             if (cursor == "gift_taken") return Line("lou_box_gift_accept", "goodbye");
             if (cursor == "goodbye") return Line(v.Data.Value<string>("box") == "peeked" ? "lou_box_peeked_4" : "lou_box_see_you");
             if (cursor == "inspection") return new DialogueLine(s.Texts.Bind(v.Customer, "name"), Say(s, "sec_inspect_last_open"),

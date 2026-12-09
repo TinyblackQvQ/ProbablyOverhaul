@@ -263,8 +263,13 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
             if (outsideHost == null) throw new InvalidOperationException("This shop has no registered scene host.");
             outsideHost.Open(shop.SceneRegistry.Get(id));
         }
-        if (destination == null) Audio.Channel<Audio.BackgroundChannel>().Play(Gameplay.GameAudio.Shop);
+        if (destination == null)
+        {
+            var background = Audio.Channel<Audio.BackgroundChannel>();
+            if (background.Play(Gameplay.GameAudio.Shop) == null) background.Stop();
+        }
         else if (destination.Ambience is { } cue) Audio.Channel<Audio.BackgroundChannel>().Play(cue);
+        UpdateDeck();
         SetShopVisible(destination == null);
         ClearStage();
         if (destination == null)
@@ -336,6 +341,8 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
         }
         var stock = Table(ShopArea.FrontCounter, new Vector2(.785f,.90f));
         var counter = Table(ShopArea.Counter, new Vector2(.32f,.45f));
+        if (merchantArtwork == null)
+            merchantSurface.gameObject.AddComponent<FallbackMerchantStockClamp>().Bind(merchantSurface, travelLayer, stock.Root);
         if (merchantArtwork != null)
         {
             var art = merchantArtwork;
@@ -439,6 +446,7 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
         }
         if (shop.IsOutside && Windows != null)
         {
+            UpdateDeck();
             bool keyboardConsumed = !Windows.IsOpen(ShopWindows.Pause) && HandleWindowKeyboard();
             Windows.TryGetOpen(ShopWindows.Outing,out var inventory);
             if (!keyboardConsumed && Input.GetKeyDown(KeyCode.Escape) && shop.Ending == null)
@@ -533,4 +541,27 @@ internal sealed class PackingHint : MonoBehaviour, ICanvasRaycastFilter, UnityEn
     internal Action<bool> Show;
     public void OnPointerEnter(UnityEngine.EventSystems.PointerEventData _) => Show?.Invoke(true);
     public void OnPointerExit(UnityEngine.EventSystems.PointerEventData _) => Show?.Invoke(false);
+}
+
+internal sealed class FallbackMerchantStockClamp : MonoBehaviour
+{
+    private RectTransform surface, fallback, stock;
+    internal void Bind(RectTransform merchantSurface, RectTransform travelLayer, RectTransform stockRoot)
+    {
+        surface = merchantSurface;
+        fallback = travelLayer;
+        stock = stockRoot;
+        Apply();
+    }
+    private void OnRectTransformDimensionsChange() => Apply();
+    private void Apply()
+    {
+        if (stock == null) return;
+        float viewportW = surface != null && surface.rect.width > 0f ? surface.rect.width : fallback != null ? fallback.rect.width : 0f;
+        float gridW = stock.sizeDelta.x * Mathf.Abs(stock.localScale.x);
+        if (viewportW <= 0f || gridW <= 0f) return;
+        bool overflow = viewportW * .785f + gridW > viewportW * .985f;
+        stock.anchorMin = stock.anchorMax = new Vector2(overflow ? .985f : .785f, .90f);
+        stock.pivot = new Vector2(overflow ? 1f : 0f, 1f);
+    }
 }

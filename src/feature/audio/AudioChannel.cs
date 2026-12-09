@@ -55,6 +55,25 @@ public class AudioChannel : IAudioChannel, IDisposable
         catch { voice.Stop(); throw; }
     }
 
+    /// <summary>True when at least one active, non-fading-out voice plays a cue different from <paramref name="allowed"/>.</summary>
+    public bool IsPlayingOtherThan(ResourceId allowed) => IsPlayingOtherThan(System.Resolve(allowed));
+
+    /// <summary>True when at least one active, unpaused, non-fading-out voice plays a cue different from <paramref name="allowed"/>.</summary>
+    public bool IsPlayingOtherThan(AudioCue allowed)
+    {
+        var allowedReady = allowed?.Deferred?.Ready;
+        for (int i = 0; i < voices.Count; i++)
+        {
+            var voice = voices[i];
+            if (voice.Finished || voice.IsEnding || voice.Paused) continue;
+            if (ReferenceEquals(voice.Cue, allowed) || ReferenceEquals(voice.RequestedCue, allowed) ||
+                (allowedReady != null && ReferenceEquals(voice.Cue, allowedReady)))
+                continue;
+            return true;
+        }
+        return false;
+    }
+
     public void Stop(Transition? transition = null) =>
         StopAt(transition ?? (previousEnd.Keep ? Transition.Immediate : previousEnd), System.Time);
     private void StopAt(Transition transition, double now)
