@@ -11,7 +11,13 @@ public static class VanillaPauseLayout
         var result = new PauseLayout { Panel = source.menuPanel,
             ToggleHints = () => { var hints = store.controlHintOverlay; if (hints.activeInHierarchy) hints.SetActive(false); else VanillaShopSurface.Reveal(hints); },
             OpenSettings = () => VanillaOptionHints.Open(store.gameOptionUIManager),
-            CloseSettings = () => { if (!store.gameOptionUIManager.IsOpen) return false; store.gameOptionUIManager.CloseUI(); return true; }
+            CloseSettings = () =>
+            {
+                if (!store.gameOptionUIManager.IsOpen) return false;
+                if (KeyBindHelper.SuppressHotkeys) { store.gameOptionUIManager.PollKeyCapture(); return true; }
+                store.gameOptionUIManager.CloseUI();
+                return true;
+            }
         };
         foreach (Transform child in source.menuPanel.transform)
             if (child.GetComponent<StoreUI>() != null) result.VisibleChildren.Add(child.gameObject);

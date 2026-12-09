@@ -262,7 +262,7 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
             }
         }
         if (!keyboardConsumed && Input.anyKeyDown && !shop.Conversation.IsActive && !Input.GetMouseButtonDown(0) &&
-            !IsTextInputFocused())
+            !IsTextInputFocused() && Windows.Top is not ShopPhoneWindow)
             for (int i=0; i<9; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i)))
                 {

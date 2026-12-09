@@ -70,7 +70,7 @@ internal sealed class BaseGameContent : ContentMod
         Nutrition.TreatableAddictions.Configure(plan);
         SentinelIllness.Configure(plan);
         SalvageContent.Register(plan);
-        WeeklyLotteryContent.Register(plan);
+        WeeklyLotteryContent.Register(plan, liquidSprites);
         RetailFacilityContent.Register(plan);
         StorageBayExpansion.Register(plan);
         AdditionalShopOrders.Register(plan);

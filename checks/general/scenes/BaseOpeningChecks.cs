@@ -480,6 +480,23 @@ internal static class BaseOpeningChecks
             var display = shop.GetGrid(ShopArea.DisplayCase);
             var channels = shop.Get<DisplaySignals>();
             var blackLamp = content.ItemFactory.Create(Id("item/black_lamp"));
+            using (var cert = content.ItemFactory.Create(Id("item/cert1")))
+                Check(cert.TryGet<IAppraisalCertificate>(out _) && !blackLamp.TryGet<IAppraisalCertificate>(out _),
+                    "only appraisal certificates expose IAppraisalCertificate");
+            using (var fabric = content.ItemFactory.Create(Id("item/kotton_fabric")))
+            {
+                var wear = fabric.Get<IWaterFilterWear>();
+                Check(fabric.UnitValue == 65, "new kotton_fabric keeps full base value");
+                wear.SetRemaining(500);
+                Check(fabric.UnitValue == 49, "half-worn kotton_fabric drops by 25% (mode 1)");
+                wear.SetRemaining(0);
+                Check(fabric.UnitValue == 32, "depleted kotton_fabric drops by 50% (mode 1)");
+            }
+            Check(LiquidLuckArtwork.ComputeRustwaterRgb(content.Chemicals) != 0,
+                "liquid_luck rustwater tint derives a non-zero color from base chemicals");
+            using (var hydroItem = content.ItemFactory.Create(Id("item/hydroponic")))
+                Check(hydroItem.Get<IHydroponicMachine>().ProcessingSpeed == 8,
+                    "unmodded hydroponic machine exposes its base processing speed");
             var otherSignal = content.ItemFactory.Create(ResourceId.Parse("test::item/signal"));
             var channel = blackLamp.Get<IDisplaySignal>().Signal;
             Check(display.Place(blackLamp, 0, 0) && display.Place(otherSignal, 4, 0) && channels.Count(channel) == 2,

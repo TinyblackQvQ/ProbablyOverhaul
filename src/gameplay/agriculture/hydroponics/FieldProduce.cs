@@ -114,7 +114,7 @@ internal static partial class FieldCrops
         Produce(mushroom, "nightmare_cap", 0, new[] { Mushroom("nightmare_cap", 1, 2, 32.5f, 26, nightmare: true) },
             new[] { "chemical_supplies", "poison" }, restricted: 3);
 
-        var fabric = WaterFilterContent.Cartridge(w, "kotton_fabric", 1, 1000, false, minimumParticleSize: 150, width: 3);
+        var fabric = WaterFilterContent.Cartridge(w, "kotton_fabric", 1, 1000, false, minimumParticleSize: 150, width: 3, wearPricing: FilterWearPricing.HalfAtZero);
         var art = new ShopSpriteReference("Items/items_armor", "kotton_fabric");
         fabric.Extend(b =>
         {

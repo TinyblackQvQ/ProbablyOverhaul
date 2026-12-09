@@ -79,6 +79,7 @@ public enum HydroponicNightResult { NoSeed, NoPower, NoWater, OutputBlocked, Gro
 public interface IHydroponicMachine : IItemMachine
 {
     bool HasGrowingSupplies { get; }
+    int ProcessingSpeed { get; }
     HydroponicNightResult AdvanceNight();
     bool TryRemovePlant();
     int UnplacedItemCount { get; }
@@ -235,6 +236,9 @@ public sealed class HydroponicMachine : ItemMachine, IMachinePowerDraw, IModuleB
         return (efficiency, performance, quality);
     }
     public int PowerDraw => RequiredPower(ModuleTotals().Efficiency);
+    public int ProcessingSpeed => CalculateSteps(ModuleTotals().Performance);
+    private int CalculateSteps(long performance) => (int)Math.Clamp(
+        Hydroponic.ProcessingSpeed + decimal.Truncate((decimal)Hydroponic.ProcessingSpeed * performance / 2) / 100, 0, int.MaxValue);
     private int RequiredPower(long efficiency) => (int)Math.Clamp(Hydroponic.PowerUse -
         decimal.Truncate((decimal)Hydroponic.PowerUse * efficiency / 100m), Hydroponic.PowerUse == 0 ? 0 : 1, int.MaxValue);
 
@@ -282,7 +286,7 @@ public sealed class HydroponicMachine : ItemMachine, IMachinePowerDraw, IModuleB
             var water = GetComponentFromSlot<ILiquidContainer>(HydroponicDefinition.WaterSlot);
             bool hasWater = water != null && water.Contents.Volume >= seed.Crop.WaterPerNight;
             var (efficiency, performance, quality) = ModuleTotals();
-            int steps = (int)Math.Clamp(Hydroponic.ProcessingSpeed + decimal.Truncate((decimal)Hydroponic.ProcessingSpeed * performance / 2) / 100, 0, int.MaxValue);
+            int steps = CalculateSteps(performance);
             if (steps == 0)
             {
                 result = HydroponicNightResult.NoProgress;

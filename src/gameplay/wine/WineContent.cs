@@ -75,6 +75,15 @@ internal static class WineContent
         bottle.StartText = Hint("start_fermenting", "mech_wine_start_fermenting", "Start Fermenting");
         bottle.NoIngredientsText = Hint("no_ingredients", "mech_wine_no_ingredients", "Not Enough Ingredients To Start Fermentation");
         bottle.NoWaterText = Hint("no_water", "mech_wine_no_water", "Not Enough Water To Start Fermentation");
+        bottle.SetQualityLabels(new[]
+        {
+            Hint("quality_undrinkable", "mech_condition_wine_undrinkable", "Undrinkable"),
+            Hint("quality_bucket_brew", "mech_condition_wine_bucket_brew", "Bucket Brew"),
+            Hint("quality_homebrew", "mech_condition_wine_homebrew", "Homebrew"),
+            Hint("quality_production", "mech_condition_wine_production", "Production Wine"),
+            Hint("quality_reserve", "mech_condition_wine_reserve", "Reserve"),
+            Hint("quality_master_vintage", "mech_condition_wine_master_vintage", "Master Vintage")
+        });
         WineArtwork.BindBottle(bottle, sprites);
         writer.Register(bottle);
         writer.Edit(bottle.UpdateStageCategories).RegAfter((ref FunctionCall<(IGameItem Item, IWineBottle Wine), ValueTuple> call) =>

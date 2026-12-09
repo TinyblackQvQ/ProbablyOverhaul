@@ -29,7 +29,7 @@ internal static class WeeklyLotteryContent
     internal static readonly PlayerPropertyKey<bool> CoinGranted = new("ps::player_property/lottery_coin_granted");
 
     internal static bool Unlocked(ShopSession shop) => shop.Day > 14 || shop.Player.Properties.GetOrDefault(EarlyAccess);
-    internal static void Register(RegistrationPlan plan)
+    internal static void Register(RegistrationPlan plan, Unity.Visuals.ISpriteLayerSource sprites = null)
     {
         TextRef sellerName=null;
         MarketEventDefinition winningNews=null;
@@ -75,8 +75,13 @@ internal static class WeeklyLotteryContent
             StockItem.Define(w,"gamblers_coin","Gambler's coin",50,StockItem.Art("gamblers_coin"),1,1,b =>
                 b.Add<IItemInfoProvider>(new GamblersCoin(started,average)),"protected_property");
         });
-        plan.OnPostRegister(BuiltInFlows.Items,w => w.Items.Get(StockItem.Item("liquid_luck"))
-            .Extend(b => b.Add<IPlayerItemUse>(new LiquidLuckDrink(b.Factory))));
+        plan.OnPostRegister(BuiltInFlows.Items,w =>
+        {
+            var luck = w.Items.Get(StockItem.Item("liquid_luck"));
+            luck.Extend(b => b.Add<IPlayerItemUse>(new LiquidLuckDrink(b.Factory)));
+            var layerSource = sprites ?? (w.Assets.HasHost ? w.Assets : null);
+            LiquidLuckArtwork.Bind(luck, layerSource, w.Chemicals);
+        });
         plan.OnRegister(BuiltInFlows.StoryEvents,w =>
         {
             sellerName=w.Texts.Bind(Seller,"name");

@@ -19,7 +19,10 @@ public interface IDisplayVisitor : IItemComponent
     int Chance(ShopSession shop);
 }
 
-internal sealed class AppraisalCertificate : IDisplayVisitor, ISharableComponent
+/// <summary>Marks an appraisal guild membership certificate whose display slot attracts appraisal clients.</summary>
+public interface IAppraisalCertificate : IDisplayVisitor { }
+
+internal sealed class AppraisalCertificate : IAppraisalCertificate, ISharableComponent
 {
     internal static readonly AppraisalCertificate Instance = new();
     private static readonly int[] chances = {33,42,48,55};
@@ -48,7 +51,7 @@ internal static class AppraisalGuild
             {
                 string id="cert"+i;
                 StockItem.Define(w,id,"Appraisal certificate",0,"Items/items_misc",id,3,2,
-                    b => b.Add<IDisplayVisitor>(AppraisalCertificate.Instance),"document");
+                    b => { b.Add<IDisplayVisitor>(AppraisalCertificate.Instance); b.Add<IAppraisalCertificate>(AppraisalCertificate.Instance); },"document");
                 w.SetWindowBuilder(StockItem.Item(id),_ => new ItemServiceWindow(Unity.ShopWindows.AppraisalTypes));
             }
         });

@@ -46,8 +46,12 @@ public interface IWineBottle : IItemComponent
 public sealed class WineBottleDefinition : ItemDefinition
 {
     private I18n.TextRef remainingText, ageText;
+    private I18n.TextRef[] qualityLabels;
     public I18n.TextRef RemainingText { get => remainingText; set { RequireEditable(); remainingText = value; } }
     public I18n.TextRef AgeText { get => ageText; set { RequireEditable(); ageText = value; } }
+    internal void SetQualityLabels(I18n.TextRef[] labels) { RequireEditable(); qualityLabels = labels; }
+    internal I18n.TextRef QualityLabel(int tier) =>
+        qualityLabels != null && qualityLabels.Length > 0 ? qualityLabels[Math.Clamp(tier, 0, qualityLabels.Length - 1)] : null;
     internal I18n.TextRef StartText, NoIngredientsText, NoWaterText;
     private Chemical alcoholSubstance;
     private readonly ShapeGrid shape;
@@ -63,6 +67,22 @@ public sealed class WineBottleDefinition : ItemDefinition
     public int CapacityMicrolitres { get; }
     /// <summary>Optional registration rule for membership derived from the bottle's fermentation stage.</summary>
     public HandlerSlot<Action<IGameItem, IWineBottle>> UpdateStageCategories { get; }
+    /// <summary>Percentage value adjustment applied to finished wine based on its resolved quality.</summary>
+    public HandlerSlot<Func<IGameItem, IWineBottle, int>> QualityValueModifier { get; }
+
+    public static int DefaultQualityValueModifier(IGameItem item, IWineBottle wine)
+    {
+        if (wine == null || wine.Stage != WineStage.Finished || wine.IsCounterfeit) return 0;
+        return wine.QualityTier switch
+        {
+            >= 5 => 75,
+            4 => 50,
+            3 => 25,
+            2 => 0,
+            1 => -15,
+            _ => -100
+        };
+    }
 
     public WineBottleDefinition(ResourceId id, ShapeGrid shape, ChemicalScheduler chemistry, WineRecipeCatalog recipes,
         int capacityMicrolitres, int ingredientColumns, int ingredientRows, int emptyValue,
@@ -77,6 +97,7 @@ public sealed class WineBottleDefinition : ItemDefinition
         IngredientInputHandler = CreateHandler<Func<IGameItem, bool>>("input/ingredient", acceptsIngredient ?? (_ => true));
         DefaultProduct = CreateHandler<Func<WineFermentation, double, IItemLiquid>>(nameof(DefaultProduct), defaultProduct ?? (static (_, _) => null));
         UpdateStageCategories = CreateHandler<Action<IGameItem, IWineBottle>>(nameof(UpdateStageCategories), stageCategories ?? (static (_, _) => { }));
+        QualityValueModifier = CreateHandler<Func<IGameItem, IWineBottle, int>>("value/quality_modifier", DefaultQualityValueModifier);
         CapacityMicrolitres = capacityMicrolitres;
         capacity = new LiquidCapacity(capacityMicrolitres);
         IngredientGrid = new SlotGrid(0, ingredientColumns, ingredientRows);
@@ -98,6 +119,7 @@ public sealed class WineBottleDefinition : ItemDefinition
         builder.Add<IDrinkableAlcohol>(bottle);
         builder.Add<IPlayerItemUse>(new DrinkWine());
         builder.Add<IItemUnitValue>(bottle);
+        builder.Add<Trading.IItemValueBasis>(bottle);
         builder.Add<IItemContents>(bottle);
         builder.Add<IItemGridStorage>(bottle);
         builder.Add<IItemInventoryPanel>(bottle);
@@ -107,7 +129,7 @@ public sealed class WineBottleDefinition : ItemDefinition
 }
 
 /// <summary>Manual preparation and one advance per explicit overnight call.</summary>
-public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPourPolicy, ILiquidDiscardSource, IItemTargetTool, IDrinkableAlcohol, IItemUnitValue, IItemContents, ISlotStorageOwner, IItemDocumentStateComponent, IItemStateReadComplete, IItemRuntimeLifecycle, IFixedUpdatable, IItemProcessor, IItemInfoProvider
+public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPourPolicy, ILiquidDiscardSource, IItemTargetTool, IDrinkableAlcohol, IItemUnitValue, Trading.IItemValueBasis, IItemContents, ISlotStorageOwner, IItemDocumentStateComponent, IItemStateReadComplete, IItemRuntimeLifecycle, IFixedUpdatable, IItemProcessor, IItemInfoProvider
 {
     private QuantityTooltip progressRow;
     public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
@@ -174,7 +196,7 @@ public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPour
             return (int)((long)fermentation.AlcoholStrength * Math.Min(remaining, originalAlcohol) / originalAlcohol);
         }
     }
-    public long UnitValue
+    public long BaseValue
     {
         get
         {
@@ -187,6 +209,27 @@ public sealed partial class WineBottle : ItemComponent, IWineBottle, ILiquidPour
             ulong total = baseVal + ageBonus;
             return total >= long.MaxValue ? long.MaxValue : (long)total;
         }
+    }
+    public long UnitValue
+    {
+        get
+        {
+            long basis = BaseValue;
+            if (Stage != WineStage.Finished || basis <= 0) return basis;
+            int modifier = definition.QualityValueModifier.Value(Owner, this);
+            if (modifier == 0) return basis;
+            decimal factor = Math.Max(0m, 100m + modifier) / 100m;
+            return (long)Math.Clamp(decimal.Round(basis * factor), 0m, long.MaxValue);
+        }
+    }
+    public void ExplainValue(Action<Trading.TradePriceLine> record)
+    {
+        if (Stage != WineStage.Finished) return;
+        int modifier = definition.QualityValueModifier.Value(Owner, this);
+        if (modifier == 0) return;
+        var qualityLabel = definition.QualityLabel(QualityTier);
+        if (qualityLabel != null) Trading.TradeQuoteText.Percent(record, qualityLabel, modifier);
+        else Trading.TradeQuoteText.Percent(record, Trading.TradeQuoteText.Intrinsic, modifier);
     }
     private int? reusedBottleValue;
 
