@@ -40,6 +40,8 @@ public class SceneAnchorEntry
     public Renderer Renderer { get; set; }
     public Canvas Canvas { get; set; }
     public Camera Camera { get; set; }
+    /// <summary>Optional authored world-space resting position before scene animations move <see cref="Transform"/> (e.g., closed shutter glass).</summary>
+    public Vector3? RestPosition { get; set; }
 
     public int SortingLayerID =>
         Renderer != null ? Renderer.sortingLayerID :
