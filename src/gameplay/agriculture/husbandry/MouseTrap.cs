@@ -67,6 +67,7 @@ internal sealed class MouseTrap : Workstation, IItemProcessor, ISocketStorage
         }) { DefaultName = "Mouse Trap", DefaultUnitValue = 50 };
         art[0].Bind(definition);
         definition.AddCategory(writer.Categories.Get(StockItem.Category("container")));
+        if (writer.Categories.TryGet(StockItem.Category("nestable_device"), out var nestable)) definition.AddCategory(nestable);
         writer.Register(definition);
         writer.SetWindowBuilder(definition.Id, ItemInventoryWindow.FromItem);
     }

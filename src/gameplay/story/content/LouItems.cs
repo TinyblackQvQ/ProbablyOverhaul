@@ -30,15 +30,10 @@ internal static class LouItems
             StockItem.Define(w, Transmitter.Id, "Republic Transmitter", 0, "Items/items_misc", Transmitter.Id, 1, 1,
                 b => b.Add<INotForResale>(NotForResale.Instance), "protected_property");
             StockItem.Define(w, "lou_old_orders", "Old Orders", 0, "Items/items_misc", "aug_id_guide", 2, 2, null, "document");
-            var loot = w.Categories.Get(StockItem.Category("container"));
-            var pack = w.Categories.Get(StockItem.Category("backpack"));
-            var storage = w.Categories.Get(StockItem.Category("storage"));
-            var package = w.Categories.Get(StockItem.Category("storable_package"));
             var value = w.Texts.Bind(Locker, "requested_value");
             var nights = w.Texts.Bind(Locker, "nights");
             StockItem.DefineGrid(w, Locker.Id, "Lou's Locker", 15, new ShopSpriteReference("Items/items_container", "evidence_box_u"),
-                6, 4, 10, 7, i => !i.Categories.Contains(pack) && !i.Categories.Contains(storage) &&
-                    (!i.Categories.Contains(loot) || i.Categories.Contains(package)), (layout, b) =>
+                6, 4, 10, 7, ContainerNesting.ForStorageBay(w.Categories), (layout, b) =>
                 {
                     new ItemGridContainer(b.Factory, layout).BindInventory(b);
                     var info = new LockerInfo(value, nights);

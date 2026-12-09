@@ -181,6 +181,7 @@ public static class RuinedMachinePartsContent
             DefaultUnitValue = tier.BaseValue
         };
         if (containerCategory != null) def.AddCategory(containerCategory);
+        if (writer.Categories.TryGet(StockItem.Category("nestable_device"), out var nestable)) def.AddCategory(nestable);
         writer.Register(def);
         writer.SetWindowBuilder(def.Id, RuinedMachineWindow.Instance.Build);
     }

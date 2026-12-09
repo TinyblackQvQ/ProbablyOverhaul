@@ -103,6 +103,7 @@ public class Toolbox : Workstation, ISocketStorage, IQuickToolSlots, IItemDropTa
         foreach (var tool in startingTools)
             def.StartingTools.Add(StockItem.Item(tool));
         HeavyEquipment.Register(w, def, "Toolbox", 150, "toolbox", "container", "protected_property");
+        if (w.Categories.TryGet(StockItem.Category("nestable_device"), out var nestable)) def.AddCategory(nestable);
         foreach (var tool in def.StartingTools) w.Items.Get(tool).Extend(b => ShabbyItemCondition.AttachTo(b));
     }
 

@@ -241,11 +241,7 @@ internal static class OpeningGoods
 {
     private static void RegisterBags(ItemWriter writer)
     {
-        var backpack = writer.Categories.Get(Category("backpack"));
-        var container = writer.Categories.Get(Category("container"));
-        var nestable = writer.Categories.Get(Category("nestable_device"));
-        bool Accepts(IGameItem item) => item.Categories.Contains(nestable) ||
-            (!item.Categories.Contains(backpack) && !item.Categories.Contains(container) && !item.TryGet<Machines.IItemMachine>(out _));
+        var Accepts = ContainerNesting.ForBackpack(writer.Categories);
 
         Bag("fanny_pack", "Fanny Pack", "fanny_pack", 50, 3, 2, 3, 3);
         Bag("satchel", "Satchel", "satchel", 150, 3, 3, 6, 3);

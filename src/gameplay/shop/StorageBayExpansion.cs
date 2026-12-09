@@ -22,10 +22,7 @@ internal static class StorageBayExpansion
     {
         StockItem.Define(w,Kit.Id,"Storage bay expansion kit",1063,StockItem.Art("storage_bay_expansion_kit"),2,2,
             b=>{ ShabbyItemCondition.AttachTo(b); var tool = new ExpansionTool(); b.Add<IStorageBayExpansionKit>(tool); b.Add<IItemTargetTool>(tool); },"tool");
-        var bags=w.Categories.Get(StockItem.Category("backpack")); var storage=w.Categories.Get(StockItem.Category("storage"));
-        var nestable=w.Categories.Get(StockItem.Category("nestable_device")); var package=w.Categories.Get(StockItem.Category("storable_package"));
-        Define(w,"hypertech_bay","Hypertech Storage Bay",10000,3,3,16,30,i=>
-            !i.Categories.Contains(bags) && (!i.Categories.Contains(storage) || i.Categories.Contains(nestable) || i.Categories.Contains(package)),0,2);
+        Define(w,"hypertech_bay","Hypertech Storage Bay",10000,3,3,16,30,ContainerNesting.ForMachineBay(w.Categories),0,2);
     });
     private sealed class ExpansionTool : ItemComponent,IStorageBayExpansionKit
     {
@@ -36,12 +33,12 @@ internal static class StorageBayExpansion
         int columns,int rows,Predicate<IGameItem> accepts,int addition,int initialPages=1)
     {
         var tab=w.Texts.Bind(Kit,"page"); var count=w.Texts.Bind(Kit,"count");
-        StockItem.DefineGrid(w,id,label,price,StockItem.Art(id),width,height,columns,rows,accepts,(layout,b) =>
+        StockItem.DefineGrid(w,id,label,price,StockItem.Art(id),width,height,columns,rows,accepts ?? ContainerNesting.ForStorageBay(w.Categories),(layout,b) =>
         {
             var bay = new PagedStorage(b.Factory,layout,addition,tab,count,initialPages);
             bay.BindInventory(b,bay); b.Add<IExpandableStorageBay>(bay); b.Add<IItemContentTabs>(bay); b.Add<IItemWindow>(bay); b.Add<IItemInfoProvider>(bay);
             ShabbyItemCondition.AttachTo(b,()=>checked((long)price+bay.UpgradeValue));
-        },"storage");
+        },"storage","container");
     }
 
     private sealed class PagedStorage : ItemGridContainer,IExpandableStorageBay,IItemWindow,IItemInfoProvider,IItemInventoryPanel,IItemContentTabs
