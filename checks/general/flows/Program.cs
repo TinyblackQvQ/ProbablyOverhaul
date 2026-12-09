@@ -1576,6 +1576,18 @@ partial class Program
         using var flaskItem = reg.ItemFactory.Create(customBottleId);
         using var pitcherItem = reg.ItemFactory.Create(customPitcherId);
         using var filterItem = reg.ItemFactory.Create(customCartridgeId);
+        if (!filterItem.TryGet<IWaterFilterRules>(out var filterRules) ||
+            filterRules.MinimumParticleSize != 60 ||
+            filterRules.Rules is WaterFilterRule[] ||
+            !filterRules.Rules.Any(r => r.Matter == quartzChem) ||
+            !filterRules.Rules.Any(r => r.Matter == physChem) ||
+            filterRules.Rules.Any(r => r.Matter == microChem))
+            throw new InvalidOperationException("IWaterFilterRules did not expose expected read-only pore size and cartridge rules.");
+        var callerRules = new[] { new WaterFilterRule(physChem, 1500, 2, 0.0016) };
+        var isolatedFilter = new WaterFilterContent.WaterFilter(callerRules, 100);
+        callerRules[0] = new WaterFilterRule(microChem, 1000, 1, 0);
+        if (isolatedFilter.MinimumParticleSize != null || isolatedFilter.Rules.Count != 1 || isolatedFilter.Rules[0].Matter != physChem)
+            throw new InvalidOperationException("WaterFilter must defensively copy caller-supplied rule arrays.");
 
         if (!pitcherItem.Get<IItemSocket>().TryInstall(filterItem))
             throw new InvalidOperationException("Custom pitcher rejected custom WaterFilterDefinition cartridge.");
