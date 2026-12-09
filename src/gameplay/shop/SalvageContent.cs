@@ -64,7 +64,7 @@ internal static class SalvageContent
                     0,1,1,0,0, 1,1,1,1,0, 1,1,1,1,1, 1,1,1,1,1, 1,1,1,1,1 })));
                 b.Add<ShopSpriteReference>(new ShopSpriteReference("Items/items_ship","debris_pile2"));
                 var pile = new ToolDebris(b.Factory,toolNames,fixedHint);
-                b.Add<ISalvageTarget>(pile); b.Add<IShopFixture>(pile);
+                b.Add<IDebrisPile>(pile); b.Add<ISalvageTarget>(pile); b.Add<IShopFixture>(pile);
             }) { DefaultName = "Debris pile", DefaultUnitValue = 0 };
             debris.AddCategory(w.Categories.Get(StockItem.Category("protected_property")));
             w.Register(debris);

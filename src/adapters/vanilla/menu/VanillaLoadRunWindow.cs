@@ -238,6 +238,7 @@ internal sealed class VanillaLoadRunWindow : VanillaRunPage
         plate.Info = Text(frame, body, "Info", 82, 56, 308, 27, "", 20, NewGameStyle.LOAD_INFO_COLOR, TextAlignmentOptions.MidlineLeft);
         plate.Date = Text(frame, body, "Date", 310, 21, 260, 25, "", 18, NewGameStyle.LOAD_DATE_COLOR, TextAlignmentOptions.MidlineRight);
         plate.Version = Text(frame, body, "Version", 310, 50, 260, 25, "", 18, NewGameStyle.LOAD_VERSION_COLOR, TextAlignmentOptions.MidlineRight);
+        plate.Version.richText = false;
         Art("Separator", 586, 16, 2, 64, null, NewGameStyle.SEPARATOR);
         var latest = NewGameCommonButton.Build(frame, body, "Load latest", 604, 27, 192, 42, MenuText("load_latest"),
             () => { var slot = slots[plate.Index].Save; Load(slot, slot.Latest); });
@@ -298,7 +299,8 @@ internal sealed class VanillaLoadRunWindow : VanillaRunPage
             var rev = slot.Revisions[i];
             Text(frame, rows, "Info", 0, y + 25, 308, 27, Info(rev), 20, NewGameStyle.LOAD_INFO_COLOR, TextAlignmentOptions.MidlineLeft);
             Text(frame, rows, "Date", 228, y + 9, 260, 24, Date(rev), 18, NewGameStyle.LOAD_DATE_COLOR, TextAlignmentOptions.MidlineRight);
-            Text(frame, rows, "Version", 228, y + 36, 260, 22, MenuText("load_version", rev.Version), 16, VersionColor(rev), TextAlignmentOptions.MidlineRight);
+            var historyVersion = Text(frame, rows, "Version", 228, y + 36, 260, 22, MenuText("load_version", rev.Version), 16, VersionColor(rev), TextAlignmentOptions.MidlineRight);
+            historyVersion.richText = false;
             NewGameUIElements.NewImage(rows, "Rule", 504, y, 2, 64, null, NewGameStyle.SEPARATOR);
             var button = NewGameCommonButton.Build(frame, rows, "Load", 522, y + 12, 192, 42, MenuText("load_button"), () => Load(slot, rev));
             plate.Older.Add(button.button);

@@ -34,6 +34,7 @@ using var bus = new EventBus(error => throw error);
         SaveCompatibility.CompareGameVersions("VERSION 100-Rev16", "VERSION 101-Rev2") != VersionRelation.Upgrade ||
         SaveCompatibility.CompareGameVersions("100-Rev13", "VERSION 100-Rev13") != VersionRelation.Equal ||
         SaveCompatibility.CompareGameVersions("1.0.2", "1.0.10") != VersionRelation.Upgrade ||
+        SaveCompatibility.CompareGameVersions("1.1.0-rev1", "1.0.0-rev13") != VersionRelation.Downgrade ||
         SaveCompatibility.CompareGameVersions("custom-a", "custom-b") != VersionRelation.Different ||
         SaveCompatibility.CompareGameVersions(null, "VERSION 100-Rev13") != VersionRelation.Unknown)
         throw new Exception("SaveCompatibility.CompareGameVersions failed.");
@@ -89,6 +90,10 @@ using var bus = new EventBus(error => throw error);
         if (emptyRev.Mods == null || emptyRev.Mods.Count != 0 ||
             SaveCompatibility.Compare(emptyRev.Environment, currentModern).AddedMods.Count != 3)
             throw new Exception("Recorded empty mod list must stay distinct from missing legacy metadata.");
+        var metaA = new SaveEnvironment("VERSION 101-Rev2", "0.2.0", new[] { new SavedModEntry("mod.x", "X", "1.0.0+a") });
+        var metaB = new SaveEnvironment("VERSION 101-Rev2", "0.2.0", new[] { new SavedModEntry("mod.x", "X", "1.0.0+b") });
+        if (SaveCompatibility.Compare(metaA, metaB).Severity != SaveCompatibilitySeverity.Compatible)
+            throw new Exception("Build-metadata-only mod version change must compare as Compatible.");
     }
     finally
     {

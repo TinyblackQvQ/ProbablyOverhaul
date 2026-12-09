@@ -171,17 +171,47 @@ public partial class UnityShopScene
 
     public void PresentInspection(ShopWindowTarget target)
     {
-        if (componentWindows.TryGetValue(target.Item, out var existing))
+        if (target?.Item == null) return;
+        bool canRead = shop.CanOpenWindow(target, readOnly: true);
+        var built = canRead ? ItemWindows.Build(target.Item) : null;
+        var inspected = built is ItemHostedWindow builtHosted && builtHosted.Window is InspectionWindow builtInspection
+            ? builtInspection.Target
+            : target.Item;
+        foreach (var pair in componentWindows)
         {
-            if (existing.Window is InspectionWindow inspection && shop.CanOpenWindow(existing.Target, existing.ReadOnly) && Windows.Focus(existing.Window))
+            if (pair.Value.Window is InspectionWindow open && ReferenceEquals(open.Target, inspected) &&
+                shop.CanOpenWindow(pair.Value.Target, pair.Value.ReadOnly) &&
+                IsInspectionTargetPresent(pair.Key, open.Target) &&
+                Windows.Focus(pair.Value.Window))
             {
-                inspection.Invalidate();
+                open.Invalidate();
                 return;
             }
-            Windows.Close(existing.Window);
         }
+        if (componentWindows.TryGetValue(target.Item, out var existing))
+            Windows.Close(existing.Window);
         if (customWindows.ContainsKey(target.Item)) CloseCustomWindow(target.Item);
-        PresentItemWindow(target);
+        if (built != null && PresentItemWindow(target)) return;
+        if (!canRead) return;
+        var item = target.Item;
+        ItemWindowContent view = item.TryGet<IInspectionView>(out var custom)
+            ? custom.BuildInspection()
+            : item.TryGet<IItemAppraisal>(out _) || item.TryGet<IAppraisalValue>(out _) || ItemInspection.HasLayers(item)
+                ? new ItemHostedWindow(new InspectionWindow(item))
+                : null;
+        if (view is ItemHostedWindow hosted)
+        {
+            Windows.Mount(hosted.Window);
+            if (Windows.IsMounted(hosted.Window))
+                componentWindows[item] = (target, hosted.Window, true);
+        }
+    }
+
+    private bool IsInspectionTargetPresent(IGameItem host, IGameItem inspected)
+    {
+        if (inspected == null || inspected.Lifecycle != ItemLifecycle.Alive) return false;
+        if (ReferenceEquals(host, inspected)) return true;
+        return shop.Player.HeldItems.Contains(inspected) || (shop.CanAccess(ShopArea.FrontCounter) && shop.IsCustomerStock(inspected));
     }
 
     public bool PresentItemWindow(ShopWindowTarget target, RectTransform anchor = null, WindowPlacement? placement = null,
@@ -819,7 +849,9 @@ public partial class UnityShopScene
     private void UpdateInventories()
     {
         foreach (var pair in componentWindows)
-            if (!shop.CanOpenWindow(pair.Value.Target,pair.Value.ReadOnly)) closedInventories.Add(pair.Key);
+            if (!shop.CanOpenWindow(pair.Value.Target, pair.Value.ReadOnly) ||
+                (pair.Value.Window is InspectionWindow openInspection && !IsInspectionTargetPresent(pair.Key, openInspection.Target)))
+                closedInventories.Add(pair.Key);
         foreach (var item in closedInventories)
             if (componentWindows.Remove(item, out var entry)) Windows.Close(entry.Window);
         closedInventories.Clear();
