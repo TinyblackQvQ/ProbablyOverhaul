@@ -120,7 +120,7 @@ public sealed class ModuleAffixState
 public sealed class ModuleAffixText : IItemInfoPresentation
 {
     public static readonly ModuleAffixText Name = new(), Description = new();
-    internal static readonly ModuleAffixText Header = new(), Bonus = new(), Penalty = new(), Stuck = new();
+    public static readonly ModuleAffixText Header = new(), Bonus = new(), Penalty = new(), Stuck = new();
     private ModuleAffixText() { }
 }
 

@@ -102,24 +102,201 @@ internal static class StorageBayExpansion
             page=Math.Clamp(page+delta,0,PageCount-1);
             layoutRevision++; Changed?.Invoke(); MarkDataChanged();
         }
+        private const float TabRailWidth = 58f, TabHeight = 15f, TabGap = 2f, TabDividerGap = 3f, TabDividerWidth = 1f;
+        private static readonly Color32 TabBorder = new(28, 25, 34, 255);
+        private static readonly Color32 TabDivider = new(34, 32, 39, 255);
+        private static readonly Color32 TabActiveFill = new(74, 75, 74, 255);
+        private static readonly Color32 TabEditingFill = new(38, 37, 45, 255);
+        private static readonly Color32 TabInactiveFill = new(41, 41, 47, 255);
+        private static readonly Color32 TabActiveAccent = new(166, 178, 152, 255);
+        private static readonly Color32 TabInactiveAccent = new(63, 64, 70, 255);
+        private static readonly Color32 TabActiveBadge = new(48, 52, 46, 255);
+        private static readonly Color32 TabInactiveBadge = new(31, 31, 37, 255);
+        private static readonly Color32 TabActiveText = new(224, 220, 200, 255);
+        private static readonly Color32 TabInactiveText = new(148, 150, 144, 255);
+        private static readonly Color32 TabActiveIndex = new(188, 200, 174, 255);
+        private static readonly Color32 TabInactiveIndex = new(108, 110, 108, 255);
+        private static readonly Color32 TabSelection = new(126, 148, 116, 110);
+
         public ItemWindowContent Build(IGameItem item)
         {
-            void Watch(WindowMount m,Action refresh) { Changed+=refresh; m.OnClose(()=>Changed-=refresh); }
-            WindowElement rename = m =>
+            void Watch(WindowMount m, Action refresh) { Changed += refresh; m.OnClose(() => Changed -= refresh); }
+            WindowElement sideRail = m =>
             {
-                var image=WindowUI.Image(m.Root,null,new Color32(52,49,58,255));
-                var field=m.Root.gameObject.AddComponent<TMP_InputField>();
-                var viewport=WindowUI.Stretch(m.Root,"Viewport"); viewport.gameObject.AddComponent<RectMask2D>();
-                field.textViewport=viewport;
-                field.textComponent=WindowUI.Label(WindowUI.Stretch(viewport,"Name"),m.Font,10,TextAlignmentOptions.Center);
-                field.targetGraphic=image; field.characterLimit=12;
-                void Refresh() => field.SetTextWithoutNotify(PageName(page));
-                field.onEndEdit.AddListener(s=>{if(m.AcceptsInput)RenamePage(page,s);});
-                Watch(m,Refresh); Refresh(); m.SetSize(new Vector2(98,16));
+                int capacity = MaximumPages;
+                bool closing = false, refreshing = false, pendingRefresh = false;
+                m.OnClose(() => closing = true);
+                var rows = new GameObject[capacity];
+                var fills = new RectTransform[capacity];
+                var fillImages = new Image[capacity];
+                var accents = new RectTransform[capacity];
+                var accentImages = new Image[capacity];
+                var badgeImages = new Image[capacity];
+                var indexLabels = new TMP_Text[capacity];
+                var inactiveLabels = new TMP_Text[capacity];
+                var fields = new TMP_InputField[capacity];
+                var selectButtons = new GameObject[capacity];
+
+                var divider = WindowUI.Box(m.Root, "Divider", TabRailWidth + TabDividerGap - 1f, 0, TabDividerWidth, TabHeight);
+                WindowUI.Image(divider, null, TabDivider).raycastTarget = false;
+
+                for (int i = 0; i < capacity; i++)
+                {
+                    int index = i;
+                    var row = WindowUI.Box(m.Root, "Tab" + (i + 1), 0, i * (TabHeight + TabGap), TabRailWidth, TabHeight);
+                    WindowUI.Image(row, null, TabBorder).raycastTarget = false;
+
+                    var fill = WindowUI.Box(row, "Fill", 1, 1, TabRailWidth - 2f, TabHeight - 2f);
+                    var fillImage = WindowUI.Image(fill, null, TabInactiveFill);
+
+                    var accent = WindowUI.Box(row, "Accent", 1, 1, 1, TabHeight - 2f);
+                    var accentImage = WindowUI.Image(accent, null, TabInactiveAccent);
+                    accentImage.raycastTarget = false;
+
+                    var badge = WindowUI.Box(row, "IndexBadge", 4, 3.5f, 8, 8);
+                    var badgeImage = WindowUI.Image(badge, null, TabInactiveBadge);
+                    badgeImage.raycastTarget = false;
+                    var indexText = WindowUI.Label(WindowUI.Stretch(badge, "Index"), m.Font, 5.0f, TextAlignmentOptions.Center);
+                    indexText.text = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    indexText.raycastTarget = false;
+
+                    var labelRect = WindowUI.Box(row, "Label", 14, 1, TabRailWidth - 17f, TabHeight - 2f);
+                    var inactiveText = WindowUI.Label(labelRect, m.Font, 6.0f, TextAlignmentOptions.MidlineLeft);
+                    inactiveText.enableAutoSizing = true;
+                    inactiveText.fontSizeMin = 4.2f;
+                    inactiveText.fontSizeMax = 6.0f;
+                    inactiveText.enableWordWrapping = false;
+                    inactiveText.overflowMode = TextOverflowModes.Ellipsis;
+                    inactiveText.richText = false;
+                    inactiveText.raycastTarget = false;
+
+                    var inputRect = WindowUI.Box(row, "Rename", 14, 1, TabRailWidth - 17f, TabHeight - 2f);
+                    var inputHit = WindowUI.Image(inputRect, null, new Color32(0, 0, 0, 0));
+                    var viewport = WindowUI.Stretch(inputRect, "Viewport");
+                    viewport.gameObject.AddComponent<RectMask2D>();
+                    var inputText = WindowUI.Label(WindowUI.Stretch(viewport, "Text"), m.Font, 5.8f, TextAlignmentOptions.MidlineLeft);
+                    inputText.enableWordWrapping = false;
+                    inputText.overflowMode = TextOverflowModes.Overflow;
+                    inputText.richText = false;
+                    inputText.color = TabActiveText;
+                    var field = inputRect.gameObject.AddComponent<TMP_InputField>();
+                    field.textViewport = viewport;
+                    field.textComponent = inputText;
+                    field.targetGraphic = inputHit;
+                    field.characterLimit = 12;
+                    field.richText = false;
+                    field.caretWidth = 1;
+                    field.customCaretColor = true;
+                    field.caretColor = TabActiveText;
+                    field.selectionColor = TabSelection;
+                    field.onSelect.AddListener(_ => { if (!closing && fillImage != null && m.AcceptsInput && page == index) fillImage.color = TabEditingFill; });
+                    field.onEndEdit.AddListener(s =>
+                    {
+                        if (closing) return;
+                        if (fillImage != null && page == index) fillImage.color = TabActiveFill;
+                        if ((uint)index >= (uint)PageCount) return;
+                        string currentTitle = PageName(index);
+                        if (!m.AcceptsInput || field.wasCanceled)
+                        {
+                            field.SetTextWithoutNotify(currentTitle);
+                            return;
+                        }
+                        string normalized = (s ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
+                        if (normalized.Length > 12) normalized = normalized.Substring(0, 12);
+                        string defaultTitle = tab.Format(index + 1);
+                        if (string.Equals(normalized, defaultTitle, StringComparison.Ordinal))
+                        {
+                            if (names[index] != null) RenamePage(index, "");
+                            else field.SetTextWithoutNotify(defaultTitle);
+                            return;
+                        }
+                        if (!string.Equals(normalized, currentTitle, StringComparison.Ordinal))
+                            RenamePage(index, normalized);
+                        else
+                            field.SetTextWithoutNotify(currentTitle);
+                    });
+
+                    var hitRect = WindowUI.Stretch(row, "Select");
+                    var hitImage = WindowUI.Image(hitRect, null, new Color32(0, 0, 0, 0));
+                    var button = hitRect.gameObject.AddComponent<Button>();
+                    button.targetGraphic = fillImage;
+                    button.transition = Selectable.Transition.ColorTint;
+                    button.colors = new ColorBlock
+                    {
+                        normalColor = Color.white,
+                        highlightedColor = new Color(1.34f, 1.36f, 1.30f, 1f),
+                        pressedColor = new Color(1.18f, 1.20f, 1.16f, 1f),
+                        selectedColor = new Color(1.25f, 1.27f, 1.22f, 1f),
+                        disabledColor = Color.white,
+                        colorMultiplier = 1f,
+                        fadeDuration = 0.05f
+                    };
+                    button.onClick.AddListener(() => { if (m.AcceptsInput && page != index) SelectPage(index - page); });
+                    hitImage.raycastTarget = true;
+
+                    rows[i] = row.gameObject;
+                    fills[i] = fill;
+                    fillImages[i] = fillImage;
+                    accents[i] = accent;
+                    accentImages[i] = accentImage;
+                    badgeImages[i] = badgeImage;
+                    indexLabels[i] = indexText;
+                    inactiveLabels[i] = inactiveText;
+                    fields[i] = field;
+                    selectButtons[i] = hitRect.gameObject;
+                }
+
+                void Refresh()
+                {
+                    if (closing) return;
+                    if (refreshing) { pendingRefresh = true; return; }
+                    refreshing = true;
+                    try
+                    {
+                        do
+                        {
+                            pendingRefresh = false;
+                            int visibleCount = Math.Min(PageCount, capacity);
+                            bool editable = m.AcceptsInput;
+                            for (int i = 0; i < capacity; i++)
+                            {
+                                bool visible = i < visibleCount;
+                                rows[i].SetActive(visible);
+                                if (!visible) continue;
+                                bool active = i == page;
+                                string title = PageName(i);
+                                fills[i].sizeDelta = new Vector2(active ? TabRailWidth - 1f : TabRailWidth - 2f, TabHeight - 2f);
+                                fillImages[i].color = active ? (editable && fields[i].isFocused ? TabEditingFill : TabActiveFill) : TabInactiveFill;
+                                fillImages[i].CrossFadeColor(Color.white, 0f, true, true);
+                                accents[i].sizeDelta = new Vector2(active ? 2f : 1f, TabHeight - 2f);
+                                accentImages[i].color = active ? TabActiveAccent : TabInactiveAccent;
+                                badgeImages[i].color = active ? TabActiveBadge : TabInactiveBadge;
+                                indexLabels[i].color = active ? TabActiveIndex : TabInactiveIndex;
+                                indexLabels[i].fontStyle = active ? FontStyles.Bold : FontStyles.Normal;
+                                inactiveLabels[i].gameObject.SetActive(!active);
+                                if (!active)
+                                {
+                                    inactiveLabels[i].text = title;
+                                    inactiveLabels[i].color = TabInactiveText;
+                                }
+                                fields[i].readOnly = !editable;
+                                fields[i].gameObject.SetActive(active);
+                                if (active && !fields[i].isFocused) fields[i].SetTextWithoutNotify(title);
+                                selectButtons[i].SetActive(!active);
+                            }
+                            float railHeight = Math.Max(TabHeight, visibleCount * TabHeight + Math.Max(0, visibleCount - 1) * TabGap);
+                            divider.sizeDelta = new Vector2(TabDividerWidth, railHeight);
+                            m.SetSize(new Vector2(TabRailWidth + TabDividerGap, railHeight));
+                        }
+                        while (pendingRefresh && !closing);
+                    }
+                    finally { refreshing = false; }
+                }
+
+                Watch(m, Refresh);
+                Refresh();
             };
-            return new ItemInventoryWindow(this,null,null,c=>WindowUI.Column(2,
-                WindowUI.Row(2,WindowUI.Button("‹",()=>SelectPage(-1),new WindowValue<bool>(()=>page>0,Watch)),
-                    rename,WindowUI.Button("›",()=>SelectPage(1),new WindowValue<bool>(()=>page+1<PageCount,Watch))),c.Slots(0)));
+            return new ItemInventoryWindow(this, null, null, c => WindowUI.Row(2, sideRail, c.Slots(0)));
         }
         public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
         {

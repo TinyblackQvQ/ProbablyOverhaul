@@ -8,7 +8,7 @@ using ProbablyOverhaul.I18n;
 
 namespace ProbablyOverhaul.Shop;
 
-internal sealed class NightDebris : ItemComponent, IShopFixture, IItemStateComponent, IItemInfoProvider
+internal sealed class NightDebris : ItemComponent, IDebrisPile, IShopFixture, IItemStateComponent, IItemInfoProvider
 {
     internal bool RequiresCrew { get; }
     private readonly TextRef progress, fixedHint;
@@ -31,7 +31,7 @@ internal sealed class NightDebris : ItemComponent, IShopFixture, IItemStateCompo
                 b.Add<IItemShape>(new ItemShape(footprint));
                 b.Add<ShopSpriteReference>(StockItem.Art(id));
                 var pile = new NightDebris(crew, progress, fixedHint);
-                b.Add<IShopFixture>(pile); b.Add<NightDebris>(pile);
+                b.Add<IDebrisPile>(pile); b.Add<IShopFixture>(pile); b.Add<NightDebris>(pile);
             })
             { DefaultName = "Debris pile" };
             definition.AddCategory(w.Categories.Get(StockItem.Category("protected_property")));

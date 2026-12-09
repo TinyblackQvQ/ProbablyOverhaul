@@ -7,7 +7,7 @@ using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Shop;
 
-internal sealed class ToolDebris : ItemComponent,ISalvageTarget,IShopFixture,IItemStateComponent,IItemInfoProvider
+internal sealed class ToolDebris : ItemComponent, IDebrisPile, ISalvageTarget, IShopFixture, IItemStateComponent, IItemInfoProvider
 {
     private readonly IItemFactory factory;
     public bool CanRelocate => false;

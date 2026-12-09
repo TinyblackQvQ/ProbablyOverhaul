@@ -19,13 +19,15 @@ public class CounterArrestView : IDisposable
     private Tween motion;
     private bool glassClosed;
     private float arriveAt;
-    private bool departing, dispatched;
+    private bool departing, dispatched, escortDeparting;
     private ShopVisit escort;
     internal bool Escorting => escort != null;
+    internal bool EscortDeparture => escort != null || escortDeparting;
     internal void Escort(ShopVisit visit)
     {
         escort = visit;
         departing = true;
+        escortDeparting = true;
         lead.Show(null,null);
         partner.Show(null,null);
     }
@@ -50,12 +52,13 @@ public class CounterArrestView : IDisposable
     {
         if (arrested != null && current != arrested)
         {
+            escortDeparting = (bool?)arrested.Data["arrest.shot"] != true;
             arrested = null; departing = true; Escaped = false;
             lead.Show(null,null); partner.Show(null,null);
         }
         if (departing && lead.CanAdvance(null) && partner.CanAdvance(null))
         {
-            departing = false; SetGlass(false, audio);
+            departing = false; escortDeparting = false; SetGlass(false, audio);
             if (escort != null)
             {
                 var visit = escort;

@@ -64,6 +64,17 @@ interface/shop:run_open_failed,未能进入游戏。你可以在载入游戏界�
 interface/shop:load_run_empty,暂无存档。
 interface/shop:load_run_unreadable,无法读取存档目录。
 interface/shop:load_run_partial,部分存档槽无法读取。
+interface/shop:load_compat_danger_title,降级风险警告
+interface/shop:load_compat_game_downgrade,警告：该存档创建于更高版本游戏（{0} -> {1}）。降级读取可能导致数据丢失或加载失败。
+interface/shop:load_compat_game_upgrade,该存档来自旧版游戏（{0} -> {1}），确认后继续加载。
+interface/shop:load_compat_game_different,当前游戏版本与存档记录不一致（{0} -> {1}）。
+interface/shop:load_compat_po_downgrade,警告：该存档创建于更高版本 ProbablyOverhaul（{0} -> {1}）。降级读取可能导致数据丢失或加载失败。
+interface/shop:load_compat_po_upgrade,该存档来自旧版 ProbablyOverhaul（{0} -> {1}），确认后继续加载。
+interface/shop:load_compat_po_different,当前 ProbablyOverhaul 版本与存档记录不一致（{0} -> {1}）。
+interface/shop:load_compat_mods_missing,缺少模组：{0}
+interface/shop:load_compat_mods_added,新增模组：{0}
+interface/shop:load_compat_mods_changed,模组版本变化：{0}
+interface/shop:load_compat_more,……（另 {0} 项）
 interface/chem_finisher:purity,纯度
 interface/chem_finisher:recipes,成品配方
 interface/chem_finisher:match,匹配液体
