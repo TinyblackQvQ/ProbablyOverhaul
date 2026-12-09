@@ -10,6 +10,10 @@ on:
         description: 'Release tag matching v{version}[-{postfix}]+{stable|beta}.{game_version}'
         required: true
         type: string
+      game_version:
+        description: 'Optional tag or branch inside REFS_REPOSITORY when omitted from tag metadata (e.g. 100-rev13)'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -30,6 +34,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_TAG: ${{ inputs.tag }}
+          INPUT_GAME_VERSION: ${{ inputs.game_version }}
           REF_NAME: ${{ github.ref_name }}
         run: |
           $tag = if ($env:EVENT_NAME -eq 'workflow_dispatch') { $env:INPUT_TAG } else { $env:REF_NAME }
@@ -44,14 +49,20 @@ jobs:
           }
           $isPrerelease = if ($m.Groups['pre'].Success) { 'true' } else { 'false' }
           $meta = $m.Groups['meta'].Value
-          $channel = if ($meta -match '^(beta)(?:\.|$)') { 'beta' } else { 'stable' }
-          $gameTarget = if ([string]::IsNullOrEmpty($meta)) { 'unspecified' } else { $meta }
+          $gameVersion = $env:INPUT_GAME_VERSION.Trim()
+          if ([string]::IsNullOrEmpty($gameVersion) -and $meta -match '^(?:stable|beta)\.(?<ver>[0-9A-Za-z._-]+)$') {
+            $gameVersion = $Matches['ver']
+          }
+          if ([string]::IsNullOrEmpty($gameVersion)) {
+            throw "Could not resolve game version from tag metadata '+$meta'. Use '+stable.<ver>' / '+beta.<ver>' or supply workflow_dispatch input game_version."
+          }
+          $gameTarget = if ([string]::IsNullOrEmpty($meta)) { $gameVersion } else { $meta }
           $fileVersion = $version -replace '\+', '-'
           "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
           "RELEASE_VERSION=$version" >> $env:GITHUB_ENV
           "FILE_VERSION=$fileVersion" >> $env:GITHUB_ENV
           "IS_PRERELEASE=$isPrerelease" >> $env:GITHUB_ENV
-          "RELEASE_CHANNEL=$channel" >> $env:GITHUB_ENV
+          "GAME_VERSION=$gameVersion" >> $env:GITHUB_ENV
           "GAME_TARGET=$gameTarget" >> $env:GITHUB_ENV
 
       - uses: actions/setup-python@v5
@@ -78,23 +89,36 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
-      - name: Unpack Managed dependencies
+      - name: Verify private refs repository configuration
         shell: pwsh
         env:
-          GAME_MANAGED_ARCHIVE_B64: ${{ secrets.GAME_MANAGED_ARCHIVE_B64 }}
-          GAME_MANAGED_BETA_ARCHIVE_B64: ${{ secrets.GAME_MANAGED_BETA_ARCHIVE_B64 }}
+          REFS_REPOSITORY: ${{ vars.REFS_REPOSITORY }}
+          HAS_REFS_TOKEN: ${{ secrets.REFS_REPO_TOKEN != '' }}
         run: |
-          $isBeta = $env:RELEASE_CHANNEL -eq 'beta'
-          $secretName = if ($isBeta) { 'GAME_MANAGED_BETA_ARCHIVE_B64' } else { 'GAME_MANAGED_ARCHIVE_B64' }
-          $archiveB64 = if ($isBeta) { $env:GAME_MANAGED_BETA_ARCHIVE_B64 } else { $env:GAME_MANAGED_ARCHIVE_B64 }
-          if ([string]::IsNullOrWhiteSpace($archiveB64)) {
-            throw "Missing repository secret $secretName required to package channel '$env:RELEASE_CHANNEL'."
+          if ([string]::IsNullOrWhiteSpace($env:REFS_REPOSITORY)) {
+            throw "Missing repository variable REFS_REPOSITORY (for example, Owner/ProbablyOverhaul-Refs)."
           }
-          $managedDir = Join-Path $env:RUNNER_TEMP 'game/Probably Stolen_Data/Managed'
-          New-Item -ItemType Directory -Force -Path $managedDir | Out-Null
-          $zip = Join-Path $env:RUNNER_TEMP 'managed.zip'
-          [IO.File]::WriteAllBytes($zip, [Convert]::FromBase64String($archiveB64))
-          Expand-Archive -Path $zip -DestinationPath $managedDir -Force
+          if ($env:HAS_REFS_TOKEN -ne 'true') {
+            throw "Missing repository secret REFS_REPO_TOKEN (read-only fine-grained PAT for $env:REFS_REPOSITORY)."
+          }
+
+      - name: Checkout Managed reference assemblies
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.REFS_REPOSITORY }}
+          token: ${{ secrets.REFS_REPO_TOKEN }}
+          ref: ${{ env.GAME_VERSION }}
+          path: dist/_game_refs
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify reference directory
+        shell: pwsh
+        run: |
+          $managedDir = Join-Path (Get-Location).Path 'dist/_game_refs/Managed'
+          if (-not (Test-Path -LiteralPath (Join-Path $managedDir 'Assembly-CSharp.dll'))) {
+            throw "Missing 'Managed/Assembly-CSharp.dll' at ref '$env:GAME_VERSION' in REFS_REPOSITORY. Run Sync-CiRefs.ps1 -Track <stable|beta> -VersionTag $env:GAME_VERSION -Push."
+          }
           "MANAGED_DIR=$managedDir" >> $env:GITHUB_ENV
 
       - name: Package player mod, SDK, and checksums

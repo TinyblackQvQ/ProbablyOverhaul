@@ -41,30 +41,59 @@ jobs:
   game-dependent-checks:
     name: Build Runtime, Mod, and Permanent Validation Suites
     needs: standalone
-    if: ${{ vars.GAME_MANAGED_AVAILABLE == 'true' }}
+    if: ${{ vars.REFS_REPOSITORY != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "7.0.401"
-      - name: Unpack Managed Dependencies (if supplied by secret)
+      - name: Resolve target game version
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          BASE_REF: ${{ github.base_ref }}
+          DEFAULT_GAME_VERSION: ${{ vars.DEFAULT_GAME_VERSION }}
+          HAS_REFS_TOKEN: ${{ secrets.REFS_REPO_TOKEN != '' }}
+        run: |
+          if ($env:HAS_REFS_TOKEN -ne 'true') {
+            throw "Missing repository secret REFS_REPO_TOKEN required for REFS_REPOSITORY."
+          }
+          $ver = ''
+          $candidate = if ($env:EVENT_NAME -eq 'pull_request') { $env:BASE_REF } else { $env:REF_NAME }
+          if ($candidate -match '^(?:stable|beta)/(?<v>[0-9A-Za-z._-]+)$') {
+            $ver = $Matches['v']
+          } elseif ($candidate -match '\+(?:stable|beta)\.(?<v>[0-9A-Za-z._-]+)$') {
+            $ver = $Matches['v']
+          } elseif (-not [string]::IsNullOrWhiteSpace($env:DEFAULT_GAME_VERSION)) {
+            $ver = $env:DEFAULT_GAME_VERSION.Trim()
+          }
+          if ([string]::IsNullOrEmpty($ver)) {
+            throw "Could not resolve target game version from ref '$candidate'. Set vars.DEFAULT_GAME_VERSION or use stable/<ver> / beta/<ver>."
+          }
+          "GAME_VERSION=$ver" >> $env:GITHUB_ENV
+      - name: Checkout Managed reference assemblies
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.REFS_REPOSITORY }}
+          token: ${{ secrets.REFS_REPO_TOKEN }}
+          ref: ${{ env.GAME_VERSION }}
+          path: dist/_game_refs
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Verify reference directory
         shell: pwsh
         run: |
-          if (-not $env:GAME_MANAGED_ARCHIVE_B64) { return }
-          $dir = Join-Path $env:RUNNER_TEMP "game/Probably Stolen_Data/Managed"
-          New-Item -ItemType Directory -Force $dir | Out-Null
-          $zip = Join-Path $env:RUNNER_TEMP "managed.zip"
-          [IO.File]::WriteAllBytes($zip, [Convert]::FromBase64String($env:GAME_MANAGED_ARCHIVE_B64))
-          Expand-Archive -Path $zip -DestinationPath $dir -Force
-          "GAME_DIR=$(Join-Path $env:RUNNER_TEMP 'game')" >> $env:GITHUB_ENV
-        env:
-          GAME_MANAGED_ARCHIVE_B64: ${{ secrets.GAME_MANAGED_ARCHIVE_B64 }}
+          $managedDir = Join-Path (Get-Location).Path 'dist/_game_refs/Managed'
+          if (-not (Test-Path -LiteralPath (Join-Path $managedDir 'Assembly-CSharp.dll'))) {
+            throw "Missing 'Managed/Assembly-CSharp.dll' at ref '$env:GAME_VERSION' in REFS_REPOSITORY. Run Sync-CiRefs.ps1 -Track <stable|beta> -VersionTag $env:GAME_VERSION -Push."
+          }
+          "MANAGED_DIR=$managedDir" >> $env:GITHUB_ENV
       - name: Build ProbablyOverhaul & Mod
         shell: pwsh
         run: |
-          $buildArgs = @('-c', 'Release')
-          if ($env:GAME_DIR) { $buildArgs += "-p:GameDir=$env:GAME_DIR" }
+          $buildArgs = @('-c', 'Release', "-p:ManagedDir=$env:MANAGED_DIR")
           dotnet build ProbablyOverhaul.csproj @buildArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           foreach ($layer in @('Feature', 'Hosts')) {
@@ -76,8 +105,7 @@ jobs:
       - name: Run permanent module and integration suites
         shell: pwsh
         run: |
-          $runArgs = @('-c', 'Release')
-          if ($env:GAME_DIR) { $runArgs += "-p:GameDir=$env:GAME_DIR" }
+          $runArgs = @('-c', 'Release', "-p:ManagedDir=$env:MANAGED_DIR")
           $failed = @()
           dotnet run --project checks/base/item/BaseItems.csproj @runArgs
           if ($LASTEXITCODE -ne 0) { $failed += 'base/item' }
