@@ -38,7 +38,8 @@ internal static class RegularGuestStock
     {
         var flags = s.Player.Get<StoryFlags>();
         var stock = new List<Action>(3);
-        if (flags.Get<bool>(ShopStoryContent.StampsIntroduced)) stock.Add(() => InspectionSupplies.OfferStamp(s));
+        if (flags.Get<bool>(ShopStoryContent.StampsIntroduced) && s.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess))
+            stock.Add(() => InspectionSupplies.OfferStamp(s));
         if (flags.Get<bool>("tutorial.visualInspectionIntroduced"))
             stock.Add(() => s.OfferCounterItem(StockItem.Item("packet_red_cigarette"), it => OpeningVisitors.RandomPacket(it.Get<ICigaretteMarkings>(), true)));
         if (flags.Get<bool>(InspectionSupplies.InjectorsIntroduced))
