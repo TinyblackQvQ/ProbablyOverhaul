@@ -41,6 +41,7 @@ public class InspectionWindow : IWindow, IWindowFocus, IPositionedWindow
     private TMPro.TMP_InputField estimateField;
     private Shop.IAppraisalValue estimateValue;
     private bool observingTarget;
+    private Action targetChanged;
 
     public InspectionWindow(Items.IGameItem target)
     {
@@ -117,7 +118,8 @@ public class InspectionWindow : IWindow, IWindowFocus, IPositionedWindow
         estimateValue = value;
         if (!observingTarget)
         {
-            target.Components.InformationChanged += OnTargetChanged;
+            targetChanged = scene.CoalesceUi(OnTargetChanged);
+            target.Components.InformationChanged += targetChanged;
             observingTarget = true;
         }
         field.text=value.Estimate.ToString();
@@ -241,7 +243,8 @@ public class InspectionWindow : IWindow, IWindowFocus, IPositionedWindow
     {
         if (observingTarget)
         {
-            target.Components.InformationChanged -= OnTargetChanged;
+            target.Components.InformationChanged -= targetChanged;
+            targetChanged = null;
             observingTarget = false;
         }
         estimateField = null;

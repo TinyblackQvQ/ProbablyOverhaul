@@ -65,8 +65,9 @@ internal sealed partial class FinisherWindow
             .Where(c => c.ShowInTooltip).Distinct().OrderBy(c => c.Id.FullId, StringComparer.Ordinal).ToArray();
         SortCatalog();
         RefreshMachine();
-        item.Components.InformationChanged += RefreshMachine;
-        root.OnClose(() => item.Components.InformationChanged -= RefreshMachine);
+        Action refreshMachine = root.Coalesce(RefreshMachine);
+        item.Components.InformationChanged += refreshMachine;
+        root.OnClose(() => item.Components.InformationChanged -= refreshMachine);
         root.Lifetime.LanguageChanged?.Invoke(root, () =>
         {
             SortCatalog();

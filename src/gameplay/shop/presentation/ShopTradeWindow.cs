@@ -27,21 +27,25 @@ public class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow
     private readonly Action<Func<bool>> perform;
     private WindowHost host;
     private IDisposable language;
-    void I18n.ILanguageRoot.OnLanguageChanged(I18n.LanguageChange change) => InvalidateQuote();
+    void I18n.ILanguageRoot.OnLanguageChanged(I18n.LanguageChange change) => languageDirty = true;
     private TradeTabletWidgets frame;
     private Items.IGameItem expanded;
     private PaperWindowLayout paper;
     private int zoom;
+    private const double MinQuoteRefreshInterval = 0.1;
     private readonly System.Collections.Generic.List<Items.ItemComponents> observed = new();
-    private bool quoteDirty;
+    private bool quoteDirty, languageDirty;
+    private double quoteCooldown;
     private ShopTabletQuote confirming;
     private void InvalidateQuote() => quoteDirty = true;
     private int drawnPage, drawnPageCount, drawnBarterVersion;
     public void OnUpdate(double elapsedSeconds)
     {
+        if (quoteCooldown > 0 && elapsedSeconds > 0) quoteCooldown = Math.Max(0, quoteCooldown - elapsedSeconds);
         int barterVersion = shop.CurrentVisit?.TryGet<ICounterBarter>(out var barter) == true ? barter.Version : -1;
-        if (quoteDirty || drawnPage != shop.MerchantStockPage || drawnPageCount != shop.MerchantStockPageCount ||
-            drawnBarterVersion != barterVersion) Refresh();
+        bool immediate = languageDirty || drawnPage != shop.MerchantStockPage ||
+            drawnPageCount != shop.MerchantStockPageCount || drawnBarterVersion != barterVersion;
+        if (immediate || (quoteDirty && quoteCooldown <= 0)) Refresh();
     }
     private void ReleaseQuote()
     {
@@ -89,6 +93,8 @@ public class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow
     private void Draw(bool previouslyOpen)
     {
         ReleaseQuote();
+        languageDirty = false;
+        quoteCooldown = previouslyOpen ? MinQuoteRefreshInterval : 0;
         float scroll = previouslyOpen ? frame.scroll.verticalNormalizedPosition : 1;
         var previousConfirmation = confirming;
         void DismissConfirmation()

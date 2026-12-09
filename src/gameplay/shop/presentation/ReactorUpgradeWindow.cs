@@ -95,7 +95,7 @@ internal sealed class ReactorUpgradeWindow : IWindow, IWindowFocus, IPositionedW
         BuildLinks(graph);
         BuildNodes(graph);
 
-        infoListener = Refresh;
+        infoListener = scene.CoalesceUi(() => { if (Surface != null) Refresh(); });
         owner.Components.InformationChanged += infoListener;
         language = scene.Session.Texts.MountRoot(this);
         if (owner.TryGet<IItemInteractionSounds>(out var sounds)) Play(sounds.Open);

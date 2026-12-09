@@ -51,7 +51,8 @@ public sealed partial class MainMenuScene : IUnityWindowScene, IUpdatable
     public void OnUpdate(double elapsedSeconds)
     {
         windowInput.Update(Windows);
-        Windows.Update(elapsedSeconds);
+        double uiElapsed = app?.Host?.Runtime.Loop is { IsUpdating: true } loop ? loop.RealFrameSeconds : elapsedSeconds;
+        Windows.Update(uiElapsed);
         if (Input.GetKeyDown(KeyCode.Escape) && Windows.Count > 0)
         {
             if (Windows.Top is IMenuBack page) page.Back();

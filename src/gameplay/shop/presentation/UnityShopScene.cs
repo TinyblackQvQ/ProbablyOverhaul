@@ -19,7 +19,50 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
     /// <summary>Original shop paper styling for windows mounted through this scene's window host.</summary>
     public PaperFormControls PaperForm => visuals.PaperForm;
     private MenuResources resources;
+    private ItemRuntimeContext runtime;
     private ShopSession shop;
+    private readonly List<Action> deferredUi = new();
+    private bool flushingUi;
+
+    /// <summary>Defers repeated UI refreshes emitted during fixed-step simulation ticks until the frame update.</summary>
+    public Action CoalesceUi(Action refresh)
+    {
+        if (refresh == null) throw new ArgumentNullException(nameof(refresh));
+        bool queued = false;
+        Action run = () =>
+        {
+            if (!queued) return;
+            queued = false;
+            refresh();
+        };
+        return () =>
+        {
+            if (runtime?.Loop.IsInFixedStep == true)
+            {
+                if (queued) return;
+                queued = true;
+                deferredUi.Add(run);
+                return;
+            }
+            queued = false;
+            refresh();
+        };
+    }
+
+    private void FlushDeferredUi()
+    {
+        if (flushingUi || deferredUi.Count == 0) return;
+        flushingUi = true;
+        try
+        {
+            for (int i = 0; i < deferredUi.Count; i++) deferredUi[i]();
+        }
+        finally
+        {
+            deferredUi.Clear();
+            flushingUi = false;
+        }
+    }
     private ShopViewResources visuals;
     private Action save, leave;
     private IDisposable soundListener;
@@ -102,6 +145,7 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
     public void Mount(ItemRuntimeContext runtime)
     {
         runtime.RequireMainThread();
+        this.runtime = runtime;
         WindowUI.DefaultFont = visuals.Font;
         if (visuals.Dialogue == null) throw new InvalidOperationException("Shop dialogue layout is missing.");
         if (visuals.Pause == null) throw new InvalidOperationException("Shop pause layout is missing.");
@@ -118,10 +162,10 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
         }
         PreparePointerViews();
         // Inventory icons share this queue while either the shop or an outside counter is visible.
-        itemLayers = new ShopItemLayers(runtime.Get<Visuals.ItemRenderQueue>(), visuals);
+        itemLayers = new ShopItemLayers(runtime.Get<Visuals.ItemRenderQueue>(), visuals, CoalesceUi);
         spriteHighlight = new ShopSpriteHighlight(root, visuals.Silhouette);
         windowLayer = WindowUI.Stretch(root, "Shop windows");
-        Windows = new WindowHost(this, windowLayer.SetAsLastSibling);
+        Windows = new WindowHost(this, windowLayer.SetAsLastSibling, CoalesceUi);
         Windows.Closed += ReleaseComponentWindow;
         Audio = runtime.Get<Audio.AudioSystem>();
         if (visuals.ControlSkin != null) visuals.ControlSkin.ClickSound = PlayControlClick;
@@ -700,7 +744,7 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
         SceneUnmounting?.Invoke(this);
         UnbindStorageRoots();
         shop.TimedEndingReached -= ShowEnding;
-        if (root == null) return;
+        if (root == null) { deferredUi.Clear(); runtime = null; return; }
         shop.Get<CounterSecuritySession>().ShotStarted -= OnShotStarted;
         if (counterMode != CounterViewMode.Shop) SetCounterView(CounterViewMode.Shop);
         visuals.ShotView?.ShowBody(false);
@@ -720,6 +764,8 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
         ClearQuickTool();
         Windows?.Dispose();
         ReleaseTravel();
+        deferredUi.Clear();
+        runtime = null;
         foreach (var view in views)
             if (view != null) view.Grid.LayoutChanged -= InvalidateGrids;
         gridsChanged = false;

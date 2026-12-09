@@ -30,7 +30,7 @@ public class WindowValue<T>
             drawn = true;
             display(next);
         }
-        Changes?.Invoke(mount, Refresh);
+        Changes?.Invoke(mount, mount.Coalesce(Refresh));
         Refresh();
     }
 }
@@ -50,8 +50,9 @@ public class WindowCaption
     public void Watch(WindowMount mount, Action<string> show)
     {
         void Refresh() => show(read(mount));
-        mount.Lifetime.LanguageChanged?.Invoke(mount, Refresh);
-        changes?.Invoke(mount, Refresh);
+        var queued = mount.Coalesce(Refresh);
+        mount.Lifetime.LanguageChanged?.Invoke(mount, queued);
+        changes?.Invoke(mount, queued);
         Refresh();
     }
 }

@@ -59,7 +59,7 @@ internal sealed class OutOfStockSignWindow : IWindow, IWindowFocus, IPositionedW
         scroll = art.AddScroll(form.Body, 310f);
         list = scroll.content;
 
-        infoListener = () => { if (!rebuilding) Rebuild(keepScroll: true); };
+        infoListener = scene.CoalesceUi(() => { if (!rebuilding && Surface != null) Rebuild(keepScroll: true); });
         owner.Components.InformationChanged += infoListener;
         language = scene.Session.Texts.MountRoot(this);
         if (owner.TryGet<IItemInteractionSounds>(out var sounds)) Play(sounds.Open);

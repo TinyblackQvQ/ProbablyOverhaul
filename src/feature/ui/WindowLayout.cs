@@ -52,6 +52,9 @@ public abstract class WindowMount
     /// <summary>Release external subscriptions or resources when this opening closes.</summary>
     public void OnClose(Action release) => Lifetime.Add(release);
 
+    /// <summary>Wrap a UI refresh callback so bursts emitted during fixed simulation ticks run once per frame while open.</summary>
+    public Action Coalesce(Action refresh) => Lifetime.Coalesce(refresh);
+
     /// <summary>Closes the host window containing this mount, if supported.</summary>
     public void Close() => Lifetime.CloseWindow?.Invoke();
 }
@@ -97,9 +100,16 @@ internal sealed class WindowLifetime : IDisposable
     internal WindowControlSkin Skin { get; }
     internal readonly Func<string, string, string> Translate;
     internal readonly WindowChanges LanguageChanged;
+    internal readonly Func<Action, Action> Coalescer;
     internal Action CloseWindow;
     private readonly Func<bool> canInteract;
     internal bool AcceptsInput => !closed && (canInteract?.Invoke() ?? true);
+    internal Action Coalesce(Action refresh)
+    {
+        if (refresh == null) throw new ArgumentNullException(nameof(refresh));
+        if (Coalescer == null) return refresh;
+        return Coalescer(() => { if (!closed) refresh(); });
+    }
     internal bool TryClick(WindowValue<bool> enabled)
     {
         if (!AcceptsInput || enabled?.Read() == false) return false;
@@ -107,12 +117,14 @@ internal sealed class WindowLifetime : IDisposable
         return true;
     }
     internal WindowLifetime(WindowControlSkin skin = null, Func<bool> canInteract = null,
-        Func<string, string, string> translate = null, WindowChanges languageChanged = null)
+        Func<string, string, string> translate = null, WindowChanges languageChanged = null,
+        Func<Action, Action> coalescer = null)
     {
         Skin = skin ?? new WindowControlSkin();
         this.canInteract = canInteract;
         Translate = translate;
         LanguageChanged = languageChanged;
+        Coalescer = coalescer;
     }
     private List<Action> cleanup;
     private bool closed;

@@ -172,6 +172,29 @@ midProbe.DuringTick = () => midClock.SetTickRate(200);
 midClock.Update(0.05, 0.05, true);
 Check(Math.Abs(midProbe.FrameSeconds - 0.05) < 1e-12, "mid-frame SetTickRate keeps consistent start-of-frame speed for OnUpdate");
 
+// High-TPS frames still report unscaled realSeconds and isolate IsInFixedStep strictly to the fixed-step batch.
+var uiClock = new RuntimeContext(50).Loop;
+var uiProbe = new Probe();
+bool sawFixedInsideTick = true, sawFixedInsideUpdate = false, sawUpdatingInsideUpdate = false;
+double seenRealInUpdate = -1;
+uiProbe.DuringTick = () => sawFixedInsideTick &= uiClock.IsInFixedStep && uiClock.IsUpdating;
+uiProbe.DuringUpdate = () =>
+{
+    sawFixedInsideUpdate = uiClock.IsInFixedStep;
+    sawUpdatingInsideUpdate = uiClock.IsUpdating;
+    seenRealInUpdate = uiClock.RealFrameSeconds;
+};
+uiClock.Bind(uiProbe, null);
+uiClock.SetTickRate(1000);
+uiClock.Update(0.02, 0.02, true);
+Check(uiProbe.Ticks == 20 && sawFixedInsideTick && !sawFixedInsideUpdate && sawUpdatingInsideUpdate &&
+    !uiClock.IsUpdating && !uiClock.IsInFixedStep && Math.Abs(seenRealInUpdate - 0.02) < 1e-12 && uiProbe.FrameSeconds > 0.39,
+    "high-TPS update separates real frame seconds and fixed-step flag from scaled simulation time");
+uiProbe.DuringTick = () => throw new InvalidOperationException("boom");
+try { uiClock.Update(0.02, 0.02, true); throw new Exception("expected fixed-step failure"); }
+catch (InvalidOperationException) { }
+Check(!uiClock.IsInFixedStep && !uiClock.IsUpdating, "fixed-step and update flags reset after exception");
+
 static void Check(bool passed, string message)
 {
     if (!passed) throw new Exception(message);
@@ -181,8 +204,8 @@ sealed class Probe : IRuntimeUpdates
 {
     internal int Ticks, Frames, LateFrames;
     internal double Step, FrameSeconds, LateSeconds;
-    internal Action DuringTick;
+    internal Action DuringTick, DuringUpdate;
     public void OnFixedUpdate(double elapsed) { Ticks++; Step = elapsed; DuringTick?.Invoke(); }
-    public void OnUpdate(double elapsed) { Frames++; FrameSeconds = elapsed; }
+    public void OnUpdate(double elapsed) { Frames++; FrameSeconds = elapsed; DuringUpdate?.Invoke(); }
     public void OnLateUpdate(double elapsed) { LateFrames++; LateSeconds = elapsed; }
 }

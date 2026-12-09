@@ -434,6 +434,7 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
     }
     public void OnUpdate(double elapsedSeconds)
     {
+        FlushDeferredUi();
         if (homeStockView != null)
         {
             DrawMerchantLabels();
@@ -463,7 +464,8 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
             DrawItemHover();
             spriteHighlight.Sync();
         }
-        Windows?.Update(elapsedSeconds);
+        double uiElapsed = runtime?.Loop is { IsUpdating: true } loop ? loop.RealFrameSeconds : elapsedSeconds;
+        Windows?.Update(uiElapsed);
         outsideHost?.UpdateMounted(elapsedSeconds);
     }
     public void OnFixedUpdate(double elapsedSeconds)
@@ -473,6 +475,7 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
     }
     public void OnLateUpdate(double elapsedSeconds)
     {
+        FlushDeferredUi();
         outsideHost?.OnLateUpdate(elapsedSeconds);
         RefreshChangedGrids();
         if (!root) return;
