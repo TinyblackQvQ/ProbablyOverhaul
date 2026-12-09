@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Releases 与版本说明
+    url: https://github.com/TinyblackQvQ/ProbablyOverhaul/releases
+    about: 下载对应游戏渠道（stable / beta）的预发布或正式安装包，并查看 SHA-256 与已知说明。

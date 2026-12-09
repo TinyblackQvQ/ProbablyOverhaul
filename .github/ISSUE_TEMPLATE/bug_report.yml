@@ -1,0 +1,93 @@
+name: 缺陷反馈 (Bug Report)
+description: 反馈崩溃、报错、存档异常、界面问题或 Linux 兼容问题
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请先确认下载的 PO 安装包后缀（`+stable.<版本>` / `+beta.<版本>`）与当前游戏版本一致。
+        第三方模组自身的实现或渲染问题请直接反馈至对应模组作者。
+
+  - type: dropdown
+    id: branch
+    attributes:
+      label: 游戏版本渠道
+      options:
+        - stable/100-rev13
+        - beta/101-rev2
+        - 其他（请在问题描述中注明）
+    validations:
+      required: true
+
+  - type: input
+    id: po_version
+    attributes:
+      label: ProbablyOverhaul 版本号
+      description: 可在游戏 Mods 界面或 ProbablyOverhaul/manifest.xml 的 <ModVersion> 中查看。
+      placeholder: "例如：0.1.0-alpha.1+stable.100-rev13"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: 运行环境
+      options:
+        - Windows
+        - Linux（原生）
+        - Linux（Steam Proton）
+        - Steam Deck
+        - macOS
+    validations:
+      required: true
+
+  - type: textarea
+    id: mods
+    attributes:
+      label: 已启用的其他模组
+      description: 列出同时启用的模组及版本；若仅启用 ProbablyOverhaul 也能复现请注明「仅 PO」。
+      placeholder: "例如：仅 PO / WorkshopAdvancedUI ..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题现象与预期行为
+      description: 简明说明实际发生了什么，以及预期应当如何表现。
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 开局 / 加载存档
+        2. 执行操作……
+        3. 出现异常……
+      description: 能够稳定复现的最小步骤；若为偶发问题请说明大致触发频率与当前 TPS 设置。
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志片段 / 报错信息
+      description: 请粘贴 F8 控制台报错、ModScanner 输出或 Unity Player.log 中的异常堆栈；若日志较长或有截图/存档，可直接拖拽附件上传。
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 已确认下载的 PO 渠道与当前游戏版本一致，且已清空旧版 ProbablyOverhaul 目录后再覆盖解压
+          required: true
+        - label: 已确认未将第三方工坊模组的报错或视觉缺陷直接归因于 PO 核心
+          required: true
+        - label: 已搜索现有 Issues，确认无重复提交
+          required: true

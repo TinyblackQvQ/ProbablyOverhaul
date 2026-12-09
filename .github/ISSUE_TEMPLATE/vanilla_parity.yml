@@ -1,0 +1,49 @@
+name: 原版行为差异 (Vanilla Parity)
+description: 反馈 PO 与对应原版游戏基线在物品、机器、数值、文本或流程上的不一致
+title: "[Parity]: "
+labels: ["parity"]
+body:
+  - type: dropdown
+    id: game_version
+    attributes:
+      label: 对照的原版游戏版本
+      options:
+        - 100-rev13
+        - 101-rev2
+        - 其他（请在正文注明）
+    validations:
+      required: true
+
+  - type: input
+    id: po_version
+    attributes:
+      label: ProbablyOverhaul 版本号
+      placeholder: "例如：0.1.0-alpha.1+stable.100-rev13"
+    validations:
+      required: true
+
+  - type: input
+    id: target
+    attributes:
+      label: 涉及对象
+      description: 填写对应的物品、机器、顾客、事件或界面名称（中英文或 RID 均可）。
+    validations:
+      required: true
+
+  - type: textarea
+    id: comparison
+    attributes:
+      label: 原版表现 vs PO 当前表现
+      placeholder: |
+        - 原版表现：
+        - PO 表现：
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 截图或补充说明
+      description: 可直接粘贴截图对比或说明复现天数/场景。
+    validations:
+      required: false
