@@ -197,7 +197,7 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         var from = GetGrid(source);
         foreach (var placement in new List<SlotPlacement>(from.Placed))
         {
-            if (!from.Contains(placement.Item)) continue;
+            if (!from.Contains(placement.Item) || InventoryOrganization.IsPinned(placement.Item)) continue;
             int fromX = placement.MainIndex % from.Width, fromY = placement.MainIndex / from.Width;
             TryStow(source, fromX, fromY, destination);
         }

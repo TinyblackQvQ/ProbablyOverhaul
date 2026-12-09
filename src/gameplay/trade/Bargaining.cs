@@ -105,7 +105,7 @@ public class CustomerBargaining : IBargaining, IBargainForecast, IVisitPressure,
     {
         bool allowed = false;
         if (!(shop.Player.Properties.TryGet(ShopPlayerProperties.AllowsNegotiation, out bool propAllowed) && !propAllowed) &&
-            !shop.IsOutside && shop.CurrentVisit == visit && shop.CanDiscussTrade && terms.AllowsBargaining &&
+            !shop.IsOutside && shop.CurrentVisit == visit && shop.CanDiscussTrade && terms.AllowsBargainingOn(visit) &&
             shop.Player.Get<StoryFlags>().Get<bool>("tutorial.bargainingIntroduced"))
         {
             bool pressured = Coerced;
