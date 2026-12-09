@@ -45,8 +45,7 @@ internal sealed class ShopBargainingWindow : IShopTradeWindow
         root.anchoredPosition = new Vector2(476,0);
         root.localScale = Vector3.one;
         root.SetAsFirstSibling();
-        if (root.TryGetComponent<Image>(out var shell)) shell.raycastTarget = true;
-        else WindowUI.Image(root,null,Color.clear).raycastTarget = true;
+        WindowUI.ReceivePointer(root);
         Slot("heading").GetComponent<TMP_Text>().text = T("bargain_ui_title");
         var repTitle = Slot("repTitle").GetComponent<TMP_Text>();
         repTitle.text = T("bargain_ui_rep_mult");

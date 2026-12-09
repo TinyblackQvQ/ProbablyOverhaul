@@ -34,6 +34,7 @@ public class ComposedWindow : UnityWindow, IPositionedWindow
         lifetime = new WindowLifetime(skin, canInteract, translate, languageChanged);
         var surface = new GameObject("Window input surface", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
         surface.color = Color.clear;
+        surface.canvasRenderer.cullTransparentMesh = false;
         var rect = Surface = surface.rectTransform;
         rect.SetParent(root, false);
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);

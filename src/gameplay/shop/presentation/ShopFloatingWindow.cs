@@ -36,6 +36,7 @@ public class ShopFloatingWindow : Scenes.IWindow, Scenes.IWindowFocus, Presentat
 
         var backing = Graphic("Content input surface", 0, 0, width, height, null, Color.clear);
         backing.raycastTarget = true;
+        backing.canvasRenderer.cullTransparentMesh = false;
         ContentSurface = backing.rectTransform;
         ContentSurface.anchorMin = Vector2.zero;
         ContentSurface.anchorMax = Vector2.one;
