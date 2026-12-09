@@ -134,17 +134,28 @@ internal sealed class LocalReactor : ItemComponent, ILocalReactor, INightPowerGe
     private bool CanAddUpgradePoint(IGameItem material) =>
         material != null && material.Definition == electronics && AssignedLevels + upgradePoints < TotalLevels;
 
+    private static bool TryGetStoredPower(IGameItem cell, out IStoredItemPower stored)
+    {
+        if (cell.TryGet<IStoredItemPower>(out stored)) return true;
+        if (cell.TryGet<IItemPower>(out var power) && power is IStoredItemPower fallback)
+        {
+            stored = fallback;
+            return true;
+        }
+        stored = null;
+        return false;
+    }
+
     public bool CanAddPowerCell(IGameItem cell) =>
         cell != null && cell != Owner && cell.Lifecycle == ItemLifecycle.Alive &&
         (cell.Definition.Id.Equals(EnergyCellId) || cell.Definition.Id.Equals(ExtendedCellId)) &&
-        cell.TryGet<IItemPower>(out var power) && power is StoredItemPower stored && stored.Capacity > 0 &&
+        TryGetStoredPower(cell, out var stored) && stored.Capacity > 0 &&
         maxStoredEnergy <= int.MaxValue - stored.Capacity;
 
     public bool TryAddPowerCell(IGameItem cell)
     {
         Owner?.Runtime?.RequireMainThread();
-        if (!CanAddPowerCell(cell)) return false;
-        var stored = (StoredItemPower)cell.Get<IItemPower>();
+        if (!CanAddPowerCell(cell) || !TryGetStoredPower(cell, out var stored)) return false;
         int addCap = stored.Capacity;
         int addCharge = Math.Clamp(stored.Charge, 0, addCap);
         maxStoredEnergy += addCap;
