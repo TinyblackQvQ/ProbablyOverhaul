@@ -241,7 +241,7 @@ internal static partial class PrintingContent
         PrintMaterial ResolveMaterial(PrintMaterialSpec spec)
         {
             string fallback = w.Items.TryGet(spec.ItemId, out var matDef) ? matDef.DefaultName : spec.ItemId.Id;
-            return new PrintMaterial(spec.ItemId, spec.Count, w.Texts.ForSource(spec.ItemId.Source).Bind(spec.ItemId, "name", fallback));
+            return new PrintMaterial(spec.ItemId, spec.Count, w.Texts.ForSource(spec.ItemId.Source).Bind(spec.ItemId, "name", fallback), spec.CountedInUses);
         }
 
         foreach (var programDef in w.Results.Get(BuiltInFlows.PrintPrograms))

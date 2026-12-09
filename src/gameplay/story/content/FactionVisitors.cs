@@ -77,7 +77,7 @@ internal static class FactionVisitors
         Visit("upperLowerVisitorLuxury", "upper_level_visitor", "upper_lower_visitor_luxury", 2, CustomerPortraits.Upper,
             wanted: "luxury_item", budget: shop => GameplayRandom.Current.Next(250, 301) + shop.Day * 2L, markup: true);
         Visit("revolutionaryBuyer", "revolutionary_fighter", "rev_buyer", 3, CustomerPortraits.Revolution,
-            wanted: "weapon munition ammunition medical", budget: shop => GameplayRandom.Current.Next(150, 201) + shop.Day * 2L, markup: true);
+            wanted: "weapon munition ammunition security_supply medical", budget: shop => GameplayRandom.Current.Next(150, 201) + shop.Day * 2L, markup: true);
         Visit("foodThief", "food_thief", "food_thief", 2, CustomerPortraits.BlackMarket, new CustomerTrade(), FoodTheftStock,
             _ => GameplayRandom.Current.Next(15, 21), 2);
         Visit("pettyThief", "petty_thief", "petty_thief", 2, CustomerPortraits.BlackMarket, new CustomerTrade(), PettyTheftStock, _ => 10, 2);

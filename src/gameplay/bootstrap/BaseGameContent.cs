@@ -86,9 +86,11 @@ internal sealed class BaseGameContent : ContentMod
         plan.OnRegister(BuiltInFlows.Items, WaterMerchantTools.Register);
         BottlePrinterDefinition.Configure(plan, openingText);
         NewGame.ShopOpenings.Configure(plan, openingText);
+        Perks.SpecialistContent.Register(plan);
         plan.OnRegister(BuiltInFlows.Categories, w => w.RegisterCategory("basic_material"));
         Medical.MedicalConsumables.Configure(plan);
         ShopChemicalProduct.Configure(plan);
+        BlackPowderContent.Configure(plan);
         PowerSourceContent.Configure(plan, openingText);
         Machines.ChargingEquipment.Configure(plan, liquidSprites);
         WaterFilterContent.Configure(plan);
@@ -101,6 +103,10 @@ internal sealed class BaseGameContent : ContentMod
         LaboratoryEquipment.Configure(plan, openingText);
         AugmentationContent.Configure(plan);
         PrintingContent.Configure(plan, openingText, liquidSprites);
+        Reloading.ReloadItemsContent.Register(plan, liquidSprites);
+        Reloading.ReloadNetworkContent.Register(plan);
+        Salvage.RuinedMachinePartsContent.Register(plan, liquidSprites);
+        Salvage.RuinedMachineNetworkContent.Register(plan);
         plan.OnRegister(BuiltInFlows.Categories, w => { w.RegisterCategory("standard_machine").ShowInTooltip = false; w.RegisterCategory("manufacture").ShowInTooltip = false; });
         PurifierRules.Configure(plan, openingText);
         WineContent.Configure(plan, openingText, liquidSprites);

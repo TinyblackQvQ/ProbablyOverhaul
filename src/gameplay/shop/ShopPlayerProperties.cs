@@ -25,6 +25,8 @@ public static class ShopPlayerProperties
     public static readonly PlayerPropertyKey<int> DaysSinceInjection = new("ps::player_property/days_since_injection");
     public static readonly PlayerPropertyKey<int> SentinelDamage = new("ps::player_property/sentinel_damage");
     public static readonly PlayerPropertyKey<int> AppraisalEnrollmentCost = new("ps::player_property/appraisal_enrollment_cost");
+    public static readonly PlayerPropertyKey<int> AppraisalJoinPricePercent = new("ps::player_property/appraisal_join_price_percent");
+    public static readonly PlayerPropertyKey<bool> Specialist = new("ps::player_property/specialist");
     public static readonly PlayerPropertyKey<bool> NewspaperDelivery = new("ps::player_property/newspaper_delivery");
     public static readonly PlayerPropertyKey<bool> AlcoholDependence = new("ps::player_property/alcohol_dependence");
     public static readonly PlayerPropertyKey<int> DaysSinceAlcoholUse = new("ps::player_property/days_since_alcohol_use");

@@ -67,6 +67,8 @@ public static class BuiltInFlows
     public static readonly ContentFlow<DefinitionWriter<PhoneContactDefinition>, IReadOnlyList<PhoneContactDefinition>> PhoneContacts = new(Id("phone_contacts"));
     public static readonly ContentFlow<DefinitionWriter<CustomerDefinition>, IReadOnlyList<CustomerDefinition>> Customers =
         new(Id("customers"));
+    public static readonly ContentFlow<DefinitionWriter<Perks.SpecialistGroupDefinition>, PublishedDefinitions<Perks.SpecialistGroupDefinition>> SpecialistGroups =
+        new(Id("specialist_groups"));
     public static readonly ContentFlow<DefinitionWriter<NetworkUpgradeDefinition>, PublishedDefinitions<NetworkUpgradeDefinition>> NetworkUpgrades = new(Id("network_upgrades"));
     public static readonly ContentFlow<DefinitionWriter<PhoneServiceDefinition>, IReadOnlyList<PhoneServiceDefinition>> PhoneServices =
         new(Id("phone_services"));
@@ -94,6 +96,15 @@ public static class BuiltInFlows
 
     public static readonly ContentFlow<DefinitionWriter<Manufacturing.PrintProgramDefinition>, PublishedDefinitions<Manufacturing.PrintProgramDefinition>> PrintPrograms =
         new(Id("print_programs"));
+
+    public static readonly ContentFlow<DefinitionWriter<Reloading.ReloadRecipeDefinition>, PublishedDefinitions<Reloading.ReloadRecipeDefinition>> ReloadRecipes =
+        new(Id("reload_recipes"));
+
+    public static readonly ContentFlow<DefinitionWriter<Salvage.RuinedMachineTierDefinition>, PublishedDefinitions<Salvage.RuinedMachineTierDefinition>> RuinedMachineTiers =
+        new(Id("ruined_machine_tiers"));
+
+    public static readonly ContentFlow<DefinitionWriter<Salvage.RuinedMachineLayoutDefinition>, PublishedDefinitions<Salvage.RuinedMachineLayoutDefinition>> RuinedMachineLayouts =
+        new(Id("ruined_machine_layouts"));
 
     public static readonly ContentFlow<DefinitionWriter<Manufacturing.BottlePrinterRecipeDefinition>, PublishedDefinitions<Manufacturing.BottlePrinterRecipeDefinition>> BottlePrinterRecipes =
         new(Id("bottle_printer_recipes"));
@@ -173,6 +184,9 @@ public static class BuiltInFlows
         InSequence(plan.DefineDefinitions(MachineSectionTypes));
         InSequence(plan.DefineDefinitions(KeycardPrograms));
         InSequence(plan.DefineDefinitions(PrintPrograms));
+        InSequence(plan.DefineDefinitions(ReloadRecipes));
+        InSequence(plan.DefineDefinitions(RuinedMachineTiers));
+        InSequence(plan.DefineDefinitions(RuinedMachineLayouts));
         InSequence(plan.DefineDefinitions(BottlePrinterRecipes));
         InSequence(plan.DefineDefinitions(Manufacturers));
         InSequence(plan.Define(Items, content.OpenItems));
@@ -209,6 +223,7 @@ public static class BuiltInFlows
         InSequence(Shop.ShopCalendar.DefineFlow(plan));
         InSequence(UndergroundExchangeOffer.DefineFlow(plan));
         InSequence(ShopNightServices.DefineFlow(plan));
+        InSequence(plan.DefineDefinitions(SpecialistGroups));
         InSequence(NetworkAccount.DefineFlow(plan));
         Definitions(PhoneServices, content.Shop.Register, content.Shop.ClosePhoneServices);
         Definitions(OutsideDestinations, content.Shop.Register, content.Shop.CloseDestinations, content.Shop.Publish);

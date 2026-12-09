@@ -83,7 +83,8 @@ internal static class OpeningVisitors
         {
             new StoryVisit("opening/" + id, id, "Mentor", null, StoryVisit.Lines(speaker, prefix, count), onEnd: (shop, _) =>
             {
-                shop.Player.Get<StoryFlags>().Set(flag, true);
+                if (flag != "tutorial.visualInspectionIntroduced" || Perks.SpecialistRules.CanInspectVisually(shop))
+                    shop.Player.Get<StoryFlags>().Set(flag, true);
                 ShopStoryContent.GiveMentorPage(shop, topic);
                 foreach (var name in gifts) shop.GiveCounterItem(Item(name), ShopArea.FrontCounter);
             }).Register(plan, CustomerPortraits.Fixed("mentor"));

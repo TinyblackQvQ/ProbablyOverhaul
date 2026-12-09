@@ -80,7 +80,8 @@ internal static partial class EquipmentOrderContent
             Mark(Light, "printed_gun", "handmade_pistol", "small_pistol_ammo", "small_pistol_ammo_p", "small_pistol_ammo_nl");
             Mark(Heavy, "heavy_handmade_pistol", "glock_receiver", "smg", "heavy_pistol_ammo", "heavy_pistol_ammo_p", "heavy_pistol_ammo_nl");
             Mark(new ResourceId("ps","cartridge_family","revolver"), "revolver");
-            Mark(new ResourceId("ps","cartridge_family","shotgun"), "shotgun");
+            Mark(new ResourceId("ps","cartridge_family","shotgun"), "shotgun", "shotgun_ammo", "shotgun_ammo_p", "shotgun_ammo_nl");
+            Mark(new ResourceId("ps","cartridge_family","launcher"), "grenade_ammo", "grenade_ammo_p", "grenade_ammo_nl", "grenade_ammo_s");
             for (int tier = 0; tier < 3; tier++)
             {
                 var sign = new Display(tier);

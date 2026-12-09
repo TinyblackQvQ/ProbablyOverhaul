@@ -79,7 +79,8 @@ public static class WaterFilterContent
         {
             Machines.MoistureFarm.Register(writer);
             var microbe = writer.Chemicals.Get(ResourceId.Parse("ps::chemical/microbe"));
-            var uv = new UvFilter(microbe, writer.Chemicals.Get(ResourceId.Parse("ps::chemical/water")));
+            writer.Chemicals.TryGet(ResourceId.Parse("ps::chemical/catalytic_culture"), out var catalyticCulture);
+            var uv = new UvFilter(microbe, writer.Chemicals.Get(ResourceId.Parse("ps::chemical/water")), catalyticCulture);
             WaterFilterDefinition uvDef = null;
             uvDef = DefineFilter(writer, new ResourceId(writer.Source, "item", "uv_filter"), 5, 1,
                 b => { b.Add<IWaterFilter>(uv); b.Add<IItemTargetTool>(uv); uv.AttachDefinition(uvDef); },
@@ -150,12 +151,13 @@ public static class WaterFilterContent
 
     public sealed class UvFilter : IWaterFilter, IItemTargetTool, ISharableComponent
     {
-        private readonly Chemical microbe, water;
+        private readonly Chemical microbe, water, catalyticCulture;
         private WaterFilterDefinition definition;
-        public UvFilter(Chemical microbe, Chemical water)
+        public UvFilter(Chemical microbe, Chemical water, Chemical catalyticCulture = null)
         {
             this.microbe = microbe ?? throw new ArgumentNullException(nameof(microbe));
             this.water = water ?? throw new ArgumentNullException(nameof(water));
+            this.catalyticCulture = catalyticCulture;
         }
         internal void AttachDefinition(WaterFilterDefinition def) => definition = def;
         public bool CanUseOn(IGameItem target) => target?.Lifecycle == ItemLifecycle.Alive &&
@@ -165,11 +167,18 @@ public static class WaterFilterContent
         {
             if (!CanUseOn(target)) return false;
             var container = target.Get<ILiquidContainer>();
-            if (container.Contents.GetAmount(microbe) == 0) return true;
+            bool hasMicrobe = container.Contents.GetAmount(microbe) > 0;
+            bool hasCulture = catalyticCulture != null && container.Contents.Catalog.Contains(catalyticCulture) &&
+                container.Contents.GetAmount(catalyticCulture) > 0;
+            if (!hasMicrobe && !hasCulture) return true;
             var next = new GameLiquid(microbe.Catalog);
             next.CopyFrom(container.Contents);
-            next.SetAmount(water, next.GetAmount(water) + next.GetAmount(microbe));
-            next.SetAmount(microbe, 0);
+            if (hasMicrobe)
+            {
+                next.SetAmount(water, next.GetAmount(water) + next.GetAmount(microbe));
+                next.SetAmount(microbe, 0);
+            }
+            if (hasCulture) next.SetAmount(catalyticCulture, 0);
             return container.SetContents(next);
         }
         public Action Prepare(IItemLiquid sample, Func<Chemical, int, int> convert) =>
@@ -179,6 +188,15 @@ public static class WaterFilterContent
         internal Action PrepareDefault(IItemLiquid sample, Func<Chemical, int, int> convert)
         {
             convert(microbe, sample.GetAmount(microbe));
+            if (catalyticCulture != null && sample.Catalog.Contains(catalyticCulture))
+            {
+                int culture = sample.GetAmount(catalyticCulture);
+                if (culture > 0)
+                {
+                    if (sample is GameLiquid mutable) mutable.SetAmount(catalyticCulture, 0);
+                    else convert(catalyticCulture, culture);
+                }
+            }
             return null;
         }
     }

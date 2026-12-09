@@ -132,7 +132,10 @@ internal static class AppraisalGuild
     private static DialogueLine Invite(ShopSession shop,bool returning,string key)
     {
         var flags = shop.Player.Get<StoryFlags>();
-        int fee = shop.Player.Properties.Get(ShopPlayerProperties.AppraisalEnrollmentCost) * (shop.Difficulty?.AppraisalFeeMultiplier ?? 1);
+        long baseFee = (long)shop.Player.Properties.Get(ShopPlayerProperties.AppraisalEnrollmentCost) * (shop.Difficulty?.AppraisalFeeMultiplier ?? 1);
+        int propPercent = Math.Max(0, shop.Player.Properties.GetOrDefault(ShopPlayerProperties.AppraisalJoinPricePercent));
+        int specialistPercent = Perks.SpecialistRules.GetAppraisalJoinPricePercent(shop);
+        int fee = (int)Math.Clamp(baseFee * propPercent / 100L * specialistPercent / 100L, 0, int.MaxValue);
         var name = StoryVisit.Name("name_appraiser_board_member");
         DialogueText Text(string suffix,params object[] args) => StoryVisit.Text("dialog_appraisal_board"+suffix,args);
         if (int.TryParse(key,out int i))

@@ -50,7 +50,7 @@ internal sealed class NetworkWindow : ShopInformationSheet
     private sealed class Entry
     {
         internal string Name { get; set; }
-        internal Func<string> Description, Missing;
+        internal Func<string> Description, Missing, Note;
         internal Func<long> Price;
         internal Func<int> Cooldown;
         internal Func<bool> Purchased, CanBuy, Buy, HasPrerequisites;
@@ -86,7 +86,8 @@ internal sealed class NetworkWindow : ShopInformationSheet
                 Buy=() => Shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(upgrade.Id), Cooldown=() => Shop.Get<NetworkAccount>().NetworkCooldown(upgrade),
                 HasPrerequisites=() => upgrade.Prerequisites.All(Shop.Get<NetworkAccount>().HasNetworkUpgrade),
                 Missing=() => string.Join(", ",upgrade.Prerequisites
-                    .Where(id => !Shop.Get<NetworkAccount>().HasNetworkUpgrade(id)).Select(id => entries[id].Name)) };
+                    .Where(id => !Shop.Get<NetworkAccount>().HasNetworkUpgrade(id)).Select(id => entries[id].Name)),
+                Note=() => Shop.Get<NetworkAccount>().ResolveStatusNote(upgrade) };
         var offered = new HashSet<ResourceId>(Shop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades)
             .Where(upgrade => upgrade.IsVisible.Value(Shop)).Select(upgrade => upgrade.Id));
         groups = art.Build(offered);
@@ -274,10 +275,12 @@ internal sealed class NetworkWindow : ShopInformationSheet
         }
         bool purchased = entry?.Purchased() == true;
         var missing = purchased ? null : entry?.Missing?.Invoke();
+        var note = purchased || !string.IsNullOrEmpty(missing) ? null : entry?.Note?.Invoke();
         string message = purchased ? cell.HeldMessage?.Invoke() ?? Text("active")
-            : string.IsNullOrEmpty(missing) ? "" : Format("prerequisite",missing);
+            : !string.IsNullOrEmpty(missing) ? Format("prerequisite",missing)
+            : note ?? "";
         Optional("message",message);
-        Slot("message").GetComponent<TMP_Text>().color = purchased ? art.CooldownInk : art.WarningInk;
+        Slot("message").GetComponent<TMP_Text>().color = purchased || !string.IsNullOrEmpty(note) ? art.CooldownInk : art.WarningInk;
         int days = entry?.Cooldown?.Invoke() ?? 0;
         Optional("cooldown",days == 0 ? "" : Format("cooldown",days));
         bool showPurchase = entry != null && !purchased && string.IsNullOrEmpty(missing);

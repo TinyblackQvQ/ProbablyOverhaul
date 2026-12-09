@@ -72,7 +72,7 @@ internal static class RetailFacilityContent
                 i=>Array.Exists(blocked,i.Categories.Contains) || i.HeldRestriction()>0 ||
                     i.TryGet<ILiquidContainer>(out _) && !i.TryGet<IWineBottle>(out _),_=>0,accepted:false));
             Rule("equipment",60,new[]{"module","node","gun_mod","chemical_supplies"},.15);
-            Rule("luxury",50,new[]{"luxury_item"},.165,luxury:true); Rule("materials",40,new[]{"material"},.33);
+            Rule("luxury",50,new[]{"luxury_item"},.165,luxury:true); Rule("materials",40,new[]{"material","security_supply"},.33);
             Rule("tools",30,new[]{"energy_cell","tool"},.5); Rule("consumables",20,new[]{"food","water_ration","brevage","processed_food","treat"},1.5,food:true);
             w.Register(new VendingGoodsRule(new ResourceId("ps","vending_rule","general"),0,_=>true,p=>p>200?.25:p>=100?.5:1));
         });

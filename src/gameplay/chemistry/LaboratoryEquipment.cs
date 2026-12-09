@@ -13,7 +13,7 @@ using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Chemistry;
 
-public sealed class FinishingRecipe : IContentDefinition
+public class FinishingRecipe : IContentDefinition
 {
     public static readonly ContentFlow<DefinitionWriter<FinishingRecipe>, IReadOnlyDictionary<ResourceId,FinishingRecipe>> Definitions =
         new(new ResourceId("ps","flow","chemical_finishing"));
@@ -87,13 +87,23 @@ public readonly struct FinishingOutput
     public ItemDefinition Item { get; }
     public ShapeGrid Footprint { get; }
     public Action<IGameItem> Initialize { get; }
+    /// <summary>When positive, tops up transferable matching <see cref="Gameplay.IUseCountItem"/> containers in the output tray before placing at most one new container for the remainder. Single-output <see cref="MergeUses"/> must fit within one container's capacity.</summary>
+    public int MergeUses { get; }
+    /// <summary>Optional single-container capacity paired with <see cref="MergeUses"/> so multi-batch previews account for spare room on newly reserved containers and reject oversized outputs.</summary>
+    public int MergeMaxUses { get; }
 
-    public FinishingOutput(ItemDefinition item, ShapeGrid footprint, Action<IGameItem> initialize = null)
+    public FinishingOutput(ItemDefinition item, ShapeGrid footprint, Action<IGameItem> initialize = null, int mergeUses = 0, int mergeMaxUses = 0)
     {
         Item = item ?? throw new ArgumentNullException(nameof(item));
         Footprint = footprint ?? throw new ArgumentNullException(nameof(footprint));
         if (footprint.OccupiedCount <= 0) throw new ArgumentException("Output footprint must occupy at least one cell.", nameof(footprint));
+        if (mergeUses < 0) throw new ArgumentOutOfRangeException(nameof(mergeUses));
+        if (mergeMaxUses < 0) throw new ArgumentOutOfRangeException(nameof(mergeMaxUses));
+        if (mergeMaxUses > 0 && mergeUses > mergeMaxUses)
+            throw new ArgumentOutOfRangeException(nameof(mergeUses), "MergeUses cannot exceed MergeMaxUses for a single spawned container.");
         Initialize = initialize;
+        MergeUses = mergeUses;
+        MergeMaxUses = mergeMaxUses;
     }
 }
 
@@ -143,6 +153,14 @@ public sealed class FinishingContext
         return new(Product, Recipe.Footprint, initialize);
     }
 
+    /// <summary>Outputs uses that top up transferable matching <see cref="Gameplay.IUseCountItem"/> containers before spawning at most one new container for the remainder (bounded by <paramref name="maxUses"/> when specified).</summary>
+    public FinishingOutput OutputMergedUses(int uses, Action<IGameItem> initialize = null, int maxUses = 0)
+    {
+        if (Product == null) throw new InvalidOperationException("Recipe product is not registered: " + Recipe.Product);
+        if (uses <= 0) throw new ArgumentOutOfRangeException(nameof(uses));
+        return new(Product, Recipe.Footprint, initialize, uses, maxUses);
+    }
+
     public FinishingOutput DefaultOutput(LiquidReaction dose)
     {
         if (dose == null) throw new ArgumentNullException(nameof(dose));
@@ -174,7 +192,7 @@ public sealed class FinishingBatch
         OnCommit = onCommit;
     }
 
-    internal static FinishingBatch DeclineKeyed(string key, string reason = null) =>
+    public static FinishingBatch DeclineKeyed(string key, string reason = null) =>
         new(false, key, reason, default, 0, 0, null, null);
 
     public static FinishingBatch Decline(Dialogue.DialogueText reason = null) =>

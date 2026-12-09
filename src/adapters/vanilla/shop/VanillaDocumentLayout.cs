@@ -55,7 +55,7 @@ internal static class VanillaDocumentLayout
             test.Tested = strip.testedTMP; test.Purity = strip.purityTMP; test.Label = strip.labelTMP; test.Quality = strip.qualityStrip;
             test.Match = strip.matchButton; test.Confront = strip.confrontButton;
         }
-        foreach (var (id, index) in new[] { ("ingot_book", 5), ("water_guide", 1), ("wine_book", 7), ("hydroponic_guide", 2), ("hand_guide", 6), ("fuel_guide", 0), ("ribwich_guide", 4), ("chemistry_guide", 3) })
+        foreach (var (id, index) in new[] { ("ingot_book", 5), ("water_guide", 1), ("wine_book", 7), ("hydroponic_guide", 2), ("hand_guide", 6), ("fuel_guide", 0), ("ribwich_guide", 4), ("chemistry_guide", 3), ("chemistry_guide_adv", 8) })
         {
             if (books == null || index >= books.books.Count || Add(id, books.panel) is not { } book) continue;
             book.Books = books.books; book.Book = books.books[index]; book.Left = books.buttonLeft.GetComponent<Button>();

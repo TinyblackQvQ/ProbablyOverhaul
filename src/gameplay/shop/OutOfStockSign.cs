@@ -114,8 +114,6 @@ public static class OutOfStockSign
     public const string InspectableCigarette = "inspectable_cigarette";
     public const string InspectableInjector = "inspectable_injector";
 
-    private static readonly ResourceId RuinedMachineUpgrade = new("ps", "network_upgrade", "ruined_machine");
-
     public static ContentFlow<DefinitionWriter<OutOfStockMerchantDefinition>, PublishedDefinitions<OutOfStockMerchantDefinition>> Merchants { get; } =
         new(new ResourceId("ps", "flow", "out_of_stock_merchants"));
 
@@ -142,8 +140,7 @@ public static class OutOfStockSign
             }
             Add(Aquafarmer, 2, "Retired Aquafarmer", s => s.Offers(static a => a.Fish.Value));
             Add(Chemist, 2, "Retired Chemist", s => s.Offers(static a => a.Reagents.Value));
-            Add(Junker, 1, "Retired Junker", s => s.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(RuinedMachineUpgrade, out _) &&
-                s.Get<NetworkAccount>().HasNetworkUpgrade(RuinedMachineUpgrade));
+            Add(Junker, 1, "Retired Junker", Salvage.RuinedMachineNetworkContent.IsRuinedMachineUnlocked);
             Add(WaterMerchant, 3, "Retired Water Merchant", s => s.Offers(static a => a.Water.Value));
             Add(Gunsmith, 4, "Retired Gunsmith", s => s.TryGet<EquipmentSupplierAccess>(out var access) && access.Workshop.Value);
             Add(Farmer, 5, "Retired Farmer", s => s.Offers(static a => a.Crops.Value));
@@ -209,7 +206,7 @@ public static class OutOfStockSign
 
             var def = StockItem.Define(w, "sign_out_of_stock", "Out of Stock Neon Sign", 400,
                 StockItem.Art("sign_out_of_stock"), 2, 2,
-                b => b.Add<IOutOfStockSign>(new OutOfStockSignComponent()),
+                b => { ShabbyItemCondition.AttachTo(b); b.Add<IOutOfStockSign>(new OutOfStockSignComponent()); },
                 "protected_property", "dossier_item");
             w.SetWindowBuilder(def.Id, Unity.OutOfStockSignWindow.Bind(texts));
         });
@@ -245,8 +242,11 @@ public static class OutOfStockSign
         return false;
     }
 
+    public static bool IsInspectionLocked(ShopSession shop) =>
+        shop != null && !Perks.SpecialistRules.CanInspectVisually(shop);
+
     public static bool IsInspectableKindTurnedAway(ShopSession shop, string kindId) =>
-        IsTurnedAway(shop, kindId);
+        IsInspectionLocked(shop) || IsTurnedAway(shop, kindId);
 
     public static IReadOnlyList<OutOfStockInspectableDefinition> GetUnlockedInspectables(ShopSession shop)
     {
@@ -261,6 +261,7 @@ public static class OutOfStockSign
     public static bool IsInspectableSellerTurnedAway(ShopSession shop)
     {
         if (shop == null) return false;
+        if (IsInspectionLocked(shop)) return true;
         if (IsTurnedAway(shop, InspectableSeller)) return true;
         var unlocked = GetUnlockedInspectables(shop);
         if (unlocked.Count == 0) return false;

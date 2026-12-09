@@ -9,6 +9,7 @@ using ProbablyOverhaul.Events;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Perks;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Shop;
 
@@ -32,7 +33,9 @@ foreach (var original in vanilla.Where(upgrade => !upgrade.hidden))
 void CheckLayout(bool purchased)
 {
     var offered = published.Where(u => u.IsVisible.Value(shop)).Select(u => u.Id).ToHashSet();
-    var expected = NetworkUpgradeLayout.Build(vanilla.FindAll(u => !u.hidden && (purchased || u.tab != "Advanced")));
+    var expected = NetworkUpgradeLayout.Build(vanilla.FindAll(u => !u.hidden &&
+        u.id is not ("COUNTERFEIT_SPOTTING" or "UNDERGROUND_EXCHANGE_ACCESS") &&
+        (purchased || u.tab != "Advanced")));
     var actual = VanillaNetworkArtwork.Layout(vanilla,offered);
     IEnumerable<string> Cells(List<NetworkUpgradeLayout.Tab> tabs) =>
         from tab in tabs from card in tab.cards from cell in card.cells
@@ -99,5 +102,69 @@ Check(setup.TryTogglePerk(ResourceId.Parse("ps::perk/working_pipes")),"select wo
 using (var start = GameRun.Create(setup.CreateRequest(),content))
     Check(start.Shop.Get<ShopFacilities>().TryGet(ShopWaterSupply.Fixture,out _) && start.Shop.Get<ShopWaterSupply>().Tier.Value == 2,
         "working pipes installs the upgraded fixture at game start");
-Console.WriteLine($"REV13 network: {vanilla.Count} definitions, {vanilla.Count(x => !x.hidden)} visible with property, both layouts and purchase effects passed.");
+CheckSpecialist();
+Console.WriteLine($"REV2 network: {vanilla.Count} definitions, {vanilla.Count(x => !x.hidden)} visible with property, layouts, purchase effects and Specialist rules passed.");
+
+void CheckSpecialist()
+{
+    var specSetup = new NewGameSetup(content.NewGame, content.Perks, false);
+    Check(specSetup.TrySelectScenario(ResourceId.Parse("ps::scenario/gunsmith")), "select gunsmith for specialist");
+    specSetup.SelectDifficulty(ResourceId.Parse("ps::difficulty/normal"));
+    Check(specSetup.TryTogglePerk(SpecialistRules.PerkId), "toggle specialist perk");
+    Check(specSetup.SelectedPerks.Count == 1 && !specSetup.TryTogglePerk(ResourceId.Parse("ps::perk/working_pipes")) &&
+        !specSetup.TryTogglePerk(ResourceId.Parse("ps::perk/sawyer_crew")), "specialist excludes working_pipes and sawyer_crew");
+    using var specRun = GameRun.Create(specSetup.CreateRequest(), content);
+    var specShop = specRun.Shop;
+    var specAccount = specShop.Get<NetworkAccount>();
+    Check(SpecialistRules.IsActive(specShop), "specialist active");
+    Check(!SpecialistRules.CanInspectVisually(specShop) && !SpecialistRules.CanUseExchange(specShop) && !SpecialistRules.CanGetBlackLamp(specShop),
+        "specialist locks inspection and underground exchange on gunsmith");
+    Check(OutOfStockSign.IsInspectionLocked(specShop) && OutOfStockSign.IsInspectableSellerTurnedAway(specShop) &&
+        OutOfStockSign.IsInspectableKindTurnedAway(specShop, OutOfStockSign.InspectableCigarette),
+        "specialist locks inspectables in out-of-stock sign");
+    Check(!SpecialistRules.CanScheduleClient(specShop, SpecialistRules.VisualInspectionClientId) &&
+        !SpecialistRules.CanScheduleClient(specShop, SpecialistRules.ExchangeClientId),
+        "specialist blocks mentor inspection and sawyer exchange intro");
+    Check(SpecialistRules.GetAppraisalJoinPricePercent(specShop) == 300, "specialist triples appraisal join fee on gunsmith");
+    Check(specShop.OwnedItems().Any(i => i.Definition.Id.Equals(OutOfStockSign.ItemId)), "specialist grants shabby out-of-stock sign");
+    var waterTrader = published[ResourceId.Parse("ps::network_upgrade/water_trader")];
+    var gutterTap = published[ShopWaterSupply.Gutter];
+    var gunPermit2 = published[ResourceId.Parse("ps::network_upgrade/gun_permit_ii")];
+    var counterfeit = published[SpecialistRules.CounterfeitSpotting];
+    var exchange = published[SpecialistRules.UndergroundExchangeAccess];
+    Check(counterfeit.IsVisible.Value(specShop) && exchange.IsVisible.Value(specShop), "both specialist upgrades visible on gunsmith");
+    Check(specAccount.NetworkPrice(gunPermit2) == gunPermit2.Price.Value, "own profession upgrade stays at 100%");
+    Check(specAccount.NetworkPrice(waterTrader) == waterTrader.Price.Value * 2, "first outside group costs 200%");
+    Check(!string.IsNullOrEmpty(specAccount.ResolveStatusNote(waterTrader)), "outside group upgrade emits status note");
+    specRun.Player.AddCredits(10000);
+    Check(specAccount.TryPurchaseNetworkUpgrade(waterTrader.Id), "buy first outside group upgrade");
+    Check(specAccount.NetworkPrice(gutterTap) == gutterTap.Price.Value, "subsequent upgrade in opened group costs 100%");
+    Check(specAccount.NetworkPrice(counterfeit) == counterfeit.Price.Value * 3, "second outside group costs 300%");
+    Check(specAccount.TryPurchaseNetworkUpgrade(counterfeit.Id) && SpecialistRules.CanInspectVisually(specShop) &&
+        !OutOfStockSign.IsInspectionLocked(specShop), "buying counterfeit_spotting unlocks visual inspection");
+    Check(specAccount.NetworkPrice(exchange) == exchange.Price.Value * 4, "third outside group costs 400%");
+    Check(specAccount.TryPurchaseNetworkUpgrade(exchange.Id) && SpecialistRules.CanUseExchange(specShop) &&
+        specShop.Get<UndergroundExchange>().Unlocked, "buying underground_exchange_access unlocks exchange");
+    using var restoredSpec = GameRun.Restore(specRun.SaveData(), content);
+    Check(SpecialistRules.CanInspectVisually(restoredSpec.Shop) && SpecialistRules.CanUseExchange(restoredSpec.Shop) &&
+        SpecialistRules.CountOutsideGroupsOpened(restoredSpec.Shop) == 3, "specialist state survives save/restore");
+
+    var apprenticeSpec = new NewGameSetup(content.NewGame, content.Perks, false);
+    Check(apprenticeSpec.TrySelectScenario(ResourceId.Parse("ps::scenario/apprentice")), "select apprentice");
+    apprenticeSpec.SelectDifficulty(ResourceId.Parse("ps::difficulty/normal"));
+    Check(apprenticeSpec.TryTogglePerk(SpecialistRules.PerkId), "toggle specialist on apprentice");
+    using var appRun = GameRun.Create(apprenticeSpec.CreateRequest(), content);
+    Check(SpecialistRules.CanInspectVisually(appRun.Shop) && !counterfeit.IsVisible.Value(appRun.Shop) &&
+        exchange.IsVisible.Value(appRun.Shop) && SpecialistRules.GetAppraisalJoinPricePercent(appRun.Shop) == 100,
+        "apprentice owns inspection group under specialist");
+
+    var fenceSpec = new NewGameSetup(content.NewGame, content.Perks, false);
+    Check(fenceSpec.TrySelectScenario(ResourceId.Parse("ps::scenario/fence")), "select fence");
+    fenceSpec.SelectDifficulty(ResourceId.Parse("ps::difficulty/normal"));
+    Check(fenceSpec.TryTogglePerk(SpecialistRules.PerkId), "toggle specialist on fence");
+    using var fenceRun = GameRun.Create(fenceSpec.CreateRequest(), content);
+    Check(SpecialistRules.CanUseExchange(fenceRun.Shop) && !exchange.IsVisible.Value(fenceRun.Shop) &&
+        counterfeit.IsVisible.Value(fenceRun.Shop) && !SpecialistRules.CanInspectVisually(fenceRun.Shop),
+        "fence owns exchange group under specialist");
+}
 static void Check(bool value,string issue) { if (!value) throw new Exception(issue); }

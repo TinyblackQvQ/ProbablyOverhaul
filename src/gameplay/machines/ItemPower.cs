@@ -14,6 +14,13 @@ public interface IItemPower : IItemComponent
     int TrySupplyUpTo(int maxAmount);
 }
 
+/// <summary>Power source backed by a finite readable capacity and current charge.</summary>
+public interface IStoredItemPower : IItemPower
+{
+    int Capacity { get; }
+    int Charge { get; }
+}
+
 public static class PowerSupply
 {
     /// <summary>Atomically draw <paramref name="amount"/> across multiple power sources, only deducting if combined availability suffices.</summary>
@@ -49,7 +56,7 @@ public interface IMachinePowerDraw : IItemComponent
 }
 
 /// <summary>Stores and supplies a finite charge. Register IRechargeablePower only for cells that accept external charging.</summary>
-public class StoredItemPower : ItemComponent, IItemPower, IItemStateComponent
+public class StoredItemPower : ItemComponent, IStoredItemPower, IItemStateComponent
 {
     private bool released;
 

@@ -21,7 +21,8 @@ internal static class BaseGameLiquids
             "caffeine", "protein", "fat", "starch", "sugar", "coffee_mush",
             "contraceptive", "zyanide", "nightmare_extract", "nightmare_cap_mush", "chlorine", "synaprest",
             "fanta", "methylol", "reducing_agent", "acid", "base", "stabilizing_agent",
-            "debris", "lipobond_agent", "livestock_steroid", "livestock_immunity", "wine_extract", "nomore"
+            "debris", "lipobond_agent", "livestock_steroid", "livestock_immunity", "wine_extract", "nomore",
+            "char", "saltpeter", "catalytic_culture", "sulfur", "black_powder"
         })
         {
             double? boiling = id switch { "water" => 100, "alcohol" => 78.37, "lipobond_agent" => 55, _ => null };
@@ -65,6 +66,11 @@ internal static class BaseGameLiquids
                 "livestock_immunity" => (0x00ccff, 1),
                 "wine_extract" => (0x955699, 150),
                 "nomore" => (0xd98cb3, 1),
+                "char" => (0x2b2b2b, 4),
+                "saltpeter" => (0xffffff, 1),
+                "catalytic_culture" => (0xc4b46a, 2),
+                "sulfur" => (0xe8d44d, 1),
+                "black_powder" => (0x3a3a3a, 4),
                 _ => (0x67aaa5, 1)
             };
             chemical.SetLiquidColor(rgb, weight);

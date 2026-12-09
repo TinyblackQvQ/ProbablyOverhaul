@@ -93,6 +93,8 @@ jobs:
             'gameplay/trade',
             'gameplay/hydroponic',
             'gameplay/manufacturing',
+            'gameplay/reloading',
+            'gameplay/salvage',
             'gameplay/machines',
             'gameplay/network',
             'general/scenes',

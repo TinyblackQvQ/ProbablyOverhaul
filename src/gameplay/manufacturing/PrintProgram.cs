@@ -12,10 +12,11 @@ public readonly struct PrintMaterial
     private readonly I18n.TextRef name;
     internal string DisplayName => name?.Value ?? Item.Id;
     public int Count { get; }
-    public PrintMaterial(ResourceId item, int count, I18n.TextRef name = null)
+    public bool CountedInUses { get; }
+    public PrintMaterial(ResourceId item, int count, I18n.TextRef name = null, bool countedInUses = false)
     {
         if (item.Kind != "item" || count <= 0) throw new ArgumentException("Invalid print material.");
-        Item = item; Count = count; this.name = name;
+        Item = item; Count = count; this.name = name; CountedInUses = countedInUses;
     }
 }
 
@@ -23,12 +24,14 @@ public readonly struct PrintMaterialSpec
 {
     public ResourceId ItemId { get; }
     public int Count { get; }
+    public bool CountedInUses { get; }
 
-    public PrintMaterialSpec(ResourceId itemId, int count)
+    public PrintMaterialSpec(ResourceId itemId, int count, bool countedInUses = false)
     {
         if (itemId.Kind != "item" || count <= 0) throw new ArgumentException("Invalid print material.");
         ItemId = itemId;
         Count = count;
+        CountedInUses = countedInUses;
     }
 }
 
@@ -56,10 +59,12 @@ public readonly struct PrintBatch
     public int Count { get; }
     /// <summary>Batch bonus from inputs. The printer adds current module quality on completion.</summary>
     public int Quality { get; }
-    public PrintBatch(ResourceId product, int count, int quality = 0)
+    /// <summary>When positive, output uses distributed across IUseCountItem instances capped by each item's MaxUses.</summary>
+    public int TotalUses { get; }
+    public PrintBatch(ResourceId product, int count, int quality = 0, int totalUses = 0)
     {
-        if (product.Kind != "item" || count <= 0) throw new ArgumentException("Invalid print batch.");
-        Product = product; Count = count; Quality = quality;
+        if (product.Kind != "item" || count <= 0 || totalUses < 0) throw new ArgumentException("Invalid print batch.");
+        Product = product; Count = count; Quality = quality; TotalUses = totalUses;
     }
 }
 
@@ -98,10 +103,11 @@ public readonly struct PrintProgramBatchContext
     }
 }
 
-public sealed class PrintProgramDefinition : FunctionDefinition
+public class PrintProgramDefinition : FunctionDefinition
 {
     private static readonly int[] DefaultMetalQuality = { -30, -20, 0, 20, 30, 100 };
     private static readonly int[] DefaultMetalYield = { 2, 3, 3, 4, 4, 5 };
+    private bool? requiresCnc;
 
     public ResourceId Target { get; set; }
     public ResourceId ChipItemId { get; set; }
@@ -112,7 +118,17 @@ public sealed class PrintProgramDefinition : FunctionDefinition
     public string Sprite { get; set; }
     public PrintKind Kind { get; set; }
     public bool RequiresMetal { get; set; }
-    public bool RequiresCnc => Kind == PrintKind.Frame || Kind == PrintKind.Parts;
+    public bool RequiresCnc
+    {
+        get => requiresCnc ?? (Kind == PrintKind.Frame || Kind == PrintKind.Parts);
+        set => requiresCnc = value;
+    }
+    /// <summary>When true, Count represents total discrete uses distributed across produced IUseCountItem containers.</summary>
+    public bool OutputInUses { get; set; }
+    /// <summary>Optional percentage table indexed by MetalPurity scaling Count from the first consumed metal ingot.</summary>
+    public int[] IngotUnitsPercent { get; set; }
+    /// <summary>Allows a programmable print chip to copy this blueprint.</summary>
+    public bool Scannable { get; set; } = true;
     public bool AttachesShabbyCondition { get; set; }
     public List<PrintMaterialSpec> Materials { get; }
     public int[] MetalQualityBonuses { get; }
@@ -151,7 +167,11 @@ public class StockPrintProgram : IPrintProgram, ISharableComponent, IItemInfoPro
     {
         public string Name { get; }
         public string Text { get; }
-        public MaterialLine(string name, int count) { Name = name; Text = $"{count} × {name}"; }
+        public MaterialLine(string name, int count, bool countedInUses = false)
+        {
+            Name = name;
+            Text = countedInUses ? $"{name}: {count} uses" : $"{count} × {name}";
+        }
     }
     private readonly MaterialLine[] materialRows;
     private readonly PrintProgramDefinition definition;
@@ -183,7 +203,7 @@ public class StockPrintProgram : IPrintProgram, ISharableComponent, IItemInfoPro
     {
         this.definition = definition;
         this.product = product; this.count = count; Work = work; this.kind = kind;
-        this.metal = metal; cnc = kind == PrintKind.Frame || kind == PrintKind.Parts;
+        this.metal = metal; cnc = definition?.RequiresCnc ?? (kind == PrintKind.Frame || kind == PrintKind.Parts);
         metalQuality = definition?.MetalQualityBonuses ?? new[] { -30, -20, 0, 20, 30, 100 };
         metalYield = definition?.MetalYieldCounts ?? new[] { 2, 3, 3, 4, 4, 5 };
         Materials = Array.AsReadOnly(materials);
@@ -204,8 +224,24 @@ public class StockPrintProgram : IPrintProgram, ISharableComponent, IItemInfoPro
             var material = Materials[i];
             string name = material.DisplayName;
             var row = materialRows[i];
-            if (row?.Name != name) materialRows[i] = row = new MaterialLine(name, material.Count);
+            if (row?.Name != name) materialRows[i] = row = new MaterialLine(name, material.Count, material.CountedInUses);
             output.Add(new ItemInfoEntry(row.Text, materialTitle.Value));
+        }
+        if (definition?.IngotUnitsPercent is { Length: > 0 } percents)
+        {
+            int minUnits = int.MaxValue, maxUnits = 0;
+            for (int i = 0; i < percents.Length; i++)
+            {
+                int scaled = Math.Max(1, (int)Math.Round(count * (percents[i] / 100.0)));
+                if (scaled < minUnits) minUnits = scaled;
+                if (scaled > maxUnits) maxUnits = scaled;
+            }
+            var shop = context.Host as Shop.ShopSession;
+            string raw = shop?.Text("Mechanic", "mech_reload_chip_tooltip_ingot");
+            string template = string.IsNullOrEmpty(raw) || string.Equals(raw, "mech_reload_chip_tooltip_ingot", StringComparison.Ordinal)
+                ? "Prints {0} to {1}, depending on the purity of the Metal Ingot."
+                : raw;
+            output.Add(new ItemInfoEntry(string.Format(System.Globalization.CultureInfo.CurrentCulture, template, minUnits, maxUnits)));
         }
         if (metal) output.Add(new ItemInfoEntry(metalText.Value, modulesTitle.Value));
         if (cnc) output.Add(new ItemInfoEntry(cncText.Value, modulesTitle.Value));
@@ -227,15 +263,30 @@ public class StockPrintProgram : IPrintProgram, ISharableComponent, IItemInfoPro
         foreach (var module in modules) bonus += module.ExtraMeleeOutputs;
         int quantity = count, ingots = 0;
         long ingotBonus = 0;
+        int[] ingotUnitsPercent = definition?.IngotUnitsPercent;
         foreach (var input in inputs)
             if (input.TryGet<IMetalMaterial>(out var ingot))
             {
-                if (kind == PrintKind.Parts && ingots == 0) quantity = metalYield[(int)ingot.Purity];
+                if (ingots == 0)
+                {
+                    if (ingotUnitsPercent is { Length: > 0 })
+                    {
+                        int pctTier = Math.Clamp((int)ingot.Purity, 0, ingotUnitsPercent.Length - 1);
+                        quantity = Math.Max(1, (int)Math.Round(count * (ingotUnitsPercent[pctTier] / 100.0)));
+                    }
+                    else if (kind == PrintKind.Parts)
+                    {
+                        int tier = Math.Clamp((int)ingot.Purity, 0, metalYield.Length - 1);
+                        quantity = metalYield[tier];
+                    }
+                }
                 ingots++; ingotBonus += metalQuality[(int)ingot.Purity];
             }
         if (kind == PrintKind.Melee) quantity = checked((int)(quantity + bonus));
         int materialQuality = kind is PrintKind.Melee or PrintKind.Frame ? (int)(ingotBonus / Math.Max(1, ingots)) : 0;
-        var batch = new PrintBatch(product, quantity, materialQuality);
+        var batch = definition?.OutputInUses == true
+            ? new PrintBatch(product, 1, materialQuality, totalUses: quantity)
+            : new PrintBatch(product, quantity, materialQuality);
         return definition != null
             ? definition.MakeBatchHandler.Value(new PrintProgramBatchContext(definition, inputs, modules, batch))
             : batch;

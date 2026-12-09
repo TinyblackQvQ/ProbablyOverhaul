@@ -10,7 +10,7 @@ namespace ProbablyOverhaul.Story.Content;
 internal static class OdinContact
 {
     private static readonly ResourceId[] buys = Array.ConvertAll(
-        new[] { "ammunition", "weapon", "melee_weapon", "access_card", "munition", "supply_crate", "armor", "poison" },
+        new[] { "ammunition", "security_supply", "weapon", "melee_weapon", "access_card", "munition", "supply_crate", "armor", "poison" },
         key => new ResourceId("ps", "category", key));
     internal static void Configure(RegistrationPlan plan)
     {

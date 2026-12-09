@@ -83,7 +83,7 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
     {
         var texts = new LaboratoryText(w,StockItem.Item("chem_finisher"),("container","Container"),("modules","Modules"),
             ("output","Output"),("control","Control"),("produce","Dispense"),("impurity","Impurities: {0}%"),
-            ("no_target","Select a product"),("wet","Dry ingredient required"),("insufficient","Insufficient material"),("ready","Ready"));
+            ("no_target","Select a product"),("wet","Dry ingredient required"),("insufficient","Insufficient material"),("too_impure","Too impure"),("ready","Ready"));
         FinisherWindowText.Add(w, texts);
         var contaminant = w.Chemicals.Get(new ResourceId(w.Source,"chemical","physical_contaminant"));
         var choices = Array.AsReadOnly(recipes.Values.ToArray());
@@ -141,7 +141,7 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
                     var probe = new GameLiquid(impurity.Catalog);
                     var batch = Prepare(candidate, probe, isPreview: true);
                     uint tray = emptyTray;
-                    if (batch.Accepted && TryReserveOutputs(ref tray, batch.Outputs, null))
+                    if (batch.Accepted && TryReserveOutputs(ref tray, batch.Outputs, null, SnapshotMergeRoom()))
                     {
                         matchingRecipe = candidate;
                         break;
@@ -171,7 +171,7 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
                     var probe = new GameLiquid(sample.Catalog);
                     probe.CopyFrom(sample);
                     var batch = Prepare(candidate, probe, isPreview: true);
-                    canFinish = batch.Accepted && TryReserveOutputs(ref tray, batch.Outputs, null);
+                    canFinish = batch.Accepted && TryReserveOutputs(ref tray, batch.Outputs, null, SnapshotMergeRoom());
                 }
                 if (bestCanFinish && !canFinish || bestCanFinish == canFinish && amount <= bestAmount) continue;
                 bestCanFinish = canFinish;
@@ -232,6 +232,7 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
         var remaining = sample != null ? new GameLiquid(sample.Catalog) : new GameLiquid(impurity.Catalog);
         if (sample != null) remaining.CopyFrom(sample);
         uint occupied = OccupiedCells();
+        var virtualRoom = SnapshotMergeRoom() ?? new Dictionary<ResourceId, int>();
         List<decimal> totals = null;
         decimal runningTotal = 0;
         FinishingQuote first = default;
@@ -252,7 +253,7 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
                 reduction = batch.PurityReduction;
             }
             uint nextOccupied = occupied;
-            if (!TryReserveOutputs(ref nextOccupied, batch.Outputs, null))
+            if (!TryReserveOutputs(ref nextOccupied, batch.Outputs, null, virtualRoom, creditNewContainer: true))
                 return i == 0
                     ? new FinishingPreview("output_full", first, purity, reduction)
                     : new FinishingPreview("ready", first, purity, reduction, totals.ToArray());
@@ -261,16 +262,69 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
         }
     }
 
-    private static bool TryReserveOutputs(ref uint occupied, FinishingOutput[] outputs, int[] placements)
+    private Dictionary<ResourceId, int> SnapshotMergeRoom()
+    {
+        Dictionary<ResourceId, int> room = null;
+        foreach (var p in Storage.Contents)
+        {
+            if (!Output.ContainsIndex(p.OriginIndex)) continue;
+            if (!p.Item.TryGet<IUseCountItem>(out var counter) || !counter.Transferable) continue;
+            int free = counter.MaxUses - counter.Uses;
+            if (free <= 0) continue;
+            room ??= new Dictionary<ResourceId, int>();
+            room.TryGetValue(p.Item.Definition.Id, out int existing);
+            room[p.Item.Definition.Id] = (int)Math.Min(int.MaxValue, (long)existing + free);
+        }
+        return room;
+    }
+
+    private int ReserveMergedUses(FinishingOutput output, Dictionary<ResourceId, int> virtualRoom)
+    {
+        if (output.MergeUses <= 0) return 0;
+        int remaining = output.MergeUses;
+        if (virtualRoom != null && virtualRoom.TryGetValue(output.Item.Id, out int available) && available > 0)
+        {
+            int absorbed = Math.Min(available, remaining);
+            virtualRoom[output.Item.Id] = available - absorbed;
+            remaining -= absorbed;
+        }
+        return remaining;
+    }
+
+    private bool TryReserveOutputs(ref uint occupied, FinishingOutput[] outputs, int[] placements,
+        Dictionary<ResourceId, int> virtualRoom, int[] spawnUses = null, bool creditNewContainer = false)
     {
         uint next = occupied;
+        var stagedRoom = virtualRoom != null ? new Dictionary<ResourceId, int>(virtualRoom) : null;
         for (int i = 0; i < outputs.Length; i++)
         {
+            int remainder = 0;
+            if (outputs[i].MergeUses > 0)
+            {
+                remainder = ReserveMergedUses(outputs[i], stagedRoom);
+                if (spawnUses != null) spawnUses[i] = remainder;
+                if (remainder <= 0)
+                {
+                    if (placements != null) placements[i] = -1;
+                    continue;
+                }
+            }
             int slot = ReserveSpace(ref next, outputs[i].Footprint);
             if (slot < 0) return false;
+            if (creditNewContainer && stagedRoom != null && outputs[i].MergeUses > 0 && outputs[i].MergeMaxUses > remainder)
+            {
+                int leftover = outputs[i].MergeMaxUses - remainder;
+                stagedRoom.TryGetValue(outputs[i].Item.Id, out int existing);
+                stagedRoom[outputs[i].Item.Id] = (int)Math.Min(int.MaxValue, (long)existing + leftover);
+            }
             if (placements != null) placements[i] = slot;
         }
         occupied = next;
+        if (virtualRoom != null && stagedRoom != null)
+        {
+            virtualRoom.Clear();
+            foreach (var pair in stagedRoom) virtualRoom[pair.Key] = pair.Value;
+        }
         return true;
     }
 
@@ -365,17 +419,30 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
         if (!batch.Accepted) return false;
         uint occupied = OccupiedCells();
         var placements = new int[batch.Outputs.Length];
-        if (!TryReserveOutputs(ref occupied, batch.Outputs, placements)) return false;
+        var spawnUses = new int[batch.Outputs.Length];
+        if (!TryReserveOutputs(ref occupied, batch.Outputs, placements, SnapshotMergeRoom(), spawnUses)) return false;
         var created = new IGameItem[batch.Outputs.Length];
         try
         {
             for (int i = 0; i < batch.Outputs.Length; i++)
-                created[i] = factory.Create(batch.Outputs[i].Item, batch.Outputs[i].Initialize);
+            {
+                if (placements[i] < 0) continue;
+                var spec = batch.Outputs[i];
+                int usesForNew = spawnUses[i];
+                created[i] = factory.Create(spec.Item, item =>
+                {
+                    if (spec.MergeUses > 0 && item.TryGet<IUseCountItem>(out var counter))
+                        counter.SetUses(Math.Clamp(usesForNew, 1, Math.Max(1, counter.MaxUses)));
+                    spec.Initialize?.Invoke(item);
+                });
+            }
             var placedSlots = new List<int>(created.Length);
+            var mergedBackups = new List<(IUseCountItem Counter, int PreviousUses)>();
             bool PlaceOutputs()
             {
-                for (int i = 0; i < created.Length; i++)
+                for (int i = 0; i < batch.Outputs.Length; i++)
                 {
+                    if (placements[i] < 0) continue;
                     int index = placements[i];
                     if (!Storage.TryPutGrid(created[i], Output, index % Output.Width, index / Output.Width, 0))
                     {
@@ -386,6 +453,33 @@ internal sealed class ChemicalFinisher : LaboratoryStation, IChemicalFinisher, I
                     int slot = Storage.TryGetPlacement(created[i], out var placed)
                         ? placed.MainIndex : Output.Start + index;
                     placedSlots.Add(slot);
+                }
+                for (int i = 0; i < batch.Outputs.Length; i++)
+                {
+                    var spec = batch.Outputs[i];
+                    int toMerge = spec.MergeUses - spawnUses[i];
+                    if (toMerge <= 0) continue;
+                    foreach (var p in Storage.Contents)
+                    {
+                        if (toMerge <= 0 || !Output.ContainsIndex(p.OriginIndex)) continue;
+                        if (Array.IndexOf(created, p.Item) >= 0) continue;
+                        if (!p.Item.Definition.Id.Equals(spec.Item.Id)) continue;
+                        if (!p.Item.TryGet<IUseCountItem>(out var counter) || !counter.Transferable) continue;
+                        int room = counter.MaxUses - counter.Uses;
+                        if (room <= 0) continue;
+                        int add = Math.Min(room, toMerge);
+                        mergedBackups.Add((counter, counter.Uses));
+                        counter.SetUses(counter.Uses + add);
+                        toMerge -= add;
+                    }
+                    if (toMerge > 0)
+                    {
+                        for (int j = mergedBackups.Count - 1; j >= 0; j--)
+                            mergedBackups[j].Counter.SetUses(mergedBackups[j].PreviousUses);
+                        for (int j = placedSlots.Count - 1; j >= 0; j--)
+                            Storage.TryExport(placedSlots[j], out _);
+                        return false;
+                    }
                 }
                 return true;
             }

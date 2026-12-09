@@ -3296,3 +3296,37 @@ probablystolen::localization/Mechanic:mech_calendar_wednesday	probablystolen::it
 probablystolen::localization/Mechanic:mech_calendar_thursday	probablystolen::item/sign_out_of_stock:day_4
 probablystolen::localization/Mechanic:mech_calendar_friday	probablystolen::item/sign_out_of_stock:day_5
 probablystolen::localization/Mechanic:mech_calendar_saturday	probablystolen::item/sign_out_of_stock:day_6
+probablystolen::localization/PerkTable:perk_specialist_name	probablystolen::perk/specialist:title
+probablystolen::localization/PerkTable:perk_specialist_desc	probablystolen::perk/specialist:description
+probablystolen::localization/NetworkUpgrade:network_COUNTERFEIT_SPOTTING_title	probablystolen::network_upgrade/counterfeit_spotting:title
+probablystolen::localization/NetworkUpgrade:network_UNDERGROUND_EXCHANGE_ACCESS_title	probablystolen::network_upgrade/underground_exchange_access:title
+probablystolen::localization/UI:network_ui_specialist_price	probablystolen::window/wild_network:specialist_price
+probablystolen::localization/Mechanic:liquid_char	probablystolen::chemical/char:name
+probablystolen::localization/Mechanic:liquid_saltpeter	probablystolen::chemical/saltpeter:name
+probablystolen::localization/Mechanic:liquid_catalytic_culture	probablystolen::chemical/catalytic_culture:name
+probablystolen::localization/Mechanic:liquid_sulfur	probablystolen::chemical/sulfur:name
+probablystolen::localization/Mechanic:liquid_gunpowder	probablystolen::chemical/black_powder:name
+probablystolen::localization/Mechanic:mech_chem_finisher_status_too_impure	probablystolen::finishing_recipe/gun_powder:too_impure
+probablystolen::localization/NetworkUpgrade:network_AMMO_RELOADING_title	probablystolen::network_upgrade/ammo_reloading:title
+probablystolen::localization/Item:item_printer_chip_projectile_22_nl_name	probablystolen::item/printer_chip_projectile_22_nl:name	[80]
+probablystolen::localization/Item:item_printer_chip_projectile_10_nl_name	probablystolen::item/printer_chip_projectile_10_nl:name	[40]
+probablystolen::localization/Item:item_printer_chip_projectile_22_name	probablystolen::item/printer_chip_projectile_22:name	[30]
+probablystolen::localization/Item:item_printer_chip_projectile_10_name	probablystolen::item/printer_chip_projectile_10:name	[18]
+probablystolen::localization/Item:item_printer_chip_casing_22_name	probablystolen::item/printer_chip_casing_22:name	[15]
+probablystolen::localization/Item:item_printer_chip_casing_10_name	probablystolen::item/printer_chip_casing_10:name	[14]
+probablystolen::localization/Item:item_printer_chip_projectile_12_nl_name	probablystolen::item/printer_chip_projectile_12_nl:name	[28]
+probablystolen::localization/Item:item_printer_chip_projectile_12_name	probablystolen::item/printer_chip_projectile_12:name	[16]
+probablystolen::localization/Item:item_printer_chip_casing_12_name	probablystolen::item/printer_chip_casing_12:name	[16]
+probablystolen::localization/Item:item_printer_chip_primer_name	probablystolen::item/printer_chip_primer:name	[100]
+probablystolen::localization/Item:item_projectile_25_nl_desc	probablystolen::item/projectile_25_nl:description	[4]
+probablystolen::localization/Item:item_projectile_25_desc	probablystolen::item/projectile_25:description	[4]
+probablystolen::localization/Item:item_projectile_25_ap_desc	probablystolen::item/projectile_25_ap:description	[4]
+probablystolen::localization/Item:item_projectile_25_ab_desc	probablystolen::item/projectile_25_ab:description	[4]
+probablystolen::localization/NetworkUpgrade:network_RUINED_MACHINE1_title	probablystolen::network_upgrade/ruined_machine1:title
+probablystolen::localization/NetworkUpgrade:network_RUINED_MACHINE2_title	probablystolen::network_upgrade/ruined_machine2:title
+probablystolen::localization/NetworkUpgrade:network_RUINED_MACHINE3_title	probablystolen::network_upgrade/ruined_machine3:title
+probablystolen::localization/Item:item_ruined_machine_name	probablystolen::item/ruined_machine_small:name	probablystolen::localization/Mechanic:mech_rm_size_small
+probablystolen::localization/Item:item_ruined_machine_name	probablystolen::item/ruined_machine_medium:name	probablystolen::localization/Mechanic:mech_rm_size_medium
+probablystolen::localization/Item:item_ruined_machine_name	probablystolen::item/ruined_machine_large:name	probablystolen::localization/Mechanic:mech_rm_size_large
+probablystolen::localization/Item:item_rm_access_panel_name	probablystolen::item/rm_access_panel_small:name
+probablystolen::localization/Item:item_rm_anti_tamper_name	probablystolen::item/rm_anti_tamper_powered:name

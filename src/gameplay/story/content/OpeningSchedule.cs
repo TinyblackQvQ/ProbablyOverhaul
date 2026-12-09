@@ -85,6 +85,8 @@ internal static class OpeningSchedule
                 return !shop.Player.Properties.Get(ShopPlayerProperties.JanitorialMembership) && shop.Player.Get<StoryFlags>().Get<bool>("sawyer.dead") == false;
             case "scavAppraisal":
                 return shop.Player.Get<StoryFlags>().Get<bool>("appraisal.member");
+            case "mentor_visual_inspection":
+                return Perks.SpecialistRules.CanScheduleClient(shop, id);
             default: return true;
         }
     }

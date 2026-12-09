@@ -158,6 +158,11 @@ internal static partial class WaterMerchants
             if (shop.Day >= 21) Machines.HeavyEquipment.OfferPair(shop);
             if (Roll(4)) shop.OfferCounterItem(StockItem.Item("module_extractor_advanced"));
             Stock(guide);
+            if (shop.StartingScenarioId?.Equals(new Resources.ResourceId("ps", "scenario", "chemist")) == true ||
+                shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Chemist))
+                Stock(catalog.Get(StockItem.Item("chemistry_guide_adv")));
+            foreach (var chipId in Reloading.ReloadNetworkContent.GetReloadingChipIds(shop))
+                if (catalog.TryGet(chipId, out var chipDef)) Stock(chipDef);
             OfferNetworkEquipment(shop,catalog,first,second,scanner,printer,analyser,genetics);
 
             if (Roll(8)) OfferJacksonTape(shop);
@@ -167,9 +172,13 @@ internal static partial class WaterMerchants
             foreach (var id in jacksonSigns) Stock(catalog.Get(StockItem.Item(id)));
             if (shop.Get<EquipmentSupplierAccess>().Application(1).Value) Stock(firearmSign);
             if (shop.Get<EquipmentSupplierAccess>().Application(3).Value) Stock(heavySign);
-            Stock(catalog.Get(StockItem.Item("black_lamp")));
-            if (Roll(15 + (int)shop.Player.Reputation.ForFaction(FactionRanks.Market).Amount / 2)) shop.OfferCounterItem(StockItem.Item("black_lamp"));
-            Stock(catalog.Get(StockItem.Item("cigarette_guide"))); Stock(catalog.Get(StockItem.Item("cigarette_color")));
+            if (Perks.SpecialistRules.CanGetBlackLamp(shop))
+            {
+                Stock(catalog.Get(StockItem.Item("black_lamp")));
+                if (Roll(15 + (int)shop.Player.Reputation.ForFaction(FactionRanks.Market).Amount / 2)) shop.OfferCounterItem(StockItem.Item("black_lamp"));
+            }
+            if (Perks.SpecialistRules.CanInspectVisually(shop)) Stock(catalog.Get(StockItem.Item("cigarette_guide")));
+            Stock(catalog.Get(StockItem.Item("cigarette_color")));
             if (shop.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess))
             { Stock(catalog.Get(StockItem.Item("stamp_guide"))); Stock(catalog.Get(StockItem.Item("logo_checker"))); }
             if (story.Get<bool>(InspectionSupplies.InjectorsIntroduced)) Stock(catalog.Get(StockItem.Item("injector_guide")));

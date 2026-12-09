@@ -10,10 +10,12 @@ using ProbablyOverhaul.Resources;
 namespace ProbablyOverhaul.Shop;
 
 /// <summary>Build rewards on detached items before charging the player.</summary>
-public sealed class NetworkUpgradeDefinition : FunctionDefinition
+public class NetworkUpgradeDefinition : FunctionDefinition
 {
     public DialogueText Title { get; }
     public IWritableBaseProperty<long> Price { get; }
+    /// <summary>Optional logical profession or domain group ID (for example Specialist profession groups).</summary>
+    public ResourceId? Group { get; set; }
     /// <summary>A consumed upgrade can be purchased again after this many days from the last purchase.</summary>
     public int? RenewalDays { get; set; }
     /// <summary>Immediate services apply at checkout and become available again when their cooldown ends.</summary>
@@ -22,6 +24,8 @@ public sealed class NetworkUpgradeDefinition : FunctionDefinition
     public long RenewalCostIncrease { get; set; }
     public IReadOnlyList<ResourceId> Prerequisites { get; }
     public HandlerSlot<Func<ShopSession, bool>> IsVisible { get; }
+    public HandlerSlot<Func<ShopSession, decimal, decimal>> PriceFactor { get; }
+    public HandlerSlot<Func<ShopSession, string>> StatusNote { get; }
     public HandlerSlot<Action<ShopSession>> ApplyToShop { get; }
     public HandlerSlot<Action<NetworkUpgradeRewards>> Rewards { get; }
     /// <summary>Attach ongoing benefits on purchase, starting grant and restoration. One-time rewards belong to Rewards and ApplyToShop.</summary>
@@ -34,6 +38,8 @@ public sealed class NetworkUpgradeDefinition : FunctionDefinition
         if (cost < 0) throw new ArgumentOutOfRangeException(nameof(cost));
         Title = title ?? throw new ArgumentNullException(nameof(title));
         IsVisible = DefineFunction<Func<ShopSession,bool>>(isVisible ?? (static _ => true), nameof(IsVisible));
+        PriceFactor = DefineFunction<Func<ShopSession, decimal, decimal>>(static (_, factor) => factor, nameof(PriceFactor));
+        StatusNote = DefineFunction<Func<ShopSession, string>>(static _ => null, nameof(StatusNote));
         Price = new ModifiableProperty<long>(cost, static (a, b) => checked(a + b),
             static value => { if (value < 0) throw new ArgumentOutOfRangeException(nameof(value)); });
         Rewards = DefineFunction<Action<NetworkUpgradeRewards>>(rewards ?? (static _ => { }), nameof(Rewards));
@@ -83,10 +89,11 @@ public sealed class NetworkBenefitBinding
 public sealed class NetworkUpgradeRewards
 {
     private List<IGameItem> items;
+    public ShopSession Shop { get; }
     public IItemFactory Factory { get; }
     public Func<string,string,string> Text { get; }
-    internal NetworkUpgradeRewards(IItemFactory factory,List<IGameItem> items,Func<string,string,string> text)
-    { Factory = factory; this.items = items; Text = text; }
+    internal NetworkUpgradeRewards(ShopSession shop, IItemFactory factory, List<IGameItem> items, Func<string,string,string> text)
+    { Shop = shop; Factory = factory; this.items = items; Text = text; }
     internal void Close() => items = null;
     public void Add(ResourceId id, Action<IGameItem> prepare = null, int count = 1)
     {
@@ -234,11 +241,78 @@ public sealed class NetworkAccount : IHostStateComponent, IHostComponentLifetime
     internal bool PurchasedYesterday(ResourceId id) => networkPurchases.TryGetValue(id,out var purchase) &&
         purchase.Held && purchase.Day >= 0 && purchase.Day == ownerShop.Day-1;
 
+    private readonly List<(object Source, Func<NetworkUpgradeDefinition, decimal, decimal> Modifier)> priceModifiers = new();
+    private readonly List<(object Source, Func<NetworkUpgradeDefinition, string> Provider)> statusNotes = new();
+
+    public void SetPriceModifier(object source, Func<NetworkUpgradeDefinition, decimal, decimal> modifier)
+    {
+        if (source == null) throw new ArgumentNullException(nameof(source));
+        if (modifier == null) throw new ArgumentNullException(nameof(modifier));
+        for (int i = 0; i < priceModifiers.Count; i++)
+            if (ReferenceEquals(priceModifiers[i].Source, source))
+            {
+                priceModifiers[i] = (source, modifier);
+                return;
+            }
+        priceModifiers.Add((source, modifier));
+    }
+
+    public bool RemovePriceModifier(object source)
+    {
+        for (int i = 0; i < priceModifiers.Count; i++)
+            if (ReferenceEquals(priceModifiers[i].Source, source))
+            {
+                priceModifiers.RemoveAt(i);
+                return true;
+            }
+        return false;
+    }
+
+    public void SetStatusNote(object source, Func<NetworkUpgradeDefinition, string> provider)
+    {
+        if (source == null) throw new ArgumentNullException(nameof(source));
+        if (provider == null) throw new ArgumentNullException(nameof(provider));
+        for (int i = 0; i < statusNotes.Count; i++)
+            if (ReferenceEquals(statusNotes[i].Source, source))
+            {
+                statusNotes[i] = (source, provider);
+                return;
+            }
+        statusNotes.Add((source, provider));
+    }
+
+    public bool RemoveStatusNote(object source)
+    {
+        for (int i = 0; i < statusNotes.Count; i++)
+            if (ReferenceEquals(statusNotes[i].Source, source))
+            {
+                statusNotes.RemoveAt(i);
+                return true;
+            }
+        return false;
+    }
+
+    public string ResolveStatusNote(NetworkUpgradeDefinition upgrade)
+    {
+        if (upgrade == null) return null;
+        string note = upgrade.StatusNote.Value(ownerShop);
+        if (!string.IsNullOrEmpty(note)) return note;
+        for (int i = 0; i < statusNotes.Count; i++)
+        {
+            note = statusNotes[i].Provider(upgrade);
+            if (!string.IsNullOrEmpty(note)) return note;
+        }
+        return null;
+    }
+
     public long NetworkPrice(NetworkUpgradeDefinition upgrade)
     {
         decimal factor = ownerShop.Difficulty?.UpgradePriceMultiplier ?? 1;
         factor *= Math.Max(0m, 100m - ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.NetworkDiscountPercent)) / 100m;
         if (ownerShop.Player.Properties.TryGet(ShopPlayerProperties.NetworkPricePercent, out int percent)) factor *= percent / 100m;
+        factor = upgrade.PriceFactor.Value(ownerShop, factor);
+        for (int i = 0; i < priceModifiers.Count; i++) factor = priceModifiers[i].Modifier(upgrade, factor);
+        if (factor < 0m) factor = 0m;
         networkPurchases.TryGetValue(upgrade.Id, out var purchase);
         decimal basis = Math.Min(long.MaxValue, upgrade.Price.Value + (decimal)upgrade.RenewalCostIncrease * purchase.Count);
         decimal amount = decimal.Round(basis * factor);
@@ -299,7 +373,7 @@ public sealed class NetworkAccount : IHostStateComponent, IHostComponentLifetime
         ownerShop.InvokeService(_ =>
         {
             var items = new List<IGameItem>();
-            var batch = new NetworkUpgradeRewards(ownerShop.ItemFactory,items,ownerShop.Text);
+            var batch = new NetworkUpgradeRewards(ownerShop, ownerShop.ItemFactory, items, ownerShop.Text);
             try
             {
                 entry.Rewards.Value(batch);

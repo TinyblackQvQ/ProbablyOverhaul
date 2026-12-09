@@ -97,19 +97,29 @@ internal sealed class OutOfStockSignWindow : IWindow, IWindowFocus, IPositionedW
 
             AddSectionHeader(labels["section_sellers"].Value);
             AddGroupRows(shop, OutOfStockSection.Sellers);
-            var unlockedInspectables = OutOfStockSign.GetUnlockedInspectables(shop);
-            if (unlockedInspectables.Count > 0)
+            bool inspectionLocked = OutOfStockSign.IsInspectionLocked(shop);
+            var inspectables = inspectionLocked
+                ? (System.Collections.Generic.IReadOnlyList<OutOfStockInspectableDefinition>)System.Linq.Enumerable.ToArray(shop.Catalog.Results.Get(OutOfStockSign.Inspectables))
+                : OutOfStockSign.GetUnlockedInspectables(shop);
+            if (inspectionLocked)
+                AddLockedOffRow(OutOfStockSign.InspectableSeller, labels["inspectable_seller"].Value, labels["visits_random"].Value);
+            else if (inspectables.Count > 0)
                 AddToggleRow(OutOfStockSign.InspectableSeller, labels["inspectable_seller"].Value, labels["visits_random"].Value);
 
             AddSectionHeader(labels["section_special"].Value);
             AddGroupRows(shop, OutOfStockSection.Special);
             AddToggleRow(OutOfStockSign.InfoDealer, labels["info_dealer"].Value, labels["visits_random"].Value);
 
-            if (unlockedInspectables.Count > 0)
+            if (inspectables.Count > 0)
             {
                 AddSectionHeader(labels["section_items"].Value);
-                foreach (var kind in unlockedInspectables)
-                    AddToggleRow(kind.EntryId, kind.ResolveName(shop), labels["allowed"].Value);
+                foreach (var kind in inspectables)
+                {
+                    if (inspectionLocked)
+                        AddLockedOffRow(kind.EntryId, kind.ResolveName(shop), labels["allowed"].Value);
+                    else
+                        AddToggleRow(kind.EntryId, kind.ResolveName(shop), labels["allowed"].Value);
+                }
             }
 
             LayoutRebuilder.ForceRebuildLayoutImmediate(list);
@@ -146,6 +156,17 @@ internal sealed class OutOfStockSignWindow : IWindow, IWindowFocus, IPositionedW
         foreach (var group in shop.Catalog.Results.Get(OutOfStockSign.RandomGroups))
             if (group.Section == section)
                 AddToggleRow(group.EntryId, group.ResolveName(shop), caption);
+    }
+
+    private void AddLockedOffRow(string entryId, string name, string toggleCaption)
+    {
+        var row = PaperFormControls.Row(list, "Row_" + entryId, 6, TextAnchor.MiddleLeft);
+        var nameLabel = art.AddLabel(row);
+        nameLabel.text = name;
+        PaperFormControls.Space(row);
+        var toggle = art.AddToggle(row, toggleCaption, static _ => { }, out _);
+        toggle.SetIsOnWithoutNotify(false);
+        toggle.interactable = false;
     }
 
     private void AddToggleRow(string entryId, string name, string toggleCaption)

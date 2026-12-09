@@ -122,16 +122,26 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
         item.Destroyed += PendingDestroyed;
         ItemPossession.Transfer(item, Owner.Components.Possession);
     }
+    private int remainingUses;
     private void PendingDestroyed(IGameItem item)
     {
         awaitingSpace = null;
-        remainingOutputs--;
+        if (remainingUses > 0 && item.TryGet<Gameplay.IUseCountItem>(out var counter))
+        {
+            remainingUses = Math.Max(0, remainingUses - counter.Uses);
+            remainingOutputs = remainingUses > 0 ? 1 : 0;
+        }
+        else
+        {
+            remainingOutputs = Math.Max(0, remainingOutputs - 1);
+        }
         MarkDataChanged();
     }
     public int WorkRemaining => remainingWork;
     public int ProductsRemaining => remainingOutputs;
+    public int UsesRemaining => remainingUses;
     public ResourceId? Product => Active ? product : null;
-    private bool Active => remainingOutputs > 0;
+    private bool Active => remainingOutputs > 0 || remainingUses > 0;
     public Printer(PrinterTrays trays, IItemFactory factory, IItemRegistry items)
     {
         this.trays = trays; this.factory = factory; this.items = items;
@@ -147,7 +157,7 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
     {
         Owner.Runtime?.RequireMainThread();
         if (trays.Busy || !Active || remainingWork <= 0) return false;
-        remainingWork = 0; remainingOutputs = 0; quality = 0; product = default;
+        remainingWork = 0; remainingOutputs = 0; remainingUses = 0; quality = 0; product = default;
         MarkDataChanged();
         ItemSound.Play(Owner, GameAudio.ModuleRemove);
         return true;
@@ -228,11 +238,14 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
         if (battery == null || !battery.TryGet<IItemPower>(out var power) || !power.CanSupply(cost))
             return ProcessCheck.BlockedKey("printer_power");
         var inputs = new List<IGameItem>();
+        var wholeInputs = new List<IGameItem>();
+        List<(Gameplay.IUseCountItem Counter, int Take)> useInputs = null;
         if (!Active)
         {
             if (program.Work <= 0 || !program.AcceptsModules(modules)) return ProcessCheck.BlockedKey("printer_configuration");
             Span<bool> selected = stackalloc bool[PrinterSlots.Input.Width * PrinterSlots.Input.Height];
             selected.Clear();
+            Dictionary<int, int> reservedUses = null;
             foreach (var material in program.Materials)
             {
                 int needed = material.Count;
@@ -240,9 +253,25 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
                 {
                     if (!PrinterSlots.Input.ContainsIndex(p.OriginIndex) || !p.Item.Definition.Id.Equals(material.Item)) continue;
                     int cell = p.OriginIndex - PrinterSlots.Input.Start;
-                    if (selected[cell]) continue;
+                    if (material.CountedInUses)
+                    {
+                        if (selected[cell]) continue;
+                        if (!p.Item.TryGet<Gameplay.IUseCountItem>(out var counter) || counter.Uses <= 0) continue;
+                        int alreadyTaken = reservedUses != null && reservedUses.TryGetValue(cell, out int used) ? used : 0;
+                        int available = counter.Uses - alreadyTaken;
+                        if (available <= 0) continue;
+                        int take = Math.Min(needed, available);
+                        (reservedUses ??= new Dictionary<int, int>())[cell] = alreadyTaken + take;
+                        (useInputs ??= new List<(Gameplay.IUseCountItem, int)>()).Add((counter, take));
+                        if (!inputs.Contains(p.Item)) inputs.Add(p.Item);
+                        needed -= take;
+                        if (needed == 0) break;
+                        continue;
+                    }
+                    if (selected[cell] || reservedUses?.ContainsKey(cell) == true) continue;
                     selected[cell] = true;
                     inputs.Add(p.Item);
+                    wholeInputs.Add(p.Item);
                     if (--needed == 0) break;
                 }
                 if (needed != 0) return ProcessCheck.BlockedKey("printer_material", material.DisplayName);
@@ -255,12 +284,19 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
         {
             bool starting = !Active;
             var batch = starting ? program.MakeBatch(inputs, modules) : default;
-            if (starting && (batch.Count <= 0 || !items.TryGet(batch.Product, out _))) return ProcessCheck.BlockedKey("printer_output");
+            if (starting && (batch.Count <= 0 && batch.TotalUses <= 0 || !items.TryGet(batch.Product, out _))) return ProcessCheck.BlockedKey("printer_output");
             if (!power.TrySupply(cost)) return ProcessCheck.BlockedKey("printer_draw");
             if (starting)
             {
-                remainingWork = program.Work; remainingOutputs = batch.Count; product = batch.Product; quality = batch.Quality;
-                foreach (var item in inputs) item.Destroy();
+                remainingWork = program.Work;
+                remainingUses = batch.TotalUses;
+                remainingOutputs = batch.TotalUses > 0 ? 1 : batch.Count;
+                product = batch.Product;
+                quality = batch.Quality;
+                foreach (var item in wholeInputs) item.Destroy();
+                if (useInputs != null)
+                    foreach (var (counter, take) in useInputs)
+                        counter.TryUse(take);
             }
             remainingWork = Math.Max(0, remainingWork - work);
             MarkDataChanged();
@@ -301,24 +337,74 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
         var grid = PrinterSlots.Output;
         var overflow = Owner.FindHolder<IItemOverflowDestination>();
         using var handoff = ItemPossession.BeginTransfer();
-        while (remainingOutputs > 0)
+        while (remainingOutputs > 0 || remainingUses > 0)
         {
+            int pendingUses = 0;
             if (awaitingSpace == null)
             {
                 var item = factory.Create(product);
-                try { if (item.TryGet<IPrintedProduct>(out var printed)) printed.FinishPrint(quality); }
+                try
+                {
+                    if (remainingUses > 0)
+                    {
+                        if (item.TryGet<Gameplay.IUseCountItem>(out var counter) && counter.MaxUses > 0)
+                        {
+                            pendingUses = Math.Min(remainingUses, counter.MaxUses);
+                            counter.SetUses(pendingUses);
+                        }
+                        else
+                        {
+                            pendingUses = 1;
+                        }
+                    }
+                    if (item.TryGet<IPrintedProduct>(out var printed)) printed.FinishPrint(quality);
+                }
                 catch { item.Destroy(); throw; }
                 SetPending(item);
+            }
+            else if (remainingUses > 0)
+            {
+                pendingUses = awaitingSpace.TryGet<Gameplay.IUseCountItem>(out var counter) && counter.MaxUses > 0
+                    ? Math.Min(remainingUses, counter.Uses)
+                    : 1;
             }
             var output = awaitingSpace;
             output.Components.InventoryHolder = null;
             bool accepted = false;
             try
             {
-                for (int y = 0; y < grid.Height && !accepted; y++)
-                    for (int x = 0; x < grid.Width && !accepted; x++)
-                        accepted = trays.Slots.TryPutGrid(output, grid, x, y, output.Shape.Rotation);
-                if (!accepted) accepted = HopperRoutes.TryOverflow(Owner, trays.Slots, PrinterSlots.Output, output) || overflow?.TryPlaceOverflow(output) == true;
+                if (remainingUses > 0 && pendingUses > 0)
+                {
+                    foreach (var p in trays.Slots.Contents)
+                    {
+                        if (!grid.ContainsIndex(p.OriginIndex) || !p.Item.Definition.Id.Equals(product)) continue;
+                        if (!p.Item.TryGet<Gameplay.IUseCountItem>(out var existing) || !existing.Transferable) continue;
+                        int room = existing.MaxUses - existing.Uses;
+                        if (room <= 0) continue;
+                        int moved = Math.Min(pendingUses, room);
+                        existing.SetUses(existing.Uses + moved);
+                        remainingUses -= moved;
+                        pendingUses -= moved;
+                        placed = true;
+                        if (output.TryGet<Gameplay.IUseCountItem>(out var outCounter) && pendingUses > 0)
+                            outCounter.SetUses(pendingUses);
+                        if (pendingUses == 0)
+                        {
+                            SetPending(null);
+                            output.Destroy();
+                            remainingOutputs = remainingUses > 0 ? 1 : 0;
+                            accepted = true;
+                            break;
+                        }
+                    }
+                }
+                if (!accepted)
+                {
+                    for (int y = 0; y < grid.Height && !accepted; y++)
+                        for (int x = 0; x < grid.Width && !accepted; x++)
+                            accepted = trays.Slots.TryPutGrid(output, grid, x, y, output.Shape.Rotation);
+                    if (!accepted) accepted = HopperRoutes.TryOverflow(Owner, trays.Slots, PrinterSlots.Output, output) || overflow?.TryPlaceOverflow(output) == true;
+                }
                 if (!accepted) break;
             }
             finally
@@ -326,7 +412,15 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
                 if (awaitingSpace != null && (accepted || output.Components.InventoryHolder != null))
                 {
                     SetPending(null);
-                    remainingOutputs--;
+                    if (remainingUses > 0)
+                    {
+                        remainingUses = Math.Max(0, remainingUses - pendingUses);
+                        remainingOutputs = remainingUses > 0 ? 1 : 0;
+                    }
+                    else
+                    {
+                        remainingOutputs--;
+                    }
                     placed = true;
                 }
                 else if (awaitingSpace != null) output.Components.InventoryHolder = this;
@@ -344,21 +438,34 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
         item?.Destroy();
     }
     public JObject SaveData() => SaveData(factory);
-    public JObject SaveData(IItemFactory operation) => Active ? new JObject { ["work"] = remainingWork, ["count"] = remainingOutputs,
-        ["product"] = product.FullId, ["quality"] = quality, ["awaitingSpace"] = awaitingSpace == null ? null : operation.Save(awaitingSpace) } : new JObject();
+    public JObject SaveData(IItemFactory operation)
+    {
+        if (!Active) return new JObject();
+        var data = new JObject
+        {
+            ["work"] = remainingWork,
+            ["count"] = remainingOutputs,
+            ["product"] = product.FullId,
+            ["quality"] = quality,
+            ["awaitingSpace"] = awaitingSpace == null ? null : operation.Save(awaitingSpace)
+        };
+        if (remainingUses > 0) data["uses"] = remainingUses;
+        return data;
+    }
     public void ReadData(JObject data, int version) => ReadData(data, version, factory);
     public void ReadData(JObject data, int version, IItemFactory operation)
     {
         if (version != 1 || trays.Busy) throw new ArgumentException("Invalid print job.");
-        int count = data.Value<int?>("count") ?? 0, work = data.Value<int?>("work") ?? 0;
-        if (count < 0 || work < 0 || count == 0 && work != 0) throw new ArgumentException("Invalid print progress.");
-        var id = count == 0 ? default : ResourceId.Parse((string)data["product"]);
-        if (count != 0 && id.Kind != "item") throw new ArgumentException("Invalid print product.");
+        int count = data.Value<int?>("count") ?? 0, work = data.Value<int?>("work") ?? 0, uses = data.Value<int?>("uses") ?? 0;
+        if (count < 0 || work < 0 || uses < 0 || count == 0 && uses == 0 && work != 0) throw new ArgumentException("Invalid print progress.");
+        bool hasJob = count > 0 || uses > 0;
+        var id = !hasJob ? default : ResourceId.Parse((string)data["product"]);
+        if (hasJob && id.Kind != "item") throw new ArgumentException("Invalid print product.");
         int restoredQuality = data.Value<int>("quality");
         IGameItem pending = null;
         if (data["awaitingSpace"] is JObject saved)
         {
-            if (count == 0 || work != 0) throw new ArgumentException("Invalid pending print product.");
+            if (!hasJob || work != 0) throw new ArgumentException("Invalid pending print product.");
             pending = operation.Restore(saved);
             if (!pending.Definition.Id.Equals(id))
             {
@@ -368,7 +475,7 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
         }
         var previous = awaitingSpace;
         SetPending(pending);
-        product = id; quality = restoredQuality; remainingWork = work; remainingOutputs = count;
+        product = id; quality = restoredQuality; remainingWork = work; remainingOutputs = uses > 0 ? 1 : count; remainingUses = uses;
         previous?.Destroy();
     }
 }

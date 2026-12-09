@@ -33,6 +33,15 @@ internal sealed class ShabbyItemCondition : ItemComponent, IItemCondition, IItem
         b.Add<IItemUnitValue>(condition);
         b.Add<Trading.IItemValueBasis>(condition);
     }
+
+    internal static void AttachWrappingValue(ItemBuilder b, Func<int> conditionModifier = null)
+    {
+        Func<long> baseValue = b.TryGet<IItemUnitValue>(out var existing) ? () => existing.UnitValue : null;
+        var condition = new ShabbyItemCondition(baseValue, conditionModifier);
+        b.Add<IItemCondition>(condition);
+        b.Set<IItemUnitValue>(condition);
+        b.Set<Trading.IItemValueBasis>(condition);
+    }
     public void ExplainValue(Action<Trading.TradePriceLine> record)
     {
         if (Shabby) Trading.TradeQuoteText.Percent(record, Trading.TradePriceReasons.Shabby, -75);

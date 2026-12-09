@@ -79,6 +79,13 @@ internal static class EquipmentSuppliers
             new("heavy_pistol_ammo_nl", 15, 4),
             new("heavy_pistol_ammo", 12, 4),
             new("heavy_pistol_ammo_p", 10, 4),
+            new("shotgun_ammo_nl", 12, 2),
+            new("shotgun_ammo", 10, 2),
+            new("shotgun_ammo_p", 8, 2),
+            new("grenade_ammo_nl", 8, 2),
+            new("grenade_ammo", 8, 2),
+            new("grenade_ammo_p", 5, 2),
+            new("grenade_ammo_s", 5, 2),
         },
         new StockRule[]
         {
@@ -102,6 +109,11 @@ internal static class EquipmentSuppliers
             new("grip_gel", 15),
             new("heavy_pistol_ammo", 15, 4),
             new("heavy_pistol_ammo_p", 13, 4),
+            new("shotgun_ammo", 15, 2),
+            new("shotgun_ammo_p", 13, 2),
+            new("grenade_ammo", 10, 2),
+            new("grenade_ammo_p", 8, 2),
+            new("grenade_ammo_s", 8, 2),
         },
     };
 
@@ -171,6 +183,7 @@ internal static class EquipmentSuppliers
         foreach (var rule in supplies[tier])
             for (int i = 0; i < rule.Rolls; i++)
                 if (random.Next(100) < rule.Chance) shop.OfferCounterItem(rule.Item);
+        Reloading.ReloadNetworkContent.OfferSellerSupplies(shop, tier == 0 ? "used_casing_22" : "used_casing_10");
     }
     private static void Fit(IItemFactory factory, IGameItem equipment, ResourceId id)
     {

@@ -21,6 +21,7 @@ namespace ProbablyOverhaul.NewGame;
 public static class ShopOpenings
 {
     public static readonly PlayerPropertyKey<bool> StandardStartingTapes = new("ps::player_property/standard_starting_tapes");
+    public static readonly ResourceId SpecialistPerkId = ResourceId.Parse("ps::perk/specialist");
     private class PropertyPerk<T> : Perks.PerkDefinition
     {
         private readonly PlayerPropertyKey<T> key;
@@ -123,6 +124,8 @@ public static class ShopOpenings
             w.Define(ShopPlayerProperties.SentinelDamage,0);
             w.Define(ShopPlayerProperties.VisitorAdjustment, 0, (a,b) => checked(a + b));
             w.Define(ShopPlayerProperties.WaiveOutingPenalty, false, (a,b) => a || b);
+            w.Define(ShopPlayerProperties.Specialist, false, (a,b) => a || b);
+            w.Define(ShopPlayerProperties.AppraisalJoinPricePercent, 100, (a,b) => a * b / 100);
         });
         plan.OnRegister(BuiltInFlows.Perks, w =>
         {
@@ -173,7 +176,7 @@ public static class ShopOpenings
                 account.GrantNetworkAccess(ShopWaterSupply.Gutter);
                 account.GrantNetworkAccess(ShopWaterSupply.Rust);
                 ShopWaterSupply.Install(run.Shop);
-            });
+            }, "specialist");
             Start("vending",2,run =>
             {
                 RetailFacilityContent.Install(run.Shop,false,50);
@@ -255,7 +258,7 @@ public static class ShopOpenings
             Property(Perk("unlucky"),-1,ShopPlayerProperties.Luck,-15,new[] { Perk("lucky") },null,15);
             Property(Perk("maimed"), -2, ShopPlayerProperties.CanScavenge, false,
                 new[] { Perk("proficient_scavenger"), Perk("degenerative_osteoarthritis"), Perk("careful_scavenger") });
-            Property(Perk("sawyer_crew"), 1, ShopPlayerProperties.JanitorialMembership, true, Array.Empty<ResourceId>());
+            Property(Perk("sawyer_crew"), 1, ShopPlayerProperties.JanitorialMembership, true, new[] { Perk("specialist") });
             Property(Perk("known_snitch"), -2, ShopPlayerProperties.PostedFugitivesVisit, false, Array.Empty<ResourceId>(), run =>
             {
                 run.Player.Reputation.ForFaction(ResourceId.Parse("ps::faction/revolution")).ChangeRaw(-10);
@@ -289,6 +292,21 @@ public static class ShopOpenings
                     for (int i = 1; i <= 7; i++) run.Shop.AddStartingItem(StockItem.Item("cassette" + i), ShopArea.CassetteStorage, Shabby);
                 }, afterStartingItems: run => run.Player.Properties.RemoveModifier(StandardStartingTapes, tapeGrant)));
             Property(ResourceId.Parse("ps::perk/short_sleeper"), 1, ShopPlayerProperties.WaiveOutingPenalty, true, Array.Empty<ResourceId>()).MindEditable = true;
+            var specialist = Perks.SpecialistRules.PerkId;
+            var specialistOption = new Perks.StartingPerkOption(0, extraSlots: Perks.SpecialistRules.ExtraPerkSlots,
+                title: w.Texts.ForSource(ResourceId.VanillaSource).Bind(specialist, "title", "Specialist"),
+                description: w.Texts.ForSource(ResourceId.VanillaSource).Bind(specialist, "description"),
+                incompatible: new[] { Perk("sawyer_crew"), Perk("working_pipes") })
+            {
+                Disposition = Perks.PerkDisposition.Neutral
+            }.WithDescriptionArguments(
+                Perks.SpecialistRules.ExtraPerkSlots,
+                Perks.SpecialistRules.FirstUnlockPricePercent,
+                Perks.SpecialistRules.FirstUnlockPricePercent + Perks.SpecialistRules.FirstUnlockPriceStepPercent,
+                Perks.SpecialistRules.FirstUnlockPricePercent + Perks.SpecialistRules.FirstUnlockPriceStepPercent * 2,
+                Perks.SpecialistRules.AppraisalJoinSurchargePercent);
+            w.Register(new PropertyPerk<bool>(specialist, ShopPlayerProperties.Specialist, true, specialistOption,
+                run => run.Shop.AddStartingItem(OutOfStockSign.ItemId, prepare: Shabby)));
         });
         plan.OnRegister(BuiltInFlows.Difficulties, w =>
         {
@@ -328,7 +346,7 @@ public static class ShopOpenings
                     flags.Set("tutorial.stolenIntroduced", true);
                     flags.Set(Story.Content.ShopStoryContent.JacksonIntroduced, true);
                     flags.Set("tutorial.contrabandIntroduced", true);
-                    flags.Set("tutorial.visualInspectionIntroduced", true);
+                    flags.Set("tutorial.visualInspectionIntroduced", Perks.SpecialistRules.CanInspectVisually(run.Shop));
                     flags.Set(InspectionSupplies.InjectorsIntroduced, true);
                     if (run.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess))
                         flags.Set(Story.Content.ShopStoryContent.StampsIntroduced, true);

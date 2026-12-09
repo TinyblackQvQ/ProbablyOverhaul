@@ -85,19 +85,22 @@ internal static class ChemicalSupplies
         var methylol = chemicals.Get(new ResourceId("ps", "chemical", "methylol"));
         var stabilizer = chemicals.Get(new ResourceId("ps", "chemical", "stabilizing_agent"));
         var reducer = chemicals.Get(new ResourceId("ps", "chemical", "reducing_agent"));
+        var sulfur = chemicals.Get(new ResourceId("ps", "chemical", "sulfur"));
+        var catalyticCulture = chemicals.Get(new ResourceId("ps", "chemical", "catalytic_culture"));
+        var saltpeter = chemicals.Get(new ResourceId("ps", "chemical", "saltpeter"));
 
         var miniId = new ResourceId(writer.Source, "tooltip", "chem_mini_alcohol");
         var miniAlcoholName = bind?.Invoke(miniId, "name", "chem_mini_alcohol", "Mini Alcohol Bottle")
             ?? writer.Texts.ForSource(writer.Source).Bind(miniId, "name", "Mini Alcohol Bottle");
 
-        IGameItem Bottle(IItemFactory factory, string id, int capacity, Action<GameLiquid, int> fillReagents, bool withImpurities = true, string customName = null)
+        IGameItem Bottle(IItemFactory factory, string id, int capacity, Action<GameLiquid, int> fillReagents, bool withImpurities = true, string customName = null, int minImpurityBps = 200, int maxImpurityBps = 800)
         {
             var item = factory.Create(StockItem.Item(id));
             try
             {
                 if (customName != null) item.CustomName = customName;
                 var liquid = new GameLiquid(chemicals);
-                int impurityBudget = withImpurities ? (int)((long)capacity * GameplayRandom.Current.Next(200, 801) / 10000L) : 0;
+                int impurityBudget = withImpurities ? (int)((long)capacity * GameplayRandom.Current.Next(minImpurityBps, maxImpurityBps + 1) / 10000L) : 0;
                 fillReagents(liquid, capacity - impurityBudget);
                 if (impurityBudget > 0)
                 {
@@ -137,12 +140,15 @@ internal static class ChemicalSupplies
             AlcoholBottle, AlcoholBottle,
             f => SingleReagent(f, "med_bottle_small_pink", 150_000, lipobond),
             f => SingleReagent(f, "med_bottle_red", 250_000, acid),
-            f => SingleReagent(f, "med_bottle_blue", 250_000, baseChem)
+            f => SingleReagent(f, "med_bottle_blue", 250_000, baseChem),
+            f => Bottle(f, "med_bottle_sulfur", 250_000, (l, _) => l.SetAmount(sulfur, 250_000), withImpurities: false),
+            f => SingleReagent(f, "med_bottle_catalytic_culture", 250_000, catalyticCulture)
         };
         var restricted = new Func<IItemFactory, IGameItem>[]
         {
             FantaPrecursor, FantaPrecursor,
-            f => SingleReagent(f, "med_bottle_orange", 250_000, reducer)
+            f => SingleReagent(f, "med_bottle_orange", 250_000, reducer),
+            f => Bottle(f, "med_bottle_saltpeter", 150_000, (l, clean) => l.SetAmount(saltpeter, clean), minImpurityBps: 800, maxImpurityBps: 1200)
         };
         writer.Items.Get(StockItem.Item("common_chemical")).Extend(b => b.Add<IPlayerItemUse>(new Unpacker(warning, common)));
         writer.Items.Get(StockItem.Item("restricted_chemical")).Extend(b => b.Add<IPlayerItemUse>(new Unpacker(warning, restricted)));

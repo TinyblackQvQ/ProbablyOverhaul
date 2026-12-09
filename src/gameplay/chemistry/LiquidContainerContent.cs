@@ -185,6 +185,9 @@ public static class LiquidContainerContent
         Bottle("med_bottle_violet", "Violet Medicine Bottle", "med_bottle_violet", 250, 3, 1, 2, atlas: "Items/items_medical");
         Bottle("med_bottle_orange", "Orange Medicine Bottle", "med_bottle_orange", 250, 3, 1, 2, atlas: "Items/items_medical");
         Bottle("med_bottle_small_pink", "Small Pink Medicine Bottle", "med_bottle_small_pink", 150, 3, 1, 1, atlas: "Items/items_medical");
+        Bottle("med_bottle_sulfur", "Bottle of Sulfur", "sulfur", 250, 3, 1, 2, atlas: "Items/items_medical");
+        Bottle("med_bottle_catalytic_culture", "Bottle of Catalytic Culture", "catalytic_culture", 250, 3, 1, 2, atlas: "Items/items_medical");
+        Bottle("med_bottle_saltpeter", "Bottle of Saltpeter", "saltpeter", 150, 1, 1, 1, atlas: "Items/items_medical");
 
         void Bottle(string id, string name, string sprite, int millilitres, int price, int width, int height,
             bool dropper = false, bool filterSocket = false, string atlas = "Items/water_container3")
@@ -195,7 +198,7 @@ public static class LiquidContainerContent
                 Name = name,
                 UnitValue = price,
                 UseLiquidLayers = atlas != "Items/items_medical",
-                PlasticHandlingSound = id is "small_bottled_water" or "bottled_water" or "mini_bottle" or "large_bottled_water" or "water_jug",
+                PlasticHandlingSound = id is "small_bottled_water" or "bottled_water" or "mini_bottle" or "large_bottled_water" or "water_jug" or "med_bottle_sulfur" or "med_bottle_catalytic_culture" or "med_bottle_saltpeter",
                 Dropper = dropper,
                 FilterSocket = filterSocket
             };

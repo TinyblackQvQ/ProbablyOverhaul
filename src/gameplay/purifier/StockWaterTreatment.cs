@@ -63,6 +63,11 @@ internal static class StockWaterTreatment
         Add("livestock_steroid", 5, 12, false);
         Add("livestock_immunity", 5, 12, false);
         Add("wine_extract", 5, 12, false);
+        Add("char", 30, 12, false);
+        Add("saltpeter", 5, 12, false);
+        Add("catalytic_culture", 5, 12, false);
+        Add("sulfur", 30, 12, false);
+        Add("black_powder", 30, 12, false);
         Add("nomore", 5, 12, false);
     }
 }

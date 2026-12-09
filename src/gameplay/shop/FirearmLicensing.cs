@@ -19,7 +19,7 @@ public sealed class EquipmentSupplierAccess : IComponent
         ? applications[level - 1] : throw new ArgumentOutOfRangeException(nameof(level));
 }
 
-internal sealed class FirearmLicensing : Components.IComponent
+public sealed class FirearmLicensing : Components.IComponent
 {
     private readonly ShopSession shop;
     private FirearmLicensing(ShopSession shop) => this.shop = shop;
@@ -29,6 +29,16 @@ internal sealed class FirearmLicensing : Components.IComponent
     internal static ResourceId FirstPermit => applications[0];
     internal static ResourceId HeavyPermit => applications[2];
     private static readonly ResourceId guns = StockItem.Category("firearm"), ammo = StockItem.Category("ammunition"), frames = StockItem.Category("firearm_frame");
+    public static readonly ResourceId SecuritySupply = StockItem.Category("security_supply");
+
+    /// <summary>Ensures every active ammunition permit tier (1..3) also authorizes security_supply items.</summary>
+    public static void CoverSecuritySupply(ITradePermits permits)
+    {
+        if (permits == null) return;
+        for (int level = 1; level <= 3; level++)
+            if (permits.Has(ammo, level) && !permits.Has(SecuritySupply, level))
+                permits.Set(SecuritySupply, level, true);
+    }
     private static readonly ResourceId seller = new("ps", "customer", "retired_gunsmith"), officer = new("ps", "customer", "permit_officer");
     private static readonly ResourceId[] documents = Array.ConvertAll(new[] { "permit_gun_1", "permit_gun_2", "permit_gun_3" }, StockItem.Item);
     private static readonly int[] issueAt = { 20, 50, 80 }, revokeBelow = { 0, 30, 60 };
@@ -126,11 +136,15 @@ internal sealed class FirearmLicensing : Components.IComponent
             {
                 var shop = scope.Scene<ShopSession>();
                 if (shop.Player.TryGet<ITradePermits>(out var permissions))
+                {
+                    CoverSecuritySupply(permissions);
                     scope.On(permissions.Changed, category =>
                     {
+                        if (category.Equals(ammo)) CoverSecuritySupply(permissions);
                         foreach (var item in shop.OwnedItems())
                             if (item.Categories.Contains(category)) item.Components.NotifyInformationChanged();
                     });
+                }
                 var licensing = shop.Get<FirearmLicensing>();
                 scope.On(shop.ShutterOpened, _ => licensing.Issue());
                 scope.On(shop.GeneratingCustomers, queue =>
@@ -153,6 +167,7 @@ internal sealed class FirearmLicensing : Components.IComponent
         var permits = shop.Player.Get<ITradePermits>();
         permits.Set(guns, 1, true);
         permits.Set(ammo, 1, true);
+        permits.Set(SecuritySupply, 1, true);
         permits.Set(frames, 1, true);
         RestoreSidearm();
     }
@@ -178,6 +193,7 @@ internal sealed class FirearmLicensing : Components.IComponent
             shop.RestoreItem(shop.ItemFactory.Create(documents[i]), ShopArea.FrontCounter);
             permits.Set(guns, level, true);
             permits.Set(ammo, level, true);
+            permits.Set(SecuritySupply, level, true);
             permits.Set(frames, level, true);
         }
         if (permits.Has(guns, 1) || AugThreatActive()) RestoreSidearm();
@@ -195,6 +211,7 @@ internal sealed class FirearmLicensing : Components.IComponent
             if (!ShouldRevoke(level)) continue;
             permits.Set(guns, level, false);
             permits.Set(ammo, level, false);
+            permits.Set(SecuritySupply, level, false);
             permits.Set(frames, level, false);
             foreach (var item in shop.OwnedItems())
                 if (item.Definition.Id.Equals(documents[i])) { item.Destroy(); break; }
@@ -270,6 +287,7 @@ internal sealed class FirearmLicensing : Components.IComponent
         var rng = GameplayRandom.Current;
         shop.OfferCounterItem(StockItem.Item("printer"), item => Machines.MachineInstructions.Install(shop.ItemFactory,item));
         foreach (var item in guaranteed) shop.OfferCounterItem(item);
+        foreach (var item in Reloading.ReloadNetworkContent.GetReloadingStockIds(shop)) shop.OfferCounterItem(item);
         foreach (var chip in earlyChips) if (rng.Next(100) < (shop.Day >= 20 ? 40 : 15)) shop.OfferCounterItem(chip);
         if (shop.Day >= 20 && rng.Next(100) < 25) shop.OfferCounterItem(doubleChip);
         var permissions = shop.Player.Get<ITradePermits>();

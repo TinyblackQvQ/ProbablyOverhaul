@@ -31,7 +31,11 @@ public sealed class InstalledGameContent
         assets = new VanillaAssets(reportError);
         catalog = new ContentRegistration(new ItemRegistry(), events, new AssetCatalog(assets));
         gameLanguages = new VanillaLocalizationSource(catalog.Texts, catalog.Items, catalog.Categories, catalog.Assets);
-        Register(new BaseGameContent(MainMenuContent.Configure, BindOpeningText, catalog.Assets));
+        Register(new BaseGameContent(plan =>
+        {
+            MainMenuContent.Configure(plan);
+            VanillaRuinedMachineLayouts.Configure(plan, reportError);
+        }, BindOpeningText, catalog.Assets));
     }
 
     private TextRef BindOpeningText(ResourceId id, string field, string key, string fallback)

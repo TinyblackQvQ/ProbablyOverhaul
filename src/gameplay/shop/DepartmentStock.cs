@@ -14,6 +14,7 @@ internal static class DepartmentStock
         plan.OnRegister(BuiltInFlows.Categories, w =>
         {
             foreach (var category in new[] { "chemical_supplies", "munition", "midline", "medical_tool", "machine" }) w.RegisterCategory(category);
+            w.RegisterCategory("airburst_ammo").ShowInTooltip = false;
         });
         plan.OnRegister(BuiltInFlows.Items, DepartmentStock.Register);
         plan.OnPostRegister(BuiltInFlows.Items, DepartmentStock.RegisterProvenance);
@@ -47,6 +48,7 @@ internal static class DepartmentStock
         Good("blue_blood_bag", 250, "Items/items_medical", "blue_blood_bag", "11/11/11", 0, "medical", "luxury_item");
         Good("box_tampon", 100, "Items/items_amenities", "box_tampon", "111/111/111", 0, "household_good", "luxury_item");
         Good("chemistry_guide", 50, "Items/items_misc", "book2", "11/11/11", 0, "document", "protected_property", "dossier_item");
+        Good("chemistry_guide_adv", 100, "Items/items_misc", "book2_2", "11/11/11", 0, "document", "protected_property", "dossier_item");
         Good("common_chemical", 50, "Items/items_material", "chemical1", "111/111", 0, "chemical_supplies");
         Good("common_medical", 40, "Items/items_material", "med1", "111/111", 0, "medical");
         Good("c4_set", 250, "Items/itematlas", "c4", "111/111/111", 3, "weapon", "munition");
@@ -57,6 +59,13 @@ internal static class DepartmentStock
         Good("heavy_pistol_ammo", 30, "Items/items_sec", "heavy_pistol_ammo", "1", 1, "ammunition");
         Good("heavy_pistol_ammo_nl", 24, "Items/items_sec", "heavy_pistol_ammo_nl", "1", 0, "ammunition");
         Good("heavy_pistol_ammo_p", 36, "Items/items_sec", "heavy_pistol_ammo_p", "1", 2, "ammunition");
+        Good("shotgun_ammo", 40, "Items/items_sec", "shotgun_ammo", "1/1", 1, "ammunition");
+        Good("shotgun_ammo_nl", 34, "Items/items_sec", "shotgun_ammo_nl", "1/1", 0, "ammunition");
+        Good("shotgun_ammo_p", 46, "Items/items_sec", "shotgun_ammo_p", "1/1", 2, "ammunition");
+        Good("grenade_ammo", 80, "Items/items_sec", "grenade_ammo", "1/1/1", 2, "ammunition");
+        Good("grenade_ammo_nl", 60, "Items/items_sec", "grenade_ammo_nl", "1/1/1", 1, "ammunition");
+        Good("grenade_ammo_p", 100, "Items/items_sec", "grenade_ammo_p", "1/1/1", 3, "ammunition");
+        Good("grenade_ammo_s", 120, "Items/items_sec", "grenade_ammo_s", "1/1/1", 3, "ammunition", "airburst_ammo");
         Good("liquid_luck", 100, "Items/items_misc", "liquid_luck_bottle", "1/1", 0, "water_ration");
         Good("module_bay_expansion_kit", 150, "Items/items_module", "hydro_upgrade_kit", "11/11", 0, "tool");
         Good("module_extractor_advanced", 350, "Items/items_module", "module_extractor_adv", "11/11/11", 0, "tool");

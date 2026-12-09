@@ -31,6 +31,7 @@ internal static class MixtureReactions
         var chlorine = Get("chlorine");
         var contaminant = Get("chemical_contaminant");
         var microbes = Get("microbe");
+        writer.Chemicals.TryGet(new ResourceId(ResourceId.VanillaSource, "chemical", "catalytic_culture"), out var catalyticCulture);
 
         void Extract(string id, int order, Chemical mush, Chemical extract)
         {
@@ -118,7 +119,14 @@ internal static class MixtureReactions
                 : (long)(Math.Max(0L, baseVolume - budget) * .007);
             int removed = (int)Math.Clamp(currentContaminant - floor, 0L, budget);
             sample.TryConsume(contaminant, removed);
-            sample.TryConsume(microbes, Math.Min(currentMicrobes, budget - removed));
+            int microbesRemoved = Math.Min(currentMicrobes, budget - removed);
+            sample.TryConsume(microbes, microbesRemoved);
+            if (catalyticCulture != null && sample.Contents.Catalog.Contains(catalyticCulture))
+            {
+                int cultureRemaining = budget - removed - microbesRemoved;
+                if (cultureRemaining > 0)
+                    sample.TryConsume(catalyticCulture, Math.Min(sample.GetAmount(catalyticCulture), cultureRemaining));
+            }
             int left = initial - dose;
             sample.SetAmount(chlorine, Math.Max(0, left - Math.Max(1000, left / 5)));
         });

@@ -24,7 +24,7 @@ internal static class StockDirectoryChecks
             int slot = slots.FindInput(item);
             if (slot < 0 || !slots.TryPutItem(item, slot)) throw new Exception($"Cannot load {item.Definition.Id} into {machine.Definition.Id}");
         }
-        check(content.Chemistry.RecipeCount == 23 && content.Chemicals.Count == 36, "101-rev2 stock chemistry directory");
+        check(content.Chemistry.RecipeCount == 28 && content.Chemicals.Count == 41, "101-rev2 stock chemistry directory");
 
         using (var player = Player.CreateNew(content.Perks))
         using (var shop = new ShopSession(player, content.ItemFactory))
@@ -86,6 +86,7 @@ internal static class StockDirectoryChecks
             sugarPrecip.GetAmount(Matter("acid")) == 400 && sugarPrecip.GetAmount(Matter("base")) == 0,
             "sugar precipitation converts 20% of min(sugar, |acid-base|) into debris before neutralization");
 
+        BlackPowderChecks.Run(content, check);
         string ReadDetails(IGameItem target)
         {
             var lines = new System.Text.StringBuilder();

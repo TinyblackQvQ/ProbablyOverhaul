@@ -159,11 +159,14 @@ internal static class ShopStoryContent
             }).Register(plan, CustomerPortraits.Fixed("sawyer"));
         }
         ExchangeIntroduction("exchange_introduction", "janitorUEIntroductionFence", 9, 3, (shop, _) =>
+            Perks.SpecialistRules.CanScheduleClient(shop, Perks.SpecialistRules.ExchangeFenceClientId) &&
             shop.Day == 1 && (shop.SkipIntro
                 ? shop.StartingScenarioId?.Equals(new ResourceId("ps", "scenario", "fence")) == true || shop.Player.Properties.Get(ShopPlayerProperties.JanitorialMembership)
                 : shop.Player.Properties.Get(ShopPlayerProperties.JanitorialMembership) && !shop.Get<UndergroundExchange>().Unlocked &&
                     !shop.Player.Get<StoryFlags>().Get<bool>("sawyer.dead")));
-        ExchangeIntroduction("exchange", "janitorUEIntroduction", 11, 8, (shop, _) => shop.Day == 25 &&
+        ExchangeIntroduction("exchange", "janitorUEIntroduction", 11, 8, (shop, _) =>
+            Perks.SpecialistRules.CanScheduleClient(shop, Perks.SpecialistRules.ExchangeClientId) &&
+            shop.Day == 25 &&
             !shop.Get<UndergroundExchange>().Unlocked && !shop.Player.Get<StoryFlags>().Get<bool>("sawyer.dead"));
         new StoryVisit("sawyer/janitorial", "janitorIntroduction", "Sawyer", null, StoryVisit.Lines("name_sawyer", "dialog_janitor_intro_", 10),
             onEnd: (shop, _) => shop.IntroduceService(Janitorial)).Register(plan, CustomerPortraits.Fixed("sawyer"));
