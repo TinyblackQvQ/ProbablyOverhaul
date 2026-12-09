@@ -28,6 +28,7 @@ internal static class OpeningAndPanelRegressionChecks
         CheckEmptyCommandsOmittedFromMachineSection();
         CheckReputationTitleColorParsing();
         CheckVanillaMapNoteEntry();
+        BarterAndOutputDragRegressionChecks.Run(bus);
         Console.WriteLine("OPENING & PANEL REGRESSION PASS external scenario kit, empty IItemCommands, faction title colors, interface/shop:note.");
     }
 

@@ -186,11 +186,18 @@ public partial class UnityShopScene
 
     private IGameItem HoveredItem()
     {
-        if (hoverInnerSlot != null) return hoverInnerSlot.Item;
-        if (hoverSurface == null || hoverPointer == null) return null;
+        if (hoverInnerSlot != null && IsCurrentRaycastOwner(hoverPointer, hoverInnerSlot)) return hoverInnerSlot.Item;
+        if (hoverSurface == null || hoverPointer == null || !IsCurrentRaycastOwner(hoverPointer, hoverSurface)) return null;
         var view = GetView(hoverSurface.Area);
         var cell = CellAt(view, hoverPointer.position, hoverPointer.enterEventCamera);
         return view.Grid.GetItem(cell.x, cell.y);
+    }
+
+    private static bool IsCurrentRaycastOwner<T>(PointerEventData pointer, T owner) where T : Component
+    {
+        if (owner == null || pointer == null) return false;
+        var hit = pointer.pointerCurrentRaycast.gameObject;
+        return hit != null && ReferenceEquals(hit.GetComponentInParent<T>(), owner);
     }
 
     private void DrawItemHover()
@@ -199,7 +206,8 @@ public partial class UnityShopScene
         DrawQuickToolCursor();
         if (CoordinatorEditor?.IsPicking == true)
         {
-            var candidate = hoverTravel && travelPointer != null && hoverTravel.Owner.TryHoveredIcon(hoverTravel,travelPointer,out var outside,out _)
+            var candidate = hoverTravel && travelPointer != null && IsCurrentRaycastOwner(travelPointer, hoverTravel) &&
+                hoverTravel.Owner.TryHoveredIcon(hoverTravel,travelPointer,out var outside,out _)
                 ? outside : HoveredItem();
             if (CoordinatorEditor.TryPickHint(candidate,out var hint))
             {
@@ -208,7 +216,8 @@ public partial class UnityShopScene
                 return;
             }
         }
-        if (hoverTravel && travelPointer != null && !travelPointer.dragging && !Windows.IsOpen(ShopWindows.ItemMenu))
+        if (hoverTravel && travelPointer != null && !travelPointer.dragging && !Windows.IsOpen(ShopWindows.ItemMenu) &&
+            IsCurrentRaycastOwner(travelPointer, hoverTravel))
         {
             if (hoverTravel.Owner.TryHoveredIcon(hoverTravel, travelPointer, out var travelItem, out var travelIcon))
                 ShowItemHover(travelItem, travelIcon, travelPointer.position, false);
@@ -270,7 +279,8 @@ public partial class UnityShopScene
             PresentTooltip(request);
             return;
         }
-        if (hoverInnerSlot != null && hoverPointer != null && !hoverPointer.dragging && !moving && !banding)
+        if (hoverInnerSlot != null && hoverPointer != null && !hoverPointer.dragging && !moving && !banding &&
+            IsCurrentRaycastOwner(hoverPointer, hoverInnerSlot))
         {
             if (hoverInnerSlot.Item?.Lifecycle == ItemLifecycle.Alive)
             {
@@ -284,7 +294,8 @@ public partial class UnityShopScene
             ShowEmptyQuickToolHover(hoverPointer.position);
             return;
         }
-        if (hoverSurface != null && !moving && !banding && hoverPointer != null && !hoverPointer.dragging)
+        if (hoverSurface != null && !moving && !banding && hoverPointer != null && !hoverPointer.dragging &&
+            IsCurrentRaycastOwner(hoverPointer, hoverSurface))
         {
             var view = GetView(hoverSurface.Area);
             var point = hoverPointer.position;

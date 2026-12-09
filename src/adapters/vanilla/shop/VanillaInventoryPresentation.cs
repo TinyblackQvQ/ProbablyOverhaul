@@ -546,8 +546,14 @@ public class VanillaInventoryPresentation : IDisposable
                 Mask = shutter.blockerMaskObject.rectTransform, Button = shutter.buttonRenderer, Normal = shutter.spriteNormal,
                 Hover = shutter.spriteHover, Pressed = shutter.spriteClick, StoreGlass = glassRenderer, ShutterFrame = shutterFrame };
             if (glassRenderer != null)
+            {
+                var glassControl = storeLayout.StoreGlass;
+                var glassRest = glassControl != null && glassControl.gameObject != null && glassControl.endPosition != glassControl.startPosition
+                    ? glassRenderer.transform.position + (glassControl.startPosition - glassControl.gameObject.transform.position)
+                    : glassRenderer.transform.position;
                 Visuals.Anchors[Presentation.ShopAnchors.StoreGlass] = new Presentation.SceneAnchorEntry(Presentation.ShopAnchors.StoreGlass, glassRenderer.transform)
-                    { SpriteRenderer = glassRenderer, Renderer = glassRenderer, Camera = Visuals.CounterCamera };
+                    { SpriteRenderer = glassRenderer, Renderer = glassRenderer, Camera = Visuals.CounterCamera, RestPosition = glassRest };
+            }
             if (shutterFrame != null)
                 Visuals.Anchors[Presentation.ShopAnchors.ShutterFrame] = new Presentation.SceneAnchorEntry(Presentation.ShopAnchors.ShutterFrame, shutterFrame)
                     { SpriteRenderer = glassRenderer, Renderer = glassRenderer, Camera = Visuals.CounterCamera };

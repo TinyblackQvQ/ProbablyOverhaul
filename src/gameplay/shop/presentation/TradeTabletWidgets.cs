@@ -15,7 +15,7 @@ public class TradeTabletWidgets
     internal GameObject confirmRoot;
     internal Image separatorTop, arrowsWatermark;
     internal ScrollRect scroll;
-    internal Sprite frame2, dottedLine, infoCream, tagPlate;
+    internal Sprite frame2, dottedLine, infoCream, tagPlate, prevNormal, prevHover, nextNormal, nextHover;
     internal TMP_FontAsset Regular, Heading;
     internal string Currency { get; set; }
     internal Color Ink, Paper, Hover, Red, Green, Separator;
@@ -123,6 +123,61 @@ public class TradeTabletWidgets
         var row = Row("Price detail",22);
         Text(row,name,24,0,340,22,15,Ink,TextAlignmentOptions.MidlineLeft);
         Text(row,amount,364,0,128,22,15,Ink,TextAlignmentOptions.MidlineRight);
+    }
+    internal void TextRow(string text)
+    {
+        var row = Row("TextRow", 30);
+        Text(row, text, 4, 0, 494, 28, 18, Ink, TextAlignmentOptions.MidlineLeft);
+        ImageAt(row, "Rule", 0, 28, 502, 2, Separator);
+    }
+    internal float InfoLine(float top, string caption, string value)
+    {
+        infoHost.gameObject.SetActive(true);
+        if (!string.IsNullOrEmpty(caption))
+            Text(infoHost, caption, 24, top, 102, 23, 16, Ink, TextAlignmentOptions.MidlineLeft);
+        float x = string.IsNullOrEmpty(caption) ? 24 : 138;
+        Text(infoHost, value, x, top, 506 - x, 23, 18, Ink, TextAlignmentOptions.MidlineLeft);
+        return 23;
+    }
+    internal void OfferSelector(string caption, Action previous, Action next)
+    {
+        var row = Rect(footer, "Selector", 12, 21, 506, 28);
+        SelectorArrow(row, "Prev", 16, prevNormal, prevHover, "◀", previous);
+        SelectorArrow(row, "Next", 462, nextNormal, nextHover, "▶", next);
+        Text(row, caption, 44, 0, 418, 28, 18, Ink, TextAlignmentOptions.Center);
+    }
+    private void SelectorArrow(RectTransform parent, string name, float x, Sprite normal, Sprite hover, string glyph, Action onClick)
+    {
+        var root = Rect(parent, name, x, 0, 28, 28);
+        if (normal != null)
+        {
+            var image = WindowUI.Image(root, normal, Color.white);
+            image.raycastTarget = true;
+            var button = WindowUI.Button(root, image, onClick);
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            if (hover != null)
+            {
+                button.transition = Selectable.Transition.SpriteSwap;
+                button.spriteState = new SpriteState
+                {
+                    highlightedSprite = hover,
+                    pressedSprite = hover,
+                    selectedSprite = normal,
+                    disabledSprite = normal
+                };
+            }
+            return;
+        }
+        WindowUI.ReceivePointer(root);
+        var face = ImageAt(root, "Paper", 3, 5, 22, 18, Paper);
+        ImageAt(face.rectTransform, "Frame", 0, 0, 22, 18, Ink, frame2);
+        Text(face.rectTransform, glyph, 0, 0, 22, 18, 12, Ink, TextAlignmentOptions.Center);
+        var fallback = WindowUI.Button(root, face, onClick);
+        fallback.navigation = new Navigation { mode = Navigation.Mode.None };
+        var colors = fallback.colors;
+        colors.highlightedColor = colors.pressedColor = Hover;
+        colors.fadeDuration = 0;
+        fallback.colors = colors;
     }
     internal void ServiceRow(string name, string price, bool selected, Action toggle)
     {

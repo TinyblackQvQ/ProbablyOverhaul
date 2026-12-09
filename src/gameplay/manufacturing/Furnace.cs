@@ -161,9 +161,14 @@ public class Furnace : ProcessingWorkstation
             Output.ContainsIndex(slot) && item.TryGet<IGridAccessory>(out _);
     }
 
-    public override bool CanPutItem(IGameItem item, int index, int? rotation = null, string side = null)
+    public override bool AcceptsSlotItem(IGameItem item, int index) =>
+        base.AcceptsSlotItem(item, index) && AllowsJunkFeed(item, index);
+
+    public override bool CanPutItem(IGameItem item, int index, int? rotation = null, string side = null) =>
+        base.CanPutItem(item, index, rotation, side) && AllowsJunkFeed(item, index);
+
+    private bool AllowsJunkFeed(IGameItem item, int index)
     {
-        if (!base.CanPutItem(item, index, rotation, side)) return false;
         if (!Input.ContainsIndex(index) || !item.TryGet<IFurnaceFeed>(out var feed) || feed.Kind != FurnaceFeedKind.Junk) return true;
         foreach (var part in Storage.Contents)
             if (Modules.ContainsIndex(part.OriginIndex) && part.Item.TryGet<IFurnaceModule>(out var m) && m.RecyclesJunk) return true;

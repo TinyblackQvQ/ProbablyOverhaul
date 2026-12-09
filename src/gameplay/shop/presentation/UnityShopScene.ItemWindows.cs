@@ -416,6 +416,7 @@ public partial class UnityShopScene
                 if (backdrop != null)
                 {
                     background.color = Color.clear;
+                    background.canvasRenderer.cullTransparentMesh = false;
                     var inset = WindowUI.Stretch(rect, "Socket");
                     inset.offsetMin = Vector2.one;
                     inset.offsetMax = -Vector2.one;
@@ -514,7 +515,17 @@ public partial class UnityShopScene
                 shop.TryExecutePanelCommand(view.Target, commands, index);
                 UpdateInventoryWindow(view);
             }
-            view.Commands.Add(view.Controls == null ? AddAction(parent, label, Execute) : resources.Button(parent, label, Execute));
+            var button = view.Controls == null ? AddAction(parent, label, Execute) : resources.Button(parent, label, Execute);
+            if (view.Controls == null && button.GetComponentInChildren<TMP_Text>() is { } buttonText)
+            {
+                buttonText.enableWordWrapping = false;
+                buttonText.overflowMode = TextOverflowModes.Ellipsis;
+                buttonText.enableAutoSizing = true;
+                buttonText.fontSizeMin = 7;
+                buttonText.fontSizeMax = Mathf.Max(7, visuals.MachineSkin != null && visuals.MachineSkin.ButtonSize > 0 ? visuals.MachineSkin.ButtonSize : 12);
+                buttonText.margin = new Vector4(4, 2, 4, 2);
+            }
+            view.Commands.Add(button);
         }
     }
 

@@ -227,7 +227,8 @@ internal static class InspectionSupplies
                 if (shop.Day>=20 && rng.Next(100)<50) Offer();
                 if (shop.Day>=50 && rng.Next(100)<50) Offer();
                 void Offer() => OfferStamp(shop);
-            }, trade:new CustomerTrade(), dismissable:true, recurring:true).Register(plan,CustomerPortraits.Scavenger);
+            }, trade:new CustomerTrade(), dismissable:true, recurring:true).Register(plan,CustomerPortraits.Scavenger,
+                available: shop => shop.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess));
         plan.OnRegister(BuiltInFlows.StoryEvents, w => w.Register(StoryEventDefinition.Listen(
             ResourceId.Parse("ps::story/inspection/guides"),ShopSession.StoreScene,scope =>
             {

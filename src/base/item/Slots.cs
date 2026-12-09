@@ -34,6 +34,12 @@ public interface IItemSlotAdmission
     bool CanPutItem(IGameItem item, int index, int? rotation = null, string side = null);
 }
 
+/// <summary>Optional rollback path returning an item exported during a failed atomic move to its original slot, including extract-only sections.</summary>
+public interface IItemSlotRestore
+{
+    bool TryRestoreItem(IGameItem item, SlotPlacement placement, SlotGrid region);
+}
+
 /// <summary>Side-effect-free access check for actions consuming or withdrawing a child.</summary>
 public interface IItemExportPolicy
 {
@@ -65,6 +71,12 @@ public interface ILockableStorage : IItemStorageAccess
 public interface ISocketStorage : IItemStorageAccess
 {
     bool IsSocketSlot(int index);
+}
+
+/// <summary>Occupancy-independent check for whether a slot accepts an item category or trait.</summary>
+public interface ISlotItemCompatibility
+{
+    bool AcceptsSlotItem(IGameItem item, int index);
 }
 
 /// <summary>A single rectangular storage region. Its geometry and placements can be inspected without a UI.</summary>

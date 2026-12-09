@@ -22,7 +22,7 @@ public interface IModuleLayoutHost : ISlotStorageOwner
     bool AcceptsLayoutEffect(int index);
 }
 
-public abstract class ItemMachine : ItemComponent, IItemMachine, IItemSlotAdmission, IItemExportPolicy, IItemShapePolicy, IItemContents, IModuleLayoutHost, IItemStateComponent, IFixedUpdatable, IItemRuntimeLifecycle, ISectionGridArrangement
+public abstract class ItemMachine : ItemComponent, IItemMachine, IItemSlotAdmission, IItemSlotRestore, IItemExportPolicy, IItemShapePolicy, IItemContents, IModuleLayoutHost, IItemStateComponent, IFixedUpdatable, IItemRuntimeLifecycle, ISectionGridArrangement
 {
     private static readonly ResourceId BatteryInsert = new("ps", "sound", "battery_insert");
     private static readonly ResourceId BatteryRemove = new("ps", "sound", "battery_removed");
@@ -73,6 +73,19 @@ public abstract class ItemMachine : ItemComponent, IItemMachine, IItemSlotAdmiss
         return true;
     }
     public bool CanExportItem(IGameItem item) => item != null && Storage.TryGetPlacement(item, out var at) && CanExport(at.MainIndex, null);
+    bool IItemSlotRestore.TryRestoreItem(IGameItem item, SlotPlacement placement, SlotGrid region)
+    {
+        RequireRuntimeMutation();
+        if (item?.Lifecycle != ItemLifecycle.Alive || Owner?.Lifecycle != ItemLifecycle.Alive || item.IsHeld())
+            return false;
+        if (placement.IsGrid)
+        {
+            if (region.Width <= 0 || !region.ContainsIndex(placement.OriginIndex)) return false;
+            int offset = placement.OriginIndex - region.Start;
+            return Storage.TryPutGrid(item, region, offset % region.Width, offset / region.Width, item.Shape.Rotation, SlotUsable);
+        }
+        return IsSlotUsable(placement.OriginIndex) && Storage.TryPutSingle(item, placement.OriginIndex);
+    }
     bool ISectionGridArrangement.TryRearrange(SlotGrid region, IReadOnlyList<GridMove> moves)
     {
         RequireRuntimeMutation();

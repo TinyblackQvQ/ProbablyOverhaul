@@ -41,12 +41,20 @@ At(6); Require(loadingVoice.Level == 1, "reaches full gain");
 
 background.Play(shop, prevEnd: Transition.Smooth(2), play: Transition.Smooth(2));
 var shopVoice = output.Last;
+Require(!background.IsPlayingOtherThan(shop), "fading outgoing voice excluded from IsPlayingOtherThan");
+Require(background.IsPlayingOtherThan(menu), "active shop voice differs from menu");
 At(7); Require(loadingVoice.Level == .5f && shopVoice.Level == .5f, "overlapping fades share one time origin");
 At(8); Require(loadingVoice.Released && shopVoice.Level == 1, "releases outgoing voice");
 var overlay = background.Play(menu, prevEnd: Transition.None, play: Transition.Immediate);
 Require(!shopVoice.Released, "None preserves previous voice");
+Require(background.IsPlayingOtherThan(shop), "retained non-ending overlay detected by IsPlayingOtherThan");
+overlay.Pause();
+Require(!background.IsPlayingOtherThan(shop), "paused voice excluded from IsPlayingOtherThan");
+overlay.Resume();
+Require(background.IsPlayingOtherThan(shop), "resumed voice included in IsPlayingOtherThan");
 background.Stop(Transition.Immediate);
 Require(shopVoice.Released && overlay.Finished, "replace includes all retained voices");
+Require(!background.IsPlayingOtherThan(shop), "stopped channel reports no other voice");
 
 var count = output.Opened.Count;
 using var host = new SceneHost(registration.Scenes, runtime);

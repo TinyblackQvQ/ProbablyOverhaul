@@ -76,6 +76,11 @@ public partial class UnityShopScene
         if (Windows.Close(ShopWindows.Trade)) return;
         CloseServices(); CancelSelection(); RememberQuote(); Windows.Open(ShopWindows.Trade);
     }
+    private void EnsureTradeOpen()
+    {
+        if (TabletVisible || shop.IsOutside && !shop.HasMerchantCounters || !Windows.IsRegistered(ShopWindows.Trade)) return;
+        CloseServices(); CancelSelection(); RememberQuote(); Windows.Open(ShopWindows.Trade);
+    }
     private void RememberQuote()
     {
         weighedVersion = shop.Counter.PlacementVersion; offerVersion = shop.FrontCounter.PlacementVersion;

@@ -36,10 +36,12 @@ public class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow
     private bool quoteDirty;
     private ShopTabletQuote confirming;
     private void InvalidateQuote() => quoteDirty = true;
-    private int drawnPage, drawnPageCount;
+    private int drawnPage, drawnPageCount, drawnBarterVersion;
     public void OnUpdate(double elapsedSeconds)
     {
-        if (quoteDirty || drawnPage != shop.MerchantStockPage || drawnPageCount != shop.MerchantStockPageCount) Refresh();
+        int barterVersion = shop.CurrentVisit?.TryGet<ICounterBarter>(out var barter) == true ? barter.Version : -1;
+        if (quoteDirty || drawnPage != shop.MerchantStockPage || drawnPageCount != shop.MerchantStockPageCount ||
+            drawnBarterVersion != barterVersion) Refresh();
     }
     private void ReleaseQuote()
     {
@@ -101,13 +103,54 @@ public class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow
             Array.Exists(BargainTypes, bargain.CanOffer));
         drawnPage = shop.MerchantStockPage;
         drawnPageCount = shop.MerchantStockPageCount;
-        frame.ShowStockPages(drawnPage, drawnPageCount, shop.CanDiscussTrade);
+        ICounterBarter activeBarter = null;
+        bool hasBarter = shop.CurrentVisit != null && shop.CurrentVisit.TryGet(out activeBarter) &&
+            activeBarter.Pending && !shop.CurrentVisit.TryGet<IDonationOffer>(out _);
+        drawnBarterVersion = activeBarter?.Version ?? -1;
+        frame.ShowStockPages(drawnPage, drawnPageCount, shop.CanDiscussTrade && !hasBarter);
         frame.clientName.text = shop.CurrentCustomerName?.ResolveIn(shop.Texts, shop.Text) ?? "";
         if (!shop.CanDiscussTrade)
         {
             DismissConfirmation();
             frame.sectionHeader.text = "";
             frame.Layout(true);
+            return;
+        }
+        if (hasBarter)
+        {
+            DismissConfirmation();
+            frame.sectionHeader.text = T("ui_nego_title_barter");
+            float infoHeight = string.IsNullOrEmpty(activeBarter.Prompt) ? 0f : frame.InfoLine(0f, "", activeBarter.Prompt);
+            foreach (var item in shop.CustomerStock)
+            {
+                if (item.Lifecycle != Items.ItemLifecycle.Alive || ReferenceEquals(item, shop.CommissionWorkpiece) || shop.IsPricedStock(item))
+                    continue;
+                observed.Add(item.Components);
+                item.Components.InformationChanged += InvalidateQuote;
+                frame.TextRow(item.DisplayName);
+            }
+            if (!activeBarter.IsFreeReward)
+            {
+                foreach (var placement in shop.Counter.Placed)
+                {
+                    if (shop.IsCustomerStock(placement.Item)) continue;
+                    observed.Add(placement.Item.Components);
+                    placement.Item.Components.InformationChanged += InvalidateQuote;
+                }
+            }
+            if (activeBarter.Pending && activeBarter.OfferCount > 1)
+            {
+                frame.OfferSelector(
+                    T("ui_nego_choose_offer", activeBarter.OfferIndex + 1, activeBarter.OfferCount),
+                    () => Commit(() => { bool moved = activeBarter.TryCycleOffer(-1); if (moved) Play(ShopSounds.PanelButton); return moved; }),
+                    () => Commit(() => { bool moved = activeBarter.TryCycleOffer(1); if (moved) Play(ShopSounds.PanelButton); return moved; }));
+            }
+            frame.ActionButton(frame.buttonHost, 153, T("ui_nego_accept_offer"),
+                () => Commit(activeBarter.TryAccept), activeBarter.Pending && activeBarter.CanAccept);
+            frame.Layout(true, infoHeight);
+            Canvas.ForceUpdateCanvases();
+            frame.scroll.verticalNormalizedPosition = float.IsNaN(scroll) ? 1 : scroll;
+            Refreshed?.Invoke(this);
             return;
         }
         if (shop.CurrentVisit.TryGet<ICounterCommission>(out var commission) && commission.Pending)

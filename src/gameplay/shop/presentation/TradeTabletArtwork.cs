@@ -136,7 +136,7 @@ public class TradeTabletArtwork
     public bool ControlWidth { get; set; }
     public bool ExpandHeight { get; set; }
     public bool ExpandWidth { get; set; }
-    public Sprite Outline, Dots, InfoIcon, TagPlate;
+    public Sprite Outline, Dots, InfoIcon, TagPlate, PrevArrow, PrevArrowHover, NextArrow, NextArrowHover;
     public Func<TMP_FontAsset> Regular, Heading;
     public Color Ink, Paper, Hover, Red, Green, Separator;
     public string Currency { get; set; }
@@ -149,7 +149,9 @@ public class TradeTabletArtwork
         try
         {
             var widgets = new TradeTabletWidgets {
-                Root = root, frame2 = Outline, dottedLine = Dots, infoCream = InfoIcon, tagPlate = TagPlate, Currency = Currency,
+                Root = root, frame2 = Outline, dottedLine = Dots, infoCream = InfoIcon, tagPlate = TagPlate,
+                prevNormal = PrevArrow, prevHover = PrevArrowHover, nextNormal = NextArrow, nextHover = NextArrowHover,
+                Currency = Currency,
                 Regular = Regular(), Heading = Heading(), Ink = Ink, Paper = Paper, Hover = Hover, Red = Red, Green = Green, Separator = Separator
             };
             Screen.Build(root, "Screen");

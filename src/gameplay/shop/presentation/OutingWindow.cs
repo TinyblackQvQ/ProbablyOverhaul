@@ -168,7 +168,7 @@ internal sealed class OutingWindow : IOutingWindow, Runtime.IUpdatable
             if (shape != null) size = new Vector2(shape.Grid.GetWidth(shape.Rotation),shape.Grid.GetHeight(shape.Rotation))*Cell;
             int w = Mathf.RoundToInt(size.x), h = Mathf.RoundToInt(size.y);
             var rect = WindowUI.Box(section,"Equipment",0,0,w,h);
-            WindowUI.Image(rect,null,Color.clear).raycastTarget = true;
+            WindowUI.ReceivePointer(rect);
             var inset = WindowUI.Stretch(rect,"Socket");
             inset.offsetMin = Vector2.one; inset.offsetMax = -Vector2.one;
             WindowUI.Image(inset,Art.MachineSkin.Flat,Art.MachineSkin.SocketColor);
@@ -197,7 +197,7 @@ internal sealed class OutingWindow : IOutingWindow, Runtime.IUpdatable
 
     private void BindGrid(RectTransform rect,OutingPocket pocket,int width,int height)
     {
-        WindowUI.Image(rect,null,Color.clear).raycastTarget = true;
+        WindowUI.ReceivePointer(rect);
         var input = BindInput(rect,pocket,width,height);
         input.Cells = new Image[width,height];
         for (int y = 0; y < height; y++)

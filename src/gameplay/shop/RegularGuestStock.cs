@@ -38,7 +38,7 @@ internal static class RegularGuestStock
     {
         var flags = s.Player.Get<StoryFlags>();
         var unlocked = new List<(string Kind, Action Offer)>(3);
-        if (flags.Get<bool>(ShopStoryContent.StampsIntroduced))
+        if (flags.Get<bool>(ShopStoryContent.StampsIntroduced) && s.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess))
             unlocked.Add((OutOfStockSign.InspectableStamp, () => InspectionSupplies.OfferStamp(s)));
         if (flags.Get<bool>("tutorial.visualInspectionIntroduced"))
             unlocked.Add((OutOfStockSign.InspectableCigarette, () => s.OfferCounterItem(StockItem.Item("packet_red_cigarette"), it => OpeningVisitors.RandomPacket(it.Get<ICigaretteMarkings>(), true))));
