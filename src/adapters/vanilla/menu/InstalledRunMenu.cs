@@ -204,7 +204,7 @@ internal sealed class InstalledRunMenu : MonoBehaviour
             mods = new List<SavedModEntry>();
             foreach (var mod in ModLoader.Mods)
             {
-                if (mod == null || !mod.IsEnabled || mod.Manifest == null || string.IsNullOrWhiteSpace(mod.Manifest.ID))
+                if (mod == null || !mod.IsEnabled || !string.IsNullOrEmpty(mod.LoadError) || mod.Manifest == null || string.IsNullOrWhiteSpace(mod.Manifest.ID))
                     continue;
                 if (string.Equals(mod.Manifest.ID, InstalledGameContent.ModId, StringComparison.OrdinalIgnoreCase))
                 {

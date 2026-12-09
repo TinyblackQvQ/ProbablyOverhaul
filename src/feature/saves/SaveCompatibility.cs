@@ -123,7 +123,7 @@ public sealed class SaveCompatibilityReport
 public static class SaveCompatibility
 {
     private static readonly Regex RevPattern = new(
-        @"(?:^|\b)(\d+)\s*[-_ ]*rev\s*(\d+)(?:\b|$)",
+        @"(?<![\d.])(\d+(?:\.\d+)*)\s*[-_ ]*rev\s*(\d+)(?!\d)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex TuplePattern = new(
@@ -141,26 +141,16 @@ public static class SaveCompatibility
         if (left.Length == 0 || right.Length == 0) return VersionRelation.Unknown;
         if (string.Equals(left, right, StringComparison.OrdinalIgnoreCase)) return VersionRelation.Equal;
 
-        bool leftRev = TryParseRev(left, out var leftMajor, out var leftBuild);
-        bool rightRev = TryParseRev(right, out var rightMajor, out var rightBuild);
+        bool leftRev = TryParseRev(left, out var leftPrefix, out var leftBuild);
+        bool rightRev = TryParseRev(right, out var rightPrefix, out var rightBuild);
         if (leftRev && rightRev)
         {
-            int majorCmp = CompareNumericToken(leftMajor, rightMajor);
-            int cmp = majorCmp != 0 ? majorCmp : CompareNumericToken(leftBuild, rightBuild);
+            int prefixCmp = CompareTupleTokens(leftPrefix, rightPrefix);
+            int cmp = prefixCmp != 0 ? prefixCmp : CompareNumericToken(leftBuild, rightBuild);
             return ToRelation(cmp);
         }
         if (!leftRev && !rightRev && TryParseTuple(left, out var leftParts) && TryParseTuple(right, out var rightParts))
-        {
-            int count = Math.Max(leftParts.Length, rightParts.Length);
-            for (int i = 0; i < count; i++)
-            {
-                string a = i < leftParts.Length ? leftParts[i] : "0";
-                string b = i < rightParts.Length ? rightParts[i] : "0";
-                int cmp = CompareNumericToken(a, b);
-                if (cmp != 0) return ToRelation(cmp);
-            }
-            return VersionRelation.Equal;
-        }
+            return ToRelation(CompareTupleTokens(leftParts, rightParts));
         return VersionRelation.Different;
     }
 
@@ -237,7 +227,9 @@ public static class SaveCompatibility
                     missing.Add(prior);
                     continue;
                 }
-                if (!string.Equals(prior.Version, active.Version, StringComparison.OrdinalIgnoreCase))
+                var relation = CompareSemVer(prior.Version, active.Version);
+                if (relation != VersionRelation.Equal &&
+                    !string.Equals(prior.Version, active.Version, StringComparison.OrdinalIgnoreCase))
                 {
                     string display = active.Name.Length > 0 ? active.Name : prior.Name;
                     changed.Add(new SaveModVersionChange(
@@ -245,7 +237,7 @@ public static class SaveCompatibility
                         display,
                         prior.Version,
                         active.Version,
-                        CompareSemVer(prior.Version, active.Version)));
+                        relation));
                 }
             }
             for (int i = 0; i < current.Mods.Count; i++)
@@ -279,17 +271,31 @@ public static class SaveCompatibility
         savedComparedToCurrent > 0 ? VersionRelation.Downgrade :
         VersionRelation.Equal;
 
-    private static bool TryParseRev(string value, out string major, out string rev)
+    private static bool TryParseRev(string value, out string[] prefix, out string rev)
     {
         var match = RevPattern.Match(value);
         if (!match.Success)
         {
-            major = rev = null;
+            prefix = null;
+            rev = null;
             return false;
         }
-        major = match.Groups[1].Value;
+        prefix = match.Groups[1].Value.Split('.');
         rev = match.Groups[2].Value;
         return true;
+    }
+
+    private static int CompareTupleTokens(string[] leftParts, string[] rightParts)
+    {
+        int count = Math.Max(leftParts.Length, rightParts.Length);
+        for (int i = 0; i < count; i++)
+        {
+            string a = i < leftParts.Length ? leftParts[i] : "0";
+            string b = i < rightParts.Length ? rightParts[i] : "0";
+            int cmp = CompareNumericToken(a, b);
+            if (cmp != 0) return cmp;
+        }
+        return 0;
     }
 
     private static bool TryParseTuple(string value, out string[] parts)
