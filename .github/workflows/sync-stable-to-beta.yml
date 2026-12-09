@@ -3,7 +3,7 @@ name: Sync Stable Into Beta
 on:
   push:
     branches:
-      - stable
+      - 'stable/*'
   workflow_dispatch:
 
 permissions:
@@ -15,37 +15,55 @@ concurrency:
 
 jobs:
   sync:
-    name: Merge stable into beta
+    name: Merge stable/* into beta/*
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Merge origin/stable into beta
+      - name: Merge active stable/* branch into beta/*
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          if ! git ls-remote --exit-code --heads origin stable >/dev/null 2>&1; then
-            echo "Remote branch 'stable' does not exist; skipping sync." | tee -a "$GITHUB_STEP_SUMMARY"
+          list_branches() {
+            git ls-remote --heads origin "$1" | awk '{sub("^refs/heads/", "", $2); print $2}' | sort
+          }
+          if [ "$EVENT_NAME" = "push" ]; then
+            stable_branch="$REF_NAME"
+          else
+            mapfile -t stables < <(list_branches 'stable/*')
+            if [ "${#stables[@]}" -ne 1 ]; then
+              echo "Expected exactly one remote stable/* branch, found ${#stables[@]}: ${stables[*]:-none}." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            stable_branch="${stables[0]}"
+          fi
+          mapfile -t betas < <(list_branches 'beta/*')
+          if [ "${#betas[@]}" -eq 0 ]; then
+            echo "No remote beta/* branch found; skipping sync." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          if ! git ls-remote --exit-code --heads origin beta >/dev/null 2>&1; then
-            echo "Remote branch 'beta' does not exist yet; skipping sync." | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
+          if [ "${#betas[@]}" -gt 1 ]; then
+            echo "Expected exactly one remote beta/* branch, found ${#betas[@]}: ${betas[*]}. Retire old beta/* branches first." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
-          git fetch origin stable beta
-          git checkout -B beta origin/beta
+          beta_branch="${betas[0]}"
+          git fetch origin "$stable_branch" "$beta_branch"
+          git checkout -B "$beta_branch" "origin/$beta_branch"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git merge --no-edit origin/stable; then
-            git push origin HEAD:beta
-            echo "Merged origin/stable into beta successfully." | tee -a "$GITHUB_STEP_SUMMARY"
+          if git merge --no-edit "origin/$stable_branch"; then
+            git push origin "HEAD:$beta_branch"
+            echo "Merged origin/$stable_branch into $beta_branch successfully." | tee -a "$GITHUB_STEP_SUMMARY"
           else
             conflicts="$(git diff --name-only --diff-filter=U || true)"
             git merge --abort || true
             {
-              echo "### Auto-merge from \`stable\` into \`beta\` stopped due to conflicts"
+              echo "### Auto-merge from \`$stable_branch\` into \`$beta_branch\` stopped due to conflicts"
               echo ""
               echo '```text'
               echo "$conflicts"
@@ -55,9 +73,9 @@ jobs:
               echo ""
               echo '```bash'
               echo "git fetch origin"
-              echo "git checkout beta"
-              echo "git merge origin/stable"
-              echo "git push origin beta"
+              echo "git checkout $beta_branch"
+              echo "git merge origin/$stable_branch"
+              echo "git push origin $beta_branch"
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
