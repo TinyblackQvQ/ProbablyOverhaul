@@ -1428,6 +1428,20 @@ partial class Program
                 .Equals(ResourceId.Parse("ps::sprite/document/aug_id_guide/page_0/zh")))
             throw new InvalidOperationException("Destination or ShopArtwork canonical RID helper mismatch.");
 
+        // 5. TooltipSections RID validation on TooltipBlockDefinition
+        var sectionedBlock = new ProbablyOverhaul.Presentation.TooltipBlockDefinition(new ResourceId("testmod", "tooltip_block", "sec"), 500, static (_, _) => { })
+        {
+            Section = ProbablyOverhaul.Presentation.TooltipSections.Progress
+        };
+        if (!Equals(sectionedBlock.Section, ResourceId.Parse("ps::tooltip_section/progress")) ||
+            !ProbablyOverhaul.Presentation.TooltipSections.Custom("testmod", "culture").Equals(ResourceId.Parse("testmod::tooltip_section/culture")))
+            throw new InvalidOperationException("TooltipSections canonical RID mismatch.");
+        bool rejectedWrongKind = false;
+        try { sectionedBlock.Section = new ResourceId("testmod", "item", "not_a_section"); }
+        catch (ArgumentException) { rejectedWrongKind = true; }
+        if (!rejectedWrongKind)
+            throw new InvalidOperationException("TooltipBlockDefinition.Section must reject non-tooltip_section RIDs.");
+
         Console.WriteLine("Tooltip block ordering/inline layout, viewer/ownership context, read-only quotes, slot appraisal options, and artwork RID checks passed.");
     }
 

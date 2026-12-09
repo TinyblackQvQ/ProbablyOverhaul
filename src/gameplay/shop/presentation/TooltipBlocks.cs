@@ -20,9 +20,22 @@ internal interface IOrderedTooltipBlock : IContentDefinition
 /// <summary>Ordered section contributed to item tooltips and hover summaries.</summary>
 public class TooltipBlockDefinition : IOrderedTooltipBlock
 {
+    private ResourceId? section;
+
     public ResourceId Id { get; }
     public int Order { get; set; }
     public bool Enabled { get; set; } = true;
+    /// <summary>Optional semantic section ID (see <see cref="TooltipSections"/>) consumed by structured tooltip presenters.</summary>
+    public ResourceId? Section
+    {
+        get => section;
+        set
+        {
+            if (value is { } id && (id.Kind != TooltipSections.Kind || string.IsNullOrEmpty(id.Id)))
+                throw new ArgumentException("Expected a tooltip_section resource ID.", nameof(value));
+            section = value;
+        }
+    }
     public IList<ResourceId> Before { get; } = new List<ResourceId>();
     public IList<ResourceId> After { get; } = new List<ResourceId>();
     public Action<TooltipBlockContext, IItemInfoWriter> Write { get; set; }
