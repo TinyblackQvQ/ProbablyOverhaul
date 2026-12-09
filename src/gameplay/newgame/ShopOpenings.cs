@@ -330,6 +330,8 @@ public static class ShopOpenings
                     flags.Set("tutorial.contrabandIntroduced", true);
                     flags.Set("tutorial.visualInspectionIntroduced", true);
                     flags.Set(InspectionSupplies.InjectorsIntroduced, true);
+                    if (run.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess))
+                        flags.Set(Story.Content.ShopStoryContent.StampsIntroduced, true);
                 }
                 GrantStandardOpeningKit(run, factory, run.Scenario.IncludeStandardDossier, run.Scenario.IncludeStandardSupplies);
             });
@@ -427,13 +429,12 @@ public static class ShopOpenings
                 Dossier("cigarette_guide");
                 Dossier("cigarette_color");
             }
-            var flags = run.Player.Get<StoryFlags>();
             if (includeSupplies && !run.Player.Properties.Get(ShopPlayerProperties.Sentinel))
                 run.Shop.AddStartingItem(StockItem.Item("injector_guide"), ShopArea.Dossier);
-            if (run.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess))
+            if (includeSupplies && run.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess))
             {
-                if (includeDossier) flags.Set(Story.Content.ShopStoryContent.StampsIntroduced, true);
-                if (includeSupplies) { Dossier("stamp_guide"); Dossier("logo_checker"); }
+                Dossier("stamp_guide");
+                Dossier("logo_checker");
             }
             if (includeDossier)
                 run.Shop.AddStartingItem(StockItem.Item("tutorial_book"), ShopArea.Dossier, book =>

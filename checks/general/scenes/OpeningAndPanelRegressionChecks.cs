@@ -70,6 +70,8 @@ internal static class OpeningAndPanelRegressionChecks
             Check(!optOut.Shop.GetGrid(ShopArea.Dossier).Placed.Any(), "opt-out scenario receives empty dossier");
             Check(!optOut.Shop.GetGrid(ShopArea.CassetteStorage).Placed.Any(), "opt-out scenario receives no tapes");
             Check(!Has(optOut.Shop, ShopArea.Storage, "magnifier"), "opt-out scenario receives no starter tools");
+            Check(optOut.Player.Get<ProbablyOverhaul.Story.StoryFlags>().Get<bool>(ProbablyOverhaul.Story.Content.ShopStoryContent.StampsIntroduced),
+                "opt-out skipIntro scenario preserves StampsIntroduced progression flag");
         }
 
         using (var rockBottom = Start(ResourceId.Parse("ps::scenario/rock_bottom"), true))
