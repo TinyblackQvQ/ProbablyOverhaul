@@ -323,7 +323,7 @@ public class ShopItemInfoRows : IItemInfoWriter, I18n.ILanguageRoot
         written++;
     }
 
-    internal static string TooltipText(ItemInfoEntry row)
+    public static string TooltipText(ItemInfoEntry row)
     {
         if (row.Presentation is Presentation.ItemHintStyle style)
         {

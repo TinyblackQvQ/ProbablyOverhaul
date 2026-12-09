@@ -170,6 +170,7 @@ internal sealed class ItemInfoRule<T> : ItemInfoRule where T : class, IItemCompo
 internal readonly struct ItemInfoSource
 {
     internal int ComponentIndex { get; }
+    internal IItemComponent Component => component;
     private readonly IItemComponent component;
     private readonly ItemInfoRule rule;
     internal ItemInfoSource(int index, IItemComponent component, ItemInfoRule rule)
@@ -214,6 +215,32 @@ public static class ItemInformation
     public static void Write(IGameItem item, ItemInfoView view, IItemInfoWriter output) => TryWrite(item, view, output);
 
     public static void Write(in ItemInfoContext context, IItemInfoWriter output) => TryWrite(in context, output);
+
+    /// <summary>Emit each item information row alongside the component that produced it.</summary>
+    public static bool WriteAttributed(in ItemInfoContext context, Action<IItemComponent, ItemInfoEntry> emit)
+    {
+        if (emit == null) throw new ArgumentNullException(nameof(emit));
+        var item = context.Item;
+        if (item?.Lifecycle != ItemLifecycle.Alive) return false;
+        item.Runtime?.RequireMainThread();
+        var providers = item.Components.InfoProviders;
+        if (providers.Length == 0) return false;
+        var writer = new AttributedWriter(emit);
+        foreach (var provider in providers)
+        {
+            writer.Current = provider.Component;
+            provider.WriteInfo(in context, writer);
+        }
+        return true;
+    }
+
+    private sealed class AttributedWriter : IItemInfoWriter
+    {
+        private readonly Action<IItemComponent, ItemInfoEntry> emit;
+        internal IItemComponent Current;
+        internal AttributedWriter(Action<IItemComponent, ItemInfoEntry> emit) => this.emit = emit;
+        public void Add(ItemInfoEntry entry) => emit(Current, entry);
+    }
 
     /// <summary>Replace this component's output on this item. Pass null to restore its assembly-time builder.</summary>
     public static void SetInfoBuilder<T>(this IGameItem item, T component, ItemInfoBuilder<T> build)
