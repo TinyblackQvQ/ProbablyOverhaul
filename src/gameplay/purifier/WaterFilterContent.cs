@@ -43,6 +43,9 @@ public sealed class WaterFilterPrepareContext
     }
 }
 
+/// <summary>Durability-based valuation curve for water filter cartridges.</summary>
+public enum FilterWearPricing { None, HalfAtZero, LinearToOne }
+
 /// <summary>An item definition for inlet or target-tool water filters with editable runtime handlers.</summary>
 public sealed class WaterFilterDefinition : ItemDefinition
 {
@@ -119,14 +122,19 @@ public static class WaterFilterContent
 
     public static WaterFilterDefinition Cartridge(ItemWriter writer, string name, int height, int durability,
         bool rechargeable, int minimumParticleSize = 22, int width = 1, bool priceByWear = false,
-        bool cropCapacity = false, int recoveryPerNight = 50, Predicate<WaterTreatmentRule> filter = null) =>
+        bool cropCapacity = false, int recoveryPerNight = 50, Predicate<WaterTreatmentRule> filter = null,
+        FilterWearPricing? wearPricing = null) =>
         Cartridge(writer, new ResourceId(writer.Source, "item", name), height, durability, rechargeable,
-            minimumParticleSize, width, priceByWear, cropCapacity, recoveryPerNight, filter);
+            minimumParticleSize, width, priceByWear, cropCapacity, recoveryPerNight, filter, wearPricing);
 
     public static WaterFilterDefinition Cartridge(ItemWriter writer, ResourceId id, int height, int durability,
         bool rechargeable, int minimumParticleSize = 22, int width = 1, bool priceByWear = false,
-        bool cropCapacity = false, int recoveryPerNight = 50, Predicate<WaterTreatmentRule> filter = null)
+        bool cropCapacity = false, int recoveryPerNight = 50, Predicate<WaterTreatmentRule> filter = null,
+        FilterWearPricing? wearPricing = null)
     {
+        var pricing = wearPricing ?? (priceByWear
+            ? (rechargeable ? FilterWearPricing.HalfAtZero : FilterWearPricing.LinearToOne)
+            : FilterWearPricing.None);
         var treatments = writer.Results.Get(BuiltInFlows.WaterTreatments);
         var bound = treatments.CreateCartridgeRules(writer.Chemicals, minimumParticleSize, filter);
         var recovery = rechargeable ? writer.Texts.ForSource(writer.Source).Bind(StockItem.Item("water_filter_adv"), "recovery", "Restores 50 durability per night.") : null;
@@ -140,12 +148,12 @@ public static class WaterFilterContent
             b.Add<IWaterFilterRules>(filterComponent);
             b.Add<IWaterFilterWear>(filterComponent);
             if (cropCapacity) b.Add<IHarvestFilterCapacity>(filterComponent);
-            if (priceByWear) b.Add<IItemUnitValue>(filterComponent);
+            if (pricing != FilterWearPricing.None) b.Add<IItemUnitValue>(filterComponent);
             if (rechargeable) b.Add<IItemProcessor>(filterComponent);
         },
         defaultPrepare: ctx => ((WaterFilter)ctx.Filter).PrepareDefault(ctx.Sample, ctx.Convert),
         defaultOvernightRecovery: (_, filterInstance, _) => ((WaterFilter)filterInstance).RecoverDefault(),
-        defaultUnitValue: (item, price, remaining, cap) => WaterFilter.CalculateDefaultUnitValue(price, remaining, cap, rechargeable));
+        defaultUnitValue: (item, price, remaining, cap) => WaterFilter.CalculateUnitValue(price, remaining, cap, pricing));
         return def;
     }
 
@@ -240,13 +248,17 @@ public static class WaterFilterContent
                     : CalculateDefaultUnitValue(price, durability, capacity, Regenerates);
             }
         }
-        public static long CalculateDefaultUnitValue(long price, int durability, int capacity, bool regenerates)
+        public static long CalculateUnitValue(long price, int durability, int capacity, FilterWearPricing pricing)
         {
-            if (price <= 0) return 0;
-            int modifier = regenerates ? -(100 - durability * 100 / capacity) / 2 :
-                (int)Math.Round((1 + (price - 1) * (float)durability / capacity - price) / price * 100f);
-            return (long)Math.Round(price * (1 + modifier / 100d));
+            if (price <= 0 || pricing == FilterWearPricing.None || capacity <= 0) return Math.Max(0, price);
+            int clamped = Math.Clamp(durability, 0, capacity);
+            int modifier = pricing == FilterWearPricing.HalfAtZero
+                ? -(100 - (int)((long)clamped * 100 / capacity)) / 2
+                : (int)Math.Round((1 + (price - 1) * (float)clamped / capacity - price) / price * 100f);
+            return (long)Math.Clamp(Math.Round(price * (1 + modifier / 100d)), 0, long.MaxValue);
         }
+        public static long CalculateDefaultUnitValue(long price, int durability, int capacity, bool regenerates) =>
+            CalculateUnitValue(price, durability, capacity, regenerates ? FilterWearPricing.HalfAtZero : FilterWearPricing.LinearToOne);
         public WaterFilter(WaterFilterRule[] rules, int capacity, I18n.TextRef recovery = null,
             int recoveryPerNight = 50, WaterFilterDefinition definition = null)
             : this(rules, capacity, recovery, recoveryPerNight, definition, minimumParticleSize: null) { }

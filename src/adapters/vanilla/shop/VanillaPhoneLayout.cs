@@ -11,7 +11,9 @@ internal static class VanillaPhoneLayout
         var layout = new PhoneLayout {
             Panel = art.phonePanel, Book = art.phoneBookUIManager?.gameObject, Number = art.numberDisplay, Status = art.statusDisplay,
             Caller = (bubbles.clientBubble.gameObject, bubbles.clientBubble.textfield),
-            Player = (bubbles.playerBubble.gameObject, bubbles.playerBubble.textfield), Name = bubbles.clientNameTMP, NamePlate = bubbles.clientNameBubble
+            Player = (bubbles.playerBubble.gameObject, bubbles.playerBubble.textfield), Name = bubbles.clientNameTMP, NamePlate = bubbles.clientNameBubble,
+            AutoAdvance = () => EmporiumOption.Instance != null && EmporiumOption.Instance.autoNextDialog,
+            LineDelay = () => DialogUIManager.ScaleByDialogSpeed(1f) + DialogUIManager.GetTypewriterDelay()
         };
         if (art.phoneBookUIManager is {} book && book.contactElementPrefab.TryGetComponent<ContactElement>(out var contact))
         {

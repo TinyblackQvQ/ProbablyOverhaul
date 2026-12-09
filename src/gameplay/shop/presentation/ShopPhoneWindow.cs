@@ -24,6 +24,8 @@ public class PhoneLayout
     public readonly List<(GameObject Root, TMP_Text Label)> Choices = new();
     public Func<(GameObject Root, TMP_Text Label)> AddChoice;
     public Func<(RectTransform Root, Button Dial, TMP_Text Name, TMP_Text Status)> CreateContact;
+    public Func<bool> AutoAdvance;
+    public Func<float> LineDelay;
 }
 
 public class ShopPhoneWindow : IWindow, IWindowFocus, IUpdatable
@@ -40,6 +42,7 @@ public class ShopPhoneWindow : IWindow, IWindowFocus, IUpdatable
     private readonly List<RectTransform> directory = new();
     private long number;
     private double remaining;
+    private double callAdvanceRemaining = double.PositiveInfinity;
     private enum Phase { Ready, Dialing, Ringing, Connected }
     private Phase phase;
     internal static ResourceId Sound(string id) => new("ps", "sound", "phone/" + id);
@@ -114,13 +117,15 @@ public class ShopPhoneWindow : IWindow, IWindowFocus, IUpdatable
     private void Reset()
     {
         call.Close(); number = 0; phase = Phase.Ready;
+        callAdvanceRemaining = double.PositiveInfinity;
         ringing?.Stop(); ringing = null; view.Number.text = ""; Status("ready");
     }
     private void Press(int digit)
     {
         sound.Play(keyPress);
         if (digit < 0) { Reset(); Draw(); return; }
-        if (digit > 9 || phase == Phase.Connected || phase == Phase.Ringing) return;
+        if (digit > 9 || phase == Phase.Connected) return;
+        if (phase == Phase.Ringing) { ringing?.Stop(); ringing = null; }
         number = (number * 10 + digit) % 1000000000;
         view.Number.text = number.ToString(); Status("dialing");
         phase = Phase.Dialing; remaining = 2.25;
@@ -130,6 +135,22 @@ public class ShopPhoneWindow : IWindow, IWindowFocus, IUpdatable
         if (ReferenceEquals(host.Top, this))
             for (int i = 0; i <= 9; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha0 + i)) || Input.GetKeyDown((KeyCode)((int)KeyCode.Keypad0 + i))) Press(i);
+        if (phase == Phase.Connected)
+        {
+            var line = call.Current;
+            if (line != null && line.Choices.Count == 0 && view.AutoAdvance != null && view.AutoAdvance())
+            {
+                if (double.IsPositiveInfinity(callAdvanceRemaining))
+                    callAdvanceRemaining = Math.Max(0.0, view.LineDelay != null ? view.LineDelay() : 1.0);
+                else if ((callAdvanceRemaining -= elapsedSeconds) <= 0)
+                {
+                    callAdvanceRemaining = double.PositiveInfinity;
+                    Advance();
+                }
+            }
+            else callAdvanceRemaining = double.PositiveInfinity;
+            return;
+        }
         if (phase != Phase.Ringing && phase != Phase.Dialing) return;
         remaining -= elapsedSeconds;
         if (remaining > 0) return;
@@ -152,6 +173,7 @@ public class ShopPhoneWindow : IWindow, IWindowFocus, IUpdatable
     }
     private void Draw()
     {
+        callAdvanceRemaining = double.PositiveInfinity;
         var line = call.Current;
         bool player = line?.Position == DialogueSpeakerPosition.Player;
         view.Caller.Root.SetActive(line != null && !player); view.Player.Root.SetActive(player); view.NamePlate.SetActive(line != null && !player);

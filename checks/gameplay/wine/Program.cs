@@ -100,7 +100,7 @@ static class Program
         var restored = restoredItem.Components.Get<IWineBottle>();
         restored.AdvanceNight();
         Check(restored.Stage == WineStage.Finished && restored.FermentationRemaining == 0 && restored.QualityTier == 4 &&
-            restored.AlcoholStrength == 8 && restoredItem.UnitValue == 100, "resume countdown, finish and classify wine");
+            restored.AlcoholStrength == 8 && restoredItem.Get<ProbablyOverhaul.Trading.IItemValueBasis>().BaseValue == 100 && restoredItem.UnitValue == 150, "resume countdown, finish and classify wine with quality bonus");
         var alcohol = content.Categories.Get(ResourceId.Parse("ps::category/alcohol"));
         var household = content.Categories.Get(ResourceId.Parse("ps::category/household_good"));
         var luxury = content.Categories.Get(ResourceId.Parse("ps::category/luxury_item"));
@@ -113,7 +113,18 @@ static class Program
         Check(editedWine.Components.Get<ProbablyOverhaul.Nutrition.IDrinkableAlcohol>().TryDrink(out _) &&
             editedWine.Categories.Contains(household) && !editedWine.Categories.Contains(luxury), "drinking restores the empty bottle categories");
         restored.AdvanceNight();
-        Check(restored.AgeDays == 1 && restoredItem.UnitValue == 103 && !restored.TryEmptyUndrinkableWine(), "finished wine ages at ordinary rate");
+        Check(restored.AgeDays == 1 && restoredItem.Get<ProbablyOverhaul.Trading.IItemValueBasis>().BaseValue == 103 && restoredItem.UnitValue == 154 && !restored.TryEmptyUndrinkableWine(), "finished wine ages base value before quality bonus");
+        restored.SetQualityTier(5);
+        Check(restoredItem.UnitValue == 180, "tier 5 master vintage adds +75%");
+        restored.SetQualityTier(3);
+        Check(restoredItem.UnitValue == 129, "tier 3 production adds +25%");
+        restored.SetQualityTier(2);
+        Check(restoredItem.UnitValue == 103, "tier 2 homebrew has 0% quality modifier");
+        restored.SetQualityTier(1);
+        Check(restoredItem.UnitValue == 88, "tier 1 bucket brew applies -15%");
+        restored.SetQualityTier(0);
+        Check(restoredItem.UnitValue == 0, "tier 0 undrinkable applies -100%");
+        restored.SetQualityTier(4);
 
         using var fakeItem = factory.Create(Bottle);
         var fake = fakeItem.Components.Get<IWineBottle>();
@@ -139,7 +150,7 @@ static class Program
         Check(foul.TryPutIngredient(MakePoorBerry(factory), 0, 0) && foulItem.Components.Get<ILiquidContainer>().SetContents(stock.Mix(700_000, 49_000)) &&
             foul.TryStartFermentation(returned) == WineStartResult.Started, "use dirty water when total liquid meets the threshold");
         for (int i = 0; i < 4; i++) foul.AdvanceNight();
-        Check(foul.QualityTier == 0 && foul.AlcoholStrength == 0 && foul.TryEmptyUndrinkableWine() &&
+        Check(foul.QualityTier == 0 && foul.AlcoholStrength == 0 && foul.UnitValue == 0 && foul.TryEmptyUndrinkableWine() &&
             foul.Stage == WineStage.Preparing && foul.UnitValue == 15 && !foul.RecipeId.HasValue && !foul.ResultWineId.HasValue,
             "reset an undrinkable finished batch");
 
@@ -185,7 +196,7 @@ static class Program
         var restored = restoredWithoutDefinition.Components.Get<IWineBottle>();
         restored.AdvanceNight();
         Check(restored.Stage == WineStage.Finished && restored.ResultWineId.Equals(AlternateRecipes.LightWine) &&
-            restored.AlcoholStrength == 17 && restored.UnitValue == 22 && alternatives.LightCalls == 1,
+            restored.AlcoholStrength == 17 && restoredWithoutDefinition.Get<ProbablyOverhaul.Trading.IItemValueBasis>().BaseValue == 22 && restored.UnitValue == 19 && alternatives.LightCalls == 1,
             "finish a saved custom batch without re-resolving its recipe");
 
         using var second = factory.Create(Bottle);

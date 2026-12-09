@@ -17,6 +17,9 @@ public static class VanillaOptionHints
         options.OpenUI();
         var window = CustomUIManager.Instance?.GetWindow("game_options");
         if (window?.Rect == null) return;
+        // Native shop scripts are disabled when the framework hosts the scene, so poll keybind capture on the open window itself.
+        var poller = window.Rect.GetComponent<OptionKeyCapturePoller>() ?? window.Rect.gameObject.AddComponent<OptionKeyCapturePoller>();
+        poller.Options = options;
         var font = ResolveActiveFont();
         ActiveBridge?.PopulateExtraInputs(window, font);
         StyleWindowText(window, font);
@@ -69,4 +72,10 @@ public static class VanillaOptionHints
     }
 
     private static string Resolve(string key) => TMPIconHover.CustomLinks.TryGetValue(key, out var read) ? read?.Invoke() : null;
+
+    private sealed class OptionKeyCapturePoller : MonoBehaviour
+    {
+        internal GameOptionUIManager Options;
+        private void Update() => Options?.PollKeyCapture();
+    }
 }

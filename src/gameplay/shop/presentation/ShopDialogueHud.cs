@@ -113,6 +113,7 @@ public class ShopDialogueHud : ICounterDialogueView
     private Action advance;
     private Action<int> choose;
     private int shownChoices;
+    private float autoAdvanceAt = float.PositiveInfinity;
 
     internal ShopDialogueHud(CounterDialogueLayout layout, CounterDialogueContext context, ShopViewResources visuals, Audio.AudioSystem audio)
     {
@@ -152,6 +153,7 @@ public class ShopDialogueHud : ICounterDialogueView
         foreach (var choice in choices) choice.gameObject.SetActive(false);
         playback?.Release(); playback = null;
         bubble = null; showing = null; shownChoices = 0;
+        autoAdvanceAt = float.PositiveInfinity;
     }
     public void Invalidate() => invalidated = true;
     public void AdvanceFromBubble()
@@ -202,7 +204,24 @@ public class ShopDialogueHud : ICounterDialogueView
     }
     public void UpdateChoices()
     {
-        if (showing != null && layout.AdvancePressed()) AdvanceFromBubble();
+        if (showing != null && layout.AdvancePressed != null && layout.AdvancePressed())
+        {
+            AdvanceFromBubble();
+            if (showing == null) return;
+        }
+        if (showing != null && shownChoices == 0 && showing.Choices.Count == 0 && !Revealing &&
+            layout.AutoAdvance != null && layout.AutoAdvance())
+        {
+            if (float.IsPositiveInfinity(autoAdvanceAt))
+                autoAdvanceAt = Time.time + Math.Max(0f, layout.LineDelay != null ? layout.LineDelay() : 1f);
+            else if (Time.time >= autoAdvanceAt)
+            {
+                autoAdvanceAt = float.PositiveInfinity;
+                advance();
+                return;
+            }
+        }
+        else autoAdvanceAt = float.PositiveInfinity;
         for (int i = 0; i < shownChoices; i++)
         {
             bool available = showing.Choices[i].Available;
