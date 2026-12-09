@@ -36,6 +36,7 @@ internal static class PowerSourceContent
                         b.Add<IRechargeablePower>(battery);
                         if (recharge != 0) b.Add<IEarlyItemProcessor>(new Recharge(battery, recharge));
                     }
+                    b.Add<IStoredItemPower>(power);
                     b.Add<IItemPower>(power);
                     var gauge = new EnergyCreditGauge(power, charge, baseValue, valuePercent, disposable ? disposableHint : null) { Recovery=recovery, Rate=recharge };
                     if (disposable) b.Add<ShopSpriteReference>(levels[0]);
