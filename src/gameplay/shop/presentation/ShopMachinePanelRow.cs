@@ -146,6 +146,7 @@ internal sealed class ShopMachinePanelRow
 
     internal static Vector2 ArrangeCommands(ShopViewResources art, List<Button> buttons)
     {
+        if (buttons == null || buttons.Count == 0) return Vector2.zero;
         var skin = art.MachineSkin;
         int width = skin.ButtonHeight;
         foreach (var button in buttons)

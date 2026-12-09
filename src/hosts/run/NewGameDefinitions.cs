@@ -18,6 +18,10 @@ public sealed class StartingScenarioDefinition : FunctionDefinition
     public IReadOnlyList<TextRef> StartingDetails { get; set; }
     public bool ForceSkipIntro { get; }
     public bool ConfirmOnFirstRun { get; }
+    /// <summary>When true (default), base game opening grants the standard dossier documents (mentor contract, skip-intro cards and handbook).</summary>
+    public bool IncludeStandardDossier { get; set; } = true;
+    /// <summary>When true (default), base game opening grants standard starter tools, guides and cassettes (opted out by minimalist starts such as Rock Bottom).</summary>
+    public bool IncludeStandardSupplies { get; set; } = true;
     public HandlerSlot<Action<GameRun>> InitializeNew { get; }
     public HandlerSlot<Action<Player>> AssemblePlayer { get; }
 

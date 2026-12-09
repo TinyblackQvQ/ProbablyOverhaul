@@ -469,7 +469,7 @@ public partial class UnityShopScene
             left += Math.Max(grid.Width * size, title == null ? 0 : 52) + 8;
             height = Math.Max(height, top + size * grid.Height);
         }
-        if (content.Commands is { } commands)
+        if (content.Commands is { Count: > 0 } commands)
         {
             var described = commands as IItemPanelCommands;
             int count = commands.Count;

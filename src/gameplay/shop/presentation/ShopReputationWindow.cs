@@ -22,6 +22,8 @@ public class ReputationLayout
 {
     public GameObject uiPanel;
     public GameObject[] SampleRows;
+    public RectTransform RowContainer;
+    public ScrollRect RowScroll;
     public TMP_Text perkTitle, perkdescription, perkFlavorText, perkStatus, perkProgress;
     public Sprite spriteStar, spriteHappy, spriteSmile, spriteSad, spriteAngry, spriteSkull;
     public Func<ReputationRow> Row;
@@ -32,6 +34,7 @@ public class ReputationLayout
 
 public class ShopReputationWindow : IWindow, IWindowFocus
 {
+    public static readonly Color DefaultTitleColor = new(0.16f, 0.16f, 0.16f, 1f);
     private readonly ReputationLayout art;
     private readonly RectTransform layer;
     private readonly ShopSession shop;
@@ -63,7 +66,7 @@ public class ShopReputationWindow : IWindow, IWindowFocus
             var row = art.Row();
             rows.Add(row.gameObject);
             row.reputationTitle.text = faction.Name.Resolve(shop.Text);
-            if (ColorUtility.TryParseHtmlString("#" + faction.TitleColor, out var color)) row.reputationTitle.color = color;
+            row.reputationTitle.color = ResolveTitleColor(faction.TitleColor);
             void Update(ReputationStanding _, double previous, double value)
             {
                 row.reputationNumber.text = value.ToString("F2") + "/200";
@@ -92,7 +95,92 @@ public class ShopReputationWindow : IWindow, IWindowFocus
                 };
             }
         }
+        RefreshRowScroll();
     }
+
+    private void RefreshRowScroll()
+    {
+        var scroll = art.RowScroll;
+        var container = art.RowContainer;
+        if (scroll == null || container == null || scroll.viewport == null) return;
+        LayoutRebuilder.ForceRebuildLayoutImmediate(container);
+        float viewportWidth = scroll.viewport.rect.width;
+        float preferred = MeasureRowWidth(container);
+        float targetWidth = Math.Max(viewportWidth, preferred);
+        container.sizeDelta = new Vector2(targetWidth, container.sizeDelta.y);
+        container.anchoredPosition = Vector2.zero;
+        scroll.StopMovement();
+        scroll.horizontal = preferred > viewportWidth + 0.5f;
+        scroll.horizontalNormalizedPosition = 0f;
+        LayoutRebuilder.ForceRebuildLayoutImmediate(container);
+    }
+
+    private static float MeasureRowWidth(RectTransform container)
+    {
+        float preferred = LayoutUtility.GetPreferredWidth(container);
+        if (container.TryGetComponent<HorizontalLayoutGroup>(out var group))
+        {
+            float sum = group.padding.left + group.padding.right;
+            int visible = 0;
+            for (int i = 0; i < container.childCount; i++)
+            {
+                if (container.GetChild(i) is not RectTransform child || !child.gameObject.activeSelf) continue;
+                float width = LayoutUtility.GetPreferredWidth(child);
+                if (width <= 0.5f) width = child.rect.width;
+                sum += width;
+                visible++;
+            }
+            if (visible > 1) sum += group.spacing * (visible - 1);
+            preferred = Math.Max(preferred, sum);
+        }
+        return preferred;
+    }
+
+    /// <summary>Parses a faction hex color (with or without leading '#'), falling back to dark ink when missing or malformed.</summary>
+    public static Color ResolveTitleColor(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return DefaultTitleColor;
+        string trimmed = raw.Trim();
+        if (trimmed[0] == '#') trimmed = trimmed.Substring(1);
+        if (trimmed.Length is 3 or 4)
+        {
+            if (!TryHexNibble(trimmed[0], out int r) || !TryHexNibble(trimmed[1], out int g) || !TryHexNibble(trimmed[2], out int b))
+                return DefaultTitleColor;
+            int a = 15;
+            if (trimmed.Length == 4 && !TryHexNibble(trimmed[3], out a)) return DefaultTitleColor;
+            return new Color((r * 17) / 255f, (g * 17) / 255f, (b * 17) / 255f, (a * 17) / 255f);
+        }
+        if (trimmed.Length is 6 or 8)
+        {
+            if (!TryHexByte(trimmed, 0, out int r) || !TryHexByte(trimmed, 2, out int g) || !TryHexByte(trimmed, 4, out int b))
+                return DefaultTitleColor;
+            int a = 255;
+            if (trimmed.Length == 8 && !TryHexByte(trimmed, 6, out a)) return DefaultTitleColor;
+            return new Color(r / 255f, g / 255f, b / 255f, a / 255f);
+        }
+        return DefaultTitleColor;
+    }
+
+    private static bool TryHexNibble(char c, out int value)
+    {
+        if (c is >= '0' and <= '9') { value = c - '0'; return true; }
+        if (c is >= 'a' and <= 'f') { value = 10 + (c - 'a'); return true; }
+        if (c is >= 'A' and <= 'F') { value = 10 + (c - 'A'); return true; }
+        value = 0;
+        return false;
+    }
+
+    private static bool TryHexByte(string text, int offset, out int value)
+    {
+        if (TryHexNibble(text[offset], out int hi) && TryHexNibble(text[offset + 1], out int lo))
+        {
+            value = (hi << 4) | lo;
+            return true;
+        }
+        value = 0;
+        return false;
+    }
+
     private static float BarHeight(int amount) => .655f * amount;
     private static readonly string[] Positive = { "neutral", "known", "established", "recognized", "dependable", "recommended", "trusted", "highly_rated", "renowned", "esteemed", "prestigious" };
     private static readonly string[] Negative = { "neutral", "inconsistent", "disfavored", "unreliable", "shady", "dubious", "questionable", "notorious", "disreputable", "avoided", "boycotted" };

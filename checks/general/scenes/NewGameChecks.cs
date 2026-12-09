@@ -99,6 +99,7 @@ static class NewGameChecks
 
         CheckWaterOpening(bus);
         BaseOpeningChecks.Run(bus);
+        OpeningAndPanelRegressionChecks.Run(bus);
         Console.WriteLine("NEW GAME PASS choices, first-run locks, run snapshot, difficulty binding and restore.");
     }
 

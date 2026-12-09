@@ -33,7 +33,7 @@ public static class VanillaOptionHints
         TMP_FontAsset font = null;
         for (int i = 0; i < ids.Count; i++)
         {
-            string key = "mod_config_" + ids[i];
+            string key = ModConfigWindow.WINDOW_ID_PREFIX + ids[i];
             var window = ui.GetWindow(key);
             if (window == null || !window.IsAlive)
             {
@@ -44,6 +44,7 @@ public static class VanillaOptionHints
                 continue;
 
             styledModConfigWindows[key] = window;
+            bridge.EnhanceModConfigWindow(ids[i], window);
             font ??= ResolveActiveFont();
             StyleWindowText(window, font);
         }
