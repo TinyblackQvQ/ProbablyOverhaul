@@ -60,12 +60,17 @@ internal static class StorageBayExpansion
         public int PageCount => Slots.Count / size;
         public int MaximumPages => step==0?2:names.Length;
         public string PageName(int index) => (uint)index < (uint)PageCount ? names[index] ?? tab.Format(index+1) : throw new ArgumentOutOfRangeException(nameof(index));
+        private static string NormalizeTabName(string name)
+        {
+            name = (name ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
+            return name.Length > 12 ? name.Substring(0, 12).TrimEnd() : name;
+        }
         public void RenamePage(int index,string name)
         {
             if ((uint)index >= (uint)PageCount) throw new ArgumentOutOfRangeException(nameof(index));
             Owner.Runtime?.RequireMainThread();
-            name=(name ?? "").Replace('\r',' ').Replace('\n',' ').Trim();
-            names[index]=name.Length==0 ? null : name.Substring(0,Math.Min(12,name.Length));
+            name = NormalizeTabName(name);
+            names[index] = name.Length == 0 ? null : name;
             Changed?.Invoke(); MarkDataChanged();
         }
         protected override SlotGrid RegionAt(int index) => new(index/size*size,Grid.Width,Grid.Height);
@@ -201,10 +206,9 @@ internal static class StorageBayExpansion
                             field.SetTextWithoutNotify(currentTitle);
                             return;
                         }
-                        string normalized = (s ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
-                        if (normalized.Length > 12) normalized = normalized.Substring(0, 12);
+                        string normalized = NormalizeTabName(s);
                         string defaultTitle = tab.Format(index + 1);
-                        if (string.Equals(normalized, defaultTitle, StringComparison.Ordinal))
+                        if (string.Equals(normalized, NormalizeTabName(defaultTitle), StringComparison.Ordinal))
                         {
                             if (names[index] != null) RenamePage(index, "");
                             else field.SetTextWithoutNotify(defaultTitle);

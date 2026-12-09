@@ -191,7 +191,7 @@ public partial class UnityShopScene
         if (componentWindows.TryGetValue(target.Item, out var existing))
             Windows.Close(existing.Window);
         if (customWindows.ContainsKey(target.Item)) CloseCustomWindow(target.Item);
-        if (built != null && PresentItemWindow(target)) return;
+        if (built != null && PresentItemWindow(target, null, null, null, built)) return;
         if (!canRead) return;
         var item = target.Item;
         ItemWindowContent view = item.TryGet<IInspectionView>(out var custom)
@@ -215,7 +215,11 @@ public partial class UnityShopScene
     }
 
     public bool PresentItemWindow(ShopWindowTarget target, RectTransform anchor = null, WindowPlacement? placement = null,
-        Vector2? screenPoint = null)
+        Vector2? screenPoint = null) =>
+        PresentItemWindow(target, anchor, placement, screenPoint, prebuilt: null);
+
+    private bool PresentItemWindow(ShopWindowTarget target, RectTransform anchor, WindowPlacement? placement,
+        Vector2? screenPoint, ItemWindowContent prebuilt)
     {
         var item = target.Item;
         if (!shop.CanOpenWindow(target, readOnly: true)) return false;
@@ -234,7 +238,7 @@ public partial class UnityShopScene
             if (shop.CanOpenWindow(existingWindow.Target,existingWindow.ReadOnly) && Windows.Focus(existingWindow.Window)) return true;
             Windows.Close(existingWindow.Window);
         }
-        var content = ItemWindows.Build(item);
+        var content = prebuilt ?? ItemWindows.Build(item);
         if (!placement.HasValue && content?.OpenBesideItem == true)
         {
             if (anchor == null && !target.Pocket.HasValue && GetView(target.Area).ItemImages.TryGetValue(target.Root, out var icon)) anchor = icon.rectTransform;
