@@ -8,7 +8,7 @@ using ProbablyOverhaul.I18n;
 
 namespace ProbablyOverhaul.Shop;
 
-internal sealed class NightDebris : ItemComponent, IShopFixture, IItemStateComponent, IItemInfoProvider
+internal sealed class NightDebris : ItemComponent, IDebrisPile, IShopFixture, IItemStateComponent, IItemInfoProvider
 {
     internal bool RequiresCrew { get; }
     private readonly TextRef progress, fixedHint;

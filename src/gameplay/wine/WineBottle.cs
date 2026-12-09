@@ -45,7 +45,8 @@ public interface IWineBottle : IItemComponent
 
 public sealed class WineBottleDefinition : ItemDefinition
 {
-    internal I18n.TextRef RemainingText, AgeText, StartText, NoIngredientsText, NoWaterText;
+    public I18n.TextRef RemainingText, AgeText;
+    internal I18n.TextRef StartText, NoIngredientsText, NoWaterText;
     private Chemical alcoholSubstance;
     private readonly ShapeGrid shape;
     private readonly ChemicalScheduler chemistry;

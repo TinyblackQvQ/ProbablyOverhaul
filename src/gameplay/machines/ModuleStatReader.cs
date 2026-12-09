@@ -40,15 +40,34 @@ public abstract class ModuleStatReader : FunctionDefinition
         return null;
     }
 
-    /// <summary>Read effective contribution stats for an installed module item using universal or dedicated module contracts.</summary>
-    public static ModuleStats ReadContribution(IReadOnlyList<ModuleStatReader> readers, IGameItem item)
+    /// <summary>Read base stats, effective contribution, and primary module component for universal or dedicated module contracts.</summary>
+    public static bool TryReadStats(IReadOnlyList<ModuleStatReader> readers, IGameItem item,
+        out ModuleStats permanent, out ModuleStats contribution, out IItemComponent primary)
     {
-        if (item == null) return default;
-        if (item.TryGet<IMachineModule>(out var generic)) return generic.Contribution;
-        if (readers == null) return default;
-        var reader = Resolve(readers, item, out var source);
-        return reader?.ReadBound(source) ?? default;
+        if (item != null)
+        {
+            if (item.TryGet<IMachineModule>(out var generic))
+            {
+                permanent = generic.BaseStats;
+                contribution = generic.Contribution;
+                primary = generic;
+                return true;
+            }
+            if (readers != null && Resolve(readers, item, out var source) is { } reader)
+            {
+                permanent = contribution = reader.ReadBound(source);
+                primary = source;
+                return true;
+            }
+        }
+        permanent = contribution = default;
+        primary = null;
+        return false;
     }
+
+    /// <summary>Read effective contribution stats for an installed module item using universal or dedicated module contracts.</summary>
+    public static ModuleStats ReadContribution(IReadOnlyList<ModuleStatReader> readers, IGameItem item) =>
+        TryReadStats(readers, item, out _, out var contribution, out _) ? contribution : default;
 
     internal static ModuleStats Permanent(IReadOnlyList<ModuleStatReader> readers, IGameItem item)
     {

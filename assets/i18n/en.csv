@@ -64,6 +64,17 @@ interface/shop:run_open_failed,Could not open this run. Your saved games are sti
 interface/shop:load_run_empty,No saved runs yet.
 interface/shop:load_run_unreadable,Could not read the save folder.
 interface/shop:load_run_partial,Some save slots could not be read.
+interface/shop:load_compat_danger_title,Downgrade Warning
+interface/shop:load_compat_game_downgrade,Warning: this save was created on a newer game version ({0} -> {1}). Downgrading may cause data loss or fail to load.
+interface/shop:load_compat_game_upgrade,This save is from an older game version ({0} -> {1}). Confirm to continue.
+interface/shop:load_compat_game_different,Game version differs from this save ({0} -> {1}).
+interface/shop:load_compat_po_downgrade,Warning: this save was created on a newer ProbablyOverhaul version ({0} -> {1}). Downgrading may cause data loss or fail to load.
+interface/shop:load_compat_po_upgrade,This save is from an older ProbablyOverhaul version ({0} -> {1}). Confirm to continue.
+interface/shop:load_compat_po_different,ProbablyOverhaul version differs from this save ({0} -> {1}).
+interface/shop:load_compat_mods_missing,Missing mods: {0}
+interface/shop:load_compat_mods_added,Added mods: {0}
+interface/shop:load_compat_mods_changed,Changed mod versions: {0}
+interface/shop:load_compat_more,... (+{0})
 interface/chem_finisher:purity,Purity
 interface/chem_finisher:recipes,Product recipes
 interface/chem_finisher:match,Match liquid

@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine.UI;
 using ProbablyOverhaul.Content;
@@ -76,7 +77,7 @@ internal sealed class InstalledRunMenu : MonoBehaviour
             menu.Resources.SavedRuns = saves;
             menu.Resources.LoadRun = (slot, revision) => Begin(null, slot, revision);
             menu.Resources.NewGameWindow = scene => new VanillaNewRunWindow(scene);
-            menu.Resources.LoadGameWindow = scene => new VanillaLoadRunWindow(scene, scene.SavedRuns, scene.LoadRun);
+            menu.Resources.LoadGameWindow = scene => new VanillaLoadRunWindow(scene, scene.SavedRuns, scene.LoadRun, CurrentSaveEnvironment);
             app.StartApplication(content, menu.Resources, request => Begin(request, Guid.NewGuid(), Guid.Empty),
                 () => !PlayerPrefs.HasKey(StartedKey) && saves.ListSlots(Debug.LogException).Count == 0 && SaveFiles.IndexLoad("totalRunCount", 0) == 0,
                 menu.Input, view =>
@@ -194,7 +195,34 @@ internal sealed class InstalledRunMenu : MonoBehaviour
         if (fade != null) { fade.gameObject.SetActive(false); Destroy(fade.gameObject); fade = null; }
     }
 
-    private void Save() => saves.Save(activeSlot, run, PlayerStore.VERSION, LocHelper.GetCurrentLocaleCode(), EmporiumOption.SaveHistoryDays);
+    private static SaveEnvironment CurrentSaveEnvironment()
+    {
+        string frameworkVersion = "";
+        List<SavedModEntry> mods = null;
+        if (ModLoader.Mods != null)
+        {
+            mods = new List<SavedModEntry>();
+            foreach (var mod in ModLoader.Mods)
+            {
+                if (mod == null || !mod.IsEnabled || mod.Manifest == null || string.IsNullOrWhiteSpace(mod.Manifest.ID))
+                    continue;
+                if (string.Equals(mod.Manifest.ID, InstalledGameContent.ModId, StringComparison.OrdinalIgnoreCase))
+                {
+                    frameworkVersion = mod.Manifest.ModVersion ?? "";
+                    continue;
+                }
+                mods.Add(new SavedModEntry(mod.Manifest.ID, mod.Manifest.Name, mod.Manifest.ModVersion));
+            }
+        }
+        return new SaveEnvironment(PlayerStore.VERSION, frameworkVersion, mods);
+    }
+
+    private void Save()
+    {
+        var env = CurrentSaveEnvironment();
+        saves.Save(activeSlot, run, env.GameVersion, LocHelper.GetCurrentLocaleCode(), EmporiumOption.SaveHistoryDays,
+            env.FrameworkVersion, env.Mods);
+    }
 
     private void Leave()
     {

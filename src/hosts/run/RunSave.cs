@@ -1,13 +1,19 @@
 using System;
+using System.Collections.Generic;
 
 namespace ProbablyOverhaul.NewGame;
 
 public static class RunSave
 {
-    public static void Save(this RunSaveLibrary library, Guid slot, GameRun run, string version, string locale, int keep)
+    public static void Save(this RunSaveLibrary library, Guid slot, GameRun run, string version, string locale, int keep) =>
+        Save(library, slot, run, version, locale, keep, null, null);
+
+    public static void Save(this RunSaveLibrary library, Guid slot, GameRun run, string version, string locale, int keep,
+        string frameworkVersion, IReadOnlyList<SavedModEntry> mods)
     {
         if (run == null) throw new ArgumentNullException(nameof(run));
         var snapshot = run.SaveData();
-        library.Save(slot, snapshot, (int)snapshot["day"], (long)snapshot["player"]["credits"], run.Scenario.Id, version, locale, keep);
+        library.Save(slot, snapshot, (int)snapshot["day"], (long)snapshot["player"]["credits"], run.Scenario.Id, version, locale, keep,
+            frameworkVersion, mods);
     }
 }
