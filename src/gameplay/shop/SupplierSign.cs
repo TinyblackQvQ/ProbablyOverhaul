@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Agriculture;
+using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
@@ -17,14 +18,22 @@ public sealed class SupplierSign : IDisplayVisitor, ISharableComponent
     public static readonly IReadOnlyList<int> ElectronicGuaranteed = Array.AsReadOnly(new[] { 0, 1, 2, 3 });
     public static readonly IReadOnlyList<int> PlasticGuaranteed = Array.AsReadOnly(new[] { 2, 3, 4, 5 });
     public static readonly IReadOnlyList<int> PlasticRolls = Array.AsReadOnly(new[] { 3, 3, 4, 5 });
-    public const int GunsmithMaterialBonus = 4;
-    public const int ThiefGunsmithGunParts = 3;
+    public static int GunsmithMaterialBonus { get; } = 4;
+    public static int ThiefGunsmithGunParts { get; } = 3;
 
     public static int GetMaterialTier(int day)
     {
         int tier = 0;
         while (tier < MaterialTierDays.Count && day >= MaterialTierDays[tier]) tier++;
         return tier;
+    }
+
+    public static int GetMaterialTier(ShopSession shop, int day)
+    {
+        int tier = shop != null && shop.Catalog.Results.Get(BuiltInFlows.EquipmentSupplyPolicies).TryGet(EquipmentSupplyPolicyDefinition.DefaultId, out var policy)
+            ? policy.ResolveMaterialTier.Value(day)
+            : GetMaterialTier(day);
+        return Math.Clamp(tier, 0, MaterialTierDays.Count);
     }
 
     private readonly ResourceId sign, scavenger, thief;
@@ -102,7 +111,7 @@ public sealed class SupplierSign : IDisplayVisitor, ISharableComponent
                 break;
             case ("Material", false):
             {
-                int tier = GetMaterialTier(shop.Day);
+                int tier = GetMaterialTier(shop, shop.Day);
                 int gunsmithBonus = IsGunsmithShop(shop) ? GunsmithMaterialBonus : 0;
                 Offer("screwdriver", 20);
                 Offer("welder", 10);

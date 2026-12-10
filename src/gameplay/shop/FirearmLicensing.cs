@@ -57,7 +57,7 @@ public sealed class FirearmLicensing : Components.IComponent
         "printer_chip_combat_knife", "printer_chip_combat_machete"
     }, StockItem.Item));
 
-    public const int GunsmithBayChanceWhenOwned = 50;
+    public static int GunsmithBayChanceWhenOwned { get; } = 50;
 
     /// <summary>Returns unowned printer chips registered in <see cref="BuiltInFlows.PermitGuaranteedChips"/> whose permit tier or required upgrade is unlocked.</summary>
     public static System.Collections.Generic.List<ResourceId> GetGuaranteedChipIds(ShopSession shop)
@@ -170,6 +170,12 @@ public sealed class FirearmLicensing : Components.IComponent
                 w.Register(application);
             }
         });
+        plan.OnRegister(BuiltInFlows.EquipmentSupplyPolicies, static w =>
+            w.Register(new EquipmentSupplyPolicyDefinition(
+                EquipmentSupplyPolicyDefinition.DefaultId,
+                EquipmentSuppliers.DefaultExtraGunChance,
+                SupplierContacts.DefaultDeliveryDelay,
+                SupplierSign.GetMaterialTier)));
         plan.OnRegister(BuiltInFlows.PermitGuaranteedChips, static w =>
         {
             void RegisterPool(int level, System.Collections.Generic.IReadOnlyList<ResourceId> pool)

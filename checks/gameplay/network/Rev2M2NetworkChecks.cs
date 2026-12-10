@@ -25,10 +25,32 @@ internal static class Rev2M2NetworkChecks
     {
         internal static readonly ResourceId Tier1ExtraChip = StockItem.Item("printer_chip_small_bottle");
         internal static readonly ResourceId WaterUpgradeChip = StockItem.Item("printer_chip_gun_part");
+        internal static readonly ResourceId SpringWaterSource = new("example", "water_source", "spring");
+        internal int IntroducedCallbacks;
+        internal int PolicyConsumedCallbacks;
         internal SyntheticFlowExtensionMod() : base("example") { }
 
         public override void ConfigureRegistration(RegistrationPlan plan)
         {
+            plan.OnRegister(BuiltInFlows.ShopWaterSources, static w =>
+                w.Register(new ShopWaterSourceDefinition(SpringWaterSource, priority: 300,
+                    static _ => 9800, static _ => true, static _ => "Spring Line")));
+            plan.OnRegister(BuiltInFlows.EquipmentSupplyPolicies, w =>
+            {
+                var policy = w.Get(EquipmentSupplyPolicyDefinition.DefaultId);
+                w.Edit(policy.ComputeExtraGunChance).RegAfter(static (ref FunctionCall<(ShopSession Shop, int BaseChance), int> call) =>
+                    call.Result = Math.Min(100, call.Result + 7));
+                w.Edit(policy.ComputeSupplierDeliveryDelay).RegAfter(static (ref FunctionCall<(ShopSession Shop, int BaseDays), int> call) =>
+                    call.Result = call.Result + 2);
+                w.Edit(policy.ResolveMaterialTier).RegAfter(static (ref FunctionCall<int, int> call) =>
+                    call.Result = Math.Min(3, call.Result + 1));
+                w.Edit(policy.OnIntroduceSuppliers).RegAfter((ref FunctionCall<ShopSession, ValueTuple> _) => IntroducedCallbacks++);
+            });
+            plan.OnRegister(BuiltInFlows.NightEatingPolicies, w =>
+            {
+                var policy = w.Get(NightEatingPolicyDefinition.DefaultId);
+                w.Edit(policy.OnItemConsumed).RegAfter((ref FunctionCall<(ShopSession, IGameItem, int), ValueTuple> _) => PolicyConsumedCallbacks++);
+            });
             plan.OnRegister(BuiltInFlows.PermitGuaranteedChips, static w =>
             {
                 w.Register(new PermitGuaranteedChipDefinition(new ResourceId("example", "permit_guaranteed_chip", "small_bottle"), 1, Tier1ExtraChip));
@@ -357,11 +379,38 @@ internal static class Rev2M2NetworkChecks
 
     private static void CheckFlowExtensions(ContentRegistration baselineContent, EventBus bus, Action<bool, string> check)
     {
+        var extMod = new SyntheticFlowExtensionMod();
         var extended = new ContentRegistration(new ItemRegistry(), bus);
-        extended.Load(new ContentMod[] { new BaseGameContent(), new SyntheticFlowExtensionMod() });
+        extended.Load(new ContentMod[] { new BaseGameContent(), extMod });
 
         using var baseRun = CreateRun(baselineContent);
-        using var extRun = CreateRun(extended);
+        using var extRun = CreateRun(extended, "apprentice", "night_eating");
+        var extWater = extRun.Shop.Get<IShopWaterSourceSelector>();
+        check(extWater.ActiveSourceId?.Equals(SyntheticFlowExtensionMod.SpringWaterSource) == true &&
+            extWater.Purity == 9800 && extWater.ReadActiveFixtureText(extRun.Shop.Texts) == "Spring Line",
+            "BuiltInFlows.ShopWaterSources registers priority-ordered declarative faucet source");
+        check(baseRun.Shop.Get<IShopWaterSourceSelector>().ActiveSourceId == null,
+            "ShopWaterSources stays isolated to its ContentRegistration");
+        var purityModSource = new object();
+        var baseSupply = baseRun.Shop.Get<ShopWaterSupply>();
+        int baseGutter = baseSupply.GutterPurity.BaseValue;
+        baseSupply.GutterPurity.SetModifier(purityModSource, 125);
+        check(baseSupply.GutterPurity.Value == baseGutter + 125, "ShopWaterSupply.GutterPurity accepts additive modifiers");
+        baseSupply.GutterPurity.RemoveModifier(purityModSource);
+        check(baseSupply.GutterPurity.Value == baseGutter, "removing GutterPurity modifier restores base purity");
+
+        check(EquipmentSuppliers.GetExtraGunChance(extRun.Shop, EquipmentSuppliers.SecondGunBaseChance) ==
+            EquipmentSuppliers.GetExtraGunChance(baseRun.Shop, EquipmentSuppliers.SecondGunBaseChance) + 7,
+            "EquipmentSupplyPolicyDefinition.ComputeExtraGunChance HandlerSlot intercepts chance");
+        check(SupplierContacts.ComputeDeliveryDelay(extRun.Shop, 1) == 3 &&
+            SupplierContacts.ComputeDeliveryDelay(baseRun.Shop, 1) == 1,
+            "EquipmentSupplyPolicyDefinition.ComputeSupplierDeliveryDelay HandlerSlot intercepts delay");
+        check(SupplierSign.GetMaterialTier(extRun.Shop, 1) == 1 && SupplierSign.GetMaterialTier(baseRun.Shop, 1) == 0,
+            "EquipmentSupplyPolicyDefinition.ResolveMaterialTier HandlerSlot intercepts tier");
+        int introBefore = extMod.IntroducedCallbacks;
+        SupplierContacts.IntroduceAllWithoutSamples(extRun.Shop);
+        check(extMod.IntroducedCallbacks == introBefore + 1, "OnIntroduceSuppliers HandlerSlot fires during supplier introduction");
+
         var baseAccount = baseRun.Shop.Get<NetworkAccount>();
         var extAccount = extRun.Shop.Get<NetworkAccount>();
         var waterTrader = new ResourceId("ps", "network_upgrade", "water_trader");
@@ -392,6 +441,36 @@ internal static class Rev2M2NetworkChecks
             "protected_property remains excluded even when matched by a NightEatingCalorieRule");
         check(NightEatingState.GetCalories(baseRun.Shop, baseTablet) == 0,
             "NightEatingCalorieRules stay isolated to their ContentRegistration");
+
+        var nightState = extRun.Player.Get<INightEatingState>();
+        var modSource = new object();
+        nightState.BurnPerNight.SetModifier(modSource, 300);
+        nightState.MaxReserve.SetModifier(modSource, 1000);
+        nightState.MaxDeficit.SetModifier(modSource, 500);
+        nightState.ChanceStepSize.SetModifier(modSource, -200);
+        nightState.AddCalories(2800);
+        check(nightState.Balance == 3000, "INightEatingState.MaxReserve modifier raises calorie cap");
+        nightState.SettleNight(extRun.Shop, new Random(1));
+        check(nightState.Balance == 2500, "INightEatingState.BurnPerNight modifier increases nightly burn");
+        nightState.ChanceStepSize.RemoveModifier(modSource);
+        foreach (var existing in extRun.Shop.OwnedItems().Where(i => NightEatingState.GetCalories(extRun.Shop, i) > 0).ToList())
+            existing.Destroy();
+        for (int i = 0; i < 10; i++) nightState.SettleNight(extRun.Shop, new Random(1));
+        check(nightState.Balance == -1500, "INightEatingState.MaxDeficit modifier expands deficit floor");
+        nightState.ChanceStepSize.SetModifier(modSource, -200);
+        check(nightState.TriggerChance == 0, "non-positive effective ChanceStepSize safely yields 0% without dividing by zero");
+        nightState.ChanceStepSize.RemoveModifier(modSource);
+        int eventFired = 0;
+        nightState.ItemConsumed += (_, _, kcal) => eventFired += kcal;
+        var tabletMeal = extended.ItemFactory.Create("ps::item/water_tablet");
+        check(extRun.Shop.Counter.PlaceInFirstSpace(tabletMeal), "place flow-scored meal");
+        int policyBefore = extMod.PolicyConsumedCallbacks;
+        check(ReferenceEquals(nightState.SettleNight(extRun.Shop, new Random(1)), tabletMeal) &&
+            extMod.PolicyConsumedCallbacks == policyBefore + 1 && eventFired == 750,
+            "NightEatingPolicyDefinition.OnItemConsumed and INightEatingState.ItemConsumed both fire");
+        nightState.BurnPerNight.RemoveModifier(modSource);
+        nightState.MaxReserve.RemoveModifier(modSource);
+        nightState.MaxDeficit.RemoveModifier(modSource);
     }
 
     private static void CheckLayoutAndStockingAhead(ContentRegistration content, ItemRuntimeContext runtime, Action<bool, string> check)

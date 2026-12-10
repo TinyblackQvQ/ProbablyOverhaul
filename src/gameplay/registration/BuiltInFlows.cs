@@ -67,10 +67,16 @@ public static class BuiltInFlows
     public static readonly ContentFlow<DefinitionWriter<PhoneContactDefinition>, IReadOnlyList<PhoneContactDefinition>> PhoneContacts = new(Id("phone_contacts"));
     public static readonly ContentFlow<DefinitionWriter<CustomerDefinition>, IReadOnlyList<CustomerDefinition>> Customers =
         new(Id("customers"));
+    public static readonly ContentFlow<DefinitionWriter<Chemistry.ShopWaterSourceDefinition>, IReadOnlyList<Chemistry.ShopWaterSourceDefinition>> ShopWaterSources =
+        new(Id("shop_water_sources"));
+    public static readonly ContentFlow<DefinitionWriter<Shop.EquipmentSupplyPolicyDefinition>, PublishedDefinitions<Shop.EquipmentSupplyPolicyDefinition>> EquipmentSupplyPolicies =
+        new(Id("equipment_supply_policies"));
     public static readonly ContentFlow<DefinitionWriter<Perks.SpecialistGroupDefinition>, PublishedDefinitions<Perks.SpecialistGroupDefinition>> SpecialistGroups =
         new(Id("specialist_groups"));
     public static readonly ContentFlow<DefinitionWriter<Perks.NightEatingCalorieRule>, IReadOnlyList<Perks.NightEatingCalorieRule>> NightEatingCalorieRules =
         new(Id("night_eating_calorie_rules"));
+    public static readonly ContentFlow<DefinitionWriter<Perks.NightEatingPolicyDefinition>, PublishedDefinitions<Perks.NightEatingPolicyDefinition>> NightEatingPolicies =
+        new(Id("night_eating_policies"));
     public static readonly ContentFlow<DefinitionWriter<NetworkUpgradeDefinition>, PublishedDefinitions<NetworkUpgradeDefinition>> NetworkUpgrades = new(Id("network_upgrades"));
     public static readonly ContentFlow<DefinitionWriter<Shop.PermitGuaranteedChipDefinition>, PublishedDefinitions<Shop.PermitGuaranteedChipDefinition>> PermitGuaranteedChips =
         new(Id("permit_guaranteed_chips"));
@@ -227,8 +233,11 @@ public static class BuiltInFlows
         InSequence(Shop.ShopCalendar.DefineFlow(plan));
         InSequence(UndergroundExchangeOffer.DefineFlow(plan));
         InSequence(ShopNightServices.DefineFlow(plan));
+        InSequence(plan.DefineOrdered(ShopWaterSources, source => source.Priority));
+        InSequence(plan.DefineDefinitions(EquipmentSupplyPolicies));
         InSequence(plan.DefineDefinitions(SpecialistGroups));
         InSequence(plan.DefineOrdered(NightEatingCalorieRules, rule => rule.Priority));
+        InSequence(plan.DefineDefinitions(NightEatingPolicies));
         InSequence(NetworkAccount.DefineFlow(plan));
         InSequence(plan.DefineDefinitions(PermitGuaranteedChips));
         Definitions(PhoneServices, content.Shop.Register, content.Shop.ClosePhoneServices);

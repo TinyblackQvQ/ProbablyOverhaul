@@ -14,15 +14,20 @@ namespace ProbablyOverhaul.Shop;
 
 public static class EquipmentSuppliers
 {
-    public const int SecondGunBaseChance = 50;
-    public const int ThirdGunBaseChance = 25;
+    public static int SecondGunBaseChance { get; } = 50;
+    public static int ThirdGunBaseChance { get; } = 25;
 
-    /// <summary>Reputation-adjusted probability for lower-level and mercenary gun sellers to bring an additional firearm.</summary>
-    public static int GetExtraGunChance(ShopSession shop, int baseChance)
+    internal static int DefaultExtraGunChance(ShopSession shop, int baseChance)
     {
         int llRep = shop == null ? 0 : (int)shop.Player.Reputation.ForFaction(FactionRanks.Lower).Amount;
         return Math.Clamp(baseChance + llRep / 2, (baseChance + 1) / 2, 100);
     }
+
+    /// <summary>Reputation-adjusted probability for lower-level and mercenary gun sellers to bring an additional firearm.</summary>
+    public static int GetExtraGunChance(ShopSession shop, int baseChance) =>
+        shop != null && shop.Catalog.Results.Get(BuiltInFlows.EquipmentSupplyPolicies).TryGet(EquipmentSupplyPolicyDefinition.DefaultId, out var policy)
+            ? policy.ComputeExtraGunChance.Value(shop, baseChance)
+            : DefaultExtraGunChance(shop, baseChance);
 
     internal static readonly ResourceId Sign = StockItem.Item("sign_firearm"), HeavySign = StockItem.Item("sign_firearm_heavy");
     internal static readonly ResourceId Opening = new("ps", "scenario", "gunsmith");

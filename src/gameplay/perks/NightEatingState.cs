@@ -18,6 +18,12 @@ public interface INightEatingState : IComponent
 {
     int Balance { get; }
     int TriggerChance { get; }
+    IModifiableProperty<int> BurnPerNight { get; }
+    IModifiableProperty<int> MaxReserve { get; }
+    IModifiableProperty<int> MaxDeficit { get; }
+    IModifiableProperty<int> ChancePerStepAmount { get; }
+    IModifiableProperty<int> ChanceStepSize { get; }
+    event Action<ShopSession, IGameItem, int> ItemConsumed;
     void AddCalories(int kcal);
     IGameItem SettleNight(ShopSession shop, Random random = null);
 }
@@ -25,13 +31,13 @@ public interface INightEatingState : IComponent
 /// <summary>Tracks calorie deficit and resolves nightly random food consumption (matching upstream 101-rev2 StartingPerkContent).</summary>
 public class NightEatingState : IHostStateComponent, INightEatingState
 {
-    public const int BurnKcal = 200;
-    public const int StartKcal = 200;
-    public const int MaxKcal = 2000;
-    public const int ChancePerStep = 20;
-    public const int ChanceStepKcal = 200;
-    public const int MaxDeficitKcal = 1000;
-    public const int ZeroChewKcal = 600;
+    public static int BurnKcal { get; } = 200;
+    public static int StartKcal { get; } = 200;
+    public static int MaxKcal { get; } = 2000;
+    public static int ChancePerStep { get; } = 20;
+    public static int ChanceStepKcal { get; } = 200;
+    public static int MaxDeficitKcal { get; } = 1000;
+    public static int ZeroChewKcal { get; } = 600;
 
     private static readonly ResourceId State = new(ResourceId.VanillaSource, "component", "night_eating");
     private static readonly ResourceId ProtectedProperty = StockItem.Category("protected_property");
@@ -51,31 +57,73 @@ public class NightEatingState : IHostStateComponent, INightEatingState
     }
 
     ResourceId IHostStateComponent.StateId => State;
+    public IModifiableProperty<int> BurnPerNight { get; } = new ModifiableProperty<int>(BurnKcal, static (a, b) => checked(a + b));
+    public IModifiableProperty<int> MaxReserve { get; } = new ModifiableProperty<int>(MaxKcal, static (a, b) => checked(a + b));
+    public IModifiableProperty<int> MaxDeficit { get; } = new ModifiableProperty<int>(MaxDeficitKcal, static (a, b) => checked(a + b));
+    public IModifiableProperty<int> ChancePerStepAmount { get; } = new ModifiableProperty<int>(ChancePerStep, static (a, b) => checked(a + b));
+    public IModifiableProperty<int> ChanceStepSize { get; } = new ModifiableProperty<int>(ChanceStepKcal, static (a, b) => checked(a + b));
+    public event Action<ShopSession, IGameItem, int> ItemConsumed;
     public int Balance => balance;
-    public int TriggerChance => GetChance(balance);
+    public int TriggerChance => GetChance(balance, ChancePerStepAmount.Value, ChanceStepSize.Value);
 
-    public static int GetChance(int balance)
+    public static int GetChance(int balance) => GetChance(balance, ChancePerStep, ChanceStepKcal);
+
+    public static int GetChance(int balance, int chancePerStep, int chanceStepKcal)
     {
-        if (balance >= 0) return 0;
-        long chance = -(long)balance * ChancePerStep / ChanceStepKcal;
+        if (balance >= 0 || chancePerStep <= 0 || chanceStepKcal <= 0) return 0;
+        long chance = -(long)balance * chancePerStep / chanceStepKcal;
         return (int)Math.Min(100L, chance);
     }
 
     public void AddCalories(int kcal)
     {
         if (kcal <= 0) return;
-        balance = (int)Math.Min(MaxKcal, (long)balance + kcal);
+        int cap = Math.Max(0, MaxReserve.Value);
+        balance = (int)Math.Min(cap, (long)balance + kcal);
     }
 
-    public static int GetCalories(ShopSession shop, IGameItem item) =>
-        GetCalories(item, shop?.Catalog.Results.Get(BuiltInFlows.NightEatingCalorieRules));
+    public static bool DefaultIsEligible(ShopSession shop, IGameItem item) =>
+        item != null && item.Lifecycle == ItemLifecycle.Alive &&
+        !item.Categories.Contains(ProtectedProperty) &&
+        !item.TryGet<ILivestockAnimal>(out _) &&
+        !IsBehindLockedContainer(item);
 
-    public static int GetCalories(IGameItem item, IReadOnlyList<NightEatingCalorieRule> rules = null)
+    public static (IGameItem Item, int Kcal) DefaultSelectTarget(
+        ShopSession shop,
+        IReadOnlyList<(IGameItem Item, int Kcal)> candidates,
+        Random random)
     {
+        long totalWeight = 0;
+        for (int i = 0; i < candidates.Count; i++)
+            totalWeight = checked(totalWeight + candidates[i].Kcal);
+        long pick = (long)(random.NextDouble() * totalWeight);
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            pick -= candidates[i].Kcal;
+            if (pick < 0) return candidates[i];
+        }
+        return candidates[candidates.Count - 1];
+    }
+
+    private static NightEatingPolicyDefinition ResolvePolicy(ShopSession shop) =>
+        shop != null && shop.Catalog.Results.Get(BuiltInFlows.NightEatingPolicies).TryGet(NightEatingPolicyDefinition.DefaultId, out var policy)
+            ? policy
+            : null;
+
+    public static int GetCalories(ShopSession shop, IGameItem item)
+    {
+        var policy = ResolvePolicy(shop);
+        if (policy != null && !policy.IsItemEligible.Value(shop, item)) return 0;
+        return GetCalories(item, shop?.Catalog.Results.Get(BuiltInFlows.NightEatingCalorieRules), skipDefaultEligibility: policy != null);
+    }
+
+    public static int GetCalories(IGameItem item, IReadOnlyList<NightEatingCalorieRule> rules = null) =>
+        GetCalories(item, rules, skipDefaultEligibility: false);
+
+    private static int GetCalories(IGameItem item, IReadOnlyList<NightEatingCalorieRule> rules, bool skipDefaultEligibility)
+    {
+        if (!skipDefaultEligibility && !DefaultIsEligible(null, item)) return 0;
         if (item == null || item.Lifecycle != ItemLifecycle.Alive) return 0;
-        if (item.Categories.Contains(ProtectedProperty)) return 0;
-        if (item.TryGet<ILivestockAnimal>(out _)) return 0;
-        if (IsBehindLockedContainer(item)) return 0;
         if (rules != null)
         {
             for (int i = 0; i < rules.Count; i++)
@@ -103,38 +151,35 @@ public class NightEatingState : IHostStateComponent, INightEatingState
     public IGameItem SettleNight(ShopSession shop, Random random = null)
     {
         if (shop == null || !player.Properties.GetOrDefault(ActiveProperty)) return null;
-        balance = (int)Math.Max(-MaxDeficitKcal, (long)balance - BurnKcal);
+        int burn = Math.Max(0, BurnPerNight.Value);
+        int maxDeficit = Math.Max(0, MaxDeficit.Value);
+        balance = (int)Math.Max(-maxDeficit, (long)balance - burn);
         var rng = random ?? GameplayRandom.Current;
-        int chance = GetChance(balance);
+        int chance = TriggerChance;
         if (chance <= 0 || rng.Next(100) >= chance) return null;
 
+        var policy = ResolvePolicy(shop);
         var rules = shop.Catalog.Results.Get(BuiltInFlows.NightEatingCalorieRules);
         var candidates = new List<(IGameItem Item, int Kcal)>();
-        long totalWeight = 0;
         foreach (var item in shop.OwnedItems())
         {
-            int kcal = GetCalories(item, rules);
+            if (policy != null && !policy.IsItemEligible.Value(shop, item)) continue;
+            int kcal = GetCalories(item, rules, skipDefaultEligibility: policy != null);
             if (kcal <= 0) continue;
             candidates.Add((item, kcal));
-            totalWeight = checked(totalWeight + kcal);
         }
-        if (candidates.Count == 0 || totalWeight <= 0) return null;
+        if (candidates.Count == 0) return null;
 
-        long pick = (long)(rng.NextDouble() * totalWeight);
-        var chosen = candidates[candidates.Count - 1];
-        for (int i = 0; i < candidates.Count; i++)
-        {
-            pick -= candidates[i].Kcal;
-            if (pick < 0)
-            {
-                chosen = candidates[i];
-                break;
-            }
-        }
+        var chosen = policy != null
+            ? policy.SelectTarget.Value(shop, candidates, rng)
+            : DefaultSelectTarget(shop, candidates, rng);
+        if (chosen.Item == null || chosen.Item.Lifecycle != ItemLifecycle.Alive || chosen.Kcal <= 0) return null;
         AddCalories(chosen.Kcal);
-        if (shop.TryGet<ShopNightServices>(out var night))
+        if (policy != null) policy.OnItemConsumed.Value(shop, chosen.Item, chosen.Kcal);
+        else if (shop.TryGet<ShopNightServices>(out var night))
             night.AddNightReportLine(ateReportText ?? shop.Texts.Bind(ReportId, "ate"), chosen.Item.DisplayName);
-        chosen.Item.Destroy();
+        ItemConsumed?.Invoke(shop, chosen.Item, chosen.Kcal);
+        if (chosen.Item.Lifecycle == ItemLifecycle.Alive) chosen.Item.Destroy();
         return chosen.Item;
     }
 
@@ -144,11 +189,24 @@ public class NightEatingState : IHostStateComponent, INightEatingState
     {
         if (data?["balance"]?.Type != JTokenType.Integer)
             throw new ArgumentException("Invalid night eating state.");
-        balance = Math.Clamp((int)data["balance"], -MaxDeficitKcal, MaxKcal);
+        balance = (int)data["balance"];
     }
 
     internal static void Register(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.NightEatingPolicies, static w =>
+        {
+            var ateReport = w.Texts.ForSource(ReportId.Source).Bind(ReportId, "ate", "You ate in your sleep: {0}.");
+            w.Register(new NightEatingPolicyDefinition(
+                NightEatingPolicyDefinition.DefaultId,
+                DefaultIsEligible,
+                DefaultSelectTarget,
+                (shop, item, _) =>
+                {
+                    if (shop.TryGet<ShopNightServices>(out var night))
+                        night.AddNightReportLine(ateReport, item.DisplayName);
+                }));
+        });
         plan.OnRegister(BuiltInFlows.PlayerProperties, static w =>
         {
             var ateReport = w.Texts.ForSource(ReportId.Source).Bind(ReportId, "ate", "You ate in your sleep: {0}.");

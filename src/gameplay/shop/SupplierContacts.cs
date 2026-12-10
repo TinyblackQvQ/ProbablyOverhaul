@@ -52,17 +52,26 @@ public static class SupplierContacts
             shop.AddStartingItem(StockItem.Item(cardId));
             flags.Set("supplier." + id + ".introduced", true);
         }
+        if (shop.Catalog.Results.Get(BuiltInFlows.EquipmentSupplyPolicies).TryGet(EquipmentSupplyPolicyDefinition.DefaultId, out var policy))
+            policy.OnIntroduceSuppliers.Value(shop);
     }
 
-    /// <summary>Adjusts a paid supplier order delay by <see cref="ShopPlayerProperties.SupplierDeliveryDaysOffset"/>, allowing same-day delivery only before opening the shutter.</summary>
-    public static int ComputeDeliveryDelay(ShopSession shop, int baseDays)
+    internal static int DefaultDeliveryDelay(ShopSession shop, int baseDays)
     {
-        if (shop == null) throw new ArgumentNullException(nameof(shop));
         int offset = shop.Player.Properties.GetOrDefault(ShopPlayerProperties.SupplierDeliveryDaysOffset);
         if (offset == 0) return baseDays;
         bool isMorning = !shop.IsShutterOpen && !shop.ClosedForDay;
         int floor = isMorning ? 0 : 1;
         return (int)Math.Max(floor, (long)baseDays + offset);
+    }
+
+    /// <summary>Adjusts a paid supplier order delay by <see cref="ShopPlayerProperties.SupplierDeliveryDaysOffset"/> via <see cref="BuiltInFlows.EquipmentSupplyPolicies"/>, allowing same-day delivery only before opening the shutter.</summary>
+    public static int ComputeDeliveryDelay(ShopSession shop, int baseDays)
+    {
+        if (shop == null) throw new ArgumentNullException(nameof(shop));
+        return shop.Catalog.Results.Get(BuiltInFlows.EquipmentSupplyPolicies).TryGet(EquipmentSupplyPolicyDefinition.DefaultId, out var policy)
+            ? policy.ComputeSupplierDeliveryDelay.Value(shop, baseDays)
+            : DefaultDeliveryDelay(shop, baseDays);
     }
 
     internal static void Register(RegistrationPlan plan)

@@ -6,7 +6,7 @@ using ProbablyOverhaul.Resources;
 namespace ProbablyOverhaul.Chemistry;
 
 /// <summary>Selectable water line source registered on a shop's <see cref="IShopWaterSourceSelector"/>.</summary>
-public sealed class ShopWaterSourceEntry
+public class ShopWaterSourceEntry
 {
     public ResourceId Id { get; }
     public Func<int> ReadPurity { get; }
