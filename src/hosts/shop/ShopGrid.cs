@@ -15,7 +15,7 @@ public interface IShopFixture : IItemComponent
 }
 
 /// <summary>A single holder of item instances and any saved placements awaiting space.</summary>
-public partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShapePolicy, IEquipmentWorkPolicy, IItemOverflowDestination, IItemPossessionSource, IInventoryTemperatureRoot
+public partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShapePolicy, IEquipmentWorkPolicy, IItemOverflowDestination, IItemTransferRecovery, IItemPossessionSource, IInventoryTemperatureRoot
 {
     internal Gameplay.InventoryRegion InventoryRegion => new(slots, grid);
     bool IItemOverflowDestination.TryPlaceOverflow(IGameItem item) => Session?.TryPlaceProductionOverflow(this, item) == true;
@@ -256,6 +256,11 @@ public partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShap
         {
             if (item.Lifecycle == ItemLifecycle.Alive && !Owns(item)) KeepForNextSpace(item);
         }
+    }
+
+    void IItemTransferRecovery.KeepDetachedTransferItem(IGameItem item)
+    {
+        if (item.Lifecycle == ItemLifecycle.Alive && !item.IsHeld()) KeepForNextSpace(item);
     }
 
     internal void KeepForNextSpace(IGameItem item)

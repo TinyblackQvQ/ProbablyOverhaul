@@ -10,7 +10,7 @@ namespace ProbablyOverhaul.Players;
 public enum CarrySlot { Backpack, LeftHand, RightHand }
 
 /// <summary>Equipment held by this player across scene changes. Each position holds one live item.</summary>
-public sealed class PlayerCarryInventory : ISocketStorage, IItemSlotAdmission, IHostStateComponent, IHostComponentLifetime, IItemPossessionSource, IInventoryTemperatureRoot
+public sealed class PlayerCarryInventory : ISocketStorage, IItemSlotAdmission, IHostStateComponent, IHostComponentLifetime, IItemPossessionSource, IInventoryTemperatureRoot, IItemTransferRecovery
 {
     private static readonly ResourceId SnapshotId = new("ps", "component", "carry");
     ResourceId IHostStateComponent.StateId => SnapshotId;
@@ -94,6 +94,10 @@ public sealed class PlayerCarryInventory : ISocketStorage, IItemSlotAdmission, I
         item = null;
         return (uint)index < 3 && TryUnequip((CarrySlot)index, out item);
     }
+    // Carried containers use the same persisted fallback as the player's storage.
+    void IItemTransferRecovery.KeepDetachedTransferItem(IGameItem item) =>
+        ((IItemTransferRecovery)owner.Inventory).KeepDetachedTransferItem(item);
+
     internal void Mount(ItemRuntimeContext runtime) => slots.Mount(runtime);
     internal void Unmount() => slots.Unmount();
     IComponentHost IInventoryTemperatureRoot.EnvironmentHost => owner;

@@ -48,35 +48,104 @@ internal readonly struct InventoryRegion
     internal bool TryTransfer(IGameItem item, InventoryRegion destination)
     {
         using var possessionTransfer = ItemPossession.BeginTransfer();
-        if (destination.Storage == null || Storage == null || !Storage.TryGetPlacement(item, out var here) ||
-            !here.IsGrid || !Grid.ContainsIndex(here.OriginIndex)) return false;
+        if (destination.Storage == null || Storage == null || item == null || !TryLocate(item, out _)) return false;
+
+        // A nested machine can use its containing holder's persisted recovery queue.
+        // Without one we cannot promise custody after an arbitrary holder callback.
+        var recovery = item.FindHolder<IItemTransferRecovery>();
+        if (recovery == null) return false;
+
         var shape = item.Shape;
-        int lastX = destination.Grid.Width - shape.Grid.GetWidth(shape.Rotation);
-        int lastY = destination.Grid.Height - shape.Grid.GetHeight(shape.Rotation);
+        int rotation = shape.Rotation;
+        int lastX = destination.Grid.Width - shape.Grid.GetWidth(rotation);
+        int lastY = destination.Grid.Height - shape.Grid.GetHeight(rotation);
         for (int y = 0; y <= lastY; y++)
             for (int x = 0; x <= lastX; x++)
             {
-                int slot = destination.Grid.Index(x, y);
-                var admission = destination.Storage.Holder as IItemSlotAdmission;
-                if (!(admission != null ? admission.CanPutItem(item, slot, shape.Rotation) :
-                    destination.Storage.CanPutGrid(item, destination.Grid, x, y, shape.Rotation))) continue;
-                bool exported = Storage.Holder is IItemSlotTransfer source
-                    ? source.TryExportItem(here.MainIndex, out _)
-                    : Storage.TryExport(here.MainIndex, out _);
-                if (!exported) return false;
-                bool placed = false;
-                try
-                {
-                    placed = destination.TryPlaceAt(item, x, y, shape.Rotation);
-                    if (placed) return true;
-                }
-                finally
-                {
-                    if (!placed && !destination.Contains(item))
-                        Storage.TryPutGrid(item, Grid, (here.OriginIndex - Grid.Start) % Grid.Width, (here.OriginIndex - Grid.Start) / Grid.Width, shape.Rotation);
-                }
+                if (!TryLocate(item, out var original)) return false;
+                if (TryTransferAt(item, original, rotation, destination, x, y, recovery)) return true;
             }
         return false;
     }
 
+    private bool TryTransferAt(IGameItem item, SlotPlacement original, int rotation,
+        InventoryRegion destination, int x, int y, IItemTransferRecovery recovery)
+    {
+        int slot = destination.Grid.Index(x, y);
+        var receiver = destination.Storage.Holder as IItemPutReceiver;
+        var request = new SlotPutRequest(item, slot, rotation, allowReplacement: false);
+        IGameItem exported = null;
+        Exception failure = null;
+        try
+        {
+            bool allowed = receiver != null ? receiver.PreviewPut(request).Accepted :
+                destination.Storage.Holder is IItemSlotAdmission admission ? admission.CanPutItem(item, slot, rotation) :
+                destination.Storage.CanPutGrid(item, destination.Grid, x, y, rotation);
+            // Even a misbehaving preflight cannot turn a stale index into authorization to move another item.
+            if (!allowed || !TryLocate(item, out var current) || current.MainIndex != original.MainIndex ||
+                current.OriginIndex != original.OriginIndex || item.Shape.Rotation != rotation) return false;
+
+            bool removed = Storage.Holder is IItemSlotTransfer source
+                ? source.TryExportItem(current.MainIndex, out exported)
+                : Storage.TryExport(current.MainIndex, out exported);
+            if (exported != null && !ReferenceEquals(exported, item))
+                throw new InvalidOperationException("The holder exported a different item during an automatic move.");
+            if (!removed || !ReferenceEquals(exported, item) || !IsDetached(item)) return false;
+            bool placed = receiver != null ? receiver.TryPut(request).Accepted : destination.TryPlaceAt(item, x, y, rotation);
+            return placed && !IsDetached(item) || destination.Contains(item);
+        }
+        catch (Exception error)
+        {
+            failure = error;
+            throw;
+        }
+        finally
+        {
+            try
+            {
+                // Even an invalid holder response must not strand a different exported instance.
+                if (!ReferenceEquals(exported, item) && IsDetached(exported))
+                    KeepInRecovery(exported, recovery);
+            }
+            catch (Exception error)
+            {
+                failure = failure == null ? error : new AggregateException(failure, error);
+                throw failure;
+            }
+            finally
+            {
+                try { RestoreDetached(item, original, rotation, recovery); }
+                catch (Exception error) when (failure != null) { throw new AggregateException(failure, error); }
+            }
+        }
+    }
+
+    private bool TryLocate(IGameItem item, out SlotPlacement place) =>
+        Storage.TryGetPlacement(item, out place) && place.IsGrid && Grid.ContainsIndex(place.OriginIndex);
+
+    private void RestoreDetached(IGameItem item, SlotPlacement original, int rotation, IItemTransferRecovery recovery)
+    {
+        if (!IsDetached(item)) return;
+        try
+        {
+            if (Storage.Holder is IItemSlotRestore restore)
+                restore.TryRestoreItem(item, original, Grid);
+            else
+            {
+                int offset = original.OriginIndex - Grid.Start;
+                TryPlaceAt(item, offset % Grid.Width, offset / Grid.Width, rotation);
+            }
+        }
+        finally
+        {
+            if (IsDetached(item)) KeepInRecovery(item, recovery);
+        }
+    }
+
+    private static bool IsDetached(IGameItem item) => item?.Lifecycle == ItemLifecycle.Alive && !item.IsHeld();
+    private static void KeepInRecovery(IGameItem item, IItemTransferRecovery recovery)
+    {
+        recovery.KeepDetachedTransferItem(item);
+        if (IsDetached(item)) throw new InvalidOperationException("The recovery holder did not take custody of the item.");
+    }
 }

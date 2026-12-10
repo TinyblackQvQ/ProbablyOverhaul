@@ -18,6 +18,7 @@ static class Program
     { try { action(); } catch (T) { checks++; return; } throw new Exception("Expected " + typeof(T).Name); }
     static void Main()
     {
+        AutomaticTransferSaveChecks.Run();
         var log = new List<string>();
         using var bus = new EventBus(error => throw error);
         var content = new ContentRegistration(new ItemRegistry(), bus);

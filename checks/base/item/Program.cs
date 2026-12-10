@@ -20,3 +20,5 @@ if (ReferenceEquals(restored, item) || !ReferenceEquals(restored.Definition, reg
     !shelf.TryPutGrid(restored, grid, 0, 0, 0))
     throw new Exception("The restored parcel must use the registered definition and fit back on the shelf.");
 Console.WriteLine("Standalone Base item creation, storage, withdrawal and restore passed.");
+
+InventoryTransferChecks.Run();

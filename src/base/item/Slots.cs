@@ -40,6 +40,13 @@ public interface IItemSlotRestore
     bool TryRestoreItem(IGameItem item, SlotPlacement placement, SlotGrid region);
 }
 
+/// <summary>Persistent fallback for a failed automatic move. Take custody of a detached item and
+/// include it in the holder's save data even if no slot is free.</summary>
+public interface IItemTransferRecovery : ISlotStorageOwner
+{
+    void KeepDetachedTransferItem(IGameItem item);
+}
+
 /// <summary>Side-effect-free access check for actions consuming or withdrawing a child.</summary>
 public interface IItemExportPolicy
 {
