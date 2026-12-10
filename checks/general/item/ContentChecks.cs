@@ -17,7 +17,7 @@ static class ContentChecks
         Check(typeof(ItemFactory).Assembly == typeof(RasDefinition).Assembly &&
             typeof(ItemFactory).Assembly.GetName().Name == "ProbablyOverhaul", "gameplay and core use the ProbablyOverhaul assembly");
         CheckLifecycle(); CheckSharedPackage(); CheckVersionedData(); CheckEvents();
-        Console.WriteLine("Content lifecycle, category binding, schema readers and shared EventBus contracts passed (offline .NET 7).");
+        Console.WriteLine($"Content lifecycle, category binding, schema readers and shared EventBus contracts passed (offline {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}).");
     }
     private sealed class Mod : ContentMod
     {
@@ -189,7 +189,7 @@ static class ContentChecks
         int hits = 0; for (int i = 0; i < 200000; i++) if (bareItem.Categories.Contains(special)) hits++;
         timer.Stop(); bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
         Check(hits == 200000 && bytes == 0, "bound category reads allocate no memory");
-        Console.WriteLine($"Offline .NET 7: boundCategoryQueries=200000, categories=2, ms={timer.Elapsed.TotalMilliseconds:F3}, bytes={bytes}");
+        Console.WriteLine($"offline {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}: boundCategoryQueries=200000, categories=2, ms={timer.Elapsed.TotalMilliseconds:F3}, bytes={bytes}");
         using var failedEvents = new EventBus(error => throw error);
         try
         {
@@ -326,7 +326,7 @@ static class ContentChecks
         for (int i = 0; i < 200000; i++) channel.Publish(1);
         timer.Stop(); bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
         Check(total == 210000 && bytes == 0, "bound publish has no snapshot or event boxing allocation");
-        Console.WriteLine($"Offline .NET 7: boundPublish=200000, listeners=1, ms={timer.Elapsed.TotalMilliseconds:F3}, bytes={bytes}");
+        Console.WriteLine($"offline {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}: boundPublish=200000, listeners=1, ms={timer.Elapsed.TotalMilliseconds:F3}, bytes={bytes}");
         bus.Dispose(); counter.Dispose();
         Expect<ObjectDisposedException>(() => channel.Publish(1));
     }

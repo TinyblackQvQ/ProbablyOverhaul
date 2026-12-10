@@ -8,7 +8,7 @@ static class Program
         ParallelChecks.Run();
         RuntimeChecks.Run();
         PerkChecks.Run();
-        Console.WriteLine("PASS settings, parallel factory, runtime and perk checks. Offline .NET7; no Unity binding, old API replacement or game FPS claim.");
+        Console.WriteLine($"PASS settings, parallel factory, runtime and perk checks. offline {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}; no Unity binding, old API replacement or game FPS claim.");
     }
 }
 static class Verify

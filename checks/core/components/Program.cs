@@ -1,6 +1,15 @@
 using System;
 using ProbablyOverhaul.Components;
 
+if (args.Length != 0)
+{
+    if (args.Length != 1 || args[0] != "--performance")
+        throw new ArgumentException("Use --performance to run the isolated cached-read probe.");
+    ModifiablePropertyChecks.MeasureReads();
+    return;
+}
+ModifiablePropertyChecks.Run();
+
 using var host = new LayeredComponentHost();
 var basis = new Binding();
 var temporary = new Binding();

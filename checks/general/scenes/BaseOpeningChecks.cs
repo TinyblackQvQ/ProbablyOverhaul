@@ -846,21 +846,33 @@ internal static class BaseOpeningChecks
             shop.TryDismissCustomer(); Call(shop, "wanted3"); Talk(shop);
             Check(shop.CurrentVisit.Get<IWantedCustomer>().Bounty == 100 && shop.CustomerBudget is >= 125 and <= 150, "wanted customer has its own identity and bid");
             shop.TryDismissCustomer();
+            int rentPayments = 0;
             while (week.Day <= 7)
             {
+                int day = week.Day, visitorCount = 0;
                 while (shop.TryCallNextCustomer())
                 {
+                    Check(++visitorCount <= 100, $"First-week visitor queue did not drain on day {day}.");
                     if (shop.CurrentVisit.Customer.Id == "landlord")
-                        Check(week.Day == 7 && shop.Conversation.Choose(0), "pay rent after a week's trading");
+                    {
+                        long beforeRent = week.Player.Credits, rent = shop.GetLease().AmountDue;
+                        Check(day == 7 && shop.Conversation.Choose(0), $"Pay first rent on day 7; observed day {day}.");
+                        long debit = beforeRent - week.Player.Credits;
+                        Check(debit == rent, $"First-week rent debit: expected {rent}, observed {debit}.");
+                        rentPayments++;
+                    }
                     Talk(shop);
                     if (shop.CurrentVisit != null) Check(shop.TryDismissCustomer(), "visitor can leave");
                 }
                 shop.SetShutterOpen(false);
                 shop.EndDay();
+                Check(week.Day == day + 1, $"Expected day {day + 1} after settling day {day}; observed {week.Day}.");
                 if (week.Day <= 7) shop.SetShutterOpen(true);
             }
-            Check(week.Day == 8 && week.Player.Credits == 155 && shop.GetLease().Arrears == 0 && shop.GetLease().DueDay == 14,
-                "same non-skipped apprentice run reaches next rent period");
+            Check(rentPayments == 1, $"Expected one first-week rent payment; observed {rentPayments}.");
+            Check(week.Day == 8, $"Expected day 8; observed {week.Day}.");
+            Check(shop.GetLease().Arrears == 0, $"Expected cleared rent arrears; observed {shop.GetLease().Arrears}.");
+            Check(shop.GetLease().DueDay == 14, $"Expected rent due day 14; observed {shop.GetLease().DueDay}.");
         }
         using (var skipped = Start("apprentice", true))
         {
@@ -868,6 +880,29 @@ internal static class BaseOpeningChecks
             var book = Find(skipped.Shop.GetGrid(ShopArea.Dossier), "tutorial_book").Item;
             Check(book.Get<IItemContents>().ContainedItems.Count(p => p.Get<ReadableDocument>().PageSet.Equals(ProbablyOverhaul.Resources.ResourceId.Parse("ps::document/note"))) == 15 &&
                 book.Get<IItemSpriteVariant>().Art.Id.Id.EndsWith("/tutorial_book_full", StringComparison.Ordinal), "skipping the introduction files the completed handbook");
+        }
+
+        using (var bills = Start("apprentice"))
+        {
+            bills.Mount(runtime); bills.Shop.Mount(runtime);
+            var shop = bills.Shop;
+            shop.SetConsoleDay(6);
+            var calendar = shop.GetMarket();
+            void SetMarket(bool blackout) => calendar.Restore(new JObject
+            {
+                ["entries"] = blackout ? new JArray(new JObject
+                {
+                    ["id"] = "ps::market_event/stationWideBlackout", ["start"] = 6, ["end"] = 7
+                }) : new JArray()
+            }, shop.Day, shop.Catalog);
+            long PowerQuote() => shop.Get<ShopNightServices>().QuoteNightServices(true, out _)
+                .Single(line => line.Service.Id.Equals(Id("store_service/power"))).Cost;
+            SetMarket(false);
+            var regularPrice = PowerQuote();
+            Check(!calendar.GridPowerInterrupted && regularPrice == 5, $"Normal novice day-6 grid power: expected 5, observed {regularPrice}.");
+            SetMarket(true);
+            var blackoutPrice = PowerQuote();
+            Check(calendar.GridPowerInterrupted && blackoutPrice == 0, $"Blackout day-6 grid power: expected 0, observed {blackoutPrice}.");
         }
 
         void EndTradingDay(ShopSession shop)

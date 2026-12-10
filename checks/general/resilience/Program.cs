@@ -35,7 +35,7 @@ internal static class Program
     private static void SafeRun(string section, Action action)
     {
         try { action(); }
-        catch (Exception ex) { failures.Add($"{section}: {ex.GetType().Name}: {ex.Message}"); }
+        catch (Exception ex) { failures.Add($"{section}: {ex}"); }
     }
 
     private sealed class ExtremeModule : IMachineModule, ISharableComponent
