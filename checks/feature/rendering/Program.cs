@@ -19,6 +19,8 @@ internal static class Program
 {
     private static void Main(string[] args)
     {
+        Check(typeof(ItemRenderBinding).GetConstructor(new[] { typeof(IGameItem), typeof(ItemRenderQueue),
+            typeof(Func<IPrefixCompositor>) }) != null, "compiled mods can resolve the three-argument compositor constructor");
         if (args.Length != 1) throw new ArgumentException("Provide the local RAS animation PNG.");
         using var sheet = File.OpenRead(args[0]);
         Span<byte> header = stackalloc byte[24];
