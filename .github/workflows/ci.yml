@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      game_version:
+        description: 'Optional exact ref in REFS_REPOSITORY (e.g. 100-rev13)'
+        type: string
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
@@ -15,6 +19,12 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Verify versioned branch configuration
+        if: ${{ github.event_name != 'pull_request' && github.ref_type == 'branch' }}
+        shell: bash
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: bash .github/scripts/resolve-ci-game-version.sh --check-branch-config
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -51,36 +61,28 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Checkout PR base configuration when the target branch has no version
+        if: ${{ github.event_name == 'pull_request' && !startsWith(github.base_ref, 'stable/') && !startsWith(github.base_ref, 'beta/') }}
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: dist/_ci_base
+          persist-credentials: false
+      - name: Resolve target game version
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          BASE_REF: ${{ github.base_ref }}
+          INPUT_GAME_VERSION: ${{ inputs.game_version }}
+          HAS_REFS_TOKEN: ${{ secrets.REFS_REPO_TOKEN != '' }}
+        run: bash .github/scripts/resolve-ci-game-version.sh
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
       - name: Show selected .NET SDK
         run: dotnet --version
-      - name: Resolve target game version
-        shell: pwsh
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          REF_NAME: ${{ github.ref_name }}
-          BASE_REF: ${{ github.base_ref }}
-          DEFAULT_GAME_VERSION: ${{ vars.DEFAULT_GAME_VERSION }}
-          HAS_REFS_TOKEN: ${{ secrets.REFS_REPO_TOKEN != '' }}
-        run: |
-          if ($env:HAS_REFS_TOKEN -ne 'true') {
-            throw "Missing repository secret REFS_REPO_TOKEN required for REFS_REPOSITORY."
-          }
-          $ver = ''
-          $candidate = if ($env:EVENT_NAME -eq 'pull_request') { $env:BASE_REF } else { $env:REF_NAME }
-          if ($candidate -match '^(?:stable|beta)/(?<v>[0-9A-Za-z._-]+)$') {
-            $ver = $Matches['v']
-          } elseif ($candidate -match '\+(?:stable|beta)\.(?<v>[0-9A-Za-z._-]+)$') {
-            $ver = $Matches['v']
-          } elseif (-not [string]::IsNullOrWhiteSpace($env:DEFAULT_GAME_VERSION)) {
-            $ver = $env:DEFAULT_GAME_VERSION.Trim()
-          }
-          if ([string]::IsNullOrEmpty($ver)) {
-            throw "Could not resolve target game version from ref '$candidate'. Set vars.DEFAULT_GAME_VERSION or use stable/<ver> / beta/<ver>."
-          }
-          "GAME_VERSION=$ver" >> $env:GITHUB_ENV
       - name: Checkout Managed reference assemblies
         uses: actions/checkout@v5
         with:

@@ -56,9 +56,39 @@ jobs:
           git checkout -B "$beta_branch" "origin/$beta_branch"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git merge --no-edit "origin/$stable_branch"; then
+          baseline_file=.github/game-version
+          preserve_baseline=false
+          if git cat-file -e "HEAD:$baseline_file" 2>/dev/null ||
+             git cat-file -e "origin/$stable_branch:$baseline_file" 2>/dev/null; then
+            beta_version=${beta_branch#beta/}
+            if [[ ! "$beta_version" =~ ^[0-9A-Za-z._-]+$ ]]; then
+              echo "Invalid beta game version in branch '$beta_branch'." >&2
+              exit 1
+            fi
+            preserve_baseline=true
+          fi
+
+          # Stop before writing the merge commit, even if a fast-forward would be possible.
+          merge_ok=false
+          if git merge --no-ff --no-commit "origin/$stable_branch"; then
+            merge_ok=true
+          fi
+          if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+            if $preserve_baseline; then
+              # Resolve only the version file. All other conflicts still require manual review.
+              printf '%s\n' "$beta_version" > "$baseline_file"
+              git add -- "$baseline_file"
+            fi
+            if [ -z "$(git diff --name-only --diff-filter=U)" ]; then
+              git commit --no-edit
+              merge_ok=true
+            else
+              merge_ok=false
+            fi
+          fi
+          if $merge_ok; then
             git push origin "HEAD:$beta_branch"
-            echo "Merged origin/$stable_branch into $beta_branch successfully." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Merged origin/$stable_branch into $beta_branch successfully."
           else
             conflicts="$(git diff --name-only --diff-filter=U || true)"
             git merge --abort || true

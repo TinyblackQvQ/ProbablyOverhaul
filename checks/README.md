@@ -32,3 +32,12 @@ dotnet build checks/Validation.csproj -c Release -m:1 -t:RunChecks -p:CheckSuite
 
 **启用与停用。** [CI 配置](../.github/workflows/ci.yml)列出长期检查。固定 REV13 排期、台词和目录数量的 `general/story-rev13`、`general/temp-parity` 只在核对对应版本时手动运行。停用旧套件时保留源码，在其 README 记下失效的契约或基线，并从自动运行清单移出。待所属模块迁移，再决定迁移哪些断言或删除套件。仍符合现行契约的失败继续作为回归处理。
 
+
+## CI 游戏基线
+
+- 从对应的 `stable/*` 或 `beta/*` 建功能分支。普通分支 push 读取随分支继承的 `.github/game-version`，不用设置全仓默认变量。版本分支和带版本的发布标签仍优先使用名字里的版本。
+- PR 按目标分支的版本验证；目标分支没有版本化命名时，读取 PR 基线提交里的配置，不读提交者分支的配置。外部 fork 的 PR 不访问私有引用仓库。
+- 开 PR 前如需临时验证其他游戏基线，可手动运行 **ProbablyOverhaul CI** 并填写 `game_version`（私有引用仓库中的准确 ref，如 `100-rev13`）。
+- 更新游戏基线时，同步修改对应分支的 `.github/game-version`，让从该分支切出的功能分支也能选对引用。stable 自动合入 beta 时，保留 beta 分支名对应的版本；手动处理合并冲突时也要检查该文件。CI 不再读取 `DEFAULT_GAME_VERSION`。
+- 切换渠道基线：先把新版 DLL 同步到引用仓库，再把分支后缀和 `.github/game-version` 一起更新；每个渠道只保留一条活跃分支，旧基线用标签留档。版本分支 push 或手动 CI 会检查两处是否一致，不依赖私有引用权限。
+- 切换后检查未合 PR 的目标分支，并确认有一轮针对新目标的 CI；不要用旧执行的重跑结果替代。stable → beta 自动同步成功只表示合并推送成功；另在 beta 运行 CI（不填版本覆盖），核对测试提交和游戏版本。
