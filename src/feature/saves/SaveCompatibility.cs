@@ -229,7 +229,7 @@ public static class SaveCompatibility
                 }
                 var relation = CompareSemVer(prior.Version, active.Version);
                 if (relation != VersionRelation.Equal &&
-                    !string.Equals(prior.Version, active.Version, StringComparison.OrdinalIgnoreCase))
+                    (relation != VersionRelation.Unknown || prior.Version != active.Version))
                 {
                     string display = active.Name.Length > 0 ? active.Name : prior.Name;
                     changed.Add(new SaveModVersionChange(

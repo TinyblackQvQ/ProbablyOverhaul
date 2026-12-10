@@ -72,6 +72,11 @@ internal static class SaveEnvironmentChecks
             var metaB = new SaveEnvironment("VERSION 101-Rev2", "0.2.0", new[] { new SavedModEntry("mod.x", "X", "1.0.0+b") });
             if (SaveCompatibility.Compare(metaA, metaB).Severity != SaveCompatibilitySeverity.Compatible)
                 throw new Exception("Build-metadata-only mod version change must compare as Compatible.");
+            var lower = new SaveEnvironment("101-Rev2", "0.2.0", new[] { new SavedModEntry("mod.x", "X", "1.0.0-rc.1") });
+            var upper = new SaveEnvironment("101-Rev2", "0.2.0", new[] { new SavedModEntry("mod.x", "X", "1.0.0-RC.1") });
+            var caseChange = SaveCompatibility.Compare(lower, upper);
+            if (!caseChange.RequiresConfirmation || caseChange.ChangedMods.Single().Relation != VersionRelation.Downgrade)
+                throw new Exception("Case-sensitive prerelease precedence must be reported for mods.");
         }
         finally
         {
