@@ -78,7 +78,8 @@ internal static class ArmorStock
     private static readonly ResourceId weapons = StockItem.Category("weapon"), armor = StockItem.Category("armor");
     private static readonly ResourceId lining = StockItem.Item("armor_lining"), kitchenKnife = StockItem.Item("kitchen_knife");
     private static readonly ResourceId[] tools = Array.ConvertAll(new[] { "combat_knife", "box_cutter", "hatchet" }, StockItem.Item);
-    private static int Rate(ShopSession shop) => Math.Min(shop.GetMarket().CategoryPricePercent(weapons), shop.GetMarket().CategoryPricePercent(armor));
+    private static int Rate(ShopSession shop) => shop.GetMarket() is { } market
+        ? Math.Min(market.CategoryPricePercent(weapons), market.CategoryPricePercent(armor)) : 0;
 
     internal static void Register(RegistrationPlan plan)
     {

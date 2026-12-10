@@ -43,7 +43,7 @@ internal static class CounterMerchants
             {
                 CrateLoot.Offer(shop, "engineering", stolen: false);
                 if (shop.Day < int.MaxValue && shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(meteor, out var occurrence))
-                    shop.GetMarket().Schedule(occurrence, shop.Day + 1, announced: false);
+                    shop.GetMarket()?.Schedule(occurrence, shop.Day + 1, announced: false);
             }, new CustomerTrade());
         });
     }

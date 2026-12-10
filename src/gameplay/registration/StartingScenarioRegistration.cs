@@ -11,6 +11,14 @@ public static class StartingScenarioRegistration
         writer.NewGame.OnStartingRun(initialize ?? throw new ArgumentNullException(nameof(initialize)));
     }
 
+    /// <summary>Set the initial number of perk slots for new drafts in this catalog.</summary>
+    public static void SetStartingPerkLimit(this Content.DefinitionWriter<StartingScenarioDefinition> writer, int slots)
+    {
+        writer.RequireActive();
+        if (slots < 0) throw new ArgumentOutOfRangeException(nameof(slots));
+        writer.NewGame.StartingPerkLimit = slots;
+    }
+
     /// <summary>Set the point allowance for new drafts in this catalog, during scenario registration.</summary>
     public static void SetStartingPerkBudget(this Content.DefinitionWriter<StartingScenarioDefinition> writer, int points)
     {

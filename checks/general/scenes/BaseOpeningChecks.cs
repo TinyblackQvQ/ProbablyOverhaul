@@ -48,7 +48,8 @@ internal static class BaseOpeningChecks
         }
         using var lootCoverage = bus.Subscribe<MissingLootContent>(missing =>
             Console.WriteLine("Unbound in " + missing.Table + ": " + string.Join(", ", missing.Items)));
-        content.Load(new ContentMod[] { new BaseGameContent(openingText: BindText), new PlayerPropertyChecks(), new ModuleReadoutChecks() });
+        var playerRules = new PlayerPropertyChecks();
+        content.Load(new ContentMod[] { new BaseGameContent(openingText: BindText), playerRules, new ModuleReadoutChecks() });
         PlayerPropertyChecks.Run(content);
         ModuleReadoutChecks.Verify(content);
         var runtime = new ItemRuntimeContext(bus);
@@ -396,7 +397,18 @@ internal static class BaseOpeningChecks
                 "an external tool-drop hook runs through the actual successful search");
             var materialTools = new[] { "welder", "wire_cutter", "screwdriver", "screwdriver" }
                 .Select(name => content.ItemFactory.Create(Id("item/" + name))).ToArray();
+            int beforeGround = playerRules.GroundChecks;
             foreach (var tool in materialTools) Check(shop.DropOnOutingGround(tool), "admit registered salvage tool");
+            Check(playerRules.GroundChecks == beforeGround + materialTools.Length,
+                "check admission once per drop even when earlier cells are occupied");
+            using (var denied = content.ItemFactory.Create(Id("item/wire")))
+            {
+                denied.CustomName = "forbidden on ground";
+                int beforeDenied = playerRules.GroundChecks;
+                Check(!shop.DropOnOutingGround(denied) && !((IItemSlotTransfer)shop.OutingGround).TryPutItem(denied, 0) &&
+                    playerRules.GroundChecks == beforeDenied + 2 && !denied.IsHeld(),
+                    "direct grid import and ground drop both respect a denied admission");
+            }
             var drops = new List<ResourceId>();
             ((ScavengingDestination)shop.CurrentDestination).ToolDrops.Value(new SearchFind(shop, new FixedRoll(0d),
                 id => { drops.Add(id); return true; }, () => { }));

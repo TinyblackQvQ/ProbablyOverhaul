@@ -1,4 +1,5 @@
 using System;
+using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
@@ -14,9 +15,23 @@ public sealed class BarterReplacement : ContentMod
     private readonly bool replaceGoods;
     public BarterReplacement(bool replaceGoods = false) : base("orchard_barter", "ps") => this.replaceGoods = replaceGoods;
 
-    public override void ConfigureRegistration(RegistrationPlan plan) =>
+    public int CollectCalls { get; private set; }
+    public int StockDraws { get; private set; }
+
+    public override void ConfigureRegistration(RegistrationPlan plan)
+    {
+        plan.OnPostRegister(BuiltInFlows.MachineSectionTypes, writer =>
+            writer.Register(new MachineSectionType(MachineSectionTypes.OutputId, isOutput: false, isService: true)));
+        plan.OnPostRegister(BuiltInFlows.BarterStock, writer =>
+        {
+            writer.Get(ResourceId.Parse("ps::barter_stock/normalFoodBarter/tickets")).ChancePercent = 0;
+            writer.Register(new BarterStockOption(ResourceId.Parse("orchard_barter::barter_stock/test_stock"),
+                Visitor, 999, 100, new[] { Marker }, drawState: _ => new Newtonsoft.Json.Linq.JObject { ["draw"] = ++StockDraws },
+                configureItem: (item, state) => item.CustomName = "external roll " + state.Value<int>("draw")));
+        });
         plan.OnPostRegister(BuiltInFlows.Customers, writer =>
         {
+            writer.Edit(writer.Shop.CollectBarterReward).Replace(_ => { CollectCalls++; return true; });
             if (replaceGoods)
                 writer.RegisterVisitState<ICounterBarterGoods>(OrchardBarterGoods.Id, _ => new OrchardBarterGoods());
             writer.OnPreparedVisit(assembly =>
@@ -28,6 +43,7 @@ public sealed class BarterReplacement : ContentMod
                     visit.Set<ICounterBarterGoods>(new OrchardBarterGoods());
             });
         });
+    }
 
     public sealed class Offer : ICounterBarterOffer
     {

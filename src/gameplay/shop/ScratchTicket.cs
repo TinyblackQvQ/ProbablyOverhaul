@@ -6,7 +6,9 @@ using ProbablyOverhaul.Players;
 
 namespace ProbablyOverhaul.Shop;
 
-internal sealed class ScratchTicket : ItemComponent,IItemWindow,IItemUnitValue,IItemStateComponent,IItemWindowHint
+public interface IScratchTicket : IItemComponent { void Generate(Random random, int luck); }
+
+internal sealed class ScratchTicket : ItemComponent,IScratchTicket,IItemWindow,IItemUnitValue,IItemStateComponent,IItemWindowHint
 {
     private readonly I18n.TextRef openHint,redeemHint;
     internal ScratchTicket(I18n.TextRef openHint,I18n.TextRef redeemHint) { this.openHint=openHint; this.redeemHint=redeemHint; }
@@ -24,7 +26,7 @@ internal sealed class ScratchTicket : ItemComponent,IItemWindow,IItemUnitValue,I
         player.Properties.Set(WeeklyLotteryContent.Scratchers,next);
         started=true; MarkDataChanged();
     }
-    internal void Generate(Random random,int luck)
+    public void Generate(Random random,int luck)
     {
         if (mask != 0) return;
         this.luck = luck;

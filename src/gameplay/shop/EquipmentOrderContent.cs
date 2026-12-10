@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using static ProbablyOverhaul.Shop.EquipmentOrderDefinition;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Gameplay;
@@ -43,33 +45,10 @@ internal static partial class EquipmentOrderContent
         }
     }
 
-    internal enum Metric { Firepower, Style, Reliability, Recoil, Ergonomics, Accuracy, Size, Suppressed }
-    internal readonly struct Requirement
-    {
-        internal Metric Metric { get; }
-        internal int Threshold { get; }
-        internal int Bonus { get; }
-        internal Requirement(Metric metric, int threshold, int bonus = 0) { Metric = metric; Threshold = threshold; Bonus = bonus; }
-        internal static int Value(IGameItem item, IEquipmentRatings ratings, Metric metric) => metric switch
-        {
-            Metric.Size => item.Shape.Grid.OccupiedCount,
-            Metric.Suppressed => (int)ratings.Suppression,
-            _ => ratings.Rating((EquipmentRating)metric)
-        };
-        internal bool Met(IGameItem item, IEquipmentRatings ratings) => Value(item, ratings, Metric) > Threshold;
-    }
-    internal sealed class Spec
-    {
-        internal readonly ResourceId Id;
-        internal readonly TextRef Request;
-        internal readonly Requirement[] Rules;
-        internal int Reward { get; }
-        internal readonly ResourceId? Cartridge;
-        internal Spec(ResourceId id, TextRef request, int reward, ResourceId? cartridge, Requirement[] rules)
-        { Id = id; Request = request; Reward = reward; Cartridge = cartridge; Rules = rules; }
-    }
     internal static void Register(RegistrationPlan plan)
     {
+        var legacyOrders = new Dictionary<ResourceId, EquipmentOrderDefinition>();
+        plan.OnRegister(BuiltInFlows.EquipmentOrders, writer => RegisterOrders(writer, legacyOrders));
         plan.OnPostRegister(BuiltInFlows.Items, w =>
         {
             void Mark(ResourceId family, params string[] items)
@@ -90,13 +69,13 @@ internal static partial class EquipmentOrderContent
         plan.OnRegister(BuiltInFlows.Customers, w =>
         {
             var words = new OrderText(w);
-            var definitions = Definitions(w);
+            var definitions = w.Results.Get(BuiltInFlows.EquipmentOrders);
             string[][] models = { new[] { "handmade_pistol", "printed_gun" }, new[] { "heavy_handmade_pistol", "glock_receiver", "revolver" }, new[] { "smg", "shotgun" } };
             for (int i = 0; i < buyers.Length; i++)
             {
                 int tier = i + 1;
                 var id = buyers[i];
-                var specs = definitions[i];
+                var specs = definitions.Where(order => order.Customer.Equals(id)).ToArray();
                 var choices = Array.ConvertAll(models[i], key => w.Items.Get(StockItem.Item(key)));
                 var name = w.Texts.Bind(id, "name");
                 var customer = CustomerDefinition.Invited(id, "Workshop customer", _ => { },
@@ -113,10 +92,12 @@ internal static partial class EquipmentOrderContent
                 customer.Extend(i == 0 ? CustomerPortraits.Scavenger : i == 1 ? CustomerPortraits.Mercenary : CustomerPortraits.Upper);
                 customer.Extend((shop, visit) =>
                 {
-                    var order = new EquipmentCommission(shop, visit, tier, specs, choices, name, words);
-                    visit.Set<IServiceSaleMaterials>(order);
-                    visit.Set<IEquipmentOrder>(order); visit.Set<ICounterCommission>(order); visit.Set<ICounterDismissal>(order); visit.Set<ITradeConversation>(order);
-                    visit.Set<IConversation>(order.Greeting());
+                    var order = new EquipmentCommission(shop, visit, tier, specs, legacyOrders, choices, name, words);
+                    var counter = new EquipmentOrderCounter(visit);
+                    visit.Set<IEquipmentOrder>(order);
+                    visit.Set<ICounterCommission>(counter); visit.Set<IServiceSaleMaterials>(counter);
+                    visit.Set<ICounterDismissal>(counter); visit.Set<ITradeConversation>(counter);
+                    visit.Set<IConversation>(counter);
                 });
                 w.Register(customer);
             }

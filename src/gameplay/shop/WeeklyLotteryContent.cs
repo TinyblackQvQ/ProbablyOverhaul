@@ -43,7 +43,7 @@ internal static class WeeklyLotteryContent
         TextRef[] intro=null, returning=null;
         plan.OnRegister(BuiltInFlows.NightServices,w=>w.OnShopCreated(s=>
         {
-            if (s.GetMarket()!=null) s.Set<WorldStore>(new WorldStore(s));
+            if (s.WorldCalendar is IWeeklyLotteryCalendar { Lottery: { } lottery }) s.Set(new WorldStore(s, lottery));
         }));
         plan.OnRegister(BuiltInFlows.PlayerProperties,w =>
         {
@@ -93,8 +93,9 @@ internal static class WeeklyLotteryContent
                 var shop=scope.Scene<ShopSession>(); var player=shop.Player;
                 scope.On(shop.NightCompleted,night =>
                 {
-                    if (shop.GetMarket().Lottery.Draw(shop) && shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(winningNews.Id,out var release))
-                        shop.GetMarket().Schedule(release,night.Day+1,true,WeeklyLottery.Display(shop.GetMarket().Lottery.WinningNumbers));
+                    if (shop.WorldCalendar is IWeeklyLotteryCalendar { Lottery: { } lottery } && lottery.Draw(shop) &&
+                        shop.GetMarket() is { } market && shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(winningNews.Id,out var release))
+                        market.Schedule(release,night.Day+1,true,WeeklyLottery.Display(lottery.WinningNumbers));
                     if (player.Get<LotteryLuck>().AdvanceNight())
                         shop.Get<ShopNightServices>().AddNightReportLine(wornOff);
                 });
@@ -134,20 +135,25 @@ internal static class WeeklyLotteryContent
                 if ((bool?)scope.State["introduced"]!=true) shop.GiveCounterItem(StockItem.Item("lottery_info"),ShopArea.FrontCounter);
                 scope.State["introduced"]=true;
                 for (int i=0;i<10;i++) Offer(shop);
-                for (int i=0;i<5;i++) shop.OfferCounterItem(StockItem.Item("scratcher"),s=>s.Get<ScratchTicket>().Generate(GameplayRandom.Current,shop.Player.Properties.Get(ShopPlayerProperties.Luck)));
+                for (int i=0;i<5;i++) shop.OfferCounterItem(StockItem.Item("scratcher"),s=>s.Get<IScratchTicket>().Generate(GameplayRandom.Current,shop.Player.Properties.Get(ShopPlayerProperties.Luck)));
             },trade:new CustomerTrade((_,item)=>item.TryGet<ILotteryTicket>(out var t) && t.Result!=0 && item.UnitValue>1 ? item.UnitValue : null),
             dismissable:true,recurring:true).Register(plan,CustomerPortraits.Scavenger);
     }
-    private static void Offer(ShopSession shop) => shop.OfferCounterItem(Ticket,25,
-        item=>shop.GetMarket().Lottery.Issue(item.Get<ILotteryTicket>(),shop.Player.Properties.Get(ShopPlayerProperties.Luck),GameplayRandom.Current));
+    private static void Offer(ShopSession shop)
+    {
+        if (shop.WorldCalendar is IWeeklyLotteryCalendar { Lottery: { } lottery })
+            shop.OfferCounterItem(Ticket,25,item=>lottery.Issue(item.Get<ILotteryTicket>(),
+                shop.Player.Properties.Get(ShopPlayerProperties.Luck),GameplayRandom.Current));
+    }
 
     private sealed class WorldStore : IHostComponentLifetime
     {
         private readonly ShopSession shop;
-        internal WorldStore(ShopSession shop) { this.shop=shop; shop.GetMarket().Lottery.Attach(shop); }
+        private readonly IWorldLottery lottery;
+        internal WorldStore(ShopSession shop, IWorldLottery lottery) { this.shop=shop; this.lottery=lottery; lottery.Attach(shop); }
         public void OnRemoved()
         {
-            shop.GetMarket().Lottery.Detach(shop);
+            lottery.Detach(shop);
         }
     }
     internal sealed class ScratchTicketStack : ItemComponent, IPlayerItemUse, IItemStateComponent
@@ -169,7 +175,7 @@ internal static class WeeklyLotteryContent
                 for (int i = 0; i < tickets.Length; i++)
                 {
                     tickets[i] = factory.Create(Scratcher);
-                    tickets[i].Get<ScratchTicket>().Generate(GameplayRandom.Current,luck);
+                    tickets[i].Get<IScratchTicket>().Generate(GameplayRandom.Current,luck);
                 }
                 ItemSound.Play(Owner,Unity.ShopDocumentWindow.Pickup);
                 Owner.Destroy();

@@ -10,6 +10,7 @@ using ProbablyOverhaul.Manufacturing;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Trading;
 using static ProbablyOverhaul.Shop.EquipmentOrderContent;
+using static ProbablyOverhaul.Shop.EquipmentOrderDefinition;
 
 namespace ProbablyOverhaul.Shop;
 
@@ -21,18 +22,47 @@ public interface IEquipmentOrder : ICounterCommission, IServiceSaleMaterials
     void Cancel();
 }
 
-internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeConversation
+// The host and presentation ask for specialized contracts. Resolve the current order on every action.
+internal sealed class EquipmentOrderCounter : ICounterCommission, IServiceSaleMaterials, ICounterDismissal, ITradeConversation, IConversation
+{
+    private readonly ShopVisit visit;
+    internal EquipmentOrderCounter(ShopVisit visit) => this.visit = visit;
+    private IEquipmentOrder Active => visit.Get<IEquipmentOrder>();
+    private IConversation Greeting => Active as IConversation;
+    public string FirstLine => Greeting?.FirstLine;
+    public string Cursor { get => Greeting?.Cursor; set { if (Greeting is { } model) model.Cursor = value; } }
+    public bool Finished { get => Greeting?.Finished ?? true; set { if (Greeting is { } model) model.Finished = value; } }
+    public bool AllowsDismiss => Greeting?.AllowsDismiss ?? true;
+    public DialogueLine Build(string key) => Greeting?.Build(key) ?? new DialogueLine(null, null);
+    public bool Pending => Active.Pending;
+    public IGameItem Candidate => Active.Candidate;
+    public string SubmitLabel => Active.SubmitLabel;
+    public string PaymentLabel => Active.PaymentLabel;
+    public long BasePayment => Active.BasePayment;
+    public long? Quote(IGameItem item) => Active.Quote(item);
+    public void Describe(IGameItem candidate, Action<string,string> addRow, Func<long,string> credits) =>
+        Active.Describe(candidate, addRow, credits);
+    public bool TrySubmit(IGameItem item, long expectedPrice) => Active.TrySubmit(item, expectedPrice);
+    public bool AllowsWork(IGameItem item, IGameItem supply) => Active.AllowsWork(item, supply);
+    public Action PrepareWork(IGameItem item, IGameItem supply) => Active.PrepareWork(item, supply);
+    public bool VisitServiceParts(IGameItem delivered, Action<IGameItem,long> accept) => Active.VisitServiceParts(delivered, accept);
+    public bool Intercept(ShopSession shop, ShopVisit visitor) => Active is ICounterDismissal dismissal && dismissal.Intercept(shop, visitor);
+    public void Accepted(ShopSession shop, TradeDirection direction) => (Active as ITradeConversation)?.Accepted(shop, direction);
+    public void Resume(ShopSession shop) => (Active as ITradeConversation)?.Resume(shop);
+}
+
+internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeConversation, IConversation
 {
     private readonly ShopSession shop;
     private readonly ShopVisit visit;
     private readonly OrderText text;
     private readonly TextRef name;
     private readonly int tier;
-    private readonly Spec spec;
+    private readonly TextRef request;
     private readonly ItemDefinition model;
     private readonly bool service, best;
     private readonly ResourceId? family;
-    private readonly int basePay;
+    private readonly long basePay;
     private readonly List<Requirement> criteria = new();
     private static readonly ResourceId ammo = StockItem.Category("ammunition"), melee = StockItem.Category("melee_weapon"),
         munition = StockItem.Category("munition"), junk = StockItem.Category("junk"), tool = StockItem.Category("tool"),
@@ -43,7 +73,8 @@ internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, 
     public string PaymentLabel => text.Fee.Value;
     public long BasePayment => Reward(basePay);
 
-    internal EquipmentCommission(ShopSession shop, ShopVisit visit, int tier, Spec[] specs, ItemDefinition[] models, TextRef speaker, OrderText text)
+    internal EquipmentCommission(ShopSession shop, ShopVisit visit, int tier, EquipmentOrderDefinition[] specs,
+        IReadOnlyDictionary<ResourceId, EquipmentOrderDefinition> legacyOrders, ItemDefinition[] models, TextRef speaker, OrderText text)
     {
         this.shop = shop; this.visit = visit; this.tier = tier; this.text = text; name = speaker;
         const string slot = "probablystolen::component/equipment_order";
@@ -53,7 +84,11 @@ internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, 
             bool favorService = !Array.Exists(models, definition => shop.Player.HeldItems.Count(definition) > 0) && random.Next(100) < 50;
             int pick = favorService ? specs.Length + 1 : random.Next(specs.Length + 2);
             var state = new JObject { ["greeting"] = random.Next(text.Greetings.Length), ["extraPay"] = random.Next(11) };
-            if (pick < specs.Length) state["spec"] = specs[pick].Id.FullId;
+            if (pick < specs.Length)
+            {
+                state["spec"] = specs[pick].Id.FullId;
+                state["terms"] = CaptureTerms(specs[pick]);
+            }
             else if (pick == specs.Length) state["best"] = true;
             else
             {
@@ -67,8 +102,20 @@ internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, 
         if (State.Value<string>("spec") is { } specId)
         {
             var id = ResourceId.Parse(specId);
-            spec = Array.Find(specs, s => s.Id.Equals(id)) ?? throw new ArgumentException("Unknown equipment order " + id);
-            criteria.AddRange(spec.Rules);
+            if (State["terms"] is not JObject terms)
+            {
+                if (!legacyOrders.TryGetValue(id, out var original)) throw new ArgumentException("Unknown legacy equipment order " + id);
+                terms = CaptureTerms(original);
+                State["terms"] = terms;
+            }
+            var key = (string)terms["request"];
+            var split = key.LastIndexOf(':');
+            var requestId = ResourceId.Parse(key.Substring(0, split));
+            request = shop.Texts.ForSource(requestId.Source).Bind(requestId, key.Substring(split + 1), (string)terms["fallback"]);
+            if (terms.Value<string>("cartridge") is { } cartridge) family = ResourceId.Parse(cartridge);
+            foreach (JArray row in (JArray)terms["criteria"])
+                criteria.Add(new Requirement((Metric)(int)row[0], (int)row[1], (int)row[2]));
+            basePay = (int)terms["pay"];
         }
         if (State.Value<string>("model") is { } modelId)
         {
@@ -79,21 +126,37 @@ internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, 
                 foreach (JArray row in rows) criteria.Add(new Requirement((Metric)(int)row[0], (int)row[1], (int)row[2]));
         }
         best = State.Value<bool>("best");
-        family = best ? tier == 1 ? Light : Heavy : spec?.Cartridge;
-        basePay = best ? 0 : (spec?.Reward ?? (tier == 1 ? 30 : tier == 2 ? 60 : 100)) + State.Value<int>("extraPay");
+        if (best) family = tier == 1 ? Light : Heavy;
+        else
+        {
+            if (service) basePay = tier == 1 ? 30 : tier == 2 ? 60 : 100;
+            basePay += State.Value<int>("extraPay");
+        }
     }
 
-    internal IConversation Greeting() => new Conversation("hello", line => line == "hello"
+    private static JObject CaptureTerms(EquipmentOrderDefinition definition)
+    {
+        var criteria = new JArray();
+        foreach (var rule in definition.Rules) criteria.Add(new JArray((int)rule.Metric, rule.Threshold, rule.Bonus));
+        return new JObject { ["request"] = definition.Request.FullKey, ["fallback"] = definition.Request.Value,
+            ["pay"] = definition.Reward, ["cartridge"] = definition.Cartridge?.FullId, ["criteria"] = criteria };
+    }
+
+    public string FirstLine => "hello";
+    public string Cursor { get; set; }
+    public bool Finished { get; set; }
+    public bool AllowsDismiss => true;
+    public DialogueLine Build(string line) => line == FirstLine
         ? new DialogueLine(name, text.Greetings[State.Value<int>("greeting")], "request")
         : new DialogueLine(name, service ? string.Format(text.Service.Value, shop.Texts.ForSource(model.Id.Source).Bind(model.Id, "name", model.DefaultName).Value) : best
-            ? string.Format(text.Best.Value, FamilyName(family.Value)) : spec.Request.Value, null, Issue), true);
+            ? string.Format(text.Best.Value, FamilyName(family.Value)) : request.Value, null, Issue);
 
     private string FamilyName(ResourceId id) => id.Equals(Light) ? text.LightName.Value : id.Equals(Heavy) ? text.HeavyName.Value :
         shop.Texts?.Bind(id, "name").Value ?? id.Id;
 
     private void Issue()
     {
-        if (!service || !Pending || State["criteria"] != null) return;
+        if (!ReferenceEquals(visit.Get<IEquipmentOrder>(),this) || !service || !Pending || State["criteria"] != null) return;
         var item = shop.ItemFactory.Create(model);
         try
         {
@@ -212,7 +275,7 @@ internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, 
     }
     private static readonly ResourceId weapon = StockItem.Category("weapon"), firearm = StockItem.Category("firearm");
     private int OrderMarketPercent => (shop.GetMarket()?.CategoryPricePercent(weapon) ?? 0) + (shop.GetMarket()?.CategoryPricePercent(firearm) ?? 0);
-    private long Reward(int basis) => (long)Math.Clamp(decimal.Round(basis * Math.Max(0, 100m + OrderMarketPercent + shop.RetailMarkupPercent) / 100m), 0, long.MaxValue);
+    private long Reward(long basis) => (long)Math.Clamp(decimal.Round(basis * Math.Max(0, 100m + OrderMarketPercent + shop.RetailMarkupPercent) / 100m), 0, long.MaxValue);
     private long MarketPrice(IGameItem item, bool includeContents = true)
     {
         decimal rate = Math.Max(0,100m + (shop.GetMarket()?.PricePercent(item) ?? 0) + shop.RetailMarkupPercent);

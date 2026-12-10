@@ -92,6 +92,11 @@ static class ShopChecks
         Check(!shop.TryMove(ShopArea.Storage, 0, 0, ShopArea.Dossier, 0, 0), "dossier rejects normal stock");
         Check(shop.TryMove(ShopArea.Storage, 0, 0, ShopArea.DisplayCase, 0, 0), "display case holds regular stock");
         shop.AddStartingItem(Document);
+        var paper = shop.Storage.GetItem(0, 0);
+        paper.CustomName = "denied";
+        Check(!shop.TryMove(ShopArea.Storage, 0, 0, ShopArea.Dossier, 0, 0),
+            "a session rule can veto the explicitly supplied dossier category");
+        paper.CustomName = null;
         Check(shop.TryMove(ShopArea.Storage, 0, 0, ShopArea.Dossier, 0, 0), "dossier accepts its registered category");
         shop.AddStartingItem(Item);
         Check(shop.TryMove(ShopArea.Storage, 0, 0, ShopArea.Trash, 0, 0), "trash holds a retrievable item");
@@ -231,6 +236,13 @@ static class ShopChecks
         {
             plan.OnRegister(BuiltInFlows.Categories, RegisterCategories);
             plan.OnRegister(BuiltInFlows.Items, RegisterItems);
+            plan.OnPostRegister(BuiltInFlows.Items, writer =>
+                writer.Edit(writer.Shop.AdmitAreaItem).RegAfter(
+                    (ref FunctionCall<(ShopSession Shop, ShopArea Area, IGameItem Item), bool> call) =>
+                    {
+                        if (call.Arguments.Area == ShopArea.Dossier && call.Arguments.Item.CustomName == "denied")
+                            call.Result = false;
+                    }));
         }
 
         private void RegisterCategories(CategoryWriter context) => dossierItems = context.RegisterCategory("dossier_item");

@@ -145,7 +145,7 @@ public partial class ShopSession
 
     private void CollectBarterReward(IGameItem reward)
     {
-        if (!TryGet<ICounterBarterDelivery>(out var delivery) || !delivery.MoveToInventory(this, reward)) return;
+        if (!Catalog.CollectBarterReward.Value(this, reward)) return;
         ShopGrid inventory;
         if (IsOutside) inventory = OutingGround;
         else inventory = Accepts(reward, ShopArea.Storage) ? Storage : null;

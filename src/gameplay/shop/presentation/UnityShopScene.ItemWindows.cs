@@ -197,14 +197,9 @@ public partial class UnityShopScene
         ItemWindowContent view = item.TryGet<IInspectionView>(out var custom)
             ? custom.BuildInspection()
             : item.TryGet<IItemAppraisal>(out _) || item.TryGet<IAppraisalValue>(out _) || ItemInspection.HasLayers(item)
-                ? new ItemHostedWindow(new InspectionWindow(item))
+                ? new ItemHostedWindow(new InspectionWindow(item), readOnly: true)
                 : null;
-        if (view is ItemHostedWindow hosted)
-        {
-            Windows.Mount(hosted.Window);
-            if (Windows.IsMounted(hosted.Window))
-                componentWindows[item] = (target, hosted.Window, true);
-        }
+        if (view != null) PresentItemWindow(target, null, null, null, view);
     }
 
     private bool IsInspectionTargetPresent(IGameItem host, IGameItem inspected)

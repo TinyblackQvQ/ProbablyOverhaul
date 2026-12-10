@@ -30,7 +30,7 @@ internal static class DumpingGroundLoot
             {
                 var key = StockItem.Item(id);
                 if (items.TryGet(key,out var definition))
-                    return id == "scratcher" ? ContextItem(definition,(item,ctx) => item.Get<ScratchTicket>().Generate(ctx.Random,ctx.Luck)) : ContextItem(definition);
+                    return id == "scratcher" ? ContextItem(definition,(item,ctx) => item.Get<IScratchTicket>().Generate(ctx.Random,ctx.Luck)) : ContextItem(definition);
                 unavailable.Add(key.FullId);
                 return _ => null;
             }

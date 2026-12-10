@@ -1041,10 +1041,12 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         _ => true
     });
 
+    internal bool IsDossierItem(IGameItem item) => item.Categories.Contains(dossierItems);
+
     internal bool Accepts(IGameItem item, ShopArea destination) =>
         item != null && destination != ShopArea.Facilities &&
         (destination == ShopArea.FrontCounter || destination == ShopArea.Counter || !IsCustomerStock(item)) &&
-        (destination == ShopArea.Dossier && item.Categories.Contains(dossierItems) || Catalog.AreaAdmission(destination).Value(item));
+        Catalog.AdmitAreaItem.Value((this, destination, item));
 
     internal bool CanMoveGroup(ShopArea source, ShopArea destination, ISet<IGameItem> items, int dx, int dy, ShopFormation formation = default)
     {

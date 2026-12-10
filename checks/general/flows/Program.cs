@@ -27,6 +27,7 @@ using ProbablyOverhaul.Trading;
 using ProbablyOverhaul.Upgrades;
 using ProbablyOverhaul.Dialogue;
 
+GameplayOpennessChecks.Run();
 using var bus = new EventBus(error => throw error);
 {
     var registration = new ContentRegistration(new ItemRegistry(), bus);
@@ -200,6 +201,7 @@ CheckItemWindows(bus);
 CheckDefinitionCatalogue(bus);
 PrinterLayoutChecks.Run(bus);
 BarterExtensionChecks.Run(bus);
+ShopExtensionChecks.Run(bus);
 {
     var batch = new ContentRegistration(new ItemRegistry(), bus);
     int created = 0;

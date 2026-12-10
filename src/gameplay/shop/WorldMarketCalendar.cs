@@ -18,6 +18,17 @@ public static class MarketCalendars
 
 public sealed class MarketEventDefinition : FunctionDefinition
 {
+    private bool drawRandomly = true;
+    private bool closesTransit;
+    private bool startsLockdown;
+    private bool blockedDuringLockdown;
+    private bool interruptsGridPower;
+    private bool publishInNewspaper = true;
+    private TextRef newsTitle;
+    private TextRef newsBody;
+    private int priceDirection;
+    private IReadOnlyList<ResourceId> offeredOrders = Array.Empty<ResourceId>();
+    private IReadOnlyList<(ItemCategoryDefinition Category,int Percent)> calendarPriceChanges = Array.Empty<(ItemCategoryDefinition Category,int Percent)>();
     public TextRef Title { get; }
     public TextRef Description { get; }
     public int Duration { get; }
@@ -25,13 +36,13 @@ public sealed class MarketEventDefinition : FunctionDefinition
     public int Weight { get; }
     public bool Cosmetic { get; }
     /// <summary>Scripted events can be scheduled by content or assigned a fixed opening date.</summary>
-    public bool DrawRandomly { get; set; } = true;
+    public bool DrawRandomly { get => drawRandomly; set { RequireEditable(); drawRandomly = value; } }
     public HandlerSlot<Func<int, bool, bool>> StartsOnDay { get; }
-    public bool ClosesTransit { get; set; }
+    public bool ClosesTransit { get => closesTransit; set { RequireEditable(); closesTransit = value; } }
     public HandlerSlot<Func<ShopSession, bool>> RetiresWhen { get; }
-    public bool StartsLockdown { get; set; }
-    public bool BlockedDuringLockdown { get; set; }
-    public bool InterruptsGridPower { get; set; }
+    public bool StartsLockdown { get => startsLockdown; set { RequireEditable(); startsLockdown = value; } }
+    public bool BlockedDuringLockdown { get => blockedDuringLockdown; set { RequireEditable(); blockedDuringLockdown = value; } }
+    public bool InterruptsGridPower { get => interruptsGridPower; set { RequireEditable(); interruptsGridPower = value; } }
     public FactionOperation Operation { get; private set; }
     public void DefineOperation(FunctionWriter writer, ResourceId faction, Func<FactionActivity, int, bool> eligible,
         Action<FactionActivity> apply, Func<Players.Player, bool> canDisclose)
@@ -42,16 +53,23 @@ public sealed class MarketEventDefinition : FunctionDefinition
             DefineFunction(apply, nameof(FactionOperation.Apply)), DefineFunction(canDisclose, nameof(FactionOperation.CanDisclose)));
     }
     /// <summary>Orders offered to each store when this event starts.</summary>
-    public IReadOnlyList<ResourceId> OfferedOrders { get; set; } = Array.Empty<ResourceId>();
+    public IReadOnlyList<ResourceId> OfferedOrders
+    {
+        get => offeredOrders;
+        set { RequireEditable(); offeredOrders = Array.AsReadOnly(value.ToArray()); }
+    }
     /// <summary>Direction of the price movement indicated on the calendar.</summary>
-    public int PriceDirection { get; set; }
-    public bool PublishInNewspaper { get; set; } = true;
-    public TextRef NewsTitle { get; set; }
-    public TextRef NewsBody { get; set; }
+    public int PriceDirection { get => priceDirection; set { RequireEditable(); priceDirection = value; } }
+    public bool PublishInNewspaper { get => publishInNewspaper; set { RequireEditable(); publishInNewspaper = value; } }
+    public TextRef NewsTitle { get => newsTitle; set { RequireEditable(); newsTitle = value; } }
+    public TextRef NewsBody { get => newsBody; set { RequireEditable(); newsBody = value; } }
     public HandlerSlot<Func<ResourceId, int>> CategoryPricePercent { get; }
     /// <summary>Ordered category effects shown when the player selects this event on the calendar.</summary>
-    public IReadOnlyList<(ItemCategoryDefinition Category,int Percent)> CalendarPriceChanges { get; set; } =
-        Array.Empty<(ItemCategoryDefinition,int)>();
+    public IReadOnlyList<(ItemCategoryDefinition Category,int Percent)> CalendarPriceChanges
+    {
+        get => calendarPriceChanges;
+        set { RequireEditable(); calendarPriceChanges = Array.AsReadOnly(value.ToArray()); }
+    }
     internal string CalendarDetail()
     {
         var changes = new System.Text.StringBuilder();

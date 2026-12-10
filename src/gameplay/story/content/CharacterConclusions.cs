@@ -14,6 +14,8 @@ namespace ProbablyOverhaul.Story.Content;
 internal static class CharacterConclusions
 {
     private static StoryFlags Flags(ShopSession shop) => shop.Player.Get<StoryFlags>();
+    private static readonly ResourceId EleanorFirstBuyer = OpeningSchedule.Customer("eleanor6"),
+        EleanorScavenger = OpeningSchedule.Customer("eleanorScav");
     private static readonly DialogueText Eleanor = StoryVisit.Name("name_eleanor");
     private static void Give(ShopSession shop, string id, int count = 1, Action<IGameItem> prepare = null)
     {
@@ -35,8 +37,7 @@ internal static class CharacterConclusions
                 var shop = scope.Scene<ShopSession>();
                 scope.On(shop.Player.Get<ITradeAbility>().Purchased, receipt =>
                 {
-                    if (receipt.Seller is not ShopVisit visit || visit.Customer.Source != "ps" ||
-                        visit.Customer.Id is not ("eleanor6" or "eleanorScav")) return;
+                    if (receipt.Seller is not ShopVisit visit || !visit.Customer.Equals(EleanorFirstBuyer) && !visit.Customer.Equals(EleanorScavenger)) return;
                     var flags = Flags(shop);
                     int remaining = Math.Max(0, 800 - flags.Get<int>("eleanor.savings"));
                     if (remaining == 0) return;

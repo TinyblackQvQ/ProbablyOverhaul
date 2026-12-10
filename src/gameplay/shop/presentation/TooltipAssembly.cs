@@ -38,9 +38,15 @@ public class ShopTooltipRequest
     public Vector2 ScreenPoint { get; set; }
     public Vector2 PointerOffset { get; set; }
     public bool FollowPointer { get; set; }
-    public ItemInfo Extra { get; set; }
+    private ItemInfo extra;
+    public ItemInfo Extra
+    {
+        get => extra;
+        set { extra = value; PlainHint = null; }
+    }
     public int ExtraVersion { get; set; }
     public bool Handled { get; set; }
+    internal bool DefaultRendered { get; private set; }
 
     public float? MaxWidthOverride { get => maxWidthOverride; set => maxWidthOverride = value; }
     public float? FontSizeOverride { get => fontSizeOverride; set => fontSizeOverride = value; }
@@ -59,7 +65,7 @@ public class ShopTooltipRequest
         ShopTooltipTargetKind kind,
         ShopSession shop,
         ShopItemTooltip tooltipHost,
-        Action renderDefault,
+        Action renderDefault = null,
         IGameItem item = null,
         ItemInfoView view = ItemInfoView.Summary,
         bool unpaid = false,
@@ -77,7 +83,7 @@ public class ShopTooltipRequest
         Kind = kind;
         Shop = shop;
         TooltipHost = tooltipHost ?? throw new ArgumentNullException(nameof(tooltipHost));
-        this.renderDefault = renderDefault ?? throw new ArgumentNullException(nameof(renderDefault));
+        this.renderDefault = renderDefault;
         Item = item;
         View = view;
         Unpaid = unpaid;
@@ -89,7 +95,7 @@ public class ShopTooltipRequest
         ScreenPoint = screenPoint;
         PointerOffset = pointerOffset;
         FollowPointer = followPointer;
-        Extra = extra;
+        this.extra = extra;
         ExtraVersion = extraVersion;
     }
 
@@ -101,7 +107,9 @@ public class ShopTooltipRequest
             TooltipHost.FontSizeOverride = FontSizeOverride;
             TooltipHost.ScaleOverride = ScaleOverride;
         }
-        renderDefault();
+        DefaultRendered = true;
+        if (renderDefault != null) renderDefault();
+        else TooltipHost.Render(this);
     }
 }
 

@@ -34,12 +34,18 @@ static class NewGameChecks
         var custom = new ContentRegistration(new ItemRegistry(),bus);
         var extension = new WaterOpeningMod(plan =>
         {
-            plan.OnPostRegister(BuiltInFlows.StartingScenarios,w => w.SetStartingPerkBudget(2));
+            plan.OnPostRegister(BuiltInFlows.StartingScenarios, w =>
+            {
+                w.SetStartingPerkBudget(2);
+                w.SetStartingPerkLimit(2);
+            });
             plan.OnRegister(BuiltInFlows.Perks,w => w.Register(new PerkDefinition(ResourceId.Parse("sample::perk/refund"),
                 null,null,new StartingPerkOption(-1))));
         });
         custom.Load(new ContentMod[] { new OpeningContent(),extension });
         var customDraft = new NewGameSetup(custom.NewGame,custom.Perks,false);
+        Check(customDraft.PerkLimit == 2 && new NewGameSetup(content.NewGame, content.Perks, false).PerkLimit == 4,
+            "perk slots follow the published catalog for this draft");
         customDraft.TrySelectScenario(Apprentice); customDraft.SelectDifficulty(Hard);
         Check(customDraft.TryTogglePerk(Costly) && customDraft.RemainingPoints == -1 && !customDraft.CanContinueFromPerks,"registered budget blocks overspend");
         try { customDraft.CreateRequest(); throw new Exception("Over-budget request accepted"); } catch (InvalidOperationException) { }

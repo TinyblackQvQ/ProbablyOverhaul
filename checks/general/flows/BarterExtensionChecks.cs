@@ -19,10 +19,29 @@ internal static class BarterExtensionChecks
         Console.WriteLine("External barter offer and independently replaced goods passed.");
     }
 
+    private static void RequireFrozen(Action change)
+    {
+        try { change(); }
+        catch (InvalidOperationException) { return; }
+        throw new Exception("A published definition still accepts registration edits.");
+    }
+
     private static void CheckReplacement(EventBus bus, bool replaceGoods)
     {
         var registration = new ContentRegistration(new ItemRegistry(), bus);
-        registration.Load(new ContentMod[] { new BaseGameContent(), new BarterReplacement(replaceGoods) });
+        var contributor = new BarterReplacement(replaceGoods);
+        registration.Load(new ContentMod[] { new BaseGameContent(), contributor });
+        var customer = registration.Shop.Customers.Single(c => c.Id.Equals(BarterReplacement.Visitor));
+        RequireFrozen(() => customer.RandomWarrant = null);
+        RequireFrozen(() => customer.Trade.AllowsBargainingFor = _ => false);
+        RequireFrozen(() => registration.NewGame.Difficulties[0].PropertyBasePrice = 0);
+        var role = registration.Results.Get(BuiltInFlows.MachineSectionTypes)[MachineSectionTypes.OutputId];
+        using (var printer = registration.ItemFactory.Create(ResourceId.Parse("ps::item/bottle_printer")))
+        {
+            if (!printer.TryGetSectionLayout(out var layout) || !layout.TryGetSection(MachineSectionTypes.OutputId, out var output) ||
+                !ReferenceEquals(output.Type, role) || !role.IsService || role.IsOutput)
+                throw new Exception("The printer must use this registration's replacement output section.");
+        }
         var setup = new NewGameSetup(registration.NewGame, registration.Perks, false);
         setup.TrySelectScenario(ResourceId.Parse("ps::scenario/apprentice"));
         setup.SelectDifficulty(ResourceId.Parse("ps::difficulty/normal"));
@@ -50,9 +69,14 @@ internal static class BarterExtensionChecks
             if (goods is not OrchardBarterGoods || goods.Items.Count != 2 || !goods.CanSettle ||
                 !active.TryCycleOffer(1) || goods.Items.Count != 3 || !shop.IsCustomerStock(unrelated))
                 throw new Exception("Built-in offer did not use the external holder to display and cycle the stock.");
+            int draws = contributor.StockDraws;
+            if (active.OfferCount != 3 || !active.TryCycleOffer(1) || goods.Items.Count != 1 ||
+                goods.Items[0].CustomName != "external roll " + draws || !active.TryCycleOffer(-1))
+                throw new Exception("Published stock choices and their saved configuration must reach real offers.");
             goods.Items[1].CustomName = "restored external stock";
             using var pending = GameRun.Restore(run.SaveData(), registration);
             using var restored = GameRun.Restore(pending.SaveData(), registration);
+            if (contributor.StockDraws != draws) throw new Exception("Restoring the same visit rerolled barter stock.");
             var restoredRuntime = new ItemRuntimeContext(bus);
             restored.Mount(restoredRuntime);
             var restoredShop = restored.Shop;
@@ -103,7 +127,8 @@ internal static class BarterExtensionChecks
             if (offer.Pending || !run.Player.HeldItems.Contains(offer.Reward) || !shop.IsCustomerStock(unrelated))
                 throw new Exception("External offer completion and reward ownership must precede notifications.");
         };
-        if (!offer.TryAccept() || observed != 1 || offer.TryAccept() || shop.TryAcceptCounterBarter())
+        if (!offer.TryAccept() || observed != 1 || contributor.CollectCalls != 1 ||
+            !shop.Storage.Contains(offer.Reward) || offer.TryAccept() || shop.TryAcceptCounterBarter())
             throw new Exception("The registered external offer must settle exactly its own goods, once.");
     }
 }

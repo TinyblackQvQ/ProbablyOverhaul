@@ -58,11 +58,7 @@ public partial class ShopSession
     public bool DropOnOutingGround(IGameItem unheldItem)
     {
         var ground = OutingGround;
-        if (!IsOutside || ground == null || !MayLeaveOnGround(unheldItem)) return false;
-        for (int y = 0; y < ground.Height; y++)
-            for (int x = 0; x < ground.Width; x++)
-                if (ground.Place(unheldItem,x,y)) return true;
-        return false;
+        return IsOutside && ground != null && ground.PlaceInFirstSpace(unheldItem);
     }
     internal IItemGridStorage OutingBag => Player.Carry[CarrySlot.Backpack] is { } bag && bag.Storage is not ILockableStorage { IsLocked: true } &&
         bag.TryGet<IItemGridStorage>(out var storage) ? storage : null;

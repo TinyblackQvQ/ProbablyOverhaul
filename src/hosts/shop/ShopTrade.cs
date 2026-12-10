@@ -23,26 +23,44 @@ public readonly struct SupplierQuote
 /// <summary>Prices from the customer's perspective. A null bid declines the item. A null budget is unlimited.</summary>
 public class CustomerTrade
 {
+    private bool published;
+    internal void Freeze() => published = true;
+    private void RequireEditable()
+    {
+        if (published) throw new InvalidOperationException("Edit trade terms during customer registration.");
+    }
+
+    private bool buysItems;
+    private bool allowsBargaining = true;
+    private Func<ShopVisit, bool> allowsBargainingFor;
+    private Dialogue.DialogueText bidAdjustmentLabel;
+    private Dialogue.DialogueText supplierMarkupLabel;
+    private bool acceptsDonations;
+    private bool recordsSaleEvidence = true;
+    private bool eventVisitor;
+    private bool alwaysRejectBadBargain;
+    private bool staysAfterFailedBargain;
+
     internal Func<ShopVisit, IGameItem, long?> Bid { get; }
-    public bool BuysItems { get; set; }
+    public bool BuysItems { get => buysItems; set { RequireEditable(); buysItems = value; } }
     /// <summary>A final, itemized contractual payment. Ordinary bids use the customer's retail and market terms.</summary>
     internal Func<ShopVisit, IGameItem, long?> AgreedPayment { get; }
     internal Func<ShopSession, long?> StartingBudget { get; }
-    public bool AllowsBargaining { get; set; } = true;
+    public bool AllowsBargaining { get => allowsBargaining; set { RequireEditable(); allowsBargaining = value; } }
     /// <summary>Optional per-visit override controlling when bargaining becomes available (e.g., after an order is completed).</summary>
-    public Func<ShopVisit, bool> AllowsBargainingFor { get; set; }
+    public Func<ShopVisit, bool> AllowsBargainingFor { get => allowsBargainingFor; set { RequireEditable(); allowsBargainingFor = value; } }
     public bool AllowsBargainingOn(ShopVisit visit) => AllowsBargainingFor != null ? AllowsBargainingFor(visit) : AllowsBargaining;
     internal Func<ShopSession, int> SupplierMarkupPercent { get; }
     /// <summary>Item-specific adjustment in percentage points in the ordinary market price calculation.</summary>
     internal Func<ShopVisit, IGameItem, int> BidAdjustmentPercent { get; }
-    public Dialogue.DialogueText BidAdjustmentLabel { get; set; }
-    public Dialogue.DialogueText SupplierMarkupLabel { get; set; }
+    public Dialogue.DialogueText BidAdjustmentLabel { get => bidAdjustmentLabel; set { RequireEditable(); bidAdjustmentLabel = value; } }
+    public Dialogue.DialogueText SupplierMarkupLabel { get => supplierMarkupLabel; set { RequireEditable(); supplierMarkupLabel = value; } }
     /// <summary>Accepted goods are valued at ordinary buying terms and transferred for zero credits.</summary>
-    public bool AcceptsDonations { get; set; }
-    public bool RecordsSaleEvidence { get; set; } = true;
-    public bool EventVisitor { get; set; }
-    public bool AlwaysRejectBadBargain { get; set; }
-    public bool StaysAfterFailedBargain { get; set; }
+    public bool AcceptsDonations { get => acceptsDonations; set { RequireEditable(); acceptsDonations = value; } }
+    public bool RecordsSaleEvidence { get => recordsSaleEvidence; set { RequireEditable(); recordsSaleEvidence = value; } }
+    public bool EventVisitor { get => eventVisitor; set { RequireEditable(); eventVisitor = value; } }
+    public bool AlwaysRejectBadBargain { get => alwaysRejectBadBargain; set { RequireEditable(); alwaysRejectBadBargain = value; } }
+    public bool StaysAfterFailedBargain { get => staysAfterFailedBargain; set { RequireEditable(); staysAfterFailedBargain = value; } }
     /// <summary>Percentage chance rolled once for each buying visitor. Officers refuse by default.</summary>
     internal Func<ShopSession, int> RefuseContrabandChance { get; }
     public bool RequireVariety { get; }

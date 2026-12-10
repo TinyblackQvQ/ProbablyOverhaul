@@ -83,6 +83,20 @@ public class ShopItemTooltip
         ShowCore(null, ItemInfoView.Details, Vector2.zero, Vector2.zero, unpaid: false, info, extraVersion, placeControl: true, scrollDelta);
     }
 
+    internal void Render(ShopTooltipRequest request)
+    {
+        if (request.Item == null && request.PlainHint != null && !request.FollowPointer)
+        {
+            ShowControlHint(request.PlainHint);
+            return;
+        }
+        var info = request.Item == null && request.PlainHint != null
+            ? new ItemInfo(new ItemInfoEntry(request.PlainHint)) : request.Extra;
+        if (request.Item == null && info.IsEmpty) { Hide(); return; }
+        ShowCore(request.Item, request.View, request.ScreenPoint, request.PointerOffset, request.Unpaid,
+            info, request.ExtraVersion, !request.FollowPointer, request.ScrollDelta);
+    }
+
     public float CurrentMaxWidth => Mathf.Max(8, MaxWidth(layer.rect) - 16);
     public float MeasureTextWidth(string text) => label.GetPreferredValues(text).x;
 

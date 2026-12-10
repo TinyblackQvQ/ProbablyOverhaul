@@ -19,27 +19,9 @@ internal static class BarterGuests
     private static readonly ResourceId NarcoticCategory = StockItem.Category("narcotic");
     private static readonly ResourceId PinkInjector = StockItem.Item("pink_injector");
 
-    private static readonly (int Chance, string Pack)[] AddictExtrasBeforeFood =
-    {
-        (8, "birth_control_pill birth_control_pill birth_control_pill")
-    };
-
-    private static readonly (int Chance, string Pack)[] AddictExtrasBeforeInjectors =
-    {
-        (5, "wire_cutter screwdriver"), (5, "box_tampon"), (5, "c4"),
-        (8, "kotton_fabric kotton_fabric"),
-        (6, "system_module_efficiancy"), (6, "system_module_performance"), (6, "system_module_quality"),
-        (3, "system_module_overclock"), (3, "system_module_eco"), (3, "system_module_fineness")
-    };
-
-    private static readonly (int Chance, string Pack)[] AddictExtrasAfterInjectors =
-    {
-        (1, "system_capped_neural_core"), (1, "advanced_flux_agent"), (1, "energy_credit_breeder"),
-        (8, "common_medical common_medical"), (8, "common_chemical common_chemical"), (8, "combat_knife")
-    };
-
     internal static void Register(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.BarterStock, RegisterStock);
         RegisterRecurringFood(plan);
         RegisterRecurringAddict(plan);
         RegisterTutorialFood(plan);
@@ -56,7 +38,6 @@ internal static class BarterGuests
                 n == 3 ? null : (n + 1).ToString()),
             speaker: shop => shop.Texts.Bind(id, "name"),
             prompt: shop => shop.Texts.Bind(id, "request").Format(shop.Texts.Bind(FoodCategory, "name").Value),
-            rollPacks: RollFoodMultiPacks,
             condition: it => it.Categories.Contains(FoodCategory),
             acceptedReaction: null,
             completionLines: shop => new DialogueText[]
@@ -76,7 +57,6 @@ internal static class BarterGuests
                 n == 4 ? null : (n + 1).ToString()),
             speaker: shop => shop.Texts.Bind(id, "name"),
             prompt: shop => shop.Texts.Bind(id, "request").Format(shop.Texts.Bind(NarcoticCategory, "name").Value),
-            rollPacks: RollAddictGeneralPacks,
             condition: it => it.Categories.Contains(NarcoticCategory) &&
                 (!it.TryGet<IFinishedChemical>(out var product) || product.EffectiveGrade <= 4),
             acceptedReaction: StoryVisit.Text("dialog_barter_addict_blood_yes"),
@@ -97,7 +77,6 @@ internal static class BarterGuests
                 n == 4 ? null : (n + 1).ToString()),
             speaker: _ => speaker,
             prompt: shop => FormatBarterFor(shop, shop.Texts.Bind(FoodCategory, "name").Value),
-            rollPacks: RollFoodMultiPacks,
             condition: it => it.Categories.Contains(FoodCategory),
             acceptedReaction: null,
             completionLines: _ => new DialogueText[]
@@ -117,7 +96,6 @@ internal static class BarterGuests
                 n == 2 ? null : (n + 1).ToString()),
             speaker: _ => speaker,
             prompt: shop => FormatBarterFor(shop, shop.Texts.Bind(PinkInjector, "name").Value),
-            rollPacks: RollOpeningAddictPacks,
             condition: it => it.Definition.Id.Equals(PinkInjector),
             acceptedReaction: StoryVisit.Text("dialog_barter_addict_blood_yes"),
             completionLines: _ => new DialogueText[]
@@ -137,7 +115,6 @@ internal static class BarterGuests
         Func<ShopSession, int, DialogueLine> buildLine,
         Func<ShopSession, DialogueText> speaker,
         Func<ShopSession, string> prompt,
-        Func<ShopSession, JArray> rollPacks,
         Predicate<IGameItem> condition,
         DialogueText acceptedReaction,
         Func<ShopSession, IReadOnlyList<DialogueText>> completionLines)
@@ -162,12 +139,13 @@ internal static class BarterGuests
             recurring: recurring)
             .Register(plan, CustomerPortraits.Scavenger, (shop, visit) =>
             {
-                if (visit.Data["packs"] is not JArray packs || packs.Count == 0)
+                var stock = shop.Catalog.Results.Get(BuiltInFlows.BarterStock);
+                if (visit.Data["packs"] is not JArray packs)
                 {
-                    packs = rollPacks(shop);
+                    packs = RollStock(shop, stock.ForCustomer(visit.Customer));
                     visit.Data["packs"] = packs;
                 }
-                var bundles = BuildBundles(packs);
+                var bundles = BuildBundles(packs, stock);
                 visit.TryGet<ICounterItemObserver>(out var innerObserver);
                 visit.TryGet<ITradeConversation>(out var innerConversation);
                 var barter = new CounterBarter(
@@ -189,36 +167,38 @@ internal static class BarterGuests
         new DialogueText("Dialogue", "dialog_barter_for", targetName) { Fallback = "Barter for: {0}" }
             .ResolveIn(shop.Texts, shop.Text);
 
-    private static JArray RollFoodMultiPacks(ShopSession _)
+    private static void RegisterStock(DefinitionWriter<BarterStockOption> writer)
     {
-        var packs = new JArray();
-        AddBundle(packs, "blood_bag blood_bag");
-        AddBundle(packs, "scrap_metal scrap_metal scrap_metal");
-        AddBundle(packs, "scratcher scratcher");
-        return packs;
-    }
+        void Add(string customer, string name, int order, string goods, int chance = 100,
+            Func<ShopSession, IReadOnlyList<ResourceId>> chooseItems = null,
+            Func<ShopSession, JObject> state = null, Action<IGameItem, JObject> configure = null)
+        {
+            var fixedItems = goods?.Split(' ').Select(StockItem.Item);
+            writer.Register(new BarterStockOption(new ResourceId("ps", "barter_stock", customer + "/" + name),
+                OpeningSchedule.Customer(customer), order, chance, fixedItems, chooseItems, state, configure));
+        }
 
-    private static JArray RollOpeningAddictPacks(ShopSession _)
-    {
-        var packs = new JArray();
-        AddBundle(packs, "wire wire wire wire");
-        AddBundle(packs, "blood_bag blood_bag blood_bag");
-        AddBundle(packs, "processed_meat processed_meat soda_red");
-        if (GameplayRandom.Current.Next(100) < 5) AddBundle(packs, "c4");
-        if (GameplayRandom.Current.Next(100) < 15) AddBundle(packs, "box_tampon");
-        if (GameplayRandom.Current.Next(100) < 15) AddBundle(packs, "combat_knife");
-        return packs;
-    }
+        foreach (var customer in new[] { "normalFoodBarter", "storyFoodBarter" })
+        {
+            Add(customer, "blood", 10, "blood_bag blood_bag");
+            Add(customer, "metal", 20, "scrap_metal scrap_metal scrap_metal");
+            Add(customer, "tickets", 30, "scratcher scratcher");
+        }
 
-    private static JArray RollAddictGeneralPacks(ShopSession shop)
-    {
-        var packs = new JArray();
-        AddBundle(packs, "wire wire wire");
-        AddBundle(packs, "blood_bag blood_bag");
-        AddBundle(packs, "glass_shard_shiv pipe_weapon box_cutter");
-        foreach (var candidate in AddictExtrasBeforeFood)
-            if (GameplayRandom.Current.Next(100) < candidate.Chance) AddBundle(packs, candidate.Pack);
-        if (GameplayRandom.Current.Next(100) < 8)
+        const string opening = "addictBarter";
+        Add(opening, "wire", 10, "wire wire wire wire");
+        Add(opening, "blood", 20, "blood_bag blood_bag blood_bag");
+        Add(opening, "meal", 30, "processed_meat processed_meat soda_red");
+        Add(opening, "c4", 40, "c4", 5);
+        Add(opening, "tampons", 50, "box_tampon", 15);
+        Add(opening, "knife", 60, "combat_knife", 15);
+
+        const string recurring = "addictGeneralBarter";
+        Add(recurring, "wire", 10, "wire wire wire");
+        Add(recurring, "blood", 20, "blood_bag blood_bag");
+        Add(recurring, "weapons", 30, "glass_shard_shiv pipe_weapon box_cutter");
+        Add(recurring, "pills", 40, "birth_control_pill birth_control_pill birth_control_pill", 8);
+        Add(recurring, "packed_food", 50, null, 8, chooseItems: shop =>
         {
             var foods = new ResourceId[3];
             for (int i = 0; i < foods.Length; i++)
@@ -226,47 +206,73 @@ internal static class BarterGuests
                 using var food = shop.Catalog.Results.Get(ShopLoot.Tables)[ShopLoot.PackedFood].Roll(CrateLoot.Context(shop));
                 foods[i] = food.Definition.Id;
             }
-            AddPack(packs, foods);
+            return foods;
+        });
+        Add(recurring, "energy", 60, "energy_credit", 7,
+            state: _ => new JObject { ["charge"] = GameplayRandom.Current.Next(50, 101) },
+            configure: ApplySavedCondition);
+        Add(recurring, "tools", 70, "wire_cutter screwdriver", 5);
+        Add(recurring, "tampons", 80, "box_tampon", 5);
+        Add(recurring, "c4", 90, "c4", 5);
+        Add(recurring, "fabric", 100, "kotton_fabric kotton_fabric", 8);
+        Add(recurring, "efficiency", 110, "system_module_efficiancy", 6);
+        Add(recurring, "performance", 120, "system_module_performance", 6);
+        Add(recurring, "quality", 130, "system_module_quality", 6);
+        Add(recurring, "overclock", 140, "system_module_overclock", 3);
+        Add(recurring, "eco", 150, "system_module_eco", 3);
+        Add(recurring, "fineness", 160, "system_module_fineness", 3);
+        Add(recurring, "expired_injector", 170, "large_purple_injector", 10,
+            state: _ => new JObject { ["condition"] = "expired" }, configure: ApplySavedCondition);
+        Add(recurring, "genuine_injector", 180, "large_purple_injector", 2,
+            state: _ => new JObject { ["condition"] = "genuine" }, configure: ApplySavedCondition);
+        Add(recurring, "neural_core", 190, "system_capped_neural_core", 1);
+        Add(recurring, "flux", 200, "advanced_flux_agent", 1);
+        Add(recurring, "breeder", 210, "energy_credit_breeder", 1);
+        Add(recurring, "medicine", 220, "common_medical common_medical", 8);
+        Add(recurring, "chemicals", 230, "common_chemical common_chemical", 8);
+        Add(recurring, "knife", 240, "combat_knife", 8);
+    }
+
+    private static JArray RollStock(ShopSession shop, IReadOnlyList<BarterStockOption> choices)
+    {
+        var packs = new JArray();
+        foreach (var option in choices)
+        {
+            int chance = option.ChancePercent;
+            if (chance == 0 || chance < 100 && GameplayRandom.Current.Next(100) >= chance) continue;
+            var items = option.ChooseItems.Value(shop);
+            if (items == null || items.Count == 0) continue;
+            var pack = new JObject { ["option"] = option.Id.FullId, ["goods"] = new JArray(items.Select(i => i.FullId)) };
+            if (option.DrawState.Value(shop) is { } state) pack["state"] = state.DeepClone();
+            packs.Add(pack);
         }
-        if (GameplayRandom.Current.Next(100) < 7)
-            AddBundle(packs, "energy_credit")["charge"] = GameplayRandom.Current.Next(50, 101);
-        foreach (var candidate in AddictExtrasBeforeInjectors)
-            if (GameplayRandom.Current.Next(100) < candidate.Chance) AddBundle(packs, candidate.Pack);
-        if (GameplayRandom.Current.Next(100) < 10) AddBundle(packs, "large_purple_injector")["condition"] = "expired";
-        if (GameplayRandom.Current.Next(100) < 2) AddBundle(packs, "large_purple_injector")["condition"] = "genuine";
-        foreach (var candidate in AddictExtrasAfterInjectors)
-            if (GameplayRandom.Current.Next(100) < candidate.Chance) AddBundle(packs, candidate.Pack);
         return packs;
     }
 
-    private static JObject AddPack(JArray packs, IEnumerable<ResourceId> items)
+    private static void ApplySavedCondition(IGameItem item, JObject state)
     {
-        var pack = new JObject { ["goods"] = new JArray(items.Select(resource => resource.FullId)) };
-        packs.Add(pack);
-        return pack;
+        if (state?.Value<int?>("charge") is int energy && energy < 100)
+            item.Get<IItemPower>().TrySupply(100 - energy);
+        if (state?.Value<string>("condition") is string condition)
+            item.Get<IImmunivax>().SetCondition(condition == "expired" ? InjectorCondition.Expired : InjectorCondition.Genuine);
     }
 
-    private static JObject AddBundle(JArray packs, string goods) =>
-        AddPack(packs, goods.Split(' ').Select(StockItem.Item));
-
-    private static List<CounterBarterBundle> BuildBundles(JArray packs)
+    private static List<CounterBarterBundle> BuildBundles(JArray packs, BarterStockCatalog stock)
     {
         var bundles = new List<CounterBarterBundle>(packs.Count);
         foreach (JObject pack in packs)
         {
             var goods = ((JArray)pack["goods"]).Values<string>().Select(ResourceId.Parse).ToArray();
-            int? charge = pack.Value<int?>("charge");
-            string condition = pack.Value<string>("condition");
+            var option = pack.Value<string>("option") is string id ? stock.Get(ResourceId.Parse(id)) : null;
+            var state = option != null ? pack["state"] as JObject : pack;
             bundles.Add(new CounterBarterBundle((shop, output) =>
             {
                 foreach (var resource in goods)
                 {
                     var item = shop.ItemFactory.Create(resource);
                     output.Add(item);
-                    if (charge is int energy && energy < 100)
-                        item.Get<IItemPower>().TrySupply(100 - energy);
-                    if (condition is string state)
-                        item.Get<IImmunivax>().SetCondition(state == "expired" ? InjectorCondition.Expired : InjectorCondition.Genuine);
+                    if (option == null) ApplySavedCondition(item, state);
+                    else option.ConfigureItem.Value(item, (JObject)state?.DeepClone());
                 }
             }));
         }
