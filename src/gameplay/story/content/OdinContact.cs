@@ -60,7 +60,7 @@ internal static class OdinContact
         var name = StoryVisit.Name("name_odin");
         DialogueText T(string key, params object[] args) => new("PhoneDialogue", key, args);
         bool blacklisted = shop.Player.Properties.GetOrDefault(ShopReputationProperties.RevolutionBuyerBoycott);
-        string first = blacklisted ? "black1" : shop.GetMarket()?.IsActive(MarketContent.Crackdown) == true ? "crack1" : "offer";
+        string first = blacklisted ? "black1" : shop.GetMarketEvents()?.IsActive(MarketContent.Crackdown) == true ? "crack1" : "offer";
         return new Conversation(first, key => key switch
         {
             "black1" => new(name,T("odin_blacklisted1"),"black2"),

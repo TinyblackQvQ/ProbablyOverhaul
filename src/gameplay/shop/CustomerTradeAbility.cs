@@ -18,8 +18,8 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
     private readonly int visitDay, markup;
     private readonly CustomerDefinition customer;
     private CustomerTrade terms => customer.Trade;
-    private readonly WorldMarketCalendar market;
-    internal CustomerTradeAbility(ShopVisit visit, int visitDay, CustomerDefinition customer, int markup, WorldMarketCalendar market = null)
+    private readonly IMarketPrices market;
+    internal CustomerTradeAbility(ShopVisit visit, int visitDay, CustomerDefinition customer, int markup, IMarketPrices market = null)
     { this.visit = visit; this.visitDay = visitDay; this.customer = customer; this.markup = markup; this.market = market; }
 
     internal static bool RefusesLuxuryItem(ShopVisit visit, IGameItem item)

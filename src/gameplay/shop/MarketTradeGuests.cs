@@ -150,15 +150,15 @@ internal static class MarketTradeGuests
                 var shop = scope.Scene<ShopSession>();
                 scope.On(shop.GeneratingCustomers, queue =>
                 {
-                    if (shop.GetMarket() == null) return;
+                    if (shop.GetMarketPrices() == null) return;
                     foreach (string kind in kinds)
                     {
-                        int percent = shop.GetMarket().CategoryPricePercent(StockItem.Category(kind));
+                        int percent = shop.GetMarketPrices().CategoryPricePercent(StockItem.Category(kind));
                         if (Math.Abs((long)percent) < 30) continue;
                         string pair = kind is "weapon" or "armor" ? "weapon_armor" : kind;
                         var id = OpeningSchedule.Customer(pair + (percent > 0 ? "_shortage_client" : "_surplus_client"));
                         if (!queue.CanDrawRegular(id)) continue;
-                        int other = pair == "weapon_armor" ? shop.GetMarket().CategoryPricePercent(StockItem.Category(kind == "weapon" ? "armor" : "weapon")) : 0;
+                        int other = pair == "weapon_armor" ? shop.GetMarketPrices().CategoryPricePercent(StockItem.Category(kind == "weapon" ? "armor" : "weapon")) : 0;
                         bool severe = percent > 0 ? Math.Max(percent, other) > 75 : Math.Min(percent, other) < -75;
                         var visit = new ShopVisit(id);
                         visit.Data["severe"] = severe;

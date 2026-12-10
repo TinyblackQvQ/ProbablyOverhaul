@@ -76,7 +76,7 @@ public class ShopFixtureHint : MonoBehaviour, IPointerEnterHandler, IPointerExit
             if (shop.ClosedForDay && shop.Player.Get<Players.PlayerOuting>().LastOutingDay == shop.Day) return ("Interactable","door_too_late",0);
             int nights = shop.OutingRestNightsLeft;
             if (nights > 0) return ("Interactable",nights == 1 ? "door_agoraphobia_rest_last" : "door_agoraphobia_rest",nights);
-            if (shop.GetMarket()?.TransitClosed == true) return ("Interactable","door_crackdown",0);
+            if (shop.GetMarketEvents()?.TransitClosed == true) return ("Interactable","door_crackdown",0);
             return ("Interactable",shop.ClosedForDay ? "door_leave_store" : "door_day_not_over",0);
         }
         if (Prompt == FixturePrompt.Waiting)

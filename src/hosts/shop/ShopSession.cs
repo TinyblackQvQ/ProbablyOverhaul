@@ -1238,11 +1238,19 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         return data;
     }
 
+    /// <summary>Refresh derived state once the shop has restored its counters, visit, services and shutter.</summary>
+    public event Action SnapshotRestored;
+
     public void ReadData(JObject data)
         => factory.WithSharedReferences(snapshot => { ReadData(data, snapshot); return true; });
     internal void ReadData(JObject data, IItemFactory snapshot)
     {
-        using var possessionTransfer = ItemPossession.BeginTransfer();
+        using (ItemPossession.BeginTransfer()) RestoreContents(data, snapshot);
+        SnapshotRestored?.Invoke();
+    }
+
+    private void RestoreContents(JObject data, IItemFactory snapshot)
+    {
         RequireAccess();
         if (runtime != null) throw new InvalidOperationException("Restore before mounting the shop.");
         if (!(data?["counter"] is JObject))

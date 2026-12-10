@@ -35,7 +35,7 @@ internal static class ExchangeGoods
 
     private static long PoisonCredit(ShopSession shop, IGameItem item)
     {
-        decimal rate = 100m + (shop.GetMarket()?.PricePercent(item) ?? 0) + TradeRestrictions.MarketPercent(item, shop.Player, false);
+        decimal rate = 100m + (shop.GetMarketPrices()?.PricePercent(item) ?? 0) + TradeRestrictions.MarketPercent(item, shop.Player, false);
         return (long)Math.Clamp(decimal.Round(TradeValue.Of(item) * rate / 100m), 0, 100);
     }
 

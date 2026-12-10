@@ -132,7 +132,7 @@ internal static class FactionVisitors
         if (weekday == 5 && shop.Player.Properties.GetOrDefault(ShopReputationProperties.RaiderVisits)) Add("revRaider");
     }
 
-    private static bool Shortage(ShopSession shop, string category) => shop.GetMarket()?.CategoryPricePercent(StockItem.Category(category)) >= 66;
+    private static bool Shortage(ShopSession shop, string category) => shop.GetMarketPrices()?.CategoryPricePercent(StockItem.Category(category)) >= 66;
     private static int RevolutionDiscount(ShopSession shop) => Math.Clamp(20 + ((int)shop.Player.Reputation.ForFaction(FactionRanks.Revolution).Amount - 40) / 4, 0, 100);
     private static void Donate(ShopSession shop, string category)
     {

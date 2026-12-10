@@ -79,7 +79,7 @@ public sealed class CommissaryInventory : IHostStateComponent
         double bonus = opening ? 0 : OutingEvents.Modifier(ownerShop, OutingEvents.Commissary, OutingEvents.Restock);
         foreach (var p in ownerShop.Catalog.Results.Get(BuiltInFlows.CommissaryProducts).Values)
         {
-            int change = opening ? 0 : ownerShop.GetMarket()?.CategoryPricePercent(p.Category) ?? 0;
+            int change = opening ? 0 : ownerShop.GetMarketPrices()?.CategoryPricePercent(p.Category) ?? 0;
             int factor = change switch { 0 => 1, > 0 and < 33 => -2, >= 33 and < 66 => -3, >= 66 => -5,
                 > -33 => 2, > -66 => 3, _ => 4 };
             long normal = Math.Clamp(CommissaryQuantity(p) + (opening ? 2L : 1L) * p.DailyRestock * factor, 0, p.Capacity);
@@ -97,7 +97,7 @@ public sealed class CommissaryInventory : IHostStateComponent
         if (lost)
         {
             ProvisionRevision++;
-            ownerShop.GetMarket()?.StartOutingEvent(ownerShop.Catalog.Results.Get(BuiltInFlows.OutingEvents)[OutingEvents.Key("commissary_burglary")]);
+            ownerShop.GetOutingEvents()?.StartOutingEvent(ownerShop.Catalog.Results.Get(BuiltInFlows.OutingEvents)[OutingEvents.Key("commissary_burglary")]);
         }
     }
     internal List<IGameItem> RedemptionItems()

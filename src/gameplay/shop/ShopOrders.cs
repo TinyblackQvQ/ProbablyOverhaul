@@ -93,7 +93,7 @@ public sealed class ShopOrderBoard : IHostStateComponent
     {
         plan.OnRegister(BuiltInFlows.ShopOrders, writer => writer.OnShopCreated(static shop => shop.Set(new ShopOrderBoard(shop))));
         plan.OnRegister(BuiltInFlows.ShopOrders, writer => writer.OnShopCreated(shop =>
-            shop.Events.Subscribe<OpenedMarketDay>(day => shop.Get<ShopOrderBoard>().ReceiveMarketOrders(day.Calendar))));
+            shop.Events.Subscribe<OpenedMarketDay>(day => shop.Get<ShopOrderBoard>().ReceiveMarketOrders(day.Events))));
         return plan.DefineDefinitions(BuiltInFlows.ShopOrders);
     }
 
@@ -126,16 +126,18 @@ public sealed class ShopOrderBoard : IHostStateComponent
         return true;
     }
 
-    public void ReceiveMarketOrders(WorldMarketCalendar market)
+    public void ReceiveMarketOrders(WorldMarketCalendar market) =>
+        ReceiveMarketOrders((IMarketEventCalendar)(market ?? throw new ArgumentNullException(nameof(market))));
+
+    public void ReceiveMarketOrders(IMarketEventCalendar market)
     {
         ownerShop.RequireAccess();
-        if (market == null) throw new ArgumentNullException(nameof(market));
         if (orders.RemoveAll(order => order.LastDay < ownerShop.Day) > 0)
         {
             UnreadOrders &= orders.Exists(order => !order.Delivered);
             OrdersChanged?.Invoke();
         }
-        foreach (var entry in market.Entries)
+        foreach (var entry in market?.Entries ?? Array.Empty<MarketOccurrence>())
             if (entry.Start == ownerShop.Day)
                 foreach (var id in entry.Definition.OfferedOrders) TryIssueOrder(id);
         ownerShop.Events.Publish(new ShopOrderDayStarted(ownerShop.Day));
