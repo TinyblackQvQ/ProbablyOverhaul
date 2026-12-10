@@ -50,12 +50,19 @@ public abstract class RuntimeEffectBinding
     {
         open = false;
         if (effects == null) return;
-        while (effects.Count != 0)
+        List<Exception> errors = null;
+        for (int i = effects.Count - 1; i >= 0; i--)
         {
-            int last = effects.Count - 1;
-            effects[last].Dispose();
-            effects.RemoveAt(last);
+            try { effects[i].Dispose(); }
+            catch (Exception error)
+            {
+                // Keep only failed handles for a later retry.
+                (errors ??= new()).Add(error);
+                continue;
+            }
+            effects.RemoveAt(i);
         }
+        if (errors != null) throw new AggregateException("Runtime effect cleanup did not complete cleanly.", errors);
     }
 }
 
@@ -66,17 +73,17 @@ public class PlayerEffectBinding : RuntimeEffectBinding
     public void Modify<T>(PlayerPropertyKey<T> key, T value)
     {
         RequireOpen();
-        Own(new Modifier<T>(Player.Properties.GetProperty(key), value));
+        var modifier = new Modifier<T>(Player.Properties.GetProperty(key));
+        // SetModifier commits before notifying observers, which may throw.
+        Own(modifier);
+        modifier.Set(value);
     }
 
     private sealed class Modifier<T> : IDisposable
     {
         private readonly IModifiableProperty<T> property;
-        internal Modifier(IModifiableProperty<T> property, T value)
-        {
-            this.property = property;
-            property.SetModifier(this, value);
-        }
+        internal Modifier(IModifiableProperty<T> property) => this.property = property;
+        internal void Set(T value) => property.SetModifier(this, value);
         public void Dispose() => property.RemoveModifier(this);
     }
 

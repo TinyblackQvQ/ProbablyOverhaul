@@ -114,6 +114,7 @@ public sealed partial class TradeSession
         if (IsClosed || Busy || receipts.Count == 0) return false;
         var changes = new List<TradeChange>(receipts.Count * 2);
         bool delivered = false;
+        Exception transactionError = null;
         Busy = true;
         try
         {
@@ -137,12 +138,27 @@ public sealed partial class TradeSession
             if (errors != null) throw new AggregateException(errors);
             return true;
         }
+        catch (Exception error) when (!delivered)
+        {
+            transactionError = error;
+            throw;
+        }
         finally
         {
             try
             {
                 if (!delivered)
-                    for (int i = changes.Count - 1; i >= 0; i--) changes[i].Undo?.Invoke();
+                {
+                    List<Exception> errors = null;
+                    for (int i = changes.Count - 1; i >= 0; i--)
+                        try { changes[i].Undo?.Invoke(); }
+                        catch (Exception error) { (errors ??= new()).Add(error); }
+                    if (errors != null)
+                    {
+                        if (transactionError != null) errors.Insert(0, transactionError);
+                        throw new AggregateException("Wholesale transaction rollback did not complete cleanly.", errors);
+                    }
+                }
             }
             finally { Busy = false; }
         }

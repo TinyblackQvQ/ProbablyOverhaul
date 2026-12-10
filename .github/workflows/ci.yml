@@ -31,6 +31,10 @@ jobs:
         run: dotnet run --project checks/core/registration/CoreRegistration.csproj -c Release
       - name: Core runtime tick dispatch
         run: dotnet run --project checks/core/runtime/CoreRuntime.csproj -c Release
+      - name: Asset background queue
+        run: dotnet run --project checks/feature/assets/AssetWorkQueue.csproj -c Release
+      - name: Host transaction rollback and effect cleanup
+        run: dotnet run --project checks/hosts/failures/HostFailures.csproj -c Release
       - name: Build NVorbis
         run: dotnet build third_party/NVorbis/NVorbis.csproj -c Release
       - name: Build NLayer

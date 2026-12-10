@@ -5,7 +5,6 @@ using System.IO;
 using System.Threading.Tasks;
 using ProbablyOverhaul.Audio;
 using ProbablyOverhaul.Content;
-using ProbablyOverhaul.Runtime;
 using UnityEngine;
 
 namespace ProbablyOverhaul.Resources;
@@ -36,102 +35,9 @@ public class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.ISpriteL
     private readonly Dictionary<ResourceId, string> fileSources = new();
     private readonly Dictionary<ResourceId, object> native = new();
     private readonly List<ResourceId> precursors = new();
-    private sealed class WorkQueue
-    {
-        private readonly object gate = new();
-        private readonly Queue<(Action<CancellationToken> Run, Action Cancel)> pending = new();
-        private readonly int maxWorkers;
-        private readonly Action onDrained;
-        private int activeWorkers;
-        private bool closed;
-
-        internal WorkQueue(int maxWorkers, Action onDrained)
-        {
-            this.maxWorkers = maxWorkers;
-            this.onDrained = onDrained;
-        }
-
-        internal bool HasActiveWorkers { get { lock (gate) return activeWorkers > 0; } }
-
-        internal void Enqueue(Action<CancellationToken> run, Action cancel)
-        {
-            bool runInline = false;
-            bool startWorker = false;
-            lock (gate)
-            {
-                if (closed) { cancel(); return; }
-                pending.Enqueue((run, cancel));
-                if (activeWorkers < maxWorkers)
-                {
-                    activeWorkers++;
-                    startWorker = true;
-                }
-            }
-            if (!startWorker) return;
-            if (!BackgroundWork.TryRun(Drain))
-            {
-                runInline = true;
-            }
-            if (runInline) Drain(CancellationToken.None);
-        }
-
-        private void Drain(CancellationToken hostToken)
-        {
-            try
-            {
-                while (true)
-                {
-                    (Action<CancellationToken> Run, Action Cancel) item;
-                    lock (gate)
-                    {
-                        if (pending.Count == 0) return;
-                        item = pending.Dequeue();
-                        if (closed || hostToken.IsCancellationRequested)
-                        {
-                            item.Cancel();
-                            continue;
-                        }
-                    }
-                    try { item.Run(hostToken); }
-                    catch { item.Cancel(); }
-                }
-            }
-            finally
-            {
-                bool notify;
-                lock (gate)
-                {
-                    activeWorkers--;
-                    notify = closed && activeWorkers == 0;
-                }
-                if (notify) onDrained();
-            }
-        }
-
-        internal void Close()
-        {
-            List<Action> toCancel = null;
-            bool notify;
-            lock (gate)
-            {
-                if (closed) return;
-                closed = true;
-                if (pending.Count > 0)
-                {
-                    toCancel = new List<Action>(pending.Count);
-                    while (pending.Count > 0) toCancel.Add(pending.Dequeue().Cancel);
-                }
-                notify = activeWorkers == 0;
-            }
-            if (toCancel != null)
-                foreach (var cancel in toCancel) cancel();
-            if (notify) onDrained();
-        }
-    }
-
     private readonly object lifetimeGate = new();
     private readonly CancellationTokenSource lifetime = new();
-    private readonly WorkQueue graphicReaders, soundReaders;
+    private readonly AssetWorkQueue graphicReaders, soundReaders;
     private readonly int mainThread = Environment.CurrentManagedThreadId;
     private readonly IAssetHost host;
     private readonly IReadOnlyDictionary<string, string> packageRoots;
@@ -142,8 +48,8 @@ public class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.ISpriteL
     {
         this.host = host;
         this.packageRoots = packageRoots;
-        graphicReaders = new WorkQueue(4, TryDisposeLifetime);
-        soundReaders = new WorkQueue(2, TryDisposeLifetime);
+        graphicReaders = new AssetWorkQueue(4, TryDisposeLifetime);
+        soundReaders = new AssetWorkQueue(2, TryDisposeLifetime);
     }
 
     private void TryDisposeLifetime()
@@ -256,7 +162,7 @@ public class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.ISpriteL
 
     internal Task<T> RunSound<T>(Func<CancellationToken, T> work) => Run(soundReaders, work);
 
-    private Task<T> Run<T>(WorkQueue queue, Func<CancellationToken, T> work)
+    private Task<T> Run<T>(AssetWorkQueue queue, Func<CancellationToken, T> work)
     {
         var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         CancellationToken catalogToken;
