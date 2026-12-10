@@ -8,7 +8,7 @@
 
 目录审计从 REV13 已识别的物品注册点反查 PO 发布的目录。仅由 `UnusedDirectory` 注册的 ID 排除，其余缺少同名物品的 ID 均列入 `native-catalog-gaps.tsv`。报告同时记录注册目录、工厂方法，以及 Jackson 常规或特供方法中直接提到该 ID 的位置。直接引用也可能是持有条件，间接供货需查看对应方法。可独立运行 `python checks/general/playtest-audit/catalog_coverage.py dist/baselines/rev13-src dist/playtest-audit/ui-review/content.json`。Jackson 仍有未匹配的直接引用时退出码为 1。
 
-有 REV13 安装的 Windows runner 设置仓库变量 `REV13_AUDIT_AVAILABLE=true`、`REV13_GAME_DATA`（游戏 Data 目录）及 `REV13_SOURCE`（反编译基线目录），并安装 .NET SDK 和 UnityPy。工作流会运行下方命令。完整检查经过游戏使用的本地化发布入口，读回目录里的字段，并用已安装的 REV13 特性类选择描述键和参数，与 PO 开局页、日历使用的最终特性说明逐项比较。
+有 REV13 安装的 Windows runner 设置仓库变量 `REV13_AUDIT_AVAILABLE=true`、`REV13_GAME_DATA`（游戏 Data 目录）及 `REV13_SOURCE`（反编译基线目录），并安装仓库 `global.json` 指定的 .NET 10 SDK 和 UnityPy（Runner 需要支持 Node 24 Actions）。工作流会运行下方命令。完整检查经过游戏使用的本地化发布入口，读回目录里的字段，并用已安装的 REV13 特性类选择描述键和参数，与 PO 开局页、日历使用的最终特性说明逐项比较。
 
 在项目根目录运行以下命令。需要对应 REV13 安装、仓库本地反编译基线、.NET SDK 和 Python 的 UnityPy 包。输出目录可替换。检查会构建并加载当前 PO，读取游戏安装的 Unity 语言包，全程离线。
 
@@ -79,7 +79,7 @@ python checks/general/playtest-audit/audit.py --game-data "F:/Steam/steamapps/co
 
 ```powershell
 dotnet build checks/Validation.csproj -c Release -p:CheckSuite=general/playtest-audit
-dotnet dist/bin/Validation/Release/general/playtest-audit/net7.0/ProbablyOverhaul.Validation.dll "F:/Steam/steamapps/common/Probably Stolen/Probably Stolen_Data/Managed" --shop-only dist/playtest-audit/en.json
+dotnet dist/bin/Validation/Release/general/playtest-audit/net10.0/ProbablyOverhaul.Validation.dll "F:/Steam/steamapps/common/Probably Stolen/Probably Stolen_Data/Managed" --shop-only dist/playtest-audit/en.json
 ```
 
 | 物品或目标 | 已对照的可见状态 |

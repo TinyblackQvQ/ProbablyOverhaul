@@ -39,7 +39,7 @@
 
 ### 1. 构建主工程与 Mod 发布包
 
-需要 **.NET SDK 7.0**（`7.0.401`）以及本机安装好的《Probably Stolen》（也可通过 `-p:GameDir=<目录>` 显式指定）：
+需要仓库 `global.json` 指定的 **.NET 10 SDK**以及本机安装好的《Probably Stolen》（也可通过 `-p:GameDir=<目录>` 显式指定）：
 
 ```powershell
 # 编译独立辅助工程

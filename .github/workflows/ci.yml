@@ -14,15 +14,17 @@ jobs:
     name: Build Standalone Targets
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Verify framework resource names and localization declarations
         run: python checks/general/playtest-audit/resource_contracts.py
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: "7.0.401"
+          global-json-file: global.json
+      - name: Show selected .NET SDK
+        run: dotnet --version
       - name: Check Core ownership and host/gameplay member declarations
         run: dotnet run --project checks/general/layers/MemberAudit/MemberAudit.csproj -c Release
       - name: Core component lifecycle
@@ -48,10 +50,12 @@ jobs:
     if: ${{ vars.REFS_REPOSITORY != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: "7.0.401"
+          global-json-file: global.json
+      - name: Show selected .NET SDK
+        run: dotnet --version
       - name: Resolve target game version
         shell: pwsh
         env:
@@ -78,7 +82,7 @@ jobs:
           }
           "GAME_VERSION=$ver" >> $env:GITHUB_ENV
       - name: Checkout Managed reference assemblies
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: ${{ vars.REFS_REPOSITORY }}
           token: ${{ secrets.REFS_REPO_TOKEN }}
@@ -152,7 +156,10 @@ jobs:
       GAME_DATA: ${{ vars.REV13_GAME_DATA }}
       REV13_SOURCE: ${{ vars.REV13_SOURCE }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
       - name: Compare catalog and shop UI with REV13
         shell: pwsh
         run: python checks/general/playtest-audit/audit.py --game-data "$env:GAME_DATA" --rev13 "$env:REV13_SOURCE" --output dist/playtest-audit
