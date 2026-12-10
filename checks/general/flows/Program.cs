@@ -199,6 +199,7 @@ CheckFailedPublication(bus);
 CheckItemWindows(bus);
 CheckDefinitionCatalogue(bus);
 PrinterLayoutChecks.Run(bus);
+BarterExtensionChecks.Run(bus);
 {
     var batch = new ContentRegistration(new ItemRegistry(), bus);
     int created = 0;

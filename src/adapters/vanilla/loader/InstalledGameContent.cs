@@ -9,6 +9,7 @@ using UnityEngine;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.I18n;
+using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Adapters.Vanilla;
 
@@ -31,7 +32,12 @@ public sealed class InstalledGameContent
         assets = new VanillaAssets(reportError);
         catalog = new ContentRegistration(new ItemRegistry(), events, new AssetCatalog(assets));
         gameLanguages = new VanillaLocalizationSource(catalog.Texts, catalog.Items, catalog.Categories, catalog.Assets);
-        Register(new BaseGameContent(MainMenuContent.Configure, BindOpeningText, catalog.Assets));
+        Register(new BaseGameContent(plan =>
+        {
+            MainMenuContent.Configure(plan);
+            plan.OnRegister(BuiltInFlows.Customers, writer =>
+                writer.OnShopCreated(shop => shop.Set<ICounterBarterDelivery>(new VanillaBarterDelivery())));
+        }, BindOpeningText, catalog.Assets));
     }
 
     private TextRef BindOpeningText(ResourceId id, string field, string key, string fallback)

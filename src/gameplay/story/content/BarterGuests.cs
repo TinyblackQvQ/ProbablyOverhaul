@@ -154,8 +154,8 @@ internal static class BarterGuests
             },
             onEnd: (shop, _) =>
             {
-                if (shop.CurrentVisit?.TryGet<CounterBarter>(out var barter) == true)
-                    barter.InstantiateOffer();
+                if (shop.CurrentVisit?.TryGet<ICounterBarter>(out var barter) == true && barter is ICounterBarterOffer offer)
+                    offer.InstantiateOffer();
             },
             trade: new CustomerTrade { AllowsBargaining = false },
             dismissable: true,
@@ -182,7 +182,6 @@ internal static class BarterGuests
                     innerObserver: innerObserver,
                     innerConversation: innerConversation);
                 barter.Attach();
-                visit.Set(barter);
             });
     }
 

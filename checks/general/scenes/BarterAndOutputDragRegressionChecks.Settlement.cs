@@ -26,13 +26,13 @@ internal static partial class BarterAndOutputDragRegressionChecks
         var meat = ResourceId.Parse("ps::item/processed_meat");
         var scrap = ResourceId.Parse("ps::item/scrap_metal");
         int completions = 0;
+        IGameItem reward = null;
         var barter = new CounterBarter(shop, visit, null, () => "Two payments",
-            new[] { new CounterBarterBundle((s, items) => items.Add(s.ItemFactory.Create(scrap))) },
+            new[] { new CounterBarterBundle((s, items) => items.Add(reward = s.ItemFactory.Create(scrap))) },
             new Predicate<IGameItem>[] { item => item.Definition.Id.Equals(meat), item => item.Definition.Id.Equals(meat) },
             dismissOnComplete: false, onAccepted: (_, _) => completions++,
             stateKey: "test::component/two_payments").Attach();
         Check(barter.InstantiateOffer(), "offer synthetic two-payment barter");
-        var reward = shop.CustomerStock.Single();
         var payments = new[] { content.ItemFactory.Create(meat), content.ItemFactory.Create(meat) };
         foreach (var payment in payments) shop.RestoreItem(payment, ShopArea.Counter);
         int[] origins = payments.Select(item => shop.Counter.Position(item).OriginIndex).ToArray();

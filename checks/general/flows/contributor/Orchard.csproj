@@ -2,6 +2,7 @@
   <PropertyGroup><TargetFramework>netstandard2.1</TargetFramework></PropertyGroup>
   <ItemGroup><ProjectReference Include="../provider/SeedPacks.csproj" /></ItemGroup>
   <ItemGroup>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(ManagedDir)/Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule;UnityEngine.UI;UnityEngine.TextRenderingModule">
       <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
       <Private>false</Private>

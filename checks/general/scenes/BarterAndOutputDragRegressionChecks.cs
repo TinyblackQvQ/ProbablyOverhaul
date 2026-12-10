@@ -42,6 +42,8 @@ internal static partial class BarterAndOutputDragRegressionChecks
         content.Load(new ContentMod[] { new BaseGameContent(), new SyntheticOutputMod() });
 
         CheckPaidBarterLifecycleAndSaveLoad(content);
+        CheckBarterOfferOwnership(content);
+        CheckOutdoorBarterDelivery(content);
         CheckBarterSettlementFailures(content);
         CheckOpeningAndAddictBarterRegistration(content);
         CheckFreeRewardBarterVisitors(content);
@@ -419,8 +421,8 @@ internal static partial class BarterAndOutputDragRegressionChecks
             new ProbablyOverhaul.Dialogue.Conversation("0", _ => new ProbablyOverhaul.Dialogue.DialogueLine("ext", "interrupt"), allowsDismiss: true));
         Check(shop.TryMove(ShopArea.Storage, j2Pos.OriginIndex % shop.Storage.Width, j2Pos.OriginIndex / shop.Storage.Width, ShopArea.Counter, 1, 0),
             "move junk2 while external conversation is active must not throw");
-        Check(shop.CurrentVisit.TryGet<CounterBarter>(out var cb) && cb.Pending, "barter still pending");
-        cb.Cancel();
+        Check(shop.CurrentVisit.TryGet<ICounterBarter>(out var cb) && cb.Pending, "barter still pending");
+        ((ICounterBarterOffer)cb).Cancel();
         Check(!cb.Pending && !shop.FrontCounter.Placed.Any(p => shop.IsCustomerStock(p.Item)), "Cancel withdraws pending offer and clears Pending");
     }
 
@@ -429,6 +431,11 @@ internal static partial class BarterAndOutputDragRegressionChecks
         internal SyntheticOutputMod() : base("synthetic") { }
         public override void ConfigureRegistration(RegistrationPlan plan)
         {
+            plan.OnRegister(BuiltInFlows.OutsideDestinations, writer => writer.Register(
+                new OutsideDestinationDefinition(BarterDepot, "Barter depot", _ => { })
+                {
+                    Merchant = new DestinationMerchant(ResourceId.Parse("ps::customer/normalFoodBarter"), 7, 5)
+                }));
             plan.OnRegister(BuiltInFlows.Items, writer =>
             {
                 var def = new ExtractOnlyMachineDef();

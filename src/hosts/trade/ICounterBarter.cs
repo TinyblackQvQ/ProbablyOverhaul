@@ -31,3 +31,12 @@ public interface ICounterBarter : IComponent
     /// <summary>Accept the currently displayed bundle, consuming required payments and transferring offered items to the player.</summary>
     bool TryAccept();
 }
+
+/// <summary>A barter presented or withdrawn by the active visitor's story. Bind it as ICounterBarter on the visit.</summary>
+public interface ICounterBarterOffer : ICounterBarter
+{
+    /// <summary>Present this visitor's initial offer when the story introduction ends.</summary>
+    bool InstantiateOffer();
+    /// <summary>Withdraw this visitor's offer and end its dialogue.</summary>
+    void Cancel();
+}

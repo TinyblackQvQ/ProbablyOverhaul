@@ -16,6 +16,7 @@ internal static class VisitTradeRegistration
             writer.Register(new BargainingRulesDefinition(BargainingRulesDefinition.DefaultId)));
         plan.OnRegister(BuiltInFlows.Customers, writer =>
         {
+            writer.RegisterVisitState<ICounterBarterGoods>(CounterBarterGoods.Id, static visit => new CounterBarterGoods(visit));
             writer.OnPreparingVisit(Prepare);
             writer.OnPreparedVisit(Finish);
         });

@@ -22,7 +22,7 @@ public sealed class CounterBarterBundle
 /// places the selected bundle physically on the front counter, swaps customer property when cycling sets,
 /// plays placement reactions, settles via the trade tablet, and resumes accept/farewell lines across save/load.
 /// </summary>
-public sealed class CounterBarter : ICounterBarter, ICounterItemObserver, ITradeConversation
+public sealed class CounterBarter : ICounterBarterOffer, ICounterItemObserver, ITradeConversation
 {
     public const string DefaultStateKey = "probablystolen::component/counter_barter";
 
@@ -31,6 +31,9 @@ public sealed class CounterBarter : ICounterBarter, ICounterItemObserver, ITrade
 
     private readonly ShopSession shop;
     private readonly ShopVisit visit;
+    private ICounterBarterGoods boundGoods;
+    private ICounterBarterGoods Goods => visit.TryGet<ICounterBarterGoods>(out var active) && ReferenceEquals(active, boundGoods)
+        ? active : boundGoods = CounterBarterGoods.For(shop, visit);
     private readonly string stateKey;
     private readonly Func<string> prompt;
     private readonly DialogueText speaker;
@@ -48,19 +51,20 @@ public sealed class CounterBarter : ICounterBarter, ICounterItemObserver, ITrade
     private JObject state;
     private int version;
     private bool committing;
+    private bool Active => visit.TryGet<ICounterBarter>(out var current) && ReferenceEquals(current, this);
     private IDisposable reactionPlaying;
     private IDisposable completionPlaying;
 
     public bool IsFreeReward { get; }
     public bool Introduced => State.Value<bool>("introduced");
-    public bool Completed => State.Value<bool>("completed");
-    public bool Pending => Introduced && !Completed;
+    public bool Completed => State.Value<bool>("completed") || Introduced && Goods.Completed;
+    public bool Pending => shop.CurrentVisit == visit && Active && Introduced && !Completed;
     public string Prompt => prompt() ?? "";
     public int OfferCount => bundles.Count;
     public int OfferIndex => bundles.Count == 0 ? 0 : NormalizeIndex(State.Value<int>("index"), bundles.Count);
-    public int Version => version;
+    public int Version => unchecked(version + Goods.Version);
 
-    public bool CanAccept => Pending && (IsFreeReward || TryCollectPayments(null));
+    public bool CanAccept => Pending && Goods.CanSettle && (IsFreeReward || TryCollectPayments(null));
 
     public bool AcceptsPayment(IGameItem item)
     {
@@ -131,51 +135,40 @@ public sealed class CounterBarter : ICounterBarter, ICounterItemObserver, ITrade
     /// <summary>Place the initial bundle onto the front counter once the introduction completes. Safe against duplicate calls and reloads.</summary>
     public bool InstantiateOffer()
     {
-        if (shop.CurrentVisit != visit || bundles.Count == 0 || Completed) return false;
+        if (!Active || committing || shop.CurrentVisit != visit || bundles.Count == 0 || Completed) return false;
         if (Introduced) return true;
-        State["introduced"] = true;
-        State["index"] = 0;
-        ShowCurrentSet();
-        version++;
+        if (!ShowSet(0)) return false;
         if (IsFreeReward) shop.RequestTradeTablet();
         return true;
     }
 
     public bool TryCycleOffer(int offset)
     {
-        if (committing || !Pending || bundles.Count <= 1 || shop.CurrentVisit != visit || !shop.TradingCounterOpen || !shop.CanDiscussTrade)
+        if (!Active || committing || !Pending || bundles.Count <= 1 || shop.CurrentVisit != visit || !shop.TradingCounterOpen || !shop.CanDiscussTrade)
             return false;
-        int next = NormalizeIndex(OfferIndex + offset, bundles.Count);
-        State["index"] = next;
-        ShowCurrentSet();
-        version++;
-        return true;
+        int next = NormalizeIndex((long)OfferIndex + offset, bundles.Count);
+        return ShowSet(next);
     }
 
     public bool TryAccept()
     {
-        if (committing || !Pending || shop.CurrentVisit != visit || !shop.TradingCounterOpen) return false;
+        if (!Active || committing || shop.CurrentVisit != visit) return false;
         committing = true;
-        try
-        {
-            if (!shop.CanDiscussTrade) return false;
-            List<IGameItem> payments = null;
-            if (!IsFreeReward)
-            {
-                payments = new List<IGameItem>(conditions.Count);
-                if (!TryCollectPayments(payments)) return false;
-            }
-            return shop.TryAcceptCounterBarter(payments, true, MarkCommitted);
-        }
-        finally
-        {
-            committing = false;
-        }
+        try { return shop.TrySettleCounterBarter(SelectPayments); }
+        finally { committing = false; }
+    }
+
+    private IReadOnlyList<IGameItem> SelectPayments()
+    {
+        if (!Pending) return null;
+        if (IsFreeReward) return Array.Empty<IGameItem>();
+        var payments = new List<IGameItem>(conditions.Count);
+        return TryCollectPayments(payments) ? payments : null;
     }
 
     public void OnCounterItem(ShopSession activeShop, ShopVisit activeVisit, IGameItem item)
     {
-        if (!Introduced || Completed)
+        if (!Active || !Introduced || Completed)
         {
             innerObserver?.OnCounterItem(activeShop, activeVisit, item);
             return;
@@ -199,20 +192,20 @@ public sealed class CounterBarter : ICounterBarter, ICounterItemObserver, ITrade
     /// <summary>Withdraw any pending customer barter offer and silence further barter handling on this visit.</summary>
     public void Cancel()
     {
-        if (committing) return;
+        if (!Active || committing || shop.BarterSettling) return;
         reactionPlaying?.Dispose();
         reactionPlaying = null;
         completionPlaying?.Dispose();
         completionPlaying = null;
-        if (shop.CurrentVisit == visit && Pending)
-            shop.ClearCustomerOffers();
         State["completed"] = true;
         State.Remove("reply.index");
         version++;
+        if (shop.CurrentVisit == visit) Goods.Withdraw();
     }
 
-    private void MarkCommitted()
+    private void PrepareCompletionReply()
     {
+        if (!Introduced || State.Value<bool>("completed") || !Goods.Completed) return;
         State["completed"] = true;
         State["reply.index"] = 0;
         version++;
@@ -220,7 +213,7 @@ public sealed class CounterBarter : ICounterBarter, ICounterItemObserver, ITrade
 
     public void Accepted(ShopSession activeShop, TradeDirection direction)
     {
-        if (!committing)
+        if (!Active || !Introduced || !Goods.Completed || !committing && State.Value<bool>("completed"))
         {
             innerConversation?.Accepted(activeShop, direction);
             return;
@@ -231,18 +224,20 @@ public sealed class CounterBarter : ICounterBarter, ICounterItemObserver, ITrade
             activeShop.Conversation.Close();
         completionPlaying?.Dispose();
         completionPlaying = null;
+        PrepareCompletionReply();
         try { onAccepted?.Invoke(activeShop, visit); }
         finally { Resume(activeShop); }
     }
 
     public void Resume(ShopSession activeShop)
     {
-        if (!Introduced)
+        if (!Active || !Introduced)
         {
             innerConversation?.Resume(activeShop);
             return;
         }
         if (activeShop.CurrentVisit != visit || activeShop.Conversation.IsActive) return;
+        PrepareCompletionReply();
         if (State["reply.index"] is not JToken token || token.Type != JTokenType.Integer)
         {
             innerConversation?.Resume(activeShop);
@@ -275,27 +270,39 @@ public sealed class CounterBarter : ICounterBarter, ICounterItemObserver, ITrade
         });
     }
 
-    private void ShowCurrentSet()
+    private bool ShowSet(int index)
     {
-        shop.ClearCustomerOffers();
         var items = new List<IGameItem>();
+        var goods = Goods;
+        var priorSettlement = goods.Settlement;
+        bool introduced = Introduced;
+        int previousIndex = OfferIndex;
+        bool installed = false;
+        committing = true;
         try
         {
-            bundles[OfferIndex].Populate(shop, items);
-            for (int i = 0; i < items.Count; i++)
+            bundles[index].Populate(shop, items);
+            State["introduced"] = true;
+            State["index"] = index;
+            try { installed = goods.TryShow(items, nearCenter); }
+            catch
             {
-                var item = items[i];
-                if (item != null && item.Lifecycle == ItemLifecycle.Alive && !shop.PlaceCustomerProperty(item, nearCenter))
-                    item.Destroy();
+                // A display notification can fail after ownership has passed to the new settlement.
+                installed = !ReferenceEquals(priorSettlement, goods.Settlement);
+                throw;
             }
+            return installed;
         }
         finally
         {
-            for (int i = 0; i < items.Count; i++)
+            committing = false;
+            if (!installed)
             {
-                var item = items[i];
-                if (item != null && item.Lifecycle == ItemLifecycle.Alive && !item.IsHeld())
-                    item.Destroy();
+                State["introduced"] = introduced;
+                State["index"] = previousIndex;
+                foreach (var item in items)
+                    if (item?.Lifecycle == ItemLifecycle.Alive && !item.IsHeld() && item.Components.Possession == null)
+                        item.Destroy();
             }
         }
     }
@@ -337,5 +344,5 @@ public sealed class CounterBarter : ICounterBarter, ICounterItemObserver, ITrade
         return false;
     }
 
-    private static int NormalizeIndex(int index, int count) => ((index % count) + count) % count;
+    private static int NormalizeIndex(long index, int count) => (int)((index % count + count) % count);
 }

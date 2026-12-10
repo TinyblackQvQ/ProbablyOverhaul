@@ -133,8 +133,8 @@ internal static class CharacterConclusions
         }, onArrival: (shop, _) => Flags(shop).Set("eleanor.warnedDay", shop.Day),
             onEnd: (shop, _) =>
             {
-                if (shop.CurrentVisit?.TryGet<CounterBarter>(out var barter) == true)
-                    barter.InstantiateOffer();
+                if (shop.CurrentVisit?.TryGet<ICounterBarter>(out var barter) == true && barter is ICounterBarterOffer offer)
+                    offer.InstantiateOffer();
             }, trade: new CustomerTrade { AllowsBargaining = false }, dismissable: true)
             .Register(plan, CustomerPortraits.Fixed("eleanor2"), (shop, visit) =>
             {
@@ -157,7 +157,6 @@ internal static class CharacterConclusions
                     innerObserver: innerObserver,
                     innerConversation: innerConversation);
                 barter.Attach();
-                visit.Set(barter);
             });
     }
 
@@ -246,8 +245,8 @@ internal static class CharacterConclusions
             shop.Player.Reputation.ForFaction(faction).Change(12);
         }, onEnd: (shop, _) =>
         {
-            if (shop.CurrentVisit?.TryGet<CounterBarter>(out var barter) == true)
-                barter.InstantiateOffer();
+            if (shop.CurrentVisit?.TryGet<ICounterBarter>(out var barter) == true && barter is ICounterBarterOffer offer)
+                offer.InstantiateOffer();
         }, trade: new CustomerTrade { AllowsBargaining = false }, dismissable: true).Register(plan, null, (shop, visit) =>
         {
             var actor = StoryVisit.Name("name_serpico");
@@ -275,7 +274,6 @@ internal static class CharacterConclusions
                 innerObserver: innerObserver,
                 innerConversation: innerConversation);
             barter.Attach();
-            visit.Set(barter);
             int choice = Flags(shop).Get<int>("serpico.documentChoice");
             if (visit.Data["conclusion.branch"] != null) choice = (int)visit.Data["conclusion.branch"];
             else visit.Data["conclusion.branch"] = choice;
