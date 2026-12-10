@@ -188,6 +188,6 @@ public class ItemVisualBuilder
     public class RenderAssets : IRenderAssets
     {
         public IReadOnlyList<RenderLayer> Layers { get; }
-        public RenderAssets(params RenderLayer[] layers) => Layers = Array.AsReadOnly(layers ?? Array.Empty<RenderLayer>());
+        public RenderAssets(params RenderLayer[] layers) => Layers = Array.AsReadOnly(layers == null ? Array.Empty<RenderLayer>() : (RenderLayer[])layers.Clone());
     }
 }

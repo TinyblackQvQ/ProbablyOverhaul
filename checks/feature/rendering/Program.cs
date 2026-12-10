@@ -46,6 +46,11 @@ internal static class Program
         baseMod.Visuals.Layer("body").SetContent(new StaticLayer());
         Check(ReferenceEquals(assets.Layers[0].Content, addon.Clip), "published queue is independent of subsequent builder edits");
 
+        var layers = new[] { assets.Layers[0] };
+        var explicitAssets = new ItemVisualBuilder.RenderAssets(layers);
+        layers[0] = assets.Layers[1];
+        Check(ReferenceEquals(explicitAssets.Layers[0], assets.Layers[0]), "direct render assets own the published layer sequence");
+
         var queue = new ItemRenderQueue();
         using var firstView = new ItemRenderBinding(first, queue);
         using var secondView = new ItemRenderBinding(second, queue);
