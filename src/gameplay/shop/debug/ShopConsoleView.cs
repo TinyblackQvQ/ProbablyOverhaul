@@ -25,9 +25,9 @@ internal sealed class ShopConsoleView
     private IGameItem pointer;
     internal bool Visible => modal != null && modal.activeSelf;
 
-    internal ShopConsoleView(ShopSession shop, ItemRuntimeContext runtime, RectTransform parent, TMP_FontAsset font, Action afterCommand)
+    internal ShopConsoleView(ShopSession shop, ItemRuntimeContext runtime, RectTransform parent, TMP_FontAsset font, Action afterCommand, Func<bool> toggleGunModEditor = null)
     {
-        commands = new ShopConsoleCommands(shop, runtime);
+        commands = new ShopConsoleCommands(shop, runtime, toggleGunModEditor);
         this.parent = parent;
         this.font = font;
         this.afterCommand = afterCommand;
@@ -121,6 +121,7 @@ internal sealed class ShopConsoleView
         Log("> " + line);
         try { Log(commands.Execute(line, pointer)); afterCommand(); }
         catch (Exception error) { Log(error.Message); }
+        if (!Visible) return;
         input.SetTextWithoutNotify("");
         input.ActivateInputField();
     }

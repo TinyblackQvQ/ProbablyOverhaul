@@ -60,6 +60,10 @@ internal static class Rev2M4FirearmsAndOrdersChecks
         public TempEnv(string root, params GunModLoadedMod[] mods) { ModsRootPath = root; LoadedMods = mods; }
         public string LoadVanillaJson() => null;
         public Sprite FindSprite(string atlas, string spriteMod, string sprite) => null;
+        public bool TryDescribeSprite(ResourceId spriteId, out string atlas, out string spriteMod, out string sprite)
+        {
+            atlas = string.Empty; spriteMod = string.Empty; sprite = string.Empty; return false;
+        }
         public IReadOnlyList<(string Key, Sprite Sprite)> EnumerateSprites() => Array.Empty<(string, Sprite)>();
     }
 

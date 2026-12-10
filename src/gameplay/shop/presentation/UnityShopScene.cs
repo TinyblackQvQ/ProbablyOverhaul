@@ -76,6 +76,7 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
     private readonly GridView[] views = new GridView[(int)ShopArea.Facilities + 1];
     private ShopStatusPanel statusPanel;
     private ShopConsoleView console;
+    private Manufacturing.Editor.GunModEditorWindow gunModEditor;
     private ShopCounterConversation counterConversation;
     private ShopWindowTarget quickTool;
     private bool quickToolSticky;
@@ -226,7 +227,7 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
             RefreshChangedGrids();
             RefreshCalendar();
             RefreshSidearm();
-        });
+        }, ToggleGunModEditor);
         statusPanel.Mount(visuals.DrawNotification, visuals.NotificationDuration, console.Log);
         shop.Feedback += OnFeedback;
         shop.ConfirmationChanged += RefreshActionConfirmation;
@@ -244,13 +245,20 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
 
     private void UpdatePointerAndCounter()
     {
-        bool keyboardConsumed = !shop.IsOutside && !console.Visible && shop.PendingConfirmation == null &&
+        bool editorOpen = gunModEditor != null && gunModEditor.IsOpen;
+        bool keyboardConsumed = !editorOpen && !shop.IsOutside && !console.Visible && shop.PendingConfirmation == null &&
             !Windows.IsOpen(ShopWindows.Pause) && HandleWindowKeyboard();
         if (bellKeyDown || Input.anyKeyDown)
-            UpdateBellKey(!keyboardConsumed && !shop.IsOutside && !console.Visible && shop.PendingConfirmation == null && !Windows.IsOpen(ShopWindows.Pause));
+            UpdateBellKey(!editorOpen && !keyboardConsumed && !shop.IsOutside && !console.Visible && shop.PendingConfirmation == null && !Windows.IsOpen(ShopWindows.Pause));
         if (shop.PendingConfirmation is { } request)
         {
             if (Input.GetKeyDown(KeyCode.Escape)) shop.AnswerConfirmation(request, false);
+            return;
+        }
+        if (!keyboardConsumed && !console.Visible && Input.GetKeyDown(KeyCode.F9))
+        {
+            ToggleGunModEditor();
+            HideItemHover();
             return;
         }
         if (!keyboardConsumed && (Input.GetKeyDown(KeyCode.BackQuote) || console.Visible && Input.GetKeyDown(KeyCode.Escape)))
@@ -259,7 +267,7 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
             HideItemHover();
             return;
         }
-        if (console.Visible) return;
+        if (console.Visible || editorOpen) return;
         bool scrollConsumed = false;
         if (Mathf.Abs(Input.mouseScrollDelta.y) > 0.001f && DispatchShopScrollInput(Input.mouseScrollDelta.y))
         {
@@ -709,6 +717,28 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
 
     private void RefreshSidearm() => visuals.ShowSidearm?.Invoke(shop.Get<CounterSecuritySession>().SidearmUnlocked && !shop.IsOutside);
 
+    private bool ToggleGunModEditor()
+    {
+        if (gunModEditor == null)
+            gunModEditor = Manufacturing.Editor.GunModEditorWindow.Attach(pointerLayer, shop, visuals.Font, ResolveGunEditorSprite, console.Log);
+        bool opened = gunModEditor.Toggle();
+        if (opened && console != null && console.Visible)
+            console.Toggle(null);
+        return opened;
+    }
+
+    private Sprite ResolveGunEditorSprite(string gunId)
+    {
+        if (string.IsNullOrEmpty(gunId)) return null;
+        var editorState = gunModEditor?.State;
+        var staged = editorState?.StageGun;
+        if (staged != null && string.Equals(Manufacturing.Editor.GunModEditorState.FormatItemKey(staged.Definition.Id), gunId, StringComparison.Ordinal))
+            return visuals.SpriteFor(staged);
+        if (editorState == null || !editorState.TryResolveItemId(gunId, out var rid)) return null;
+        using var probe = shop.ItemFactory.Create(rid);
+        return visuals.SpriteFor(probe);
+    }
+
     void ILanguageRoot.OnLanguageChanged(LanguageChange change)
     {
         WindowUI.DefaultFont = visuals.Font;
@@ -780,6 +810,12 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
         handledItem = null;
         hoverPointer = null;
         HideItemHover();
+        if (gunModEditor != null)
+        {
+            gunModEditor.Close();
+            UnityEngine.Object.Destroy(gunModEditor.gameObject);
+            gunModEditor = null;
+        }
         console = null;
         if (shutter != null) { shutter.enabled = false; UnityEngine.Object.Destroy(shutter); shutter = null; }
         soundListener?.Dispose();

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Manufacturing;
+using ProbablyOverhaul.Resources;
 using UnityEngine;
 
 namespace ProbablyOverhaul.Adapters.Vanilla;
@@ -20,7 +21,7 @@ public class VanillaGunModSourceAdapter : IGunModEnvironment
             for (int i = 0; i < raw.Count; i++)
             {
                 var mod = raw[i];
-                if (mod?.Manifest == null || string.IsNullOrEmpty(mod.Manifest.ID)) continue;
+                if (mod?.Manifest == null || !mod.IsEnabled || string.IsNullOrEmpty(mod.Manifest.ID)) continue;
                 list.Add(new GunModLoadedMod(
                     mod.Manifest.ID,
                     mod.Manifest.Name ?? mod.Manifest.ID,
@@ -56,6 +57,23 @@ public class VanillaGunModSourceAdapter : IGunModEnvironment
         return RenderHandler.TryLoadFromAtlas(targetAtlas, sprite);
     }
 
+    public bool TryDescribeSprite(ResourceId spriteId, out string atlas, out string spriteMod, out string sprite)
+    {
+        if (GunModPlacementCodec.TryParseSpriteResourceId(spriteId, out atlas, out spriteMod, out sprite))
+            return true;
+        if (NativeShopSprites.TryResolve(spriteId, out string resolvedAtlas, out string resolvedSprite))
+        {
+            atlas = string.Equals(resolvedAtlas, GunModPlacementCodec.DefaultAtlas, StringComparison.Ordinal) ? string.Empty : resolvedAtlas;
+            spriteMod = string.Empty;
+            sprite = resolvedSprite;
+            return true;
+        }
+        atlas = string.Empty;
+        spriteMod = string.Empty;
+        sprite = string.Empty;
+        return false;
+    }
+
     public IReadOnlyList<(string Key, Sprite Sprite)> EnumerateSprites()
     {
         var results = new List<(string Key, Sprite Sprite)>();
@@ -68,7 +86,7 @@ public class VanillaGunModSourceAdapter : IGunModEnvironment
             for (int i = 0; i < mods.Count; i++)
             {
                 var mod = mods[i];
-                if (mod?.Manifest == null || string.IsNullOrEmpty(mod.Manifest.ID) || mod.Sprites == null) continue;
+                if (mod?.Manifest == null || !mod.IsEnabled || string.IsNullOrEmpty(mod.Manifest.ID) || mod.Sprites == null) continue;
                 foreach (var pair in mod.Sprites)
                 {
                     if (pair.Value == null) continue;

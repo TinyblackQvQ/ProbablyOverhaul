@@ -176,6 +176,7 @@ public interface IGunModEnvironment
     IReadOnlyList<GunModLoadedMod> LoadedMods { get; }
     string LoadVanillaJson();
     Sprite FindSprite(string atlas, string spriteMod, string sprite);
+    bool TryDescribeSprite(ResourceId spriteId, out string atlas, out string spriteMod, out string sprite);
     IReadOnlyList<(string Key, Sprite Sprite)> EnumerateSprites();
 }
 
@@ -187,6 +188,41 @@ public static class GunModPlacementCodec
     public static string DefaultAtlas { get; } = "Items/items_mod";
     public static string VanillaResourcePath { get; } = "Data/gun_mod_placements";
     public static string EmbeddedVanillaResourceName { get; } = "ProbablyOverhaul.Data.gun_mod_placements.json";
+
+    public static bool TryParseSpriteResourceId(ResourceId spriteId, out string atlas, out string spriteMod, out string sprite)
+    {
+        atlas = string.Empty;
+        spriteMod = string.Empty;
+        sprite = string.Empty;
+        string raw = spriteId.Id;
+        if (string.IsNullOrEmpty(raw)) return false;
+        const string atlasPrefix = "atlas/";
+        if (raw.StartsWith(atlasPrefix, StringComparison.Ordinal))
+        {
+            string rest = raw.Substring(atlasPrefix.Length);
+            int slash = rest.LastIndexOf('/');
+            if (slash > 0 && slash < rest.Length - 1)
+            {
+                string parsedAtlas = rest.Substring(0, slash);
+                atlas = string.Equals(parsedAtlas, DefaultAtlas, StringComparison.Ordinal) ? string.Empty : parsedAtlas;
+                sprite = rest.Substring(slash + 1);
+                return true;
+            }
+        }
+        const string modPrefix = "mod_sprite/";
+        if (raw.StartsWith(modPrefix, StringComparison.Ordinal))
+        {
+            string rest = raw.Substring(modPrefix.Length);
+            int slash = rest.IndexOf('/');
+            if (slash > 0 && slash < rest.Length - 1)
+            {
+                spriteMod = rest.Substring(0, slash);
+                sprite = rest.Substring(slash + 1);
+                return true;
+            }
+        }
+        return false;
+    }
 
     public static void ParseSpriteKey(string key, out string atlas, out string spriteMod, out string sprite)
     {

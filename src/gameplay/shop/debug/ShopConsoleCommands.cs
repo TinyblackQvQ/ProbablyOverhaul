@@ -24,11 +24,13 @@ internal sealed class ShopConsoleCommands
     private readonly ShopSession shop;
     private readonly RuntimeLoop loop;
     private readonly ItemRuntimeContext runtime;
-    internal ShopConsoleCommands(ShopSession shop, ItemRuntimeContext runtime)
+    private readonly Func<bool> toggleGunModEditor;
+    internal ShopConsoleCommands(ShopSession shop, ItemRuntimeContext runtime, Func<bool> toggleGunModEditor = null)
     {
         this.shop = shop;
         loop = runtime.Loop;
         this.runtime = runtime;
+        this.toggleGunModEditor = toggleGunModEditor;
     }
 
     internal string Execute(string line, IGameItem pointer)
@@ -83,11 +85,18 @@ internal sealed class ShopConsoleCommands
             stats.SetVisible(metrics, operation == "show");
             return "Stats: " + stats.Visible;
         }
+        if (command == "gunmodeditor")
+        {
+            if (rest.Length != 0) throw new FormatException("Usage: /gunmodeditor");
+            if (toggleGunModEditor == null)
+                throw new InvalidOperationException("Gun Mod Editor is unavailable in this host.");
+            return toggleGunModEditor() ? "Gun Mod Editor opened." : "Gun Mod Editor closed.";
+        }
         string target = rest.StartsWith("@", StringComparison.Ordinal) ? Word() : command == "data" ? "@p" : "@s";
         if (target != "@s" && (target != "@p" || command != "data")) throw new FormatException("Unknown target " + target);
         switch (command)
         {
-            case "help": return "/give [@s] item [count] [JSON]\n/setMoney [@s] amount\n/setDay [@s] day\n/createCalendarEvent day title\n/data [@p | @s]\n/tick set <TPS> | pause | resume | step [count]\n/debug show|hide stats [FPS,TPS]";
+            case "help": return "/give [@s] item [count] [JSON]\n/setMoney [@s] amount\n/setDay [@s] day\n/createCalendarEvent day title\n/data [@p | @s]\n/tick set <TPS> | pause | resume | step [count]\n/debug show|hide stats [FPS,TPS]\n/gunmodeditor";
             case "setmoney":
                 long money = long.Parse(rest, NumberStyles.Integer, CultureInfo.InvariantCulture);
                 if (money < 0) throw new FormatException("Money must be nonnegative.");
