@@ -167,7 +167,7 @@ public partial class ShopSession
     /// <summary>Raised when a counter interaction (such as a free reward choice or placing a barter item) should open the trade tablet if closed.</summary>
     public event Action TradeTabletRequested;
     public void RequestTradeTablet() => TradeTabletRequested?.Invoke();
-    private bool committingTrade => ActiveTrade?.Busy == true;
+    private bool committingTrade => settlingCounterBarter || ActiveTrade?.Busy == true;
 
     public bool PlaceCustomerProperty(IGameItem item) => PlaceCustomerProperty(item, false);
 
@@ -275,7 +275,8 @@ public partial class ShopSession
 
     public IEventSource<ShopTradeCompleted> TradeCompleted => shopEvents.GetSource<ShopTradeCompleted>();
     public long? CustomerBudget => CurrentVisit?.TryGet<ITradeAbility>(out var ability) == true ? ability.Funds : null;
-    public bool CanDiscussTrade => Ending == null && ActiveTrade is { IsClosed: false } && Catalog.VisitInteractive.Value(this) &&
+    public bool CanDiscussTrade => !settlingCounterBarter && VisitAllowsTrade;
+    private bool VisitAllowsTrade => Ending == null && ActiveTrade is { IsClosed: false } && Catalog.VisitInteractive.Value(this) &&
         (!Conversation.IsActive || Conversation.Current.AllowsTrade);
     internal bool TryGetCustomerAsk(IGameItem item, out long? ask, Action<TradePriceLine> explain = null)
     {
@@ -386,96 +387,6 @@ public partial class ShopSession
             item.Destroy();
         }
         ActiveTrade?.UpdateItem(CurrentVisit, null);
-    }
-
-    /// <summary>Commit a counter barter by taking distinct player-owned payments from the weighing counter and releasing unpriced customer offers to the player.</summary>
-    public bool TryAcceptCounterBarter(IReadOnlyList<IGameItem> payments = null, bool moveToCounter = true)
-    {
-        using var possessionTransfer = ItemPossession.BeginTransfer();
-        RequireServiceAccess();
-        var visit = CurrentVisit;
-        if (visit == null || !TradingCounterOpen || !CanDiscussTrade) return false;
-        if (payments != null && payments.Count > 0)
-        {
-            var staged = new List<(IGameItem Item, SlotPlacement Origin, long Value)>(payments.Count);
-            var seen = new HashSet<IGameItem>(ItemReferenceComparer.Instance);
-            for (int i = 0; i < payments.Count; i++)
-            {
-                var payment = payments[i];
-                if (payment == null || payment.Lifecycle != ItemLifecycle.Alive || IsCustomerStock(payment) ||
-                    !Counter.Contains(payment) || !ShopGrid.CanLift(payment) || !seen.Add(payment))
-                    return false;
-                long value = TradeValue.Of(payment);
-                if (value < 0) return false;
-                staged.Add((payment, Counter.Position(payment), value));
-            }
-            var exported = new List<(IGameItem Item, SlotPlacement Origin, long Value)>(staged.Count);
-            int attempted = 0;
-            void RollbackExported()
-            {
-                for (int r = Math.Min(attempted, staged.Count - 1); r >= 0; r--)
-                {
-                    var back = staged[r];
-                    if (back.Item.Lifecycle == ItemLifecycle.Alive && !Counter.Contains(back.Item) &&
-                        !Counter.Place(back.Item, back.Origin.OriginIndex % Counter.Width, back.Origin.OriginIndex / Counter.Width))
-                        Counter.KeepPending(back.Item, back.Origin.OriginIndex % Counter.Width, back.Origin.OriginIndex / Counter.Width);
-                }
-            }
-            bool prior = changing;
-            changing = true;
-            try
-            {
-                for (int i = 0; i < staged.Count; i++)
-                {
-                    attempted = i;
-                    if (!Counter.Export(staged[i].Item))
-                    {
-                        RollbackExported();
-                        return false;
-                    }
-                    exported.Add(staged[i]);
-                }
-            }
-            catch
-            {
-                RollbackExported();
-                throw;
-            }
-            finally { changing = prior; }
-
-            for (int i = 0; i < exported.Count; i++)
-            {
-                var taken = exported[i];
-                ItemPossession.Transfer(taken.Item, null);
-                visit.Receive(taken.Item, taken.Value, Day);
-                SaleSettled?.Invoke(visit, new TradeReceipt(visit, Player, taken.Item, taken.Value, taken.Value));
-                ActiveTrade?.UpdateItem(visit, taken.Item);
-            }
-            if (CurrentVisit != visit) return false;
-        }
-        var offered = new List<IGameItem>();
-        foreach (var item in consigned.Keys)
-            if (item.Lifecycle == ItemLifecycle.Alive && !ReferenceEquals(item, CommissionWorkpiece) && !IsPricedStock(item))
-                offered.Add(item);
-        for (int i = 0; i < offered.Count; i++)
-        {
-            var reward = offered[i];
-            RemoveStockTitle(reward);
-            if (moveToCounter && FrontCounter.Contains(reward))
-            {
-                var origin = FrontCounter.Position(reward);
-                changing = true;
-                try
-                {
-                    if (FrontCounter.Export(reward) && !Counter.PlaceInFirstSpace(reward))
-                        if (!FrontCounter.Place(reward, origin.OriginIndex % FrontCounter.Width, origin.OriginIndex / FrontCounter.Width))
-                            FrontCounter.RestoreDetached(reward);
-                }
-                finally { changing = false; }
-            }
-            ActiveTrade?.UpdateItem(visit, reward);
-        }
-        return FinishDeal(visit, TradeDirection.PlayerBuys, true);
     }
 
     /// <summary>Place an item from either counter into the visitor's custody without offering it for sale.</summary>

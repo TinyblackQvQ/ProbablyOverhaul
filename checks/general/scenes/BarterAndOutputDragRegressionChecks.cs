@@ -13,7 +13,7 @@ using ProbablyOverhaul.Runtime;
 using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Story;
 
-internal static class BarterAndOutputDragRegressionChecks
+internal static partial class BarterAndOutputDragRegressionChecks
 {
     private static readonly ResourceId SyntheticExtractOnlyMachineId = ResourceId.Parse("synthetic::item/extract_only_machine");
     private static readonly ResourceId SyntheticNoRestoreBoxId = ResourceId.Parse("synthetic::item/no_restore_output");
@@ -42,6 +42,7 @@ internal static class BarterAndOutputDragRegressionChecks
         content.Load(new ContentMod[] { new BaseGameContent(), new SyntheticOutputMod() });
 
         CheckPaidBarterLifecycleAndSaveLoad(content);
+        CheckBarterSettlementFailures(content);
         CheckOpeningAndAddictBarterRegistration(content);
         CheckFreeRewardBarterVisitors(content);
         CheckHydroponicOutputDragSingleAndMulti(content);

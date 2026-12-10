@@ -143,7 +143,7 @@ public sealed class CounterBarter : ICounterBarter, ICounterItemObserver, ITrade
 
     public bool TryCycleOffer(int offset)
     {
-        if (!Pending || bundles.Count <= 1 || shop.CurrentVisit != visit || !shop.TradingCounterOpen || !shop.CanDiscussTrade)
+        if (committing || !Pending || bundles.Count <= 1 || shop.CurrentVisit != visit || !shop.TradingCounterOpen || !shop.CanDiscussTrade)
             return false;
         int next = NormalizeIndex(OfferIndex + offset, bundles.Count);
         State["index"] = next;
@@ -154,18 +154,18 @@ public sealed class CounterBarter : ICounterBarter, ICounterItemObserver, ITrade
 
     public bool TryAccept()
     {
-        if (!Pending || shop.CurrentVisit != visit || !shop.TradingCounterOpen || !shop.CanDiscussTrade)
-            return false;
-        List<IGameItem> payments = null;
-        if (!IsFreeReward)
-        {
-            payments = new List<IGameItem>(conditions.Count);
-            if (!TryCollectPayments(payments)) return false;
-        }
+        if (committing || !Pending || shop.CurrentVisit != visit || !shop.TradingCounterOpen) return false;
         committing = true;
         try
         {
-            return shop.TryAcceptCounterBarter(payments);
+            if (!shop.CanDiscussTrade) return false;
+            List<IGameItem> payments = null;
+            if (!IsFreeReward)
+            {
+                payments = new List<IGameItem>(conditions.Count);
+                if (!TryCollectPayments(payments)) return false;
+            }
+            return shop.TryAcceptCounterBarter(payments, true, MarkCommitted);
         }
         finally
         {
@@ -199,6 +199,7 @@ public sealed class CounterBarter : ICounterBarter, ICounterItemObserver, ITrade
     /// <summary>Withdraw any pending customer barter offer and silence further barter handling on this visit.</summary>
     public void Cancel()
     {
+        if (committing) return;
         reactionPlaying?.Dispose();
         reactionPlaying = null;
         completionPlaying?.Dispose();
@@ -207,6 +208,13 @@ public sealed class CounterBarter : ICounterBarter, ICounterItemObserver, ITrade
             shop.ClearCustomerOffers();
         State["completed"] = true;
         State.Remove("reply.index");
+        version++;
+    }
+
+    private void MarkCommitted()
+    {
+        State["completed"] = true;
+        State["reply.index"] = 0;
         version++;
     }
 
@@ -223,19 +231,8 @@ public sealed class CounterBarter : ICounterBarter, ICounterItemObserver, ITrade
             activeShop.Conversation.Close();
         completionPlaying?.Dispose();
         completionPlaying = null;
-        State["completed"] = true;
-        version++;
-        onAccepted?.Invoke(activeShop, visit);
-        var lines = completionLines?.Invoke();
-        if (lines != null && lines.Count > 0)
-        {
-            State["reply.index"] = 0;
-            Resume(activeShop);
-        }
-        else if (dismissOnComplete && activeShop.CurrentVisit == visit)
-        {
-            activeShop.TryDismissCustomer();
-        }
+        try { onAccepted?.Invoke(activeShop, visit); }
+        finally { Resume(activeShop); }
     }
 
     public void Resume(ShopSession activeShop)
