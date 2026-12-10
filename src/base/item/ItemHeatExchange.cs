@@ -97,12 +97,14 @@ internal sealed class ItemHeatExchange : IFixedUpdatable
         mutableHost = host is GameItem ? null : host;
         slot = origin;
         settledAt = double.NaN;
+        if (Scope != scope)
+        {
+            Scope?.Remove(ScopeIndex);
+            Scope = scope;
+            if (scope != null) ScopeIndex = scope.Add(this);
+        }
         if (body is IThermalExchangeBody exchange)
             exchange.ObserveEnvironment(local?.AtSlot(slot) ?? scope?.Environment.AtSlot(-1));
-        if (Scope == scope) return;
-        Scope?.Remove(ScopeIndex);
-        Scope = scope;
-        if (scope != null) ScopeIndex = scope.Add(this);
     }
     internal void Release()
     {

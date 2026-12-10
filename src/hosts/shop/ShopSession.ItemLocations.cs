@@ -15,12 +15,14 @@ public partial class ShopSession
     {
         if (item == null || !Player.HeldItems.Contains(item)) return null;
         var slots = item.Slots();
-        if (slots?.Holder is IItemOwnedComponent nested && nested.Owner != null)
+        var holder = item.ImmediateHolder();
+        if (holder is IItemOwnedComponent nested && nested.Owner != null)
         {
             var parent = LocateStorageItem(nested.Owner,linked);
-            var storage = slots.Holder as IItemStorageAccess ?? nested.Owner.Storage;
-            if (parent == null || storage == null || !slots.TryGetPlacement(item,out var place)) return null;
-            return new ShopWindowTarget(parent,storage,place.MainIndex,item);
+            var storage = holder as IItemStorageAccess ?? nested.Owner.Storage;
+            int slot = item.HolderIndex();
+            if (parent == null || storage == null || slot < 0) return null;
+            return new ShopWindowTarget(parent,storage,slot,item);
         }
         if (IsOutside)
         {

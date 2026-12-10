@@ -47,10 +47,21 @@ internal static class BarterExtensionChecks
         setup.SelectDifficulty(ResourceId.Parse("ps::difficulty/normal"));
         setup.TrySetSkipIntro(true);
         using var run = GameRun.Create(setup.CreateRequest(), registration);
+        var shop = run.Shop;
+        IGameItem addedBox = null;
+        shop.AddStartingItem(IndependentBox.DefinitionId, ShopArea.Storage, box => addedBox = box);
         var runtime = new ItemRuntimeContext(bus);
         run.Mount(runtime);
-        var shop = run.Shop;
         shop.Mount(runtime);
+        using (var part = registration.ItemFactory.Create(BarterReplacement.Marker))
+        {
+            if (!addedBox.Storage.TryPutItem(part, 0) || !ReferenceEquals(part.Runtime, runtime) || !run.Player.HeldItems.Contains(part) ||
+                shop.ResolveTarget(part)?.Root != addedBox || ((IItemSlotTransfer)shop.Counter).TryPutItem(part, 0))
+                throw new Exception("The shop must locate the external box's real child and refuse a duplicate deposit.");
+            if (!addedBox.Storage.TryExportItem(0, out var taken) || !ReferenceEquals(taken, part) || taken.Runtime != null ||
+                !((IItemSlotTransfer)shop.Counter).TryPutItem(taken, 0))
+                throw new Exception("The actual counter must accept the same item after withdrawal.");
+        }
         shop.SetShutterOpen(true);
         shop.QueueCustomer(new ShopVisit(BarterReplacement.Visitor), next: true);
         if (!shop.TryCallNextCustomer()) throw new Exception("Barter customer did not arrive.");

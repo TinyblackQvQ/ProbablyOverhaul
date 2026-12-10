@@ -188,7 +188,8 @@ public sealed class GameItem : IGameItem, IItemValueOverride
         lifecycleComponents = Array.Empty<IItemComponentLifecycle>();
         fixedComponents = Array.Empty<IFixedUpdatable>();
         runtimeComponents = Array.Empty<IItemRuntimeLifecycle>();
-        Components.Clear();
+        try { Components.Clear(); }
+        catch (Exception error) { (errors ??= new List<Exception>()).Add(error); }
         Shape = null;
         unitValueSource = null;
         Categories.Clear();

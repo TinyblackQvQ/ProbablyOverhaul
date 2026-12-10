@@ -745,8 +745,11 @@ public partial class ShopSession
             {
                 if (socket.TryRemove(out var removed)) RestoreItem(removed);
             }
-            else if (holder is IItemSlotTransfer transfer && part.Slots()?.TryGetPlacement(part, out var at) == true &&
-                transfer.TryExportItem(at.MainIndex, out var removed)) RestoreItem(removed);
+            else if (holder is IItemSlotTransfer transfer)
+            {
+                int slot = part.HolderIndex();
+                if (slot >= 0 && transfer.TryExportItem(slot, out var removed)) RestoreItem(removed);
+            }
         }
     }
 

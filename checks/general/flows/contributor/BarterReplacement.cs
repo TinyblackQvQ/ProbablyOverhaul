@@ -20,6 +20,7 @@ public sealed class BarterReplacement : ContentMod
 
     public override void ConfigureRegistration(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.Items, writer => writer.Register(IndependentBox.Definition(IndependentBox.DefinitionId)));
         plan.OnPostRegister(BuiltInFlows.MachineSectionTypes, writer =>
             writer.Register(new MachineSectionType(MachineSectionTypes.OutputId, isOutput: false, isService: true)));
         plan.OnPostRegister(BuiltInFlows.BarterStock, writer =>

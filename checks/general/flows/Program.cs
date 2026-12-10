@@ -27,6 +27,7 @@ using ProbablyOverhaul.Trading;
 using ProbablyOverhaul.Upgrades;
 using ProbablyOverhaul.Dialogue;
 
+Orchard.IndependentBox.VerifyTransfers();
 GameplayOpennessChecks.Run();
 using var bus = new EventBus(error => throw error);
 {
