@@ -21,6 +21,32 @@ internal static class Rev2M2NetworkChecks
 {
     private sealed class SyntheticBottleRestocker : IEmptyBottleRestocker { }
 
+    private sealed class SyntheticFlowExtensionMod : ContentMod
+    {
+        internal static readonly ResourceId Tier1ExtraChip = StockItem.Item("printer_chip_small_bottle");
+        internal static readonly ResourceId WaterUpgradeChip = StockItem.Item("printer_chip_gun_part");
+        internal SyntheticFlowExtensionMod() : base("example") { }
+
+        public override void ConfigureRegistration(RegistrationPlan plan)
+        {
+            plan.OnRegister(BuiltInFlows.PermitGuaranteedChips, static w =>
+            {
+                w.Register(new PermitGuaranteedChipDefinition(new ResourceId("example", "permit_guaranteed_chip", "small_bottle"), 1, Tier1ExtraChip));
+                w.Register(new PermitGuaranteedChipDefinition(new ResourceId("example", "permit_guaranteed_chip", "water_gun_part"), 0, WaterUpgradeChip,
+                    new ResourceId("ps", "network_upgrade", "water_trader")));
+            });
+            plan.OnRegister(BuiltInFlows.NightEatingCalorieRules, static w =>
+            {
+                w.Register(new NightEatingCalorieRule(new ResourceId("example", "night_eating_calorie_rule", "low_tablet"),
+                    static item => item.Definition.Id.Id == "water_tablet" ? 350 : null, priority: 10));
+                w.Register(new NightEatingCalorieRule(new ResourceId("example", "night_eating_calorie_rule", "high_tablet"),
+                    static item => item.Definition.Id.Id == "water_tablet" ? 750 : null, priority: 50));
+                w.Register(new NightEatingCalorieRule(new ResourceId("example", "night_eating_calorie_rule", "protected_probe"),
+                    static item => item.Definition.Id.Id == "gamblers_coin" ? 500 : null, priority: 100));
+            });
+        }
+    }
+
     internal static void Run(ContentRegistration content, EventBus bus, Action<bool, string> check)
     {
         var runtime = new ItemRuntimeContext(bus);
@@ -29,6 +55,7 @@ internal static class Rev2M2NetworkChecks
         CheckWaterBuyers(content, runtime, check);
         CheckMerchantStockHelpers(content, check);
         CheckNewPerks(content, runtime, check);
+        CheckFlowExtensions(content, bus, check);
         CheckLayoutAndStockingAhead(content, runtime, check);
     }
 
@@ -283,43 +310,34 @@ internal static class Rev2M2NetworkChecks
             var protectedItem = content.ItemFactory.Create("ps::item/gamblers_coin");
             check(shop.Counter.PlaceInFirstSpace(protectedItem), "place protected item");
             var snack = content.ItemFactory.Create("ps::item/zerochew");
-            Func<IGameItem, int?> provider = item => ReferenceEquals(item, protectedItem) ? 500 : null;
-            NightEatingState.CalorieProviders.Add(provider);
-            try
-            {
-                check(NightEatingState.GetCalories(protectedItem) == 0, "protected_property excluded from night eating");
-                check(state.SettleNight(shop, rng) == null && protectedItem.Lifecycle == ItemLifecycle.Alive,
-                    "protected_property is not eaten");
+            check(NightEatingState.GetCalories(shop, protectedItem) == 0, "protected_property excluded from night eating");
+            check(state.SettleNight(shop, rng) == null && protectedItem.Lifecycle == ItemLifecycle.Alive,
+                "protected_property is not eaten");
 
-                var rawCrate = content.ItemFactory.Create("ps::item/sec_box");
-                rawCrate.Get<ILockableStorage>().Unlock();
-                var lockedSnack = content.ItemFactory.Create("ps::item/zerochew");
-                check(rawCrate.Storage.TryPutItem(lockedSnack, rawCrate.Storage.FindInput(lockedSnack)), "put snack inside crate");
-                var crateJson = content.ItemFactory.Save(rawCrate);
-                rawCrate.Destroy();
-                crateJson.Descendants().OfType<JProperty>().Single(p => p.Name == "locked").Value = true;
-                var lockedCrate = content.ItemFactory.Restore(crateJson);
-                check(((ILockableStorage)lockedCrate.Storage).IsLocked && shop.Counter.PlaceInFirstSpace(lockedCrate),
-                    "place relocked crate containing snack on counter");
-                var rat = content.ItemFactory.Create("ps::item/rat");
-                check(NightEatingState.GetCalories(rat) == 0, "animals excluded from night eating");
-                check(state.SettleNight(shop, rng) == null, "snack inside locked crate is skipped during night eating");
-                rat.Destroy();
-                lockedCrate.Destroy();
+            var rawCrate = content.ItemFactory.Create("ps::item/sec_box");
+            rawCrate.Get<ILockableStorage>().Unlock();
+            var lockedSnack = content.ItemFactory.Create("ps::item/zerochew");
+            check(rawCrate.Storage.TryPutItem(lockedSnack, rawCrate.Storage.FindInput(lockedSnack)), "put snack inside crate");
+            var crateJson = content.ItemFactory.Save(rawCrate);
+            rawCrate.Destroy();
+            crateJson.Descendants().OfType<JProperty>().Single(p => p.Name == "locked").Value = true;
+            var lockedCrate = content.ItemFactory.Restore(crateJson);
+            check(((ILockableStorage)lockedCrate.Storage).IsLocked && shop.Counter.PlaceInFirstSpace(lockedCrate),
+                "place relocked crate containing snack on counter");
+            var rat = content.ItemFactory.Create("ps::item/rat");
+            check(NightEatingState.GetCalories(shop, rat) == 0, "animals excluded from night eating");
+            check(state.SettleNight(shop, rng) == null, "snack inside locked crate is skipped during night eating");
+            rat.Destroy();
+            lockedCrate.Destroy();
 
-                int reportBefore = shop.Get<ShopNightServices>().NightReportLines().Count();
-                check(shop.Counter.PlaceInFirstSpace(snack), "place zerochew on counter");
-                var eaten = state.SettleNight(shop, rng);
-                check(ReferenceEquals(eaten, snack) && snack.Lifecycle != ItemLifecycle.Alive, "zerochew eaten at 100% chance");
-                check(state.Balance == -NightEatingState.MaxDeficitKcal + NightEatingState.ZeroChewKcal,
-                    "eating restores item calories");
-                check(shop.Get<ShopNightServices>().NightReportLines().Count() == reportBefore + 1,
-                    "eating logs a night report entry");
-            }
-            finally
-            {
-                NightEatingState.CalorieProviders.Remove(provider);
-            }
+            int reportBefore = shop.Get<ShopNightServices>().NightReportLines().Count();
+            check(shop.Counter.PlaceInFirstSpace(snack), "place zerochew on counter");
+            var eaten = state.SettleNight(shop, rng);
+            check(ReferenceEquals(eaten, snack) && snack.Lifecycle != ItemLifecycle.Alive, "zerochew eaten at 100% chance");
+            check(state.Balance == -NightEatingState.MaxDeficitKcal + NightEatingState.ZeroChewKcal,
+                "eating restores item calories");
+            check(shop.Get<ShopNightServices>().NightReportLines().Count() == reportBefore + 1,
+                "eating logs a night report entry");
 
             var heldChew = content.ItemFactory.Create("ps::item/zerochew");
             check(!heldChew.Get<IPlayerItemUse>().CanUse(nightRun.Player), "unheld zerochew cannot be used");
@@ -335,6 +353,45 @@ internal static class Rev2M2NetworkChecks
             check(restored.Player.Get<INightEatingState>().Balance == NightEatingState.MaxKcal,
                 "night eating balance round-trips through save/restore");
         }
+    }
+
+    private static void CheckFlowExtensions(ContentRegistration baselineContent, EventBus bus, Action<bool, string> check)
+    {
+        var extended = new ContentRegistration(new ItemRegistry(), bus);
+        extended.Load(new ContentMod[] { new BaseGameContent(), new SyntheticFlowExtensionMod() });
+
+        using var baseRun = CreateRun(baselineContent);
+        using var extRun = CreateRun(extended);
+        var baseAccount = baseRun.Shop.Get<NetworkAccount>();
+        var extAccount = extRun.Shop.Get<NetworkAccount>();
+        var waterTrader = new ResourceId("ps", "network_upgrade", "water_trader");
+        var permit1 = new ResourceId("ps", "network_upgrade", "gun_permit_i");
+
+        extAccount.GrantNetworkAccess(waterTrader);
+        var beforePermit = FirearmLicensing.GetGuaranteedChipIds(extRun.Shop);
+        check(beforePermit.Contains(SyntheticFlowExtensionMod.WaterUpgradeChip) &&
+            !beforePermit.Contains(SyntheticFlowExtensionMod.Tier1ExtraChip),
+            "custom RequiredUpgrade chip registered via BuiltInFlows.PermitGuaranteedChips unlocks independently");
+
+        extAccount.GrantNetworkAccess(permit1);
+        baseAccount.GrantNetworkAccess(permit1);
+        baseAccount.GrantNetworkAccess(waterTrader);
+        check(FirearmLicensing.GetGuaranteedChipIds(extRun.Shop).Contains(SyntheticFlowExtensionMod.Tier1ExtraChip),
+            "tier 1 chip registered via BuiltInFlows.PermitGuaranteedChips is included in extended registration");
+        var baseChips = FirearmLicensing.GetGuaranteedChipIds(baseRun.Shop);
+        check(!baseChips.Contains(SyntheticFlowExtensionMod.Tier1ExtraChip) &&
+            !baseChips.Contains(SyntheticFlowExtensionMod.WaterUpgradeChip),
+            "PermitGuaranteedChips entries stay isolated to their ContentRegistration");
+
+        using var extTablet = extended.ItemFactory.Create("ps::item/water_tablet");
+        using var extProtected = extended.ItemFactory.Create("ps::item/gamblers_coin");
+        using var baseTablet = baselineContent.ItemFactory.Create("ps::item/water_tablet");
+        check(NightEatingState.GetCalories(extRun.Shop, extTablet) == 750,
+            "BuiltInFlows.NightEatingCalorieRules evaluates higher priority rule first");
+        check(NightEatingState.GetCalories(extRun.Shop, extProtected) == 0,
+            "protected_property remains excluded even when matched by a NightEatingCalorieRule");
+        check(NightEatingState.GetCalories(baseRun.Shop, baseTablet) == 0,
+            "NightEatingCalorieRules stay isolated to their ContentRegistration");
     }
 
     private static void CheckLayoutAndStockingAhead(ContentRegistration content, ItemRuntimeContext runtime, Action<bool, string> check)

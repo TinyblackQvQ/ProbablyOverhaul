@@ -36,11 +36,9 @@ public class NightEatingState : IHostStateComponent, INightEatingState
     private static readonly ResourceId State = new(ResourceId.VanillaSource, "component", "night_eating");
     private static readonly ResourceId ProtectedProperty = StockItem.Category("protected_property");
     private static readonly ResourceId ZeroChewId = StockItem.Item("zerochew");
+    public static readonly ResourceId ZeroChewRuleId = new(ResourceId.VanillaSource, "night_eating_calorie_rule", "zerochew");
     public static readonly ResourceId ReportId = ResourceId.Parse("ps::night_report/night_eating");
     public static readonly PlayerPropertyKey<bool> ActiveProperty = new("ps::player_property/night_eating");
-
-    /// <summary>Optional external calorie overrides checked ahead of <see cref="IItemCalories"/> during night eating selection.</summary>
-    public static readonly List<Func<IGameItem, int?>> CalorieProviders = new();
 
     private readonly Player player;
     private readonly I18n.TextRef ateReportText;
@@ -69,16 +67,25 @@ public class NightEatingState : IHostStateComponent, INightEatingState
         balance = (int)Math.Min(MaxKcal, (long)balance + kcal);
     }
 
-    public static int GetCalories(IGameItem item)
+    public static int GetCalories(ShopSession shop, IGameItem item) =>
+        GetCalories(item, shop?.Catalog.Results.Get(BuiltInFlows.NightEatingCalorieRules));
+
+    public static int GetCalories(IGameItem item, IReadOnlyList<NightEatingCalorieRule> rules = null)
     {
         if (item == null || item.Lifecycle != ItemLifecycle.Alive) return 0;
         if (item.Categories.Contains(ProtectedProperty)) return 0;
         if (item.TryGet<ILivestockAnimal>(out _)) return 0;
         if (IsBehindLockedContainer(item)) return 0;
-        for (int i = 0; i < CalorieProviders.Count; i++)
-            if (CalorieProviders[i]?.Invoke(item) is { } supplied)
-                return Math.Max(0, supplied);
-        if (item.Definition.Id.Equals(ZeroChewId)) return ZeroChewKcal;
+        if (rules != null)
+        {
+            for (int i = 0; i < rules.Count; i++)
+                if (rules[i].ReadCalories.Value(item) is { } supplied)
+                    return Math.Max(0, supplied);
+        }
+        else if (item.Definition.Id.Equals(ZeroChewId))
+        {
+            return ZeroChewKcal;
+        }
         return item.TryGet<IItemCalories>(out var edible) && edible.Calories is > 0 and int kcal ? kcal : 0;
     }
 
@@ -101,11 +108,12 @@ public class NightEatingState : IHostStateComponent, INightEatingState
         int chance = GetChance(balance);
         if (chance <= 0 || rng.Next(100) >= chance) return null;
 
+        var rules = shop.Catalog.Results.Get(BuiltInFlows.NightEatingCalorieRules);
         var candidates = new List<(IGameItem Item, int Kcal)>();
         long totalWeight = 0;
         foreach (var item in shop.OwnedItems())
         {
-            int kcal = GetCalories(item);
+            int kcal = GetCalories(item, rules);
             if (kcal <= 0) continue;
             candidates.Add((item, kcal));
             totalWeight = checked(totalWeight + kcal);
@@ -156,6 +164,10 @@ public class NightEatingState : IHostStateComponent, INightEatingState
                 if (s.Player.TryGet<INightEatingState>(out var state)) state.SettleNight(s);
             });
         });
+        plan.OnRegister(BuiltInFlows.NightEatingCalorieRules, static w =>
+            w.Register(new NightEatingCalorieRule(ZeroChewRuleId,
+                static item => item.Definition.Id.Equals(ZeroChewId) ? ZeroChewKcal : null,
+                priority: 0)));
         plan.OnPostRegister(BuiltInFlows.Items, static w =>
         {
             if (w.Items.TryGet(ZeroChewId, out var zeroChew))

@@ -39,47 +39,53 @@ public sealed class FirearmLicensing : Components.IComponent
             if (permits.Has(ammo, level) && !permits.Has(SecuritySupply, level))
                 permits.Set(SecuritySupply, level, true);
     }
-    /// <summary>Public extensible chip ID lists guaranteed (when unowned) per unlocked gun permit tier.</summary>
-    public static readonly System.Collections.Generic.IList<ResourceId> PermitIChipIds = new System.Collections.Generic.List<ResourceId>(Array.ConvertAll(new[]
+    /// <summary>Built-in default chip IDs registered into <see cref="BuiltInFlows.PermitGuaranteedChips"/> per gun permit tier.</summary>
+    public static readonly System.Collections.Generic.IReadOnlyList<ResourceId> PermitIChipIds = Array.AsReadOnly(Array.ConvertAll(new[]
     {
         "printer_chip_pistol", "printer_chip_22_mag", "printer_chip_22_mag_high",
         "printer_chip_handmade_pistol_frame", "printer_chip_box_cutter", "printer_chip_kitchen_knife"
     }, StockItem.Item));
 
-    public static readonly System.Collections.Generic.IList<ResourceId> PermitIIChipIds = new System.Collections.Generic.List<ResourceId>(Array.ConvertAll(new[]
+    public static readonly System.Collections.Generic.IReadOnlyList<ResourceId> PermitIIChipIds = Array.AsReadOnly(Array.ConvertAll(new[]
     {
         "printer_chip_10_mag", "printer_chip_10_mag_high", "printer_chip_heavy_handmade_pistol_frame",
         "printer_chip_hatchet", "printer_chip_kitchen_cleaver"
     }, StockItem.Item));
 
-    public static readonly System.Collections.Generic.IList<ResourceId> PermitIIIChipIds = new System.Collections.Generic.List<ResourceId>(Array.ConvertAll(new[]
+    public static readonly System.Collections.Generic.IReadOnlyList<ResourceId> PermitIIIChipIds = Array.AsReadOnly(Array.ConvertAll(new[]
     {
         "printer_chip_combat_knife", "printer_chip_combat_machete"
     }, StockItem.Item));
 
     public const int GunsmithBayChanceWhenOwned = 50;
 
-    /// <summary>Returns unowned printer chips guaranteed by the shop's unlocked firearm permit upgrades.</summary>
+    /// <summary>Returns unowned printer chips registered in <see cref="BuiltInFlows.PermitGuaranteedChips"/> whose permit tier or required upgrade is unlocked.</summary>
     public static System.Collections.Generic.List<ResourceId> GetGuaranteedChipIds(ShopSession shop)
     {
         var result = new System.Collections.Generic.List<ResourceId>();
-        if (shop == null || !shop.TryGet<NetworkAccount>(out var account) || !account.HasNetworkUpgrade(applications[0]))
+        if (shop == null || !shop.TryGet<NetworkAccount>(out var account))
             return result;
+        var entries = shop.Catalog.Results.Get(BuiltInFlows.PermitGuaranteedChips);
         var items = shop.Catalog.Results.Get(BuiltInFlows.Items);
         var held = shop.Player.HeldItems;
         var seen = new System.Collections.Generic.HashSet<ResourceId>();
-        void Collect(System.Collections.Generic.IList<ResourceId> pool)
+        bool hasBasePermit = account.HasNetworkUpgrade(applications[0]);
+        bool Unlocked(PermitGuaranteedChipDefinition entry) => entry.RequiredUpgrade is { } upgrade
+            ? account.HasNetworkUpgrade(upgrade)
+            : hasBasePermit && entry.PermitLevel >= 1 && entry.PermitLevel <= applications.Length &&
+              account.HasNetworkUpgrade(applications[entry.PermitLevel - 1]);
+        void TryAdd(PermitGuaranteedChipDefinition entry)
         {
-            for (int i = 0; i < pool.Count; i++)
-            {
-                var id = pool[i];
-                if (seen.Add(id) && items.TryGet(id, out var def) && held.Count(def) == 0)
-                    result.Add(id);
-            }
+            if (Unlocked(entry) && seen.Add(entry.ChipId) && items.TryGet(entry.ChipId, out var def) && held.Count(def) == 0)
+                result.Add(entry.ChipId);
         }
-        Collect(PermitIChipIds);
-        if (account.HasNetworkUpgrade(applications[1])) Collect(PermitIIChipIds);
-        if (account.HasNetworkUpgrade(applications[2])) Collect(PermitIIIChipIds);
+        for (int level = 1; level <= applications.Length; level++)
+            foreach (var entry in entries)
+                if (!entry.RequiredUpgrade.HasValue && entry.PermitLevel == level)
+                    TryAdd(entry);
+        foreach (var entry in entries)
+            if (entry.RequiredUpgrade.HasValue)
+                TryAdd(entry);
         return result;
     }
 
@@ -163,6 +169,17 @@ public sealed class FirearmLicensing : Components.IComponent
                     binding => binding.Contribute(binding.Shop.Get<EquipmentSupplierAccess>().Application(level), true));
                 w.Register(application);
             }
+        });
+        plan.OnRegister(BuiltInFlows.PermitGuaranteedChips, static w =>
+        {
+            void RegisterPool(int level, System.Collections.Generic.IReadOnlyList<ResourceId> pool)
+            {
+                for (int i = 0; i < pool.Count; i++)
+                    w.Register(new PermitGuaranteedChipDefinition(new ResourceId(ResourceId.VanillaSource, "permit_guaranteed_chip", pool[i].Id), level, pool[i]));
+            }
+            RegisterPool(1, PermitIChipIds);
+            RegisterPool(2, PermitIIChipIds);
+            RegisterPool(3, PermitIIIChipIds);
         });
         plan.OnRegister(BuiltInFlows.Customers, w =>
         {

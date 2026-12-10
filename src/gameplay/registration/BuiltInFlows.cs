@@ -69,7 +69,11 @@ public static class BuiltInFlows
         new(Id("customers"));
     public static readonly ContentFlow<DefinitionWriter<Perks.SpecialistGroupDefinition>, PublishedDefinitions<Perks.SpecialistGroupDefinition>> SpecialistGroups =
         new(Id("specialist_groups"));
+    public static readonly ContentFlow<DefinitionWriter<Perks.NightEatingCalorieRule>, IReadOnlyList<Perks.NightEatingCalorieRule>> NightEatingCalorieRules =
+        new(Id("night_eating_calorie_rules"));
     public static readonly ContentFlow<DefinitionWriter<NetworkUpgradeDefinition>, PublishedDefinitions<NetworkUpgradeDefinition>> NetworkUpgrades = new(Id("network_upgrades"));
+    public static readonly ContentFlow<DefinitionWriter<Shop.PermitGuaranteedChipDefinition>, PublishedDefinitions<Shop.PermitGuaranteedChipDefinition>> PermitGuaranteedChips =
+        new(Id("permit_guaranteed_chips"));
     public static readonly ContentFlow<DefinitionWriter<PhoneServiceDefinition>, IReadOnlyList<PhoneServiceDefinition>> PhoneServices =
         new(Id("phone_services"));
     public static readonly ContentFlow<DefinitionWriter<OutsideDestinationDefinition>, IReadOnlyList<OutsideDestinationDefinition>> OutsideDestinations =
@@ -224,7 +228,9 @@ public static class BuiltInFlows
         InSequence(UndergroundExchangeOffer.DefineFlow(plan));
         InSequence(ShopNightServices.DefineFlow(plan));
         InSequence(plan.DefineDefinitions(SpecialistGroups));
+        InSequence(plan.DefineOrdered(NightEatingCalorieRules, rule => rule.Priority));
         InSequence(NetworkAccount.DefineFlow(plan));
+        InSequence(plan.DefineDefinitions(PermitGuaranteedChips));
         Definitions(PhoneServices, content.Shop.Register, content.Shop.ClosePhoneServices);
         Definitions(OutsideDestinations, content.Shop.Register, content.Shop.CloseDestinations, content.Shop.Publish);
         InSequence(content.Stories.DefineFlow(plan));
