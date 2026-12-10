@@ -33,6 +33,7 @@ public class SettingsRegistry
     private JObject unregisteredValues;
     private bool applyingStartup;
     public bool HasStartupApplied { get; private set; }
+    internal event Action ChangesCommitted;
     public bool IsReady { get; private set; }
     public IReadOnlyList<Setting> Settings { get; }
     public IReadOnlyList<SettingGroup> Groups { get; }
@@ -130,6 +131,8 @@ public class SettingsRegistry
         if (!HasStartupApplied) throw new InvalidOperationException("Apply startup settings first.");
         int count = 0;
         foreach (var setting in settings) if (setting.ApplyValue(false)) count++;
+        // Restart-only values are committed too, even when no live value was applied.
+        ChangesCommitted?.Invoke();
         return count;
     }
     private void RequireOpen() { if (IsReady) throw new InvalidOperationException("Setting registration has ended."); }

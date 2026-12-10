@@ -7,6 +7,7 @@ using ProbablyOverhaul.Events;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Settings;
+using ProbablyOverhaul.Adapters.Vanilla;
 using Newtonsoft.Json.Linq;
 
 static class SettingsChecks
@@ -16,8 +17,66 @@ static class SettingsChecks
     internal static void Run()
     {
         int before = Verify.Count;
-        CheckLifecycle(); CheckValues(); CheckErrors();
+        CheckLifecycle(); CheckValues(); CheckErrors(); CheckCommitNotifications(); CheckNativeBatchFailure();
         Console.WriteLine($"SETTINGS PASS {Verify.Count - before} assertions.");
+    }
+    static void CheckCommitNotifications()
+    {
+        var registry = new SettingsRegistry();
+        var restart = registry.Register(new Setting<bool>(Id("test::setting/restart_only"), false, requiresRestart: true));
+        registry.CompleteRegistration();
+        registry.ApplyStartup();
+        int commits = 0;
+        bool nativeValue = false;
+        registry.ChangesCommitted += () => { commits++; nativeValue = restart.ConfiguredValue; };
+        var snapshot = registry.SaveData();
+        restart.SetValue(true);
+        registry.ReadData(snapshot);
+        Verify.That(commits == 0 && !nativeValue && !restart.ConfiguredValue, "editing and cancelling leave the committed value untouched");
+        restart.SetValue(true);
+        Verify.That(registry.ApplyChanges() == 0 && !restart.AppliedValue && nativeValue && commits == 1,
+            "commit publishes restart-only values while leaving their live effects for the next launch");
+    }
+    static void CheckNativeBatchFailure()
+    {
+        var registry = new SettingsRegistry();
+        var first = registry.Register(new Setting<int>(Id("test::setting/first"), 1));
+        var middle = registry.Register(new Setting<int>(Id("test::setting/middle"), 2, validate: value => value < 10));
+        var last = registry.Register(new Setting<int>(Id("test::setting/last"), 3));
+        registry.CompleteRegistration();
+        registry.ApplyStartup();
+        var settings = new[] { first, middle, last };
+        var native = new[] { 4, 20, 6 };
+        var bindings = new VanillaSettingsBridge.BoundModEntry[settings.Length];
+        for (int i = 0; i < bindings.Length; i++)
+        {
+            int index = i;
+            var setting = settings[i];
+            bindings[i] = new VanillaSettingsBridge.BoundModEntry
+            {
+                Setting = setting,
+                PullFromConfig = () => setting.SetValue(native[index]),
+                PushToConfig = () => native[index] = setting.ConfiguredValue
+            };
+        }
+        JObject saved = null;
+        void Save() { registry.ApplyChanges(); saved = registry.SaveData(); }
+        try
+        {
+            VanillaSettingsBridge.ApplyModConfigEntries(bindings, Save);
+            throw new Exception("Missing rejected native setting error");
+        }
+        catch (AggregateException error)
+        {
+            Verify.That(error.InnerExceptions.Count == 1 && error.InnerException.InnerException is ArgumentException,
+                "native batch preserves the validation error");
+        }
+        Verify.That(native[1] == 2 && first.AppliedValue == 4 && last.AppliedValue == 6 &&
+            saved.Value<int>(first.Id.FullId) == 4 && saved.Value<int>(middle.Id.FullId) == 2 && saved.Value<int>(last.Id.FullId) == 6,
+            "invalid native input is corrected and surrounding valid values are applied and saved");
+        native[1] = 7;
+        VanillaSettingsBridge.ApplyModConfigEntries(bindings, Save);
+        Verify.That(middle.AppliedValue == 7 && saved.Value<int>(middle.Id.FullId) == 7, "a corrected native setting is retryable");
     }
     static void CheckLifecycle()
     {

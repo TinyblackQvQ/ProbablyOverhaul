@@ -39,6 +39,14 @@ public class SettingControlContext
     }
 
     public string Text(string key, string fallback) => Translate?.Invoke("UI", key) ?? fallback;
+
+    /// <summary>Refresh this row while it is visible, including after a hidden page reopens.</summary>
+    public void Watch(Setting setting, Action refresh)
+    {
+        if (setting == null) throw new ArgumentNullException(nameof(setting));
+        if (refresh == null) throw new ArgumentNullException(nameof(refresh));
+        Row.gameObject.AddComponent<SettingRowBinding>().Bind(setting, refresh);
+    }
 }
 
 public delegate void SettingSlotRenderer(SettingControlContext context);
@@ -259,7 +267,11 @@ public static class SettingsPageUI
 
         var resolvedFont = font ?? TMP_Settings.defaultFontAsset;
         for (int i = contentRoot.childCount - 1; i >= 0; i--)
-            UnityEngine.Object.Destroy(contentRoot.GetChild(i).gameObject);
+        {
+            var child = contentRoot.GetChild(i).gameObject;
+            child.SetActive(false);
+            UnityEngine.Object.Destroy(child);
+        }
 
         SettingGroup currentGroup = null;
         string currentSource = null;
@@ -425,8 +437,7 @@ public static class SettingsPageUI
             label.text = on ? (data?.OnLabel ?? ctx.Text("on", "ON")) : (data?.OffLabel ?? ctx.Text("off", "OFF"));
             face.color = on ? AccentFill : ControlBackground;
         }
-        Sync();
-        setting.Changed += _ => { if (btn != null) Sync(); };
+        ctx.Watch(setting, Sync);
     }
 
     private static void RenderIntSetting(SettingControlContext ctx, Setting<int> setting, IntSetting data)
@@ -486,8 +497,7 @@ public static class SettingsPageUI
         if (!data.HasTextInput || data.Format != null || !string.IsNullOrEmpty(data.Suffix))
             readout = CreateReadoutLabel(ctx.ControlHost, ctx.Font, FormatInt(setting.ConfiguredValue), 58);
 
-        Sync(setting.ConfiguredValue);
-        setting.Changed += v => { if (!syncing && ctx.ControlHost != null) Sync(v); };
+        ctx.Watch(setting, () => { if (!syncing) Sync(setting.ConfiguredValue); });
     }
 
     private static void RenderFloatSetting(SettingControlContext ctx, Setting<float> setting, FloatSetting data) =>
@@ -580,11 +590,9 @@ public static class SettingsPageUI
         if (!data.HasTextInput || data.FormatValue != null || !string.IsNullOrEmpty(data.Suffix))
             readout = CreateReadoutLabel(ctx.ControlHost, ctx.Font, FormatFloat(toFloat(setting.ConfiguredValue)), 56);
 
-        Sync(setting.ConfiguredValue);
-        UpdateInteractable();
         if (inheritSetting != null)
-            inheritSetting.Changed += _ => { if (ctx.ControlHost != null) UpdateInteractable(); };
-        setting.Changed += v => { if (!syncing && ctx.ControlHost != null) Sync(v); };
+            ctx.Watch(inheritSetting, UpdateInteractable);
+        ctx.Watch(setting, () => { if (!syncing) Sync(setting.ConfiguredValue); });
     }
 
     private static void RenderTextSetting(SettingControlContext ctx, Setting<string> setting, TextSetting data)
@@ -595,7 +603,10 @@ public static class SettingsPageUI
         {
             if (setting.SetValue(val ?? "")) ctx.OnValueEdited?.Invoke();
         });
-        setting.Changed += v => { if (input != null && input.text != v) input.SetTextWithoutNotify(v ?? ""); };
+        ctx.Watch(setting, () =>
+        {
+            if (input.text != setting.ConfiguredValue) input.SetTextWithoutNotify(setting.ConfiguredValue ?? "");
+        });
     }
 
     private static void RenderKeySetting(SettingControlContext ctx, Setting<KeyCode> setting, KeySetting data)
@@ -619,7 +630,7 @@ public static class SettingsPageUI
         capture.AllowMouse = data.AllowMouse;
         capture.AllowJoystick = data.AllowJoystick;
         capture.ClearOnEscape = data.ClearOnEscape;
-        setting.Changed += v => { if (label != null && !capture.Capturing) label.text = v.ToString(); };
+        ctx.Watch(setting, () => { if (!capture.Capturing) label.text = setting.ConfiguredValue.ToString(); });
     }
 
     private static bool TryRenderAllowedChoices(SettingControlContext ctx, Setting setting)
@@ -643,8 +654,7 @@ public static class SettingsPageUI
             var cur = setting.BoxedConfiguredValue;
             label.text = choiceData?.FormatOption != null ? choiceData.FormatOption(cur) : cur?.ToString() ?? "";
         }
-        Sync();
-        setting.BoxedChanged += () => { if (label != null) Sync(); };
+        ctx.Watch(setting, Sync);
         return true;
     }
 
