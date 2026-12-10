@@ -48,11 +48,11 @@ public sealed class GameItem : IGameItem, IItemValueOverride
     public event Action<IGameItem> Destroyed;
 
     internal GameItem(ItemDefinition definition, int instanceId, CategoryRegistry categories,
-        Dictionary<Type, IItemComponent> bindings, IItemComponent[] components, ItemInfoSource[] infoProviders)
+        Dictionary<Type, IItemComponent> bindings, IItemComponent[] components, ItemInfoSource[] infoProviders, Content.FlowResults content)
     {
         InstanceId = instanceId;
         Definition = definition;
-        Components = new ItemComponents(bindings, components, infoProviders);
+        Components = new ItemComponents(bindings, components, infoProviders) { Content = content };
         Components.TryGet<IItemTemperature>(out var temperature);
         int updateCount = 0, lifecycleCount = 0, runtimeCount = 0;
         foreach (var component in components)

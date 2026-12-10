@@ -131,6 +131,9 @@ static class ContentChecks
             Expect<InvalidOperationException>(() => published.InitializeNew(_ => { }));
             Expect<InvalidOperationException>(() => published.AddCategory(tools));
             Expect<InvalidOperationException>(() => published.RemoveCategory(special));
+            Expect<InvalidOperationException>(() => special.ShowInTooltip = false);
+            Expect<InvalidOperationException>(() => special.TooltipColor = "#000000");
+            Expect<InvalidOperationException>(() => special.NameSource = () => "late");
             Expect<InvalidOperationException>(() => published.DefaultName = "late");
             Expect<InvalidOperationException>(() => published.DefaultDescription = "late");
             Expect<InvalidOperationException>(() => published.DefaultUnitValue = 123);

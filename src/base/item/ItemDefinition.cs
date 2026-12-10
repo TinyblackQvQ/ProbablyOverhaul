@@ -132,9 +132,9 @@ public class ItemDefinition : IContentDefinition
         for (int i = 0; i < count; i++) newItemInitializers[i](item);
     }
 
-    internal GameItem Assemble(int instanceId, IItemFactory factory, SharedItemComponents shared, ItemInfoRule[] infoBuilders, CategoryRegistry registry)
+    internal GameItem Assemble(int instanceId, IItemFactory factory, SharedItemComponents shared, ItemInfoRule[] infoBuilders, CategoryRegistry registry, Content.FlowResults content)
     {
-        var builder = new ItemBuilder(factory);
+        var builder = new ItemBuilder(factory, content);
         try
         {
             shared?.Assemble(builder);

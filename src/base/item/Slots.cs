@@ -146,7 +146,7 @@ public readonly struct SlotPlacement
     public int MainIndex { get; }
     public int OriginIndex { get; }
     public bool IsGrid { get; }
-    internal SlotPlacement(IGameItem item, int mainIndex, int originIndex, bool isGrid)
+    public SlotPlacement(IGameItem item, int mainIndex, int originIndex, bool isGrid)
     { Item = item; MainIndex = mainIndex; OriginIndex = originIndex; IsGrid = isGrid; }
 }
 

@@ -17,7 +17,8 @@ internal interface ISimulatedItemUpdate
     void AdvanceSimulation(double seconds);
 }
 
-internal interface IThermalExchangeBody
+/// <summary>Optional physical heat exchange for an IItemTemperature provider. The temperature owner applies the energy budget.</summary>
+public interface IThermalExchangeBody
 {
     void ObserveEnvironment(TemperatureConditions? conditions);
     bool ExchangeTo(double nextTemperature);
