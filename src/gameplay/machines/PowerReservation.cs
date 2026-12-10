@@ -25,7 +25,8 @@ public sealed class PowerReservation : IDisposable
         this.changed = changed;
     }
 
-    internal Action Resolve(bool commit)
+    /// <summary>Settle the reserved amount once. Invoke the returned notification after all participants have settled.</summary>
+    public Action Resolve(bool commit)
     {
         var finish = settle;
         settle = null;

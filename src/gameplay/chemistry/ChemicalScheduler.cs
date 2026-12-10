@@ -117,8 +117,10 @@ public sealed class ChemicalRecipe : FunctionDefinition
     private Chemical[] entries;
     public IReadOnlyList<Chemical> EntryComponents { get; private set; }
     public HandlerSlot<Action<LiquidReaction>> Handler { get; }
-    public int Order { get; set; }
-    public ChemicalRecipeEntryTemperature? EntryTemperature { get; set; }
+    private int order;
+    private ChemicalRecipeEntryTemperature? entryTemperature;
+    public int Order { get => order; set { RequireEditable(); order = value; } }
+    public ChemicalRecipeEntryTemperature? EntryTemperature { get => entryTemperature; set { RequireEditable(); entryTemperature = value; } }
     public ChemicalRecipe(ResourceId id, int order, Chemical[] entryComponents,
         Action<LiquidReaction> calculateNext, ChemicalRecipeEntryTemperature? entryTemperature = null) : base(id)
     {
@@ -131,6 +133,7 @@ public sealed class ChemicalRecipe : FunctionDefinition
     /// <summary>Definition setup only. Runtime matching reads the bound array directly.</summary>
     public void SetEntryComponents(params Chemical[] entryComponents)
     {
+        RequireEditable();
         if (entryComponents != null)
             foreach (var entry in entryComponents)
                 if (entry == null) throw new ArgumentException("Null entry chemical.", nameof(entryComponents));
@@ -221,6 +224,7 @@ public sealed class ChemicalScheduler : Items.IItemSimulationRate
         foreach (var recipe in registration) recipe.ValidateCatalog(Catalog);
         // Stable insertion sort, once at registration. Equal Order retains registration position.
         recipes = registration.ToArray();
+        foreach (var recipe in recipes) recipe.Freeze();
         for (int i = 1; i < recipes.Length; i++)
         {
             var current = recipes[i];

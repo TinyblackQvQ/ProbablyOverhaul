@@ -52,6 +52,8 @@ plan.OnRegister(BuiltInFlows.OutsideDestinations, destinations =>
 });
 ```
 
+替换垃圾场时，目的地定义可实现 `IScavengingToolDrops`，用 `DefineFunction<Action<SearchFind>>` 声明 `ToolDrops`。搜索成功后调用 `ToolDrops.Value(new SearchFind(shop, random, drop, roll))`，使用目的地自己的随机源、物品交付和额外抽取操作。原有随身工具及金属扫描仪规则会登记到这份定义。
+
 ### 2. 注册一个外出地点事件（`OutingEventDefinition`）
 
 ```csharp

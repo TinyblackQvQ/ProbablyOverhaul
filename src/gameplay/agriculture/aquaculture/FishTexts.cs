@@ -172,11 +172,12 @@ public partial class FishStock : IItemInfoProvider
             output.Add(new ItemInfoEntry(badges.ToString().TrimEnd()));
             return;
         }
-        RasMachine tank = item.Components.InventoryHolder is SlotStorage { Holder: RasMachine ras } ? ras : null;
-        bool inTank = tank != null;
+        var enclosure = AnimalEnclosure.Of(item);
+        bool inTank = enclosure.TryGetHost<IAquaticHabitat>(out var habitat) && habitat.Enclosure.Contains(item);
         bool hasWaterTank = true, powered = true;
         float waterRatio = 1f, wastePercent = 0f;
-        if (inTank) tank.GetTankCondition(out hasWaterTank, out waterRatio, out wastePercent, out powered);
+        if (inTank && habitat is IAquaticHabitatConditions conditions)
+            conditions.GetTankCondition(out hasWaterTank, out waterRatio, out wastePercent, out powered);
 
         bool willSuffocate = inTank ? !powered : Form != FishForm.Roe;
         AddBadge(willSuffocate, texts.StatusSuffocating, "#E87070");

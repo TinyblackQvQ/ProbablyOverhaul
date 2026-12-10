@@ -101,7 +101,7 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IRese
             long today = account.BillingDay;
             long used = period == today ? units : 0;
             long byPeriod = Math.Max(0, long.MaxValue - used);
-            return (int)Math.Min(byPeriod, account.MaxRecordableUnits(RateFor(account)));
+            return (int)Math.Min(byPeriod, account.MaxRecordableUnits(UnitRate));
         }
     }
 
@@ -110,16 +110,25 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IRese
         if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
         var account = Account;
         return !reserving && Enabled && account != null && (period != account.BillingDay || units <= long.MaxValue - amount) &&
-            account.CanRecord(amount, RateFor(account));
+            account.CanRecord(amount, UnitRate);
     }
     public bool TrySupply(int amount)
     {
         if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
         var account = Account;
         if (reserving || !Enabled || account == null) return false;
+        if (amount > 0 && account is IReservableElectricityAccount)
+        {
+            using var reservation = ReserveUpTo(amount);
+            if (reservation?.Amount == amount)
+            {
+                reservation.Commit();
+                return true;
+            }
+        }
         long today = account.BillingDay;
         long used = period == today ? units : 0;
-        if (used > long.MaxValue - amount || !account.TryRecord(amount, RateFor(account))) return false;
+        if (used > long.MaxValue - amount || !account.TryRecord(amount, UnitRate)) return false;
         if (amount == 0) return true;
         period = today; units = used + amount;
         MarkDataChanged();
@@ -136,7 +145,7 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IRese
         if (maximum < 0) throw new ArgumentOutOfRangeException(nameof(maximum));
         if (reserving || !Enabled || Account is not IReservableElectricityAccount bill) return null;
         long today = bill.BillingDay, used = period == today ? units : 0;
-        var entry = bill.ReserveUpTo((int)Math.Min(maximum, long.MaxValue - used), RateFor(bill));
+        var entry = bill.ReserveUpTo((int)Math.Min(maximum, long.MaxValue - used), UnitRate);
         if (entry == null) return null;
         reserving = true;
         Action billChanged = null;
@@ -145,7 +154,17 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IRese
             billChanged = entry.Resolve(commit);
             reserving = false;
             if (commit) { period = today; units = used + entry.Amount; }
-        }, () => { billChanged?.Invoke(); MarkDataChanged(); });
+        }, () =>
+        {
+            try { billChanged?.Invoke(); }
+            catch (Exception accountError)
+            {
+                try { MarkDataChanged(); }
+                catch (Exception meterError) { throw new AggregateException(accountError, meterError); }
+                throw;
+            }
+            MarkDataChanged();
+        });
     }
     public void SetEnabled(bool enabled)
     {

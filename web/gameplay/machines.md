@@ -190,6 +190,10 @@ public sealed class ItemPower : StoredItemPower, IRechargeablePower
 
 `PowerReservation` 的结算委托只更新已锁定的状态，必须能无异常地完成提交或释放。变更通知通过单独的 `changed` 委托传入，池中所有扣款提交后统一发送。电源按传入顺序尝试。遇到只提供既有接口的电源时，池先释放已有预留，再尝试由该电源通过 `TrySupply` 独立提供本次所需电量。如果该电源拒绝供电，池重新预留并继续检查后续电源。
 
+包装底层电源或账户时，在结算阶段调用底层预留的 `Resolve(commit)`，保留其返回的通知委托。再由外层预留的变更通知调用该委托。消费者直接使用单笔预留时可调用 `Commit()`。
+
+瓶子打印机的尺寸重载按原版配方 ID 选择品种；索引重载对应界面排列。可通过 `BottlePrinterDefinition.PrintHandler` 修改配方准入。内置按钮和实际打印均查询这一函数，预检不创建商品或扣电。外部打印组件可实现 `IBottlePrintAvailability.CanPrint`，向同一面板提供自己的准入结果。依赖外部状态的准入规则发生变化时，应通知打印机物品的信息版本更新。
+
 ---
 
 ## 三、升级系统与通用模块 API 参考

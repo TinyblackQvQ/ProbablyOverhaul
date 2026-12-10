@@ -291,6 +291,12 @@ public interface IAquaticPrey : IItemComponent
 /// <summary>A habitat that takes over the nightly processing of the fish placed in its water grid.</summary>
 public interface IAquaticHabitat : IAnimalBreedMachine { }
 
+/// <summary>Optional readings supplied by the habitat that manages this fish.</summary>
+public interface IAquaticHabitatConditions : IAquaticHabitat
+{
+    void GetTankCondition(out bool hasWaterTank, out float waterRatio, out float wastePercent, out bool powered);
+}
+
 public partial class FishStock : ItemComponent, IAquaticStock, IAquaticGrowth, IAquaticYoung, IAquaticReproduction, IAquaticPrey, IItemStateComponent, IItemProcessor
 {
     public FishSpeciesDefinition Species { get; }

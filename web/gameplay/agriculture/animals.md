@@ -127,6 +127,8 @@ public sealed class AnimalGenome : IAnimalGeneHost, IItemStateComponent
 | `IAquaticPrey` | 作为猎物/肉料提供重量与热值：`WeightGrams`、`DrawCarcass(requested)`、`Consume()` |
 | `FishStock` | 默认完整水产组件实现，同时持有 `FishState`（`Age`, `Count`, `Female`, `Fertilized`, `Health`, `Hunger`, `GrowthProgress` 等）并负责存档 |
 
+鱼类向所属围栏查询 `IAquaticHabitat`。栖息地需要展示供电、水量或污染状况时可实现 `IAquaticHabitatConditions`。外部 `IRasMachine` 可通过 `IRasTankCycle.ProcessTank(execute)` 提供同一套养殖周期的预检与执行；默认水处理直接使用公开的养殖机槽位及当前定义的净化规则。
+
 ### 2. RAS 机器与槽位（`RasMachine.cs` & `RasRules.cs`）
 
 ```csharp
@@ -184,7 +186,7 @@ public interface IFeedDispenser : IItemComponent
 }
 ```
 
-修改围栏移动规则时，在物品注册阶段用 `writer.Edit(writer.Results.Get(AgricultureFlows.EnclosureMovement))` 取得本次注册的处理器，再调用 `RegBefore` 或 `RegAfter`。动物移动时会调用创建该物品的注册实例所提供的规则。旧入口 `AgricultureFlows.EnclosureGrowOrMove` 在注册回调中返回本次注册的处理器，可在 `ReplaceMain` 前保存其 `Value` 用于调用原逻辑。
+在 `AgricultureFlows.EnclosureMovement` 自身的 Post 回调中，可直接用 `writer.Edit(AgricultureFlows.EnclosureGrowOrMove)`。在后续物品注册阶段用 `writer.Edit(writer.Results.Get(AgricultureFlows.EnclosureMovement))` 取得本次注册的处理器，再调用 `RegBefore` 或 `RegAfter`。动物移动时会调用创建该物品的注册实例所提供的规则。旧入口 `AgricultureFlows.EnclosureGrowOrMove` 在注册回调中返回本次注册的处理器，可在 `ReplaceMain` 前保存其 `Value` 用于调用原逻辑。
 
 ### 2. 鼠笼与配套机械
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.I18n;
 using ProbablyOverhaul.Items;
@@ -8,19 +9,22 @@ using ProbablyOverhaul.Resources;
 namespace ProbablyOverhaul.Shop;
 
 /// <summary>Semantic role definition for a machine space (power, modules, input, output, chemical buffers, custom mod roles).</summary>
-public class MachineSectionType : IContentDefinition, IEquatable<MachineSectionType>
+public class MachineSectionType : FunctionDefinition, IEquatable<MachineSectionType>
 {
-    public ResourceId Id { get; }
-    public bool IsInput { get; set; }
-    public bool IsOutput { get; set; }
-    public bool IsService { get; set; }
-    public TextRef Label { get; set; }
+    private bool isInput;
+    private bool isOutput;
+    private bool isService;
+    private TextRef label;
 
-    public MachineSectionType(ResourceId id, bool isInput = false, bool isOutput = false, bool isService = false, TextRef label = null)
+    public bool IsInput { get => isInput; set { RequireEditable(); isInput = value; } }
+    public bool IsOutput { get => isOutput; set { RequireEditable(); isOutput = value; } }
+    public bool IsService { get => isService; set { RequireEditable(); isService = value; } }
+    public TextRef Label { get => label; set { RequireEditable(); label = value; } }
+
+    public MachineSectionType(ResourceId id, bool isInput = false, bool isOutput = false, bool isService = false, TextRef label = null) : base(id)
     {
         if (id.Kind != "section_type" || string.IsNullOrEmpty(id.Id))
             throw new ArgumentException("Expected a section_type resource ID.", nameof(id));
-        Id = id;
         IsInput = isInput;
         IsOutput = isOutput;
         IsService = isService;
@@ -61,19 +65,19 @@ public static class MachineSectionTypes
     public static readonly MachineSectionType Dispenser = new(DispenserId, isService: true);
     public static readonly MachineSectionType Processing = new(ProcessingId, isInput: true, isOutput: true);
 
+    private static readonly MachineSectionType[] defaults =
+        { Power, Modules, Input, Output, Storage, Container, Manual, Filter, Dispenser, Processing };
+
+    static MachineSectionTypes()
+    {
+        foreach (var prototype in defaults) prototype.Freeze();
+    }
+
     public static void RegisterDefaults(Action<MachineSectionType> register)
     {
         if (register == null) throw new ArgumentNullException(nameof(register));
-        register(Power);
-        register(Modules);
-        register(Input);
-        register(Output);
-        register(Storage);
-        register(Container);
-        register(Manual);
-        register(Filter);
-        register(Dispenser);
-        register(Processing);
+        foreach (var prototype in defaults)
+            register(new MachineSectionType(prototype.Id, prototype.IsInput, prototype.IsOutput, prototype.IsService, prototype.Label));
     }
 
     public static MachineSectionType Infer(string titleKey, SlotGrid region, string backdropSprite = null, string iconSprite = null)
@@ -390,7 +394,7 @@ public class MachineSectionLayout : IMachineSectionLayout
                 if (!byId.ContainsKey(h.Type.Id)) byId.Add(h.Type.Id, h);
             }
         }
-        Sections = byType;
+        Sections = new ReadOnlyDictionary<MachineSectionType, SlotsHandler>(byType);
         Handlers = handlers.AsReadOnly();
     }
 

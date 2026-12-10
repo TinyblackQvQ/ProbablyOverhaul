@@ -144,9 +144,9 @@ public sealed class RasDefinition : MachineDefinition, IDeclaresSharedComponents
         inputHandlers[(int)RasSlotRole.Butcher] = CreateHandler("input/butcher", RejectInput);
         inputHandlers[(int)RasSlotRole.Tank] = CreateHandler("input/tank", RejectInput);
         ProcessTankHandler = CreateHandler<Func<RasProcessContext, ProcessCheck>>(
-            "process/tank", static ctx => ((RasMachine)ctx.Machine).ProcessTank(ctx.Execute));
+            "process/tank", static ctx => ctx.Machine is IRasTankCycle cycle ? cycle.ProcessTank(ctx.Execute) : ProcessCheck.Blocked("The tank supplies no stock cycle.", "ras_no_cycle"));
         TreatWaterHandler = CreateHandler<Func<RasTreatmentContext, float>>(
-            "process/treat_water", Machines.RasWaterCycle.Treat);
+            "process/treat_water", ctx => Machines.RasWaterCycle.Treat(ctx, RemediationRules));
     }
 
     public void SetRemediationRules(IEnumerable<RasRemediationRule> rules)
@@ -154,6 +154,7 @@ public sealed class RasDefinition : MachineDefinition, IDeclaresSharedComponents
         RequireEditable();
         if (rules == null) throw new ArgumentNullException(nameof(rules));
         var ordered = new List<RasRemediationRule>(rules);
+        if (ordered.Contains(null)) throw new ArgumentException("Null remediation rule.", nameof(rules));
         ordered.Sort(static (left, right) => right.Priority.CompareTo(left.Priority));
         remediationRules = ordered.AsReadOnly();
     }
@@ -166,6 +167,11 @@ public sealed class RasDefinition : MachineDefinition, IDeclaresSharedComponents
     protected internal override void Publish(CategoryRegistry categories)
     {
         base.Publish(categories);
+        if (remediationRules != null)
+        {
+            SetRemediationRules(remediationRules);
+            foreach (var rule in remediationRules) rule.Freeze();
+        }
         if (bindInput != null)
             for (int i = 0; i < inputHandlers.Length; i++)
                 if (ReferenceEquals(inputHandlers[i].Value, RejectInput))
@@ -209,6 +215,12 @@ public static class RasContentExtensions
     }
 }
 
+/// <summary>Runs the tank owner's stock cycle, including its side-effect-free preview.</summary>
+public interface IRasTankCycle
+{
+    ProcessCheck ProcessTank(bool execute);
+}
+
 public interface IRasMachine : IItemMachine
 {
     bool HasStock { get; }
@@ -224,7 +236,7 @@ public interface IRasMachine : IItemMachine
     bool TrySetUpgradeLevels(int width, int height, int power, long additionalValue = 0);
 }
 
-public sealed partial class RasMachine : ItemMachine, IMachinePowerDraw, IRasMachine, IWorkstationAccess, ISocketStorage, IItemDocumentStateComponent, IAquaticHabitat, IButcherSocket, IInstalledFeedReceiver, IEarlyItemProcessor, IItemProcessor, IItemDropTarget
+public sealed partial class RasMachine : ItemMachine, IMachinePowerDraw, IRasMachine, IRasTankCycle, IWorkstationAccess, ISocketStorage, IItemDocumentStateComponent, IAquaticHabitatConditions, IButcherSocket, IInstalledFeedReceiver, IEarlyItemProcessor, IItemProcessor, IItemDropTarget
 {
     public ItemDropHandlers OnDropItem { get; }
     private readonly List<Upgrade> upgrades = new();

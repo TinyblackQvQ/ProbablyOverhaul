@@ -269,6 +269,7 @@ public sealed class PlantGeneDefinition
         builder.Add<IPlantGeneHost>(genome);
         var seed = new ItemHydroponicSeed(crop, genome);
         builder.Add<IItemHydroponicSeed>(seed);
+        builder.Add<IEditableHydroponicSeed>(seed);
         builder.Add<IPlantWaterTreatment>(new PlantWaterTreatment(chemicals, genome));
         return genome;
     }
