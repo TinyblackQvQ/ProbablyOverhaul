@@ -18,6 +18,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: draft-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
   DOTNET_NOLOGO: 1
@@ -28,6 +32,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - name: Parse release tag
         shell: pwsh
@@ -49,7 +55,7 @@ jobs:
           }
           $isPrerelease = if ($m.Groups['pre'].Success) { 'true' } else { 'false' }
           $meta = $m.Groups['meta'].Value
-          $gameVersion = $env:INPUT_GAME_VERSION.Trim()
+          $gameVersion = ([string]$env:INPUT_GAME_VERSION).Trim()
           if ([string]::IsNullOrEmpty($gameVersion) -and $meta -match '^(?:stable|beta)\.(?<ver>[0-9A-Za-z._-]+)$') {
             $gameVersion = $Matches['ver']
           }
@@ -65,6 +71,20 @@ jobs:
           "GAME_VERSION=$gameVersion" >> $env:GITHUB_ENV
           "GAME_TARGET=$gameTarget" >> $env:GITHUB_ENV
 
+      - name: Select source commit for release
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag_ref="refs/tags/$RELEASE_TAG"
+          if git show-ref --verify --quiet "$tag_ref"; then
+            git checkout --detach "$tag_ref^{commit}"
+            echo 'RELEASE_TAG_EXISTED=true' >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            echo "Release tag $RELEASE_TAG no longer exists." >&2
+            exit 1
+          fi
+          echo "RELEASE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -73,8 +93,17 @@ jobs:
         run: python checks/general/playtest-audit/resource_contracts.py
 
       - uses: actions/setup-dotnet@v5
+        if: ${{ hashFiles('global.json') != '' }}
         with:
           global-json-file: global.json
+      - name: Select SDK for release tags predating global.json
+        if: ${{ hashFiles('global.json') == '' }}
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '7.0.401'
+      - name: Pin SDK for release tags predating global.json
+        if: ${{ hashFiles('global.json') == '' }}
+        run: dotnet new globaljson --sdk-version 7.0.401 --roll-forward disable
 
       - name: Run standalone core checks
         shell: pwsh
@@ -154,8 +183,21 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ github.sha }}
         run: |
+          $tagRef = "refs/tags/$env:RELEASE_TAG"
+          $remote = @(git ls-remote --tags origin $tagRef "$tagRef^{}")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tagObject = $peeled = $null
+          foreach ($line in $remote) {
+            $oid, $ref = $line -split "\s+", 2
+            if ($ref -ceq "$tagRef^{}") { $peeled = $oid }
+            elseif ($ref -ceq $tagRef) { $tagObject = $oid }
+          }
+          $tagCommit = $peeled ?? $tagObject
+          if (($tagCommit -and $tagCommit -ne $env:RELEASE_SHA) -or
+              (-not $tagCommit -and $env:RELEASE_TAG_EXISTED -eq 'true')) {
+            throw "Release tag $env:RELEASE_TAG changed during the build. Rerun the release."
+          }
           $files = @(
             "dist/releases/ProbablyOverhaul-$env:FILE_VERSION.zip",
             "dist/releases/ProbablyOverhaul-SDK-$env:FILE_VERSION.zip",
@@ -169,7 +211,7 @@ jobs:
             }
             gh release upload "$env:RELEASE_TAG" @files --clobber
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            $editArgs = @('release', 'edit', $env:RELEASE_TAG, '--title', $title, '--notes-file', 'dist/releases/release-notes.md', '--draft')
+            $editArgs = @('release', 'edit', $env:RELEASE_TAG, '--title', $title, '--notes-file', 'dist/releases/release-notes.md', '--draft', '--target', $env:RELEASE_SHA)
             if ($env:IS_PRERELEASE -eq 'true') { $editArgs += '--prerelease' } else { $editArgs += '--prerelease=false' }
             gh @editArgs
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
