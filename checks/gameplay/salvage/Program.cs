@@ -399,6 +399,36 @@ using (var rm = Item("ruined_machine_small"))
         restoredTrays.ReadData(saved, restoredTrays.SchemaVersion, factory);
         Check(restoredTrays.HasBackdropCell(wireSlot) && restoredTrays.IsSealed(openSlot),
             "restored trays retain both stamped backdrop and sealed masks");
+
+        // Malformed length and non-string mask tokens must roll back both sealed and backdrop masks intact.
+        foreach (var bad in new[]
+        {
+            new Newtonsoft.Json.Linq.JObject(saved) { ["sealed"] = new Newtonsoft.Json.Linq.JArray(1, 2) },
+            new Newtonsoft.Json.Linq.JObject(saved) { ["backdrop"] = new Newtonsoft.Json.Linq.JObject() },
+            new Newtonsoft.Json.Linq.JObject(saved) { ["backdrop"] = "101" }
+        })
+        {
+            bool threw = false;
+            try { restoredTrays.ReadData(bad, restoredTrays.SchemaVersion, factory); }
+            catch (ArgumentException) { threw = true; }
+            Check(threw && restoredTrays.HasBackdropCell(wireSlot) && restoredTrays.IsSealed(openSlot),
+                "invalid ruined machine mask token/length throws and preserves existing masks");
+        }
+    }
+
+    // Legacy snapshot lacking the "backdrop" field rebuilds backdrops from resident puzzle components.
+    using (var legacySource = Item("ruined_machine_small"))
+    using (var legacyRestored = Item("ruined_machine_small"))
+    {
+        var srcTrays = (RuinedMachineTrays)legacySource.Get<IItemMachine>();
+        var legacyWire = Item("rm_wire_set");
+        Check(srcTrays.TryInsertInternal(legacyWire, srcTrays.External, 2, 2, 0), "insert wire for legacy backdrop test");
+        int legacySlot = srcTrays.External.Index(2, 2);
+        var legacyData = srcTrays.SaveData(factory);
+        legacyData.Remove("backdrop");
+        var dstTrays = (RuinedMachineTrays)legacyRestored.Get<IItemMachine>();
+        dstTrays.ReadData(legacyData, dstTrays.SchemaVersion, factory);
+        Check(dstTrays.HasBackdropCell(legacySlot), "legacy save without backdrop rebuilds backdrop from installed puzzle part");
     }
 
     var built = ItemWindows.Build(rm) as ItemInventoryWindow;

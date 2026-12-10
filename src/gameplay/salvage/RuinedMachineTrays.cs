@@ -362,35 +362,33 @@ public class RuinedMachineTrays : Workstation, ISectionGridArrangement
     {
         var previousSealed = (bool[])sealedCells.Clone();
         var previousBackdrop = (bool[])backdropCells.Clone();
-        Array.Clear(sealedCells, 0, sealedCells.Length);
-        Array.Clear(backdropCells, 0, backdropCells.Length);
-        string saved = data?.Value<string>("sealed");
-        if (!string.IsNullOrEmpty(saved))
-        {
-            if (saved.Length != sealedCells.Length)
-            {
-                Array.Copy(previousSealed, sealedCells, sealedCells.Length);
-                Array.Copy(previousBackdrop, backdropCells, backdropCells.Length);
-                throw new ArgumentException("Invalid ruined machine sealed cell mask length.");
-            }
-            for (int i = 0; i < saved.Length; i++)
-                sealedCells[i] = saved[i] == '1';
-        }
-        string savedBackdrop = data?.Value<string>("backdrop");
-        bool hasSavedBackdrop = !string.IsNullOrEmpty(savedBackdrop);
-        if (hasSavedBackdrop)
-        {
-            if (savedBackdrop.Length != backdropCells.Length)
-            {
-                Array.Copy(previousSealed, sealedCells, sealedCells.Length);
-                Array.Copy(previousBackdrop, backdropCells, backdropCells.Length);
-                throw new ArgumentException("Invalid ruined machine backdrop cell mask length.");
-            }
-            for (int i = 0; i < savedBackdrop.Length; i++)
-                backdropCells[i] = savedBackdrop[i] == '1';
-        }
         try
         {
+            var sealedToken = data?["sealed"];
+            if (sealedToken != null && sealedToken.Type != JTokenType.Null && sealedToken.Type != JTokenType.String)
+                throw new ArgumentException("Invalid ruined machine sealed cell mask token.");
+            string saved = sealedToken?.Type == JTokenType.String ? (string)sealedToken : null;
+            if (!string.IsNullOrEmpty(saved) && saved.Length != sealedCells.Length)
+                throw new ArgumentException("Invalid ruined machine sealed cell mask length.");
+
+            var backdropToken = data?["backdrop"];
+            if (backdropToken != null && backdropToken.Type != JTokenType.Null && backdropToken.Type != JTokenType.String)
+                throw new ArgumentException("Invalid ruined machine backdrop cell mask token.");
+            string savedBackdrop = backdropToken?.Type == JTokenType.String ? (string)backdropToken : null;
+            bool hasSavedBackdrop = !string.IsNullOrEmpty(savedBackdrop);
+            if (hasSavedBackdrop && savedBackdrop.Length != backdropCells.Length)
+                throw new ArgumentException("Invalid ruined machine backdrop cell mask length.");
+
+            Array.Clear(sealedCells, 0, sealedCells.Length);
+            if (!string.IsNullOrEmpty(saved))
+                for (int i = 0; i < saved.Length; i++)
+                    sealedCells[i] = saved[i] == '1';
+
+            Array.Clear(backdropCells, 0, backdropCells.Length);
+            if (hasSavedBackdrop)
+                for (int i = 0; i < savedBackdrop.Length; i++)
+                    backdropCells[i] = savedBackdrop[i] == '1';
+
             base.ReadData(data, version, operation);
             if (!hasSavedBackdrop) RebuildBackdrops();
             visualVersion++;
