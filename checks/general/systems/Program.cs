@@ -5,6 +5,7 @@ static class Program
     static void Main()
     {
         SettingsChecks.Run();
+        AssetQueueChecks.Run();
         ParallelChecks.Run();
         RuntimeChecks.Run();
         PerkChecks.Run();
