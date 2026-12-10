@@ -8,6 +8,8 @@ namespace ProbablyOverhaul.Items;
 /// <summary>Exact contract lookup; no construction, scanning, reflection or notification during reads.</summary>
 public sealed partial class ItemComponents
 {
+    /// <summary>Published flows from the registry that assembled the item. Standalone factories have no content flows.</summary>
+    public ProbablyOverhaul.Content.FlowResults Content { get; internal set; }
     internal bool IsReferenceTarget;
     private readonly Dictionary<Type, IItemComponent> bindings;
     internal IEnumerable<KeyValuePair<Type, IItemComponent>> Contracts => bindings;

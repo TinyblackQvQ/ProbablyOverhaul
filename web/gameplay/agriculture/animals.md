@@ -184,6 +184,8 @@ public interface IFeedDispenser : IItemComponent
 }
 ```
 
+修改围栏移动规则时，在物品注册阶段用 `writer.Edit(writer.Results.Get(AgricultureFlows.EnclosureMovement))` 取得本次注册的处理器，再调用 `RegBefore` 或 `RegAfter`。动物移动时会调用创建该物品的注册实例所提供的规则。旧入口 `AgricultureFlows.EnclosureGrowOrMove` 在注册回调中返回本次注册的处理器，可在 `ReplaceMain` 前保存其 `Value` 用于调用原逻辑。
+
 ### 2. 鼠笼与配套机械
 
 - **`RatCageDefinition` / `RatCage`**（`husbandry/RatCage.cs`）：`FeederSlot = 0`、`ButcherSlot = 1`，实现 `IRatCage`（`Health`、`MaxHealth`、`EscapeChance`、`Expand()`、`Repair()`）与 `IItemDropTarget`（直接拖金属锭扩容、拖废金属修理）。

@@ -23,7 +23,24 @@ public static class AgricultureFlows
     public static readonly ContentFlow<DefinitionWriter<RasRemediationRule>, PublishedDefinitions<RasRemediationRule>> RasRemediations =
         new(new ResourceId(ResourceId.VanillaSource, "flow", "ras_remediations"));
 
-    public static HandlerSlot<Action<AnimalEnclosureMoveContext>> EnclosureGrowOrMove { get; private set; }
+    public static readonly ContentFlow<ContentContext, HandlerSlot<Action<AnimalEnclosureMoveContext>>> EnclosureMovement =
+        new(new ResourceId(ResourceId.VanillaSource, "flow", "enclosure_movement"));
+
+    private static readonly MovementHandle runtimeMovement = new();
+    /// <summary>During registration this is the batch's slot, including its current main delegate.
+    /// Outside registration the handle dispatches against the moving item's registry.</summary>
+    public static HandlerSlot<Action<AnimalEnclosureMoveContext>> EnclosureGrowOrMove =>
+        ContentRegistration.Loading?.Results is { } results && results.Contains(EnclosureMovement)
+            ? results.Get(EnclosureMovement)
+            : runtimeMovement;
+
+    private sealed class MovementHandle : HandlerSlot<Action<AnimalEnclosureMoveContext>>
+    {
+        internal MovementHandle() : base(null, nameof(EnclosureGrowOrMove), static ctx =>
+            ctx.Enclosure.GrowOrMove(ctx.Item, ctx.Stage, ctx.WanderChance)) { }
+        internal override HandlerSlot<Action<AnimalEnclosureMoveContext>> ForWriter(FunctionWriter writer) =>
+            ((ContentContext)writer).Results.Get(EnclosureMovement);
+    }
 
     internal const string PlantKind = "plant_gene", AnimalKind = "animal_gene";
 
@@ -33,8 +50,10 @@ public static class AgricultureFlows
         plan.DefineDefinitions(FishSpecies).Before(BuiltInFlows.Items);
         plan.Define(PlantGenes, () => new Genes<IPlantGene>(PlantKind)).After(BuiltInFlows.Categories).Before(BuiltInFlows.Items);
         plan.Define(AnimalGenes, () => new Genes<IAnimalGene>(AnimalKind)).Before(BuiltInFlows.Items);
-        plan.OnRegister(BuiltInFlows.Items, static writer =>
-            EnclosureGrowOrMove = writer.DeclareFunction<Action<AnimalEnclosureMoveContext>>(
+        HandlerSlot<Action<AnimalEnclosureMoveContext>> movement = null;
+        plan.Define(EnclosureMovement, context => context, () => movement).Before(BuiltInFlows.Items);
+        plan.OnRegister(EnclosureMovement, writer =>
+            movement = writer.DeclareFunction<Action<AnimalEnclosureMoveContext>>(
                 static ctx => ctx.Enclosure.GrowOrMoveCore(ctx.Item, ctx.Stage, ctx.WanderChance),
                 nameof(EnclosureGrowOrMove)));
     }

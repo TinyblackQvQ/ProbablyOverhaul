@@ -38,6 +38,7 @@ public sealed class RegistrationConflict
 /// <summary>Composes the host services and loads the declared content flows once.</summary>
 public sealed class ContentRegistration : IRunContent, IRegistrationDomain<ContentMod, ContentContext>
 {
+    [ThreadStatic] internal static ContentRegistration Loading;
     private readonly ItemRegistry items;
     private ItemDefinitions draftItems;
     internal ContentMod CurrentMod { get; set; }
@@ -143,8 +144,13 @@ public sealed class ContentRegistration : IRunContent, IRegistrationDomain<Conte
     }
 
     internal void BeginRegistration(Func<JObject> readSettings, Func<ContentMod, bool> sharedPackage,
-        Action<IReadOnlyList<ContentMod>> initialize, IEnumerable<ContentMod> mods = null) =>
-        Runtime.Begin(schedule => BuiltInFlows.Define(schedule, this, readSettings()), ConfigureModule, mods, sharedPackage, initialize);
+        Action<IReadOnlyList<ContentMod>> initialize, IEnumerable<ContentMod> mods = null)
+    {
+        var previous = Loading;
+        Loading = this;
+        try { Runtime.Begin(schedule => BuiltInFlows.Define(schedule, this, readSettings()), ConfigureModule, mods, sharedPackage, initialize); }
+        finally { Loading = previous; }
+    }
 
     private static void ConfigureModule(FlowSchedule<ContentContext> schedule, ContentMod mod)
     {
@@ -168,7 +174,7 @@ public sealed class ContentRegistration : IRunContent, IRegistrationDomain<Conte
     {
         Functions.Publish(IsCurrentFunction);
         registeredDefinitions = null;
-        items.Publish(draftItems);
+        items.Publish(draftItems, Results);
         draftItems = null;
         origins.Clear();
     }

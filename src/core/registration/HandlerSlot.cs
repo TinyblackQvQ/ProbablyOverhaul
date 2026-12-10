@@ -43,9 +43,10 @@ public abstract class HandlerSlot
     { Owner = owner; Key = key; BindingOwner = bindingOwner; IsBound = isBound; Flow = flow; Batch = batch; }
 }
 
-public sealed class HandlerSlot<T> : HandlerSlot where T : Delegate
+public class HandlerSlot<T> : HandlerSlot where T : Delegate
 {
     public T Value { get; internal set; }
+    internal virtual HandlerSlot<T> ForWriter(FunctionWriter writer) => this;
     internal HandlerSlot(IContentDefinition owner, string key, T value, object bindingOwner = null, Func<bool> isBound = null)
         : base(owner, key, bindingOwner, isBound) { Value = value; }
     internal HandlerSlot(ContentFlow flow, object batch, string key, T value)

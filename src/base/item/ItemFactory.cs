@@ -197,6 +197,7 @@ public sealed class ItemFactory : IItemFactory
     private GameItem Construct(ItemDefinition definition, JObject restoredData, Action<IGameItem> initialize = null)
     {
         var item = definition.Assemble(registry.AllocateInstanceId(), this, registry.AssemblyFor(definition), registry.InfoBuilders, registry.CategoriesFor(definition));
+        item.Components.Content = registry.Content;
         try
         {
             if (restoredData == null) definition.InitializeNewItem(item);

@@ -2973,7 +2973,7 @@ partial class Program
             });
             plan.OnPostRegister(BuiltInFlows.Items, w =>
             {
-                w.Edit(AgricultureFlows.EnclosureGrowOrMove).RegBefore((ref FunctionCall<AnimalEnclosureMoveContext, ValueTuple> call) =>
+                w.Edit(w.Results.Get(AgricultureFlows.EnclosureMovement)).RegBefore((ref FunctionCall<AnimalEnclosureMoveContext, ValueTuple> call) =>
                     enclosureHooks++);
             });
             plan.OnRegister(BuiltInFlows.Customers, w =>
@@ -3183,9 +3183,34 @@ partial class Program
                 throw new InvalidOperationException("IHarvestBaseComposition.ModifyBaseComposition did not affect IBlendableIngredient.");
 
             var enclosure = tankItem.Get<IAquaticHabitat>().Enclosure;
-            if (enclosure.TryPlace(fishItem)) enclosure.GrowOrMove(fishItem, fishItem.Get<FishStock>().Stage, 0);
-            if (enclosureHooks == 0)
-                throw new InvalidOperationException("AgricultureFlows.EnclosureGrowOrMove HandlerSlot did not run.");
+            if (!enclosure.TryPlace(fishItem)) throw new InvalidOperationException("Cannot place test fish.");
+            int beforeMoves = enclosureHooks, otherHooks = 0, decoratedMoves = 0;
+            enclosure.GrowOrMove(fishItem, fishItem.Get<FishStock>().Stage, 0);
+            var other = new ContentRegistration(new ItemRegistry(), bus);
+            var otherMod = new Mod("other_habitat", plan => plan.OnPostRegister(BuiltInFlows.Items, writer =>
+            {
+                var previousMain = AgricultureFlows.EnclosureGrowOrMove.Value;
+                writer.ReplaceMain(AgricultureFlows.EnclosureGrowOrMove, context =>
+                {
+                    if (++decoratedMoves != 1) throw new InvalidOperationException("The saved movement delegate entered its replacement.");
+                    previousMain(context);
+                });
+                writer.Edit(AgricultureFlows.EnclosureGrowOrMove).RegBefore(
+                    (ref FunctionCall<AnimalEnclosureMoveContext, ValueTuple> call) => otherHooks++);
+            }));
+            other.Load(new ContentMod[] { new BaseGameContent(), otherMod });
+            try
+            {
+                AgricultureFlows.EnclosureGrowOrMove.Value(new AnimalEnclosureMoveContext(enclosure, fishItem, fishItem.Get<FishStock>().Stage, 0));
+                using var otherFish = other.ItemFactory.Create(ResourceId.Parse("ps::item/tilapia"));
+                using var otherTank = other.ItemFactory.Create(RasRules.RasId);
+                var otherEnclosure = otherTank.Get<IAquaticHabitat>().Enclosure;
+                if (!otherEnclosure.TryPlace(otherFish)) throw new InvalidOperationException("Cannot place second test fish.");
+                otherEnclosure.GrowOrMove(otherFish, otherFish.Get<FishStock>().Stage, 0);
+                if (enclosureHooks != beforeMoves + 2 || otherHooks != 1 || decoratedMoves != 1)
+                    throw new InvalidOperationException("Enclosure movement escaped the owning registry.");
+            }
+            finally { other.Runtime.Dispose(); }
         }
 
         // 9. Shop: GenerateShopCustomers.TryReplace/TryRemoveAt, OpenTransit multi-outing, TryUseOn(IGameItem,IGameItem), ShopKeyInput, UI.Icon, CustomerTooltipBlocks
