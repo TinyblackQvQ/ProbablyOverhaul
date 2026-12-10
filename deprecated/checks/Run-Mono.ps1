@@ -1,13 +1,37 @@
-param([string] $CheckAssembly = (Join-Path $PSScriptRoot '../dist/bin/Validation/Release/i18n-compatibility/netstandard2.1/ProbablyOverhaul.Validation.dll'))
+param(
+    [string] $CheckAssembly = (Join-Path $PSScriptRoot '../dist/bin/Validation/Release/i18n-compatibility/netstandard2.1/ProbablyOverhaul.Validation.dll'),
+    [string] $GameDir = ''
+)
 
 $ErrorActionPreference = 'Stop'
-$auditManaged = 'F:\Steam\steamapps\common\Probably Stolen\Probably Stolen_Data\Managed'
+if ([string]::IsNullOrWhiteSpace($GameDir)) {
+    $GameDir = $env:GAME_DIR
+}
+if ([string]::IsNullOrWhiteSpace($GameDir)) {
+    $dotEnv = Join-Path $PSScriptRoot '../../.env'
+    if (Test-Path -LiteralPath $dotEnv) {
+        foreach ($raw in Get-Content -LiteralPath $dotEnv -Encoding UTF8) {
+            if ($raw -match '^\s*GAME_DIR\s*=\s*(?:"([^"\r\n]*)"|''([^''\r\n]*)''|([^#\r\n]*))') {
+                $candidate = ($Matches[1] + $Matches[2] + $Matches[3]).Trim()
+                if (-not [string]::IsNullOrWhiteSpace($candidate)) {
+                    $GameDir = $candidate
+                    break
+                }
+            }
+        }
+    }
+}
+if ([string]::IsNullOrWhiteSpace($GameDir)) {
+    throw 'Missing game install path. Pass -GameDir or set GAME_DIR in the environment or repository .env.'
+}
+$auditManaged = Join-Path $GameDir 'Probably Stolen_Data\Managed'
+$monoLib = (Join-Path $GameDir 'MonoBleedingEdge\EmbedRuntime\mono-2.0-bdwgc.dll').Replace('"', '""')
 $auditChecks = (Resolve-Path -LiteralPath $CheckAssembly).Path
-Add-Type -TypeDefinition @'
+$typeSource = @'
 using System;
 using System.Runtime.InteropServices;
 public static class I18nMono {
- const string Lib = @"F:\Steam\steamapps\common\Probably Stolen\MonoBleedingEdge\EmbedRuntime\mono-2.0-bdwgc.dll";
+ const string Lib = @"__MONO_LIB__";
  [DllImport(Lib, CallingConvention=CallingConvention.Cdecl)] public static extern void mono_set_assemblies_path(string path);
  [DllImport(Lib, CallingConvention=CallingConvention.Cdecl)] public static extern IntPtr mono_jit_init_version(string name, string version);
  [DllImport(Lib, CallingConvention=CallingConvention.Cdecl)] public static extern IntPtr mono_domain_assembly_open(IntPtr domain, string path);
@@ -18,7 +42,8 @@ public static class I18nMono {
  [DllImport(Lib, CallingConvention=CallingConvention.Cdecl)] public static extern IntPtr mono_object_to_string(IntPtr obj, out IntPtr error);
  [DllImport(Lib, CallingConvention=CallingConvention.Cdecl)] public static extern IntPtr mono_string_to_utf8(IntPtr value);
 }
-'@
+'@.Replace('__MONO_LIB__', $monoLib)
+Add-Type -TypeDefinition $typeSource
 [I18nMono]::mono_set_assemblies_path("$auditManaged;$([System.IO.Path]::GetDirectoryName($auditChecks))")
 $auditDomain = [I18nMono]::mono_jit_init_version('i18n-compatibility', 'v4.0.30319')
 if ($auditDomain -eq [IntPtr]::Zero) { throw 'Mono initialization failed' }

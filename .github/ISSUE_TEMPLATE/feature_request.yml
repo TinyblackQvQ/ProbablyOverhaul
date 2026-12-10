@@ -1,0 +1,31 @@
+name: 功能与接口建议 (Feature / API Request)
+description: 提出框架能力改进、体验优化或面向外部模组的公开 API / 钩子需求
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 建议类型
+      options:
+        - 模组扩展接口 / 公开契约
+        - 体验优化（QoL）
+        - 工具链 / 文档改进
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: 使用场景与需求说明
+      description: 描述想解决的问题；若是模组开发受阻于缺失公开接口或 internal/sealed 封装，请注明具体类型名与成员用途。
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案（选填）
+      description: 简述期望的交互方式、接口签名或注册/钩子切入点。
+    validations:
+      required: false

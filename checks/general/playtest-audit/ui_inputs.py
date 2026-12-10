@@ -6,6 +6,7 @@ Enable these packages in the existing test installation and launch it with
 from pathlib import Path
 from xml.etree import ElementTree as ET
 import argparse
+import os
 import shutil
 import subprocess
 
@@ -13,12 +14,37 @@ ROOT = Path(__file__).resolve().parents[3]
 SUITE = ROOT/'checks/general/playtest-ui'
 
 
+def _default_game_dir():
+    env_value = os.environ.get('GAME_DIR', '').strip()
+    if env_value:
+        return Path(env_value)
+    dotenv = ROOT/'.env'
+    if dotenv.is_file():
+        for raw in dotenv.read_text(encoding='utf-8-sig').splitlines():
+            line = raw.strip()
+            if not line or line.startswith('#') or '=' not in line:
+                continue
+            key, value = line.split('=', 1)
+            if key.strip() != 'GAME_DIR':
+                continue
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+                value = value[1:-1]
+            else:
+                value = value.split('#', 1)[0].strip()
+            if value:
+                return Path(value)
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--game', type=Path, default=Path('F:/Steam/steamapps/common/Probably Stolen'))
+    parser.add_argument('--game', type=Path, default=_default_game_dir(), help='Game install directory (defaults to GAME_DIR from env or repo .env)')
     parser.add_argument('--stage-unity-check', action='store_true')
     parser.add_argument('--stage-rev13-views', action='store_true', help='Build only the standalone REV13 screen capture package')
     args = parser.parse_args()
+    if args.game is None:
+        parser.error('Missing --game; pass --game or set GAME_DIR in the environment or repository .env.')
     game = args.game.resolve()
     managed = game/'Probably Stolen_Data/Managed'
     game_property = '-p:GameDir='+str(game)

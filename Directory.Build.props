@@ -5,8 +5,15 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);**/bin/**;**/obj/**;$(MSBuildThisFileDirectory)dist/**</DefaultItemExcludes>
     <LangVersion>10</LangVersion>
     <RestoreAdditionalProjectSources>$(RestoreAdditionalProjectSources);https://api.nuget.org/v3/index.json</RestoreAdditionalProjectSources>
-    <GameDir Condition="'$(GameDir)'==''">F:\Steam\steamapps\common\Probably Stolen</GameDir>
-    <ManagedDir>$(GameDir)/Probably Stolen_Data/Managed</ManagedDir>
+    <_DotEnvPath>$(MSBuildThisFileDirectory).env</_DotEnvPath>
+    <_DotEnvText Condition="Exists('$(_DotEnvPath)')">$([System.IO.File]::ReadAllText('$(_DotEnvPath)'))</_DotEnvText>
+    <_DotEnvGameDirPattern>(?m)^\s*GAME_DIR\s*=\s*(?:&quot;([^&quot;\r\n]*)&quot;|\x27([^\x27\r\n]*)\x27|([^#\r\n]*))</_DotEnvGameDirPattern>
+    <_DotEnvManagedDirPattern>(?m)^\s*MANAGED_DIR\s*=\s*(?:&quot;([^&quot;\r\n]*)&quot;|\x27([^\x27\r\n]*)\x27|([^#\r\n]*))</_DotEnvManagedDirPattern>
+    <GameDir Condition="'$(GameDir)'=='' and '$(GAME_DIR)'!=''">$(GAME_DIR)</GameDir>
+    <GameDir Condition="'$(GameDir)'=='' and '$(_DotEnvText)'!='' and $([System.Text.RegularExpressions.Regex]::IsMatch($(_DotEnvText), '$(_DotEnvGameDirPattern)'))">$([System.Text.RegularExpressions.Regex]::Match($(_DotEnvText), '$(_DotEnvGameDirPattern)').Result('$1$2$3').Trim())</GameDir>
+    <ManagedDir Condition="'$(ManagedDir)'=='' and '$(MANAGED_DIR)'!=''">$(MANAGED_DIR)</ManagedDir>
+    <ManagedDir Condition="'$(ManagedDir)'=='' and '$(_DotEnvText)'!='' and $([System.Text.RegularExpressions.Regex]::IsMatch($(_DotEnvText), '$(_DotEnvManagedDirPattern)'))">$([System.Text.RegularExpressions.Regex]::Match($(_DotEnvText), '$(_DotEnvManagedDirPattern)').Result('$1$2$3').Trim())</ManagedDir>
+    <ManagedDir Condition="'$(ManagedDir)'=='' and '$(GameDir)'!=''">$(GameDir)/Probably Stolen_Data/Managed</ManagedDir>
     <RestoreSources>$(MSBuildThisFileDirectory)</RestoreSources>
   </PropertyGroup>
   <!-- Each validation suite can have different project references and restore results. -->
