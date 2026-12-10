@@ -255,6 +255,11 @@ public interface IAquaticStock : IItemComponent
     bool Dead { get; }
     int GeneratedPower { get; }
     AquaticWaterLoad WaterLoad { get; }
+    /// <summary>Include this resident's reported remediation in the ordinary tank treatment.</summary>
+    bool UsesStandardRemediation => true;
+    /// <summary>Optional resident-specific treatment after ordinary remediation and before filters.</summary>
+    void TreatWater(Chemistry.GameLiquid sample, Func<Chemistry.Chemical, Chemistry.Chemical, int, int> convert,
+        bool powered, int tankCapacityMicrolitres) { }
     /// <summary>First phase when circulation cannot operate, including an empty water tank.</summary>
     void OnPowerLoss();
     /// <summary>After feeding and filtration. Water ratio compares actual millilitres with total live demand.</summary>
@@ -335,6 +340,11 @@ public partial class FishStock : ItemComponent, IAquaticStock, IAquaticGrowth, I
                 Dead ? 0 : Species.WaterNeeds[Stage]);
         }
     }
+
+    public bool UsesStandardRemediation => Species.UsesStandardRemediation;
+    public virtual void TreatWater(Chemistry.GameLiquid sample, Func<Chemistry.Chemical, Chemistry.Chemical, int, int> convert,
+        bool powered, int tankCapacityMicrolitres) => Species.TankTreatHandler.Value(
+            new FishTankTreatmentContext(this, sample, convert, powered, tankCapacityMicrolitres));
 
     public virtual void OnPowerLoss() => State.Health = Math.Max(0, State.Health - .34f * Species.MaxHealth);
 

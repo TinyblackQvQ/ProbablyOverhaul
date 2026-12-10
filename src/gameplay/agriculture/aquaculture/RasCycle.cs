@@ -156,7 +156,7 @@ public sealed partial class RasMachine : IRechargeableMachine, ICheckedItemProce
             var load = fish.WaterLoad;
             waste += load.WasteMl;
             if (fish.Dead) continue;
-            if (fish is not FishStock fishStock || fishStock.Species.UsesStandardRemediation)
+            if (fish.UsesStandardRemediation)
                 remediation += load.RemediationMl;
             demand += load.WaterDemandMl;
         }
@@ -254,9 +254,8 @@ public static class RasWaterCycle
             }
         if (residents != null)
             for (int i = 0; i < residents.Count; i++)
-                if (residents[i].TryGet<FishStock>(out var fishStock) && !fishStock.Dead)
-                    fishStock.Species.TankTreatHandler.Value(new FishTankTreatmentContext(
-                        fishStock, sample, Convert, powered, tankCapacity));
+                if (residents[i].TryGet<IAquaticStock>(out var resident) && !resident.Dead)
+                    resident.TreatWater(sample, Convert, powered, tankCapacity);
         Action consumeFilterWear = null;
         if (powered)
             for (int i = 0; i < machine.SlotsDefinition.FilterCount; i++)

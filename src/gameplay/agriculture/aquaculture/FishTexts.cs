@@ -156,7 +156,7 @@ public partial class FishStock : IItemInfoProvider
     }
 
     private bool IsPelletProof =>
-        Owner != null && Owner.TryGet<IHarvestableStock>(out var harvest) && harvest is FishHarvest fh && fh.PelletProof;
+        Owner != null && Owner.TryGet<IHarvestableStock>(out var harvest) && harvest is IAquaticHarvestTraits { PelletProof: true };
 
     private void WriteStatusBadges(IGameItem item, FishTexts texts, IItemInfoWriter output)
     {
@@ -335,7 +335,7 @@ public partial class FishStock : IItemInfoProvider
         if (Species.IgnoresWaste) output.Add(new ItemInfoEntry(texts.TraitIgnoresWaste.Value));
         else if (Species.WasteSensitivity > 1f) output.Add(new ItemInfoEntry(texts.TraitSensitiveWaste.Value));
         if (Species.Remediation > 0) output.Add(new ItemInfoEntry(texts.TraitAbsorbsContaminants.Value));
-        if (Owner != null && Owner.TryGet<IHarvestableStock>(out var harvest) && harvest is FishHarvest fh && fh.PelletProof)
+        if (IsPelletProof)
             output.Add(new ItemInfoEntry(texts.TraitPelletProof.Value));
         if (Species.MeatGrowthBonus > 0)
             output.Add(new ItemInfoEntry(texts.TraitMeatGrowth.Format(AnimalChance.Round(Species.MeatGrowthBonus * 100f))));

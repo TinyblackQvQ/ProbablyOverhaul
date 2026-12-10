@@ -192,7 +192,7 @@ public class RatHarvest : IHarvestableStock, ILandHarvestTraits
     }
 }
 
-public class FishHarvest : IHarvestableStock, IEggLayer
+public class FishHarvest : IAquaticHarvestTraits, IEggLayer
 {
     private readonly FishStock fish;
     private readonly bool pelletProof;

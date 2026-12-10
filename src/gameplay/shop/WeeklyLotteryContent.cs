@@ -94,7 +94,7 @@ internal static class WeeklyLotteryContent
                 scope.On(shop.NightCompleted,night =>
                 {
                     if (shop.WorldCalendar is IWeeklyLotteryCalendar { Lottery: { } lottery } && lottery.Draw(shop) &&
-                        shop.GetMarket() is { } market && shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(winningNews.Id,out var release))
+                        shop.GetMarketEvents() is { } market && shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(winningNews.Id,out var release))
                         market.Schedule(release,night.Day+1,true,WeeklyLottery.Display(lottery.WinningNumbers));
                     if (player.Get<LotteryLuck>().AdvanceNight())
                         shop.Get<ShopNightServices>().AddNightReportLine(wornOff);
@@ -156,10 +156,11 @@ internal static class WeeklyLotteryContent
             lottery.Detach(shop);
         }
     }
-    internal sealed class ScratchTicketStack : ItemComponent, IPlayerItemUse, IItemStateComponent
+    private sealed class ScratchTicketStack : ItemComponent, IScratchTicketStack, IItemStateComponent
     {
         private readonly IItemFactory factory;
-        internal int? SpawnLuck { get; set; }
+        private int? spawnLuck;
+        public void SetSpawnLuck(int luck) => spawnLuck = luck;
         internal ScratchTicketStack(IItemFactory factory) { this.factory = factory; }
         public DialogueText ActionName => ItemActionText.Use;
         public bool CanUse(Player player) => player.Inventory?.Session != null && player.HeldItems.Contains(Owner);
@@ -171,7 +172,7 @@ internal static class WeeklyLotteryContent
             var tickets = new IGameItem[5];
             try
             {
-                int luck = SpawnLuck ?? player.Properties.Get(ShopPlayerProperties.Luck);
+                int luck = spawnLuck ?? player.Properties.Get(ShopPlayerProperties.Luck);
                 for (int i = 0; i < tickets.Length; i++)
                 {
                     tickets[i] = factory.Create(Scratcher);
@@ -195,8 +196,8 @@ internal static class WeeklyLotteryContent
         }
         public string StateKey => "ps::component/scratch_ticket_stack";
         public int SchemaVersion => 1;
-        public JObject SaveData() => new() { ["luck"] = SpawnLuck };
-        public void ReadData(JObject data,int version) => SpawnLuck = (int?)data["luck"];
+        public JObject SaveData() => new() { ["luck"] = spawnLuck };
+        public void ReadData(JObject data,int version) => spawnLuck = (int?)data["luck"];
     }
     private sealed class GamblersCoin : ItemComponent,IItemInfoProvider
     {

@@ -121,6 +121,7 @@ public sealed class AnimalGenome : IAnimalGeneHost, IItemStateComponent
 | 类型 / 接口 | 职责与主要成员 |
 | --- | --- |
 | `IAquaticStock` | 基本水产状态：`Form` (`Roe`/`Fry`/`Fish`)、`Dead`、`GeneratedPower`、`WaterLoad` (`WasteMl`, `RemediationMl`, `WaterDemandMl`)、`OnPowerLoss()`、`ApplyWaterConditions(waterRatio, wastePercent, powered)` |
+| `IAquaticHarvestTraits` | 实现当前的 `IHarvestableStock` 时可提供 `PelletProof`，鱼的详情据此显示饲料特性和肉品等级。 |
 | `IAquaticGrowth` | 生长进食与迁移：`Grow(...)`、`Feed(tank, dispenser, gain)`、`Move(tank)` |
 | `IAquaticYoung` | 幼体出生初始化：`InitializeYoung(count, hunger, grown, eaten, pelletKcal)` |
 | `IAquaticReproduction` | 受精与产卵：`Fertilized`、`CanFertilize(species)`、`TryLayEggs(tank, factory)` |
@@ -128,6 +129,8 @@ public sealed class AnimalGenome : IAnimalGeneHost, IItemStateComponent
 | `FishStock` | 默认完整水产组件实现，同时持有 `FishState`（`Age`, `Count`, `Female`, `Fertilized`, `Health`, `Hunger`, `GrowthProgress` 等）并负责存档 |
 
 鱼类向所属围栏查询 `IAquaticHabitat`。栖息地需要展示供电、水量或污染状况时可实现 `IAquaticHabitatConditions`。外部 `IRasMachine` 可通过 `IRasTankCycle.ProcessTank(execute)` 提供同一套养殖周期的预检与执行；默认水处理直接使用公开的养殖机槽位及当前定义的净化规则。
+
+养殖机每晚读取当前 `IAquaticStock` 的 `UsesStandardRemediation`。活体默认将 `WaterLoad.RemediationMl` 计入普通净化。需要单独处理水质的实现可令它返回 `false`，并在 `TreatWater(sample, convert, powered, tankCapacityMicrolitres)` 中操作本轮水样。两种方式可以并用。各活体的回调在普通净化之后、过滤器之前执行，`convert` 返回实际转换量。使用内建 `FishStock` 的物种继续通过 `FishSpeciesDefinition.TankTreatHandler` 定制处理。
 
 ### 2. RAS 机器与槽位（`RasMachine.cs` & `RasRules.cs`）
 

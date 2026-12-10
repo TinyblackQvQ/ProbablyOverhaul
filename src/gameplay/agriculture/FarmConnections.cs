@@ -183,8 +183,8 @@ internal static class FarmConnections
                 if (GameplayRandom.Current.NextDouble() * 100 < chance * multiplier)
                     shop.OfferCounterItem(Item(id),it => {
                         if (stolenIntroduced) it.Get<IStolenGoods>().SetStolen(true);
-                        if (it.TryGet<IPlayerItemUse>(out var use) && use is WeeklyLotteryContent.ScratchTicketStack stack)
-                            stack.SpawnLuck = shop.Player.Properties.Get(ShopPlayerProperties.Luck);
+                        if (it.TryGet<IPlayerItemUse>(out var use) && use is IScratchTicketStack stack)
+                            stack.SetSpawnLuck(shop.Player.Properties.Get(ShopPlayerProperties.Luck));
                     });
             }
             OfferStolen("bottled_water_premium",5); OfferStolen("skincare_cream",5);
