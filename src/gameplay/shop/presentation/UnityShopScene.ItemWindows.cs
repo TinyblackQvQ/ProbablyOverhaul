@@ -433,6 +433,11 @@ public partial class UnityShopScene
         backgroundSlot.Scene = this; backgroundSlot.Target = target; backgroundSlot.MainIndex = backgroundSlot.Index = -1;
     }
 
+    private Sprite ResolveCellBackdrop(IItemInventoryPanel layout, int section, int slotIndex, bool available) =>
+        layout is IStyledInventoryPanel styled && styled.CellBackdrop(section, slotIndex, available) is { } reference
+            ? visuals.Art(reference) ?? visuals.FixtureCell
+            : visuals.FixtureCell;
+
     private void AddInventoryCells(InventoryWindow view, int section, RectTransform parent, int left, int top)
     {
         var target = view.Target;
@@ -443,10 +448,13 @@ public partial class UnityShopScene
         for (int y = 0; y < grid.Height; y++)
             for (int x = 0; x < grid.Width; x++)
             {
+                int slotIndex = grid.Index(x, y);
                 var rect = RegionAt(parent, "Slot", left + x * size, top + y * size, size, size);
                 var background = rect.gameObject.AddComponent<Image>();
-                background.sprite = visuals.FixtureCell;
+                var baseSprite = ResolveCellBackdrop(view.Layout, section, slotIndex, view.Storage.GetSlot(slotIndex) != null);
+                background.sprite = baseSprite;
                 var slot = rect.gameObject.AddComponent<ShopInnerSlot>();
+                slot.BaseBackground = baseSprite;
                 if (backdrop != null)
                 {
                     background.color = Color.clear;
@@ -704,7 +712,7 @@ public partial class UnityShopScene
         {
             bool locked = cell.Item != null && !CanExportFromInventory(view, cell.Item);
             bool selected = !locked && cell.Item != null && view.Selection.Contains(cell.Item);
-            if (cell.Backdrop == null) cell.Background.sprite = selected ? visuals.SelectionCell : visuals.FixtureCell;
+            if (cell.Backdrop == null) cell.Background.sprite = selected ? visuals.SelectionCell : cell.BaseBackground ?? visuals.FixtureCell;
             if (cell.Backdrop != null && selected)
             {
                 if (cell.Overlay == null)
@@ -938,17 +946,34 @@ public partial class UnityShopScene
         InvalidateToolTargets();
         int icons = 0;
         view.ContentsIcons.Clear();
+        var styled = view.Layout as IStyledInventoryPanel;
         foreach (var cell in view.Cells)
         {
-            bool available = cell.Column < view.Layout.VisibleWidth(cell.Section) && view.Storage.GetSlot(cell.Index) != null;
-            cell.gameObject.SetActive(available);
+            var region = view.Layout.Region(cell.Section);
+            bool inVisibleWidth = cell.Column < view.Layout.VisibleWidth(cell.Section);
+            var slot = inVisibleWidth ? view.Storage.GetSlot(cell.Index) : null;
+            bool available = slot != null;
+            bool showCell = available || (inVisibleWidth && styled != null && styled.ShowUnavailableCell(cell.Section, cell.Index));
+            cell.gameObject.SetActive(showCell);
             cell.MainIndex = -1;
             cell.Item = null;
             cell.Icon = null;
-            if (!available) continue;
-            var slot = view.Storage.GetSlot(cell.Index);
+            if (!showCell) continue;
+            if (cell.Backdrop == null)
+            {
+                var baseSprite = ResolveCellBackdrop(view.Layout, cell.Section, cell.Index, available);
+                cell.BaseBackground = baseSprite;
+                cell.Background.sprite = baseSprite;
+            }
+            cell.Background.raycastTarget = available;
+            if (view.Controls != null && (cell.Backdrop == null || region.Width > 1 || region.Height > 1) && cell.Index == region.Start)
+                view.Controls.ResizeSlots(cell.Section, new Vector2(view.Layout.VisibleWidth(cell.Section), region.Height) * visuals.CellSize);
+            if (!available)
+            {
+                if (cell.Overlay != null) cell.Overlay.enabled = false;
+                continue;
+            }
             var child = slot is ModuleOccupy marker ? marker.MainSlot.Item : slot.Item;
-            var region = view.Layout.Region(cell.Section);
             if (cell.Backdrop != null)
             {
                 var socketSize = region.Width == 1 && region.Height == 1
@@ -964,8 +989,6 @@ public partial class UnityShopScene
                 if (view.Controls != null && region.Width == 1 && region.Height == 1) view.Controls.ResizeSlots(cell.Section, socketSize);
                 else if (view.Cells.Count == 1) view.Frame.FitContent(view.Body, socketSize);
             }
-            if (view.Controls != null && (cell.Backdrop == null || region.Width > 1 || region.Height > 1) && cell.Index == region.Start)
-                view.Controls.ResizeSlots(cell.Section, new Vector2(view.Layout.VisibleWidth(cell.Section), region.Height) * visuals.CellSize);
             if (child == null) continue;
             if (!view.Layout.TryGetPlacement(child, out var placement)) continue;
             cell.MainIndex = placement.MainIndex;
@@ -1035,6 +1058,7 @@ internal sealed class ShopInnerSlot : MonoBehaviour, IPointerDownHandler, IBegin
     internal ShopWindowTarget Target;
     internal IGameItem Item;
     internal Image Icon, Backdrop, Background, Preview, Overlay;
+    internal Sprite BaseBackground;
     internal ShopArea Area => Target.Area;
     internal int Index { get; set; }
     internal int MainIndex { get; set; }

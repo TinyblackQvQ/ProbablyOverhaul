@@ -25,22 +25,6 @@ public static class RuinedMachinePartsContent
         public int Chance(ShopSession shop) => RuinedMachineNetworkContent.SignVisitorChance;
     }
 
-    private sealed class RuinedMachineWindow : IItemWindow, ISharableComponent
-    {
-        public static readonly RuinedMachineWindow Instance = new();
-
-        public ItemWindowContent Build(IGameItem item)
-        {
-            if (item.TryGet<IRuinedMachine>(out var machine))
-            {
-                var shop = SalvageContent.ShopHolder(item)?.Session;
-                if (shop == null || !shop.IsCustomerStock(item))
-                    machine.EnsurePopulated();
-            }
-            return ItemInventoryWindow.FromItem(item);
-        }
-    }
-
     public static void Register(RegistrationPlan plan, Unity.Visuals.ISpriteLayerSource sprites = null)
     {
         if (plan == null) throw new ArgumentNullException(nameof(plan));
@@ -168,12 +152,9 @@ public static class RuinedMachinePartsContent
             b.Add<IItemInfoProvider>(state);
             b.Add<ISalvageTarget>(state);
             b.Add<IItemStateComponent>(state);
-            b.Add<IItemWindow>(RuinedMachineWindow.Instance);
+            b.Add<IItemWindow>(RuinedMachineWindowBuilder.Instance);
             b.Add<ShopSpriteReference>(new ShopSpriteReference(RuinedMachineLocks.ComponentAtlas, tier.Sprites[0]));
-            b.Add<IItemInventoryPanel>(new FarmPanel(() => trays.Slots,
-                new FarmPanel.Section(trays.External, "ui_rm_section_external"),
-                new FarmPanel.Section(trays.Internal, "ui_rm_section_internal"),
-                new FarmPanel.Section(trays.Cache, "ui_rm_section_cache")));
+            b.Add<IItemInventoryPanel>(new RuinedMachinePanel(trays, state));
         })
         {
             DefaultName = $"Ruined Machine ({tier.DefaultSizeLabel})",
@@ -183,6 +164,6 @@ public static class RuinedMachinePartsContent
         if (containerCategory != null) def.AddCategory(containerCategory);
         if (writer.Categories.TryGet(StockItem.Category("nestable_device"), out var nestable)) def.AddCategory(nestable);
         writer.Register(def);
-        writer.SetWindowBuilder(def.Id, RuinedMachineWindow.Instance.Build);
+        writer.SetWindowBuilder(def.Id, RuinedMachineWindowBuilder.Instance);
     }
 }

@@ -17,6 +17,10 @@ public class RuinedMachineTrays : Workstation, ISectionGridArrangement
     internal RuinedMachineState State { get; set; }
 
     private readonly bool[] sealedCells;
+    private readonly bool[] backdropCells;
+    private int visualVersion;
+
+    public int VisualVersion => visualVersion;
 
     public RuinedMachineTrays(MachineDefinition definition, IItemFactory factory, RuinedMachineTierDefinition tier)
         : base(definition, factory, ComputeTotal(tier), static (_, _) => false, null, BuildGrids(tier), observeContents: true)
@@ -27,6 +31,7 @@ public class RuinedMachineTrays : Workstation, ISectionGridArrangement
         Cache = new SlotGrid(mainCount * 2, tier.CacheWidth, tier.GridHeight);
         TotalSlots = ComputeTotal(tier);
         sealedCells = new bool[TotalSlots];
+        backdropCells = new bool[TotalSlots];
     }
 
     private static int ComputeTotal(RuinedMachineTierDefinition tier) =>
@@ -91,13 +96,66 @@ public class RuinedMachineTrays : Workstation, ISectionGridArrangement
         return sealedCells[grid.Start + y * grid.Width + x];
     }
 
+    public bool HasBackdropCell(int slotIndex) => (uint)slotIndex < (uint)backdropCells.Length && backdropCells[slotIndex];
+
+    public static bool ShouldStampBackdrop(RuinedPartKind kind) => kind is
+        RuinedPartKind.Wire or
+        RuinedPartKind.Screw or
+        RuinedPartKind.AccessPanel or
+        RuinedPartKind.StructuralPanel or
+        RuinedPartKind.CardSwiper;
+
+    private void StampBackdropFor(SlotGrid grid, IGameItem item)
+    {
+        if (grid.Start != External.Start && grid.Start != Internal.Start) return;
+        if (!item.TryGet<IPuzzleGridComponent>(out var part) || !ShouldStampBackdrop(part.Kind)) return;
+        if (!Storage.TryGetPlacement(item, out var placement) || !grid.ContainsIndex(placement.OriginIndex)) return;
+        bool changed = false;
+        foreach (var (cx, cy) in RuinedMachineCircuit.OccupiedCells(grid, placement, item))
+        {
+            int idx = grid.Start + cy * grid.Width + cx;
+            if ((uint)idx < (uint)backdropCells.Length && !backdropCells[idx])
+            {
+                backdropCells[idx] = true;
+                changed = true;
+            }
+        }
+        if (changed) visualVersion++;
+    }
+
+    private void ClearBackdrop(SlotGrid grid)
+    {
+        bool changed = false;
+        for (int y = 0; y < grid.Height; y++)
+            for (int x = 0; x < grid.Width; x++)
+            {
+                int idx = grid.Start + y * grid.Width + x;
+                if (backdropCells[idx]) { backdropCells[idx] = false; changed = true; }
+            }
+        if (changed) visualVersion++;
+    }
+
+    private void RebuildBackdrops()
+    {
+        Array.Clear(backdropCells, 0, backdropCells.Length);
+        foreach (var placement in Storage.Contents)
+        {
+            var item = placement.Item;
+            if (item == null || item.Lifecycle != ItemLifecycle.Alive) continue;
+            if (External.ContainsIndex(placement.OriginIndex)) StampBackdropFor(External, item);
+            else if (Internal.ContainsIndex(placement.OriginIndex)) StampBackdropFor(Internal, item);
+        }
+    }
+
     public void SealCell(SlotGrid grid, int x, int y, bool value = true)
     {
         if ((uint)x >= (uint)grid.Width || (uint)y >= (uint)grid.Height) return;
         int index = grid.Start + y * grid.Width + x;
         if (value && Storage.GetSlot(index) is { IsEmpty: false })
             throw new InvalidOperationException("Cannot seal an occupied Ruined Machine cell.");
+        if (sealedCells[index] == value) return;
         sealedCells[index] = value;
+        visualVersion++;
     }
 
     public void ClearSealed(SlotGrid grid)
@@ -105,6 +163,7 @@ public class RuinedMachineTrays : Workstation, ISectionGridArrangement
         for (int y = 0; y < grid.Height; y++)
             for (int x = 0; x < grid.Width; x++)
                 sealedCells[grid.Start + y * grid.Width + x] = false;
+        visualVersion++;
         RefreshLayout();
     }
 
@@ -121,6 +180,7 @@ public class RuinedMachineTrays : Workstation, ISectionGridArrangement
                 sealedCells[grid.Start + y * grid.Width + x] = true;
             }
         }
+        visualVersion++;
         RefreshLayout();
     }
 
@@ -139,8 +199,12 @@ public class RuinedMachineTrays : Workstation, ISectionGridArrangement
         int normalizedRot = (rotation % 4 + 4) % 4;
         if (Owner != null) ItemPossession.Transfer(item, Owner.Components.Possession);
         bool placed = Storage.TryPutGrid(item, grid, x, y, normalizedRot, idx => !IsSealed(idx));
-        if (placed && latchWires && (grid.Start == External.Start || grid.Start == Internal.Start))
-            RuinedMachineCircuit.LatchWireLinksFor(Storage, grid, item);
+        if (placed && (grid.Start == External.Start || grid.Start == Internal.Start))
+        {
+            StampBackdropFor(grid, item);
+            if (latchWires)
+                RuinedMachineCircuit.LatchWireLinksFor(Storage, grid, item);
+        }
         return placed;
     }
 
@@ -156,6 +220,7 @@ public class RuinedMachineTrays : Workstation, ISectionGridArrangement
                 if (toDestroy[i].Lifecycle == ItemLifecycle.Alive)
                     toDestroy[i].Destroy();
             ClearSealed(grid);
+            ClearBackdrop(grid);
         };
         if (State != null) State.RunWithoutTamper(clear);
         else clear();
@@ -283,28 +348,57 @@ public class RuinedMachineTrays : Workstation, ISectionGridArrangement
             if (sealedCells[i]) anySealed = true;
         }
         if (anySealed) data["sealed"] = new string(chars);
+        bool anyBackdrop = false;
+        for (int i = 0; i < backdropCells.Length; i++)
+        {
+            chars[i] = backdropCells[i] ? '1' : '0';
+            if (backdropCells[i]) anyBackdrop = true;
+        }
+        if (anyBackdrop) data["backdrop"] = new string(chars);
         return data;
     }
 
     public override void ReadData(JObject data, int version, IItemFactory operation)
     {
         var previousSealed = (bool[])sealedCells.Clone();
+        var previousBackdrop = (bool[])backdropCells.Clone();
         Array.Clear(sealedCells, 0, sealedCells.Length);
+        Array.Clear(backdropCells, 0, backdropCells.Length);
         string saved = data?.Value<string>("sealed");
         if (!string.IsNullOrEmpty(saved))
         {
             if (saved.Length != sealedCells.Length)
+            {
+                Array.Copy(previousSealed, sealedCells, sealedCells.Length);
+                Array.Copy(previousBackdrop, backdropCells, backdropCells.Length);
                 throw new ArgumentException("Invalid ruined machine sealed cell mask length.");
+            }
             for (int i = 0; i < saved.Length; i++)
                 sealedCells[i] = saved[i] == '1';
+        }
+        string savedBackdrop = data?.Value<string>("backdrop");
+        bool hasSavedBackdrop = !string.IsNullOrEmpty(savedBackdrop);
+        if (hasSavedBackdrop)
+        {
+            if (savedBackdrop.Length != backdropCells.Length)
+            {
+                Array.Copy(previousSealed, sealedCells, sealedCells.Length);
+                Array.Copy(previousBackdrop, backdropCells, backdropCells.Length);
+                throw new ArgumentException("Invalid ruined machine backdrop cell mask length.");
+            }
+            for (int i = 0; i < savedBackdrop.Length; i++)
+                backdropCells[i] = savedBackdrop[i] == '1';
         }
         try
         {
             base.ReadData(data, version, operation);
+            if (!hasSavedBackdrop) RebuildBackdrops();
+            visualVersion++;
         }
         catch
         {
             Array.Copy(previousSealed, sealedCells, sealedCells.Length);
+            Array.Copy(previousBackdrop, backdropCells, backdropCells.Length);
             throw;
         }
     }

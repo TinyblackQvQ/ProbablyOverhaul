@@ -206,6 +206,6 @@ public static class ReloadItemsContent
         pressDef.AddCategory(writer.Categories.Get(StockItem.Category("machine")));
         pressDef.AddCategory(writer.Categories.Get(StockItem.Category("container")));
         writer.Register(pressDef);
-        writer.SetWindowBuilder(pressDef.Id, ItemInventoryWindow.FromItem);
+        writer.SetWindowBuilder(pressDef.Id, AmmoPressWindowBuilder.Instance);
     }
 }

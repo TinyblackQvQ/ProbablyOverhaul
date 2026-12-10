@@ -173,6 +173,7 @@ internal static class PrinterLayoutChecks
             Sections = sections;
             foreach (var section in sections) section.Content(this)(root.Child("Section"));
         };
+        public WindowElement SectionGrid(int columns, params MachineSection[] sections) => SectionRow(sections);
         public WindowElement Slots(int index) => mount =>
         {
             Mounted.Add("slots/" + index);

@@ -98,6 +98,7 @@ public interface IRuinedMachine : IItemComponent
     bool IsTampered { get; }
     string CacheLockId { get; set; }
     RuinedMachineTrays Trays { get; }
+    event Action Changed;
 
     void EnsurePopulated();
     bool RevealInternal();

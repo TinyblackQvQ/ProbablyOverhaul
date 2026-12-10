@@ -32,13 +32,14 @@ public class MachinePanelSkin
     }
 }
 
-/// <summary>One row of machine panels, measured in canvas pixels. Each panel owns its child layout.</summary>
+/// <summary>One row or fixed-column grid of machine panels, measured in canvas pixels. Each panel owns its child layout.</summary>
 internal sealed class ShopMachinePanelRow
 {
     private sealed class Part
     {
-        internal RectTransform Backing, Frame, Label, Intake, Content, Separator, Rule;
+        internal RectTransform Backing, Frame, Label, Intake, Content;
         internal TMP_Text Title;
+        internal bool Visible { get; set; } = true;
         internal int LabelWidth { get; set; }
         internal int Width { get; set; }
         internal int Height { get; set; }
@@ -51,11 +52,19 @@ internal sealed class ShopMachinePanelRow
     private readonly RectTransform body;
     private readonly ShopViewResources art;
     private readonly MachinePanelSkin skin;
+    private readonly int columns;
     private readonly List<Part> parts = new();
+    private readonly List<Part> visibleParts = new();
+    private readonly List<(RectTransform Backing, RectTransform Rule)> separators = new();
     private bool dirty;
 
-    internal ShopMachinePanelRow(RectTransform body, ShopViewResources art)
-    { this.body = body; this.art = art; skin = art.MachineSkin; }
+    internal ShopMachinePanelRow(RectTransform body, ShopViewResources art, int columns = 0)
+    {
+        this.body = body;
+        this.art = art;
+        this.columns = Math.Max(0, columns);
+        skin = art.MachineSkin;
+    }
 
     private static int Even(int value) => value + (value & 1);
 
@@ -90,11 +99,6 @@ internal sealed class ShopMachinePanelRow
     internal RectTransform Add(string title, Sprite icon, bool intake, bool fillHeight = false)
     {
         var part = new Part { FillHeight = fillHeight };
-        if (parts.Count != 0)
-        {
-            part.Separator = Graphic(body, "Separator", skin.Flat, art.WindowPanelColor).rectTransform;
-            part.Rule = Graphic(part.Separator, "Rule", skin.Flat, art.WindowRuleColor).rectTransform;
-        }
         part.Backing = Graphic(body, "Backing", skin.Flat, art.WindowPanelColor).rectTransform;
         part.Frame = Graphic(body, "Panel", art.WindowFrame, Color.white, true).rectTransform;
         if (title != null || icon != null)
@@ -121,6 +125,16 @@ internal sealed class ShopMachinePanelRow
         parts.Add(part);
         dirty = true;
         return part.Content;
+    }
+
+    internal void SetVisible(int index, bool visible)
+    {
+        var part = parts[index];
+        if (part.Visible == visible) return;
+        part.Visible = visible;
+        part.Backing.gameObject.SetActive(visible);
+        part.Frame.gameObject.SetActive(visible);
+        dirty = true;
     }
 
     internal void SetTitle(int index, string title)
@@ -183,48 +197,93 @@ internal sealed class ShopMachinePanelRow
         Place(vent.rectTransform, x, y, part.Width, 3);
     }
 
+    private void PlaceSeparator(int index, int x, int y, int width, int height, int backingX, int backingWidth, int backingHeight)
+    {
+        while (index >= separators.Count)
+        {
+            var backing = Graphic(body, "Separator", skin.Flat, art.WindowPanelColor).rectTransform;
+            var rule = Graphic(body, "Rule", skin.Flat, art.WindowRuleColor).rectTransform;
+            separators.Add((backing, rule));
+        }
+        var pair = separators[index];
+        pair.Backing.gameObject.SetActive(true);
+        pair.Rule.gameObject.SetActive(true);
+        Place(pair.Backing, backingX, y, backingWidth, backingHeight);
+        Place(pair.Rule, x, y, width, height);
+    }
+
     internal bool Arrange()
     {
         if (!dirty) return false;
         dirty = false;
-        int height = 0, left = 0, pad = skin.PanelPadding;
-        foreach (var part in parts)
+        int pad = skin.PanelPadding;
+        visibleParts.Clear();
+        for (int i = 0; i < parts.Count; i++)
+            if (parts[i].Visible) visibleParts.Add(parts[i]);
+        int colCount = columns > 0 ? columns : Math.Max(1, visibleParts.Count);
+        int rowCount = visibleParts.Count == 0 ? 0 : (visibleParts.Count + colCount - 1) / colCount;
+        var rowHeights = rowCount == 0 ? Array.Empty<int>() : new int[rowCount];
+        var colWidths = rowCount == 0 ? Array.Empty<int>() : new int[colCount];
+        for (int i = 0; i < visibleParts.Count; i++)
         {
+            var part = visibleParts[i];
             part.ContentTop = part.Label == null ? pad : skin.ContentTop;
             var size = skin.MeasureSection(part.LabelWidth, part.ContentTop, part.Intake != null, part.Width, part.Height);
             part.FrameWidth = size.x;
-            height = Math.Max(height, size.y);
+            int r = i / colCount, c = i % colCount;
+            rowHeights[r] = Math.Max(rowHeights[r], size.y);
+            colWidths[c] = Math.Max(colWidths[c], size.x);
         }
-        foreach (var part in parts)
+        int sepIndex = 0, topY = 0, totalWidth = 0;
+        for (int r = 0; r < rowCount; r++)
         {
-            if (part.Separator != null)
+            int left = 0, rowHeight = rowHeights[r], start = r * colCount;
+            int count = Math.Min(colCount, visibleParts.Count - start);
+            for (int c = 0; c < count; c++)
             {
-                Place(part.Separator, left++, 0, 1, height);
-                Place(part.Rule, 0, 0, 1, height - pad);
+                var part = visibleParts[start + c];
+                int top = part.ContentTop;
+                int width = rowCount > 1 ? colWidths[c] : part.FrameWidth;
+                Place(part.Backing, left, topY, width, rowHeight);
+                Place(part.Frame, left, topY, width, rowHeight);
+                if (part.Label != null) Place(part.Label, (width - part.LabelWidth) / 2, pad, part.LabelWidth, skin.LabelHeight);
+                int innerHeight = rowHeight - top - pad;
+                int inset = part.Intake == null ? 0 : skin.IntakePadding;
+                int contentHeight = part.FillHeight ? innerHeight - 2 * inset : part.Height;
+                int x = (width - 2 * pad - part.Width) / 2, y = (innerHeight - contentHeight) / 2;
+                if (part.Intake == null) Place(part.Content, pad + x, top + y, part.Width, contentHeight);
+                else
+                {
+                    Place(part.Intake, pad, top, width - 2 * pad, innerHeight);
+                    Place(part.Content, x, y, part.Width, contentHeight);
+                    int ventCount = 0;
+                    if (y >= 16)
+                        for (int v = y - 8; v >= 7; v -= 4) Vent(part, ventCount++, x, v);
+                    if (innerHeight - y - contentHeight >= 16)
+                        for (int v = y + contentHeight + 5; v + 3 <= innerHeight - 7; v += 4) Vent(part, ventCount++, x, v);
+                    for (int i = ventCount; i < part.Vents.Count; i++) part.Vents[i].enabled = false;
+                }
+                left += width;
+                if (c < count - 1)
+                {
+                    PlaceSeparator(sepIndex++, left, topY, 1, Math.Max(0, rowHeight - pad), left, 1, rowHeight);
+                    left++;
+                }
             }
-            int top = part.ContentTop, width = part.FrameWidth;
-            Place(part.Backing, left, 0, width, height);
-            Place(part.Frame, left, 0, width, height);
-            if (part.Label != null) Place(part.Label, (width - part.LabelWidth) / 2, pad, part.LabelWidth, skin.LabelHeight);
-            int innerHeight = height - top - pad;
-            int inset = part.Intake == null ? 0 : skin.IntakePadding;
-            int contentHeight = part.FillHeight ? innerHeight - 2 * inset : part.Height;
-            int x = (width - 2 * pad - part.Width) / 2, y = (innerHeight - contentHeight) / 2;
-            if (part.Intake == null) Place(part.Content, pad + x, top + y, part.Width, contentHeight);
-            else
+            totalWidth = Math.Max(totalWidth, left);
+            topY += rowHeight;
+            if (r < rowCount - 1)
             {
-                Place(part.Intake, pad, top, width - 2 * pad, innerHeight);
-                Place(part.Content, x, y, part.Width, contentHeight);
-                int count = 0;
-                if (y >= 16)
-                    for (int v = y - 8; v >= 7; v -= 4) Vent(part, count++, x, v);
-                if (innerHeight - y - contentHeight >= 16)
-                    for (int v = y + contentHeight + 5; v + 3 <= innerHeight - 7; v += 4) Vent(part, count++, x, v);
-                for (int i = count; i < part.Vents.Count; i++) part.Vents[i].enabled = false;
+                PlaceSeparator(sepIndex++, pad, topY, Math.Max(0, totalWidth - 2 * pad), 1, 0, totalWidth, 1);
+                topY++;
             }
-            left += width;
         }
-        body.sizeDelta = new Vector2(left, height);
+        for (int i = sepIndex; i < separators.Count; i++)
+        {
+            separators[i].Backing.gameObject.SetActive(false);
+            separators[i].Rule.gameObject.SetActive(false);
+        }
+        body.sizeDelta = new Vector2(totalWidth, topY);
         return true;
     }
 }

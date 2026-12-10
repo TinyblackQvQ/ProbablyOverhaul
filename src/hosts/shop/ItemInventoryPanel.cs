@@ -40,6 +40,13 @@ public interface IMachineInventoryPanel : ISocketInventoryPanel
     ShopSpriteReference HeaderIcon(int section);
 }
 
+/// <summary>Optional per-cell tile art and sealed/unrevealed tile display rules for an inventory panel.</summary>
+public interface IStyledInventoryPanel : IItemInventoryPanel
+{
+    ShopSpriteReference CellBackdrop(int section, int slotIndex, bool available);
+    bool ShowUnavailableCell(int section, int slotIndex);
+}
+
 /// <summary>Optional write-side revision for panels whose command availability can change.</summary>
 public interface IItemPanelCommandRevision
 {

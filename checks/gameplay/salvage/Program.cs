@@ -7,6 +7,7 @@ using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Machines;
 using ProbablyOverhaul.Players;
+using ProbablyOverhaul.Presentation;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Salvage;
 using ProbablyOverhaul.Shop;
@@ -359,7 +360,77 @@ using (var shop = new ShopSession(player, factory))
         "OutOfStockSign lists retired_junker on Monday and unlocks via RUINED_MACHINE1");
 }
 
+// 10. RuinedMachinePanel tile backdrops, legacy restore fallback, and Cache panel visibility
+using (var rm = Item("ruined_machine_small"))
+{
+    var state = rm.Get<IRuinedMachine>();
+    var trays = (RuinedMachineTrays)rm.Get<IItemMachine>();
+    var panel = rm.Get<IItemInventoryPanel>() as IStyledInventoryPanel;
+    Check(panel != null, "ruined machine exposes IStyledInventoryPanel");
+    Check(panel.ShowUnavailableCell(0, 0) && panel.ShowUnavailableCell(1, trays.Internal.Start) && !panel.ShowUnavailableCell(2, trays.Cache.Start),
+        "only External and Internal render unavailable sealed/unrevealed plating tiles");
+    Check(panel.CellBackdrop(1, trays.Internal.Start, available: false).Equals(RuinedMachinePanel.SolidSprite),
+        "unrevealed Internal renders reinforced plating sprite");
+    Check(panel.CellBackdrop(2, trays.Cache.Start, available: true).Equals(RuinedMachinePanel.BackdropSprite),
+        "Cache section renders rm_background sprite");
+
+    var wire = Item("rm_wire_set");
+    Check(trays.TryInsertInternal(wire, trays.External, 1, 1, 0), "wire inserts into External for backdrop stamping");
+    int wireSlot = trays.External.Index(1, 1);
+    int openSlot = trays.External.Index(0, 0);
+    Check(panel.CellBackdrop(0, wireSlot, available: true).Equals(RuinedMachinePanel.BackdropSprite),
+        "wire stamps permanent rm_background cell backdrop");
+    Check(panel.CellBackdrop(0, openSlot, available: true).Equals(RuinedMachinePanel.FloorSprite),
+        "unstamped open puzzle cell renders rm_component_background floor");
+
+    int revBeforeSeal = panel.Revision;
+    trays.SealCell(trays.External, 0, 0, true);
+    Check(panel.Revision != revBeforeSeal && panel.CellBackdrop(0, openSlot, available: false).Equals(RuinedMachinePanel.SolidSprite),
+        "sealing a cell bumps panel revision and selects reinforced plating sprite");
+
+    wire.Destroy();
+    Check(trays.HasBackdropCell(wireSlot), "stamped cell backdrop survives part removal");
+
+    var saved = trays.SaveData(factory);
+    Check(!string.IsNullOrEmpty(saved.Value<string>("backdrop")), "stamped backdrop mask persists in save data");
+    using (var restored = Item("ruined_machine_small"))
+    {
+        var restoredTrays = (RuinedMachineTrays)restored.Get<IItemMachine>();
+        restoredTrays.ReadData(saved, restoredTrays.SchemaVersion, factory);
+        Check(restoredTrays.HasBackdropCell(wireSlot) && restoredTrays.IsSealed(openSlot),
+            "restored trays retain both stamped backdrop and sealed masks");
+    }
+
+    var built = ItemWindows.Build(rm) as ItemInventoryWindow;
+    Check(built != null && built.SectionFrames && built.Body != null, "ruined machine resolves RuinedMachineWindowBuilder");
+    var probe = new SalvageWindowProbe(rm);
+    built.Body(probe);
+    Check(probe.Sections?.Length == 3 && probe.Sections.All(s => s.TitleTable == "UI"),
+        "ruined machine section headers resolve from UI localization table");
+    Check(probe.Sections[0].Visible == null && probe.Sections[1].Visible == null && probe.Sections[2].Visible != null,
+        "only Cache section carries dynamic visibility binding");
+    Check(!probe.Sections[2].Visible.Read(), "Cache section starts hidden");
+    int revBeforeReveal = panel.Revision;
+    state.RevealCache();
+    Check(probe.Sections[2].Visible.Read() && panel.Revision != revBeforeReveal,
+        "RevealCache flips Cache section visible and bumps panel revision");
+}
+
 Console.WriteLine($"salvage checks passed ({assertions} assertions)");
+
+sealed class SalvageWindowProbe : IInventoryWindowControls
+{
+    public IGameItem Item { get; }
+    public MachineSection[] Sections { get; private set; }
+    public SalvageWindowProbe(IGameItem item) => Item = item;
+    public WindowElement SectionRow(params MachineSection[] sections) { Sections = sections; return static _ => { }; }
+    public WindowElement SectionGrid(int columns, params MachineSection[] sections) => SectionRow(sections);
+    public WindowElement Slots(int storageSection) => static _ => { };
+    public WindowElement CommandButtons() => static _ => { };
+    public WindowElement ItemIcon(WindowValue<ShopSpriteReference> sprite, int width, int height) => static _ => { };
+    public WindowElement ItemButton(ShopSpriteReference sprite, WindowCaption tooltip, Action onClick,
+        WindowValue<bool> selected = null, WindowValue<bool> highlighted = null, WindowValue<bool> enabled = null, int size = 22) => static _ => { };
+}
 
 sealed class SalvageExtensionMod : ContentMod
 {

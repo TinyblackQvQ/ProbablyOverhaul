@@ -7,6 +7,7 @@ using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Machines;
 using ProbablyOverhaul.Manufacturing;
 using ProbablyOverhaul.Players;
+using ProbablyOverhaul.Presentation;
 using ProbablyOverhaul.Reloading;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Shop;
@@ -222,7 +223,36 @@ Check(pressDef.CleanYieldHandler.Value(int.MaxValue - 10, 10) == int.MaxValue,
     "CleanYieldHandler saturates instead of overflowing int");
 Check(typeof(FirearmLicensing).IsPublic, "FirearmLicensing exposes public SecuritySupply port");
 
+// 9. AmmoPressWindowBuilder uses 3-column grid covering all 8 sections with non-inset progress panels
+using (var press = Item("ammo_press"))
+{
+    var built = ItemWindows.Build(press) as ItemInventoryWindow;
+    Check(built != null && built.SectionFrames && built.Body != null, "ammo_press resolves framed ItemInventoryWindow with custom body");
+    var probe = new ReloadWindowProbe(press);
+    built.Body(probe);
+    Check(probe.Columns == AmmoPressWindowBuilder.GridColumns && probe.Sections?.Length == 8,
+        "ammo_press window mounts a 3-column grid with 8 sections");
+    Check(probe.Sections[0].Icon != null && !probe.Sections[0].Inset, "ammo_press power section uses icon header and non-inset progress stack");
+    Check(probe.Sections[6].TitleKey == "mech_ammo_press_label_clean_input" && !probe.Sections[6].Inset,
+        "ammo_press clean input section keeps title key and non-inset progress stack");
+}
+
 Console.WriteLine($"reloading checks passed ({assertions} assertions)");
+
+sealed class ReloadWindowProbe : IInventoryWindowControls
+{
+    public IGameItem Item { get; }
+    public int Columns { get; private set; } = -1;
+    public MachineSection[] Sections { get; private set; }
+    public ReloadWindowProbe(IGameItem item) => Item = item;
+    public WindowElement SectionRow(params MachineSection[] sections) => SectionGrid(0, sections);
+    public WindowElement SectionGrid(int columns, params MachineSection[] sections) { Columns = columns; Sections = sections; return static _ => { }; }
+    public WindowElement Slots(int storageSection) => static _ => { };
+    public WindowElement CommandButtons() => static _ => { };
+    public WindowElement ItemIcon(WindowValue<ShopSpriteReference> sprite, int width, int height) => static _ => { };
+    public WindowElement ItemButton(ShopSpriteReference sprite, WindowCaption tooltip, Action onClick,
+        WindowValue<bool> selected = null, WindowValue<bool> highlighted = null, WindowValue<bool> enabled = null, int size = 22) => static _ => { };
+}
 
 sealed class ReloadExtensionMod : ContentMod
 {

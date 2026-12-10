@@ -37,15 +37,22 @@ internal sealed class ShopInventoryControls : IInventoryWindowControls
 
     internal void ResizeSlots(int section, Vector2 size) => slotMounts[section].SetSize(size);
 
-    public WindowElement SectionRow(params MachineSection[] sections)
+    public WindowElement SectionRow(params MachineSection[] sections) => SectionGrid(0, sections);
+
+    public WindowElement SectionGrid(int columns, params MachineSection[] sections)
     {
+        if (columns < 0) throw new ArgumentOutOfRangeException(nameof(columns));
         if (sections == null) throw new ArgumentNullException(nameof(sections));
         var parts = (MachineSection[])sections.Clone();
         if (parts.Length == 0 || Array.IndexOf(parts, null) >= 0)
             throw new ArgumentException("A row needs nonempty machine sections.", nameof(sections));
+        string ResolveTitle(WindowMount mount, MachineSection section) =>
+            section.TitleKey == null ? null
+            : section.TitleTable != null ? mount.Translate(section.TitleTable, section.TitleKey)
+            : caption(section.TitleKey);
         return mount =>
         {
-            var row = new ShopMachinePanelRow(mount.Root, art);
+            var row = new ShopMachinePanelRow(mount.Root, art, columns);
             bool ready = false;
             void Arrange()
             {
@@ -54,10 +61,10 @@ internal sealed class ShopInventoryControls : IInventoryWindowControls
             for (int i = 0; i < parts.Length; i++)
             {
                 var section = parts[i];
-                var parent = row.Add(section.TitleKey == null ? null : caption(section.TitleKey), art.Art(section.Icon), section.Inset, section.FillHeight);
+                var parent = row.Add(ResolveTitle(mount, section), art.Art(section.Icon), section.Inset, section.FillHeight);
                 int index = i;
                 if (section.TitleKey != null && section.Icon == null)
-                    mount.Lifetime.LanguageChanged?.Invoke(mount, () => { row.SetTitle(index, caption(section.TitleKey)); Arrange(); });
+                    mount.Lifetime.LanguageChanged?.Invoke(mount, () => { row.SetTitle(index, ResolveTitle(mount, section)); Arrange(); });
                 var child = new UnityWindowMount(parent, "Section content", art.Font, mount.Lifetime, size =>
                 {
                     row.Measure(index, Mathf.CeilToInt(size.x), Mathf.CeilToInt(size.y));
@@ -65,6 +72,7 @@ internal sealed class ShopInventoryControls : IInventoryWindowControls
                 }, fillHeight: section.FillHeight);
                 var element = section.Content(this) ?? throw new InvalidOperationException("A machine section returned no content.");
                 element(child);
+                section.Visible?.Watch(mount, visible => { row.SetVisible(index, visible); Arrange(); });
             }
             ready = true;
             Arrange();

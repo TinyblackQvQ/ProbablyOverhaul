@@ -50,7 +50,7 @@ public class FarmPanel : IMachineInventoryPanel, IMachineSectionLayout
     public string SectionTitleKey(int section) => sections[section].Title;
     public ShopSpriteReference HeaderIcon(int section) => sections[section].Icon;
     public ShopSpriteReference SocketBackdrop(int section) => sections[section].Backdrop;
-    public int Revision => storage().Version;
+    public virtual int Revision => storage().Version;
     public bool TryGetPlacement(IGameItem item, out SlotPlacement placement) => storage().TryGetPlacement(item, out placement);
 
     private MachineSectionLayout EnsureLayout()
