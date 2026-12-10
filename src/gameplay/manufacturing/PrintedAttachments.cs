@@ -184,6 +184,7 @@ public static class EquipmentAssembly
         builder.Add<EquipmentSockets>(sockets);
         builder.Add<IDynamicItemShape>(sockets);
         builder.Add<IItemSockets>(sockets);
+        builder.Add<IEquipmentGrowthProbe>(sockets);
         builder.Add<IItemContents>(sockets);
         builder.Add<Trading.ITradeContents>(sockets);
         var equipment = new RatedEquipment(grade);

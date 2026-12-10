@@ -29,8 +29,42 @@ public sealed class SupplierContracts : IComponent
     }
 }
 
-internal static class SupplierContacts
+public static class SupplierContacts
 {
+    /// <summary>Built-in wholesale phone suppliers granted silently by the Supplier Connection perk.</summary>
+    public static readonly IReadOnlyList<(string Id, string CardId)> BuiltInSuppliers = Array.AsReadOnly(new[]
+    {
+        ("brewer", "card_brewer"),
+        ("miner", "card_mining"),
+        ("chemist", "card_chem"),
+        ("pharma", "card_pharma")
+    });
+
+    /// <summary>Unlocks every built-in supplier without scheduling their introductory free-sample delivery.</summary>
+    public static void IntroduceAllWithoutSamples(ShopSession shop)
+    {
+        if (shop == null) throw new ArgumentNullException(nameof(shop));
+        var account = shop.Get<NetworkAccount>();
+        var flags = shop.Player.Get<StoryFlags>();
+        foreach (var (id, cardId) in BuiltInSuppliers)
+        {
+            account.GrantNetworkAccess(new ResourceId("ps", "network_upgrade", id));
+            shop.AddStartingItem(StockItem.Item(cardId));
+            flags.Set("supplier." + id + ".introduced", true);
+        }
+    }
+
+    /// <summary>Adjusts a paid supplier order delay by <see cref="ShopPlayerProperties.SupplierDeliveryDaysOffset"/>, allowing same-day delivery only before opening the shutter.</summary>
+    public static int ComputeDeliveryDelay(ShopSession shop, int baseDays)
+    {
+        if (shop == null) throw new ArgumentNullException(nameof(shop));
+        int offset = shop.Player.Properties.GetOrDefault(ShopPlayerProperties.SupplierDeliveryDaysOffset);
+        if (offset == 0) return baseDays;
+        bool isMorning = !shop.IsShutterOpen && !shop.ClosedForDay;
+        int floor = isMorning ? 0 : 1;
+        return (int)Math.Max(floor, (long)baseDays + offset);
+    }
+
     internal static void Register(RegistrationPlan plan)
     {
         plan.OnRegister(BuiltInFlows.NetworkUpgrades, w => w.OnShopCreated(shop => shop.Set(new SupplierContracts())));
@@ -77,7 +111,8 @@ internal static class SupplierContacts
                     if (flags.Get<int>(pending) != 0) return;
                     flags.Set(prefix + "introduced", true);
                     flags.Set(size, orderSize);
-                    flags.Set(pending, shop.Day + (orderSize == 2 ? 2 : 1));
+                    int delay = orderSize == 0 ? 1 : ComputeDeliveryDelay(shop, orderSize == 2 ? 2 : 1);
+                    flags.Set(pending, checked(shop.Day + delay));
                     flags.Set(prefix + "ready", shop.Day + cooldown);
                 }
                 if (!flags.Get<bool>(prefix + "introduced"))

@@ -197,6 +197,7 @@ using (var shared = factory.Create("example::item/multifunction_module"))
     }
 }
 Rev16Tier3Checks.Run(content, Check);
+Rev2M2MachineChecks.Run(content, EffectContributor.Id, tray, bay, Check);
 Console.WriteLine($"Machine effect checks passed ({checks} assertions, {readBytes} B for 10,000 cached reads).");
 
 sealed class TooltipRows : List<ItemInfoEntry>, IItemInfoWriter { }

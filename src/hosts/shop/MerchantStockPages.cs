@@ -6,9 +6,69 @@ namespace ProbablyOverhaul.Shop;
 
 public partial class ShopSession
 {
+    private int stockingAheadDepth;
+
     /// <summary>One-based page of the current merchant's front counter, at home or at a destination.</summary>
     public int MerchantStockPage => FrontCounter.StockPage;
     public int MerchantStockPageCount => FrontCounter.StockPageCount;
+    /// <summary>True while a destination or external merchant is staging paginated offers ahead of visit activation.</summary>
+    public bool IsStockingAhead => stockingAheadDepth > 0;
+
+    /// <summary>Clears existing staged front-counter stock and enters a staging scope for ahead-of-visit paginated stocking (matching upstream StockPageHelper.BeginStockingAhead/EndStockingAhead).</summary>
+    public IDisposable BeginStockingAhead()
+    {
+        RequireServiceAccess();
+        if (stockingAheadDepth == 0)
+        {
+            if (ActiveTrade != null)
+                throw new InvalidOperationException("Cannot begin stocking ahead while a trade session is active.");
+            if (consigned.Count > 0) WithdrawStock();
+            else FrontCounter.ResetStockPages();
+        }
+        stockingAheadDepth = checked(stockingAheadDepth + 1);
+        return new StockAheadScope(this);
+    }
+
+    /// <summary>Finalizes ahead-of-visit pagination for the active merchant visit, binding staged offers to <see cref="ActiveTrade"/> and publishing deferred <see cref="StockOffered"/> notifications.</summary>
+    public int AdoptStockPages()
+    {
+        RequireServiceAccess();
+        var visit = CurrentVisit;
+        var trade = ActiveTrade;
+        if (visit == null || trade == null || consigned.Count == 0) return 0;
+        var staged = new List<IGameItem>(consigned.Count);
+        foreach (var entry in consigned)
+            if (entry.Value.HasValue && FrontCounter.Owns(entry.Key))
+                staged.Add(entry.Key);
+        foreach (var item in staged)
+            if (ReferenceEquals(CurrentVisit, visit) && ReferenceEquals(ActiveTrade, trade) && IsPricedStock(item) && FrontCounter.Owns(item))
+                trade.UpdateItem(visit, item);
+        if (stockOffered != null)
+        {
+            foreach (var item in staged)
+            {
+                if (!ReferenceEquals(CurrentVisit, visit) || !ReferenceEquals(ActiveTrade, trade)) break;
+                if (!IsPricedStock(item) || !FrontCounter.Owns(item)) continue;
+                var offer = new ShopStockOffer(this, item);
+                try { stockOffered.Publish(offer); }
+                finally { offer.Close(); }
+            }
+        }
+        return FrontCounter.StockPageCount;
+    }
+
+    private sealed class StockAheadScope : IDisposable
+    {
+        private readonly ShopSession session;
+        private bool disposed;
+        internal StockAheadScope(ShopSession session) => this.session = session;
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            if (session.stockingAheadDepth > 0) session.stockingAheadDepth--;
+        }
+    }
 
     public bool TryShowMerchantStockPage(int page)
     {

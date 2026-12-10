@@ -14,7 +14,7 @@ internal static partial class OccasionalVisitors
         add("minerMinor", CustomerPortraits.Miner, 5, low: 100, high: 125, buys: "narcotic");
         add("nurseMinor", CustomerPortraits.Scientist, 4, sells: "pink_injector*2 birth_control_pill*4 common_medical", discountPercent: 33);
         add("nurseMinor2", CustomerPortraits.Scientist, 7, low: 125, high: 125, buys: "medical");
-        add("scavWaterMinor", CustomerPortraits.Scavenger, 6, low: 175, high: 175, buys: "water water_ration", sells: "bottled_water");
+        add("scavWaterMinor", CustomerPortraits.Scavenger, 6, low: 175, high: 175, buys: "water water_ration", sells: "large_bottled_water");
         add("scavHaul", CustomerPortraits.Scavenger, 9, sells: "common_electronic wire*2 scrap_metal*4", discountPercent: 25);
         add("patrolOfficer", CustomerPortraits.Security, 7, low: 75, high: 75, buys: "treat cigarette");
         add("woundedMan", CustomerPortraits.BlackMarketMale, 6, low: 100, high: 100, buys: "medical");

@@ -177,6 +177,17 @@ public static class ItemPlacement
             (storage?.GridOf(item) == null || storage.CanRefreshFootprint(item, shape, rotation, vacating));
     }
 
+    /// <summary>When growing <paramref name="item"/> to <paramref name="shape"/> would fail in its current grid, populates <paramref name="blockedCells"/> with the out-of-bounds, unusable, or obstructing grid coordinates and returns true.</summary>
+    public static bool TryCollectRefusedGrowth(this IGameItem item, ShapeGrid shape, int rotation, IList<(int X, int Y)> blockedCells, IGameItem vacating = null)
+    {
+        if (shape == null) throw new ArgumentNullException(nameof(shape));
+        if (blockedCells == null) throw new ArgumentNullException(nameof(blockedCells));
+        blockedCells.Clear();
+        var storage = item?.Slots();
+        if (storage?.GridOf(item) == null || item.Lifecycle == ItemLifecycle.Destroyed) return false;
+        return storage.TryCollectRefusedFootprint(item, shape, rotation, blockedCells, vacating);
+    }
+
     /// <summary>Release occupied cells. Offset locates the new origin in the old unrotated, unmirrored footprint.</summary>
     public static bool TryShrinkShape(this IGameItem item, ShapeGrid shape, Action commit, (int X, int Y) offset = default)
     {
@@ -501,6 +512,35 @@ public partial class SlotStorage : IFixedUpdatable
         if (footprint == null) throw new ArgumentNullException(nameof(footprint));
         return IsLive(item) && placements.TryGetValue(item, out var placement) && placement.IsGrid &&
             FitsPlacement(placement, footprint, rotation, vacating);
+    }
+
+    /// <summary>Collects the coordinates blocking <paramref name="item"/> from expanding to <paramref name="footprint"/> at its current anchor.</summary>
+    public bool TryCollectRefusedFootprint(IGameItem item, ShapeGrid footprint, int rotation, IList<(int X, int Y)> blockedCells, IGameItem vacating = null)
+    {
+        if (footprint == null) throw new ArgumentNullException(nameof(footprint));
+        if (blockedCells == null) throw new ArgumentNullException(nameof(blockedCells));
+        blockedCells.Clear();
+        if (!IsLive(item) || !placements.TryGetValue(item, out var placement) || !placement.IsGrid) return false;
+        if (FitsPlacement(placement, footprint, rotation, vacating)) return false;
+        var grid = placement.Grid;
+        int offset = placement.Origin - grid.Start;
+        int ox = offset % grid.Width, oy = offset / grid.Width;
+        int width = footprint.GetWidth(rotation), height = footprint.GetHeight(rotation);
+        for (int dy = 0; dy < height; dy++)
+            for (int dx = 0; dx < width; dx++)
+            {
+                if (!footprint.Contains(dx, dy, rotation)) continue;
+                int cx = ox + dx, cy = oy + dy;
+                if (!grid.Contains(cx, cy))
+                {
+                    blockedCells.Add((cx, cy));
+                    continue;
+                }
+                int idx = grid.Index(cx, cy);
+                if (!Available(item, idx, placement.Usable, vacating))
+                    blockedCells.Add((cx, cy));
+            }
+        return blockedCells.Count > 0;
     }
 
     /// <summary>Commit a projected shape at its current anchor or the closest legal anchor in the same grid.

@@ -161,21 +161,16 @@ internal static class CustomerTrades
                     return band >= minimumBand && band <= maximumBand;
                 }, stock: stock);
         }
-        WaterBuyer("thirstySpacer","name_thirsty_spacer","dialog_thirsty_spacer_",3,90,20,0,1,3,true,"small_bottled_water","bottled_water");
-        WaterBuyer("scavWaterShopper","name_scav","dialog_hydration_seeker_",2,120,30,0,0,2,true,"small_bottled_water","bottled_water");
-        WaterBuyer("waterSpace2","name_spacer","dialog_water_shopper_",3,145,50,4,1,2,true,"small_bottled_water","bottled_water","large_bottled_water");
-        WaterBuyer("waterStockpiler","name_water_stockpiler","dialog_water_stockpiler_",4,500,100,1,0,1,false,"water_jug","large_bottled_water");
+        WaterBuyer("thirstySpacer","name_thirsty_spacer","dialog_thirsty_spacer_",3,90,20,0,1,3,true,"bottled_water","large_bottled_water");
+        WaterBuyer("scavWaterShopper","name_scav","dialog_hydration_seeker_",2,120,30,0,0,2,true,"bottled_water","large_bottled_water");
+        WaterBuyer("waterSpace2","name_spacer","dialog_water_shopper_",3,145,50,4,1,2,true,"bottled_water","large_bottled_water","water_jug");
+        WaterBuyer("waterStockpiler","name_water_stockpiler","dialog_water_stockpiler_",4,500,100,1,0,1,false,"water_jug","water_jug");
 
-        var restockWaterBuyers = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "panicBuyer", "corporateBuyer", "generic_water_buyer", "scavWaterMinor",
-            "waterScavenger", "thirstySpacer", "scavWaterShopper", "waterSpace2", "waterStockpiler"
-        };
         plan.OnRegister(BuiltInFlows.Customers, writer => writer.OnShopCreated(shop =>
             shop.TradeCompleted.Subscribe(trade =>
             {
                 if (trade.Direction != TradeDirection.PlayerBuys || trade.Visit == null) return;
-                if (!restockWaterBuyers.Contains(trade.Visit.Customer.Id) && !trade.Visit.TryGet<IEmptyBottleRestocker>(out _)) return;
+                if (!trade.Visit.TryGet<IEmptyBottleRestocker>(out _)) return;
                 if (trade.Item.TryGet<Chemistry.ILiquidContainer>(out var lc) && lc.Contents.Volume == 0)
                     shop.OfferCounterItem(trade.Item.Definition.Id);
             })));

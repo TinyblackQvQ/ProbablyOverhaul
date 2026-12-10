@@ -1,0 +1,419 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Chemistry;
+using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Events;
+using ProbablyOverhaul.Gameplay;
+using ProbablyOverhaul.Items;
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Perks;
+using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Runtime;
+using ProbablyOverhaul.Shop;
+using ProbablyOverhaul.Story;
+using ProbablyOverhaul.Story.Content;
+using ProbablyOverhaul.Trading;
+using ProbablyOverhaul.Unity;
+
+internal static class Rev2M2NetworkChecks
+{
+    private sealed class SyntheticBottleRestocker : IEmptyBottleRestocker { }
+
+    internal static void Run(ContentRegistration content, EventBus bus, Action<bool, string> check)
+    {
+        var runtime = new ItemRuntimeContext(bus);
+        CheckSideStreet(content, check);
+        CheckFaucetSelector(content, check);
+        CheckWaterBuyers(content, runtime, check);
+        CheckMerchantStockHelpers(content, check);
+        CheckNewPerks(content, runtime, check);
+        CheckLayoutAndStockingAhead(content, runtime, check);
+    }
+
+    private static GameRun CreateRun(ContentRegistration content, string scenario = "apprentice", params string[] perks)
+    {
+        var setup = new NewGameSetup(content.NewGame, content.Perks, false);
+        if (!setup.TrySelectScenario(new ResourceId("ps", "scenario", scenario)))
+            throw new Exception("failed to select scenario " + scenario);
+        setup.SelectDifficulty(ResourceId.Parse("ps::difficulty/normal"));
+        foreach (var perk in perks)
+            if (!setup.TryTogglePerk(new ResourceId("ps", "perk", perk)))
+                throw new Exception("failed to toggle perk " + perk);
+        return GameRun.Create(setup.CreateRequest(), content);
+    }
+
+    private static void CheckSideStreet(ContentRegistration content, Action<bool, string> check)
+    {
+        var sideStreetId = ResourceId.Parse("ps::perk/side_street");
+        using var baseline = CreateRun(content);
+        int baseAttraction = baseline.Shop.AttractionBase.Value;
+        int baseVisitors = baseline.Player.Properties.GetOrDefault(ShopPlayerProperties.VisitorAdjustment);
+
+        using var side = CreateRun(content, "apprentice", "side_street");
+        check(side.Shop.AttractionBase.Value == baseAttraction - 50, "side_street reduces AttractionBase by 50");
+        check(side.Player.Properties.GetOrDefault(ShopPlayerProperties.VisitorAdjustment) == baseVisitors,
+            "side_street no longer alters VisitorAdjustment");
+
+        using (var restored = GameRun.Restore(side.SaveData(), content))
+            check(restored.Shop.AttractionBase.Value == baseAttraction - 50, "side_street does not double-apply on restore");
+
+        check(side.Player.TryRemovePerk(sideStreetId), "remove side_street perk");
+        check(side.Shop.AttractionBase.Value == baseAttraction, "removing side_street restores AttractionBase");
+    }
+
+    private static void CheckFaucetSelector(ContentRegistration content, Action<bool, string> check)
+    {
+        using var run = CreateRun(content);
+        var shop = run.Shop;
+        var account = shop.Get<NetworkAccount>();
+        var selector = shop.Get<IShopWaterSourceSelector>();
+        run.Player.AddCredits(20000);
+
+        check(!selector.CanSwitch && selector.ActiveSourceId == null, "no faucet source active before installation");
+        check(account.TryPurchaseNetworkUpgrade(ResourceId.Parse("ps::network_upgrade/water_trader")) &&
+            account.TryPurchaseNetworkUpgrade(ShopWaterSupply.Gutter), "install gutterflow_tap");
+        check(!selector.CanSwitch && selector.ActiveSourceId?.Equals(ShopWaterSupply.Gutter) == true && selector.Purity == 8000,
+            "tier 1 faucet uses gutterflow_tap and cannot switch");
+
+        int changes = 0;
+        selector.SourceChanged += () => changes++;
+        var tapBeforeUpgrade = shop.Get<ShopFacilities>().TryGet(ShopWaterSupply.Fixture, out var initialTap) ? initialTap : null;
+        int infoVersionBefore = tapBeforeUpgrade.Components.InformationVersion;
+        check(account.TryPurchaseNetworkUpgrade(ShopWaterSupply.Rust), "upgrade to rustwater_tap");
+        check(selector.CanSwitch && selector.ActiveSourceId?.Equals(ShopWaterSupply.Rust) == true && selector.Purity == 9000,
+            "tier 2 faucet defaults to rustwater_tap and enables switching");
+        check(tapBeforeUpgrade.Components.InformationVersion != infoVersionBefore,
+            "upgrading to rustwater_tap invalidates faucet fixture tooltip version");
+
+        check(selector.TryToggleSource() && selector.ActiveSourceId?.Equals(ShopWaterSupply.Gutter) == true &&
+            selector.Purity == 8000 && changes >= 1, "toggle faucet down to gutterflow_tap");
+
+        using (var restored = GameRun.Restore(run.SaveData(), content))
+        {
+            var restoredSelector = restored.Shop.Get<IShopWaterSourceSelector>();
+            check(restoredSelector.CanSwitch && restoredSelector.ActiveSourceId?.Equals(ShopWaterSupply.Gutter) == true &&
+                restoredSelector.Purity == 8000, "selected faucet water source persists across restore");
+
+            var tap = restored.Shop.Get<ShopFacilities>().TryGet(ShopWaterSupply.Fixture, out var fixture) ? fixture : null;
+            IItemContextActions menu = null;
+            check(tap != null && tap.TryGet(out menu), "faucet fixture exposes context actions");
+            var actions = new List<ItemContextAction>();
+            menu.GetActions(tap, restored.Player, actions);
+            check(actions.Count == 1, "tier 2 faucet offers single Toggle action");
+            actions[0].Execute();
+            check(restoredSelector.ActiveSourceId?.Equals(ShopWaterSupply.Rust) == true && restoredSelector.Purity == 9000,
+                "faucet Toggle action flips back to rustwater_tap");
+
+            var customId = new ResourceId("example", "water_source", "distilled");
+            restoredSelector.RegisterSource(new ShopWaterSourceEntry(customId, () => 9999, () => true, _ => "Distilled"));
+            check(restoredSelector.TrySelectSource(customId) && restoredSelector.Purity == 9999 &&
+                restoredSelector.ReadActiveFixtureText(restored.Shop.Texts) == "Distilled",
+                "custom external water source integrates with selector");
+            var fillBottle = content.ItemFactory.Create("ps::item/bottled_water");
+            check(restored.Shop.Counter.PlaceInFirstSpace(fillBottle), "place bottle for custom source fill");
+            var surface = new InventorySurface(restored.Shop, ShopArea.Counter);
+            check(restored.Shop.DropIntoFacility(surface, new HashSet<IGameItem> { fillBottle }, ShopWaterSupply.Fixture) == 1 &&
+                WaterStock.Purity(fillBottle.Get<ILiquidContainer>().Contents) == 9999,
+                "faucet Tap.Fill reads purity from IShopWaterSourceSelector");
+        }
+    }
+
+    private static void CheckWaterBuyers(ContentRegistration content, ItemRuntimeContext runtime, Action<bool, string> check)
+    {
+        using var run = CreateRun(content, "water_merchant");
+        var shop = run.Shop;
+        run.Mount(runtime);
+        shop.Mount(runtime);
+        try
+        {
+            run.Player.AddCredits(5000);
+            shop.SetShutterOpen(true);
+            check(shop.IsShutterOpen, "shutter opened for water buyer check");
+
+            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("thirstySpacer")), next: true);
+            check(shop.TryCallNextCustomer(), "call thirstySpacer");
+            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            var offeredIds = shop.CustomerStock.Select(i => i.Definition.Id.Id).ToHashSet();
+            check(offeredIds.Contains("bottled_water") && offeredIds.Contains("large_bottled_water"),
+                "thirstySpacer carries upgraded bottle tier: " + string.Join(", ", offeredIds));
+            int beforeCount = shop.CustomerStock.Count();
+            var emptyPlaced = shop.FrontCounter.Placed.First(p => p.Item.TryGet<ILiquidContainer>(out var lc) && lc.Contents.Volume == 0);
+            check(shop.TryMove(ShopArea.FrontCounter, emptyPlaced.OriginIndex % shop.FrontCounter.Width,
+                emptyPlaced.OriginIndex / shop.FrontCounter.Width, ShopArea.Counter, 0, 0), "move bottle to counter");
+            check(shop.TryQuoteTrade(emptyPlaced.Item, out var dir, out long price) && dir == TradeDirection.PlayerBuys, "quote bottle");
+            check(shop.TryTradeAt(emptyPlaced.Item, dir, price), "buy empty bottle from thirstySpacer");
+            check(shop.CustomerStock.Count() == beforeCount - 1, "water buyer does not restock empty bottles after purchase");
+            emptyPlaced.Item.Destroy();
+            shop.Conversation.Close();
+            check(shop.TryDismissCustomer(), "dismiss thirstySpacer");
+
+            var customVisit = new ShopVisit(OpeningSchedule.Customer("thirstySpacer"));
+            customVisit.Set<IEmptyBottleRestocker>(new SyntheticBottleRestocker());
+            shop.QueueCustomer(customVisit, next: true);
+            check(shop.TryCallNextCustomer(), "call visit with IEmptyBottleRestocker");
+            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            int customBefore = shop.CustomerStock.Count();
+            var customPlaced = shop.FrontCounter.Placed.First(p => p.Item.TryGet<ILiquidContainer>(out var lc) && lc.Contents.Volume == 0);
+            check(shop.TryMove(ShopArea.FrontCounter, customPlaced.OriginIndex % shop.FrontCounter.Width,
+                customPlaced.OriginIndex / shop.FrontCounter.Width, ShopArea.Counter, 0, 0), "move restocker bottle to counter");
+            check(shop.TryQuoteTrade(customPlaced.Item, out var customDir, out long customPrice) &&
+                customDir == TradeDirection.PlayerBuys && shop.TryTradeAt(customPlaced.Item, customDir, customPrice), "buy bottle from restocker visit");
+            check(shop.CustomerStock.Count() == customBefore, "external IEmptyBottleRestocker still replenishes empty bottle");
+            shop.Conversation.Close();
+            shop.TryDismissCustomer();
+        }
+        finally
+        {
+            run.Unmount();
+        }
+    }
+
+    private static void CheckMerchantStockHelpers(ContentRegistration content, Action<bool, string> check)
+    {
+        using var run = CreateRun(content);
+        var shop = run.Shop;
+        var account = shop.Get<NetworkAccount>();
+        check(FirearmLicensing.GetGuaranteedChipIds(shop).Count == 0, "no guaranteed chips before gun_permit_i");
+
+        account.GrantNetworkAccess(ResourceId.Parse("ps::network_upgrade/gun_permit_i"));
+        var tier1 = FirearmLicensing.GetGuaranteedChipIds(shop);
+        check(tier1.Count == FirearmLicensing.PermitIChipIds.Count && tier1.Distinct().Count() == tier1.Count,
+            "gun_permit_i guarantees full deduplicated tier 1 chip set");
+
+        var ownedChip = content.ItemFactory.Create(FirearmLicensing.PermitIChipIds[0]);
+        check(shop.Counter.PlaceInFirstSpace(ownedChip), "place owned chip on counter");
+        var afterOwned = FirearmLicensing.GetGuaranteedChipIds(shop);
+        check(afterOwned.Count == tier1.Count - 1 && !afterOwned.Contains(FirearmLicensing.PermitIChipIds[0]),
+            "guaranteed chip helper omits player-owned chip");
+
+        account.GrantNetworkAccess(ResourceId.Parse("ps::network_upgrade/gun_permit_ii"));
+        account.GrantNetworkAccess(ResourceId.Parse("ps::network_upgrade/gun_permit_iii"));
+        var allTiers = FirearmLicensing.GetGuaranteedChipIds(shop);
+        check(allTiers.Contains(FirearmLicensing.PermitIIChipIds[0]) && allTiers.Contains(FirearmLicensing.PermitIIIChipIds[0]),
+            "tier 2 and 3 permits append their guaranteed chips");
+
+        var lower = run.Player.Reputation.ForFaction(FactionRanks.Lower);
+        lower.ChangeRaw(-lower.Amount);
+        check(EquipmentSuppliers.GetExtraGunChance(shop, EquipmentSuppliers.SecondGunBaseChance) == 50 &&
+            EquipmentSuppliers.GetExtraGunChance(shop, EquipmentSuppliers.ThirdGunBaseChance) == 25,
+            "neutral extra gun chances");
+        lower.ChangeRaw(-200);
+        check(EquipmentSuppliers.GetExtraGunChance(shop, EquipmentSuppliers.SecondGunBaseChance) == 25 &&
+            EquipmentSuppliers.GetExtraGunChance(shop, EquipmentSuppliers.ThirdGunBaseChance) == 13,
+            "extra gun chances clamp at lower floor");
+        lower.ChangeRaw(400);
+        check(EquipmentSuppliers.GetExtraGunChance(shop, EquipmentSuppliers.SecondGunBaseChance) == 100 &&
+            EquipmentSuppliers.GetExtraGunChance(shop, EquipmentSuppliers.ThirdGunBaseChance) == 100,
+            "extra gun chances clamp at 100");
+
+        int[] days = { 1, 14, 15, 39, 40, 74, 75, 100 };
+        int[] expectedTiers = { 0, 0, 1, 1, 2, 2, 3, 3 };
+        for (int i = 0; i < days.Length; i++)
+            check(SupplierSign.GetMaterialTier(days[i]) == expectedTiers[i], "material tier on day " + days[i]);
+    }
+
+    private static void CheckNewPerks(ContentRegistration content, ItemRuntimeContext runtime, Action<bool, string> check)
+    {
+        using (var stashRun = CreateRun(content, "apprentice", "secret_stash"))
+        {
+            var bays = stashRun.Shop.OwnedItems().Where(i => i.Definition.Id.Id == "smuggler_bay_mini").ToList();
+            check(bays.Count == 1, "secret_stash grants one smuggler_bay_mini");
+            check(bays[0].TryGet<IItemCondition>(out var cond) && cond.Shabby, "secret_stash bay is shabby");
+        }
+
+        using (var connRun = CreateRun(content, "apprentice", "supplier_connection"))
+        {
+            var shop = connRun.Shop;
+            var account = shop.Get<NetworkAccount>();
+            var flags = connRun.Player.Get<StoryFlags>();
+            foreach (var (id, cardId) in SupplierContacts.BuiltInSuppliers)
+            {
+                check(account.HasNetworkUpgrade(new ResourceId("ps", "network_upgrade", id)), "unlocks supplier " + id);
+                check(shop.OwnedItems().Count(i => i.Definition.Id.Id == cardId) == 1, "grants single business card " + cardId);
+                check(flags.Get<bool>("supplier." + id + ".introduced"), "marks supplier introduced without sample: " + id);
+            }
+            check(SupplierContacts.ComputeDeliveryDelay(shop, 1) == 0, "before shutter opens delay floor is 0");
+            check(SupplierContacts.ComputeDeliveryDelay(shop, 2) == 1, "size-2 delay drops from 2 to 1");
+            check(SupplierContacts.ComputeDeliveryDelay(shop, 3) == 2, "delay decreases by 1 day");
+            connRun.Mount(runtime);
+            shop.Mount(runtime);
+            try
+            {
+                shop.SetShutterOpen(true);
+                check(shop.IsShutterOpen, "shutter opened for supplier_connection check");
+                check(SupplierContacts.ComputeDeliveryDelay(shop, 1) == 1, "after shutter opens delay floor is 1");
+            }
+            finally
+            {
+                    connRun.Unmount();
+            }
+        }
+
+        var perkDef = content.Perks.Get(ResourceId.Parse("ps::perk/night_eating"));
+        check(perkDef.Starting.MindEditable,
+            "night_eating perk is mind-editable");
+
+        using (var inactiveRun = CreateRun(content))
+        {
+            var state = inactiveRun.Player.Get<INightEatingState>();
+            check(state.Balance == NightEatingState.StartKcal && state.TriggerChance == 0, "initial night eating balance");
+            state.SettleNight(inactiveRun.Shop, new Random(1));
+            check(state.Balance == NightEatingState.StartKcal, "inactive night_eating does not burn calories");
+            var chew = content.ItemFactory.Create("ps::item/zerochew");
+            check(inactiveRun.Shop.Counter.PlaceInFirstSpace(chew), "place zerochew");
+            check(!chew.Get<IPlayerItemUse>().CanUse(inactiveRun.Player), "zerochew unusable without night_eating perk");
+        }
+
+        using (var nightRun = CreateRun(content, "apprentice", "night_eating"))
+        {
+            var shop = nightRun.Shop;
+            foreach (var existing in shop.OwnedItems().Where(i => NightEatingState.GetCalories(i) > 0).ToList())
+                existing.Destroy();
+            var state = nightRun.Player.Get<INightEatingState>();
+            var rng = new Random(42);
+            check(state.SettleNight(shop, rng) == null && state.Balance == 0 && state.TriggerChance == 0, "night 1 burns to 0");
+            state.SettleNight(shop, new Random(0));
+            check(state.Balance == -200 && state.TriggerChance == 20, "night 2 burns to -200 (20%)");
+            for (int i = 0; i < 6; i++) state.SettleNight(shop, rng);
+            check(state.Balance == -NightEatingState.MaxDeficitKcal && state.TriggerChance == 100,
+                "empty shop deficit clamps at -1000 (100%)");
+
+            var protectedItem = content.ItemFactory.Create("ps::item/gamblers_coin");
+            check(shop.Counter.PlaceInFirstSpace(protectedItem), "place protected item");
+            var snack = content.ItemFactory.Create("ps::item/zerochew");
+            Func<IGameItem, int?> provider = item => ReferenceEquals(item, protectedItem) ? 500 : null;
+            NightEatingState.CalorieProviders.Add(provider);
+            try
+            {
+                check(NightEatingState.GetCalories(protectedItem) == 0, "protected_property excluded from night eating");
+                check(state.SettleNight(shop, rng) == null && protectedItem.Lifecycle == ItemLifecycle.Alive,
+                    "protected_property is not eaten");
+
+                var rawCrate = content.ItemFactory.Create("ps::item/sec_box");
+                rawCrate.Get<ILockableStorage>().Unlock();
+                var lockedSnack = content.ItemFactory.Create("ps::item/zerochew");
+                check(rawCrate.Storage.TryPutItem(lockedSnack, rawCrate.Storage.FindInput(lockedSnack)), "put snack inside crate");
+                var crateJson = content.ItemFactory.Save(rawCrate);
+                rawCrate.Destroy();
+                crateJson.Descendants().OfType<JProperty>().Single(p => p.Name == "locked").Value = true;
+                var lockedCrate = content.ItemFactory.Restore(crateJson);
+                check(((ILockableStorage)lockedCrate.Storage).IsLocked && shop.Counter.PlaceInFirstSpace(lockedCrate),
+                    "place relocked crate containing snack on counter");
+                var rat = content.ItemFactory.Create("ps::item/rat");
+                check(NightEatingState.GetCalories(rat) == 0, "animals excluded from night eating");
+                check(state.SettleNight(shop, rng) == null, "snack inside locked crate is skipped during night eating");
+                rat.Destroy();
+                lockedCrate.Destroy();
+
+                int reportBefore = shop.Get<ShopNightServices>().NightReportLines().Count();
+                check(shop.Counter.PlaceInFirstSpace(snack), "place zerochew on counter");
+                var eaten = state.SettleNight(shop, rng);
+                check(ReferenceEquals(eaten, snack) && snack.Lifecycle != ItemLifecycle.Alive, "zerochew eaten at 100% chance");
+                check(state.Balance == -NightEatingState.MaxDeficitKcal + NightEatingState.ZeroChewKcal,
+                    "eating restores item calories");
+                check(shop.Get<ShopNightServices>().NightReportLines().Count() == reportBefore + 1,
+                    "eating logs a night report entry");
+            }
+            finally
+            {
+                NightEatingState.CalorieProviders.Remove(provider);
+            }
+
+            var heldChew = content.ItemFactory.Create("ps::item/zerochew");
+            check(!heldChew.Get<IPlayerItemUse>().CanUse(nightRun.Player), "unheld zerochew cannot be used");
+            check(shop.Counter.PlaceInFirstSpace(heldChew), "place held zerochew");
+            check(heldChew.Get<IPlayerItemUse>().TryUse(nightRun.Player) && heldChew.Lifecycle != ItemLifecycle.Alive,
+                "held zerochew consumable triggers when perk active");
+            check(state.Balance == 200, "zerochew adds +600 kcal");
+
+            state.AddCalories(5000);
+            check(state.Balance == NightEatingState.MaxKcal, "calorie reserve clamps at MaxKcal");
+
+            using var restored = GameRun.Restore(nightRun.SaveData(), content);
+            check(restored.Player.Get<INightEatingState>().Balance == NightEatingState.MaxKcal,
+                "night eating balance round-trips through save/restore");
+        }
+    }
+
+    private static void CheckLayoutAndStockingAhead(ContentRegistration content, ItemRuntimeContext runtime, Action<bool, string> check)
+    {
+        check(MerchantStageLayout.ComputeFittedCounterHeight(0, 0, 200, 250, 100, 100, 20, 16, 21) == 21,
+            "disjoint bag leaves counter height unchanged");
+        check(MerchantStageLayout.ComputeFittedCounterHeight(0, 0, 200, 50, 260, 100, 20, 16, 21) == 14,
+            "overlapping bag clamps height respecting chromeHeight and bagGap=4");
+        check(MerchantStageLayout.ComputeFittedCounterHeight(0, 0, 200, 50, 100, 100, 20, 16, 21) == 10,
+            "high overlapping bag clamps at minHeight=10");
+        check(MerchantStageLayout.ComputeFittedCounterHeight(0, 0, 200, 50, 100, 100, 20, 0, 21) == 21,
+            "non-positive cell size leaves height unchanged");
+
+        using var run = CreateRun(content, "water_merchant");
+        var shop = run.Shop;
+        run.Mount(runtime);
+        shop.Mount(runtime);
+        try
+        {
+            run.Player.AddCredits(5000);
+            int offersDuringStaging = 0, offersOnAdopt = 0;
+            bool sawNullVisit = false;
+            using var sub = shop.StockOffered.Subscribe(offer =>
+            {
+                if (offer.Visit == null) sawNullVisit = true;
+                if (shop.IsStockingAhead) offersDuringStaging++;
+                else offersOnAdopt++;
+            });
+
+            check(!shop.IsStockingAhead && !shop.OfferCounterItem(StockItem.Item("water_jug")),
+                "OfferCounterItem rejected with no visit outside BeginStockingAhead");
+            // Out-of-order disposal of nested scopes must not stick IsStockingAhead=true.
+            var outer = shop.BeginStockingAhead();
+            var inner = shop.BeginStockingAhead();
+            check(shop.OfferCounterItem(StockItem.Item("water_jug")), "stage preliminary item");
+            outer.Dispose();
+            check(shop.IsStockingAhead, "outer dispose alone keeps inner scope counted");
+            inner.Dispose();
+            check(!shop.IsStockingAhead, "out-of-order inner dispose restores IsStockingAhead to false");
+
+            // Re-entering BeginStockingAhead withdraws previous staged stock instead of stranding overflow pages.
+            using (shop.BeginStockingAhead())
+            {
+                check(shop.CustomerStock.Count() == 0 && shop.MerchantStockPageCount == 1,
+                    "re-entering BeginStockingAhead clears prior staged stock and resets page count");
+                for (int i = 0; i < 40; i++)
+                    check(shop.OfferCounterItem(StockItem.Item("water_jug")), "stage overflow item " + i);
+                int pagesBeforeNested = shop.MerchantStockPageCount;
+                check(pagesBeforeNested >= 2, "ahead-of-visit staging creates multiple stock pages");
+                using (shop.BeginStockingAhead())
+                    check(shop.IsStockingAhead && shop.MerchantStockPageCount == pagesBeforeNested,
+                        "nested BeginStockingAhead preserves staged pages");
+                check(shop.IsStockingAhead, "disposing nested scope keeps outer scope active");
+            }
+            check(!shop.IsStockingAhead && offersDuringStaging == 0 && !sawNullVisit,
+                "StockOffered is suppressed while staging without an active visit");
+            shop.SetShutterOpen(true);
+            check(shop.IsShutterOpen, "shutter opened for stocking-ahead check");
+            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("thirstySpacer")), next: true);
+            check(shop.TryCallNextCustomer(), "activate visit after staging");
+            bool threwDuringTrade = false;
+            try { shop.BeginStockingAhead(); }
+            catch (InvalidOperationException) { threwDuringTrade = true; }
+            check(threwDuringTrade, "BeginStockingAhead rejects entry while a trade session is active");
+            check(shop.AdoptStockPages() >= 2 && offersOnAdopt >= 40 && !sawNullVisit,
+                "AdoptStockPages adopts staged multi-page offers and emits StockOffered with active visit");
+            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            foreach (var existing in shop.Counter.Placed.Select(p => p.Item).ToList()) existing.Destroy();
+            var stagedPlaced = shop.FrontCounter.Placed.First(p => p.Item.Definition.Id.Id == "water_jug");
+            check(shop.TryMove(ShopArea.FrontCounter, stagedPlaced.OriginIndex % shop.FrontCounter.Width,
+                stagedPlaced.OriginIndex / shop.FrontCounter.Width, ShopArea.Counter, 0, 0) &&
+                shop.TryQuoteTrade(stagedPlaced.Item, out var stagedDir, out long stagedPrice) &&
+                stagedDir == TradeDirection.PlayerBuys &&
+                shop.TryTradeAt(stagedPlaced.Item, stagedDir, stagedPrice),
+                "staged offer can be quoted and bought after AdoptStockPages");
+        }
+        finally
+        {
+            run.Unmount();
+        }
+    }
+}

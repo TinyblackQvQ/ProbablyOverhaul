@@ -103,7 +103,8 @@ using (var start = GameRun.Create(setup.CreateRequest(),content))
     Check(start.Shop.Get<ShopFacilities>().TryGet(ShopWaterSupply.Fixture,out _) && start.Shop.Get<ShopWaterSupply>().Tier.Value == 2,
         "working pipes installs the upgraded fixture at game start");
 CheckSpecialist();
-Console.WriteLine($"REV2 network: {vanilla.Count} definitions, {vanilla.Count(x => !x.hidden)} visible with property, layouts, purchase effects and Specialist rules passed.");
+Rev2M2NetworkChecks.Run(content, bus, Check);
+Console.WriteLine($"REV2 network: {vanilla.Count} definitions, {vanilla.Count(x => !x.hidden)} visible with property, layouts, purchase effects, Specialist and 101-rev2 M2 rules passed.");
 
 void CheckSpecialist()
 {

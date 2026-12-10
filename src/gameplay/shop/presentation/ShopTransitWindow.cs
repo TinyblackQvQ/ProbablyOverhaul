@@ -41,11 +41,29 @@ public class MerchantStageLayout
     public MerchantStageLayout(Func<int,int,Vector2?> front, Func<int,int,Vector2?> back)
     { this.front = front; this.back = back; }
 
+    public const int ExpandedCounterWidth = 14;
+    public const int ExpandedCounterHeight = 21;
+    public const int ExpandedCounterMinHeight = 10;
+    public const int ExpandedCounterBagGap = 4;
+
     public void PositionCounters(Vector2 viewport, Action<ShopArea,Vector2> place)
     {
         int width = (int)viewport.x, height = (int)viewport.y;
         if (front(width,height) is { } stock) place(ShopArea.FrontCounter,stock);
         if (back(width,height) is { } counter) place(ShopArea.Counter,counter);
+    }
+
+    /// <summary>Clamps an expanded merchant counter's visible row count so it clears an overlapping carried-bag window by <paramref name="bagGap"/> canvas pixels (matching upstream EmporiumEntry.FitExpandedFrontCounterAboveBag).</summary>
+    public static int ComputeFittedCounterHeight(
+        float counterLeft, float counterTop, float counterWidth,
+        float bagLeft, float bagTop, float bagWidth,
+        float chromeHeight, float cellSize, int defaultHeight,
+        int minHeight = ExpandedCounterMinHeight, float bagGap = ExpandedCounterBagGap)
+    {
+        if (cellSize <= 0f || defaultHeight <= minHeight) return defaultHeight;
+        if (bagLeft + bagWidth <= counterLeft || counterLeft + counterWidth <= bagLeft) return defaultHeight;
+        int fitted = Mathf.FloorToInt((bagTop - counterTop - bagGap - chromeHeight) / cellSize);
+        return Math.Clamp(fitted, minHeight, defaultHeight);
     }
 }
 public class TransitWidgets

@@ -1158,7 +1158,7 @@ probablystolen::localization/PerkTable:perk_sentinel_desc	probablystolen::perk/s
 probablystolen::localization/PerkTable:perk_sentinel_name	probablystolen::perk/sentinel:title
 probablystolen::localization/PerkTable:perk_short_sleeper_desc	probablystolen::perk/short_sleeper:description
 probablystolen::localization/PerkTable:perk_short_sleeper_name	probablystolen::perk/short_sleeper:title
-probablystolen::localization/PerkTable:perk_side_street_desc	probablystolen::perk/side_street:description
+probablystolen::localization/PerkTable:perk_side_street_attractiveness_desc	probablystolen::perk/side_street:description
 probablystolen::localization/PerkTable:perk_side_street_name	probablystolen::perk/side_street:title
 probablystolen::localization/PerkTable:perk_sycophant_desc	probablystolen::perk/sycophant:description
 probablystolen::localization/PerkTable:perk_sycophant_name	probablystolen::perk/sycophant:title
@@ -3330,3 +3330,12 @@ probablystolen::localization/Item:item_ruined_machine_name	probablystolen::item/
 probablystolen::localization/Item:item_ruined_machine_name	probablystolen::item/ruined_machine_large:name	probablystolen::localization/Mechanic:mech_rm_size_large
 probablystolen::localization/Item:item_rm_access_panel_name	probablystolen::item/rm_access_panel_small:name
 probablystolen::localization/Item:item_rm_anti_tamper_name	probablystolen::item/rm_anti_tamper_powered:name
+probablystolen::localization/Mechanic:mech_feed_dispenser_auto_blend_on	probablystolen::item/blender:auto_on
+probablystolen::localization/Mechanic:mech_feed_dispenser_auto_blend_off	probablystolen::item/blender:auto_off
+probablystolen::localization/PerkTable:perk_secret_stash_name	probablystolen::perk/secret_stash:title
+probablystolen::localization/PerkTable:perk_secret_stash_desc	probablystolen::perk/secret_stash:description
+probablystolen::localization/PerkTable:perk_supplier_connection_name	probablystolen::perk/supplier_connection:title
+probablystolen::localization/PerkTable:perk_supplier_connection_desc	probablystolen::perk/supplier_connection:description
+probablystolen::localization/PerkTable:perk_night_eating_name	probablystolen::perk/night_eating:title
+probablystolen::localization/PerkTable:perk_night_eating_desc	probablystolen::perk/night_eating:description
+probablystolen::localization/Mechanic:mech_nightlog_night_eating	probablystolen::night_report/night_eating:ate

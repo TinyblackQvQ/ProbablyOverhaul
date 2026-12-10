@@ -95,6 +95,7 @@ public static class ShopOpenings
     internal static void Configure(RegistrationPlan plan, Func<ResourceId, string, string, string, TextRef> bind)
     {
         ShopTenancy.Configure(plan);
+        Perks.NightEatingState.Register(plan);
         TextRef Label(ContentContext writer, ResourceId id, string field, string key, string fallback) =>
             bind?.Invoke(id, field, key, fallback) ?? writer.Texts.ForSource(id.Source).Bind(id, field, fallback);
         plan.OnRegister(BuiltInFlows.PlayerProperties, w =>
@@ -123,6 +124,26 @@ public static class ShopOpenings
             w.Define(ShopPlayerProperties.DaysSinceInjection,0);
             w.Define(ShopPlayerProperties.SentinelDamage,0);
             w.Define(ShopPlayerProperties.VisitorAdjustment, 0, (a,b) => checked(a + b));
+            w.Define(ShopPlayerProperties.BaseAttractivenessAdjustment, 0, (a,b) => checked(a + b));
+            w.Define(ShopPlayerProperties.SupplierDeliveryDaysOffset, 0, (a,b) => checked(a + b));
+            w.OnShopCreated(shop =>
+            {
+                var property = shop.Player.Properties.GetProperty(ShopPlayerProperties.BaseAttractivenessAdjustment);
+                var source = new object();
+                var weakShop = new WeakReference<ShopSession>(shop);
+                void Sync(ShopSession target, int value)
+                {
+                    if (value == 0) target.AttractionBase.RemoveModifier(source);
+                    else target.AttractionBase.SetModifier(source, value);
+                }
+                void OnChanged(int _, int next)
+                {
+                    if (weakShop.TryGetTarget(out var target)) Sync(target, next);
+                    else property.Changed -= OnChanged;
+                }
+                Sync(shop, property.Value);
+                property.Changed += OnChanged;
+            });
             w.Define(ShopPlayerProperties.WaiveOutingPenalty, false, (a,b) => a || b);
             w.Define(ShopPlayerProperties.Specialist, false, (a,b) => a || b);
             w.Define(ShopPlayerProperties.AppraisalJoinPricePercent, 100, (a,b) => a * b / 100);
@@ -137,7 +158,7 @@ public static class ShopOpenings
                 w.Register(new PropertyPerk<T>(id, key, value, option, initialize));
                 return option;
             }
-            Property(side, -1, ShopPlayerProperties.VisitorAdjustment, -1, new[] { prime });
+            Property(side, -1, ShopPlayerProperties.BaseAttractivenessAdjustment, -50, new[] { prime }, null, 50);
             Property(prime, 0, ShopPlayerProperties.VisitorAdjustment, 1, new[] { side }, run => run.Shop.GetLease()?.AdjustWeeklyRent(75), 75);
             ResourceId Perk(string name) => new("ps", "perk", name);
             Perks.StartingPerkOption Option(ResourceId id, int cost, ResourceId[] excludes, bool mindEditable = false) =>
@@ -307,6 +328,26 @@ public static class ShopOpenings
                 Perks.SpecialistRules.AppraisalJoinSurchargePercent);
             w.Register(new PropertyPerk<bool>(specialist, ShopPlayerProperties.Specialist, true, specialistOption,
                 run => run.Shop.AddStartingItem(OutOfStockSign.ItemId, prepare: Shabby)));
+            var vanillaTexts = w.Texts.ForSource(ResourceId.VanillaSource);
+            var secretStash = Perk("secret_stash");
+            w.Register(new Perks.PerkDefinition(secretStash, null, null,
+                new Perks.StartingPerkOption(1,
+                    title: vanillaTexts.Bind(secretStash, "title", "Secret Stash"),
+                    description: vanillaTexts.Bind(secretStash, "description", "Start with a Mini Smuggler's Bay.")),
+                afterStartingItems: run => run.Shop.AddStartingItem(StockItem.Item("smuggler_bay_mini"), prepare: Shabby)));
+            var supplierConnection = Perk("supplier_connection");
+            w.Register(new PropertyPerk<int>(supplierConnection, ShopPlayerProperties.SupplierDeliveryDaysOffset, -1,
+                new Perks.StartingPerkOption(2,
+                    title: vanillaTexts.Bind(supplierConnection, "title", "Supplier Connection"),
+                    description: vanillaTexts.Bind(supplierConnection, "description", "Start with every supplier from Joe Wild already unlocked, without free samples. Orders arrive 1 day sooner. A next day order only arrives the same day if it is placed before you open the Shutter Door.")),
+                run => SupplierContacts.IntroduceAllWithoutSamples(run.Shop)));
+            var nightEating = Perk("night_eating");
+            w.Register(new PropertyPerk<bool>(nightEating, Perks.NightEatingState.ActiveProperty, true,
+                new Perks.StartingPerkOption(-1,
+                    title: vanillaTexts.Bind(nightEating, "title", "Indiscriminate Night Eating Disorder"),
+                    description: vanillaTexts.Bind(nightEating, "description", "Occasionally, you will eat a random item that has a calorie value during the night. Taking a ZeroChew Tab helps curb your appetite."))
+                { MindEditable = true },
+                null));
         });
         plan.OnRegister(BuiltInFlows.Difficulties, w =>
         {

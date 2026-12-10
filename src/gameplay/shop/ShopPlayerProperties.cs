@@ -16,6 +16,8 @@ public static class ShopPlayerProperties
     public static readonly PlayerPropertyKey<bool> CartelAccess = new("ps::player_property/cartel_access");
     public static readonly PlayerPropertyKey<decimal> SaleMultiplier = new("ps::player_property/sale_multiplier");
     public static readonly PlayerPropertyKey<int> VisitorAdjustment = new("ps::player_property/visitor_adjustment");
+    public static readonly PlayerPropertyKey<int> BaseAttractivenessAdjustment = new("ps::player_property/base_attractiveness_adjustment");
+    public static readonly PlayerPropertyKey<int> SupplierDeliveryDaysOffset = new("ps::player_property/supplier_delivery_days_offset");
 
     public static readonly PlayerPropertyKey<int> TradePenaltyPercent = new("ps::player_property/trade_penalty_percent");
     public static readonly PlayerPropertyKey<bool> NicotineDependence = new("ps::player_property/nicotine_dependence");

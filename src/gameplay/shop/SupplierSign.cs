@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using ProbablyOverhaul.Agriculture;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
@@ -8,8 +9,24 @@ using ProbablyOverhaul.Story.Content;
 
 namespace ProbablyOverhaul.Shop;
 
-internal sealed class SupplierSign : IDisplayVisitor, ISharableComponent
+public sealed class SupplierSign : IDisplayVisitor, ISharableComponent
 {
+    public static readonly IReadOnlyList<int> MaterialTierDays = Array.AsReadOnly(new[] { 15, 40, 75 });
+    public static readonly IReadOnlyList<int> ScrapGuaranteed = Array.AsReadOnly(new[] { 1, 2, 4, 6 });
+    public static readonly IReadOnlyList<int> ScrapRolls = Array.AsReadOnly(new[] { 4, 4, 6, 8 });
+    public static readonly IReadOnlyList<int> ElectronicGuaranteed = Array.AsReadOnly(new[] { 0, 1, 2, 3 });
+    public static readonly IReadOnlyList<int> PlasticGuaranteed = Array.AsReadOnly(new[] { 2, 3, 4, 5 });
+    public static readonly IReadOnlyList<int> PlasticRolls = Array.AsReadOnly(new[] { 3, 3, 4, 5 });
+    public const int GunsmithMaterialBonus = 4;
+    public const int ThiefGunsmithGunParts = 3;
+
+    public static int GetMaterialTier(int day)
+    {
+        int tier = 0;
+        while (tier < MaterialTierDays.Count && day >= MaterialTierDays[tier]) tier++;
+        return tier;
+    }
+
     private readonly ResourceId sign, scavenger, thief;
     public ResourceId Customer => scavenger;
     internal SupplierSign(string kind, string name)
@@ -84,18 +101,24 @@ internal sealed class SupplierSign : IDisplayVisitor, ISharableComponent
                 Offer("toilet_paper", 100);
                 break;
             case ("Material", false):
+            {
+                int tier = GetMaterialTier(shop.Day);
+                int gunsmithBonus = IsGunsmithShop(shop) ? GunsmithMaterialBonus : 0;
                 Offer("screwdriver", 20);
                 Offer("welder", 10);
                 Offer("wire_cutter", 15);
-                Offer("printer_plastic", chance, 3);
+                Offer("printer_plastic", 100, PlasticGuaranteed[tier] + gunsmithBonus);
+                Offer("printer_plastic", chance, PlasticRolls[tier]);
                 Offer("flux_agent", chance, 2);
+                Offer("common_electronic", 100, ElectronicGuaranteed[tier]);
                 Offer("common_electronic", 80);
                 Offer("wire", chance, 2);
                 Offer("box_cutter", chance2);
                 Offer("kotton_fabric", chance);
-                Offer("scrap_metal", 50, 4);
-                Offer("scrap_metal", 100);
+                Offer("scrap_metal", 100, ScrapGuaranteed[tier] + gunsmithBonus);
+                Offer("scrap_metal", 50, ScrapRolls[tier]);
                 break;
+            }
             case ("Med", false):
                 Offer("birth_control_pill", chance);
                 Offer("birth_control_pill", chance2, 2);
@@ -129,6 +152,7 @@ internal sealed class SupplierSign : IDisplayVisitor, ISharableComponent
             case ("Material", true):
                 Offer("common_electronic", chance, 4);
                 Offer("gun_part", chance, 2);
+                if (IsGunsmithShop(shop)) Offer("gun_part", 100, ThiefGunsmithGunParts);
                 Offer("common_electronic", 100);
                 break;
             case ("Med", true):
@@ -142,4 +166,8 @@ internal sealed class SupplierSign : IDisplayVisitor, ISharableComponent
                 break;
         }
     }
+
+    private static bool IsGunsmithShop(ShopSession shop) =>
+        shop.StartingScenarioId?.Equals(EquipmentSuppliers.Opening) == true ||
+        (shop.TryGet<NetworkAccount>(out var account) && account.HasNetworkUpgrade(FirearmLicensing.Gunsmith));
 }

@@ -910,14 +910,28 @@ public partial class UnityShopScene
         var max = Vector2.Min(new Vector2(view.Grid.Width, view.Grid.Height), Vector2.Max(start, end));
         var low = Vector2Int.FloorToInt(min);
         var bounds = max.x > min.x && max.y > min.y ? new RectInt(low, Vector2Int.CeilToInt(max) - low) : default;
-        if (bounds.Equals(lastBand)) return;
+        bool checkOcclusion = openInventories.Count > 0 && EventSystem.current != null;
+        if (!checkOcclusion && bounds.Equals(lastBand)) return;
         lastBand = bounds;
+        var screenBand = checkOcclusion ? Rect.MinMaxRect(
+            Mathf.Min(pressScreen.x, currentScreen.x), Mathf.Min(pressScreen.y, currentScreen.y),
+            Mathf.Max(pressScreen.x, currentScreen.x), Mathf.Max(pressScreen.y, currentScreen.y)) : default;
         SetSelectionCells(view, false);
         group.Clear();
         foreach (var cell in bounds.allPositionsWithin)
         {
             var item = view.Grid.GetItem(cell.x, cell.y);
-            if (item != null && !InventoryOrganization.IsPinned(item)) group.Add(item);
+            if (item == null || InventoryOrganization.IsPinned(item)) continue;
+            if (checkOcclusion)
+            {
+                float x0 = view.Root.rect.xMin + cell.x * visuals.CellSize;
+                float y1 = view.Root.rect.yMax - cell.y * visuals.CellSize;
+                var c0 = RectTransformUtility.WorldToScreenPoint(camera, view.Root.TransformPoint(new Vector3(x0, y1 - visuals.CellSize)));
+                var c1 = RectTransformUtility.WorldToScreenPoint(camera, view.Root.TransformPoint(new Vector3(x0 + visuals.CellSize, y1)));
+                var cellScreen = Rect.MinMaxRect(Mathf.Min(c0.x, c1.x), Mathf.Min(c0.y, c1.y), Mathf.Max(c0.x, c1.x), Mathf.Max(c0.y, c1.y));
+                if (!TryIntersectBand(screenBand, cellScreen, out var swept) || !IsTopGridAt(area, swept.center)) continue;
+            }
+            group.Add(item);
         }
         SetSelectionCells(view, true); SelectionChanged?.Invoke();
     }

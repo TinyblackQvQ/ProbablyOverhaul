@@ -427,7 +427,13 @@ public static class EquipmentWork
     }
 }
 
-public class EquipmentSockets : ItemComponent, IItemSockets, Trading.ITradeContents, ISlotStorageOwner,
+/// <summary>Reports parent-grid coordinates preventing an equipment item from growing when fitting an attachment.</summary>
+public interface IEquipmentGrowthProbe : IItemComponent
+{
+    bool TryGetRefusedGrowthCells(IGameItem attachment, IList<(int X, int Y)> blockedCells);
+}
+
+public class EquipmentSockets : ItemComponent, IItemSockets, IEquipmentGrowthProbe, Trading.ITradeContents, ISlotStorageOwner,
     IItemDocumentStateComponent, IItemRuntimeLifecycle, IFixedUpdatable, IDynamicItemShape, IItemFlip
 {
     public static readonly ContentFlow<EquipmentSocketLayoutWriter, EquipmentSocketCatalog> Layouts =
@@ -525,6 +531,29 @@ public class EquipmentSockets : ItemComponent, IItemSockets, Trading.ITradeConte
     private bool CanResize(ShapeGrid shape, IGameItem vacating = null) =>
         Owner.CanChangeShape(Flipped ? shape.Mirrored() : shape, Rotation, vacating);
 
+    /// <summary>When <paramref name="attachment"/> matches an empty socket on this equipment but expanding the parent footprint is blocked, fills <paramref name="blockedCells"/> with the obstructing coordinates in the host grid.</summary>
+    public bool TryGetRefusedGrowthCells(IGameItem attachment, IList<(int X, int Y)> blockedCells)
+    {
+        if (blockedCells == null) throw new ArgumentNullException(nameof(blockedCells));
+        blockedCells.Clear();
+        if (attachment == null || Owner == null || !EquipmentWork.IsAllowed(Owner, attachment)) return false;
+        bool hasBlocked = false;
+        for (int i = 0; i < layout.Length; i++)
+        {
+            if (storage.GetSlot(i).Item != null || !Fits(storage, i, attachment)) continue;
+            var projected = Project(storage, i, attachment).Grid;
+            var oriented = Flipped ? projected.Mirrored() : projected;
+            if (Owner.CanChangeShape(oriented, Rotation, attachment))
+            {
+                blockedCells.Clear();
+                return false;
+            }
+            if (!hasBlocked && Owner.TryCollectRefusedGrowth(oriented, Rotation, blockedCells, attachment))
+                hasBlocked = true;
+        }
+        return hasBlocked;
+    }
+
     private bool Change(int index, IGameItem next, out IGameItem removed)
     {
         removed = null;
@@ -532,7 +561,7 @@ public class EquipmentSockets : ItemComponent, IItemSockets, Trading.ITradeConte
         if (!EquipmentWork.IsAllowed(Owner, next, next == null ? previous : null)) return false;
         if (next == null ? previous == null : previous != null || !Fits(storage, index, next)) return false;
         var shape = Project(storage, index, next);
-        if (!CanResize(shape.Grid)) return false;
+        if (!CanResize(shape.Grid, next)) return false;
         var original = assembled;
         var previousPossession = previous?.Components.Possession;
         bool committed = false;

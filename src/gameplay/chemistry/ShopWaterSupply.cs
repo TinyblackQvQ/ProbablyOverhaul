@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Content;
@@ -11,18 +12,123 @@ using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Chemistry;
 
-public sealed class ShopWaterSupply : IHostStateComponent
+public sealed class ShopWaterSupply : IHostStateComponent, IShopWaterSourceSelector
 {
     private static readonly ResourceId State = new("ps","component","water_supply");
-    internal static readonly ResourceId Fixture = StockItem.Item("faucet");
-    internal static readonly ResourceId DrainFixture = StockItem.Item("drain");
-    internal static readonly ResourceId Gutter = new("ps","network_upgrade","gutterflow_tap");
-    internal static readonly ResourceId Rust = new("ps","network_upgrade","rustwater_tap");
+    public static readonly ResourceId Fixture = StockItem.Item("faucet");
+    public static readonly ResourceId DrainFixture = StockItem.Item("drain");
+    public static readonly ResourceId Gutter = new("ps","network_upgrade","gutterflow_tap");
+    public static readonly ResourceId Rust = new("ps","network_upgrade","rustwater_tap");
     ResourceId IHostStateComponent.StateId => State;
     public IModifiableProperty<int> Tier { get; } = new ModifiableProperty<int>(0, Math.Max);
+    private readonly List<ShopWaterSourceEntry> sources = new();
+    private ResourceId? selectedSource;
     private int sampledDay = 1, gutterPurity = 8000, rustPurity = 9000;
+    private I18n.I18n cachedTexts;
+    private I18n.TextRef rustFixtureText, gutterFixtureText;
 
-    public int Purity => Tier.Value >= 2 ? rustPurity : gutterPurity;
+    private string ReadCachedText(I18n.I18n texts, bool rust)
+    {
+        if (texts == null) return "";
+        if (!ReferenceEquals(cachedTexts, texts))
+        {
+            cachedTexts = texts;
+            rustFixtureText = texts.Bind(Rust, "fixture");
+            gutterFixtureText = texts.Bind(Gutter, "fixture");
+        }
+        return (rust ? rustFixtureText : gutterFixtureText)?.Value ?? "";
+    }
+
+    public event Action SourceChanged;
+    public IReadOnlyList<ShopWaterSourceEntry> Sources => sources;
+    public bool IsGutterflowSelected => ActiveEntry()?.Id.Equals(Gutter) == true;
+    public ResourceId? ActiveSourceId => ActiveEntry()?.Id;
+    public int Purity => ActiveEntry()?.ReadPurity() ?? gutterPurity;
+
+    public bool CanSwitch
+    {
+        get
+        {
+            int count = 0;
+            for (int i = 0; i < sources.Count; i++)
+                if (sources[i].IsAvailable() && ++count >= 2) return true;
+            return false;
+        }
+    }
+
+    public ShopWaterSupply() : this(null) { }
+
+    public ShopWaterSupply(I18n.I18n texts)
+    {
+        if (texts != null) ReadCachedText(texts, true);
+        sources.Add(new ShopWaterSourceEntry(Rust, () => rustPurity, () => Tier.Value >= 2,
+            t => ReadCachedText(t ?? cachedTexts, true)));
+        sources.Add(new ShopWaterSourceEntry(Gutter, () => gutterPurity, () => Tier.Value >= 1,
+            t => ReadCachedText(t ?? cachedTexts, false)));
+    }
+
+    public void RegisterSource(ShopWaterSourceEntry source)
+    {
+        if (source == null) throw new ArgumentNullException(nameof(source));
+        var activeBefore = ActiveSourceId;
+        bool canSwitchBefore = CanSwitch;
+        bool replaced = false;
+        for (int i = 0; i < sources.Count; i++)
+            if (sources[i].Id.Equals(source.Id)) { sources[i] = source; replaced = true; break; }
+        if (!replaced) sources.Add(source);
+        if ((replaced && activeBefore?.Equals(source.Id) == true) || !Nullable.Equals(activeBefore, ActiveSourceId) || canSwitchBefore != CanSwitch)
+            SourceChanged?.Invoke();
+    }
+
+    public bool TrySelectSource(ResourceId sourceId)
+    {
+        ShopWaterSourceEntry match = null;
+        for (int i = 0; i < sources.Count; i++)
+            if (sources[i].Id.Equals(sourceId) && sources[i].IsAvailable()) { match = sources[i]; break; }
+        if (match == null) return false;
+        if (ActiveEntry()?.Id.Equals(match.Id) == true && selectedSource.HasValue) return true;
+        selectedSource = match.Id;
+        SourceChanged?.Invoke();
+        return true;
+    }
+
+    public bool TryToggleSource()
+    {
+        var active = ActiveEntry();
+        var available = new List<ShopWaterSourceEntry>(sources.Count);
+        int currentIndex = -1;
+        for (int i = 0; i < sources.Count; i++)
+        {
+            if (!sources[i].IsAvailable()) continue;
+            if (ReferenceEquals(sources[i], active)) currentIndex = available.Count;
+            available.Add(sources[i]);
+        }
+        if (available.Count < 2) return false;
+        selectedSource = available[(currentIndex + 1) % available.Count].Id;
+        SourceChanged?.Invoke();
+        return true;
+    }
+
+    public string ReadActiveFixtureText(I18n.I18n texts) =>
+        ActiveEntry()?.ReadFixtureText?.Invoke(texts) ?? "";
+
+    internal void ResetToRustwater()
+    {
+        selectedSource = null;
+        SourceChanged?.Invoke();
+    }
+
+    private ShopWaterSourceEntry ActiveEntry()
+    {
+        if (selectedSource is { } chosen)
+        {
+            for (int i = 0; i < sources.Count; i++)
+                if (sources[i].Id.Equals(chosen) && sources[i].IsAvailable()) return sources[i];
+        }
+        for (int i = 0; i < sources.Count; i++)
+            if (sources[i].IsAvailable()) return sources[i];
+        return null;
+    }
 
     private void StartDay(int day)
     {
@@ -34,13 +140,19 @@ public sealed class ShopWaterSupply : IHostStateComponent
         }
     }
 
-    JObject IHostStateComponent.SaveState(IItemFactory factory) =>
-        new() { ["day"]=sampledDay, ["gutter"]=gutterPurity, ["rust"]=rustPurity };
+    JObject IHostStateComponent.SaveState(IItemFactory factory)
+    {
+        var data = new JObject { ["day"]=sampledDay, ["gutter"]=gutterPurity, ["rust"]=rustPurity };
+        if (selectedSource is { } chosen) data["source"] = chosen.FullId;
+        return data;
+    }
     void IHostStateComponent.RestoreState(JObject data, IItemFactory factory)
     {
         int day = data.Value<int>("day"), gutter = data.Value<int>("gutter"), rust = data.Value<int>("rust");
         if (day <= 0 || gutter is < 8000 or > 8999 || rust is < 9000 or > 9150)
             throw new ArgumentException("Invalid daily tap water.");
+        string savedSource = data.Value<string>("source");
+        selectedSource = string.IsNullOrEmpty(savedSource) ? null : ResourceId.Parse(savedSource);
         sampledDay = day; gutterPurity = gutter; rustPurity = rust;
     }
 
@@ -50,15 +162,21 @@ public sealed class ShopWaterSupply : IHostStateComponent
         {
             w.OnShopCreated(shop =>
             {
-                var supply = new ShopWaterSupply();
+                var supply = new ShopWaterSupply(shop.Texts);
+                supply.SourceChanged += () =>
+                {
+                    if (shop.TryGet<ShopFacilities>(out var facilities) && facilities.TryGet(Fixture, out var fixture))
+                        fixture.Components.NotifyInformationChanged();
+                };
                 shop.Set(supply);
+                shop.Set<IShopWaterSourceSelector>(supply);
                 shop.NightEnding += s => supply.StartDay(checked(s.Day + 1));
             });
-            void Add(ResourceId id,int price,ResourceId prerequisite,int tier) =>
+            void Add(ResourceId id,int price,ResourceId prerequisite,int tier,Action<ShopSession> apply) =>
                 w.Register(new NetworkUpgradeDefinition(id,w.Texts.Bind(id,"title"),price,prerequisites:new[] { prerequisite },
-                    whileHeld:b => b.Contribute(b.Shop.Get<ShopWaterSupply>().Tier,tier), applyToShop:Install));
-            Add(Gutter,250,Agriculture.FarmConnections.Water,1);
-            Add(Rust,350,Gutter,2);
+                    whileHeld:b => b.Contribute(b.Shop.Get<ShopWaterSupply>().Tier,tier), applyToShop:apply));
+            Add(Gutter,250,Agriculture.FarmConnections.Water,1,Install);
+            Add(Rust,350,Gutter,2,static shop => { Install(shop); shop.Get<ShopWaterSupply>().ResetToRustwater(); });
         });
         plan.OnRegister(BuiltInFlows.StartingScenarios,w => w.OnRunCreated(run => run.DayReady += InstallDrain));
         plan.OnRegister(BuiltInFlows.Items,w =>
@@ -74,6 +192,7 @@ public sealed class ShopWaterSupply : IHostStateComponent
                 var tap = new Tap();
                 b.Add<IShopFixture>(tap);
                 b.Add<IItemDropTarget>(tap);
+                b.Add<IItemContextActions>(tap);
             },"protected_property");
         });
     }
@@ -115,14 +234,28 @@ public sealed class ShopWaterSupply : IHostStateComponent
 
     internal static void Install(ShopSession shop) => shop.Get<ShopFacilities>().TryInstall(Fixture);
 
-    private sealed class Tap : ItemComponent, IShopFixture, IItemDropTarget
+    private sealed class Tap : ItemComponent, IShopFixture, IItemDropTarget, IItemContextActions
     {
         private static readonly ResourceId Sound = new("ps","sound","use_faucet");
         public bool CanRelocate => false;
         public ItemDropHandlers OnDropItem { get; }
         internal Tap() => OnDropItem = new ItemDropHandlers(this,Fill,CanFill);
         private ShopSession Shop => (Owner?.Components.Possession?.Owner as Player)?.Inventory?.Session;
-        private bool CanFill(IGameItem item) => Shop is {} shop && shop.Get<ShopWaterSupply>().Tier.Value > 0 &&
+
+        public void GetActions(IGameItem item, Player player, ICollection<ItemContextAction> actions)
+        {
+            if (Shop is not { } shop || !ReferenceEquals(shop.Player, player)) return;
+            var selector = shop.Get<IShopWaterSourceSelector>();
+            if (!selector.CanSwitch) return;
+            actions.Add(new ItemContextAction(Dialogue.ItemActionText.Toggle, () =>
+            {
+                if (!selector.TryToggleSource()) return;
+                ItemSound.Play(Owner, GameAudio.MechanicalClick);
+                Owner.Components.NotifyInformationChanged();
+            }));
+        }
+        private bool CanFill(IGameItem item) => Shop is {} shop &&
+            shop.TryGet<IShopWaterSourceSelector>(out var selector) && selector.ActiveSourceId.HasValue &&
             shop.Player.HeldItems.Contains(item) && LiquidTransfer.AcceptsPour(item) &&
             item.TryGet<ILiquidContainer>(out var bottle) && item.TryGet<ILiquidCapacity>(out var cap) &&
             bottle.Contents.Volume < cap.Microlitres && WaterStock.Supports(bottle.Contents.Catalog);
@@ -134,7 +267,7 @@ public sealed class ShopWaterSupply : IHostStateComponent
             var bottle = item.Get<ILiquidContainer>();
             var current = bottle.Contents;
             int free = checked((int)(item.Get<ILiquidCapacity>().Microlitres-current.Volume));
-            var sample = WaterStock.SampleAtPurity(current.Catalog,free,1,shop.Get<ShopWaterSupply>().Purity);
+            var sample = WaterStock.SampleAtPurity(current.Catalog,free,1,shop.Get<IShopWaterSourceSelector>().Purity);
             long declared = sample.GetAmount(sample.Catalog.Get(WaterStock.Water)) * 10000L;
             long volumeBeforeFilter = current.Volume + free;
             bool labeled = item.TryGet<IWaterQualityLabel>(out var label);

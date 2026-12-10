@@ -515,7 +515,7 @@ public partial class ShopSession
     public bool OfferCounterItem(IGameItem item, bool queueWhenFull = true)
     {
         RequireAccess();
-        if (ActiveTrade == null || item?.Lifecycle != ItemLifecycle.Alive || item.IsMounted ||
+        if ((ActiveTrade == null && !IsStockingAhead) || item?.Lifecycle != ItemLifecycle.Alive || item.IsMounted ||
             item.Components.InventoryHolder != null || item.Components.Possession != null || IsCustomerStock(item)) return false;
         return OfferDetached(item, null, false, queueWhenFull);
     }
@@ -536,8 +536,8 @@ public partial class ShopSession
                     shape.Grid.GetHeight(shape.Rotation) > FrontCounter.Height) return false;
                 FrontCounter.ShelveOffer(item);
             }
-            ActiveTrade.UpdateItem(CurrentVisit, item);
-            if (stockOffered != null)
+            ActiveTrade?.UpdateItem(CurrentVisit, item);
+            if (stockOffered != null && CurrentVisit != null && ActiveTrade != null)
             {
                 var offer = new ShopStockOffer(this, item);
                 try { stockOffered.Publish(offer); }
@@ -561,7 +561,7 @@ public partial class ShopSession
     {
         using var transfer = ItemPossession.BeginTransfer();
         RequireAccess();
-        if (price < 0 || Player.Credits < price || visit != CurrentVisit || !IsPricedStock(item) || !FrontCounter.RemoveStock(item)) return false;
+        if (price < 0 || Player.Credits < price || visit == null || visit != CurrentVisit || ActiveTrade == null || !IsPricedStock(item) || !FrontCounter.RemoveStock(item)) return false;
         var original = consigned[item];
         RemoveStockTitle(item);
         try
@@ -589,7 +589,7 @@ public partial class ShopSession
     private bool CreateOffer(ResourceId id, long? price, Action<IGameItem> prepare, bool nearCenter)
     {
         RequireAccess();
-        if (price < 0 || ActiveTrade == null) return false;
+        if (price < 0 || (ActiveTrade == null && !IsStockingAhead)) return false;
         var item = factory.Create(id);
         try { prepare?.Invoke(item); return OfferDetached(item, price, nearCenter, true); }
         finally { if (!item.IsHeld() && item.Lifecycle == ItemLifecycle.Alive) item.Destroy(); }

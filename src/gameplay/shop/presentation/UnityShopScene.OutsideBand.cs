@@ -125,13 +125,11 @@ public partial class UnityShopScene
         selectionBand.anchoredPosition = bandLocal.center;
         selectionBand.sizeDelta = bandLocal.size;
 
+        var screenBand = Rect.MinMaxRect(
+            Mathf.Min(outsideBandPress.x, currentScreen.x), Mathf.Min(outsideBandPress.y, currentScreen.y),
+            Mathf.Max(outsideBandPress.x, currentScreen.x), Mathf.Max(outsideBandPress.y, currentScreen.y));
         if (!outsideBandArea.HasValue && outsideBandInner == null)
-        {
-            var screenBand = Rect.MinMaxRect(
-                Mathf.Min(outsideBandPress.x, currentScreen.x), Mathf.Min(outsideBandPress.y, currentScreen.y),
-                Mathf.Max(outsideBandPress.x, currentScreen.x), Mathf.Max(outsideBandPress.y, currentScreen.y));
             TryLockOutsideBand(screenBand, currentScreen);
-        }
 
         if (outsideBandArea.HasValue)
         {
@@ -150,7 +148,10 @@ public partial class UnityShopScene
                 Vector2 Corner(Vector2 local) => PointerPoint(RectTransformUtility.WorldToScreenPoint(cam, rect.TransformPoint(local)));
                 var min = Corner(rect.rect.min);
                 var max = Corner(rect.rect.max);
-                if (bandLocal.Overlaps(Rect.MinMaxRect(min.x, min.y, max.x, max.y))) inner.Selection.Add(cell.Item);
+                if (!bandLocal.Overlaps(Rect.MinMaxRect(min.x, min.y, max.x, max.y))) continue;
+                var cellScreen = ScreenRectOf(rect, cam);
+                if (EventSystem.current != null && (!TryIntersectBand(screenBand, cellScreen, out var swept) || !IsTopInnerAt(inner, swept.center))) continue;
+                inner.Selection.Add(cell.Item);
             }
             PaintInnerSelection(inner);
         }

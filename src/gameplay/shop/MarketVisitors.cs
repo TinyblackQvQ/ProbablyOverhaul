@@ -140,13 +140,13 @@ internal static class MarketVisitors
     }
     private static void WaterBottles(ShopSession shop)
     {
-        shop.OfferCounterItem(StockItem.Item("bottled_water"));
         shop.OfferCounterItem(StockItem.Item("large_bottled_water"));
+        shop.OfferCounterItem(StockItem.Item("water_jug"));
     }
     private static void SmallBottles(ShopSession shop)
     {
-        shop.OfferCounterItem(StockItem.Item("small_bottled_water"));
         shop.OfferCounterItem(StockItem.Item("bottled_water"));
+        shop.OfferCounterItem(StockItem.Item("large_bottled_water"));
     }
     private static void Ice(ShopSession shop)
     {

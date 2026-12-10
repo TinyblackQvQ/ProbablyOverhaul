@@ -161,8 +161,19 @@ internal static partial class WaterMerchants
             if (shop.StartingScenarioId?.Equals(new Resources.ResourceId("ps", "scenario", "chemist")) == true ||
                 shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Chemist))
                 Stock(catalog.Get(StockItem.Item("chemistry_guide_adv")));
+            var printer3dId = StockItem.Item("printer");
+            bool ownsPrinter3d = catalog.TryGet(printer3dId, out var printer3dDef) && owned.Count(printer3dDef) > 0;
+            bool offeredPrinter3d = false;
+            if ((first || second || shop.Offers(static access => access.Wine.Value)) && printer3dDef != null && (!ownsPrinter3d || Roll(25)))
+            {
+                shop.OfferCounterItem(printer3dId, it => Machines.MachineInstructions.Install(shop.ItemFactory, it));
+                offeredPrinter3d = true;
+            }
+            if (ownsPrinter3d || offeredPrinter3d)
+                foreach (var chipId in FirearmLicensing.GetGuaranteedChipIds(shop))
+                    if (catalog.TryGet(chipId, out var chipDef)) shop.OfferCounterItem(chipDef.Id);
             foreach (var chipId in Reloading.ReloadNetworkContent.GetReloadingChipIds(shop))
-                if (catalog.TryGet(chipId, out var chipDef)) Stock(chipDef);
+                if (catalog.TryGet(chipId, out var chipDef) && (owned.Count(chipDef) == 0 || Roll(25))) shop.OfferCounterItem(chipDef.Id);
             OfferNetworkEquipment(shop,catalog,first,second,scanner,printer,analyser,genetics);
 
             if (Roll(8)) OfferJacksonTape(shop);

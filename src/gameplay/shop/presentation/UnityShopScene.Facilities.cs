@@ -51,12 +51,10 @@ public partial class UnityShopScene
             }
             facilityFaces.Add(face.Id,face);
         }
-        if (shop.TryGet<ShopWaterSupply>(out var supply))
+        if (shop.TryGet<IShopWaterSourceSelector>(out var supply))
         {
-            var gutterHint = shop.Texts.Bind(ShopWaterSupply.Gutter,"fixture");
-            var rustHint = shop.Texts.Bind(ShopWaterSupply.Rust,"fixture");
             layout.Faucet = MountPlumbing(ShopWaterSupply.Fixture,"Water tap",_ =>
-                supply.Tier.Value >= 2 ? rustHint.Value : gutterHint.Value, visuals.DrawPlumbing);
+                supply.ReadActiveFixtureText(shop.Texts), visuals.DrawPlumbing);
             layout.Drain = MountPlumbing(ShopWaterSupply.DrainFixture,"Drain",item => item.Description);
         }
         facilityLayoutVersion=-1; RefreshFacilities();
@@ -91,6 +89,11 @@ public partial class UnityShopScene
                 shop.DropOn(quickTool, itemTarget);
         });
         button.transition = Selectable.Transition.None;
+        rect.gameObject.AddComponent<PlumbingRightClick>().Action = position =>
+        {
+            if (face.Item != null && !shop.IsOutside && !CancelSecondaryAction())
+                ShowItemMenu(new ShopWindowTarget(ShopArea.Facilities, face.Item), position, rect);
+        };
         ShopHoverOutline.Bind(button,spriteHighlight);
         facilityFaces.Add(face.Id,face);
         return rect;
@@ -203,5 +206,15 @@ public partial class UnityShopScene
         foreach (var face in facilityFaces.Values)
             if (face.Item!=null) face.Item.Components.InformationChanged-=face.Refresh;
         facilityFaces.Clear();
+    }
+}
+
+internal sealed class PlumbingRightClick : MonoBehaviour, UnityEngine.EventSystems.IPointerClickHandler
+{
+    internal Action<Vector2> Action { get; set; }
+    public void OnPointerClick(UnityEngine.EventSystems.PointerEventData data)
+    {
+        if (data.button == UnityEngine.EventSystems.PointerEventData.InputButton.Right)
+            Action?.Invoke(data.position);
     }
 }

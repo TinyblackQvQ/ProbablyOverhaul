@@ -189,6 +189,110 @@ public sealed class UniversalModule : ItemComponent, IModuleLootRoll,
     public int Count => affixes.Count;
     public ModuleAffixDefinition GetAffix(int index) => affixes[index].Def;
     public bool TryAddAffix(ResourceId id) => catalog.TryGetValue(id,out var definition) && Add(definition);
+
+    public bool CanRemoveAffix(ResourceId id) => !ruined && FindAffixIndex(id) is >= 0 and int i && affixes[i].Def.IsReversible;
+
+    public bool TryRemoveAffix(ResourceId id)
+    {
+        var owner = Owner ?? throw new ObjectDisposedException(nameof(UniversalModule));
+        owner.Runtime?.RequireMainThread();
+        if (ruined) return false;
+        int index = FindAffixIndex(id);
+        if (index < 0) return false;
+        var existing = affixes[index];
+        if (!existing.Def.IsReversible) return false;
+        var undoState = new ModuleAffixState(tier, (JObject)existing.Data.DeepClone()) { Stats = BaseStats, PriceAdjustment = priceAdjustment };
+        existing.Def.Remove.Value(undoState);
+        var previousStats = SavedStats;
+        long previousPrice = priceAdjustment;
+        using var transfer = ItemPossession.BeginTransfer();
+        bool removed = false;
+        try
+        {
+            Unmount(existing);
+            affixes.RemoveAt(index);
+            removed = true;
+            priceAdjustment = undoState.PriceAdjustment;
+            SetPermanentStats(undoState.Stats);
+            return true;
+        }
+        catch (Exception error)
+        {
+            List<Exception> failures = null;
+            if (removed) affixes.Insert(index, existing);
+            priceAdjustment = previousPrice;
+            try { SetPermanentStats(previousStats); }
+            catch (Exception cleanup) { (failures ??= new() { error }).Add(cleanup); }
+            if (created && existing.Binding == null)
+            {
+                try { Mount(existing); }
+                catch (Exception cleanup) { (failures ??= new() { error }).Add(cleanup); }
+            }
+            if (failures != null) throw new AggregateException(failures);
+            throw;
+        }
+    }
+
+    public bool TryReplaceAffix(ResourceId currentId, ResourceId replacementId)
+    {
+        var owner = Owner ?? throw new ObjectDisposedException(nameof(UniversalModule));
+        owner.Runtime?.RequireMainThread();
+        if (ruined || currentId.Equals(replacementId) || !catalog.TryGetValue(replacementId, out var nextDef)) return false;
+        int index = FindAffixIndex(currentId);
+        if (index < 0) return false;
+        var existing = affixes[index];
+        if (!existing.Def.IsReversible) return false;
+        var remaining = new List<Affix>(affixes.Count - 1);
+        for (int i = 0; i < affixes.Count; i++)
+            if (i != index) remaining.Add(affixes[i]);
+        if (!CanAdd(nextDef, remaining)) return false;
+
+        var undoState = new ModuleAffixState(tier, (JObject)existing.Data.DeepClone()) { Stats = BaseStats, PriceAdjustment = priceAdjustment };
+        existing.Def.Remove.Value(undoState);
+        var nextData = new JObject();
+        var nextState = new ModuleAffixState(tier, nextData) { Stats = undoState.Stats, PriceAdjustment = undoState.PriceAdjustment };
+        nextDef.Initialize.Value(nextState);
+        var replacement = new Affix(nextDef, nextData);
+
+        var previousStats = SavedStats;
+        long previousPrice = priceAdjustment;
+        using var transfer = ItemPossession.BeginTransfer();
+        bool replaced = false;
+        try
+        {
+            Unmount(existing);
+            affixes[index] = replacement;
+            replaced = true;
+            priceAdjustment = nextState.PriceAdjustment;
+            SetPermanentStats(nextState.Stats);
+            if (created) Mount(replacement);
+            return true;
+        }
+        catch (Exception error)
+        {
+            List<Exception> failures = null;
+            try { Unmount(replacement); }
+            catch (Exception cleanup) { (failures ??= new() { error }).Add(cleanup); }
+            if (replaced) affixes[index] = existing;
+            priceAdjustment = previousPrice;
+            try { SetPermanentStats(previousStats); }
+            catch (Exception cleanup) { (failures ??= new() { error }).Add(cleanup); }
+            if (created && existing.Binding == null)
+            {
+                try { Mount(existing); }
+                catch (Exception cleanup) { (failures ??= new() { error }).Add(cleanup); }
+            }
+            if (failures != null) throw new AggregateException(failures);
+            throw;
+        }
+    }
+
+    private int FindAffixIndex(ResourceId id)
+    {
+        for (int i = 0; i < affixes.Count; i++)
+            if (affixes[i].Def.Id.Equals(id)) return i;
+        return -1;
+    }
     private bool CanAdd(ModuleAffixDefinition def, List<Affix> installed)
     {
         if (ruined || installed.Count >= 2 || !AcceptsAffix(def)) return false;

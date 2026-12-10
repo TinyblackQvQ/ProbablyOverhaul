@@ -39,6 +39,50 @@ public sealed class FirearmLicensing : Components.IComponent
             if (permits.Has(ammo, level) && !permits.Has(SecuritySupply, level))
                 permits.Set(SecuritySupply, level, true);
     }
+    /// <summary>Public extensible chip ID lists guaranteed (when unowned) per unlocked gun permit tier.</summary>
+    public static readonly System.Collections.Generic.IList<ResourceId> PermitIChipIds = new System.Collections.Generic.List<ResourceId>(Array.ConvertAll(new[]
+    {
+        "printer_chip_pistol", "printer_chip_22_mag", "printer_chip_22_mag_high",
+        "printer_chip_handmade_pistol_frame", "printer_chip_box_cutter", "printer_chip_kitchen_knife"
+    }, StockItem.Item));
+
+    public static readonly System.Collections.Generic.IList<ResourceId> PermitIIChipIds = new System.Collections.Generic.List<ResourceId>(Array.ConvertAll(new[]
+    {
+        "printer_chip_10_mag", "printer_chip_10_mag_high", "printer_chip_heavy_handmade_pistol_frame",
+        "printer_chip_hatchet", "printer_chip_kitchen_cleaver"
+    }, StockItem.Item));
+
+    public static readonly System.Collections.Generic.IList<ResourceId> PermitIIIChipIds = new System.Collections.Generic.List<ResourceId>(Array.ConvertAll(new[]
+    {
+        "printer_chip_combat_knife", "printer_chip_combat_machete"
+    }, StockItem.Item));
+
+    public const int GunsmithBayChanceWhenOwned = 50;
+
+    /// <summary>Returns unowned printer chips guaranteed by the shop's unlocked firearm permit upgrades.</summary>
+    public static System.Collections.Generic.List<ResourceId> GetGuaranteedChipIds(ShopSession shop)
+    {
+        var result = new System.Collections.Generic.List<ResourceId>();
+        if (shop == null || !shop.TryGet<NetworkAccount>(out var account) || !account.HasNetworkUpgrade(applications[0]))
+            return result;
+        var items = shop.Catalog.Results.Get(BuiltInFlows.Items);
+        var held = shop.Player.HeldItems;
+        var seen = new System.Collections.Generic.HashSet<ResourceId>();
+        void Collect(System.Collections.Generic.IList<ResourceId> pool)
+        {
+            for (int i = 0; i < pool.Count; i++)
+            {
+                var id = pool[i];
+                if (seen.Add(id) && items.TryGet(id, out var def) && held.Count(def) == 0)
+                    result.Add(id);
+            }
+        }
+        Collect(PermitIChipIds);
+        if (account.HasNetworkUpgrade(applications[1])) Collect(PermitIIChipIds);
+        if (account.HasNetworkUpgrade(applications[2])) Collect(PermitIIIChipIds);
+        return result;
+    }
+
     private static readonly ResourceId seller = new("ps", "customer", "retired_gunsmith"), officer = new("ps", "customer", "permit_officer");
     private static readonly ResourceId[] documents = Array.ConvertAll(new[] { "permit_gun_1", "permit_gun_2", "permit_gun_3" }, StockItem.Item);
     private static readonly int[] issueAt = { 20, 50, 80 }, revokeBelow = { 0, 30, 60 };
@@ -225,6 +269,18 @@ public sealed class FirearmLicensing : Components.IComponent
         (3, StockItem.Item("smg"), 40, EquipmentGrade.Fair),
         (3, StockItem.Item("shotgun"), 30, EquipmentGrade.Poor),
         (3, StockItem.Item("shotgun"), 30, EquipmentGrade.Fair),
+        (3, StockItem.Item("shotgun_ammo"), 50, null),
+        (3, StockItem.Item("shotgun_ammo"), 50, null),
+        (3, StockItem.Item("shotgun_ammo_nl"), 50, null),
+        (3, StockItem.Item("shotgun_ammo_nl"), 50, null),
+        (3, StockItem.Item("shotgun_ammo_p"), 30, null),
+        (3, StockItem.Item("shotgun_ammo_p"), 30, null),
+        (3, StockItem.Item("grenade_ammo_nl"), 30, null),
+        (3, StockItem.Item("grenade_ammo_nl"), 30, null),
+        (3, StockItem.Item("grenade_ammo"), 20, null),
+        (3, StockItem.Item("grenade_ammo"), 20, null),
+        (3, StockItem.Item("grenade_ammo_p"), 10, null),
+        (3, StockItem.Item("grenade_ammo_s"), 10, null),
         (3, StockItem.Item("stock"), 30, null),
         (3, StockItem.Item("short_stock"), 30, null),
         (3, StockItem.Item("gl"), 30, null),
@@ -254,6 +310,7 @@ public sealed class FirearmLicensing : Components.IComponent
         (1, StockItem.Item("laser"), 50, null),
         (1, StockItem.Item("compensator"), 50, null),
         (1, StockItem.Item("silencer"), 50, null),
+        (1, StockItem.Item("barrel"), 50, null),
     };
     internal void OfferSecurityStock()
     {
@@ -285,14 +342,26 @@ public sealed class FirearmLicensing : Components.IComponent
     private void Stock()
     {
         var rng = GameplayRandom.Current;
+        var items = shop.Catalog.Results.Get(BuiltInFlows.Items);
+        var gunBayId = StockItem.Item("storage_bay_gun");
         shop.OfferCounterItem(StockItem.Item("printer"), item => Machines.MachineInstructions.Install(shop.ItemFactory,item));
-        foreach (var item in guaranteed) shop.OfferCounterItem(item);
+        if (items.TryGet(gunBayId, out var gunBayDef) && (shop.Player.HeldItems.Count(gunBayDef) == 0 || rng.Next(100) < GunsmithBayChanceWhenOwned))
+            shop.OfferCounterItem(gunBayId);
+        var guaranteedChips = new System.Collections.Generic.HashSet<ResourceId>(GetGuaranteedChipIds(shop));
+        foreach (var chip in guaranteedChips) shop.OfferCounterItem(chip);
+        void OfferChip(ResourceId id, int chance)
+        {
+            if (!guaranteedChips.Contains(id) && (chance >= 100 || rng.Next(100) < chance))
+                shop.OfferCounterItem(id);
+        }
+        foreach (var item in guaranteed) OfferChip(item, 100);
         foreach (var item in Reloading.ReloadNetworkContent.GetReloadingStockIds(shop)) shop.OfferCounterItem(item);
-        foreach (var chip in earlyChips) if (rng.Next(100) < (shop.Day >= 20 ? 40 : 15)) shop.OfferCounterItem(chip);
+        int earlyChance = shop.Day >= 20 ? 40 : 15;
+        foreach (var chip in earlyChips) OfferChip(chip, earlyChance);
         if (shop.Day >= 20 && rng.Next(100) < 25) shop.OfferCounterItem(doubleChip);
         var permissions = shop.Player.Get<ITradePermits>();
         int bonus = (permissions.Has(guns, 2) ? 1 : 0) + (permissions.Has(guns, 3) ? 1 : 0);
         foreach (var entry in rotating)
-            if (rng.Next(100) < entry.Chance + entry.Bonus * bonus) shop.OfferCounterItem(entry.Item);
+            OfferChip(entry.Item, entry.Chance + entry.Bonus * bonus);
     }
 }

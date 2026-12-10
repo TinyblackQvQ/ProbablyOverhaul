@@ -12,8 +12,18 @@ using ProbablyOverhaul.Story.Content;
 
 namespace ProbablyOverhaul.Shop;
 
-internal static class EquipmentSuppliers
+public static class EquipmentSuppliers
 {
+    public const int SecondGunBaseChance = 50;
+    public const int ThirdGunBaseChance = 25;
+
+    /// <summary>Reputation-adjusted probability for lower-level and mercenary gun sellers to bring an additional firearm.</summary>
+    public static int GetExtraGunChance(ShopSession shop, int baseChance)
+    {
+        int llRep = shop == null ? 0 : (int)shop.Player.Reputation.ForFaction(FactionRanks.Lower).Amount;
+        return Math.Clamp(baseChance + llRep / 2, (baseChance + 1) / 2, 100);
+    }
+
     internal static readonly ResourceId Sign = StockItem.Item("sign_firearm"), HeavySign = StockItem.Item("sign_firearm_heavy");
     internal static readonly ResourceId Opening = new("ps", "scenario", "gunsmith");
     internal static readonly ResourceId Lower = new("ps", "customer", "ll_gun_seller");
@@ -52,6 +62,7 @@ internal static class EquipmentSuppliers
             new("rds", 20),
             new("rds_makeshift", 30),
             new("silencer", 20),
+            new("barrel", 20),
             new("silencer_makeshift", 30),
             new("pistol_switch", 12),
             new("internal_springs", 12),
@@ -69,6 +80,7 @@ internal static class EquipmentSuppliers
             new("laser", 30),
             new("rds", 30),
             new("silencer", 30),
+            new("barrel", 30),
             new("internal_springs", 15),
             new("internal_springs_improved", 30),
             new("trigger_group", 15),
@@ -98,6 +110,7 @@ internal static class EquipmentSuppliers
             new("laser2", 15),
             new("rds", 30),
             new("silencer", 30),
+            new("barrel", 30),
             new("silencer2", 15),
             new("compensator", 15),
             new("internal_springs", 15),
@@ -172,14 +185,23 @@ internal static class EquipmentSuppliers
     private static void Supply(ShopSession shop, int tier)
     {
         var random = GameplayRandom.Current;
-        var id = tier switch { 0 => handmade, 1 => random.Next(100) < 25 ? revolver : heavy, _ => random.Next(100) < 75 ? service : automatic };
-        shop.OfferCounterItem(id, item =>
+        void OfferGun()
         {
-            item.Get<IEquipmentGrade>().Grade = random.Next(2) == 0 ? EquipmentGrade.Poor : EquipmentGrade.Fair;
-            if (!id.Equals(automatic)) return;
-            if (random.Next(100) < 30) Fit(shop.ItemFactory, item, StockItem.Item("bipod"));
-            if (random.Next(100) < 20) Fit(shop.ItemFactory, item, StockItem.Item("mag_10mm_smg_box"));
-        });
+            var id = tier switch { 0 => handmade, 1 => random.Next(100) < 25 ? revolver : heavy, _ => random.Next(100) < 75 ? service : automatic };
+            shop.OfferCounterItem(id, item =>
+            {
+                item.Get<IEquipmentGrade>().Grade = random.Next(2) == 0 ? EquipmentGrade.Poor : EquipmentGrade.Fair;
+                if (!id.Equals(automatic)) return;
+                if (random.Next(100) < 30) Fit(shop.ItemFactory, item, StockItem.Item("bipod"));
+                if (random.Next(100) < 20) Fit(shop.ItemFactory, item, StockItem.Item("mag_10mm_smg_box"));
+            });
+        }
+        OfferGun();
+        if (tier is 0 or 1)
+        {
+            if (random.Next(100) < GetExtraGunChance(shop, SecondGunBaseChance)) OfferGun();
+            if (random.Next(100) < GetExtraGunChance(shop, ThirdGunBaseChance)) OfferGun();
+        }
         foreach (var rule in supplies[tier])
             for (int i = 0; i < rule.Rolls; i++)
                 if (random.Next(100) < rule.Chance) shop.OfferCounterItem(rule.Item);

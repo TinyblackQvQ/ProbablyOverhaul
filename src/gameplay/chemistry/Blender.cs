@@ -7,6 +7,7 @@ using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Machines;
 using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Runtime;
 using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Chemistry;
@@ -18,18 +19,29 @@ public sealed class BlendableIngredient : IBlendableIngredient, ISharableCompone
     public BlendableIngredient(IComposableMatter composition) => Composition = composition ?? throw new ArgumentNullException(nameof(composition));
 }
 public interface IChemistryModule : IItemComponent { }
-public interface IBlender : IItemComponent { int Blend(); }
+public interface IBlender : IItemComponent
+{
+    bool AutoBlend { get; }
+    void SetAutoBlend(bool enabled);
+    int Blend();
+}
 
-internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, IItemWindow, IItemPanelCommands, IItemPanelCommandRevision, IItemInfoProvider
+internal sealed class Blender : ItemComponent, IBlender, IAutoFlushStorage, IItemContextActions, IManualMachineAction,
+    IFixedUpdatable, IItemRuntimeLifecycle, IItemStateComponent, IItemWindow, IItemPanelCommands, IItemPanelCommandRevision, IItemInfoProvider
 {
     public const int Bottle = 0;
     internal static readonly SlotGrid Input = new(1, 4, 4), Modules = new(17, 4, 4);
-    private readonly Workstation trays;
+    private readonly BlenderTrays trays;
     private readonly FarmPanel panel;
-    private readonly I18n.TextRef contentLost, startLabel;
-    private Blender(Workstation trays, FarmPanel panel, I18n.TextRef contentLost, I18n.TextRef startLabel)
+    private readonly I18n.TextRef contentLost, startLabel, autoOn, autoOff;
+    private bool pending, blendedDuringInsertion;
+    private IDisposable nextFrame;
+    public bool AutoBlend { get; private set; }
+    private Blender(BlenderTrays trays, FarmPanel panel, I18n.TextRef contentLost, I18n.TextRef startLabel, I18n.TextRef autoOn, I18n.TextRef autoOff)
     {
         this.trays = trays; this.panel = panel; this.contentLost = contentLost; this.startLabel = startLabel;
+        this.autoOn = autoOn; this.autoOff = autoOff;
+        this.trays.Inserted = OnInserted;
     }
     private sealed class ChemistryModule : ItemComponent, IChemistryModule, IModuleFastening, IItemStateComponent
     {
@@ -46,6 +58,8 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
     }
     private sealed class BlenderTrays : Workstation, ISocketStorage
     {
+        internal Action<IGameItem> Inserted { get; set; }
+        internal bool Restoring { get; private set; }
         internal BlenderTrays(MachineDefinition def, IItemFactory factory) : base(def, factory, 33, (item, slot) =>
             slot == Bottle ? item.TryGet<ILiquidContainer>(out _) :
             Modules.ContainsIndex(slot) ? item.TryGet<IChemistryModule>(out _) :
@@ -56,7 +70,15 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
         {
             if (!base.TryPutItem(item, index, rotation, side)) return false;
             if (Modules.ContainsIndex(index) && item.TryGet<IModuleFastening>(out var fastening)) fastening.Stuck = true;
+            else if (!Restoring && (index == Bottle || Input.ContainsIndex(index)))
+                Inserted?.Invoke(Input.ContainsIndex(index) ? item : null);
             return true;
+        }
+        public override void ReadData(JObject data, int version, IItemFactory operation)
+        {
+            Restoring = true;
+            try { base.ReadData(data, version, operation); }
+            finally { Restoring = false; }
         }
         protected override bool CanExport(int index, string side) =>
             base.CanExport(index,side) && (!Modules.ContainsIndex(index) || CanRemoveInstalledModule(index));
@@ -85,6 +107,8 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
             var texts = w.Texts.ForSource(blenderId.Source);
             var contentLost = texts.Bind(blenderId, "content_lost", "Content Lost: {0}%");
             var startLabel = texts.Bind(blenderId, "start", "Start");
+            var autoOn = texts.Bind(blenderId, "auto_on", "Auto Blend: On");
+            var autoOff = texts.Bind(blenderId, "auto_off", "Auto Blend: Off");
             var machine = new WorkstationDefinition(blenderId, ShapeGrid.Rectangle(3, 3), (b, d) =>
             {
                 Gameplay.ShabbyItemCondition.AttachTo(b);
@@ -101,8 +125,10 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
                 b.Add<IMachineSectionLayout>(panel);
                 b.Add<ShopSpriteReference>(machineArt);
                 b.Add<IItemSpriteVariant>(new FarmArtwork(_ => trays.GetSlot(Bottle).Item == null ? machineArt : loadedArt));
-                var action = new Blender(trays, panel, contentLost, startLabel);
+                var action = new Blender(trays, panel, contentLost, startLabel, autoOn, autoOff);
                 b.Add<IBlender>(action);
+                b.Add<IAutoFlushStorage>(action);
+                b.Add<IItemContextActions>(action);
                 b.Add<IManualMachineAction>(action);
                 b.Add<IItemWindow>(action);
                 b.Add<IItemCommands>(action);
@@ -123,6 +149,67 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
     public ItemWindowContent Build(IGameItem item) =>
         new ItemInventoryWindow(panel, this, null, controls => controls.SectionRow(MachineSection.Standard(panel, this)), sectionFrames: true);
 
+    public void GetActions(IGameItem item, Players.Player player, ICollection<ItemContextAction> actions)
+    {
+        if (!ReferenceEquals(item.Components.Possession?.Owner, player)) return;
+        actions.Add(new ItemContextAction(Dialogue.ItemActionText.Toggle, () => SetAutoBlend(!AutoBlend)));
+    }
+
+    public void SetAutoBlend(bool enabled)
+    {
+        Owner.Runtime?.RequireMainThread();
+        if (AutoBlend == enabled) return;
+        if (blendedDuringInsertion) ItemSound.Play(Owner, GameAudio.Blender);
+        pending = blendedDuringInsertion = false;
+        AutoBlend = enabled;
+        ItemSound.Play(Owner, GameAudio.MechanicalClick);
+        CancelFrame();
+        if (enabled) Blend();
+        MarkDataChanged();
+    }
+
+    private void OnInserted(IGameItem added)
+    {
+        if (!AutoBlend || trays.Busy || trays.Restoring || Owner?.Lifecycle != ItemLifecycle.Alive) return;
+        if (added != null) blendedDuringInsertion |= BlendExcept(added) > 0;
+        pending = true;
+        Schedule(Owner.Runtime);
+    }
+
+    public void OnMount(ItemRuntimeContext context) => Schedule(context);
+    public void OnUnmount() => CancelFrame();
+    private void Schedule(ItemRuntimeContext context)
+    {
+        if (pending && context != null) nextFrame ??= context.NextFrame(FinishPending);
+    }
+    private void CancelFrame()
+    {
+        nextFrame?.Dispose();
+        nextFrame = null;
+    }
+    public void OnFixedUpdate(double elapsedSeconds)
+    {
+        if (Owner.Runtime == null && pending) FinishPending();
+    }
+    private void FinishPending()
+    {
+        nextFrame = null;
+        if (!pending) return;
+        pending = false;
+        bool alreadyBlended = blendedDuringInsertion;
+        blendedDuringInsertion = false;
+        if (Owner?.Lifecycle != ItemLifecycle.Alive) return;
+        if (AutoBlend && BlendExcept(null) > 0 || alreadyBlended)
+            ItemSound.Play(Owner, GameAudio.Blender);
+    }
+    public bool FlushPending()
+    {
+        if (!pending || !AutoBlend || trays.Busy || Owner?.Lifecycle != ItemLifecycle.Alive) return false;
+        if (BlendExcept(null) <= 0) return false;
+        blendedDuringInsertion = true;
+        return true;
+    }
+
     private int YieldPercent()
     {
         int modules = 0;
@@ -136,6 +223,18 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
         int loss = 100 - YieldPercent();
         output.Add(new ItemInfoEntry(contentLost.Format(loss), null,
             loss > 0 ? Presentation.ItemHintStyle.Warning : Presentation.ItemHintStyle.Complete));
+        output.Add(new ItemInfoEntry($"<color={(AutoBlend ? "#7DD87D" : "#E87070")}><b>{(AutoBlend ? autoOn.Value : autoOff.Value)}</b></color>"));
+    }
+
+    public string StateKey => "ps::component/blender";
+    public int SchemaVersion => 1;
+    public JObject SaveData() => new() { ["auto"] = AutoBlend };
+    public void ReadData(JObject data, int version)
+    {
+        if (version != 1 || data?["auto"]?.Type != JTokenType.Boolean) throw new ArgumentException("Invalid blender state.");
+        CancelFrame();
+        AutoBlend = (bool)data["auto"];
+        pending = blendedDuringInsertion = false;
     }
 
     private bool CanBlend()
@@ -150,6 +249,13 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
     public bool Activate() => Blend() > 0;
     public int Blend()
     {
+        int count = BlendExcept(null);
+        if (count > 0) ItemSound.Play(Owner, GameAudio.Blender);
+        return count;
+    }
+
+    private int BlendExcept(IGameItem except)
+    {
         Owner.Runtime?.RequireMainThread();
         if (trays.Busy || Owner.Lifecycle != ItemLifecycle.Alive) return 0;
         var bottle = trays.GetSlot(Bottle).Item;
@@ -161,7 +267,8 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
         foreach (var p in trays.Slots.Contents)
         {
             if (Modules.ContainsIndex(p.OriginIndex)) modules++;
-            if (Input.ContainsIndex(p.OriginIndex) && p.Item.TryGet<IBlendableIngredient>(out _)) ingredients.Add(p.Item);
+            if (!ReferenceEquals(p.Item, except) && Input.ContainsIndex(p.OriginIndex) && p.Item.TryGet<IBlendableIngredient>(out _))
+                ingredients.Add(p.Item);
         }
         int yieldPercent = modules switch { 0 => 65, 1 => 80, 2 => 90, 3 => 95, _ => 100 };
         int count = 0;
@@ -189,7 +296,6 @@ internal sealed class Blender : ItemComponent, IBlender, IManualMachineAction, I
             }
         }
         finally { trays.Busy = false; }
-        if (count > 0) ItemSound.Play(Owner, GameAudio.Blender);
         return count;
     }
 }

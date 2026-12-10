@@ -25,6 +25,9 @@ public interface IModuleAffixes : IItemComponent
     int Count { get; }
     ModuleAffixDefinition GetAffix(int index);
     bool TryAddAffix(ResourceId id);
+    bool CanRemoveAffix(ResourceId id);
+    bool TryRemoveAffix(ResourceId id);
+    bool TryReplaceAffix(ResourceId currentId, ResourceId replacementId);
 }
 
 /// <summary>A module jammed in its current machine can be freed with an extractor.</summary>
@@ -128,11 +131,15 @@ public enum ModuleAffixTarget { Module, Node, Both }
 
 public sealed class ModuleAffixDefinition : FunctionDefinition
 {
+    internal static readonly Action<ModuleAffixState> NoStateAction = static _ => { };
     internal static readonly Action<ModuleAffixBinding> NoBinding = static _ => { };
     internal static readonly Action<ModuleAffixState, Random> NoUse = static (_, _) => { };
     public ModuleAffixTarget Target { get; }
+    public bool Reversible { get; set; }
+    public bool IsReversible => Reversible || Remove.Value != NoStateAction;
     public HandlerSlot<Func<ItemInfo>> BuildInfo { get; }
     public HandlerSlot<Action<ModuleAffixState>> Initialize { get; }
+    public HandlerSlot<Action<ModuleAffixState>> Remove { get; }
     public HandlerSlot<Action<ModuleAffixBinding>> OnMount { get; }
     public HandlerSlot<Action<ModuleAffixBinding>> OnUnmount { get; }
     public HandlerSlot<Action<ModuleAffixState, Random>> OnUse { get; }
@@ -145,7 +152,8 @@ public sealed class ModuleAffixDefinition : FunctionDefinition
         Target = target;
         Excludes = Array.AsReadOnly((ResourceId[])excludes.Clone());
         BuildInfo = DefineFunction<Func<ItemInfo>>(static () => default, nameof(BuildInfo));
-        Initialize = DefineFunction<Action<ModuleAffixState>>(static _ => { }, nameof(Initialize));
+        Initialize = DefineFunction(NoStateAction, nameof(Initialize));
+        Remove = DefineFunction(NoStateAction, nameof(Remove));
         OnMount = DefineFunction(NoBinding, nameof(OnMount));
         OnUnmount = DefineFunction(NoBinding, nameof(OnUnmount));
         OnUse = DefineFunction(NoUse, nameof(OnUse));
@@ -158,6 +166,27 @@ public static class ModuleAffixes
         Definitions = new(new ResourceId("ps","flow","module_affixes"));
     internal static FlowOrdering DefineFlow(RegistrationPlan plan) => plan.DefineDefinitions(Definitions);
 
+    /// <summary>Inverts a truncated float multiplier on a module stat matching upstream ModuleEffectHelper.UndoStatMult.</summary>
+    public static int UndoScaledStat(int stat, float multiplier)
+    {
+        if (stat == 0 || multiplier <= 0f) return stat;
+        int approx = (int)Math.Round(stat / multiplier, MidpointRounding.ToEven);
+        int best = 0;
+        bool found = false;
+        for (int candidate = approx - 2; candidate <= approx + 2; candidate++)
+        {
+            if ((int)(candidate * multiplier) == stat && (!found || Math.Abs(candidate) > Math.Abs(best)))
+            {
+                best = candidate;
+                found = true;
+            }
+        }
+        return found ? best : (int)(stat / multiplier);
+    }
+
+    public static ModuleStats UndoScale(ModuleStats stats, float multiplier) =>
+        new(UndoScaledStat(stats.Performance, multiplier), UndoScaledStat(stats.Efficiency, multiplier), UndoScaledStat(stats.Quality, multiplier));
+
     internal static void Register(RegistrationPlan plan, Func<ResourceId,string,string,string,I18n.TextRef> bind) => plan.OnRegister(Definitions,w =>
     {
         var readers = w.Results.Get(ModuleStatReader.Definitions);
@@ -166,9 +195,14 @@ public static class ModuleAffixes
             => AddFor(ModuleAffixTarget.Module, id, multiplier, price, conflicts);
         ModuleAffixDefinition AddFor(ModuleAffixTarget target, string id, float multiplier, int price, params string[] conflicts)
         {
-            var def = new ModuleAffixDefinition(Id(id),target,Array.ConvertAll(conflicts, Id));
+            var def = new ModuleAffixDefinition(Id(id),target,Array.ConvertAll(conflicts, Id)) { Reversible = true };
             w.Register(def);
             w.ReplaceMain(def.Initialize, m => { m.Stats = m.Stats.Scale(multiplier); m.PriceAdjustment += price*m.Tier; });
+            w.ReplaceMain(def.Remove, m =>
+            {
+                if (multiplier != 1f) m.Stats = UndoScale(m.Stats, multiplier);
+                m.PriceAdjustment -= price * m.Tier;
+            });
             if (bind != null)
             {
                 var title = bind(def.Id,"name","mech_module_effect_"+id+"_name",id.Replace('_',' '));
@@ -230,6 +264,17 @@ public static class ModuleAffixes
             var s = state.Stats;
             state.Data["limits"] = new ModuleStats(Math.Max(0,s.Performance),Math.Max(0,s.Efficiency),Math.Max(0,s.Quality)).Scale(2).Save();
             state.Stats = new(Math.Min(s.Performance,0),Math.Min(s.Efficiency,0),Math.Min(s.Quality,0));
+        });
+        w.ReplaceMain(learning.Remove, state =>
+        {
+            if (state.Data["limits"] is JArray limits)
+            {
+                var max = ModuleStats.Read(limits);
+                static int Restore(int current, int limit) => limit > 0 ? limit / 2 : current;
+                var current = state.Stats;
+                state.Stats = new(Restore(current.Performance, max.Performance), Restore(current.Efficiency, max.Efficiency), Restore(current.Quality, max.Quality));
+                state.Data.Remove("limits");
+            }
         });
         w.ReplaceMain(learning.OnUse, (state,_) =>
         {
