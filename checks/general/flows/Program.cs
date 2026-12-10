@@ -3169,9 +3169,27 @@ partial class Program
             var genome = seedItem.Get<IPlantGeneHost>();
             var traitsCatalog = reg.Results.Get(AgricultureFlows.PlantGenes);
             var fastGrow = traitsCatalog[ResourceId.Parse("ps::plant_gene/fast_grower")];
+            var slowGrow = traitsCatalog[ResourceId.Parse("ps::plant_gene/slow_grower")];
+            genome.SetInitialRank(slowGrow, 1);
             genome.SetInitialRank(fastGrow, 2);
-            if (!genome.InitialTraits.Any(t => ReferenceEquals(t.Gene, fastGrow) && t.Rank == 2))
+            if (!genome.InitialTraits.Any(t => ReferenceEquals(t.Gene, fastGrow) && t.Rank == 2) ||
+                genome.InitialTraits.Any(t => t.Gene == slowGrow) || genome.Rank(slowGrow) != 0)
                 throw new InvalidOperationException("PlantGenome.SetInitialRank failed.");
+            genome.SetRank(fastGrow, 1);
+            using (var restoredSeed = factory.Restore(factory.Save(seedItem)))
+            {
+                var restored = restoredSeed.Get<IPlantGeneHost>();
+                if (!restored.InitialTraits.SequenceEqual(genome.InitialTraits) || restored.Rank(fastGrow) != 1 ||
+                    restored.Complexity != genome.Complexity || restored.Rank(slowGrow) != 0)
+                    throw new InvalidOperationException("The seed lost its innate or expressed ranks after restoration.");
+                var state = (PlantGenome)restored;
+                var legacy = state.SaveData();
+                legacy.Remove("initialRanks");
+                state.ReadData(legacy, 1);
+                using var fresh = factory.Create(BloomberryContent.SeedId);
+                if (!restored.InitialTraits.SequenceEqual(fresh.Get<IPlantGeneHost>().InitialTraits))
+                    throw new InvalidOperationException("Legacy genomes must use the definition's original innate ranks.");
+            }
             var seedComp = (ItemHydroponicSeed)seedItem.Get<IItemHydroponicSeed>();
             seedComp.SetBaseCrop(new HydroponicCrop(WineRecipes.Berry, 12, 4, 50));
             if (seedComp.BaseCrop.GrowthRequired != 12)

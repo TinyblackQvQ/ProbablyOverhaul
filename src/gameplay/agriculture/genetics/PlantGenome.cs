@@ -57,6 +57,7 @@ public interface IHarvestedPlantTraits : IItemOwnedComponent
 public sealed class PlantGenome : ItemComponent, IPlantGeneHost, IHarvestedPlantTraits, IItemStateComponent
 {
     private readonly IReadOnlyDictionary<ResourceId, IPlantGene> catalog;
+    private readonly IReadOnlyList<(IPlantGene Gene, int Rank)> definitionTraits;
     private List<(IPlantGene Gene, int Rank)> traits;
     public IReadOnlyList<(IPlantGene Gene, int Rank)> Traits { get; private set; }
     public IReadOnlyList<(IPlantGene Gene, int Rank)> InitialTraits { get; private set; }
@@ -77,7 +78,7 @@ public sealed class PlantGenome : ItemComponent, IPlantGeneHost, IHarvestedPlant
     public PlantGenome(IReadOnlyDictionary<ResourceId, IPlantGene> catalog, IEnumerable<(IPlantGene Gene, int Rank)> initial)
     {
         this.catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
-        InitialTraits = Copy(initial).AsReadOnly();
+        definitionTraits = InitialTraits = Copy(initial).AsReadOnly();
         Replace(new(InitialTraits), 0);
     }
 
@@ -132,22 +133,18 @@ public sealed class PlantGenome : ItemComponent, IPlantGeneHost, IHarvestedPlant
         Owner?.Runtime?.RequireMainThread();
         Verify(gene);
         if (rank < 0) throw new ArgumentOutOfRangeException(nameof(rank));
-        var nextInitial = new List<(IPlantGene Gene, int Rank)>(InitialTraits.Count + 1);
-        foreach (var entry in InitialTraits)
+        List<(IPlantGene Gene, int Rank)> WithRank(IReadOnlyList<(IPlantGene Gene, int Rank)> source)
         {
-            if (ReferenceEquals(entry.Gene, gene)) continue;
-            if (rank > 0 && gene is IGroupedPlantGene grouped && grouped.ConflictGroup != null &&
-                entry.Gene is IGroupedPlantGene other && grouped.ConflictGroup.Equals(other.ConflictGroup))
-                continue;
-            nextInitial.Add(entry);
+            var result = new List<(IPlantGene Gene, int Rank)>(source.Count + 1);
+            foreach (var entry in source)
+                if (!ReferenceEquals(entry.Gene, gene) && !(rank > 0 && PlantEditing.Conflicts(gene, entry.Gene)))
+                    result.Add(entry);
+            if (rank > 0) result.Add((gene, rank));
+            return result;
         }
-        if (rank > 0) nextInitial.Add((gene, rank));
-        InitialTraits = nextInitial.AsReadOnly();
-        int index = traits.FindIndex(t => ReferenceEquals(t.Gene, gene));
-        if (index < 0 && rank > 0) traits.Add((gene, rank));
-        else if (index >= 0 && rank == 0) traits.RemoveAt(index);
-        else if (index >= 0) traits[index] = (gene, rank);
-        Replace(new List<(IPlantGene, int)>(traits), Heat);
+        var expression = WithRank(traits);
+        InitialTraits = WithRank(InitialTraits).AsReadOnly();
+        Replace(expression, Heat);
         MarkDataChanged();
     }
 
@@ -183,9 +180,16 @@ public sealed class PlantGenome : ItemComponent, IPlantGeneHost, IHarvestedPlant
 
     public JObject SaveData()
     {
+        var data = new JObject { ["ranks"] = SaveRanks(traits), ["heat"] = Heat };
+        if (!ReferenceEquals(InitialTraits, definitionTraits)) data["initialRanks"] = SaveRanks(InitialTraits);
+        return data;
+    }
+
+    private static JObject SaveRanks(IReadOnlyList<(IPlantGene Gene, int Rank)> entries)
+    {
         var ranks = new JObject();
-        foreach (var entry in traits) ranks.Add(entry.Gene.Id.FullId, entry.Rank);
-        return new JObject { ["ranks"] = ranks, ["heat"] = Heat };
+        foreach (var entry in entries) ranks.Add(entry.Gene.Id.FullId, entry.Rank);
+        return ranks;
     }
 
     public void ReadData(JObject data, int schemaVersion)
@@ -194,6 +198,20 @@ public sealed class PlantGenome : ItemComponent, IPlantGeneHost, IHarvestedPlant
         if (schemaVersion != SchemaVersion || data?["ranks"] is not JObject ranks ||
             data["heat"]?.Type != JTokenType.Integer || (int)data["heat"] < 0)
             throw new ArgumentException("Invalid plant genome.");
+        var expression = ReadRanks(ranks);
+        var initial = data["initialRanks"] switch
+        {
+            null => definitionTraits,
+            JObject initialRanks => ReadRanks(initialRanks).AsReadOnly(),
+            _ => throw new ArgumentException("Invalid initial plant gene ranks.")
+        };
+        InitialTraits = initial;
+        Replace(expression, (int)data["heat"]);
+        MarkDataChanged();
+    }
+
+    private List<(IPlantGene, int)> ReadRanks(JObject ranks)
+    {
         var next = new List<(IPlantGene, int)>(ranks.Count);
         foreach (var p in ranks.Properties())
         {
@@ -201,8 +219,7 @@ public sealed class PlantGenome : ItemComponent, IPlantGeneHost, IHarvestedPlant
                 throw new ArgumentException("Invalid plant gene or rank.");
             next.Add((gene, (int)p.Value));
         }
-        Replace(Copy(next), (int)data["heat"]);
-        MarkDataChanged();
+        return Copy(next);
     }
 }
 
