@@ -41,6 +41,7 @@ public sealed class ContentRegistration : IRunContent, IRegistrationDomain<Conte
     [ThreadStatic] internal static ContentRegistration Loading;
     private readonly ItemRegistry items;
     private ItemDefinitions draftItems;
+    internal readonly List<Action<ItemDefinition>> FinalItemBindings = new();
     internal ContentMod CurrentMod { get; set; }
     internal FunctionBatch Functions { get; } = new();
 
@@ -173,6 +174,9 @@ public sealed class ContentRegistration : IRunContent, IRegistrationDomain<Conte
     void IRegistrationDomain<ContentMod, ContentContext>.Publish()
     {
         Functions.Publish(IsCurrentFunction);
+        foreach (var bind in FinalItemBindings)
+            foreach (var definition in draftItems.Definitions) bind(definition);
+        FinalItemBindings.Clear();
         registeredDefinitions = null;
         items.Publish(draftItems, Results);
         draftItems = null;
@@ -190,6 +194,7 @@ public sealed class ContentRegistration : IRunContent, IRegistrationDomain<Conte
     {
         ItemEdits = null;
         draftItems = null;
+        FinalItemBindings.Clear();
         origins.Clear(); conflicts.Clear(); Functions.Clear(); registeredDefinitions = null;
         try { Assets.Dispose(); }
         finally { Texts.Dispose(); }

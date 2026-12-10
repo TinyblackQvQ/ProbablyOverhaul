@@ -76,6 +76,13 @@ public sealed class ItemWriter : ContentContext
         return Registration.ItemEdits.RemoveSharedComponent<T>(target);
     }
 
+    /// <summary>Bind final item definitions once after registered functions are compiled, before items can be created.</summary>
+    public void BindPublishedDefinitions(Action<ItemDefinition> bind)
+    {
+        RequireActive();
+        Registration.FinalItemBindings.Add(bind ?? throw new ArgumentNullException(nameof(bind)));
+    }
+
     public void Register(ItemDefinition definition)
     {
         RequireActive();
