@@ -245,6 +245,7 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
         var inputs = new List<IGameItem>();
         var wholeInputs = new List<IGameItem>();
         List<(Gameplay.IUseCountItem Counter, int Take)> useInputs = null;
+        List<(Recycling.IMaterialUnitSource Source, ResourceId MaterialId, int Take)> packedInputs = null;
         if (!Active)
         {
             if (program.Work <= 0 || !program.AcceptsModules(modules)) return ProcessCheck.BlockedKey("printer_configuration");
@@ -256,7 +257,11 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
                 int needed = material.Count;
                 foreach (var p in trays.Slots.Contents)
                 {
-                    if (!PrinterSlots.Input.ContainsIndex(p.OriginIndex) || !p.Item.Definition.Id.Equals(material.Item)) continue;
+                    if (!PrinterSlots.Input.ContainsIndex(p.OriginIndex)) continue;
+                    bool exactMatch = p.Item.Definition.Id.Equals(material.Item);
+                    Recycling.IMaterialUnitSource packed = null;
+                    if (!exactMatch && (material.CountedInUses || !p.Item.TryGet(out packed) || !packed.MaterialId.Equals(material.Item) || packed.UnitCount <= 0))
+                        continue;
                     int cell = p.OriginIndex - PrinterSlots.Input.Start;
                     if (material.CountedInUses)
                     {
@@ -268,6 +273,20 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
                         int take = Math.Min(needed, available);
                         (reservedUses ??= new Dictionary<int, int>())[cell] = alreadyTaken + take;
                         (useInputs ??= new List<(Gameplay.IUseCountItem, int)>()).Add((counter, take));
+                        if (!inputs.Contains(p.Item)) inputs.Add(p.Item);
+                        needed -= take;
+                        if (needed == 0) break;
+                        continue;
+                    }
+                    if (packed != null)
+                    {
+                        if (selected[cell]) continue;
+                        int alreadyTaken = reservedUses != null && reservedUses.TryGetValue(cell, out int used) ? used : 0;
+                        int available = packed.UnitCount - alreadyTaken;
+                        if (available <= 0) continue;
+                        int take = Math.Min(needed, available);
+                        (reservedUses ??= new Dictionary<int, int>())[cell] = alreadyTaken + take;
+                        (packedInputs ??= new List<(Recycling.IMaterialUnitSource, ResourceId, int)>()).Add((packed, packed.MaterialId, take));
                         if (!inputs.Contains(p.Item)) inputs.Add(p.Item);
                         needed -= take;
                         if (needed == 0) break;
@@ -298,7 +317,7 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
                 remainingOutputs = batch.TotalUses > 0 ? 1 : batch.Count;
                 totalOutputs = batch.TotalUses > 0 ? 0 : batch.Count;
                 deliveredOutputs = 0;
-                if (batch.TotalUses == 0 && wholeInputs.Count > 0)
+                if (batch.TotalUses == 0 && (wholeInputs.Count > 0 || packedInputs != null))
                 {
                     batchMaterials = new Dictionary<ResourceId, int>();
                     for (int i = 0; i < wholeInputs.Count; i++)
@@ -306,6 +325,12 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
                         var matId = wholeInputs[i].Definition.Id;
                         batchMaterials[matId] = batchMaterials.TryGetValue(matId, out int cur) ? cur + 1 : 1;
                     }
+                    if (packedInputs != null)
+                        for (int i = 0; i < packedInputs.Count; i++)
+                        {
+                            var (_, matId, take) = packedInputs[i];
+                            batchMaterials[matId] = batchMaterials.TryGetValue(matId, out int cur) ? cur + take : take;
+                        }
                 }
                 else
                 {
@@ -314,6 +339,9 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
                 product = batch.Product;
                 quality = batch.Quality;
                 foreach (var item in wholeInputs) item.Destroy();
+                if (packedInputs != null)
+                    foreach (var (source, _, take) in packedInputs)
+                        source.TryConsumeUnits(take);
                 if (useInputs != null)
                     foreach (var (counter, take) in useInputs)
                         counter.TryUse(take);

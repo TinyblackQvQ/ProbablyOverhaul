@@ -158,7 +158,8 @@ public class RuinedMachineState : ItemComponent, IRuinedMachine, IItemUnitValue,
     }
 
     public bool CanDismantleWith(ResourceId toolId) =>
-        Owner != null && Owner.Lifecycle == ItemLifecycle.Alive && toolId.Equals(SalvageContent.Welder);
+        Owner != null && Owner.Lifecycle == ItemLifecycle.Alive &&
+        (toolId.Equals(SalvageContent.Welder) || toolId.Equals(Recycling.RecyclingContent.ScrapCompactorId));
 
     public bool CanSalvage(ResourceId tool, IGameItem source) =>
         CanDismantleWith(tool) &&

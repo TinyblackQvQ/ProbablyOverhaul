@@ -106,6 +106,7 @@ internal sealed class BaseGameContent : ContentMod
         Blender.Configure(plan);
         LaboratoryEquipment.Configure(plan, openingText);
         AugmentationContent.Configure(plan);
+        Recycling.RecyclingContent.Configure(plan);
         PrintingContent.Configure(plan, openingText, liquidSprites);
         Manufacturing.PrecisionToolContent.Configure(plan);
         Manufacturing.ProgrammablePrintChipContent.Configure(plan);

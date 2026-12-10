@@ -498,3 +498,17 @@ probablystolen::item/armor_titan10h	probablystolen::sound/textile_drag	probablys
 probablystolen::item/armor_titan10s	probablystolen::sound/textile_drag	probablystolen::sound/textile_drop	probablystolen::sound/light_click	-	-	-	-	-	-
 probablystolen::item/armor_titan9	probablystolen::sound/textile_drag	probablystolen::sound/textile_drop	probablystolen::sound/light_click	-	-	-	-	-	-
 probablystolen::item/armor_vest_edc	probablystolen::sound/armour_drag	probablystolen::sound/armour_drag	probablystolen::sound/light_click	-	-	-	-	-	-
+probablystolen::item/scrap_compactor	probablystolen::sound/metal_machine_drag	probablystolen::sound/metal_machine_drop	probablystolen::sound/open_machine	probablystolen::sound/close_machine	-	-	-	-	-
+probablystolen::item/parts_organizer	probablystolen::sound/metal_machine_drag	probablystolen::sound/metal_machine_drop	probablystolen::sound/open_machine	probablystolen::sound/close_machine	-	-	-	-	-
+probablystolen::item/wire_spooler	probablystolen::sound/metal_machine_drag	probablystolen::sound/metal_machine_drop	probablystolen::sound/open_machine	probablystolen::sound/close_machine	-	-	-	-	-
+probablystolen::item/compacted_scrap_metal	probablystolen::sound/scrap_metal_drag	probablystolen::sound/scrap_metal_drop	probablystolen::sound/light_click	-	-	-	-	-	-
+probablystolen::item/compacted_junk	probablystolen::sound/scrap_metal_drag	probablystolen::sound/scrap_metal_drop	probablystolen::sound/light_click	-	-	-	-	-	-
+probablystolen::item/screw_box	probablystolen::sound/tiny_metal_drag	probablystolen::sound/tiny_metal_drop	probablystolen::sound/light_click	-	-	-	-	-	-
+probablystolen::item/common_electronic_tray	probablystolen::sound/small_module_drag	probablystolen::sound/small_module_drop	probablystolen::sound/light_click	-	-	-	-	-	-
+probablystolen::item/wire_spool	probablystolen::sound/small_module_drag	probablystolen::sound/small_module_drop	probablystolen::sound/light_click	-	-	-	-	-	-
+probablystolen::item/filament_spool	probablystolen::sound/small_module_drag	probablystolen::sound/small_module_drop	probablystolen::sound/light_click	-	-	-	-	-	-
+probablystolen::item/glass_cullet	probablystolen::sound/glass_drag	probablystolen::sound/glass_drop	probablystolen::sound/light_click	-	-	-	-	-	-
+probablystolen::item/printer_chip_empty_beer_bottle	probablystolen::sound/small_module_drag	probablystolen::sound/small_module_drop	probablystolen::sound/light_click	-	-	-	-	-	-
+probablystolen::item/printer_chip_wine_bottle	probablystolen::sound/small_module_drag	probablystolen::sound/small_module_drop	probablystolen::sound/light_click	-	-	-	-	-	-
+probablystolen::item/recycler	probablystolen::sound/metal_machine_drag	probablystolen::sound/metal_machine_drop	probablystolen::sound/open_machine	probablystolen::sound/close_machine	-	-	-	-	-
+probablystolen::item/deconstructor	probablystolen::sound/metal_machine_drag	probablystolen::sound/metal_machine_drop	probablystolen::sound/open_machine	probablystolen::sound/close_machine	-	-	-	-	-

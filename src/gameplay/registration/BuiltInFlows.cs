@@ -133,6 +133,12 @@ public static class BuiltInFlows
 
     public static readonly ContentFlow<DefinitionWriter<Salvage.RuinedMachineLayoutDefinition>, PublishedDefinitions<Salvage.RuinedMachineLayoutDefinition>> RuinedMachineLayouts =
         new(Id("ruined_machine_layouts"));
+    public static readonly ContentFlow<DefinitionWriter<Recycling.MaterialCompactorKindDefinition>, Recycling.MaterialCompactorCatalog> MaterialCompactorKinds =
+        new(Id("material_compactor_kinds"));
+    public static readonly ContentFlow<DefinitionWriter<Recycling.RecycleRecipeDefinition>, PublishedDefinitions<Recycling.RecycleRecipeDefinition>> RecycleRecipes =
+        new(Id("recycle_recipes"));
+    public static readonly ContentFlow<DefinitionWriter<Recycling.RecycleRecoveryRuleDefinition>, PublishedDefinitions<Recycling.RecycleRecoveryRuleDefinition>> RecycleRecoveryRules =
+        new(Id("recycle_recovery_rules"));
 
     public static readonly ContentFlow<DefinitionWriter<Manufacturing.BottlePrinterRecipeDefinition>, PublishedDefinitions<Manufacturing.BottlePrinterRecipeDefinition>> BottlePrinterRecipes =
         new(Id("bottle_printer_recipes"));
@@ -222,6 +228,9 @@ public static class BuiltInFlows
         InSequence(plan.DefineDefinitions(ReloadRecipes));
         InSequence(plan.DefineDefinitions(RuinedMachineTiers));
         InSequence(plan.DefineDefinitions(RuinedMachineLayouts));
+        InSequence(plan.DefineDefinitions(MaterialCompactorKinds, static entries => new Recycling.MaterialCompactorCatalog(entries)));
+        InSequence(plan.DefineDefinitions(RecycleRecipes));
+        InSequence(plan.DefineDefinitions(RecycleRecoveryRules));
         InSequence(plan.DefineDefinitions(BottlePrinterRecipes));
         InSequence(plan.DefineDefinitions(Manufacturers));
         InSequence(plan.Define(Items, content.OpenItems));

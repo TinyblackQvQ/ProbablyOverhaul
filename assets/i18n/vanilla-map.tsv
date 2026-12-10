@@ -3377,3 +3377,16 @@ probablystolen::localization/Mechanic:mech_hidden_stash_tooltip_repair	probablys
 probablystolen::localization/Mechanic:mech_notify_hidden_stash_found	probablystolen::item/dumping_ground_stash:notify_found
 probablystolen::localization/Item:item_precision_tool_desc	probablystolen::item/precision_tool:description	[20]
 probablystolen::localization/Item:item_precision_tool_adv_desc	probablystolen::item/precision_tool_adv:description	[50]
+probablystolen::localization/Item:item_recycler_instruction_name	probablystolen::machine_manual/recycler:title
+probablystolen::localization/Item:item_recycler_instruction_flavor	probablystolen::machine_manual/recycler:flavor
+probablystolen::localization/Item:item_recycler_instruction_short	probablystolen::machine_manual/recycler:description
+probablystolen::localization/Item:item_deconstructor_instruction_name	probablystolen::machine_manual/deconstructor:title
+probablystolen::localization/Item:item_deconstructor_instruction_flavor	probablystolen::machine_manual/deconstructor:flavor
+probablystolen::localization/Item:item_deconstructor_instruction_short	probablystolen::machine_manual/deconstructor:description
+probablystolen::localization/Item:item_scrap_compactor_desc	probablystolen::item/scrap_compactor:description_template
+probablystolen::localization/Item:item_parts_organizer_desc	probablystolen::item/parts_organizer:description_template
+probablystolen::localization/Item:item_wire_spooler_desc	probablystolen::item/wire_spooler:description_template
+probablystolen::localization/Item:item_printer_chip_empty_beer_bottle_name	probablystolen::item/printer_chip_empty_beer_bottle:name	[7]
+probablystolen::localization/Item:item_printer_chip_wine_bottle_name	probablystolen::item/printer_chip_wine_bottle:name	[3]
+probablystolen::localization/Item:item_printer_chip_desc	probablystolen::item/printer_chip_empty_beer_bottle:description
+probablystolen::localization/Item:item_printer_chip_desc	probablystolen::item/printer_chip_wine_bottle:description

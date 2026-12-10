@@ -73,6 +73,7 @@ public class ItemRegistry : IItemRegistry
     private volatile bool ready = true;
     internal bool Ready => ready;
     public int Count => definitions.Count;
+    public IEnumerable<ItemDefinition> AllDefinitions => definitions.Definitions;
     public bool TryGet(ResourceId id, out ItemDefinition definition) => definitions.TryGet(id, out definition);
     public ItemDefinition Get(ResourceId id) => definitions.Get(id);
     public T Get<T>(ResourceId id) where T : ItemDefinition => definitions.Get<T>(id);

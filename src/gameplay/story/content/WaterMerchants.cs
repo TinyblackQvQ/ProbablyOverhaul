@@ -123,6 +123,9 @@ internal static partial class WaterMerchants
             if (Roll(owned.Count(recharger) > 0 ? 25 : 66)) shop.OfferCounterItem(recharger.Id);
             if (Roll(owned.Count(smugglerBay) > 0 ? 25 : 66)) shop.OfferCounterItem(smugglerBay.Id);
             if (owned.Count(furnace) == 0 || Roll(25)) OfferFurnace(shop);
+            var recyclerId = Recycling.RecyclingContent.RecyclerId;
+            if (catalog.TryGet(recyclerId, out var recyclerDef) && (owned.Count(recyclerDef) == 0 || Roll(25)))
+                shop.OfferCounterItem(recyclerId, it => Machines.MachineInstructions.Install(shop.ItemFactory, it));
             if (fridge != null && (owned.Count(fridge) == 0 || Roll(25))) shop.OfferCounterItem(fridge.Id);
             bool hasDevice = owned.Count(desequencer) != 0;
             if (hasDevice || Roll(66))
@@ -170,6 +173,15 @@ internal static partial class WaterMerchants
                 shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Chemist)) &&
                 !HasSupplementalItem(shop, advChemGuide.Id))
                 Stock(advChemGuide);
+            if (first || second || Salvage.RuinedMachineNetworkContent.GetRuinedMachineTier(shop) >= 1)
+            {
+                foreach (var toolId in Recycling.RecyclingContent.CompactorToolIds)
+                    if (catalog.TryGet(toolId, out var toolDef) && (owned.Count(toolDef) == 0 || Roll(25)))
+                        shop.OfferCounterItem(toolId);
+                var deconstructorId = Recycling.RecyclingContent.DeconstructorId;
+                if (catalog.TryGet(deconstructorId, out var deconstructorDef) && (owned.Count(deconstructorDef) == 0 || Roll(25)))
+                    shop.OfferCounterItem(deconstructorId, it => Machines.MachineInstructions.Install(shop.ItemFactory, it));
+            }
             var printer3dId = StockItem.Item("printer");
             bool ownsPrinter3d = catalog.TryGet(printer3dId, out var printer3dDef) && owned.Count(printer3dDef) > 0;
             bool offeredPrinter3d = false;
@@ -179,8 +191,13 @@ internal static partial class WaterMerchants
                 offeredPrinter3d = true;
             }
             if (ownsPrinter3d || offeredPrinter3d)
+            {
+                foreach (var chipId in Recycling.RecyclingContent.GlassChipIds)
+                    if (catalog.TryGet(chipId, out var chipDef) && (owned.Count(chipDef) == 0 || Roll(25)))
+                        shop.OfferCounterItem(chipDef.Id);
                 foreach (var chipId in FirearmLicensing.GetGuaranteedChipIds(shop))
                     if (catalog.TryGet(chipId, out var chipDef)) shop.OfferCounterItem(chipDef.Id);
+            }
             foreach (var chipId in Reloading.ReloadNetworkContent.GetReloadingChipIds(shop))
                 if (catalog.TryGet(chipId, out var chipDef) && (owned.Count(chipDef) == 0 || Roll(25))) shop.OfferCounterItem(chipDef.Id);
             if (ownsPrinter3d && Roll(8)) shop.OfferCounterItem(Manufacturing.ProgrammablePrintChipContent.ItemId);

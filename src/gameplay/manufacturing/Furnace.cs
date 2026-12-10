@@ -145,7 +145,7 @@ public class Furnace : ProcessingWorkstation
 {
     public static readonly SlotGrid Input = new(36, 9, 6), Output = new(90, 9, 6);
     public const int ManualSlot = 144;
-    private static readonly ResourceId note = StockItem.Item("postit"), ingot = StockItem.Item("metal_ingot"), scrap = StockItem.Item("scrap_metal");
+    private static readonly ResourceId note = StockItem.Item("postit"), ingot = StockItem.Item("metal_ingot"), scrap = StockItem.Item("scrap_metal"), junkId = StockItem.Item("junk");
     private readonly PendingSlotItems<int> remaining = new();
     private int retryVersion;
 
@@ -157,8 +157,19 @@ public class Furnace : ProcessingWorkstation
         if (slot == 0) return item.TryGet<IItemPower>(out _);
         if (slot == ManualSlot) return item.Definition.Id.Equals(note);
         if (Modules.ContainsIndex(slot)) return item.TryGet<IMachineModule>(out _) || item.TryGet<IFurnaceModule>(out _);
-        return Input.ContainsIndex(slot) && (item.TryGet<IFurnaceFeed>(out _) || item.TryGet<IGridAccessory>(out _)) ||
+        return Input.ContainsIndex(slot) && (item.TryGet<IFurnaceFeed>(out _) || IsPackedFeed(item, out _) || item.TryGet<IGridAccessory>(out _)) ||
             Output.ContainsIndex(slot) && item.TryGet<IGridAccessory>(out _);
+    }
+
+    private static bool IsPackedFeed(IGameItem item, out FurnaceFeedKind kind)
+    {
+        if (item.TryGet<Recycling.IMaterialUnitSource>(out var src) && src.UnitCount > 0)
+        {
+            if (src.MaterialId.Equals(scrap)) { kind = FurnaceFeedKind.Scrap; return true; }
+            if (src.MaterialId.Equals(junkId)) { kind = FurnaceFeedKind.Junk; return true; }
+        }
+        kind = default;
+        return false;
     }
 
     public override bool AcceptsSlotItem(IGameItem item, int index) =>
@@ -169,7 +180,10 @@ public class Furnace : ProcessingWorkstation
 
     private bool AllowsJunkFeed(IGameItem item, int index)
     {
-        if (!Input.ContainsIndex(index) || !item.TryGet<IFurnaceFeed>(out var feed) || feed.Kind != FurnaceFeedKind.Junk) return true;
+        if (!Input.ContainsIndex(index)) return true;
+        bool isJunk = item.TryGet<IFurnaceFeed>(out var feed) && feed.Kind == FurnaceFeedKind.Junk ||
+                      IsPackedFeed(item, out var packedKind) && packedKind == FurnaceFeedKind.Junk;
+        if (!isJunk) return true;
         foreach (var part in Storage.Contents)
             if (Modules.ContainsIndex(part.OriginIndex) && part.Item.TryGet<IFurnaceModule>(out var m) && m.RecyclesJunk) return true;
         return false;
@@ -258,9 +272,10 @@ public class Furnace : ProcessingWorkstation
         try
         {
             if (remaining.Count > 0) { Flush(); if (remaining.Count > 0) return false; }
-            var scraps = new List<IGameItem>();
-            var ores = new List<IGameItem>();
-            var junk = new List<IGameItem>();
+            var scraps = new List<(IGameItem Item, Recycling.IMaterialUnitSource Source, int Count)>();
+            var ores = new List<(IGameItem Item, Recycling.IMaterialUnitSource Source, int Count)>();
+            var junk = new List<(IGameItem Item, Recycling.IMaterialUnitSource Source, int Count)>();
+            int scrapUnits = 0, oreUnits = 0, junkUnits = 0;
             IGameItem flux = null, reusableFlux = null;
             bool blast = false, recycle = false;
             ModuleStats stats = default;
@@ -273,14 +288,20 @@ public class Furnace : ProcessingWorkstation
                 else if (Input.ContainsIndex(p.OriginIndex) && p.Item.TryGet<IFurnaceFeed>(out var feed))
                     switch (feed.Kind)
                     {
-                        case FurnaceFeedKind.Scrap: scraps.Add(p.Item); break;
-                        case FurnaceFeedKind.Ore: ores.Add(p.Item); break;
-                        case FurnaceFeedKind.Junk: junk.Add(p.Item); break;
+                        case FurnaceFeedKind.Scrap: scraps.Add((p.Item, null, 1)); scrapUnits++; break;
+                        case FurnaceFeedKind.Ore: ores.Add((p.Item, null, 1)); oreUnits++; break;
+                        case FurnaceFeedKind.Junk: junk.Add((p.Item, null, 1)); junkUnits++; break;
                         case FurnaceFeedKind.Flux: flux ??= p.Item; break;
                         case FurnaceFeedKind.ReusableFlux: reusableFlux ??= p.Item; break;
                     }
+                else if (Input.ContainsIndex(p.OriginIndex) && IsPackedFeed(p.Item, out var packedKind))
+                {
+                    var source = p.Item.Get<Recycling.IMaterialUnitSource>();
+                    if (packedKind == FurnaceFeedKind.Scrap) { scraps.Add((p.Item, source, source.UnitCount)); scrapUnits += source.UnitCount; }
+                    else if (packedKind == FurnaceFeedKind.Junk) { junk.Add((p.Item, source, source.UnitCount)); junkUnits += source.UnitCount; }
+                }
             }
-            var smeltCtx = new FurnaceSmeltContext(this, stats, blast, recycle, scraps.Count, ores.Count, junk.Count, flux != null, reusableFlux != null);
+            var smeltCtx = new FurnaceSmeltContext(this, stats, blast, recycle, scrapUnits, oreUnits, junkUnits, flux != null, reusableFlux != null);
             var outcome = Definition is FurnaceDefinition def
                 ? def.SmeltOutcomeHandler.Value(smeltCtx)
                 : ComputeDefaultOutcome(smeltCtx);
@@ -303,13 +324,27 @@ public class Furnace : ProcessingWorkstation
                 if (outcome.IsSmelt)
                 {
                     scraps.AddRange(ores);
-                    int toConsume = Math.Min(outcome.ConsumedInputCount, scraps.Count);
-                    for (int i = 0; i < toConsume; i++) scraps[scraps.Count - 1 - i].Destroy();
+                    int toConsume = outcome.ConsumedInputCount;
+                    for (int i = scraps.Count - 1; i >= 0 && toConsume > 0; i--)
+                    {
+                        var entry = scraps[i];
+                        int take = Math.Min(toConsume, entry.Count);
+                        if (entry.Source != null) entry.Source.TryConsumeUnits(take);
+                        else entry.Item.Destroy();
+                        toConsume -= take;
+                    }
                 }
                 else
                 {
-                    int toConsume = Math.Min(outcome.ConsumedInputCount, junk.Count);
-                    for (int i = 0; i < toConsume; i++) junk[i].Destroy();
+                    int toConsume = outcome.ConsumedInputCount;
+                    for (int i = 0; i < junk.Count && toConsume > 0; i++)
+                    {
+                        var entry = junk[i];
+                        int take = Math.Min(toConsume, entry.Count);
+                        if (entry.Source != null) entry.Source.TryConsumeUnits(take);
+                        else entry.Item.Destroy();
+                        toConsume -= take;
+                    }
                 }
                 Flush();
                 ModuleAffixes.AfterRun(Storage, Modules);

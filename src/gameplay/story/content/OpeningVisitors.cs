@@ -95,7 +95,7 @@ internal static class OpeningVisitors
     // Suppliers only offer usable definitions from the published item registry.
     private static readonly (string Item, int Chance, int Rolls)[] Goods = {
         ("processed_cheese", 8, 1), ("screwdriver", 20, 1), ("welder", 10, 1), ("crowbar", 10, 1), ("wire_cutter", 15, 1),
-        ("printer_plastic", 15, 3), ("water_ration_small", 15, 2), ("kotton_fabric", 15, 1),
+        ("printer_plastic", 15, 3), ("glass_cullet", 15, 3), ("water_ration_small", 15, 2), ("kotton_fabric", 15, 1),
         ("pink_injector", 20, 1), ("flux_agent", 10, 1), ("common_electronic", 80, 1), ("wire", 15, 2),
         ("toilet_paper", 15, 1), ("toothpaste", 15, 1), ("shampoo", 15, 1), ("birth_control_pill", 5, 3),
         ("box_tampon", 5, 1), ("water_pitcher", 10, 1), ("nudka", 5, 1), ("common_medical", 25, 1),

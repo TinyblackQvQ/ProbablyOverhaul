@@ -84,7 +84,11 @@ public static class RuinedMachineNetworkContent
         void TryOffer(string id)
         {
             var rid = StockItem.Item(id);
-            if (items.TryGet(rid, out _)) shop.OfferCounterItem(rid);
+            if (!items.TryGet(rid, out _)) return;
+            if (id is "recycler" or "deconstructor")
+                shop.OfferCounterItem(rid, item => Machines.MachineInstructions.Install(shop.ItemFactory, item));
+            else
+                shop.OfferCounterItem(rid);
         }
         if (!PlayerOwnsItem(shop, StockItem.Item("toolbox"))) TryOffer("toolbox");
         TryOffer("screwdriver");
