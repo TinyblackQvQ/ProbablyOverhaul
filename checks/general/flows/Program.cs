@@ -3131,6 +3131,9 @@ partial class Program
             var b2 = b2Item.Get<IItemPower>();
             b1.TrySupply(3); b2.TrySupply(5); // 7 and 5 left
             var pool = new[] { b1, b2 };
+            if (PowerSupply.TrySupplyAcross(new[] { b1, b1 }, 10) || b1.Available != 7)
+                throw new InvalidOperationException("A repeated source supplied its charge twice.");
+            PowerSupplyChecks.CheckLegacySource(b1);
             if (PowerSupply.TrySupplyAcross(pool, 15) || b1.Available != 7 || b2.Available != 5)
                 throw new InvalidOperationException("TrySupplyAcross leaked charge on insufficient total.");
             if (!PowerSupply.TrySupplyAcross(pool, 10) || b1.Available != 0 || b2.Available != 2)
@@ -3243,6 +3246,7 @@ partial class Program
         shop.Mount(runtime);
         try
         {
+            PowerSupplyChecks.CheckSharedAccount(shop, factory);
             shop.Events.Subscribe<GenerateShopCustomers>(q =>
             {
                 if (q.PendingCount > 0)

@@ -146,8 +146,15 @@ public abstract class ItemMachine : ItemComponent, IItemMachine,
 // 命名空间：ProbablyOverhaul.Machines
 public interface IItemPower : IItemComponent
 {
+    int Available { get; }
     bool CanSupply(int amount);
     bool TrySupply(int amount);
+    int TrySupplyUpTo(int maxAmount);
+}
+
+public interface IReservableItemPower : IItemPower
+{
+    PowerReservation ReserveUpTo(int maximum);
 }
 
 public interface IRechargeablePower : IItemPower
@@ -161,7 +168,7 @@ public interface IRechargeableMachine : IItemComponent
     void Recharge(int amount);
 }
 
-public class StoredItemPower : ItemComponent, IItemPower, IItemStateComponent
+public class StoredItemPower : ItemComponent, IStoredItemPower, IReservableItemPower, IItemStateComponent
 {
     public int Capacity { get; }
     public int Charge { get; }
@@ -178,6 +185,10 @@ public sealed class ItemPower : StoredItemPower, IRechargeablePower
     public int Recharge(int amount);
 }
 ```
+
+`PowerSupply.TrySupplyAcross` 按实例去重。电源通过 `IReservableItemPower.ReserveUpTo` 参与分摊，在实际账户中锁定本次可用的电量，无法预留时返回 `null`。多个转换器共用账单时，账户可实现 `IReservableElectricityAccount.ReserveUpTo(maximum, rate)`，同时锁定用量与费用。
+
+`PowerReservation` 的结算委托只更新已锁定的状态，必须能无异常地完成提交或释放。变更通知通过单独的 `changed` 委托传入，池中所有扣款提交后统一发送。电源按传入顺序尝试。遇到只提供既有接口的电源时，池先释放已有预留，再尝试由该电源通过 `TrySupply` 独立提供本次所需电量。如果该电源拒绝供电，池重新预留并继续检查后续电源。
 
 ---
 

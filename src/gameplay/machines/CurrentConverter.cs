@@ -69,13 +69,13 @@ internal sealed class CurrentConverterDefinition : ItemDefinition, IDeclaresShar
     }
 }
 
-internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlayerItemUse, IItemDropTarget,
+internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IReservableItemPower, IPlayerItemUse, IItemDropTarget,
     IItemStateComponent, IItemInfoProvider, IItemUnitValue
 {
     private static readonly ResourceId Click = new("ps", "sound", "click_vintage");
     private readonly TextRef on, off, rate, meter, upgrade, upgradeHeader, electronics, suspended, connected, nightlyCost;
     private long period, units, extraValue;
-    private bool upgrading;
+    private bool upgrading, reserving;
     public ItemDropHandlers OnDropItem { get; }
     public bool Enabled { get; private set; } = true;
     public int EfficiencyUpgrades { get; private set; }
@@ -97,7 +97,7 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlay
         get
         {
             var account = Account;
-            if (!Enabled || account == null) return 0;
+            if (reserving || !Enabled || account == null) return 0;
             long today = account.BillingDay;
             long used = period == today ? units : 0;
             long byPeriod = Math.Max(0, long.MaxValue - used);
@@ -109,14 +109,14 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlay
     {
         if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
         var account = Account;
-        return Enabled && account != null && (period != account.BillingDay || units <= long.MaxValue - amount) &&
+        return !reserving && Enabled && account != null && (period != account.BillingDay || units <= long.MaxValue - amount) &&
             account.CanRecord(amount, RateFor(account));
     }
     public bool TrySupply(int amount)
     {
         if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
         var account = Account;
-        if (!Enabled || account == null) return false;
+        if (reserving || !Enabled || account == null) return false;
         long today = account.BillingDay;
         long used = period == today ? units : 0;
         if (used > long.MaxValue - amount || !account.TryRecord(amount, RateFor(account))) return false;
@@ -130,6 +130,22 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlay
         if (maxAmount < 0) throw new ArgumentOutOfRangeException(nameof(maxAmount));
         int draw = Math.Min(Available, maxAmount);
         return draw > 0 && TrySupply(draw) ? draw : 0;
+    }
+    public PowerReservation ReserveUpTo(int maximum)
+    {
+        if (maximum < 0) throw new ArgumentOutOfRangeException(nameof(maximum));
+        if (reserving || !Enabled || Account is not IReservableElectricityAccount bill) return null;
+        long today = bill.BillingDay, used = period == today ? units : 0;
+        var entry = bill.ReserveUpTo((int)Math.Min(maximum, long.MaxValue - used), RateFor(bill));
+        if (entry == null) return null;
+        reserving = true;
+        Action billChanged = null;
+        return new PowerReservation(entry.Amount, commit =>
+        {
+            billChanged = entry.Resolve(commit);
+            reserving = false;
+            if (commit) { period = today; units = used + entry.Amount; }
+        }, () => { billChanged?.Invoke(); MarkDataChanged(); });
     }
     public void SetEnabled(bool enabled)
     {
@@ -236,6 +252,7 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlay
         ["addedValue"] = extraValue, ["period"] = period, ["units"] = units };
     public void ReadData(JObject data, int version)
     {
+        if (reserving) throw new InvalidOperationException("Cannot restore a converter with an outstanding draw.");
         if (version != 1 || data?["enabled"]?.Type != JTokenType.Boolean || data["upgrades"]?.Type != JTokenType.Integer ||
             data["addedValue"]?.Type != JTokenType.Integer || data["period"]?.Type != JTokenType.Integer || data["units"]?.Type != JTokenType.Integer)
             throw new ArgumentException("Invalid converter state.");
