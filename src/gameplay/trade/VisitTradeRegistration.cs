@@ -33,7 +33,7 @@ internal static class VisitTradeRegistration
         visit.Set<IBargaining>(bargaining);
         visit.Set<IBargainForecast>(bargaining);
         visit.Set<IVisitPressure>(bargaining);
-        var buyer = new CustomerTradeAbility(visit, shop.Day, assembly.Customer, shop.RetailMarkupPercent, shop.GetMarket());
+        var buyer = new CustomerTradeAbility(visit, shop.Day, assembly.Customer, shop.RetailMarkupPercent, shop.GetMarket(), shop.Difficulty?.ContrabandMarkupMultiplier ?? 1m);
         visit.Set<ITradeAbility>(buyer);
         if (trade.AcceptsDonations) visit.Set<IDonationOffer>(buyer);
     }

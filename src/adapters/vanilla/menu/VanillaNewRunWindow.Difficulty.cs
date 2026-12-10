@@ -13,14 +13,27 @@ internal sealed partial class VanillaNewRunWindow
 {
     private void ShowDifficulties()
     {
+        static bool IsCustom(DifficultyDefinition option) =>
+            option != null && option.Id.Equals(CustomDifficultyContent.CustomDifficultyId);
+        void Proceed()
+        {
+            if (IsCustom(setup.Difficulty))
+            {
+                ShowCustomDifficulty();
+                return;
+            }
+            Scene.StartRun(setup.CreateRequest());
+            Host.Close(this);
+        }
         var frame = Page<NewGameDifficultyFrame>(CustomUIManager.Instance.newGameDifficultyPrefab, Step.Difficulty,
-            "new_difficulty", "new_start_game", () => { Scene.StartRun(setup.CreateRequest()); Host.Close(this); });
+            "new_difficulty", IsCustom(setup.Difficulty) ? "new_continue" : "new_start_game", Proceed);
         var choices = Scene.Content.NewGame.Difficulties;
         var borders = new List<(DifficultyDefinition Option, Image Border)>(3);
         void RefreshBorders()
         {
             foreach (var plate in borders)
                 plate.Border.color = plate.Option == setup.Difficulty ? NewGameStyle.DIFF_PLATE_BORDER_SELECTED : NewGameStyle.DIFF_PLATE_BORDER_COLOR;
+            frame.continueLabel.text = MenuText(IsCustom(setup.Difficulty) ? "new_continue" : "new_start_game");
         }
         void Plates(int page)
         {
@@ -46,7 +59,7 @@ internal sealed partial class VanillaNewRunWindow
                     TextAlignmentOptions.Center, font: FontLoader.FontRole.Noto_Sans);
                 NewGameUIElements.NewImage(border.transform, "Separator", 16, art != null ? 175 : 90, 256, 2, null, NewGameStyle.SEPARATOR);
                 IEnumerable<string> rules = choice.RuleDescriptions?.Select(r => r.Value) ??
-                    (native != null ? Difficulty.GetEffectLines(native) : Enumerable.Empty<string>());
+                    (native != null && !choice.HideEffectLines ? Difficulty.GetEffectLines(native) : Enumerable.Empty<string>());
                 RuleList(frame, border.transform, art != null ? 271 : 104, rules);
                 ButtonOn(border.gameObject, border, () => { setup.SelectDifficulty(choice.Id); RefreshBorders(); });
                 Hover(border.gameObject, over => border.color = over || choice == setup.Difficulty ?

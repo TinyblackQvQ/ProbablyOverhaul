@@ -99,9 +99,15 @@ internal static class CartelVisits
         }, onArrival: (s, _) =>
         {
             s.CurrentVisit.Data["returning"] = Flags(s).Get<bool>("cartel.dealerVisited");
+            s.CurrentVisit.Data["dealerDiscount"] = s.Difficulty?.StreetDealerDiscount ?? 15;
             Flags(s).Set("cartel.dealerVisited", true);
-        }, trade: new CustomerTrade((_, item) => dealer.Accepts(item) ? TradeValue.Of(item) : null, s => 200 + 4L * s.Day),
-            recurring: true, dismissable: true).Register(plan, CustomerPortraits.BlackMarket, (s,v) => Trading(s,v,dealer,false,true));
+        }, trade: new CustomerTrade((_, item) => dealer.Accepts(item) ? TradeValue.Of(item) : null, s => 200 + 4L * s.Day,
+            bidAdjustmentPercent: (visit, _) => -(visit.Data.Value<int?>("dealerDiscount") ?? 15)),
+            recurring: true, dismissable: true).Register(plan, CustomerPortraits.BlackMarket, (s, v) =>
+            {
+                v.Data["dealerDiscount"] ??= s.Difficulty?.StreetDealerDiscount ?? 15;
+                Trading(s, v, dealer, false, true);
+            });
         new StoryVisit("cartel/farmer", "shadyFarmer", "Farmer", (s, _) => Chemist(s) && s.Day % 7 is 3 or 6,
             (s, _, key) => new DialogueLine(s.Texts.Bind(s.CurrentVisit.Customer, "name"),
                 s.Texts.Bind(s.CurrentVisit.Customer, "line_" + key), key == "1" ? "2" : null),

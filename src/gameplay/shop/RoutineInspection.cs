@@ -62,6 +62,8 @@ internal static class RoutineInspection
             if (personality == 1)
             {
                 int price = (int)Math.Clamp(100L + 2L * shop.Day - 2 * (long)shop.Player.Reputation.ForFaction(FactionRanks.Security).Amount, 40, 400);
+                decimal bribeMult = shop.Difficulty?.InspectorBribeMultiplier ?? 1m;
+                if (bribeMult != 1m) price = Math.Max(1, (int)decimal.Round(price * bribeMult, MidpointRounding.ToEven));
                 if (shop.Player.Credits >= price) choices.Add(new DialogueChoice(StoryVisit.Text("sec_inspection_bribe_label", price), "bribed", () =>
                 {
                     shop.Player.AddCredits(-price);

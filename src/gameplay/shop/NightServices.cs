@@ -20,6 +20,8 @@ public sealed class NightServiceDefinition : FunctionDefinition
     public bool SelectedByDefault { get; }
     public bool Mandatory { get; set; }
     public bool EarnsNetworkFavor { get; set; }
+    /// <summary>When true, positive nightly quotes are scaled by <see cref="NewGame.DifficultyDefinition.ServiceCostMultiplier"/>.</summary>
+    public bool ScalesWithDifficulty { get; set; }
     /// <summary>Reserve the other selected services first. Carry this whole bill forward if the remaining credits cannot pay it.</summary>
     public bool AllowArrears { get; set; }
     public HandlerSlot<Action<ShopSession, bool, Action<DialogueText, string>>> DescribeBill { get; }
@@ -157,6 +159,8 @@ public sealed class ShopNightServices : IHostStateComponent
             bool selected = NightServiceSelected(service);
             long cost = selected || showUnselectedPrices ? service.Cost.Value(ownerShop) : 0;
             if (cost < 0) throw new InvalidOperationException("Negative service cost: " + service.Id);
+            if (service.ScalesWithDifficulty && cost > 0 && ownerShop.Difficulty?.ServiceCostMultiplier is decimal mult && mult != 1m)
+                cost = Math.Max(1L, (long)decimal.Round(cost * mult, MidpointRounding.ToEven));
             if (selected && !service.AllowArrears) total += cost;
             lines.Add(new ServiceQuote(service, selected, cost));
         }
@@ -189,7 +193,7 @@ public sealed class ShopNightServices : IHostStateComponent
         foreach (var line in lines)
         {
             if (line.Paid && line.Service.EarnsNetworkFavor && ownerShop.Difficulty?.ServiceFavorRefund is > 0m)
-                ownerShop.Get<NetworkAccount>().AddNetworkFavor((long)decimal.Truncate(line.Cost * ownerShop.Difficulty.ServiceFavorRefund));
+                ownerShop.Get<NetworkAccount>().AddNetworkFavor((long)decimal.Truncate(line.Cost * ownerShop.Difficulty.ServiceFavorRefund * ownerShop.Difficulty.WildFavorGainMultiplier));
             try { line.Service.SettleAccount.Value(ownerShop, line.Paid); }
             catch (Exception ex) { (failures ??= new()).Add(new InvalidOperationException(line.Service.Id.FullId, ex)); }
         }
@@ -287,7 +291,7 @@ public sealed class ShopNightServices : IHostStateComponent
                 var key = new ResourceId("ps", "store_service", id);
                 w.Register(new NightServiceDefinition(key, w.Texts.Bind(key, "name"), cost, apply,
                     shop => (eligible?.Invoke(shop) ?? true) && (standard || shop.IsServiceUnlocked(key) || entitled?.Invoke(shop) == true), standard)
-                { EarnsNetworkFavor = key.Equals(Insurance) });
+                { EarnsNetworkFavor = key.Equals(Insurance), ScalesWithDifficulty = true });
             }
             var power = new ResourceId("ps", "store_service", "power");
             var powered = w.Texts.Bind(power, "on");

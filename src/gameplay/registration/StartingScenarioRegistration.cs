@@ -18,4 +18,12 @@ public static class StartingScenarioRegistration
         if (points < 0) throw new ArgumentOutOfRangeException(nameof(points));
         writer.NewGame.StartingPerkBudget = points;
     }
+
+    /// <summary>Register the resolver that expands custom difficulty share codes for this catalog.</summary>
+    public static void SetCustomDifficultyResolver(this Content.DefinitionWriter<DifficultyDefinition> writer,
+        Func<string, NewGameCatalog, bool, (DifficultyDefinition Resolved, string CanonicalCode)> resolver)
+    {
+        writer.RequireActive();
+        writer.NewGame.CustomDifficultyResolver = resolver;
+    }
 }

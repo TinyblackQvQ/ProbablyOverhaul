@@ -88,6 +88,7 @@ internal sealed class BaseGameContent : ContentMod
         plan.OnRegister(BuiltInFlows.Items, WaterMerchantTools.Register);
         BottlePrinterDefinition.Configure(plan, openingText);
         NewGame.ShopOpenings.Configure(plan, openingText);
+        NewGame.CustomDifficultyContent.Configure(plan, openingText);
         Perks.SpecialistContent.Register(plan);
         plan.OnRegister(BuiltInFlows.Categories, w => w.RegisterCategory("basic_material"));
         Medical.MedicalConsumables.Configure(plan);

@@ -17,6 +17,7 @@ public sealed class NewGameSetup
     public bool FirstRun { get; }
     public StartingScenarioDefinition Scenario { get; private set; }
     public DifficultyDefinition Difficulty { get; private set; }
+    public string CustomDifficultyCode { get; private set; }
     public IReadOnlyList<PerkDefinition> SelectedPerks { get; }
     public long UsedPoints { get; private set; }
     public long PerkLimit { get; private set; } = BasePerkLimit;
@@ -82,14 +83,24 @@ public sealed class NewGameSetup
         return true;
     }
 
-    public void SelectDifficulty(ResourceId id) => Difficulty = catalog.GetDifficulty(id);
+    public void SelectDifficulty(ResourceId id)
+    {
+        Difficulty = catalog.GetDifficulty(id);
+        CustomDifficultyCode = null;
+    }
+
+    public void SelectCustomDifficulty(ResourceId id, string code)
+    {
+        Difficulty = catalog.GetDifficulty(id);
+        CustomDifficultyCode = code;
+    }
 
     public NewGameRequest CreateRequest()
     {
         if (!CanContinueFromPerks || Difficulty == null) throw new InvalidOperationException("Complete new game choices first.");
         var ids = new ResourceId[selected.Count];
         for (int i = 0; i < ids.Length; i++) ids[i] = selected[i].Id;
-        return new NewGameRequest(Scenario, Difficulty, Array.AsReadOnly(ids), SkipIntro, Endless);
+        return new NewGameRequest(Scenario, Difficulty, Array.AsReadOnly(ids), SkipIntro, Endless, CustomDifficultyCode);
     }
 }
 
@@ -97,15 +108,17 @@ public sealed class NewGameRequest
 {
     public StartingScenarioDefinition Scenario { get; }
     public DifficultyDefinition Difficulty { get; }
+    public string CustomDifficultyCode { get; }
     public IReadOnlyList<ResourceId> Perks { get; }
     public bool SkipIntro { get; }
     public bool Endless { get; }
 
     internal NewGameRequest(StartingScenarioDefinition scenario, DifficultyDefinition difficulty,
-        IReadOnlyList<ResourceId> perks, bool skipIntro, bool endless)
+        IReadOnlyList<ResourceId> perks, bool skipIntro, bool endless, string customDifficultyCode = null)
     {
         Scenario = scenario;
         Difficulty = difficulty;
+        CustomDifficultyCode = customDifficultyCode;
         Perks = perks;
         SkipIntro = skipIntro;
         Endless = endless;

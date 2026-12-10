@@ -25,7 +25,7 @@ public static class TradeRestrictions
         writer.Edit(writer.Shop.SupplierMarketAdjustment).RegAfter(static (ref FunctionCall<SupplierQuote, decimal> call) =>
         {
             var quote = call.Arguments;
-            call.Result += MarketPercent(quote.Item, quote.Shop.Player, true, quote.Explain);
+            call.Result += MarketPercent(quote.Item, quote.Shop.Player, true, quote.Explain, quote.Shop.Difficulty?.ContrabandMarkupMultiplier ?? 1m);
         }, 200);
     });
 
@@ -69,10 +69,10 @@ public static class TradeRestrictions
         return highest;
     }
 
-    internal static int MarketPercent(IGameItem item, Players.Player player, bool buying, Action<TradePriceLine> explain = null)
+    internal static int MarketPercent(IGameItem item, Players.Player player, bool buying, Action<TradePriceLine> explain = null, decimal contrabandMultiplier = 1m)
     {
         var illegal = item.MaxLevelFor(player);
-        int markup = ContrabandMarkup(illegal);
+        int markup = ContrabandMarkup(illegal, contrabandMultiplier);
         if (illegal > 0)
             TradeQuoteText.Percent(explain, TradePriceReasons.Illegal[Math.Min(illegal, 4)], buying ? -markup / 2 : markup);
         if (!buying)
@@ -80,7 +80,7 @@ public static class TradeRestrictions
             if (illegal != 0) return markup;
             int licensedLevel = MaxPermittedLevel(item);
             if (licensedLevel <= 0) return markup;
-            int permitted = licensedLevel switch { 1 => 17, 2 => 35, 3 => 50, _ => 0 };
+            int permitted = licensedLevel is >= 1 and <= 3 ? ContrabandMarkup(licensedLevel, contrabandMultiplier) / 2 : 0;
             if (permitted != 0) TradeQuoteText.Percent(explain, TradePriceReasons.Permit[licensedLevel], permitted);
             return permitted;
         }
@@ -89,7 +89,12 @@ public static class TradeRestrictions
         if (heat != 0) TradeQuoteText.Percent(explain, TradePriceReasons.Stolen[heat], stolen);
         return -markup / 2 + stolen;
     }
-    internal static int ContrabandMarkup(int level) => level switch { 1 => 35, 2 => 70, 3 => 100, >= 4 => 150, _ => 0 };
+    public static int ContrabandMarkup(int level, decimal multiplier = 1m)
+    {
+        int baseMarkup = level switch { 1 => 35, 2 => 70, 3 => 100, >= 4 => 150, _ => 0 };
+        if (baseMarkup == 0 || multiplier == 1m) return baseMarkup;
+        return Math.Max(0, (int)decimal.Round(baseMarkup * multiplier, MidpointRounding.ToEven));
+    }
 
     internal static int StolenBand(IGameItem item) => item.TryGet<IStolenGoods>(out var goods) && goods.IsStolen
         ? goods.Heat switch { <= 25 => 1, <= 50 => 2, <= 75 => 3, _ => 4 } : 0;

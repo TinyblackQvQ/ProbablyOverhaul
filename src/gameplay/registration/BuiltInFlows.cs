@@ -45,6 +45,10 @@ public static class BuiltInFlows
 
     public static readonly ContentFlow<DefinitionWriter<StartingScenarioDefinition>, NewGameCatalog> StartingScenarios =
         new(Id("starting_scenarios"));
+    public static readonly ContentFlow<DefinitionWriter<DifficultySectionDefinition>, IReadOnlyList<DifficultySectionDefinition>> DifficultySections =
+        new(Id("difficulty_sections"));
+    public static readonly ContentFlow<DefinitionWriter<DifficultySettingDefinition>, IReadOnlyList<DifficultySettingDefinition>> DifficultySettings =
+        new(Id("difficulty_settings"));
     public static readonly ContentFlow<DefinitionWriter<DifficultyDefinition>, NewGameCatalog> Difficulties =
         new(Id("difficulties"));
 
@@ -230,6 +234,8 @@ public static class BuiltInFlows
         PlayerTrade.Register(plan);
         Definitions(Perks, content.Perks.Register, () => content.Perks, content.Perks.Publish);
         Definitions(StartingScenarios, content.NewGame.Register, () => content.NewGame);
+        InSequence(plan.DefineOrdered(DifficultySections, static section => section.Order == int.MinValue ? int.MaxValue : -section.Order));
+        InSequence(plan.DefineOrdered(DifficultySettings, static setting => setting.Order == int.MinValue ? int.MaxValue : -setting.Order));
         Definitions(Difficulties, content.NewGame.Register, () => content.NewGame, content.NewGame.Publish);
         Definitions(Factions, content.Shop.Register, content.Shop.CloseFactions);
         Definitions(PhoneContacts, content.Shop.Register, content.Shop.CloseContacts);

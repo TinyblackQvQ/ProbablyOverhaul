@@ -18,10 +18,25 @@ internal static class MentorPages
         void BindTopic(string topic)
         {
             var id = Id(topic);
-            var args = topic == "contraband" ? new object[] { TradeRestrictions.ContrabandMarkup(1), TradeRestrictions.ContrabandMarkup(2),
-                TradeRestrictions.ContrabandMarkup(3), TradeRestrictions.ContrabandMarkup(4) } : System.Array.Empty<object>();
-            result.Add(id, new NoteTemplate(id, texts.Bind(id, "title"), texts.Bind(id, "body"),
-                topic == "appraisal" ? texts.Bind(id, "signature") : signature, args));
+            var sig = topic == "appraisal" ? texts.Bind(id, "signature") : signature;
+            if (topic == "contraband")
+            {
+                result.Add(id, new NoteTemplate(id, texts.Bind(id, "title"), texts.Bind(id, "body"), sig, static item =>
+                {
+                    var session = SalvageContent.ShopHolder(item)?.Session ??
+                        (item?.Components.Possession?.Owner as Players.Player)?.Inventory?.Session;
+                    decimal mult = session?.Difficulty?.ContrabandMarkupMultiplier ?? 1m;
+                    return new object[]
+                    {
+                        TradeRestrictions.ContrabandMarkup(1, mult),
+                        TradeRestrictions.ContrabandMarkup(2, mult),
+                        TradeRestrictions.ContrabandMarkup(3, mult),
+                        TradeRestrictions.ContrabandMarkup(4, mult)
+                    };
+                }));
+                return;
+            }
+            result.Add(id, new NoteTemplate(id, texts.Bind(id, "title"), texts.Bind(id, "body"), sig));
         }
         foreach (string topic in HandbookTopics) BindTopic(topic);
         BindTopic("appraisal");

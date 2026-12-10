@@ -87,7 +87,13 @@ internal static class BusinessPermit
             scope.On(shop.GeneratingCustomers,queue=>
             {
                 if (queue.Day<38 || queue.Day%7!=3 || flags.Get<int>(BoughtDay)>0) return;
-                if (queue.Day>=45) flags.Set(bribe,Math.Max(10,flags.Get<int>(bribe)+25+queue.Day/7*10));
+                if (queue.Day>=45)
+                {
+                    int increment = 25 + queue.Day / 7 * 10;
+                    decimal permitMult = shop.Difficulty?.PermitBribeMultiplier ?? 1m;
+                    if (permitMult != 1m) increment = Math.Max(1, (int)decimal.Round(increment * permitMult, MidpointRounding.ToEven));
+                    flags.Set(bribe, Math.Max(10, flags.Get<int>(bribe) + increment));
+                }
                 queue.Enqueue(new ShopVisit(clerk));
             });
             void Activate()

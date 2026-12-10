@@ -26,8 +26,10 @@ public sealed class ShopInvestigation : IHostStateComponent
     internal static readonly ResourceId Bribery = Crime("bribery");
     private static readonly ResourceId substance = StockItem.Category("substance"), weapon = StockItem.Category("weapon"),
         accessCard = StockItem.Category("access_card");
+    private readonly ShopSession ownerShop;
     private readonly Dictionary<ResourceId, long> crimes = new();
     public long BribeTracker { get; private set; }
+    public ShopInvestigation(ShopSession shop = null) => ownerShop = shop;
     public void RecordBribe(long paid)
     {
         if (paid < 0) throw new ArgumentOutOfRangeException(nameof(paid));
@@ -65,8 +67,11 @@ public sealed class ShopInvestigation : IHostStateComponent
         if (crime.Kind != "crime") throw new ArgumentException("Expected a crime ID.", nameof(crime));
         if (value <= 0) return;
         int percent = player.Properties.TryGet(ShopPlayerProperties.EvidencePercent, out int rate) ? rate : 100;
+        decimal amount = decimal.Round(value * (decimal)percent / 100, MidpointRounding.ToEven);
+        decimal crimeMult = ownerShop?.Difficulty?.CrimeGainMultiplier ?? 1m;
+        if (crimeMult != 1m) amount = decimal.Round(amount * crimeMult, MidpointRounding.ToEven);
         crimes.TryGetValue(crime, out long previous);
-        crimes[crime] = (long)Math.Clamp(previous + decimal.Round(value * (decimal)percent / 100), 0, long.MaxValue);
+        crimes[crime] = (long)Math.Clamp(previous + amount, 0, long.MaxValue);
     }
     internal void RecordSale(ShopSession shop, ShopVisit visit, TradeReceipt receipt)
     {
@@ -103,6 +108,8 @@ public sealed class ShopInvestigation : IHostStateComponent
         decimal adjusted = decimal.Truncate(gain * retained / 100);
         adjusted = decimal.Round(adjusted * (100m + properties.GetOrDefault(ShopReputationProperties.InvestigationPriorityBonus)) / 100);
         adjusted = decimal.Round(adjusted * (100m + properties.GetOrDefault(ShopReputationProperties.PetitionEvidenceBonus)) / 100);
+        decimal evidenceMult = shop.Difficulty?.EvidenceGainMultiplier ?? 1m;
+        if (evidenceMult != 1m) adjusted = decimal.Round(adjusted * evidenceMult, MidpointRounding.ToEven);
         Evidence = (int)Math.Clamp(Evidence + adjusted, 0m, 100m);
     }
     private int inspectionCountdown;
@@ -199,7 +206,7 @@ public sealed class ShopInvestigation : IHostStateComponent
             { RenewalDays = 14, RenewalCostIncrease = 100, ConsumedOnPurchase = true }));
         plan.OnRegister(BuiltInFlows.Customers, w =>
         {
-            w.OnShopCreated(static shop => shop.Set(new ShopInvestigation()));
+            w.OnShopCreated(static shop => shop.Set(new ShopInvestigation(shop)));
             w.OnShopCreated(shop =>
             {
                 shop.NightEnding += s => s.Get<ShopInvestigation>().Advance(s);

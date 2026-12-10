@@ -166,7 +166,7 @@ public sealed class NetworkAccount : IHostStateComponent, IHostComponentLifetime
     private void SettleFavor(Trading.TradeReceipt receipt)
     {
         if (ownerShop.Difficulty?.TradeFavorRate is > 0m)
-            AddNetworkFavor((long)decimal.Round(receipt.QuotedPrice * ownerShop.Difficulty.TradeFavorRate));
+            AddNetworkFavor((long)decimal.Round(receipt.QuotedPrice * ownerShop.Difficulty.TradeFavorRate * ownerShop.Difficulty.WildFavorGainMultiplier, MidpointRounding.ToEven));
     }
 
     private readonly struct Change : IDisposable

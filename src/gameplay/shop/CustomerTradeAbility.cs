@@ -19,8 +19,9 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
     private readonly CustomerDefinition customer;
     private CustomerTrade terms => customer.Trade;
     private readonly WorldMarketCalendar market;
-    internal CustomerTradeAbility(ShopVisit visit, int visitDay, CustomerDefinition customer, int markup, WorldMarketCalendar market = null)
-    { this.visit = visit; this.visitDay = visitDay; this.customer = customer; this.markup = markup; this.market = market; }
+    private readonly decimal contrabandMarkupMultiplier;
+    internal CustomerTradeAbility(ShopVisit visit, int visitDay, CustomerDefinition customer, int markup, WorldMarketCalendar market = null, decimal contrabandMarkupMultiplier = 1m)
+    { this.visit = visit; this.visitDay = visitDay; this.customer = customer; this.markup = markup; this.market = market; this.contrabandMarkupMultiplier = contrabandMarkupMultiplier; }
 
     internal static bool RefusesLuxuryItem(ShopVisit visit, IGameItem item)
     {
@@ -96,7 +97,7 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
         TradeQuoteText.Percent(explain, TradePriceReasons.Variety, variety);
         decimal percent = (decimal)retail + perfume + tips + variety;
         decimal eventRate = market?.PricePercent(item, explain) ?? 0;
-        decimal marketRate = eventRate + TradeRestrictions.MarketPercent(item, seller as Players.Player, false, explain);
+        decimal marketRate = eventRate + TradeRestrictions.MarketPercent(item, seller as Players.Player, false, explain, contrabandMarkupMultiplier);
         int adjustment = customer.BidAdjustmentPercent.Value(visit, item);
         TradeQuoteText.Percent(explain, terms.BidAdjustmentLabel ?? TradeQuoteText.Discount, adjustment);
         marketRate += adjustment;

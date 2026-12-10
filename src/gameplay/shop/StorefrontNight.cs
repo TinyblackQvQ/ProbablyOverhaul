@@ -68,7 +68,11 @@ public sealed class StorefrontSecurity : IHostStateComponent
         {
             var id = ShopNightServices.Service(key);
             w.Register(new NightServiceDefinition(id, w.Texts.Bind(id, "name"), cost, (s, paid) => { if (paid) consume(s); }, available, mandatory)
-            { Mandatory = mandatory, EarnsNetworkFavor = key is "buyer_referral" or "seller_referral" or "criminal_network" or "wild_fixer" });
+            {
+                Mandatory = mandatory,
+                EarnsNetworkFavor = key is "buyer_referral" or "seller_referral" or "criminal_network" or "wild_fixer",
+                ScalesWithDifficulty = key is "security_informant" or "buyer_referral" or "seller_referral" or "criminal_network" or "wild_fixer"
+            });
         }
         bool Unlocked(ShopSession s, string key) => s.IsServiceUnlocked(ShopNightServices.Service(key));
         Add("security_informant", s => 10, s =>

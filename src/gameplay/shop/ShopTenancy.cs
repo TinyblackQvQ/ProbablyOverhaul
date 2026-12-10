@@ -19,7 +19,8 @@ public sealed class ShopTenancy : IHostStateComponent
 
     public ShopLease Lease { get; private set; }
     public long PropertyPrice => (shop.Difficulty?.PropertyBasePrice ?? 12000) +
-        Math.Min(shop.Difficulty?.PropertyIncreaseCap ?? 5000, Math.Max(0L, shop.Day - 50L) * (shop.Difficulty?.PropertyDailyStep ?? 50));
+        Math.Min(shop.Difficulty?.PropertyIncreaseCap ?? 5000,
+            Math.Max(0L, (long)shop.Day - (shop.Difficulty?.PropertyPriceIncreaseStartDay ?? 50)) * (shop.Difficulty?.PropertyDailyStep ?? 50));
 
     public void StartLease(ShopLease lease)
     {

@@ -16,11 +16,20 @@ internal sealed class NoteTemplate
     internal readonly TextRef Title, Body, Signature;
     internal readonly ResourceId Id;
     private readonly object[] arguments;
+    private readonly Func<IGameItem, object[]> dynamicArguments;
     internal NoteTemplate(ResourceId id, TextRef title, TextRef body, TextRef signature, params object[] arguments)
     {
         Id = id; Title = title; Body = body; Signature = signature; this.arguments = arguments;
     }
-    internal string ReadBody() => arguments.Length == 0 ? Body.Value : Body.Format(arguments);
+    internal NoteTemplate(ResourceId id, TextRef title, TextRef body, TextRef signature, Func<IGameItem, object[]> dynamicArguments)
+    {
+        Id = id; Title = title; Body = body; Signature = signature; arguments = Array.Empty<object>(); this.dynamicArguments = dynamicArguments;
+    }
+    internal string ReadBody(IGameItem owner = null)
+    {
+        var args = dynamicArguments != null ? dynamicArguments(owner) : arguments;
+        return args == null || args.Length == 0 ? Body.Value : Body.Format(args);
+    }
 }
 
 /// <summary>Text written on one physical note. The heading can differ from its inventory name.</summary>
@@ -30,7 +39,7 @@ public sealed class HandwrittenNote : ItemComponent, IItemStateComponent
     private NoteTemplate template;
     private string heading, body, signature;
     public string Heading => template?.Title.Value ?? heading;
-    public string Body => template?.ReadBody() ?? body;
+    public string Body => template?.ReadBody(Owner) ?? body;
     public string Signature => template?.Signature.Value ?? signature;
     public HandwrittenNote() { }
     internal HandwrittenNote(IReadOnlyDictionary<ResourceId, NoteTemplate> templates) => this.templates = templates;

@@ -354,16 +354,23 @@ public static class ShopOpenings
             void Mode(string key, string name, string subtitle, int markup, float rent, double gain, double loss,
                 int price, int step, int cap, decimal upgrade, int power, int insurance, int startPower, int startCleaning, int startInsurance, bool grace, int appraisalFee, decimal appraisalGain, decimal appraisalLoss, int inventor, int retired, int firstPurchaseDiscount, int permitFee, int augKill, int augEscape, decimal downShare, int weeks, int interest, int merchantDiscount, int introFavor, decimal tradeFavorRate, decimal serviceRefund)
             {
+                bool assisted = key is "cozy" or "normal";
+                int order = key switch { "cozy" => 100, "normal" => 200, "hard" => 300, "challenge" => 400, _ => 0 };
                 var id = new ResourceId("ps","difficulty",key);
-                w.Register(new DifficultyDefinition(id, b => b.Own(b.Run.Player.Reputation.BindDifficultyMultipliers(gain,loss)),
+                w.Register(new DifficultyDefinition(id, b => b.Own(b.Run.Player.Reputation.BindDifficultyMultipliers(
+                    b.Run.Difficulty.ReputationGainMultiplier, b.Run.Difficulty.ReputationLossMultiplier)),
                     Label(w,id,"title","difficulty_"+key+"_title",name), Label(w,id,"description","difficulty_"+key+"_subtitle",subtitle),
                     run => {
-                        run.Shop.Get<ShopTenancy>().StartLease(new ShopLease(200,7,rent));
-                        if (grace) run.Shop.Get<NetworkAccount>().GrantNetworkAccess(Story.Content.LandlordVisit.Grace);
-                    },markup) { ImpostorTell=key is "cozy" or "normal", MortgageDownShare=downShare, MortgageWeeks=weeks, MortgageInterest=interest, PropertyBasePrice=price, PropertyDailyStep=step, PropertyIncreaseCap=cap, UpgradePriceMultiplier=upgrade,
+                        run.Shop.Get<ShopTenancy>().StartLease(new ShopLease(run.Difficulty.StartingRent,7,run.Difficulty.RentIncreaseMultiplier));
+                        if (run.Difficulty.LandlordGraceOwnedAtStart) run.Shop.Get<NetworkAccount>().GrantNetworkAccess(Story.Content.LandlordVisit.Grace);
+                    },markup) { Order=order, RentIncreaseMultiplier=rent, LandlordGraceOwnedAtStart=grace,
+                    ReputationGainMultiplier=gain, ReputationLossMultiplier=loss,
+                    ImpostorTell=assisted, AugWarning=assisted, AugGameOverAtFullPresence=!assisted,
+                    WildBailout=assisted, WildReminders=assisted, DisplayCaseTip=assisted, EventEndCountdown=assisted,
+                    MortgageDownShare=downShare, MortgageWeeks=weeks, MortgageInterest=interest, PropertyBasePrice=price, PropertyDailyStep=step, PropertyIncreaseCap=cap, UpgradePriceMultiplier=upgrade,
                     PowerMultiplier=power, InitialPowerBonus=startPower, InitialJanitorialBonus=startCleaning, InitialInsuranceBonus=startInsurance, InsuranceMultiplier=insurance, AppraisalFeeMultiplier=appraisalFee, MerchantPurchaseDiscount=merchantDiscount, NetworkIntroFavor=introFavor, TradeFavorRate=tradeFavorRate, ServiceFavorRefund=serviceRefund,
                     AppraisalProgressGain=appraisalGain, AppraisalProgressLoss=appraisalLoss, InventorMarkup=inventor, RetiredSupplierMarkup=retired,
-                    SupplierMarkupMultiplier=key switch { "hard" => 2, "challenge" => 3, _ => 1 },
+                    SupplierMarkupMultiplier=key switch { "hard" => 2m, "challenge" => 3m, _ => 1m },
                     ScalperMarkupBase=key switch { "cozy" => 0, "hard" or "challenge" => 25, _ => 15 },
                     ScalperMarkupPerDay=key switch { "cozy" => 0.5f, "hard" => 2f, "challenge" => 3f, _ => 1f },
                     LouDemandValue = key switch { "cozy" => 500, "hard" => 1000, "challenge" => 1500, _ => 750 },

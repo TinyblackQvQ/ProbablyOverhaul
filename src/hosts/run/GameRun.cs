@@ -13,9 +13,12 @@ namespace ProbablyOverhaul.NewGame;
 public sealed class GameRun : Components.StatefulComponentHost
 {
     private const int SnapshotVersion = 3;
+    private static readonly ResourceId CustomDifficultyId = new(ResourceId.VanillaSource, "difficulty", "custom");
 
     public StartingScenarioDefinition Scenario { get; }
     public DifficultyDefinition Difficulty { get; }
+    public string CustomDifficultyCode { get; }
+    public bool AchievementsDisabledForRun => Difficulty.AchievementsDisabledForRun;
     public bool SkipIntro { get; }
     public bool Endless { get; }
     public Player Player { get; }
@@ -56,14 +59,27 @@ public sealed class GameRun : Components.StatefulComponentHost
         BeginDay();
     }
 
-    private GameRun(StartingScenarioDefinition scenario, DifficultyDefinition difficulty, bool skipIntro, bool endless, Player player, IRunWorldCalendar calendar)
+    private GameRun(StartingScenarioDefinition scenario, DifficultyDefinition difficulty, string customDifficultyCode, bool skipIntro, bool endless, Player player, IRunWorldCalendar calendar)
     {
         Calendar = calendar;
         Scenario = scenario;
         Difficulty = difficulty;
+        CustomDifficultyCode = customDifficultyCode;
         SkipIntro = skipIntro;
         Endless = endless;
         Player = player;
+    }
+
+    private static (DifficultyDefinition Difficulty, string Code) ResolveDifficulty(NewGameCatalog catalog, DifficultyDefinition difficulty, string code, bool collapseExactMatch)
+    {
+        if (!difficulty.Id.Equals(CustomDifficultyId))
+            return (difficulty, collapseExactMatch ? null : code);
+        if (catalog.CustomDifficultyResolver is { } resolver)
+        {
+            var resolved = resolver(code, catalog, collapseExactMatch);
+            if (resolved.Resolved != null) return resolved;
+        }
+        return (difficulty, string.IsNullOrWhiteSpace(code) ? null : code);
     }
 
     public static GameRun Create(NewGameRequest request, IRunContent content, Func<GameRun, ShopSession> createShop = null)
@@ -78,9 +94,10 @@ public sealed class GameRun : Components.StatefulComponentHost
         if (!ReferenceEquals(scenario, request.Scenario) || !ReferenceEquals(difficulty, request.Difficulty))
             throw new ArgumentException("Opening choices must come from this content registry.", nameof(request));
         if (sharedCalendar != null && sharedCalendar.Day != 1) throw new ArgumentException("A new store starts on day one.", nameof(sharedCalendar));
+        (difficulty, string customCode) = ResolveDifficulty(content.NewGame, difficulty, request.CustomDifficultyCode, collapseExactMatch: true);
         var calendar = sharedCalendar ?? content.NewGame.CreateCalendar?.Invoke();
         var player = Player.Assemble(content.Perks, request.Perks, scenario.AssemblePlayer.Value);
-        var run = new GameRun(scenario, difficulty, request.SkipIntro, request.Endless, player, calendar);
+        var run = new GameRun(scenario, difficulty, customCode, request.SkipIntro, request.Endless, player, calendar);
         try
         {
             content.NewGame.Assemble(run);
@@ -136,13 +153,17 @@ public sealed class GameRun : Components.StatefulComponentHost
 
         var scenario = catalog.GetScenario(ResourceId.Parse(data.Value<string>("scenario")));
         var difficulty = catalog.GetDifficulty(ResourceId.Parse(data.Value<string>("difficulty")));
+        var customCodeToken = data["customDifficultyCode"];
+        if (customCodeToken != null && customCodeToken.Type != JTokenType.Null && customCodeToken.Type != JTokenType.String)
+            throw new ArgumentException("Invalid custom difficulty code.", nameof(data));
+        (difficulty, string customCode) = ResolveDifficulty(catalog, difficulty, customCodeToken?.Type == JTokenType.String ? customCodeToken.Value<string>() : null, collapseExactMatch: false);
         if (data["day"] != null && (data["day"].Type != JTokenType.Integer || data.Value<int>("day") < 1))
             throw new ArgumentException("Invalid run day.", nameof(data));
         if (sharedCalendar != null && sharedCalendar.Day != (data.Value<int?>("day") ?? 1))
             throw new ArgumentException("Store and world must be on the same day.", nameof(sharedCalendar));
         var world = sharedCalendar ?? catalog.CreateCalendar?.Invoke();
         var restoredPlayer = Player.Restore(content.Perks, player, content.ItemFactory, scenario.AssemblePlayer.Value, snapshot);
-        var run = new GameRun(scenario, difficulty, data.Value<bool>("skipIntro"), data.Value<bool>("endless"), restoredPlayer, world)
+        var run = new GameRun(scenario, difficulty, customCode, data.Value<bool>("skipIntro"), data.Value<bool>("endless"), restoredPlayer, world)
         { Day = data.Value<int?>("day") ?? 1, Ending = data.Value<string>("ending") };
         try
         {
@@ -207,6 +228,7 @@ public sealed class GameRun : Components.StatefulComponentHost
             ["day"] = Day,
             ["ending"] = Ending
         };
+        if (!string.IsNullOrEmpty(CustomDifficultyCode)) data["customDifficultyCode"] = CustomDifficultyCode;
         if (Calendar != null) data.Add(Calendar.SnapshotKey, Calendar.Save());
         WriteComponentState(data, snapshot);
         data["player"] = Player.SaveData(snapshot);

@@ -13,9 +13,12 @@ namespace ProbablyOverhaul.Adapters.Vanilla;
 
 internal sealed partial class VanillaNewRunWindow : VanillaRunPage
 {
-    private enum Step { Scenario, Perks, Difficulty }
+    private enum Step { Scenario, Perks, Difficulty, CustomDifficulty }
     private Step step;
     private NewGameSetup setup;
+    private CustomDifficultyState customDifficulty;
+    private bool startingCustomRun;
+    private readonly List<string> customDifficultyTooltipLinks = new();
     private (ResourceId Id, StartingScenarioDefinition Definition, StartingScenario Art)[] scenarios;
     private PerkDefinition[] perks;
     private int scenario, scenarioPage, perksPage, selectedPage, difficultyPage;
@@ -57,7 +60,7 @@ internal sealed partial class VanillaNewRunWindow : VanillaRunPage
         step = next;
         var frame = Frame<T>(prefab);
         current = frame;
-        frame.headerTitle.text = MenuText(heading);
+        frame.headerTitle.text = string.IsNullOrEmpty(heading) ? string.Empty : MenuText(heading);
         frame.continueLabel.text = MenuText(submit);
         Bind(frame.continueButton, proceed);
         Hover(frame.continueButton.gameObject, hovering => NewGameUIElements.RefreshContinueLook(frame, hovering));
@@ -108,12 +111,23 @@ internal sealed partial class VanillaNewRunWindow : VanillaRunPage
     public override void Back()
     {
         if (cancelConfirmation != null) { cancelConfirmation(); return; }
-        if (step == Step.Difficulty) ShowPerks();
+        if (step == Step.CustomDifficulty)
+        {
+            StoreCustomDifficultyState();
+            current = null;
+            ClearCustomDifficultyLinks();
+            ShowDifficulties();
+        }
+        else if (step == Step.Difficulty) ShowPerks();
         else if (step == Step.Perks) ShowScenarios();
         else base.Back();
     }
     protected override void OnClose()
     {
+        if (step == Step.CustomDifficulty && !startingCustomRun) StoreCustomDifficultyState();
+        startingCustomRun = false;
+        current = null;
+        ClearCustomDifficultyLinks();
         if (cancelConfirmation != null) cancelConfirmation();
         base.OnClose();
     }

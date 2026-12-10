@@ -5,7 +5,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)src/**/*.cs" Exclude="$(MSBuildThisFileDirectory)src/adapters/vanilla/loader/ProbablyOverhaulMod.cs" />
     <Content Include="$(MSBuildThisFileDirectory)assets/**/*" Link="assets/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="ProbablyOverhaul.Mod;ProbablyOverhaul.ScenePrototype;ProbablyOverhaul.Validation" />
-    <Reference Include="Assembly-CSharp;Assembly-CSharp-firstpass;DOTween;DOTweenPro;0Harmony;UnityEngine;UnityEngine.CoreModule;UnityEngine.UI;UnityEngine.UIModule;UnityEngine.InputLegacyModule;UnityEngine.AudioModule;UnityEngine.ImageConversionModule;UnityEngine.TextRenderingModule;Febucci.TextAnimator.Runtime;Febucci.TextAnimator.TMP.Runtime;Unity.TextMeshPro;Unity.2D.PixelPerfect;Unity.Localization;Unity.ResourceManager;Newtonsoft.Json">
+    <Reference Include="Assembly-CSharp;Assembly-CSharp-firstpass;DOTween;DOTweenPro;0Harmony;UnityEngine;UnityEngine.CoreModule;UnityEngine.UI;UnityEngine.UIModule;UnityEngine.InputLegacyModule;UnityEngine.IMGUIModule;UnityEngine.AudioModule;UnityEngine.ImageConversionModule;UnityEngine.TextRenderingModule;Febucci.TextAnimator.Runtime;Febucci.TextAnimator.TMP.Runtime;Unity.TextMeshPro;Unity.2D.PixelPerfect;Unity.Localization;Unity.ResourceManager;Newtonsoft.Json">
       <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
       <Private>false</Private>
     </Reference>

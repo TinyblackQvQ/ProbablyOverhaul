@@ -59,6 +59,7 @@ internal static class MarketTradeGuests
                 def.Extend((shop, visit) =>
                 {
                     if (key == "merchant") visit.Data["purchaseDiscount"] = shop.Difficulty?.MerchantPurchaseDiscount ?? 15;
+                    else if (key == "shadyMerchant") visit.Data["contrabandMarkup"] = shop.Difficulty?.ContrabandMarkupMultiplier ?? 1m;
                     visit.Set<ICustomerInterests>(interests);
                     visit.Set<ITradeConversation>(new TradeReplies(visit, speaker, stock != null || surplus, wanted.Length != 0));
                     var strong = (bool?)visit.Data["severe"] == true;
@@ -104,7 +105,7 @@ internal static class MarketTradeGuests
                 if (key == "merchant")
                     w.ReplaceMain(def.BidAdjustmentPercent, (visit, _) => -(int)visit.Data["purchaseDiscount"]);
                 else if (key == "shadyMerchant")
-                    w.ReplaceMain(def.BidAdjustmentPercent, (_, item) => -TradeRestrictions.ContrabandMarkup(item.HeldRestriction()) / 2);
+                    w.ReplaceMain(def.BidAdjustmentPercent, (visit, item) => -TradeRestrictions.ContrabandMarkup(item.HeldRestriction(), visit.Data.Value<decimal?>("contrabandMarkup") ?? 1m) / 2);
             }
             foreach (string type in new[] { "Food","Material","Med","Household" })
                 foreach (bool thief in new[] { false,true })
