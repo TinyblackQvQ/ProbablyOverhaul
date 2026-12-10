@@ -30,7 +30,7 @@ dotnet build checks/Validation.csproj -c Release -m:1 -t:RunChecks -p:CheckSuite
 
 `RunChecks` 启动本次构建生成的程序集，首行打印套件名及产物路径。独立工程和需要启动参数的实机探针使用各自的入口。安装资源及实机核对见[实机检查说明](general/playtest-audit/README.md)。
 
-**启用与停用。** [CI 配置](../.github/workflows/ci.yml)列出长期检查。固定 REV13 排期、台词和目录数量的 `general/story-rev13`、`general/temp-parity` 只在核对对应版本时手动运行。停用旧套件时保留源码，在其 README 记下失效的契约或基线，并从自动运行清单移出。待所属模块迁移，再决定迁移哪些断言或删除套件。仍符合现行契约的失败继续作为回归处理。
+**启用与停用。** [CI 配置](../.github/workflows/ci.yml)列出长期检查。固定 REV13 排期、台词和目录数量的 `general/temp-parity`（含 `rev13-story`） 只在核对对应版本时手动运行。停用旧套件时保留源码，在其 README 记下失效的契约或基线，并从自动运行清单移出。待所属模块迁移，再决定迁移哪些断言或删除套件。仍符合现行契约的失败继续作为回归处理。
 
 
 

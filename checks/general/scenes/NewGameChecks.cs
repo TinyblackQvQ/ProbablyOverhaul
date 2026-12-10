@@ -137,7 +137,7 @@ static class NewGameChecks
                 {
                     Check(run.Shop.IsServiceIntroduced(service), "difficulty initializes the actual shop before starting stock");
                     order.Add("stock");
-                    run.Player.AddCredits(-200);
+                    run.Player.SetCredits(400);
                     void GiveWater(ResourceId id, int volume, int pure)
                     {
                         run.Shop.AddStartingItem(id, prepare: item => {
@@ -213,7 +213,12 @@ static class NewGameChecks
             plan.OnRegister(BuiltInFlows.Difficulties, RegisterDifficulties);
         }
 
-        private void RegisterStartingScenarios(DefinitionWriter<StartingScenarioDefinition> context) => context.Register(new StartingScenarioDefinition(Apprentice));
+        private void RegisterStartingScenarios(DefinitionWriter<StartingScenarioDefinition> context)
+        {
+            context.SetStartingPerkBudget(3);
+            context.SetStartingPerkLimit(4);
+            context.Register(new StartingScenarioDefinition(Apprentice));
+        }
         private void PostStartingScenarioRegister(DefinitionWriter<StartingScenarioDefinition> context) =>
             context.Register(new StartingScenarioDefinition(Skip, title: null, description: null,
                 isAvailable: true, forceSkipIntro: true, confirmOnFirstRun: true,

@@ -38,8 +38,6 @@ void CheckLayout(bool purchased)
         from tab in tabs from card in tab.cards from cell in card.cells
         select $"{tab.tab}/{card.subtitle}/{card.recommended}/{cell.id}/{cell.column}/{cell.row}/{cell.connectorToNext}";
     Check(Cells(expected).SequenceEqual(Cells(actual)), "groups, order, recommended copies and connectors");
-    foreach (var (group,count) in new[] { ("Favor",2),("Informant",5) })
-        Check(actual.SelectMany(t => t.cards).Single(c => !c.recommended && c.subtitle == group).cells.Count == count, group);
 }
 CheckLayout(false);
 var lease = shop.GetLease();

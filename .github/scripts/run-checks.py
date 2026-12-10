@@ -34,6 +34,8 @@ def load_manifest():
         directory = ROOT / "checks" / module
         if not directory.is_dir() or lane not in LANES:
             raise ValueError(f"Unknown module or lane: {name}.")
+        if module == "general/temp-parity" and lane != "parity":
+            raise ValueError(f"Version-pinned checks must use the manual parity lane: {name}.")
         if driver == "external":
             if lane not in EXTERNAL_LANES or not row.get("reason") or "path" in row:
                 raise ValueError(f"Declare how {name} is run manually.")

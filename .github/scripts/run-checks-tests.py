@@ -48,6 +48,13 @@ class RunnerChecks(unittest.TestCase):
         self.assertIn("general/scenes:opening", {entry["id"] for entry in rows})
         self.assertIn("hosts/save-library", {entry["id"] for entry in rows})
 
+    def test_version_snapshots_cannot_become_a_permanent_gate(self):
+        row = {"id": "general/temp-parity", "module": "general/temp-parity",
+               "lane": "managed", "driver": "validation"}
+        with patch.object(runner.json, "loads", return_value=[row]):
+            with self.assertRaisesRegex(ValueError, "manual parity lane"):
+                runner.load_manifest()
+
     def test_suite_times_out_without_masking_later_results(self):
         entries = [
             {"id": "first", "lane": "public", "driver": "python", "path": "first", "timeout": 1},

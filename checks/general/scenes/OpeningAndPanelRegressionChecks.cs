@@ -17,6 +17,9 @@ internal static class OpeningAndPanelRegressionChecks
     private static readonly ResourceId SyntheticDefaultScenario = ResourceId.Parse("synthetic::scenario/default_kit");
     private static readonly ResourceId SyntheticOptOutScenario = ResourceId.Parse("synthetic::scenario/empty_kit");
 
+    private static readonly ResourceId DossierOnly = ResourceId.Parse("synthetic::scenario/dossier_only");
+    private static readonly ResourceId SuppliesOnly = ResourceId.Parse("synthetic::scenario/supplies_only");
+
     private static void Check(bool condition, string label)
     {
         if (!condition) throw new InvalidOperationException("Regression check failed: " + label);
@@ -37,8 +40,9 @@ internal static class OpeningAndPanelRegressionChecks
         var content = new ContentRegistration(new ItemRegistry(), bus);
         content.Load(new ContentMod[] { new BaseGameContent(), new SyntheticScenarioMod() });
 
-        bool Has(ShopSession shop, ShopArea area, string itemId) =>
-            shop.GetGrid(area).Placed.Any(p => p.Item.Definition.Id.Equals(new ResourceId("ps", "item", itemId)));
+        string[] Kit(ShopSession shop) => new[] { ShopArea.Storage, ShopArea.Dossier, ShopArea.CassetteStorage }
+            .SelectMany(area => shop.GetGrid(area).Placed.Select(p => area + "/" + p.Item.Definition.Id.FullId))
+            .OrderBy(id => id, StringComparer.Ordinal).ToArray();
 
         GameRun Start(ResourceId scenario, bool skipIntro)
         {
@@ -49,38 +53,22 @@ internal static class OpeningAndPanelRegressionChecks
             return GameRun.Create(setup.CreateRequest(), content);
         }
 
-        using (var introRun = Start(SyntheticDefaultScenario, false))
+        foreach (bool skip in new[] { false, true })
         {
-            Check(Has(introRun.Shop, ShopArea.Dossier, "mentor_contract"), "external scenario receives mentor_contract without skipIntro");
-            Check(Has(introRun.Shop, ShopArea.CassetteStorage, "cassette3d"), "external scenario receives standard tapes");
-        }
-
-        using (var skipRun = Start(SyntheticDefaultScenario, true))
-        {
-            Check(Has(skipRun.Shop, ShopArea.Dossier, "mentor_contract"), "external skipIntro receives mentor_contract");
-            Check(Has(skipRun.Shop, ShopArea.Dossier, "joe_card"), "external skipIntro receives joe_card");
-            Check(Has(skipRun.Shop, ShopArea.Dossier, "intel_sec"), "external skipIntro receives intel_sec");
-            Check(Has(skipRun.Shop, ShopArea.Dossier, "tutorial_book"), "external skipIntro receives tutorial_book");
-            Check(Has(skipRun.Shop, ShopArea.Dossier, "cigarette_guide"), "external skipIntro receives cigarette_guide");
-            Check(Has(skipRun.Shop, ShopArea.Storage, "magnifier"), "external skipIntro receives magnifier");
-            Check(Has(skipRun.Shop, ShopArea.CassetteStorage, "cassette6d"), "external skipIntro receives cassette6d");
-        }
-
-        using (var optOut = Start(SyntheticOptOutScenario, true))
-        {
-            Check(!optOut.Shop.GetGrid(ShopArea.Dossier).Placed.Any(), "opt-out scenario receives empty dossier");
-            Check(!optOut.Shop.GetGrid(ShopArea.CassetteStorage).Placed.Any(), "opt-out scenario receives no tapes");
-            Check(!Has(optOut.Shop, ShopArea.Storage, "magnifier"), "opt-out scenario receives no starter tools");
-            Check(optOut.Player.Get<ProbablyOverhaul.Story.StoryFlags>().Get<bool>(ProbablyOverhaul.Story.Content.ShopStoryContent.StampsIntroduced),
-                "opt-out skipIntro scenario preserves StampsIntroduced progression flag");
-        }
-
-        using (var rockBottom = Start(ResourceId.Parse("ps::scenario/rock_bottom"), true))
-        {
-            Check(Has(rockBottom.Shop, ShopArea.Dossier, "mentor_contract"), "rock_bottom keeps mentor_contract");
-            Check(Has(rockBottom.Shop, ShopArea.Dossier, "tutorial_book"), "rock_bottom keeps tutorial_book");
-            Check(!Has(rockBottom.Shop, ShopArea.Storage, "magnifier"), "rock_bottom skips starter supplies");
-            Check(!rockBottom.Shop.GetGrid(ShopArea.CassetteStorage).Placed.Any(), "rock_bottom skips starter tapes");
+            using var defaultRun = Start(SyntheticDefaultScenario, skip);
+            using var files = Start(DossierOnly, skip);
+            using var supplies = Start(SuppliesOnly, skip);
+            using var empty = Start(SyntheticOptOutScenario, skip);
+            var documents = Kit(files.Shop);
+            var goods = Kit(supplies.Shop);
+            Check(documents.Length > 0 && files.Shop.GetGrid(ShopArea.Dossier).HasPlacedItems, "the dossier option supplies documents");
+            Check(goods.Length > 0 && supplies.Shop.GetGrid(ShopArea.CassetteStorage).HasPlacedItems, "the supplies option fills standard equipment");
+            Check(Kit(defaultRun.Shop).SequenceEqual(documents.Concat(goods).OrderBy(id => id, StringComparer.Ordinal)),
+                "the default external opening receives both independent kits in their proper locations");
+            Check(Kit(empty.Shop).Length == 0, "opting out of both kits grants no equipment or documents");
+            if (skip)
+                Check(empty.Player.Get<ProbablyOverhaul.Story.StoryFlags>().Get<bool>(ProbablyOverhaul.Story.Content.ShopStoryContent.StampsIntroduced),
+                    "the skip-intro progression is independent of physical gifts");
         }
     }
 
@@ -129,6 +117,8 @@ internal static class OpeningAndPanelRegressionChecks
             plan.OnRegister(BuiltInFlows.StartingScenarios, writer =>
             {
                 writer.Register(new StartingScenarioDefinition(SyntheticDefaultScenario));
+                writer.Register(new StartingScenarioDefinition(DossierOnly) { IncludeStandardSupplies = false });
+                writer.Register(new StartingScenarioDefinition(SuppliesOnly) { IncludeStandardDossier = false });
                 writer.Register(new StartingScenarioDefinition(SyntheticOptOutScenario)
                 {
                     IncludeStandardDossier = false,

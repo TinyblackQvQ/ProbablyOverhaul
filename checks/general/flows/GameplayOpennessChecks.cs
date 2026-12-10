@@ -35,6 +35,7 @@ internal static class GameplayOpennessChecks
         public ProbeMod(int maxSlots = 10) : base("audit") { this.maxSlots = maxSlots; }
         public override void ConfigureRegistration(RegistrationPlan plan)
         {
+            AquaticProviderChecks.Configure(plan);
             plan.OnRegister(AgricultureFlows.HydroponicCrops, w => w.Register(new HydroponicCropDefinition(Id("audit::hydroponic_crop/example"), registeredCrop)));
             plan.OnPostRegister(AgricultureFlows.EnclosureMovement, w =>
             {
@@ -343,6 +344,7 @@ internal static class GameplayOpennessChecks
             "Equal source values must retain distinct modifier identities.");
 
         CheckHosts(reg);
+        AquaticProviderChecks.Run(reg);
         var compact = new ContentRegistration(new ItemRegistry(), bus);
         compact.Load(new ContentMod[] { new BaseGameContent(), new ProbeMod(2) });
         using var small = compact.ItemFactory.Create(Id("ps::item/toolbox"));

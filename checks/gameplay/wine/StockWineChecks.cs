@@ -22,6 +22,13 @@ internal static class StockWineChecks
         var art = new WineSprites();
         var content = new ContentRegistration(new ItemRegistry(), events);
         content.Load(new ContentMod[] { new BaseGameContent(liquidSprites: art), new RackModuleMod() });
+        content.Texts.ForSource("ps").Register(content.Texts.Locale, new Dictionary<string,string> {
+            ["item/wine_bottle:name"] = "empty-bottle",
+            ["item/wine_bottle:bloomberryName"] = "finished-genuine",
+            ["item/wine_bottle:gloomberryName"] = "finished-counterfeit",
+            ["machine/wine:remaining"] = "fermenting({0})",
+            ["machine/wine:age"] = "aged({0})"
+        });
         var factory = content.ItemFactory;
         IGameItem Stock(string name) => factory.Create(StockItem.Item(name));
         var water = content.Chemicals.Get(ResourceId.Parse("ps::chemical/water"));
@@ -44,7 +51,8 @@ internal static class StockWineChecks
             !window.KeepOpen() && ItemWindows.Build(bottle) == null, "start closes the window and returns the same yeast beside the bottle");
         var readout = new ShopItemInfoRows();
         readout.Read(bottle, ItemInfoView.Details);
-        check(readout.FormatText().Contains("2 days") && bottle.Get<IItemSpriteVariant>().Art.Id.Id.EndsWith("/wine_fermenting") &&
+        int nights = (int)Math.Ceiling((double)wine.FermentationRemaining / wine.FermentationPower);
+        check(readout.FormatText().Contains("fermenting(" + nights + ")") && bottle.Get<IItemSpriteVariant>().Art.Id.Id.EndsWith("/wine_fermenting") &&
             !bottle.Get<ILiquidContainer>().SetAmount(water,1), "fermenting stage has a countdown, artwork, and sealed inlet");
         var fill = waterBottle.Get<ILiquidContainer>();
         fill.SetAmount(water,1);
@@ -58,7 +66,7 @@ internal static class StockWineChecks
         using var rackView = new ItemRenderBinding(rack, new ItemRenderQueue());
         using var bottleView = new ItemRenderBinding(bottle, new ItemRenderQueue());
         bottleView.Flush();
-        check(bottle.DisplayName == "Bloomberry Wine" && bottle.Get<IItemSpriteVariant>().Art.Id.Id.EndsWith("/bottle" + wine.QualityTier) &&
+        check(bottle.DisplayName == "finished-genuine" && bottle.Get<IItemSpriteVariant>().Art.Id.Id.EndsWith("/bottle" + wine.QualityTier) &&
             art.Last.EndsWith("/wine_label" + wine.QualityTier), "genuine tier determines the body and label");
         var saved = factory.Save(bottle);
         using var red = Stock("wine_yeast_red");
@@ -70,14 +78,14 @@ internal static class StockWineChecks
         forgery.AdvanceNight();
         using var fakeView = new ItemRenderBinding(fake, new ItemRenderQueue());
         fakeView.Flush();
-        check(fake.DisplayName == "Gloomberry Wine" && fake.Get<IContraband>().Level == 2 &&
+        check(fake.DisplayName == "finished-counterfeit" && fake.Get<IContraband>().Level == 2 &&
             fake.Get<IItemSpriteVariant>().Art.Id.Id.EndsWith("/bottle2") && art.Last.EndsWith("/wine_label_red") &&
             !machine.TryPutItem(fake,WineRackDefinition.Bottles.Start), "counterfeit label, restriction and rack admission");
         check(!shop.TryDropOn(ShopArea.Storage,0,0,ShopArea.Storage,6,0) && wine.Stage == WineStage.Finished &&
             bottle.Get<ILiquidContainer>().Contents.Volume == 750000 && fill.Contents.Volume == 1, "one microlitre short rejects the whole bottle");
         fill.SetAmount(water,0);
         check(shop.TryDropOn(ShopArea.Storage,0,0,ShopArea.Storage,6,0) && fill.Contents.Volume == 750000 &&
-            wine.Stage == WineStage.Preparing && bottle.UnitValue == 15 && bottle.DisplayName == "Wine Bottle" &&
+            wine.Stage == WineStage.Preparing && bottle.UnitValue == 15 && bottle.DisplayName == "empty-bottle" &&
             ItemWindows.Build(bottle) != null, "pour all the wine and reuse the bottle");
         check(fake.Get<IItemTargetTool>().TryUseOn(bottle) && fake.Get<IContraband>().Level == 0 && fake.UnitValue == 15,
             "empty counterfeit bottle loses its restriction");
@@ -103,7 +111,8 @@ internal static class StockWineChecks
             "one powered cycle applies both reductions and notifies the generic module once");
         for (int i = 0; i < 6; i++) check(machine.GetSlot(WineRackDefinition.Bottles.Start+i).Item.Get<IWineBottle>().AgeDays == 3, "quality ages every bottle");
         readout.Read(machine.GetSlot(WineRackDefinition.Bottles.Start).Item, ItemInfoView.Details);
-        check(readout.FormatText().Contains("Aged 3 days") && display.VisibleBottles == 6, "age tooltip and rack display");
+        check(readout.FormatText().Contains("aged(" + machine.GetSlot(WineRackDefinition.Bottles.Start).Item.Get<IWineBottle>().AgeDays + ")") &&
+            display.VisibleBottles == 6, "age tooltip and rack display");
         using var restored = factory.Restore(factory.Save(rack));
         check(restored.Get<IWineRackDisplay>().VisibleBottles == 6 && restored.Get<IItemProcessor>().ProcessOnce(ItemProcessTrigger.Overnight) &&
             restored.Get<IItemMachine>().GetSlot(WineRackDefinition.Bottles.Start).Item.Get<IWineBottle>().AgeDays == 6, "restored rack continues with its own bottles, battery and module");

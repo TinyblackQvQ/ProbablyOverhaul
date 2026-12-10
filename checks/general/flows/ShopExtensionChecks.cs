@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Chemistry;
 using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Events;
 using ProbablyOverhaul.Gameplay;
@@ -60,7 +61,8 @@ internal static class ShopExtensionChecks
     private sealed class Ticket : ItemComponent, IScratchTicket
     {
         internal int Generated;
-        public void Generate(Random random, int luck) => Generated++;
+        internal int Luck;
+        public void Generate(Random random, int luck) { Generated++; Luck = luck; }
     }
     private sealed class Commission : IEquipmentOrder
     {
@@ -88,6 +90,7 @@ internal static class ShopExtensionChecks
         var customer = Id("customer/ll_gun_buyer");
         var spec = Id("equipment_order/basic_accurate");
         var senders = new Dictionary<ResourceId,TextRef>();
+        var saleItem = new ResourceId("shop_extension", "item", "receipt_sample");
         const int reward = 1000;
         bool withLottery = false;
         var ext = new Mod("shop_extension", plan =>
@@ -111,6 +114,7 @@ internal static class ShopExtensionChecks
             plan.OnPostRegister(BuiltInFlows.BargainingRules, w =>
                 w.Edit(w.Get(BargainingRulesDefinition.DefaultId).OddsHandler)
                     .RegAfter((ref FunctionCall<BargainOddsContext, (int Accept, int Leave)> call) => call.Result = (0,0)));
+            plan.OnRegister(BuiltInFlows.Items, w => w.Register(new ItemDefinition(saleItem, ShapeGrid.SingleCell)));
             plan.OnPostRegister(BuiltInFlows.Items, w =>
             {
                 w.Items.Get(Id("item/scratcher")).Extend(b => b.Set<IScratchTicket>(new Ticket()));
@@ -165,7 +169,7 @@ internal static class ShopExtensionChecks
             evening.Shop.Mount(nightRuntime);
             Check(evening.Shop.CanEndDay, "Could not settle a closed store with a foreign calendar.");
             evening.Shop.EndDay();
-            Check(evening.Day == 2, "Independent calendar did not complete the night.");
+            Check(evening.Day == (int)closed["day"] + 1, "Independent calendar did not advance one day.");
         }
         withLottery = true;
         Lottery lottery;
@@ -184,14 +188,20 @@ internal static class ShopExtensionChecks
         run.Mount(runtime);
         var shop = run.Shop;
         shop.Mount(runtime);
+        CheckPurifierFeedback(registration, shop);
         shop.SetShutterOpen(true);
         var board = shop.Get<ShopOrderBoard>();
         Check(board.TryIssueOrder(id, requester) && board.Orders.Last().Requester.Value == "Vendor", "Issued sender is missing.");
-        var stack = registration.ItemFactory.Create(Id("item/scratcher_stack"));
+        using var offeredStack = registration.ItemFactory.Create(Id("item/scratcher_stack"));
+        int offeredLuck = run.Player.Properties.Get(ShopPlayerProperties.Luck) + 7;
+        ((IScratchTicketStack)offeredStack.Get<IPlayerItemUse>()).SetSpawnLuck(offeredLuck);
+        var stack = registration.ItemFactory.Restore(registration.ItemFactory.Save(offeredStack));
         shop.RestoreItem(stack);
-        Check(stack.Get<IPlayerItemUse>().TryUse(run.Player) &&
-            shop.OwnedItems().Count(item => item.TryGet<IScratchTicket>(out var ticket) && ticket is Ticket { Generated: 1 }) == 5,
-            "Ticket stack bypassed the registered scratch-card contract.");
+        Check(stack.Get<IPlayerItemUse>().TryUse(run.Player), "Could not open a restored ticket stack.");
+        var tickets = shop.OwnedItems().Select(item => item.TryGet<IScratchTicket>(out var ticket) ? ticket as Ticket : null)
+            .Where(ticket => ticket != null).ToArray();
+        Check(tickets.Length > 0 && tickets.All(ticket => ticket.Generated == 1 && ticket.Luck == offeredLuck),
+            "Opening the restored stack did not generate its tickets with the luck recorded at offer time.");
 
         var introduced = new ShopVisit(Id("customer/wanted_intro"));
         shop.QueueCustomer(introduced, next:true);
@@ -214,20 +224,21 @@ internal static class ShopExtensionChecks
             {
                 if (!shop.Conversation.Advance()) shop.Conversation.Choose(0);
             }
-            shop.ClearCustomerOffers();
-            var offered = Id("item/scrap_metal");
-            Check(shop.OfferCounterItem(offered,400), "Could not offer Eleanor's sale.");
-            var p = shop.FrontCounter.Placed.Last(slot => slot.Item.Definition.Id.Equals(offered));
-            bool placed = false;
-            for (int y = 0; y < shop.Counter.Height && !placed; y++)
-                for (int x = 0; x < shop.Counter.Width && !placed; x++)
-                    placed = shop.TryMove(ShopArea.FrontCounter, p.MainIndex % shop.FrontCounter.Width,
-                        p.MainIndex / shop.FrontCounter.Width, ShopArea.Counter, x, y);
-            Check(placed, "Could not weigh Eleanor's item.");
-            Check(shop.TryQuoteTrade(p.Item, out var direction, out var price) && direction == TradeDirection.PlayerBuys,
+            // The receipt is the input to this story. Give the controlled sale room on both counters.
+            foreach (var stock in shop.CustomerStock.ToArray()) stock.Destroy();
+            int counterX = shop.Counter.Width;
+            shop.Counter.Expand(counterX + 1, shop.Counter.Height);
+            shop.FrontCounter.Expand(shop.FrontCounter.Width + 1, shop.FrontCounter.Height);
+            IGameItem goods = null;
+            Check(shop.OfferCounterItem(saleItem, 400, item => goods = item), "Could not offer Eleanor's sale.");
+            Check(shop.FrontCounter.TryGetPlacement(goods, out var placement) &&
+                shop.TryMove(ShopArea.FrontCounter, placement.MainIndex % shop.FrontCounter.Width,
+                    placement.MainIndex / shop.FrontCounter.Width, ShopArea.Counter, counterX, 0),
+                "Could not weigh the specific item offered for this receipt.");
+            Check(shop.TryQuoteTrade(goods, out var direction, out var price) && direction == TradeDirection.PlayerBuys,
                 $"Eleanor's item had no purchase quote. Trading {shop.IsShutterOpen}, trade {shop.CanDiscussTrade}, dialogue {shop.Conversation.IsActive}.");
-            Check(shop.TryTradeAt(p.Item, direction, price), $"Missing real purchase receipt for {price} credits.");
-            p.Item.Destroy();
+            Check(shop.TryTradeAt(goods, direction, price), $"Missing real purchase receipt for {price} credits.");
+            goods.Destroy();
             Check(shop.TryDismissCustomer(), "Eleanor did not leave after the purchase.");
         }
         Check(run.Player.Get<StoryFlags>().Get<int>("eleanor.savings") == 800 &&
@@ -267,4 +278,36 @@ internal static class ShopExtensionChecks
 
         Console.WriteLine("Shop extensions passed: independent catalogs and calendar, ticket replacement, merchant story, bargaining, legacy orders and active commission.");
     }
+    private static void CheckPurifierFeedback(ContentRegistration registration, ShopSession shop)
+    {
+        int feedback = 0;
+        void Received(DialogueText message, ResourceId? sound, bool alert) => feedback++;
+        shop.Feedback += Received;
+        try
+        {
+            using var cleanBottle = registration.ItemFactory.Create(StockItem.Item("bottled_water"));
+            WaterStock.Fill(cleanBottle, 0);
+            using var purifier = registration.ItemFactory.Create(StockItem.Item("portable_water_purifier"));
+            Check(shop.Storage.PlaceInFirstSpace(purifier), "Could not place the purifier.");
+            if (!shop.Counter.PlaceInFirstSpace(cleanBottle)) throw new InvalidOperationException("Place clean bottle failed.");
+            var purifierTarget = new ShopWindowTarget(ShopArea.Storage, purifier);
+            var cleanTarget = new ShopWindowTarget(ShopArea.Counter, cleanBottle);
+            if (shop.TryUseOn(purifierTarget, cleanTarget))
+                throw new InvalidOperationException("PortablePurifier should still return false on already-clean water.");
+            if (feedback != 1)
+                throw new InvalidOperationException("A rejected clean bottle should publish one feedback event.");
+
+            using var dirtyBottle = registration.ItemFactory.Create(StockItem.Item("water_jug"));
+            WaterStock.Fill(dirtyBottle, 4, startingRust: true);
+            purifier.Get<IPortablePurifier>().SetRemaining(1);
+            if (!shop.Counter.PlaceInFirstSpace(dirtyBottle)) throw new InvalidOperationException("Place dirty jug failed.");
+            feedback = 0;
+            if (shop.TryUseOn(purifierTarget, new ShopWindowTarget(ShopArea.Counter, dirtyBottle)))
+                throw new InvalidOperationException("PortablePurifier should fail when charge is insufficient.");
+            if (feedback != 1)
+                throw new InvalidOperationException("A rejected dirty bottle should publish one feedback event.");
+        }
+        finally { shop.Feedback -= Received; }
+    }
+
 }

@@ -18,6 +18,7 @@ static class ShopServiceChecks
         var extension = new ServiceExtension();
         content.Load(new ContentMod[] { extension, new BaseContent(), fixture });
         using var player = Player.CreateNew(content.Perks);
+        player.SetCredits(600);
         player.Get<StoryFlags>().Set("tutorial.afterhoursIntroduced", true);
         using var shop = new ShopSession(player, content.ItemFactory, content.Shop);
         Check(!shop.TryWelcomeCustomer(fixture.Customer), "only admit customers when open");

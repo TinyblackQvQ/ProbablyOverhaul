@@ -257,11 +257,11 @@
     "reason": "Includes offline fixture and Unity input and view probes."
   },
   {
-    "id": "general/story-rev13",
-    "module": "general/story-rev13",
+    "id": "general/temp-parity:rev13-story",
+    "module": "general/temp-parity",
     "lane": "parity",
     "driver": "external",
-    "reason": "Fixed REV13 story and dialogue."
+    "reason": "Version-specific story and dialogue. Run Validation.csproj with CheckSuite=general/temp-parity/rev13-story."
   },
   {
     "id": "general/temp-parity",

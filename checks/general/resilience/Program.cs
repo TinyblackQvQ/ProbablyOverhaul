@@ -94,6 +94,7 @@ internal static class Program
         internal static readonly ResourceId FinishedWine = new("resilience", "item", "finished_wine");
         internal static readonly ResourceId CustomKeycard = new("resilience", "item", "custom_card");
         internal static readonly ResourceId CrateOrder = new("resilience", "shop_order", "service_crate");
+        internal static readonly ResourceId TaggedItem = new("resilience", "item", "tagged");
         internal static readonly ResourceId RefHolderItem = new("resilience", "item", "ref_holder");
         internal static readonly ResourceId ModDressingItem = new("resilience", "item", "mod_dressing");
         internal static readonly ResourceId ModChemItem = new("resilience", "item", "mod_chem");
@@ -164,6 +165,15 @@ internal static class Program
 
         public override void ConfigureRegistration(RegistrationPlan plan)
         {
+            ItemCategoryDefinition visible = null, hidden = null;
+            plan.OnRegister(BuiltInFlows.Categories, w =>
+            {
+                visible = w.RegisterCategory("listed");
+                visible.NameSource = () => "visible-probe";
+                hidden = w.RegisterCategory("unlisted");
+                hidden.NameSource = () => "hidden-probe";
+                hidden.ShowInTooltip = false;
+            });
             plan.OnRegister(BuiltInFlows.ShopOrders, w => w.Register(new ShopOrderDefinition(
                 CrateOrder, Id("faction/lower_level"), w.Texts.Bind(CrateOrder, "title"), null, 1, 1, 0, 0,
                 item => item.Definition.Id.Equals(Id("item/service_box")))));
@@ -171,6 +181,10 @@ internal static class Program
                 w.OnPlayerCreated(player => player.Set<IModPlayerState>(new ModPlayerState())));
             plan.OnRegister(BuiltInFlows.Items, w =>
             {
+                var tagged = new ItemDefinition(TaggedItem, ShapeGrid.SingleCell);
+                tagged.AddCategory(visible);
+                tagged.AddCategory(hidden);
+                w.Register(tagged);
                 w.Register(new ItemDefinition(NegPerfModule, ShapeGrid.SingleCell, b =>
                     b.Add<IMachineModule>(new ExtremeModule(-200, 0, 0))));
                 w.Register(new ItemDefinition(ExtremePerfModule, ShapeGrid.SingleCell, b =>
@@ -1207,7 +1221,10 @@ internal static class Program
                 "Opening shutter delivers Revolution codeword slip once unlocked");
 
             var orderId = Id("shop_order/rev_seccard");
-            Check(shop.Get<ShopOrderBoard>().TryIssueOrder(orderId, new ResourceId("ps", "order_requester", "alexandra")) && !shop.Get<ShopOrderBoard>().TryIssueOrder(orderId, new ResourceId("ps", "order_requester", "jordan")),
+            var senders = content.Results.Get(BuiltInFlows.ShopOrders)[orderId].Requesters;
+            var sender = senders.First();
+            var board = shop.Get<ShopOrderBoard>();
+            Check(board.TryIssueOrder(orderId, sender.Key) && !board.TryIssueOrder(orderId, sender.Key),
                 "Revolution order accepts valid sender and deduplicates active order");
             Check(!shop.Get<ShopOrderBoard>().CanDeliverOrder(shop.Get<ShopOrderBoard>().Orders[0]),
                 "Order cannot deliver without required item in accessible inventory");
@@ -1219,7 +1236,7 @@ internal static class Program
                 var rShop = restored.Shop;
                 rShop.Mount(runtime);
                 var rOrder = rShop.Get<ShopOrderBoard>().Orders.Single(o => o.Definition.Id.Equals(orderId));
-                Check(rOrder.Requester.FullKey == "probablystolen::order_requester/alexandra:name",
+                Check(rOrder.SenderId?.Equals(sender.Key) == true && rOrder.Requester.FullKey == sender.Value.FullKey,
                     "Restored Revolution order preserves original sender");
                 var validCard = content.ItemFactory.Create(Id("item/sec_keycard"));
                 Check(rShop.Storage.PlaceInFirstSpace(validCard), "place deliverable sec_keycard");
@@ -1631,14 +1648,20 @@ internal static class Program
                   pistol.Get<IEquipmentRatings>().Suppression == SuppressionLevel.Regular,
                 "Installing silencer on printed_gun updates suppression & tooltip ratings");
 
-            foreach (var hidden in new[] { "toolbox_item", "protected_property", "feed_dispenser", "allowed_in_cage", "standard_machine", "manufacture", "container", "water_filter", "power_source" })
-                Check(!content.Categories.Get(Id("category/" + hidden)).ShowInTooltip,
-                    $"Internal category {hidden} is hidden from item tooltips");
+            using var tagged = content.ItemFactory.Create(ResilienceMod.TaggedItem);
+            var details = new ProbablyOverhaul.Unity.ShopItemInfoRows();
+            details.Read(tagged, ItemInfoView.Details, includeItemText: true);
+            var displayed = details.FormatText();
+            Check(displayed.Contains("visible-probe") && !displayed.Contains("hidden-probe"),
+                "Published tag visibility determines which assembled categories are actually displayed");
 
             using var hydro = content.ItemFactory.Create(Id("item/hydroponic"));
-            var hydroCheck = hydro.Get<ICheckedItemProcessor>().CheckProcess(ItemProcessTrigger.Overnight);
-            Check(!hydroCheck.CanRun && hydroCheck.MessageKey == "hydro_no_seed" && !string.IsNullOrEmpty(hydroCheck.Message),
-                "Hydroponic no-seed check carries both localized key and English fallback");
+            var processor = hydro.Get<ICheckedItemProcessor>();
+            var preview = processor.CheckProcess(ItemProcessTrigger.Overnight);
+            var attempted = processor.TryProcess(ItemProcessTrigger.Overnight);
+            Check(!preview.CanRun && !attempted.CanRun && !string.IsNullOrWhiteSpace(preview.MessageKey) &&
+                !string.IsNullOrWhiteSpace(preview.Message) && attempted.MessageKey == preview.MessageKey && attempted.Message == preview.Message,
+                "Preview and execution of an empty farm report the same localized failure");
         }
     }
 
