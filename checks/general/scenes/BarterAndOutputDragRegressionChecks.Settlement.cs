@@ -55,6 +55,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
         var changedError = new InvalidOperationException("trade item listener");
         var finishError = new InvalidOperationException("deal listener");
         var notified = new List<IGameItem>();
+        var changedItems = new List<IGameItem>();
         int changed = 0, accepted = 0;
         shop.SaleSettled += (_, _) => throw saleError;
         shop.SaleSettled += (buyer, receipt) =>
@@ -69,6 +70,10 @@ internal static partial class BarterAndOutputDragRegressionChecks
         session.ItemChanged += (actor, item) =>
         {
             if (ReferenceEquals(actor, visit)) { changed++; throw changedError; }
+        };
+        session.ItemChanged += (actor, item) =>
+        {
+            if (ReferenceEquals(actor, visit)) changedItems.Add(item);
         };
         shop.DealAccepted += (_, _) => throw finishError;
         shop.DealAccepted += (customer, _) =>
@@ -85,6 +90,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
                 "all observer errors retain their original causes");
         }
         Check(notified.Count == 2 && payments.All(notified.Contains) && changed == 3 && accepted == 1 &&
+            changedItems.Count == 3 && payments.All(changedItems.Contains) && changedItems.Contains(reward) &&
             completions == 1 && !barter.Pending && shop.CurrentVisit == null && run.Player.HeldItems.Contains(reward),
             "every payment and reward reported once and original visitor finished after listener failures");
     }

@@ -24,10 +24,11 @@ public partial class ShopSession
         var staged = new List<(TradeReceipt Receipt, int Origin)>(payments?.Count ?? 0);
         var rewards = new List<IGameItem>();
         List<Exception> errors = null;
+        void Collect(Exception error) => (errors ??= new()).Add(error);
         void Attempt(Action action)
         {
             try { action(); }
-            catch (Exception error) { (errors ??= new()).Add(error); }
+            catch (Exception error) { Collect(error); }
         }
 
         settlingCounterBarter = true;
@@ -69,7 +70,7 @@ public partial class ShopSession
                             if (FrontCounter.Contains(reward)) Attempt(() => MoveBarterReward(reward));
                 }
             }
-            catch (Exception error) { (errors ??= new()).Add(error); }
+            catch (Exception error) { Collect(error); }
             finally
             {
                 if (!committed)
@@ -87,7 +88,7 @@ public partial class ShopSession
                 }
                 changing = false;
                 try { transfer.Dispose(); }
-                catch (Exception error) { (errors ??= new()).Add(error); }
+                catch (Exception error) { Collect(error); }
             }
             if (!committed)
             {
@@ -101,9 +102,9 @@ public partial class ShopSession
                 if (SaleSettled is { } settled)
                     foreach (Action<ShopVisit, TradeReceipt> listener in settled.GetInvocationList())
                         Attempt(() => listener(visit, entry.Receipt));
-                Attempt(() => session.UpdateItem(visit, entry.Receipt.Item));
+                session.UpdateItem(visit, entry.Receipt.Item, Collect);
             }
-            foreach (var reward in rewards) Attempt(() => session.UpdateItem(visit, reward));
+            foreach (var reward in rewards) session.UpdateItem(visit, reward, Collect);
         }
         finally { settlingCounterBarter = false; }
 
