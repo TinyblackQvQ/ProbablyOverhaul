@@ -78,4 +78,10 @@ public class TextSetting
 public class ChoiceSetting
 {
     public Func<object, string> FormatOption { get; set; }
+    internal static bool TryRead(Setting setting, bool explicitOnly, out IReadOnlyList<object> values, out ChoiceSetting descriptor)
+    {
+        descriptor = setting.Slot?.BoxedData as ChoiceSetting;
+        values = explicitOnly && descriptor == null ? null : setting.AllowedBoxedValues;
+        return values is { Count: > 0 };
+    }
 }

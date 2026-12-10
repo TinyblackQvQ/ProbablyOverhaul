@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using ProbablyOverhaul.Presentation;
 using TMPro;
 using UnityEngine;
@@ -9,7 +8,6 @@ namespace ProbablyOverhaul.Adapters.Vanilla;
 public static class VanillaOptionHints
 {
     internal static VanillaSettingsBridge ActiveBridge { get; set; }
-    private static readonly Dictionary<string, CustomUIWindow> styledModConfigWindows = new();
 
     public static void Open(GameOptionUIManager options)
     {
@@ -38,16 +36,7 @@ public static class VanillaOptionHints
         {
             string key = ModConfigWindow.WINDOW_ID_PREFIX + ids[i];
             var window = ui.GetWindow(key);
-            if (window == null || !window.IsAlive)
-            {
-                styledModConfigWindows.Remove(key);
-                continue;
-            }
-            if (styledModConfigWindows.TryGetValue(key, out var previous) && ReferenceEquals(previous, window))
-                continue;
-
-            styledModConfigWindows[key] = window;
-            bridge.EnhanceModConfigWindow(ids[i], window);
+            if (!bridge.BindWindow(ids[i], window)) continue;
             font ??= ResolveActiveFont();
             StyleWindowText(window, font);
         }

@@ -5,6 +5,9 @@ using System.Threading;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Events;
 using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Presentation;
+using ProbablyOverhaul.Scenes;
+using ProbablyOverhaul.Runtime;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Settings;
 using ProbablyOverhaul.Adapters.Vanilla;
@@ -17,8 +20,84 @@ static class SettingsChecks
     internal static void Run()
     {
         int before = Verify.Count;
-        CheckLifecycle(); CheckValues(); CheckErrors(); CheckCommitNotifications(); CheckNativeBatchFailure();
+        CheckLifecycle(); CheckValues(); CheckErrors(); CheckCommitNotifications(); CheckNativeBatchFailure(); CheckRegistryIsolation(); CheckWindowRetry(); CheckSettingSlots();
         Console.WriteLine($"SETTINGS PASS {Verify.Count - before} assertions.");
+    }
+    sealed class ExternalSlot : ISettingSlot
+    {
+        public Type DataType => BoxedData.GetType();
+        public object BoxedData { get; }
+        internal ExternalSlot(object descriptor) => BoxedData = descriptor;
+    }
+    static void CheckSettingSlots()
+    {
+        var choices = new ExternalSlot(new ChoiceSetting { FormatOption = n => "[" + n + "]" });
+        var count = new Setting<int>(Id("test::setting/count"), 5, allowedValues: new[] { 5, 20 }) { Slot = choices };
+        var mode = new Setting<string>(Id("test::setting/mode"), "a", allowedValues: new[] { "a", "b" }) { Slot = choices };
+        foreach (var setting in new Setting[] { count, mode })
+        {
+            Verify.That(ChoiceSetting.TryRead(setting, true, out var values, out var descriptor) && values.Count == 2 &&
+                descriptor.FormatOption(values[0]) == "[" + setting.BoxedConfiguredValue + "]",
+                "the native integer/string defaults yield to the explicitly supplied choice and formatter");
+        }
+        var price = new Setting<decimal>(Id("test::setting/price"), 600m)
+        { Slot = new ExternalSlot(new FloatSetting { Min = 500, Max = 900 }) };
+        Verify.That(VanillaSettingsBridge.ApplyInputValue(price, "1000") && price.ConfiguredValue == 900,
+            "external slot enforces its range on the native numeric input");
+    }
+    sealed class TestScene : IWindowScene, IWindow
+    {
+        public WindowHost Windows { get; private set; }
+        public void Mount(ItemRuntimeContext runtime) { }
+        public void Mount(WindowHost host) => Windows = host;
+        public void Unmount() => Windows = null;
+    }
+    static void CheckWindowRetry()
+    {
+        var scene = new TestScene();
+        bool fail = true;
+        using var host = new WindowHost(scene, () => { if (fail) throw new InvalidOperationException("raise"); });
+        var id = Id("test::window/retry");
+        host.Register(id, () => scene);
+        Verify.Throws<InvalidOperationException>(() => host.Open(id));
+        Verify.That(!host.IsOpen(id) && host.Count == 0, "failed placement clears the named window");
+        fail = false;
+        Verify.That(ReferenceEquals(host.Open(id), scene) && ReferenceEquals(scene.Windows, host) && host.Close(id),
+            "retry really mounts the window and it can close");
+    }
+    static void CheckRegistryIsolation()
+    {
+        var first = new SettingsRegistry();
+        var second = new SettingsRegistry();
+        var group = first.RegisterGroup(Id("test::setting_group/root"));
+        var other = first.RegisterGroup(Id("test::setting_group/other"));
+        var setting = first.Register(new Setting<int>(Id("test::setting/shown"), 3));
+        var replaced = first.Register(new Setting<int>(setting.Id, 4, group: group) { ShowInGameOptions = true });
+        Verify.That(ReferenceEquals(replaced, setting) && setting.ShowInGameOptions, "stable setting handle takes the replacement visibility");
+        first.CompleteRegistration();
+        first.ApplyStartup();
+        setting.SetValue(27);
+        first.ApplyChanges();
+        Verify.Throws<InvalidOperationException>(() => second.Register(setting));
+        Verify.Throws<InvalidOperationException>(() => setting.Group = other);
+        Verify.Throws<InvalidOperationException>(() => group.Parent = other);
+        Verify.That(group.Settings.Count == 1 && other.Settings.Count == 0 && setting.ConfiguredValue == 27 && setting.AppliedValue == 27,
+            "rejected metadata and cross-registry writes preserve the published index and settings");
+        using var events = new EventBus(error => throw error);
+        var registryA = new ContentRegistration(new ItemRegistry(), events);
+        var registryB = new ContentRegistration(new ItemRegistry(), events);
+        var sequence = new List<string>();
+        Mod Renderer(string label) => new Mod("ps") { SettingsAction = writer => {
+            SettingControlRegistry.RegisterValueType<int>(_ => sequence.Add(label));
+        } };
+        registryA.Load(new[] { Renderer("A") });
+        registryB.Load(new[] { Renderer("B") });
+        Verify.That(registryA.Settings.Controls.TryResolve(setting, out var a) && registryB.Settings.Controls.TryResolve(setting, out _),
+            "legacy renderer registration resolves against the active settings callback");
+        registryB.Settings.Controls.TryResolve(setting, out var b);
+        a(null); b(null); a(null);
+        Verify.That(string.Join("", sequence) == "ABA", "each published registry keeps its own renderer");
+        Verify.Throws<InvalidOperationException>(() => registryA.Settings.Controls.RegisterValueType<int>(_ => { }));
     }
     static void CheckCommitNotifications()
     {

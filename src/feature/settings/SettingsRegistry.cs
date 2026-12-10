@@ -11,7 +11,8 @@ public class SettingGroup
     private readonly List<SettingGroup> groups = new List<SettingGroup>();
     private readonly List<Setting> settings = new List<Setting>();
     public ResourceId Id { get; }
-    public SettingGroup Parent { get; set; }
+    private SettingGroup parent;
+    public SettingGroup Parent { get => parent; set { Registry.RequireOpen(); parent = value; } }
     public TextRef Label { get; set; }
     public IReadOnlyList<SettingGroup> Groups { get; }
     public IReadOnlyList<Setting> Settings { get; }
@@ -35,20 +36,31 @@ public class SettingsRegistry
     public bool HasStartupApplied { get; private set; }
     internal event Action ChangesCommitted;
     public bool IsReady { get; private set; }
+    public Presentation.SettingControlBindings Controls { get; }
     public IReadOnlyList<Setting> Settings { get; }
     public IReadOnlyList<SettingGroup> Groups { get; }
     public IReadOnlyList<ResourceId> InvalidValues { get; }
     public SettingsRegistry() : this(false) { }
     internal SettingsRegistry(bool contentManaged)
-    { this.contentManaged = contentManaged; Settings = settings.AsReadOnly(); Groups = groups.AsReadOnly(); InvalidValues = invalidValues.AsReadOnly(); }
+    { Controls = new Presentation.SettingControlBindings(this); this.contentManaged = contentManaged; Settings = settings.AsReadOnly(); Groups = groups.AsReadOnly(); InvalidValues = invalidValues.AsReadOnly(); }
     public T Register<T>(T setting) where T : Setting { RequireStandalone(); return RegisterDefinition(setting); }
     internal T RegisterDefinition<T>(T setting) where T : Setting
     {
         RequireOpen();
         if (setting == null) throw new ArgumentNullException(nameof(setting));
+        if (setting.Registry != null && !ReferenceEquals(setting.Registry, this))
+            throw new InvalidOperationException("A setting instance belongs to one registry: " + setting.Id);
         for (int i = 0; i < settings.Count; i++)
-            if (settings[i].Id.Equals(setting.Id)) { settings[i].ReplaceDefinition(setting); return (T)settings[i]; }
-        settings.Add(setting); return setting;
+        {
+            if (!settings[i].Id.Equals(setting.Id)) continue;
+            if (settings[i] is not T current)
+                throw new ArgumentException("A setting override must preserve the registered contract.", nameof(setting));
+            current.ReplaceDefinition(setting);
+            return current;
+        }
+        setting.Registry = this;
+        settings.Add(setting);
+        return setting;
     }
     public SettingGroup RegisterGroup(ResourceId id, SettingGroup parent = null, TextRef label = null)
     { RequireStandalone(); return RegisterGroupDefinition(id, parent, label); }
@@ -135,7 +147,7 @@ public class SettingsRegistry
         ChangesCommitted?.Invoke();
         return count;
     }
-    private void RequireOpen() { if (IsReady) throw new InvalidOperationException("Setting registration has ended."); }
+    internal void RequireOpen() { if (IsReady) throw new InvalidOperationException("Setting registration has ended."); }
     private void RequireReady() { if (!IsReady) throw new InvalidOperationException("Complete setting registration first."); }
     private void RequireStandalone()
     { if (contentManaged) throw new InvalidOperationException("Use ContentContext/ContentRegistration for managed settings."); }
