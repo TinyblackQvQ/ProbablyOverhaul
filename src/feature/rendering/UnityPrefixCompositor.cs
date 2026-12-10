@@ -105,6 +105,8 @@ public class UnityPrefixCompositor : IPrefixCompositor
         private readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
         private readonly Vector2[] coordinates = new Vector2[4];
         private Rect previousUv;
+        private int previousRot;
+        private bool previousFlip;
         private bool hasUv;
         internal Mesh Mesh { get; } = new Mesh
         {
@@ -123,14 +125,35 @@ public class UnityPrefixCompositor : IPrefixCompositor
                 Mesh.colors32 = tint;
             }
             var uv = layer.Uv;
-            if (!hasUv || !previousUv.Equals(uv))
+            int rot = layer.QuarterTurns;
+            bool flip = layer.FlipX;
+            if (!hasUv || !previousUv.Equals(uv) || previousRot != rot || previousFlip != flip)
             {
-                coordinates[0] = new Vector2(uv.xMin, uv.yMin);
-                coordinates[1] = new Vector2(uv.xMax, uv.yMin);
-                coordinates[2] = new Vector2(uv.xMax, uv.yMax);
-                coordinates[3] = new Vector2(uv.xMin, uv.yMax);
+                float uLeft = flip ? uv.xMax : uv.xMin;
+                float uRight = flip ? uv.xMin : uv.xMax;
+                var bl = new Vector2(uLeft, uv.yMin);
+                var br = new Vector2(uRight, uv.yMin);
+                var tr = new Vector2(uRight, uv.yMax);
+                var tl = new Vector2(uLeft, uv.yMax);
+                switch (rot)
+                {
+                    case 1:
+                        coordinates[0] = tl; coordinates[1] = bl; coordinates[2] = br; coordinates[3] = tr;
+                        break;
+                    case 2:
+                        coordinates[0] = tr; coordinates[1] = tl; coordinates[2] = bl; coordinates[3] = br;
+                        break;
+                    case 3:
+                        coordinates[0] = br; coordinates[1] = tr; coordinates[2] = tl; coordinates[3] = bl;
+                        break;
+                    default:
+                        coordinates[0] = bl; coordinates[1] = br; coordinates[2] = tr; coordinates[3] = tl;
+                        break;
+                }
                 Mesh.uv = coordinates;
                 previousUv = uv;
+                previousRot = rot;
+                previousFlip = flip;
                 hasUv = true;
             }
             properties.SetTexture(mainTexture, layer.Texture != null ? layer.Texture : Texture2D.whiteTexture);

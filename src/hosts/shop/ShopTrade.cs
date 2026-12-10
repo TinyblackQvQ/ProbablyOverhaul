@@ -111,9 +111,11 @@ public partial class ShopSession
         internal long? Basis { get; }
         internal bool Market { get; }
         internal bool HasValue => Basis.HasValue;
+        internal bool Paged { get; }
         internal int Adjustment { get; }
         internal readonly ResourceId? Reason;
-        internal StockPrice(long? basis, bool market, int adjustment, ResourceId? reason) { Basis = basis; Market = market; Adjustment = adjustment; Reason = reason; }
+        internal StockPrice(long? basis, bool market, int adjustment, ResourceId? reason, bool paged = false)
+        { Basis = basis; Market = market; Adjustment = adjustment; Reason = reason; Paged = paged; }
     }
     public IEnumerable<IGameItem> CustomerStock => consigned.Keys;
     private readonly Dictionary<IGameItem, StockPrice> consigned = new(ItemReferenceComparer.Instance);
@@ -133,6 +135,57 @@ public partial class ShopSession
         if (item == null) return false;
         if (!FrontCounter.RemoveStock(item) && !Counter.RemoveStock(item)) { item = null; return false; }
         RemoveStockTitle(item);
+        return true;
+    }
+    /// <summary>Returns whether <paramref name="item"/> is currently consigned as priced merchant stock.</summary>
+    public bool IsPricedCustomerStock(IGameItem item) => IsPricedStock(item);
+    internal bool IsPagedStock(IGameItem item) => consigned.TryGetValue(item, out var entry) && (entry.HasValue || entry.Paged);
+    /// <summary>Places an unpriced customer-property reward item onto the front counter with stock-page shelving. Returns false if no page can accommodate it.</summary>
+    public bool TryPlacePagedCustomerProperty(IGameItem item)
+    {
+        using var possessionTransfer = ItemPossession.BeginTransfer();
+        RequireAccess();
+        if (CurrentVisit == null || item?.Lifecycle != ItemLifecycle.Alive || item.IsMounted ||
+            item.Components.InventoryHolder != null || item.Components.Possession != null || IsCustomerStock(item) ||
+            !Accepts(item, ShopArea.FrontCounter)) return false;
+        SetStock(item, null, paged: true);
+        bool prior = changing;
+        changing = true;
+        bool placed = false;
+        try
+        {
+            placed = FrontCounter.PlaceInFirstSpace(item) || FrontCounter.TryShelveOffer(item);
+        }
+        finally
+        {
+            changing = prior;
+            if (!placed || !FrontCounter.Owns(item)) RemoveStockTitle(item);
+        }
+        if (!placed || !FrontCounter.Owns(item)) return false;
+        ActiveTrade?.UpdateItem(CurrentVisit, item);
+        return true;
+    }
+    /// <summary>Transfers an unpriced customer-property reward item to player ownership and storage.</summary>
+    public bool TryClaimCustomerProperty(IGameItem item, long recordedPrice)
+    {
+        using var possessionTransfer = ItemPossession.BeginTransfer();
+        RequireAccess();
+        if (CurrentVisit == null || item?.Lifecycle != ItemLifecycle.Alive || ReferenceEquals(item, CommissionWorkpiece) ||
+            !IsCustomerStock(item) || IsPricedStock(item)) return false;
+        bool prior = changing;
+        changing = true;
+        try
+        {
+            if (!FrontCounter.RemoveStock(item) && !Counter.RemoveStock(item)) return false;
+            RemoveStockTitle(item);
+            if (item.TryGet<IItemAcquisition>(out var acquired)) acquired.RecordPurchase(Math.Max(0, recordedPrice));
+            RestoreItem(item, ShopArea.Storage);
+        }
+        finally
+        {
+            changing = prior;
+        }
+        ActiveTrade?.UpdateItem(CurrentVisit, item);
         return true;
     }
     public bool HasCustomerGoods => pricedGoods != 0;
@@ -311,12 +364,12 @@ public partial class ShopSession
     // The refusal applies on admission. Previously offered stock keeps its agreed terms if standing changes.
     private bool AllowsNewOffer(IGameItem item) => Catalog.AllowsNewOffer.Value(this, item);
 
-    private void SetStock(IGameItem item, long? price, bool market = false, int adjustment = 0, ResourceId? reason = null)
+    private void SetStock(IGameItem item, long? price, bool market = false, int adjustment = 0, ResourceId? reason = null, bool paged = false)
     {
         bool newCustody = !consigned.TryGetValue(item,out var previous);
         if (newCustody) item.Destroyed += StockDestroyed;
         if (previous.HasValue != price.HasValue) pricedGoods += price.HasValue ? 1 : -1;
-        consigned[item] = new StockPrice(price, market, adjustment, reason);
+        consigned[item] = new StockPrice(price, market, adjustment, reason, paged);
         if (newCustody) ItemPossession.Transfer(item, null);
     }
 

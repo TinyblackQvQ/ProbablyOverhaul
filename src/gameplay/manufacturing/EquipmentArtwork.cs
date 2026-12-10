@@ -49,13 +49,22 @@ public readonly struct EquipmentSpritePlacement
     public ResourceId Sprite { get; }
     public Vector2 Offset { get; }
     public float BodyOffsetX { get; }
+    public float BodyOffsetY { get; }
+    public int Orientation { get; }
+    public bool Flip { get; }
+    public int? Layer { get; }
 
-    public EquipmentSpritePlacement(ResourceId sprite, Vector2 offset, float bodyOffsetX = 0)
+    public EquipmentSpritePlacement(ResourceId sprite, Vector2 offset, float bodyOffsetX = 0,
+        float bodyOffsetY = 0, int orientation = 0, bool flip = false, int? layer = null)
     {
         if (sprite.Kind != "sprite") throw new ArgumentException("Expected a sprite ID.", nameof(sprite));
         Sprite = sprite;
         Offset = offset;
         BodyOffsetX = bodyOffsetX;
+        BodyOffsetY = bodyOffsetY;
+        Orientation = GunModPlacement.NormalizeOrientation(orientation);
+        Flip = flip;
+        Layer = layer;
     }
 }
 
@@ -77,21 +86,31 @@ internal readonly struct PlacementData
     internal float OffsetX { get; }
     internal float OffsetY { get; }
     internal float BodyOffsetX { get; }
+    internal float BodyOffsetY { get; }
+    internal int Orientation { get; }
+    internal bool Flip { get; }
+    internal int? Layer { get; }
 
-    internal PlacementData(ResourceId sprite, float offsetX, float offsetY, float bodyOffsetX = 0)
+    internal PlacementData(ResourceId sprite, float offsetX, float offsetY, float bodyOffsetX = 0,
+        float bodyOffsetY = 0, int orientation = 0, bool flip = false, int? layer = null)
     {
         if (sprite.Kind != "sprite") throw new ArgumentException("Expected a sprite asset ID.", nameof(sprite));
         Sprite = sprite;
         OffsetX = offsetX;
         OffsetY = offsetY;
         BodyOffsetX = bodyOffsetX;
+        BodyOffsetY = bodyOffsetY;
+        Orientation = GunModPlacement.NormalizeOrientation(orientation);
+        Flip = flip;
+        Layer = layer;
     }
 
     internal PlacementData(EquipmentSpritePlacement placement)
-        : this(placement.Sprite, placement.Offset.x, placement.Offset.y, placement.BodyOffsetX) { }
+        : this(placement.Sprite, placement.Offset.x, placement.Offset.y, placement.BodyOffsetX,
+            placement.BodyOffsetY, placement.Orientation, placement.Flip, placement.Layer) { }
 
     internal EquipmentSpritePlacement ToPlacement() =>
-        new(Sprite, new Vector2(OffsetX, OffsetY), BodyOffsetX);
+        new(Sprite, new Vector2(OffsetX, OffsetY), BodyOffsetX, BodyOffsetY, Orientation, Flip, Layer);
 }
 
 /// <summary>Sharable attachment artwork supporting a socket-anchored default placement and per-equipment overrides.</summary>
@@ -166,8 +185,13 @@ public sealed class EquipmentArtworkWriter
         if (id.Kind != "item") throw new ArgumentException("Expected an item ID.", name);
     }
 
-    public EquipmentArtworkWriter SetDefault(ResourceId attachment, EquipmentSpritePlacement placement) =>
-        SetDefault(attachment, placement.Sprite, placement.Offset.x, placement.Offset.y, placement.BodyOffsetX);
+    public EquipmentArtworkWriter SetDefault(ResourceId attachment, EquipmentSpritePlacement placement)
+    {
+        RequireEditable();
+        ValidateItemId(attachment, nameof(attachment));
+        defaults[attachment] = new PlacementData(placement);
+        return this;
+    }
 
     public EquipmentArtworkWriter SetDefault(ResourceId attachment, ResourceId sprite, Vector2 localOffset = default, float bodyOffsetX = 0) =>
         SetDefault(attachment, sprite, localOffset.x, localOffset.y, bodyOffsetX);
@@ -180,8 +204,14 @@ public sealed class EquipmentArtworkWriter
         return this;
     }
 
-    public EquipmentArtworkWriter SetPlacement(ResourceId attachment, ResourceId equipment, EquipmentSpritePlacement placement) =>
-        SetPlacement(attachment, equipment, placement.Sprite, placement.Offset.x, placement.Offset.y, placement.BodyOffsetX);
+    public EquipmentArtworkWriter SetPlacement(ResourceId attachment, ResourceId equipment, EquipmentSpritePlacement placement)
+    {
+        RequireEditable();
+        ValidateItemId(attachment, nameof(attachment));
+        ValidateItemId(equipment, nameof(equipment));
+        overrides[(attachment, equipment)] = new PlacementData(placement);
+        return this;
+    }
 
     public EquipmentArtworkWriter SetPlacement(ResourceId attachment, ResourceId equipment, ResourceId sprite, Vector2 offset, float bodyOffsetX = 0) =>
         SetPlacement(attachment, equipment, sprite, offset.x, offset.y, bodyOffsetX);
@@ -331,12 +361,35 @@ public static class EquipmentArtwork
     }
 
     public static IRenderAssets BindGun(ISpriteLayerSource sprites, ResourceId bodySprite,
-        IReadOnlyList<EquipmentSlotSpec> layout = null, EquipmentArtworkCatalog catalog = null)
+        IReadOnlyList<EquipmentSlotSpec> layout = null, EquipmentArtworkCatalog catalog = null,
+        GunModPlacementRegistry placements = null)
     {
         if (sprites == null) throw new ArgumentNullException(nameof(sprites));
         sprites.Prepare(bodySprite);
         catalog?.PrepareSprites(sprites);
         var slots = layout ?? EquipmentSlotSpec.VanillaDefault;
+        var visual = new ItemVisualBuilder();
+        if (placements != null)
+        {
+            if (placements.VanillaSource != null)
+                for (int i = 0; i < placements.VanillaSource.Placements.Count; i++)
+                    if (placements.VanillaSource.Placements[i].ToSpriteResourceId() is { } spriteId)
+                        sprites.Prepare(spriteId);
+            for (int r = 0; r < slots.Count; r++)
+            {
+                string id = "back_" + r;
+                visual.AddLayer(id, new DynamicSocketLayer(sprites, front: false, r, slots, catalog, placements));
+                visual.Layer(id).BindState(item => item.Get<EquipmentVisualState>());
+            }
+            AddBody();
+            for (int r = 0; r < slots.Count; r++)
+            {
+                string id = "front_" + r;
+                visual.AddLayer(id, new DynamicSocketLayer(sprites, front: true, r, slots, catalog, placements));
+                visual.Layer(id).BindState(item => item.Get<EquipmentVisualState>());
+            }
+            return visual.Build();
+        }
         var ordered = new List<(int Order, int Index)>(slots.Count);
         for (int i = 0; i < slots.Count; i++) ordered.Add((slots[i].LayerOrder, i));
         ordered.Sort((a, b) =>
@@ -345,7 +398,6 @@ public static class EquipmentArtwork
             return byOrder != 0 ? byOrder : a.Index.CompareTo(b.Index);
         });
 
-        var visual = new ItemVisualBuilder();
         bool addedBody = false;
         foreach (var (order, index) in ordered)
         {
@@ -363,13 +415,14 @@ public static class EquipmentArtwork
 
         void AddBody()
         {
-            visual.AddLayer("body", new BodyLayer(sprites, bodySprite, slots, catalog));
+            visual.AddLayer("body", new BodyLayer(sprites, bodySprite, slots, catalog, placements));
             visual.Layer("body").BindState(item => item.Get<EquipmentVisualState>());
         }
     }
 
     private static RenderLayerContent Place(ISpriteLayerSource sprites, ResourceId id, IGameItem item, float offsetX, float offsetY,
-        IReadOnlyList<EquipmentSlotSpec> layout, EquipmentArtworkCatalog catalog)
+        IReadOnlyList<EquipmentSlotSpec> layout, EquipmentArtworkCatalog catalog, GunModPlacementRegistry placements,
+        int orientation = 0, bool flip = false)
     {
         var layer = sprites.GetLayer(id);
         if (ReferenceEquals(layer.Texture, null)) return default;
@@ -378,31 +431,65 @@ public static class EquipmentArtwork
         var trim = layer.Bounds ?? new Rect(0, 0, 1, 1);
         float spriteW = layer.Uv.width * layer.Texture.width / trim.width;
         float spriteH = layer.Uv.height * layer.Texture.height / trim.height;
-        float stockShift = BodyShiftX(item, layout, catalog);
-        float xMin = stockShift + offsetX;
-        float yTop = totalH + offsetY;
+        int rot = GunModPlacement.NormalizeOrientation(orientation);
+        var (shiftX, shiftY) = ResolveBodyShift(item, layout, catalog, placements);
+        var visualTrim = TransformTrim(trim, rot, flip);
+        float drawW = (rot & 1) == 1 ? spriteH : spriteW;
+        float drawH = (rot & 1) == 1 ? spriteW : spriteH;
+        float xMin = shiftX + offsetX;
+        float yTop = totalH - shiftY + offsetY;
         var rect = new Rect(
-            (xMin + trim.x * spriteW) / totalW,
-            (yTop - spriteH + trim.y * spriteH) / totalH,
-            trim.width * spriteW / totalW,
-            trim.height * spriteH / totalH);
-        return new RenderLayerContent(layer.Texture, rect, layer.Material, layer.Uv).WithTint(layer.Tint);
+            (xMin + visualTrim.x * drawW) / totalW,
+            (yTop - drawH + visualTrim.y * drawH) / totalH,
+            visualTrim.width * drawW / totalW,
+            visualTrim.height * drawH / totalH);
+        var content = new RenderLayerContent(layer.Texture, rect, layer.Material, layer.Uv).WithTint(layer.Tint);
+        return rot != 0 || flip ? content.WithTransform(rot, flip) : content;
     }
 
-    private static float BodyShiftX(IGameItem item, IReadOnlyList<EquipmentSlotSpec> layout, EquipmentArtworkCatalog catalog)
+    internal static Rect TransformTrim(Rect trim, int orientation, bool flip)
+    {
+        float x0 = flip ? 1f - trim.xMax : trim.xMin;
+        float x1 = flip ? 1f - trim.xMin : trim.xMax;
+        float y0 = trim.yMin;
+        float y1 = trim.yMax;
+        return GunModPlacement.NormalizeOrientation(orientation) switch
+        {
+            1 => new Rect(1f - y1, x0, y1 - y0, x1 - x0),
+            2 => new Rect(1f - x1, 1f - y1, x1 - x0, y1 - y0),
+            3 => new Rect(y0, 1f - x1, y1 - y0, x1 - x0),
+            _ => new Rect(x0, y0, x1 - x0, y1 - y0)
+        };
+    }
+
+    internal static (float X, float Y) ResolveBodyShift(IGameItem item, IReadOnlyList<EquipmentSlotSpec> layout,
+        EquipmentArtworkCatalog catalog, GunModPlacementRegistry placements)
+    {
+        if (item.TryGet<EquipmentSockets>(out var socketsComp))
+        {
+            var (cx, cy) = socketsComp.BodyCellOffset;
+            float sx = cx != 0 ? cx * 16f : BodyShiftX(item, layout, catalog, placements);
+            return (sx, cy * 16f);
+        }
+        return (BodyShiftX(item, layout, catalog, placements), 0f);
+    }
+
+    private static float BodyShiftX(IGameItem item, IReadOnlyList<EquipmentSlotSpec> layout, EquipmentArtworkCatalog catalog,
+        GunModPlacementRegistry placements = null)
     {
         var slots = ResolveLayout(item, layout);
         float shift = 0;
         for (int i = 0; i < slots.Count; i++)
-            if (slots[i].ShiftBody && TryLocate(catalog, slots, item, i, out var placement))
+            if (slots[i].ShiftBody && TryLocate(catalog, placements, null, slots, item, i, out var placement))
                 shift += placement.BodyOffsetX;
         return shift;
     }
 
-    private static IReadOnlyList<EquipmentSlotSpec> ResolveLayout(IGameItem item, IReadOnlyList<EquipmentSlotSpec> layout) =>
+    internal static IReadOnlyList<EquipmentSlotSpec> ResolveLayout(IGameItem item, IReadOnlyList<EquipmentSlotSpec> layout) =>
         layout ?? (item.TryGet<EquipmentSockets>(out var sockets) ? sockets.Layout : EquipmentSlotSpec.VanillaDefault);
 
-    private static bool TryLocate(EquipmentArtworkCatalog catalog, IReadOnlyList<EquipmentSlotSpec> layout, IGameItem body, int index, out EquipmentSpritePlacement placement)
+    internal static bool TryLocate(EquipmentArtworkCatalog catalog, GunModPlacementRegistry placements, ISpriteLayerSource sprites,
+        IReadOnlyList<EquipmentSlotSpec> layout, IGameItem body, int index, out EquipmentSpritePlacement placement)
     {
         placement = default;
         if (!body.TryGet<IItemSockets>(out var sockets) || (uint)index >= (uint)sockets.Sockets.Count) return false;
@@ -410,6 +497,12 @@ public static class EquipmentArtwork
         if (part == null) return false;
         var partId = part.Definition.Id;
         var bodyId = body.Definition.Id;
+        if (placements != null && placements.Find(bodyId.Id, partId.Id) is { } row)
+        {
+            if (row.ToSpriteResourceId() is not { } spriteId) return false;
+            placement = new EquipmentSpritePlacement(spriteId, new Vector2(row.X, row.Y), 0f, 0f, row.NormalizedOrientation, row.Flip, row.Layer);
+            return true;
+        }
         var slot = (uint)index < (uint)layout.Count ? layout[index] : default;
         if (catalog != null && catalog.TryGetPlacement(partId, bodyId, out placement)) return true;
         if (part.TryGet<IEquipmentAttachmentOverlay>(out var overlay) && overlay.TryGetOverlay(body, slot, out placement)) return true;
@@ -428,15 +521,18 @@ public static class EquipmentArtwork
         private readonly ResourceId bodySprite;
         private readonly IReadOnlyList<EquipmentSlotSpec> layout;
         private readonly EquipmentArtworkCatalog catalog;
-        internal BodyLayer(ISpriteLayerSource sprites, ResourceId bodySprite, IReadOnlyList<EquipmentSlotSpec> layout, EquipmentArtworkCatalog catalog)
+        private readonly GunModPlacementRegistry placements;
+        internal BodyLayer(ISpriteLayerSource sprites, ResourceId bodySprite, IReadOnlyList<EquipmentSlotSpec> layout,
+            EquipmentArtworkCatalog catalog, GunModPlacementRegistry placements)
         {
             this.sprites = sprites;
             this.bodySprite = bodySprite;
             this.layout = layout;
             this.catalog = catalog;
+            this.placements = placements;
         }
         public RenderLayerContent Resolve(IGameItem item, IRenderState state) =>
-            Place(sprites, bodySprite, item, 0, 0, layout, catalog);
+            Place(sprites, bodySprite, item, 0, 0, layout, catalog, placements);
     }
 
     private sealed class SocketLayer : IRenderable
@@ -455,28 +551,111 @@ public static class EquipmentArtwork
         public RenderLayerContent Resolve(IGameItem item, IRenderState state)
         {
             var slots = ResolveLayout(item, layout);
-            return TryLocate(catalog, slots, item, index, out var placement)
-                ? Place(sprites, placement.Sprite, item, placement.Offset.x, placement.Offset.y, slots, catalog) : default;
+            return TryLocate(catalog, null, sprites, slots, item, index, out var placement)
+                ? Place(sprites, placement.Sprite, item, placement.Offset.x, placement.Offset.y, slots, catalog, null, placement.Orientation, placement.Flip) : default;
+        }
+    }
+
+    private sealed class DynamicSocketLayer : IRenderable
+    {
+        private readonly ISpriteLayerSource sprites;
+        private readonly bool front;
+        private readonly int rank;
+        private readonly IReadOnlyList<EquipmentSlotSpec> layout;
+        private readonly EquipmentArtworkCatalog catalog;
+        private readonly GunModPlacementRegistry placements;
+        internal DynamicSocketLayer(ISpriteLayerSource sprites, bool front, int rank, IReadOnlyList<EquipmentSlotSpec> layout,
+            EquipmentArtworkCatalog catalog, GunModPlacementRegistry placements)
+        {
+            this.sprites = sprites;
+            this.front = front;
+            this.rank = rank;
+            this.layout = layout;
+            this.catalog = catalog;
+            this.placements = placements;
+        }
+        public RenderLayerContent Resolve(IGameItem item, IRenderState state)
+        {
+            var slots = ResolveLayout(item, layout);
+            var visual = state as EquipmentVisualState;
+            if (visual == null || !visual.TryGetOrderedLayer(front, rank, item, slots, catalog, placements, sprites, out var placement))
+                return default;
+            return Place(sprites, placement.Sprite, item, placement.Offset.x, placement.Offset.y, slots, catalog, placements, placement.Orientation, placement.Flip);
         }
     }
 }
 
-/// <summary>Notifies composite gun render layers whenever attached parts or visual state versions change.</summary>
+/// <summary>Notifies composite gun render layers whenever attached parts or gun mod placement tables change.</summary>
 public sealed class EquipmentVisualState : ItemComponent, IRenderState, IReplacesBaseSprite
 {
+    private readonly GunModPlacementRegistry placements;
+    private readonly List<(int Order, int Index, EquipmentSpritePlacement Placement)> back = new();
+    private readonly List<(int Order, int Index, EquipmentSpritePlacement Placement)> front = new();
     public event Action Changed;
     private int version = -1;
+    private int placementVersion = -1;
+    private int cacheInfoVersion = -1;
+    private int cachePlacementVersion = -1;
+    private bool cacheBypass;
+
+    public EquipmentVisualState(GunModPlacementRegistry placements = null) => this.placements = placements;
+
     protected override void OnCreated()
     {
         Owner.Components.InformationChanged += Refresh;
+        if (placements != null) placements.Changed += Refresh;
         Refresh();
     }
-    protected override void OnDestroyed() { if (Owner != null) Owner.Components.InformationChanged -= Refresh; }
+    protected override void OnDestroyed()
+    {
+        if (Owner != null) Owner.Components.InformationChanged -= Refresh;
+        if (placements != null) placements.Changed -= Refresh;
+    }
+
+    internal bool TryGetOrderedLayer(bool isFront, int rank, IGameItem body, IReadOnlyList<EquipmentSlotSpec> slots,
+        EquipmentArtworkCatalog catalog, GunModPlacementRegistry registry, ISpriteLayerSource sprites, out EquipmentSpritePlacement placement)
+    {
+        int infoVer = body.Components.InformationVersion;
+        int tableVer = registry?.Version ?? 0;
+        bool bypass = registry?.Bypass == true;
+        if (cacheInfoVersion != infoVer || cachePlacementVersion != tableVer || cacheBypass != bypass)
+        {
+            back.Clear();
+            front.Clear();
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (!EquipmentArtwork.TryLocate(catalog, registry, sprites, slots, body, i, out var resolved)) continue;
+                int order = resolved.Layer ?? slots[i].LayerOrder;
+                (order < 0 ? back : front).Add((order, i, resolved));
+            }
+            static int Compare((int Order, int Index, EquipmentSpritePlacement Placement) a, (int Order, int Index, EquipmentSpritePlacement Placement) b)
+            {
+                int byOrder = a.Order.CompareTo(b.Order);
+                return byOrder != 0 ? byOrder : a.Index.CompareTo(b.Index);
+            }
+            back.Sort(Compare);
+            front.Sort(Compare);
+            cacheInfoVersion = infoVer;
+            cachePlacementVersion = tableVer;
+            cacheBypass = bypass;
+        }
+        var bucket = isFront ? front : back;
+        if ((uint)rank < (uint)bucket.Count)
+        {
+            placement = bucket[rank].Placement;
+            return true;
+        }
+        placement = default;
+        return false;
+    }
+
     private void Refresh()
     {
         int next = Owner.Components.InformationVersion;
-        if (next == version) return;
+        int nextTable = placements?.Version ?? 0;
+        if (next == version && nextTable == placementVersion) return;
         version = next;
+        placementVersion = nextTable;
         Changed?.Invoke();
     }
 }

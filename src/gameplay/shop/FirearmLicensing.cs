@@ -116,7 +116,13 @@ public sealed class FirearmLicensing : Components.IComponent
         (StockItem.Item("printer_chip_combat_machete"), 15, 10),
         (StockItem.Item("printer_chip_handmade_pistol_frame"), 20, 10),
         (StockItem.Item("printer_chip_heavy_handmade_pistol_frame"), 15, 10),
+        (StockItem.Item("printer_chip_stinger_smg_frame"), 12, 10),
+        (StockItem.Item("printer_chip_decker_smg_frame"), 8, 10),
         (StockItem.Item("printer_chip_gun_part"), 25, 10),
+        (StockItem.Item("printer_chip_scope_compact"), 20, 0),
+        (StockItem.Item("printer_chip_double_barrel_shotgun"), 15, 10),
+        (StockItem.Item("printer_chip_scope_variable"), 12, 10),
+        (StockItem.Item("printer_chip_sight_ar_reflex"), 10, 10),
         (StockItem.Item("printer_chip_22_mag"), 33, 0),
         (StockItem.Item("printer_chip_22_mag_ext"), 25, 0),
         (StockItem.Item("printer_chip_22_mag_high"), 20, 0),
@@ -126,6 +132,9 @@ public sealed class FirearmLicensing : Components.IComponent
         (StockItem.Item("silencer2"), 25, 0),
         (StockItem.Item("laser2"), 25, 0),
         (StockItem.Item("compensator"), 25, 0),
+        (StockItem.Item("scope_compact"), 25, 0),
+        (StockItem.Item("scope_variable"), 15, 0),
+        (StockItem.Item("sight_ar_reflex"), 12, 0),
         (StockItem.Item("mag_10mm"), 25, 0),
         (StockItem.Item("mag_22_high"), 25, 0),
         (StockItem.Item("mag_10mm_high"), 22, 0),
@@ -140,7 +149,9 @@ public sealed class FirearmLicensing : Components.IComponent
     };
 
     private static readonly ResourceId[] earlyChips = Array.ConvertAll(new[] { "printer_chip_rds", "printer_chip_laser_sight",
-        "printer_chip_silencer", "printer_chip_hatchet", "printer_chip_kitchen_cleaver" }, StockItem.Item);
+        "printer_chip_silencer", "printer_chip_barrel", "printer_chip_grip_express", "printer_chip_hatchet", "printer_chip_kitchen_cleaver" }, StockItem.Item);
+    private static readonly ResourceId doubleBarrelStockChip = StockItem.Item("printer_chip_double_barrel_stock"),
+        doubleBarrelPistolGripChip = StockItem.Item("printer_chip_double_barrel_pistol_grip");
     private static readonly ResourceId doubleChip = StockItem.Item("printer_chip_pistol_double");
 
     internal static void Register(RegistrationPlan plan)
@@ -308,6 +319,8 @@ public sealed class FirearmLicensing : Components.IComponent
         (3, StockItem.Item("short_stock"), 30, null),
         (3, StockItem.Item("gl"), 30, null),
         (3, StockItem.Item("bipod"), 30, null),
+        (3, StockItem.Item("scope_variable"), 25, null),
+        (3, StockItem.Item("sight_ar_reflex"), 20, null),
         (3, StockItem.Item("mag_10mm_smg"), 50, null),
         (3, StockItem.Item("mag_10mm_smg"), 40, null),
         (3, StockItem.Item("mag_10mm_smg_high"), 30, null),
@@ -323,6 +336,8 @@ public sealed class FirearmLicensing : Components.IComponent
         (2, StockItem.Item("mag_10mm_high"), 33, null),
         (2, StockItem.Item("mag_10mm_ext"), 18, null),
         (2, StockItem.Item("grip"), 50, null),
+        (2, StockItem.Item("grip_express"), 50, null),
+        (2, StockItem.Item("scope_compact"), 40, null),
         (2, StockItem.Item("laser2"), 50, null),
         (2, StockItem.Item("silencer2"), 50, null),
         (1, StockItem.Item("heavy_pistol_ammo"), 50, null),
@@ -344,7 +359,8 @@ public sealed class FirearmLicensing : Components.IComponent
     }
 
     private static readonly ResourceId handmade = StockItem.Item("handmade_pistol"), heavy = StockItem.Item("heavy_handmade_pistol"),
-        revolver = StockItem.Item("revolver"), lightAmmo = StockItem.Item("small_pistol_ammo"), heavyAmmo = StockItem.Item("heavy_pistol_ammo");
+        revolver = StockItem.Item("revolver"), stinger = StockItem.Item("stinger_smg"), decker = StockItem.Item("decker_smg"),
+        doubleBarrel = StockItem.Item("double_barrel_shotgun"), lightAmmo = StockItem.Item("small_pistol_ammo"), heavyAmmo = StockItem.Item("heavy_pistol_ammo");
     private void LowerMarketStock()
     {
         var random = GameplayRandom.Current;
@@ -355,6 +371,7 @@ public sealed class FirearmLicensing : Components.IComponent
         shop.OfferCounterItem(handmade);
         Offer(heavy, 33, EquipmentGrade.Good); Offer(heavy, 33, EquipmentGrade.Poor);
         Offer(handmade, 33, EquipmentGrade.Good); Offer(handmade, 33, EquipmentGrade.Poor); Offer(revolver, 15, EquipmentGrade.Good);
+        Offer(stinger, 25, EquipmentGrade.Good); Offer(decker, 10, EquipmentGrade.Good); Offer(doubleBarrel, 25, EquipmentGrade.Good);
         for (int i = 0; i < 4; i++)
         {
             if (random.Next(100) < 50) shop.OfferCounterItem(lightAmmo);
@@ -384,6 +401,11 @@ public sealed class FirearmLicensing : Components.IComponent
         if (shop.Day >= 20 && rng.Next(100) < 25) shop.OfferCounterItem(doubleChip);
         var permissions = shop.Player.Get<ITradePermits>();
         int bonus = (permissions.Has(guns, 2) ? 1 : 0) + (permissions.Has(guns, 3) ? 1 : 0);
+        if (permissions.Has(guns, 2))
+        {
+            OfferChip(doubleBarrelStockChip, 30);
+            OfferChip(doubleBarrelPistolGripChip, 30);
+        }
         foreach (var entry in rotating)
             OfferChip(entry.Item, entry.Chance + entry.Bonus * bonus);
     }

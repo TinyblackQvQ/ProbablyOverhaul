@@ -172,6 +172,21 @@ public static class BuiltInFlows
 
     public static readonly ContentFlow<DefinitionWriter<ControlTooltipBlockDefinition>, PublishedDefinitions<ControlTooltipBlockDefinition>> ControlTooltipBlocks =
         new(Id("control_tooltip_blocks"));
+    public static readonly ContentFlow<DefinitionWriter<Manufacturing.GunModPlacementContribution>, Manufacturing.GunModPlacementRegistry> GunModPlacements =
+        new(Id("gun_mod_placements"));
+
+    public static readonly ContentFlow<DefinitionWriter<Shop.GunModCaliberDefinition>, PublishedDefinitions<Shop.GunModCaliberDefinition>> GunModCalibers =
+        new(Id("gun_mod_calibers"));
+
+    public static readonly ContentFlow<DefinitionWriter<Shop.GunOrderRewardChipDefinition>, PublishedDefinitions<Shop.GunOrderRewardChipDefinition>> GunOrderRewardChips =
+        new(Id("gun_order_reward_chips"));
+
+    public static readonly ContentFlow<DefinitionWriter<Shop.GunOrderBulkGoodDefinition>, PublishedDefinitions<Shop.GunOrderBulkGoodDefinition>> GunOrderBulkGoods =
+        new(Id("gun_order_bulk_goods"));
+
+    public static readonly ContentFlow<DefinitionWriter<Shop.GunOrderRegisteredGunDefinition>, PublishedDefinitions<Shop.GunOrderRegisteredGunDefinition>> GunOrderRegisteredGuns =
+        new(Id("gun_order_registered_guns"));
+
     public static readonly ContentFlow<DefinitionWriter<TooltipPresenterDefinition>, PublishedDefinitions<TooltipPresenterDefinition>> TooltipPresenters =
         new(Id("tooltip_presenters"));
 
@@ -212,6 +227,11 @@ public static class BuiltInFlows
         InSequence(FinishingRecipe.DefineFlow(plan));
         InSequence(Manufacturing.EquipmentSockets.DefineFlow(plan));
         InSequence(Manufacturing.EquipmentArtwork.DefineFlow(plan));
+        InSequence(plan.DefineDefinitions(GunModPlacements, static entries => new Manufacturing.GunModPlacementRegistry(entries.Values)));
+        InSequence(plan.DefineDefinitions(GunModCalibers));
+        InSequence(plan.DefineDefinitions(GunOrderRewardChips));
+        InSequence(plan.DefineDefinitions(GunOrderBulkGoods));
+        InSequence(plan.DefineDefinitions(GunOrderRegisteredGuns));
         InSequence(plan.DefineDefinitions(FirearmDisassemblyRecipes));
         InSequence(plan.DefineDefinitions(RepackagerDefinitions));
         InSequence(plan.DefineDefinitions(ProgrammableChipPolicies));

@@ -176,11 +176,12 @@ public static class EquipmentAssembly
         IEquipmentMounts mounts = null,
         IReadOnlyList<EquipmentSlotSpec> socketLayout = null,
         EquipmentStatTexts statTexts = null,
-        Unity.Visuals.IRenderAssets artwork = null)
+        Unity.Visuals.IRenderAssets artwork = null,
+        GunModPlacementRegistry placements = null)
     {
         if (builder == null) throw new ArgumentNullException(nameof(builder));
         if (mounts != null) builder.Add<IEquipmentMounts>(mounts);
-        var sockets = new EquipmentSockets(builder.Factory, body, socketLayout);
+        var sockets = new EquipmentSockets(builder.Factory, body, socketLayout, placements);
         builder.Add<EquipmentSockets>(sockets);
         builder.Add<IDynamicItemShape>(sockets);
         builder.Add<IItemSockets>(sockets);
@@ -198,7 +199,7 @@ public static class EquipmentAssembly
         if (artwork != null)
         {
             builder.Add<Unity.Visuals.IRenderAssets>(artwork);
-            var visual = new EquipmentVisualState();
+            var visual = new EquipmentVisualState(placements);
             builder.Add<EquipmentVisualState>(visual);
             builder.Add<Unity.Visuals.IReplacesBaseSprite>(visual);
         }
@@ -214,35 +215,42 @@ internal static partial class PrintingContent
     private static readonly EquipmentMounts LightPistol = new((4, 0), LightMagazine), HeavyPistol = new((4, 0), HeavyMagazine);
 
     private static RatedEquipment BuildEquipment(ItemBuilder b, ShapeGrid body, int[] ratings, int repairability, EquipmentGrade grade,
-        IEquipmentMounts mounts, IReadOnlyList<EquipmentSlotSpec> layout = null, EquipmentStatTexts statTexts = null, Unity.Visuals.IRenderAssets artwork = null) =>
-        EquipmentAssembly.AttachFirearm(b, body, ratings, repairability, grade, mounts, layout, statTexts, artwork);
+        IEquipmentMounts mounts, IReadOnlyList<EquipmentSlotSpec> layout = null, EquipmentStatTexts statTexts = null,
+        Unity.Visuals.IRenderAssets artwork = null, GunModPlacementRegistry placements = null) =>
+        EquipmentAssembly.AttachFirearm(b, body, ratings, repairability, grade, mounts, layout, statTexts, artwork, placements);
 
-    private static void RegisterAttachments(ItemWriter w, EquipmentSocketCatalog layouts, EquipmentArtworkCatalog artCatalog, Unity.Visuals.ISpriteLayerSource sprites = null)
+    private static void RegisterAttachments(ItemWriter w, EquipmentSocketCatalog layouts, EquipmentArtworkCatalog artCatalog,
+        GunModPlacementRegistry placements, Unity.Visuals.ISpriteLayerSource sprites = null)
     {
         sprites ??= w.Assets.HasHost ? w.Assets : null;
         var statTexts = EquipmentStatTexts.Bind(w.Texts.ForSource(w.Source));
-        Unity.Visuals.IRenderAssets GunArt(string id) => sprites == null ? null : EquipmentArtwork.BindGun(sprites, StockItem.Art(id).Id, layouts?.GetOrDefault(Id(id)), artCatalog);
+        Unity.Visuals.IRenderAssets GunArt(string id) => sprites == null ? null : EquipmentArtwork.BindGun(sprites, StockItem.Art(id).Id, layouts?.GetOrDefault(Id(id)), artCatalog, placements);
         var printedArt = GunArt("printed_gun");
         var serviceArt = GunArt("glock_receiver");
         var printed = ShapedStock(w, "printed_gun", "Printed Gun", 40, "1111/1111/1100", StockItem.Art("printed_gun"),
             (b, body) => b.Add<IPrintedProduct>(BuildEquipment(b, body, new[] { 15, 5, 15, 55, 40, 15 }, 100, EquipmentGrade.New,
-                LightPistol, layouts?.GetOrDefault(Id("printed_gun")), statTexts, printedArt)), "weapon", "firearm", "makeshift");
+                LightPistol, layouts?.GetOrDefault(Id("printed_gun")), statTexts, printedArt, placements)), "weapon", "firearm", "makeshift");
         Contraband.Mark(printed, w.Categories.Get(new ResourceId(w.Source, "category", "contraband")), 1);
         var servicePistol = ShapedStock(w, "glock_receiver", "Service Pistol", 200, "1111/1111/1100", StockItem.Art("glock_receiver"),
             (b, body) => BuildEquipment(b, body, new[] { 30, 40, 42, 35, 50, 45 }, 65, EquipmentGrade.Good,
-                HeavyPistol, layouts?.GetOrDefault(Id("glock_receiver")), statTexts, serviceArt), "weapon", "firearm", "midline");
+                HeavyPistol, layouts?.GetOrDefault(Id("glock_receiver")), statTexts, serviceArt, placements), "weapon", "firearm", "midline");
         Contraband.Mark(servicePistol, w.Categories.Get(StockItem.Category("contraband")), 2);
         void LongEquipment(string id, string shape, int value, int[] ratings, int repair, EquipmentMounts mounts)
         {
             var art = GunArt(id);
             var product = ShapedStock(w, id, id, value, shape, StockItem.Art(id),
-                (b, body) => BuildEquipment(b, body, ratings, repair, EquipmentGrade.Good, mounts, layouts?.GetOrDefault(Id(id)), statTexts, art), "weapon", "firearm", "midline");
+                (b, body) => BuildEquipment(b, body, ratings, repair, EquipmentGrade.Good, mounts, layouts?.GetOrDefault(Id(id)), statTexts, art, placements), "weapon", "firearm", "midline");
             Contraband.Mark(product, w.Categories.Get(StockItem.Category("contraband")), 3);
         }
         LongEquipment("smg", "1111111/1111111/1110000", 280, new[] { 65, 55, 65, 25, 60, 50 }, 40,
             new EquipmentMounts((7, 0), CompactMagazine, stockMount: true, foregripX: 4));
         LongEquipment("shotgun", "1111111111/1100000000", 310, new[] { 85, 75, 75, 30, 45, 50 }, 35,
             new EquipmentMounts((7, 0), stockMount: true, foregripX: 3));
+        var doubleBarrelArt = GunArt("double_barrel_shotgun");
+        var doubleBarrel = ShapedStock(w, "double_barrel_shotgun", "Double Barrel Shotgun", 100, "1111111/1111111", StockItem.Art("double_barrel_shotgun"),
+            (b, body) => b.Add<IPrintedProduct>(BuildEquipment(b, body, new[] { 28, 35, 60, 0, 0, 20 }, 85, EquipmentGrade.Good,
+                new EquipmentMounts(), layouts?.GetOrDefault(Id("double_barrel_shotgun")), statTexts, doubleBarrelArt, placements)), "weapon", "firearm", "lowtech");
+        Contraband.Mark(doubleBarrel, w.Categories.Get(StockItem.Category("contraband")), 2);
         var revolver = Stock(w, "revolver", "Revolver", 240, "1111/1111/1100", StockItem.Art("revolver"), b =>
         {
             var equipment = new RatedEquipment(EquipmentGrade.Good);
@@ -320,6 +328,23 @@ internal static partial class PrintingContent
             new[] { 0, 20, 0, 0, 0, 25 }, new[] { 0, 5, 0, 0, 0, 10 });
         Part("rds_makeshift", "Makeshift Red Dot Sight", 25, "1", EquipmentSocketKind.Rail,
             new[] { 0, -5, -15, 0, 0, 15 }, new[] { 0, -2, -5, 0, 0, 5 }, makeshift: true);
+        Part("scope_variable", "1-8x Variable Scope", 100, "111", EquipmentSocketKind.Rail,
+            new[] { 0, 30, 0, 0, -20, 40 }, new[] { 0, 10, 0, 0, -10, 20 });
+        Part("scope_compact", "Compact Scope", 80, "11", EquipmentSocketKind.Rail,
+            new[] { 0, 25, 0, 0, -10, 30 }, new[] { 0, 8, 0, 0, -5, 15 });
+        Part("sight_ar_reflex", "HIVEMIND AR Reflex Sight", 120, "11", EquipmentSocketKind.Rail,
+            new[] { 0, 30, 0, 0, 0, 30 }, new[] { 0, 15, 0, 0, 0, 15 });
+        Part("grip_express", "Express Foregrip", 40, "11/11", EquipmentSocketKind.Underbarrel,
+            new[] { 0, 15, 0, 10, 20, 0 }, new[] { 0, 5, 0, 3, 7, 0 }, accepts: m => m.StockMount);
+        var doubleBarrelId = Id("double_barrel_shotgun");
+        void DoubleBarrelStockPart(string id, string name, string shape, int[] flat)
+        {
+            var mod = new EquipmentAttachment(EquipmentSocketKind.Stock, null, flat, null,
+                item => item.Definition.Id.Equals(doubleBarrelId), statTexts);
+            Stock(w, id, name, 25, shape, StockItem.Art(id), b => b.Add<IEquipmentAttachment>(mod), "gun_mod");
+        }
+        DoubleBarrelStockPart("double_barrel_stock", "Double Barrel Stock", "1111/1111", new[] { 0, 0, 0, 35, 40, 0 });
+        DoubleBarrelStockPart("double_barrel_pistol_grip", "Double Barrel Pistol Grip", "11/11/11", new[] { 0, 0, 0, 25, 50, 0 });
         Part("silencer", "Silencer", 55, "11", EquipmentSocketKind.Barrel,
             new[] { 0, 25, 0, 15, -5, 0 }, new[] { 0, 8, 0, 5, -2, 0 }, footprint: barrel, suppression: SuppressionLevel.Regular);
         Part("silencer_makeshift", "Makeshift Silencer", 15, "111", EquipmentSocketKind.Barrel,

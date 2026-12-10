@@ -109,7 +109,7 @@ public sealed class ItemAcquisition : ItemComponent, IItemAcquisition, IOptional
         Make("pastel","#a0b994","armor_lining black_injector bloomberry_seed box_tampon galaxy_blend kotton_fabric kotton_fiber kotton_seed nutrifruit nutrifruit_seed nutrifruit_seed_packet pack_condom packet_red_cigarette shampoo toothpaste");
         Make("republic","#429cbd","armor_titan10 armor_titan10h armor_titan10l armor_titan10s armor_titan9"); Make("republic_navy","#007cb7","stun_gun");
         Make("solana","#008952","neuroactive_perfume pheromone_perfume self_refilling_neuroactive_perfume skincare_cream");
-        Make("spacer","#8397bb","beerCase caffeine_pill fanta_pill handmade_pistol handmade_pistol_frame heavy_handmade_pistol heavy_handmade_pistol_frame heavy_handmade_pistol_s heavy_pistol_ammo heavy_pistol_ammo_nl heavy_pistol_ammo_p printed_gun red_beer salve small_pistol_ammo small_pistol_ammo_nl small_pistol_ammo_p unlicensed_phagimycin_pill unlicensed_phagimycin_pill_bottle");
+        Make("spacer","#8397bb","beerCase caffeine_pill decker_smg decker_smg_frame double_barrel_shotgun fanta_pill grenade_ammo grenade_ammo_nl grenade_ammo_p grenade_ammo_s handmade_pistol handmade_pistol_frame heavy_handmade_pistol heavy_handmade_pistol_frame heavy_handmade_pistol_s heavy_pistol_ammo heavy_pistol_ammo_nl heavy_pistol_ammo_p printed_gun red_beer salve shotgun_ammo shotgun_ammo_nl shotgun_ammo_p small_pistol_ammo small_pistol_ammo_nl small_pistol_ammo_p stinger_smg stinger_smg_frame unlicensed_phagimycin_pill unlicensed_phagimycin_pill_bottle");
         static string Cassettes(int first,int last)
         {
             var ids = new List<string>();

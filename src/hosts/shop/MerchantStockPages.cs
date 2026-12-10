@@ -96,8 +96,15 @@ public partial class ShopGrid
 
     internal void ShelveOffer(IGameItem item)
     {
-        if (ReserveStockPosition(item, out int page, out int x, out int y)) AddPending(item, x, y, false, page);
-        else KeepForNextSpace(item); // Even an empty merchandise page is obstructed by the player's own goods.
+        if (!TryShelveOffer(item))
+            KeepForNextSpace(item); // Even an empty merchandise page is obstructed by the player's own goods.
+    }
+
+    internal bool TryShelveOffer(IGameItem item)
+    {
+        if (!ReserveStockPosition(item, out int page, out int x, out int y)) return false;
+        AddPending(item, x, y, false, page);
+        return true;
     }
 
     private bool ReserveStockPosition(IGameItem item, out int page, out int x, out int y)
@@ -141,7 +148,7 @@ public partial class ShopGrid
                     if (!shape.Contains(dx, dy, rot)) continue;
                     if (occupied[grid.Index(x + dx, y + dy)]) return false;
                     var fixedItem = GetItem(x + dx, y + dy);
-                    if (fixedItem != null && !Session.IsPricedStock(fixedItem)) return false;
+                    if (fixedItem != null && !Session.IsPagedStock(fixedItem)) return false;
                 }
             return true;
         }
@@ -164,7 +171,7 @@ public partial class ShopGrid
         foreach (var placement in visible)
         {
             var item = placement.Item;
-            if (!Session.IsPricedStock(item) || !slots.ContainsItem(item)) continue;
+            if (!Session.IsPagedStock(item) || !slots.ContainsItem(item)) continue;
             try { slots.TryExport(placement.MainIndex, out _); }
             finally
             {

@@ -34,7 +34,11 @@ public static class EquipmentSuppliers
     internal static readonly ResourceId Lower = new("ps", "customer", "ll_gun_seller");
     private static readonly ResourceId middle = new("ps", "customer", "merc_gun_seller"), upper = new("ps", "customer", "ul_gun_seller");
     private static readonly ResourceId handmade = StockItem.Item("handmade_pistol"), heavy = StockItem.Item("heavy_handmade_pistol"),
-        revolver = StockItem.Item("revolver"), service = StockItem.Item("glock_receiver"), automatic = StockItem.Item("smg");
+        revolver = StockItem.Item("revolver"), service = StockItem.Item("glock_receiver"), automatic = StockItem.Item("smg"),
+        stinger = StockItem.Item("stinger_smg"), decker = StockItem.Item("decker_smg"), doubleBarrel = StockItem.Item("double_barrel_shotgun");
+    private static readonly ResourceId doubleBarrelStock = StockItem.Item("double_barrel_stock"),
+        doubleBarrelPistolGrip = StockItem.Item("double_barrel_pistol_grip"),
+        firearmCategory = StockItem.Category("firearm");
     private static readonly ResourceId[] workshopStock = Array.ConvertAll(new[] { "silencer", "rds", "mag_22", "mag_22", "mag_22_high",
         "laser_toy", "silencer_makeshift", "laser", "internal_springs_improved", "gun_part", "screwdriver" }, StockItem.Item);
 
@@ -93,6 +97,7 @@ public static class EquipmentSuppliers
             new("pistol_switch", 15),
             new("ammo_display", 15),
             new("grip_gel", 15),
+            new("scope_compact", 20),
             new("heavy_pistol_ammo_nl", 15, 4),
             new("heavy_pistol_ammo", 12, 4),
             new("heavy_pistol_ammo_p", 10, 4),
@@ -125,6 +130,9 @@ public static class EquipmentSuppliers
             new("pistol_switch", 15),
             new("ammo_display", 15),
             new("grip_gel", 15),
+            new("scope_compact", 20),
+            new("scope_variable", 12),
+            new("sight_ar_reflex", 10),
             new("heavy_pistol_ammo", 15, 4),
             new("heavy_pistol_ammo_p", 13, 4),
             new("shotgun_ammo", 15, 2),
@@ -190,13 +198,24 @@ public static class EquipmentSuppliers
     private static void Supply(ShopSession shop, int tier)
     {
         var random = GameplayRandom.Current;
+        bool hasPermitII = shop.Player.TryGet<ITradePermits>(out var permits) && permits.Has(firearmCategory, 2);
         void OfferGun()
         {
-            var id = tier switch { 0 => handmade, 1 => random.Next(100) < 25 ? revolver : heavy, _ => random.Next(100) < 75 ? service : automatic };
+            ResourceId id;
+            if (tier == 0) id = handmade;
+            else if (tier == 1)
+            {
+                int roll = random.Next(100);
+                id = roll < 25 ? revolver : roll < 50 ? stinger : heavy;
+            }
+            else
+            {
+                id = random.Next(100) < 75 ? service : (random.Next(100) < 35 ? decker : automatic);
+            }
             shop.OfferCounterItem(id, item =>
             {
                 item.Get<IEquipmentGrade>().Grade = random.Next(2) == 0 ? EquipmentGrade.Poor : EquipmentGrade.Fair;
-                if (!id.Equals(automatic)) return;
+                if (!id.Equals(automatic) && !id.Equals(decker)) return;
                 if (random.Next(100) < 30) Fit(shop.ItemFactory, item, StockItem.Item("bipod"));
                 if (random.Next(100) < 20) Fit(shop.ItemFactory, item, StockItem.Item("mag_10mm_smg_box"));
             });
@@ -206,10 +225,18 @@ public static class EquipmentSuppliers
         {
             if (random.Next(100) < GetExtraGunChance(shop, SecondGunBaseChance)) OfferGun();
             if (random.Next(100) < GetExtraGunChance(shop, ThirdGunBaseChance)) OfferGun();
+            if (hasPermitII && random.Next(100) < 25)
+                shop.OfferCounterItem(doubleBarrel, item =>
+                    item.Get<IEquipmentGrade>().Grade = random.Next(2) == 0 ? EquipmentGrade.Poor : EquipmentGrade.Fair);
         }
         foreach (var rule in supplies[tier])
             for (int i = 0; i < rule.Rolls; i++)
                 if (random.Next(100) < rule.Chance) shop.OfferCounterItem(rule.Item);
+        if (tier is 0 or 1 && hasPermitII)
+        {
+            if (random.Next(100) < 30) shop.OfferCounterItem(doubleBarrelStock);
+            if (random.Next(100) < 30) shop.OfferCounterItem(doubleBarrelPistolGrip);
+        }
         Reloading.ReloadNetworkContent.OfferSellerSupplies(shop, tier == 0 ? "used_casing_22" : "used_casing_10");
     }
     private static void Fit(IItemFactory factory, IGameItem equipment, ResourceId id)

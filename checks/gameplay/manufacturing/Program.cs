@@ -485,6 +485,7 @@ using (var part = factory.Create("example::item/rating_part"))
         "uninstalling a part removes its rating");
 }
 StockDirectoryChecks.Run(content, Check);
+Rev2M4FirearmsAndOrdersChecks.Run(Check);
 Rev2M3ManufacturingChecks.Run(Check);
 Console.WriteLine($"Production chains passed ({checks} assertions).");
 

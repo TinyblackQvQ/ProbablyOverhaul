@@ -162,6 +162,7 @@ public class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow
         if (shop.CurrentVisit.TryGet<ICounterCommission>(out var commission) && commission.Pending)
         {
             DismissConfirmation();
+            var order = commission as IEquipmentOrder;
             var item = commission.Candidate;
             var payment = commission.Quote(item);
             if (item != null)
@@ -172,11 +173,65 @@ public class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow
             }
             frame.sectionHeader.text = commission.SubmitLabel;
             commission.Describe(item, frame.Detail, frame.Credits);
-            frame.Footer(17.5f, commission.PaymentLabel, frame.Credits(payment ?? commission.BasePayment));
-            frame.ActionButton(frame.buttonHost, 153, commission.SubmitLabel,
-                () => Commit(() => payment.HasValue && commission.TrySubmit(item, payment.Value)), payment.HasValue);
+            string footerLabel = order?.IsItemReward == true
+                ? UiOrDefault("ui_nego_gun_item_reward_total", "Reward in goods")
+                : commission.PaymentLabel;
+            long shownFooter = order?.IsItemReward == true
+                ? (payment.HasValue ? order.GetItemRewardAllowance(item) : commission.BasePayment)
+                : (payment ?? commission.BasePayment);
+            frame.Footer(17.5f, footerLabel, frame.Credits(shownFooter));
+            if (order?.IsFactionOrder == true)
+            {
+                string toggleLabel = order.IsFactionDealAccepted
+                    ? UiOrDefault("ui_nego_gun_faction_toggle_off", "Charge Full Price")
+                    : UiOrDefault("ui_nego_gun_faction_toggle_on", "Give {0}% Discount", ProbablyOverhaul.Shop.GunOrderItemReward.FactionDiscountPercent);
+                frame.ActionButton(frame.buttonHost, 19, commission.SubmitLabel,
+                    () => Commit(() => payment.HasValue && commission.TrySubmit(item, payment.Value)), payment.HasValue);
+                frame.ActionButton(frame.buttonHost, 287, toggleLabel, () =>
+                {
+                    order.SetFactionDeal(!order.IsFactionDealAccepted);
+                    Play(ShopSounds.PanelButton);
+                    Refresh();
+                });
+            }
+            else
+            {
+                frame.ActionButton(frame.buttonHost, 153, commission.SubmitLabel,
+                    () => Commit(() => payment.HasValue && commission.TrySubmit(item, payment.Value)), payment.HasValue);
+            }
             frame.Layout(true);
             return;
+        }
+        if (shop.CurrentVisit.TryGet<IEquipmentOrder>(out var rewardOrder) && rewardOrder.IsRewardPickOpen)
+        {
+            DismissConfirmation();
+            var selected = new System.Collections.Generic.List<ProbablyOverhaul.Items.IGameItem>();
+            long selectedTotal = 0;
+            foreach (var placed in shop.Counter.Placed)
+            {
+                if (!shop.IsCustomerStock(placed.Item) || shop.IsPricedCustomerStock(placed.Item) || ReferenceEquals(placed.Item, shop.CommissionWorkpiece)) continue;
+                observed.Add(placed.Item.Components);
+                placed.Item.Components.InformationChanged += InvalidateQuote;
+                selected.Add(placed.Item);
+                long val = ProbablyOverhaul.Shop.GunOrderItemReward.GetGoodsValue(placed.Item);
+                selectedTotal += val;
+                frame.AddRow(placed.Item.DisplayName, frame.Credits(val), false, null);
+            }
+            frame.sectionHeader.text = UiOrDefault("ui_nego_gun_reward_pick_header", "Choose your reward");
+            frame.Header(UiOrDefault("ui_nego_gun_reward_pick_hint", "Dismiss the customer when you are done."));
+            frame.Footer(0, UiOrDefault("ui_nego_gun_reward_left", "Reward left"), frame.Credits(rewardOrder.RewardAllowance));
+            frame.Footer(35, UiOrDefault("ui_nego_gun_reward_selected", "Selected"), frame.Credits(selectedTotal), selectedTotal > rewardOrder.RewardAllowance ? frame.Red : (Color?)null);
+            bool canTake = selected.Count > 0 && selectedTotal <= rewardOrder.RewardAllowance;
+            frame.ActionButton(frame.buttonHost, 153, UiOrDefault("ui_nego_gun_reward_take", "Take Items ({0})", selected.Count),
+                () => Commit(() => rewardOrder.TryTakeRewardItems(selected)), canTake);
+            frame.Layout(true);
+            return;
+        }
+        string UiOrDefault(string key, string fallback, params object[] args)
+        {
+            string raw = shop.Text("UI", key);
+            string template = string.IsNullOrEmpty(raw) || string.Equals(raw, key, StringComparison.Ordinal) ? fallback : raw;
+            return args.Length == 0 ? template : string.Format(template, args);
         }
         var quote = new ShopTabletQuote(shop, shop.ShowingCustomerOffer(),expanded);
         frame.sectionHeader.text = T(quote.Merchant ? "ui_nego_title_selling" : "ui_nego_title_buying");

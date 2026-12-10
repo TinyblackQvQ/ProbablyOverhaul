@@ -35,6 +35,8 @@ public sealed class InstalledGameContent
         {
             MainMenuContent.Configure(plan);
             VanillaRuinedMachineLayouts.Configure(plan, reportError);
+            plan.OnRegister(BuiltInFlows.Items, static (_, results) =>
+                results.Get(BuiltInFlows.GunModPlacements).AttachEnvironment(new VanillaGunModSourceAdapter()));
         }, BindOpeningText, catalog.Assets));
     }
 

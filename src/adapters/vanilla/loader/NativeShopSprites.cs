@@ -63,6 +63,17 @@ internal static class NativeShopSprites
             "item/compensator/installed" => ("Items/items_mod", "compensator_view"),
             "item/gl" => ("Items/items_mod", "gl_item"),
             "item/gl/installed" => ("Items/items_mod", "gl_view"),
+            "item/double_barrel_shotgun" => ("Items/items_weapons_ranged_antique", "double_barrel"),
+            "item/decker_smg" => ("Items/items_weapons_ranged_antique", "handmade_heavy_smg"),
+            "item/decker_smg_frame" => ("Items/items_weapons_ranged_antique", "handmade_heavy_smg_frame"),
+            "item/stinger_smg" => ("Items/items_weapons_ranged_antique", "handmade_light_smg"),
+            "item/stinger_smg_frame" => ("Items/items_weapons_ranged_antique", "handmade_light_smg_frame"),
+            "item/scope_variable" => ("Items/items_mod2", "scope_item"),
+            "item/scope_compact" => ("Items/items_mod2", "compact_scope_item"),
+            "item/sight_ar_reflex" => ("Items/items_mod2", "ar_scope_item"),
+            "item/grip_express" => ("Items/items_mod2", "express_grip_item"),
+            "item/double_barrel_stock" => ("Items/items_mod2", "double_barrel_stock_item"),
+            "item/double_barrel_pistol_grip" => ("Items/items_mod2", "double_barrel_pistol_grip_item"),
             "item/glass_shard_shiv" => ("Items/items_weapons_melee", "glass_shard_shiv"),
             "item/glock_receiver" => ("Items/items_weapons_ranged_energy", "glock_receiver"),
             "item/grip" => ("Items/items_mod", "grip_item"),
@@ -196,6 +207,18 @@ internal static class NativeShopSprites
             _ => (null, null)
         };
         if (atlas != null) return true;
+        const string dynamicAtlas = "atlas/";
+        if (id.Id.StartsWith(dynamicAtlas, StringComparison.Ordinal))
+        {
+            string rest = id.Id.Substring(dynamicAtlas.Length);
+            int slash = rest.LastIndexOf('/');
+            if (slash > 0 && slash < rest.Length - 1)
+            {
+                atlas = rest.Substring(0, slash);
+                sprite = rest.Substring(slash + 1);
+                return true;
+            }
+        }
         const string intake = "equipment/hopper_intake_", outlet = "equipment/hopper_outlet_";
         bool incoming = id.Id.StartsWith(intake, StringComparison.Ordinal);
         if (!incoming && !id.Id.StartsWith(outlet, StringComparison.Ordinal)) return false;

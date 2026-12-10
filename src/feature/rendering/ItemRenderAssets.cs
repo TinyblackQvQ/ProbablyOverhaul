@@ -63,15 +63,21 @@ public readonly struct RenderLayerContent
     /// Null uses the item rectangle for an ordinary layer or inherits the input bounds for a prefix effect.
     /// </summary>
     public Rect? Bounds { get; }
+    /// <summary>Counter-clockwise quarter turns (0..3) applied when drawing this layer into <see cref="Bounds"/>.</summary>
+    public int QuarterTurns { get; }
+    /// <summary>Horizontally mirrors source UVs prior to applying <see cref="QuarterTurns"/>.</summary>
+    public bool FlipX { get; }
 
-    public RenderLayerContent(Texture texture, Material material = null, Rect? uv = null) : this(texture, material, uv, null) { }
-    private RenderLayerContent(Texture texture, Material material, Rect? uv, Color32? tint)
+    public RenderLayerContent(Texture texture, Material material = null, Rect? uv = null) : this(texture, material, uv, null, null, 0, false) { }
+    private RenderLayerContent(Texture texture, Material material, Rect? uv, Color32? tint, Rect? bounds, int quarterTurns, bool flipX)
     {
         this.tint = tint;
         Texture = texture;
         Material = material;
         Uv = uv ?? ItemBounds;
-        Bounds = null;
+        Bounds = bounds;
+        QuarterTurns = (quarterTurns % 4 + 4) % 4;
+        FlipX = flipX;
     }
 
     public RenderLayerContent(Texture texture, Rect bounds, Material material = null, Rect? uv = null)
@@ -93,12 +99,15 @@ public readonly struct RenderLayerContent
             bounds.width / source.width * Uv.width, bounds.height / source.height * Uv.height);
     }
 
-    private RenderLayerContent(RenderLayerContent source, Color32 tint) : this(source.Texture, source.Material, source.Uv, tint)
-        => Bounds = source.Bounds;
+    private RenderLayerContent(RenderLayerContent source, Color32 tint)
+        : this(source.Texture, source.Material, source.Uv, tint, source.Bounds, source.QuarterTurns, source.FlipX) { }
     public RenderLayerContent WithTint(Color32 color) => new(this, color);
+    public RenderLayerContent WithTransform(int quarterTurns, bool flipX) =>
+        new(Texture, Material, Uv, tint, Bounds, quarterTurns, flipX);
 
     internal bool Matches(RenderLayerContent other) => ReferenceEquals(Texture, other.Texture)
-        && ReferenceEquals(Material, other.Material) && tint.Equals(other.tint) && Uv.Equals(other.Uv) && Nullable.Equals(Bounds, other.Bounds);
+        && ReferenceEquals(Material, other.Material) && tint.Equals(other.tint) && Uv.Equals(other.Uv)
+        && Nullable.Equals(Bounds, other.Bounds) && QuarterTurns == other.QuarterTurns && FlipX == other.FlipX;
 }
 
 public class RenderLayer

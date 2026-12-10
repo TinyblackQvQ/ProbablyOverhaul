@@ -424,16 +424,20 @@ public class ItemRenderView : MonoBehaviour, IDisposable
 
         internal void Unbind() => layer.Changed -= Apply;
 
+        private int quarterTurns;
+
         private void Apply(RenderLayerContent value)
         {
             if (image == null) return;
             image.texture = value.Texture;
             image.material = value.Material;
-            image.uvRect = value.Uv;
+            var uv = value.Uv;
+            image.uvRect = value.FlipX ? new Rect(uv.xMax, uv.y, -uv.width, uv.height) : uv;
             image.color = value.Tint;
-            if (!Nullable.Equals(bounds, value.Bounds))
+            if (!Nullable.Equals(bounds, value.Bounds) || quarterTurns != value.QuarterTurns)
             {
                 bounds = value.Bounds;
+                quarterTurns = value.QuarterTurns;
                 ApplyBounds();
             }
             image.enabled = value.Texture != null || value.Material != null;
@@ -441,7 +445,7 @@ public class ItemRenderView : MonoBehaviour, IDisposable
 
         internal void OnParentResized()
         {
-            if (bounds.HasValue && image != null) ApplyBounds();
+            if ((bounds.HasValue || quarterTurns != 0) && image != null) ApplyBounds();
         }
 
         private void ApplyBounds()
@@ -449,8 +453,24 @@ public class ItemRenderView : MonoBehaviour, IDisposable
             var rect = image.rectTransform;
             var draw = bounds ?? RenderLayerContent.ItemBounds;
             var size = parent.rect.size;
-            rect.offsetMin = Vector2.Scale(draw.min, size);
-            rect.offsetMax = Vector2.Scale(draw.max - Vector2.one, size);
+            if (quarterTurns == 0)
+            {
+                rect.localRotation = Quaternion.identity;
+                rect.offsetMin = Vector2.Scale(draw.min, size);
+                rect.offsetMax = Vector2.Scale(draw.max - Vector2.one, size);
+                return;
+            }
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            var min = Vector2.Scale(draw.min, size);
+            var max = Vector2.Scale(draw.max, size);
+            var center = (min + max) * 0.5f;
+            float vw = max.x - min.x, vh = max.y - min.y;
+            float uw = (quarterTurns & 1) == 1 ? vh : vw;
+            float uh = (quarterTurns & 1) == 1 ? vw : vh;
+            var half = new Vector2(uw * 0.5f, uh * 0.5f);
+            rect.offsetMin = center - half;
+            rect.offsetMax = center + half - size;
+            rect.localRotation = Quaternion.Euler(0f, 0f, quarterTurns * 90f);
         }
 
         public void Dispose()

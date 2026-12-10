@@ -74,6 +74,14 @@ internal sealed class VanillaAssets : UnityAssetHost
         {
             if (id.Kind == "texture") return UnityEngine.Resources.Load<Texture2D>(id.Id);
             if (NativeShopSprites.TryPortrait(id, out var portrait)) return SpriteDict.Instance?.spriteDictionary.TryGetValue(portrait, out var visitor) == true ? visitor : null;
+            const string modSpritePrefix = "mod_sprite/";
+            if (id.Kind == "sprite" && id.Id.StartsWith(modSpritePrefix, StringComparison.Ordinal))
+            {
+                string rest = id.Id.Substring(modSpritePrefix.Length);
+                int sep = rest.IndexOf('/');
+                if (sep > 0 && sep < rest.Length - 1)
+                    return new VanillaGunModSourceAdapter().FindSprite(null, rest.Substring(0, sep), rest.Substring(sep + 1));
+            }
             if (NativeShopSprites.TryResolve(id, out var itemAtlas, out var itemSprite)) return RenderHandler.TryLoadFromAtlas(itemAtlas, itemSprite);
             int split = id.Id.LastIndexOf('/');
             if (split < 1) return null;

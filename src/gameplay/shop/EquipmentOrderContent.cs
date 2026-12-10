@@ -70,6 +70,7 @@ internal static partial class EquipmentOrderContent
     }
     internal static void Register(RegistrationPlan plan)
     {
+        GunOrderItemReward.RegisterVanillaDefaults(plan);
         plan.OnPostRegister(BuiltInFlows.Items, w =>
         {
             void Mark(ResourceId family, params string[] items)
@@ -77,10 +78,10 @@ internal static partial class EquipmentOrderContent
                 var capability = new CartridgeFamily(family);
                 foreach (string id in items) w.Items.Get(StockItem.Item(id)).Extend(b => b.Add<ICartridgeFamily>(capability));
             }
-            Mark(Light, "printed_gun", "handmade_pistol", "small_pistol_ammo", "small_pistol_ammo_p", "small_pistol_ammo_nl");
-            Mark(Heavy, "heavy_handmade_pistol", "glock_receiver", "smg", "heavy_pistol_ammo", "heavy_pistol_ammo_p", "heavy_pistol_ammo_nl");
+            Mark(Light, "printed_gun", "handmade_pistol", "stinger_smg", "small_pistol_ammo", "small_pistol_ammo_p", "small_pistol_ammo_nl");
+            Mark(Heavy, "heavy_handmade_pistol", "glock_receiver", "smg", "decker_smg", "heavy_pistol_ammo", "heavy_pistol_ammo_p", "heavy_pistol_ammo_nl");
             Mark(new ResourceId("ps","cartridge_family","revolver"), "revolver");
-            Mark(new ResourceId("ps","cartridge_family","shotgun"), "shotgun", "shotgun_ammo", "shotgun_ammo_p", "shotgun_ammo_nl");
+            Mark(new ResourceId("ps","cartridge_family","shotgun"), "shotgun", "double_barrel_shotgun", "shotgun_ammo", "shotgun_ammo_p", "shotgun_ammo_nl");
             Mark(new ResourceId("ps","cartridge_family","launcher"), "grenade_ammo", "grenade_ammo_p", "grenade_ammo_nl", "grenade_ammo_s");
             for (int tier = 0; tier < 3; tier++)
             {
@@ -92,7 +93,7 @@ internal static partial class EquipmentOrderContent
         {
             var words = new OrderText(w);
             var definitions = Definitions(w);
-            string[][] models = { new[] { "handmade_pistol", "printed_gun" }, new[] { "heavy_handmade_pistol", "glock_receiver", "revolver" }, new[] { "smg", "shotgun" } };
+            string[][] models = { new[] { "handmade_pistol", "printed_gun" }, new[] { "heavy_handmade_pistol", "glock_receiver", "revolver", "double_barrel_shotgun", "stinger_smg" }, new[] { "smg", "shotgun", "decker_smg" } };
             for (int i = 0; i < buyers.Length; i++)
             {
                 int tier = i + 1;
@@ -108,7 +109,7 @@ internal static partial class EquipmentOrderContent
                     agreedPayment: (visit, item) => visit.Get<IEquipmentOrder>().Payment(item))
                 {
                     AllowsBargaining = false,
-                    AllowsBargainingFor = visit => visit.TryGet<IEquipmentOrder>(out var order) && !order.Pending
+                    AllowsBargainingFor = visit => visit.TryGet<IEquipmentOrder>(out var order) && !order.Pending && !order.IsRewardPickOpen
                 };
                 CustomerReception.Configure(customer);
                 customer.Extend(i == 0 ? CustomerPortraits.Scavenger : i == 1 ? CustomerPortraits.Mercenary : CustomerPortraits.Upper);
@@ -142,8 +143,8 @@ internal static partial class EquipmentOrderContent
     internal sealed class OrderText
     {
         internal readonly TextRef[] Stats, Greetings;
-        internal readonly TextRef Best, Service, LightName, HeavyName, Caliber, Accept, Fee, FollowAmmo, FollowMelee, FollowMunition, More, Stay, Munition,
-            Mandatory, Bonus, MarketPrice, Premium, Parts, Market;
+        internal readonly TextRef Best, BestGoods, Service, LightName, HeavyName, Caliber, Accept, Fee, FollowAmmo, FollowLauncherAmmo, FollowMelee, FollowMunition, More, Stay, Munition,
+            Mandatory, Bonus, MarketPrice, Premium, Parts, Market, ItemRewardOffer, ItemRewardPick, FactionOffer1, FactionOffer2;
         internal OrderText(DefinitionWriter<CustomerDefinition> w)
         {
             var id = new ResourceId("ps", "interface", "equipment_order");
@@ -153,6 +154,7 @@ internal static partial class EquipmentOrderContent
             Greetings = new TextRef[5];
             for (int i = 0; i < Greetings.Length; i++) Greetings[i] = Field("greeting_" + (i + 1), "I have a custom order.");
             Best = Field("best", "Bring me your best {0}.");
+            BestGoods = Field("best_goods", "Give me your best {0}.");
             Service = Field("service", "Can you work on my {0}?");
             LightName = Field("light", ".22 SR"); HeavyName = Field("heavy", "10mm");
             Caliber = Field("caliber", "Caliber"); Accept = Field("accept", "Deliver order"); Fee = Field("fee", "Payment");
@@ -160,9 +162,14 @@ internal static partial class EquipmentOrderContent
             MarketPrice = Field("market_price", "Market price"); Premium = Field("premium", "Best of its kind, +{0}%");
             Parts = Field("parts", "Your parts on the gun"); Market = Field("market", "Market");
             FollowAmmo = Field("follow_ammo", "Got {0} ammo for it?");
+            FollowLauncherAmmo = Field("follow_launcher_ammo", "I need {0} ammo for the launcher too.");
             FollowMelee = Field("follow_melee", "I also want a backup for close quarters.");
             FollowMunition = Field("follow_munition", "Got any {0} or explosives?");
             More = Field("budget", "I can spend {0} more."); Stay = Field("stay", "Hold on. Got a melee weapon? I can spend {0}.");
+            ItemRewardOffer = Field("item_reward_offer", "How about I pay for the gun with goods?");
+            ItemRewardPick = Field("item_reward_pick", "That is the one. Take what you want from my goods, up to {0} Credits' worth.");
+            FactionOffer1 = Field("faction_offer_1", "If you take {0}% off the price.");
+            FactionOffer2 = Field("faction_offer_2", "I will make sure {0} hears how well you treated one of theirs.");
         }
     }
 }

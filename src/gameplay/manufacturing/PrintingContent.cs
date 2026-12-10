@@ -30,8 +30,8 @@ internal static partial class PrintingContent
         plan.OnRegister(BuiltInFlows.PrintPrograms, RegisterVanillaPrograms);
         plan.OnRegister(BuiltInFlows.Items, (w, results) => UniversalModule.Register(w, results.Get(ModuleAffixes.Definitions)));
         plan.OnRegister(BuiltInFlows.Items, RegisterMaterialsAndModules);
-        plan.OnRegister(BuiltInFlows.Items, (w, results) => RegisterEquipment(w, results.Get(EquipmentSockets.Layouts), results.Get(EquipmentArtwork.Placements), sprites));
-        plan.OnRegister(BuiltInFlows.Items, (w, results) => RegisterAttachments(w, results.Get(EquipmentSockets.Layouts), results.Get(EquipmentArtwork.Placements), sprites));
+        plan.OnRegister(BuiltInFlows.Items, (w, results) => RegisterEquipment(w, results.Get(EquipmentSockets.Layouts), results.Get(EquipmentArtwork.Placements), results.Get(BuiltInFlows.GunModPlacements), sprites));
+        plan.OnRegister(BuiltInFlows.Items, (w, results) => RegisterAttachments(w, results.Get(EquipmentSockets.Layouts), results.Get(EquipmentArtwork.Placements), results.Get(BuiltInFlows.GunModPlacements), sprites));
         plan.OnRegister(BuiltInFlows.Items, w => RegisterChips(w, bind));
         plan.OnRegister(BuiltInFlows.Items, RegisterPrinter);
     }
@@ -48,6 +48,16 @@ internal static partial class PrintingContent
                 "3D Printer Chip (" + target.Replace('_', ' ') + ")",
                 count, price, work, sprite, kind, metal, materials);
             if (suffix == "pistol") def.AttachesShabbyCondition = true;
+            writer.Register(def);
+        }
+        void CncOnlyProgram(string suffix, string target, string displayName, int count, int price, int work, string sprite, params PrintMaterialSpec[] materials)
+        {
+            var def = new PrintProgramDefinition(
+                new ResourceId(writer.Source, "print_program", suffix),
+                new ResourceId(writer.Source, "item", target),
+                new ResourceId(writer.Source, "item", "printer_chip_" + suffix),
+                displayName, count, price, work, sprite, PrintKind.Standard, false, materials)
+            { RequiresCnc = true };
             writer.Register(def);
         }
 
@@ -74,6 +84,16 @@ internal static partial class PrintingContent
         Program("combat_machete", "combat_machete", 3, 480, 120, "printer_chip6", PrintKind.Melee, true, Spec("metal_ingot", 3));
         Program("handmade_pistol_frame", "handmade_pistol_frame", 1, 350, 60, "printer_chip_pistol", PrintKind.Frame, true, Spec("metal_ingot", 1));
         Program("heavy_handmade_pistol_frame", "heavy_handmade_pistol_frame", 1, 450, 70, "printer_chip_pistol", PrintKind.Frame, true, Spec("metal_ingot", 1), Spec("scrap_metal", 1));
+        Program("stinger_smg_frame", "stinger_smg_frame", 1, 500, 80, "printer_chip_pistol", PrintKind.Frame, true, Spec("metal_ingot", 1), Spec("scrap_metal", 2));
+        Program("decker_smg_frame", "decker_smg_frame", 1, 600, 90, "printer_chip_pistol", PrintKind.Frame, true, Spec("metal_ingot", 2), Spec("scrap_metal", 1));
+        Program("double_barrel_shotgun", "double_barrel_shotgun", 1, 400, 48, "printer_chip_pistol", PrintKind.Standard, true, Spec("gun_part", 1), Spec("scrap_metal", 3));
+        Program("double_barrel_stock", "double_barrel_stock", 3, 150, 24, "printer_chip2", PrintKind.Standard, false, Spec("scrap_metal", 2));
+        Program("double_barrel_pistol_grip", "double_barrel_pistol_grip", 3, 150, 24, "printer_chip2", PrintKind.Standard, false, Spec("scrap_metal", 2));
+        Program("grip_express", "grip_express", 2, 250, 24, "printer_chip4", PrintKind.Standard, false, Spec("scrap_metal", 1), Spec("printer_plastic", 2));
+        Program("scope_compact", "scope_compact", 2, 350, 48, "printer_chip4", PrintKind.Standard, true, Spec("glass_cullet", 1), Spec("scrap_metal", 4));
+        CncOnlyProgram("scope_variable", "scope_variable", "3D Printer Chip (x2 1-8x Variable Scope)", 2, 450, 48, "printer_chip4", Spec("glass_cullet", 2), Spec("scrap_metal", 5));
+        CncOnlyProgram("sight_ar_reflex", "sight_ar_reflex", "3D Printer Chip (x2 HIVEMIND AR Reflex Sight)", 2, 500, 60, "printer_chip4", Spec("glass_cullet", 1), Spec("common_electronic", 2));
+        Program("barrel", "barrel", 2, 350, 48, "printer_chip4", PrintKind.Standard, true, Spec("scrap_metal", 6));
         Program("gun_part", "gun_part", 3, 300, 30, "printer_chip_pistol", PrintKind.Parts, true, Spec("metal_ingot", 1));
     }
 
@@ -110,6 +130,9 @@ internal static partial class PrintingContent
             .SetAnchor(EquipmentSocketKind.Rail, 32, 4)
             .SetAnchor(EquipmentSocketKind.Underbarrel, 45, -18)
             .SetAnchor(EquipmentSocketKind.Barrel, 109, -4));
+        w.DefineVanilla(Id("double_barrel_shotgun"));
+        w.DefineVanilla(Id("stinger_smg"));
+        w.DefineVanilla(Id("decker_smg"));
     }
     private sealed class Part : IAssemblyPart, ISharableComponent { }
     public sealed class PrinterModule : IPrinterModule, ISharableComponent
@@ -182,7 +205,8 @@ internal static partial class PrintingContent
         AddModule("printer_module_melee_batch", "Melee Batch Module", "long_module2", 250, new PrinterModule(false, false, 1, -50, -50), 1);
     }
 
-    private static void RegisterEquipment(ItemWriter w, EquipmentSocketCatalog layouts, EquipmentArtworkCatalog artCatalog, Unity.Visuals.ISpriteLayerSource sprites)
+    private static void RegisterEquipment(ItemWriter w, EquipmentSocketCatalog layouts, EquipmentArtworkCatalog artCatalog,
+        GunModPlacementRegistry placements, Unity.Visuals.ISpriteLayerSource sprites)
     {
         sprites ??= w.Assets.HasHost ? w.Assets : null;
         void Blade(string id, string name, int price, string footprint, params string[] extra)
@@ -204,10 +228,11 @@ internal static partial class PrintingContent
         Blade("combat_knife", "Combat Knife", 75, "11111");
         Blade("combat_machete", "Combat Machete", 185, "111111111");
 
-        void FrameAndProduct(string id, string name, int framePrice, int price, int repairability, int restriction, IEquipmentMounts mounts, int[] ratings)
+        void FrameAndProduct(string id, string name, int framePrice, int price, int repairability, int restriction, IEquipmentMounts mounts, int[] ratings,
+            string frameShape = "1111/1111/1100", string gunShape = "1111/1111/1100", string gunDescription = null)
         {
             var product = Id(id);
-            var frameDefinition = Stock(w, id + "_frame", name + " Frame", framePrice, "1111/1111/1100", StockItem.Art(id + "_frame"), b =>
+            var frameDefinition = Stock(w, id + "_frame", name + " Frame", framePrice, frameShape, StockItem.Art(id + "_frame"), b =>
             {
                 var frame = new EquipmentFrame(product, b.Factory);
                 b.Add<IEquipmentGrade>(frame); b.Add<IPrintedProduct>(frame); b.Add<IItemDropTarget>(frame);
@@ -216,16 +241,23 @@ internal static partial class PrintingContent
             Contraband.Mark(frameDefinition, w.Categories.Get(StockItem.Category("contraband")), restriction);
             var gunStatTexts = EquipmentStatTexts.Bind(w.Texts.ForSource(w.Source));
             var layout = layouts?.GetOrDefault(product);
-            var gunAssets = sprites == null ? null : EquipmentArtwork.BindGun(sprites, StockItem.Art(id).Id, layout, artCatalog);
-            var equipment = ShapedStock(w, id, name, price, "1111/1111/1100", StockItem.Art(id), (b, body) =>
+            var gunAssets = sprites == null ? null : EquipmentArtwork.BindGun(sprites, StockItem.Art(id).Id, layout, artCatalog, placements);
+            var equipment = ShapedStock(w, id, name, price, gunShape, StockItem.Art(id), (b, body) =>
             {
-                var gun = BuildEquipment(b, body, ratings, repairability, EquipmentGrade.Good, mounts, layout, gunStatTexts, gunAssets);
+                var gun = BuildEquipment(b, body, ratings, repairability, EquipmentGrade.Good, mounts, layout, gunStatTexts, gunAssets, placements);
                 b.Add<IFrameProduct>(gun);
             }, "weapon", "firearm", "lowtech");
+            if (gunDescription != null) equipment.DefaultDescription = gunDescription;
             Contraband.Mark(equipment, w.Categories.Get(new ResourceId(w.Source, "category", "contraband")), restriction);
         }
         FrameAndProduct("handmade_pistol", "Nestfire Compact", 70, 120, 100, 1, LightPistol, new[] { 20, 15, 30, 65, 50, 30 });
         FrameAndProduct("heavy_handmade_pistol", "Ironcraft 10", 100, 160, 80, 2, HeavyPistol, new[] { 30, 30, 34, 30, 40, 40 });
+        FrameAndProduct("stinger_smg", "Stinger SMG", 110, 170, 75, 2, new EquipmentMounts(), new[] { 30, 32, 36, 55, 48, 35 },
+            "1111/1111", "0011111/1111111/1100000",
+            "A budget SMG chambered in .22 SR with a very high rate of fire. It is a weapon of choice for spray and pray, but it has limited penetration against armored opponents. Its reliability issues make potential buyers think twice before choosing it.");
+        FrameAndProduct("decker_smg", "Decker Heavy SMG", 130, 200, 70, 3, new EquipmentMounts(), new[] { 60, 40, 40, 18, 50, 45 },
+            "1111/1111", "1111111/1111111/1100000",
+            "A respectable SMG chambered in 10mm. It is very similar to the Peacemaker Heavy SMG, with slightly lower performance, but it is a cheaper, lighter and more compact choice.");
     }
 
     private static void RegisterChips(ItemWriter w, Func<ResourceId, string, string, string, I18n.TextRef> bind)

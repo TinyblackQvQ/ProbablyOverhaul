@@ -449,6 +449,7 @@ public class EquipmentSockets : ItemComponent, IItemSockets, IEquipmentGrowthPro
 
     private readonly EquipmentSlotSpec[] layout;
     private readonly IItemFactory factory;
+    private readonly GunModPlacementRegistry placements;
     private SlotStorage storage;
     private readonly ShapeGrid body;
     private (ShapeGrid Grid, int BodyX, int BodyY) assembled;
@@ -457,6 +458,9 @@ public class EquipmentSockets : ItemComponent, IItemSockets, IEquipmentGrowthPro
     public bool Flipped { get; set; }
     public IItemFlip Flip => this;
     public ShapeGrid Grid => Flipped ? assembled.Grid.Mirrored() : assembled.Grid;
+    public ShapeGrid BodyShape => body;
+    public (int X, int Y) BodyCellOffset => (assembled.BodyX, assembled.BodyY);
+    public GunModPlacementRegistry Placements => placements;
     public IReadOnlyList<EquipmentSlotSpec> Layout { get; }
     private readonly long[] percentages = new long[(int)EquipmentRating.Accuracy + 1];
     private readonly long[] flatBonuses = new long[(int)EquipmentRating.Accuracy + 1];
@@ -467,10 +471,11 @@ public class EquipmentSockets : ItemComponent, IItemSockets, IEquipmentGrowthPro
     public IReadOnlyList<IItemSocket> Sockets { get; }
     public IEnumerable<IGameItem> PhysicalChildren => ContainedItems;
     public IEnumerable<IGameItem> ContainedItems => storage.Items;
-    public EquipmentSockets(IItemFactory factory, ShapeGrid body, IReadOnlyList<EquipmentSlotSpec> slots = null)
+    public EquipmentSockets(IItemFactory factory, ShapeGrid body, IReadOnlyList<EquipmentSlotSpec> slots = null, GunModPlacementRegistry placements = null)
     {
         this.factory = factory ?? throw new ArgumentNullException(nameof(factory));
         this.body = body ?? throw new ArgumentNullException(nameof(body));
+        this.placements = placements;
         var source = slots ?? EquipmentSlotSpec.VanillaDefault;
         layout = new EquipmentSlotSpec[source.Count];
         for (int i = 0; i < layout.Length; i++) layout[i] = source[i];
@@ -516,9 +521,21 @@ public class EquipmentSockets : ItemComponent, IItemSockets, IEquipmentGrowthPro
     {
         for (int i = 0; i < layout.Length; i++)
         {
-            if (layout[i].ShiftBody != shiftBody) continue;
             var part = i == changedIndex ? replacement : slots.GetSlot(i).Item;
-            if (part?.Lifecycle != ItemLifecycle.Alive || !part.TryGet<IEquipmentFootprint>(out var modifier)) continue;
+            if (part?.Lifecycle != ItemLifecycle.Alive) continue;
+            var row = placements != null && Owner != null ? placements.Find(Owner.Definition.Id.Id, part.Definition.Id.Id) : null;
+            bool shiftsOrigin = row != null ? row.HasFootprint && (row.CellsX < 0 || row.CellsY < 0) : layout[i].ShiftBody;
+            if (shiftsOrigin != shiftBody) continue;
+            if (row != null)
+            {
+                if (!row.HasFootprint) continue;
+                var expanded = GunModPlacementRegistry.ApplyPlacementFootprint(shape, row.CellsW, row.CellsH, bodyX + row.CellsX, bodyY + row.CellsY, out var delta);
+                bodyX += delta.X;
+                bodyY += delta.Y;
+                shape = expanded;
+                continue;
+            }
+            if (!part.TryGet<IEquipmentFootprint>(out var modifier)) continue;
             var next = modifier.Apply(Owner, part, shape, out var offset) ?? throw new InvalidOperationException("Missing equipment footprint.");
             if (offset.X < 0 || offset.X > next.Width - shape.Width || offset.Y < 0 || offset.Y > next.Height - shape.Height)
                 throw new InvalidOperationException("The attachment footprint must contain its input at the declared offset.");
@@ -602,10 +619,29 @@ public class EquipmentSockets : ItemComponent, IItemSockets, IEquipmentGrowthPro
 
     private bool Fits(SlotStorage slots, int index, IGameItem item) => FitsSlot(slots, index, item);
 
+    /// <summary>Recomputes the firearm footprint from current placement rules (for live editor updates or mod reloads).</summary>
+    public bool RevalidateShape()
+    {
+        if (Owner?.Lifecycle != ItemLifecycle.Alive) return false;
+        var next = Project(storage);
+        var oriented = Flipped ? next.Grid.Mirrored() : next.Grid;
+        if (!assembled.Grid.Equals(next.Grid) || assembled.BodyX != next.BodyX || assembled.BodyY != next.BodyY)
+        {
+            if (!Owner.CanChangeShape(oriented, Rotation) || !Owner.TryChangeShape(oriented, Rotation, () => assembled = next))
+                return false;
+        }
+        Owner.Components.NotifyInformationChanged();
+        return true;
+    }
+
+    private void OnPlacementsChanged() => RevalidateShape();
+
     protected virtual bool FitsSlot(SlotStorage slots, int index, IGameItem item)
     {
         if (item?.Lifecycle != ItemLifecycle.Alive || !layout[index].AcceptsItem(item, out var part) || ContainsOwner(item)) return false;
-        if (part != null && !part.Fits(Owner)) return false;
+        var tableFit = placements != null && Owner != null ? placements.GetFit(Owner.Definition.Id.Id, item.Definition.Id.Id) : GunModFit.Unknown;
+        if (tableFit == GunModFit.No) return false;
+        if (tableFit == GunModFit.Unknown && part != null && !part.Fits(Owner)) return false;
         bool checkDuplicate = !layout[index].AllowDuplicateDefinition;
         foreach (var other in slots.Items)
         {
@@ -650,8 +686,16 @@ public class EquipmentSockets : ItemComponent, IItemSockets, IEquipmentGrowthPro
         ratedVersion = storage.Version;
         ratingsDirty = false;
     }
-    protected override void OnCreated() => storage.Start();
-    protected override void OnDestroyed() => storage.DestroyContents();
+    protected override void OnCreated()
+    {
+        storage.Start();
+        if (placements != null) placements.Changed += OnPlacementsChanged;
+    }
+    protected override void OnDestroyed()
+    {
+        if (placements != null) placements.Changed -= OnPlacementsChanged;
+        storage.DestroyContents();
+    }
     public void OnMount(ItemRuntimeContext context) => storage.Mount(context);
     public void OnUnmount() => storage.Unmount();
     public void OnFixedUpdate(double elapsedSeconds) => storage.OnFixedUpdate(elapsedSeconds);

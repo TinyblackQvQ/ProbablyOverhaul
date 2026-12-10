@@ -99,6 +99,7 @@ public sealed class FactionTradeReputation : ITradeStandingForecast, ITradeReput
                 foreach (string key in members.Split(' '))
                     if (w.Shop.TryGetCustomer(new ResourceId("ps", "customer", key), out var customer))
                         customer.Extend(v => {
+                            if (v.TryGet<IEquipmentOrder>(out var order) && order.IsFactionOrder) return;
                             var standing = new FactionTradeReputation(id,factor) { BuyFactor = customerFactor, SellFactor = customerFactor };
                             v.Set<ICustomerFaction>(standing);
                             v.Set<ITradeReputation>(standing);
