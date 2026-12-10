@@ -1031,12 +1031,24 @@ internal static class Program
                 if (!upgraded) elec.Destroy();
             }
             Check(converter.EfficiencyUpgrades == 5 && converter.UnitRate == 1.0m, "converter max 5 upgrades yields 1.0 rate");
+            var account = shop.Get<IShopElectricityAccount>();
+            var market = shop.GetMarket();
+            string blackout = Id("market_event/stationWideBlackout").FullId;
+            market.Restore(new JObject
+            {
+                ["entries"] = new JArray(new JObject { ["id"] = blackout, ["start"] = shop.Day, ["end"] = shop.Day })
+            }, shop.Day, shop.Catalog);
+            Check(market.GridPowerInterrupted && !converter.CanSupply(1) && !converter.TrySupply(1) &&
+                  account.DayUnits == 0 && account.AmountDue == 0,
+                "a blackout prevents converter draw without charging the shop");
+
+            // This billing and save/load scenario needs grid power on every subsequent day.
+            market.Restore(new JObject { ["entries"] = new JArray(), ["retired"] = new JArray(blackout) }, shop.Day, shop.Catalog);
             Check(converter.CanSupply(0) && converter.TrySupply(0) && converter.MeteredUnits == 0, "zero draw records nothing");
             bool negThrew = false;
             try { converter.CanSupply(-1); } catch (ArgumentOutOfRangeException) { negThrew = true; }
             Check(negThrew, "negative draw throws ArgumentOutOfRangeException cleanly");
 
-            var account = shop.Get<IShopElectricityAccount>();
             Check(converter.TrySupply(20) && account.DayUnits == 20 && account.NightUnits == 0 && account.AmountDue == 20,
                 "daytime converter draw bills DayUnits");
 
