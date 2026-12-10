@@ -282,9 +282,19 @@ public sealed class Player : StatefulComponentHost
     {
         // Retain the runtime and remaining bindings if a handle fails to release.
         faulted = true;
-        runtimeEffects?.Release();
-        runtimeEffects = null;
-        while (bindings.Count != 0) ReleaseAt(bindings.Count - 1);
+        List<Exception> errors = null;
+        try
+        {
+            runtimeEffects?.Release();
+            runtimeEffects = null;
+        }
+        catch (Exception error) { (errors ??= new()).Add(error); }
+        for (int i = bindings.Count - 1; i >= 0; i--)
+        {
+            try { ReleaseAt(i); }
+            catch (Exception error) { (errors ??= new()).Add(error); }
+        }
+        if (errors != null) throw new AggregateException("Some player effects still require cleanup.", errors);
         Runtime = null;
         faulted = false;
     }

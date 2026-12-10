@@ -190,8 +190,17 @@ public sealed class GameRun : Components.StatefulComponentHost
 
     private void ReleaseEffects()
     {
-        effects?.Release();
-        effects = null;
+        try
+        {
+            effects?.Release();
+            effects = null;
+        }
+        catch (Exception runError)
+        {
+            try { Player.Unmount(); }
+            catch (Exception playerError) { throw new AggregateException(runError, playerError); }
+            throw;
+        }
         Player.Unmount();
     }
 

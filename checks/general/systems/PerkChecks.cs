@@ -30,6 +30,7 @@ static class PerkChecks
 
         CheckPerkLifecycle(registration.Perks, runtime, addon);
         CheckRollback(registration.Perks, runtime, addon);
+        VerifyCleanupRetry(registration.Perks, runtime, addon);
         Console.WriteLine("PERK PASS new game, save/restore, acquired/removed, mounted subscriptions and partial binding rollback.");
     }
 
@@ -89,6 +90,20 @@ static class PerkChecks
         Verify.That(restoredMarker.DetachCount == 1, "removed perk is not detached again");
         player.Dispose();
         Verify.That(marker.DetachCount == 1 && !marker.Active, "destroying a player releases its owned perk");
+    }
+
+    private static void VerifyCleanupRetry(PerkRegistry perks, ItemRuntimeContext runtime, Addon addon)
+    {
+        using var player = Player.CreateNew(perks, new[] { observer });
+        addon.FailRelease = true;
+        player.Mount(runtime);
+        int before = addon.Notifications;
+        Verify.Throws<AggregateException>(player.Unmount);
+        runtime.Events.Publish(new Probe(player));
+        Verify.That(addon.Notifications == before && player.Runtime == runtime,
+            "a failed external disposer leaves the retryable binding but releases the other listener");
+        player.Unmount();
+        Verify.That(player.Runtime == null, "the failed disposer can complete on retry");
     }
 
     private static void CheckRollback(PerkRegistry perks, ItemRuntimeContext runtime, Addon addon)
@@ -152,6 +167,7 @@ static class PerkChecks
     {
         internal DefinitionWriter<PerkDefinition> Context { get; private set; }
         internal int Notifications { get; private set; }
+        internal bool FailRelease { get; set; }
         internal Addon() : base("test") { }
 
         public override void ConfigureRegistration(RegistrationPlan plan)
@@ -171,8 +187,19 @@ static class PerkChecks
             }));
         }
 
-        private void Subscribe(PerkBinding effect) => effect.Own(effect.Runtime.Events.Subscribe<Probe>(probe => {
-            if (ReferenceEquals(probe.Actor, effect.Player)) Notifications++;
-        }));
+        private void Subscribe(PerkBinding effect)
+        {
+            effect.Own(effect.Runtime.Events.Subscribe<Probe>(probe =>
+            {
+                if (ReferenceEquals(probe.Actor, effect.Player)) Notifications++;
+            }));
+            if (FailRelease)
+                effect.OnRelease(() =>
+                {
+                    if (!FailRelease) return;
+                    FailRelease = false;
+                    throw new InvalidOperationException("Transient external cleanup failure.");
+                });
+        }
     }
 }
