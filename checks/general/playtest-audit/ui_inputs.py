@@ -68,7 +68,7 @@ def main():
         print(package,flush=True)
         return
     build(SUITE/'PO.InputOffline.csproj')
-    runner = ROOT/'dist/bin/PO.InputOffline/Release/net7.0/ProbablyOverhaul.Validation.dll'
+    runner = ROOT/'dist/bin/PO.InputOffline/Release/net10.0/ProbablyOverhaul.Validation.dll'
     subprocess.run(['dotnet',str(runner),str(managed),str(ROOT)],cwd=ROOT,check=True)
     if not args.stage_unity_check:
         return

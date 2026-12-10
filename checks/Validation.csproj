@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net7.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>ProbablyOverhaul.Validation</AssemblyName>
     <OutputPath>$(BaseOutputPath)$(Configuration)/$(CheckSuite)/</OutputPath>
     <EnableDefaultItems>false</EnableDefaultItems>
@@ -56,7 +56,9 @@
     <Error Condition="!Exists('$(MSBuildProjectDirectory)/$(CheckSuite)')" Text="Unknown check suite: $(CheckSuite). Use its checks-relative layer/module path." />
   </Target>
   <Target Name="RunChecks" DependsOnTargets="Build">
+    <Error Condition="'$(CheckCase)' != '' And ('$(CheckSuite)' != 'general/scenes' Or ('$(CheckCase)' != 'host' And '$(CheckCase)' != 'opening' And '$(CheckCase)' != 'shop' And '$(CheckCase)' != 'dispatch-performance'))"
+      Text="Unknown CheckCase. Use host, opening, shop or dispatch-performance with general/scenes." />
     <Message Text="Running $(CheckSuite) from $(TargetPath)" Importance="high" />
-    <Exec Command="dotnet &quot;$(TargetPath)&quot;" WorkingDirectory="$(MSBuildProjectDirectory)/.." />
+    <Exec Command="dotnet &quot;$(TargetPath)&quot;" WorkingDirectory="$(MSBuildProjectDirectory)/.." EnvironmentVariables="PO_CHECK_CASE=$(CheckCase)" />
   </Target>
 </Project>

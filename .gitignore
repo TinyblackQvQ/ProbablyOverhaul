@@ -24,6 +24,7 @@
 
 !/DESIGN.md
 !/Directory.Build.props
+!/global.json
 !/ProbablyOverhaul.csproj
 !/assets/
 !/mod/
@@ -53,6 +54,7 @@
 !/checks/**/
 !/checks/Validation.csproj
 !/checks/README.md
+!/checks/suites.json
 !/checks/**/*.cs
 !/checks/**/README.md
 !/checks/**/*.csproj

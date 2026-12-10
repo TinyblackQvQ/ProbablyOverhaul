@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      game_version:
+        description: 'Optional exact ref in REFS_REPOSITORY (e.g. 100-rev13)'
+        type: string
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
@@ -14,23 +18,28 @@ jobs:
     name: Build Standalone Targets
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - name: Verify versioned branch configuration
+        if: ${{ github.event_name != 'pull_request' && github.ref_type == 'branch' }}
+        shell: bash
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: bash .github/scripts/resolve-ci-game-version.sh --check-branch-config
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - name: Verify framework resource names and localization declarations
-        run: python checks/general/playtest-audit/resource_contracts.py
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: "7.0.401"
-      - name: Check Core ownership and host/gameplay member declarations
-        run: dotnet run --project checks/general/layers/MemberAudit/MemberAudit.csproj -c Release
-      - name: Core component lifecycle
-        run: dotnet run --project checks/core/components/CoreComponents.csproj -c Release
-      - name: Core registration lifecycle
-        run: dotnet run --project checks/core/registration/CoreRegistration.csproj -c Release
-      - name: Core runtime tick dispatch
-        run: dotnet run --project checks/core/runtime/CoreRuntime.csproj -c Release
+          global-json-file: global.json
+      - name: Show selected .NET SDK
+        run: dotnet --version
+      - name: Verify check runner failure reporting
+        run: python .github/scripts/run-checks-tests.py
+      - name: Run public check manifest
+        run: python .github/scripts/run-checks.py --validate --lane public --summary "$env:GITHUB_STEP_SUMMARY"
+      - name: Explain unavailable game-dependent coverage
+        if: ${{ vars.REFS_REPOSITORY == '' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}
+        run: '"Game-dependent checks NOT RUN: private references are unavailable for this repository or fork PR. This is not an integration pass." >> $env:GITHUB_STEP_SUMMARY'
       - name: Build NVorbis
         run: dotnet build third_party/NVorbis/NVorbis.csproj -c Release
       - name: Build NLayer
@@ -38,43 +47,54 @@ jobs:
       - name: Build ContentGenerator
         run: dotnet build generators/ProbablyOverhaul.ContentGenerator.csproj -c Release
 
+  public-performance:
+    name: Standalone performance probes
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Run isolated performance probes
+        run: python .github/scripts/run-checks.py --lane performance --summary "$env:GITHUB_STEP_SUMMARY"
+
   game-dependent-checks:
     name: Build Runtime, Mod, and Permanent Validation Suites
     needs: standalone
     if: ${{ vars.REFS_REPOSITORY != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
-          dotnet-version: "7.0.401"
+          python-version: "3.12"
+      - name: Checkout PR base configuration when the target branch has no version
+        if: ${{ github.event_name == 'pull_request' && !startsWith(github.base_ref, 'stable/') && !startsWith(github.base_ref, 'beta/') }}
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: dist/_ci_base
+          persist-credentials: false
       - name: Resolve target game version
-        shell: pwsh
+        shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
           BASE_REF: ${{ github.base_ref }}
-          DEFAULT_GAME_VERSION: ${{ vars.DEFAULT_GAME_VERSION }}
+          INPUT_GAME_VERSION: ${{ inputs.game_version }}
           HAS_REFS_TOKEN: ${{ secrets.REFS_REPO_TOKEN != '' }}
-        run: |
-          if ($env:HAS_REFS_TOKEN -ne 'true') {
-            throw "Missing repository secret REFS_REPO_TOKEN required for REFS_REPOSITORY."
-          }
-          $ver = ''
-          $candidate = if ($env:EVENT_NAME -eq 'pull_request') { $env:BASE_REF } else { $env:REF_NAME }
-          if ($candidate -match '^(?:stable|beta)/(?<v>[0-9A-Za-z._-]+)$') {
-            $ver = $Matches['v']
-          } elseif ($candidate -match '\+(?:stable|beta)\.(?<v>[0-9A-Za-z._-]+)$') {
-            $ver = $Matches['v']
-          } elseif (-not [string]::IsNullOrWhiteSpace($env:DEFAULT_GAME_VERSION)) {
-            $ver = $env:DEFAULT_GAME_VERSION.Trim()
-          }
-          if ([string]::IsNullOrEmpty($ver)) {
-            throw "Could not resolve target game version from ref '$candidate'. Set vars.DEFAULT_GAME_VERSION or use stable/<ver> / beta/<ver>."
-          }
-          "GAME_VERSION=$ver" >> $env:GITHUB_ENV
+        run: bash .github/scripts/resolve-ci-game-version.sh
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Show selected .NET SDK
+        run: dotnet --version
       - name: Checkout Managed reference assemblies
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: ${{ vars.REFS_REPOSITORY }}
           token: ${{ secrets.REFS_REPO_TOKEN }}
@@ -103,41 +123,7 @@ jobs:
           dotnet build mod/ProbablyOverhaul.Mod.csproj @buildArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run permanent module and integration suites
-        shell: pwsh
-        run: |
-          $runArgs = @('-c', 'Release', "-p:ManagedDir=$env:MANAGED_DIR")
-          $failed = @()
-          dotnet run --project checks/base/item/BaseItems.csproj @runArgs
-          if ($LASTEXITCODE -ne 0) { $failed += 'base/item' }
-          $suites = @(
-            'base/host-state',
-            'general/resilience',
-            'general/item',
-            'gameplay/chemical',
-            'gameplay/purifier',
-            'gameplay/wine',
-            'gameplay/agriculture',
-            'gameplay/scavenging',
-            'gameplay/trade',
-            'gameplay/hydroponic',
-            'gameplay/manufacturing',
-            'gameplay/machines',
-            'gameplay/network',
-            'general/scenes',
-            'hosts/story',
-            'hosts/run',
-            'hosts/shop',
-            'general/systems',
-            'general/flows',
-            'feature/i18n',
-            'gameplay/appraisal'
-          )
-          foreach ($suite in $suites) {
-            Write-Host "=== Running suite: $suite ==="
-            dotnet build checks/Validation.csproj -m:1 -t:RunChecks @runArgs "-p:CheckSuite=$suite"
-            if ($LASTEXITCODE -ne 0) { $failed += $suite }
-          }
-          if ($failed.Count) { throw "Failed suites: $($failed -join ', ')" }
+        run: python .github/scripts/run-checks.py --lane managed --lane managed-performance --managed-dir "$env:MANAGED_DIR" --summary "$env:GITHUB_STEP_SUMMARY"
 
   installed-localization:
     name: Verify installed language tables and player-visible text
@@ -148,7 +134,10 @@ jobs:
       GAME_DATA: ${{ vars.REV13_GAME_DATA }}
       REV13_SOURCE: ${{ vars.REV13_SOURCE }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
       - name: Compare catalog and shop UI with REV13
         shell: pwsh
         run: python checks/general/playtest-audit/audit.py --game-data "$env:GAME_DATA" --rev13 "$env:REV13_SOURCE" --output dist/playtest-audit

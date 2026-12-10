@@ -1,0 +1,273 @@
+[
+  {
+    "id": "resources",
+    "module": "general/playtest-audit",
+    "lane": "public",
+    "driver": "python",
+    "path": "checks/general/playtest-audit/resource_contracts.py"
+  },
+  {
+    "id": "general/layers",
+    "module": "general/layers",
+    "lane": "public",
+    "driver": "project",
+    "path": "checks/general/layers/MemberAudit/MemberAudit.csproj"
+  },
+  {
+    "id": "core/components",
+    "module": "core/components",
+    "lane": "public",
+    "driver": "project",
+    "path": "checks/core/components/CoreComponents.csproj"
+  },
+  {
+    "id": "core/registration",
+    "module": "core/registration",
+    "lane": "public",
+    "driver": "project",
+    "path": "checks/core/registration/CoreRegistration.csproj"
+  },
+  {
+    "id": "core/runtime",
+    "module": "core/runtime",
+    "lane": "public",
+    "driver": "project",
+    "path": "checks/core/runtime/CoreRuntime.csproj"
+  },
+  {
+    "id": "base/item",
+    "module": "base/item",
+    "lane": "public",
+    "driver": "project",
+    "path": "checks/base/item/BaseItems.csproj"
+  },
+  {
+    "id": "hosts/save-library",
+    "module": "hosts/save-library",
+    "lane": "public",
+    "driver": "project",
+    "path": "checks/hosts/save-library/SaveLibrary.csproj"
+  },
+  {
+    "id": "core/components:cache-perf",
+    "module": "core/components",
+    "lane": "performance",
+    "driver": "project",
+    "path": "checks/core/components/CoreComponents.csproj",
+    "args": [
+      "--performance"
+    ]
+  },
+  {
+    "id": "base/host-state",
+    "module": "base/host-state",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "general/resilience",
+    "module": "general/resilience",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "general/item",
+    "module": "general/item",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "gameplay/chemical",
+    "module": "gameplay/chemical",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "gameplay/purifier",
+    "module": "gameplay/purifier",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "gameplay/wine",
+    "module": "gameplay/wine",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "gameplay/agriculture",
+    "module": "gameplay/agriculture",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "gameplay/scavenging",
+    "module": "gameplay/scavenging",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "gameplay/trade",
+    "module": "gameplay/trade",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "gameplay/hydroponic",
+    "module": "gameplay/hydroponic",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "gameplay/manufacturing",
+    "module": "gameplay/manufacturing",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "gameplay/machines",
+    "module": "gameplay/machines",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "gameplay/network",
+    "module": "gameplay/network",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "general/scenes:host",
+    "module": "general/scenes",
+    "lane": "managed",
+    "driver": "validation",
+    "case": "host"
+  },
+  {
+    "id": "general/scenes:opening",
+    "module": "general/scenes",
+    "lane": "managed",
+    "driver": "validation",
+    "case": "opening"
+  },
+  {
+    "id": "general/scenes:shop",
+    "module": "general/scenes",
+    "lane": "managed",
+    "driver": "validation",
+    "case": "shop"
+  },
+  {
+    "id": "hosts/story",
+    "module": "hosts/story",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "hosts/run",
+    "module": "hosts/run",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "hosts/shop",
+    "module": "hosts/shop",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "general/systems",
+    "module": "general/systems",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "general/flows",
+    "module": "general/flows",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "feature/i18n",
+    "module": "feature/i18n",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "gameplay/appraisal",
+    "module": "gameplay/appraisal",
+    "lane": "managed",
+    "driver": "validation"
+  },
+  {
+    "id": "base/item:game-json",
+    "module": "base/item",
+    "lane": "managed",
+    "driver": "project",
+    "path": "checks/base/item/BaseItems.csproj",
+    "game_json": true
+  },
+  {
+    "id": "general/scenes:dispatch-performance",
+    "module": "general/scenes",
+    "lane": "managed-performance",
+    "driver": "validation",
+    "case": "dispatch-performance"
+  },
+  {
+    "id": "adapters/native-item-text",
+    "module": "adapters/native-item-text",
+    "lane": "installed",
+    "driver": "external",
+    "reason": "Requires export inputs and installed game resources."
+  },
+  {
+    "id": "feature/audio",
+    "module": "feature/audio",
+    "lane": "manual",
+    "driver": "external",
+    "reason": "Audio fixtures and installed Unity audio references; validate offline lane before enrolling."
+  },
+  {
+    "id": "feature/rendering",
+    "module": "feature/rendering",
+    "lane": "installed",
+    "driver": "external",
+    "reason": "Requires the installed RAS atlas PNG."
+  },
+  {
+    "id": "general/appraisal-parity",
+    "module": "general/appraisal-parity",
+    "lane": "parity",
+    "driver": "external",
+    "reason": "Compares with the selected native game assembly."
+  },
+  {
+    "id": "general/playtest-audit:installed",
+    "module": "general/playtest-audit",
+    "lane": "installed",
+    "driver": "external",
+    "reason": "Installed product text and REV13 comparison; resource contracts have a separate public entry."
+  },
+  {
+    "id": "general/playtest-ui",
+    "module": "general/playtest-ui",
+    "lane": "installed",
+    "driver": "external",
+    "reason": "Includes offline fixture and Unity input and view probes."
+  },
+  {
+    "id": "general/story-rev13",
+    "module": "general/story-rev13",
+    "lane": "parity",
+    "driver": "external",
+    "reason": "Fixed REV13 story and dialogue."
+  },
+  {
+    "id": "general/temp-parity",
+    "module": "general/temp-parity",
+    "lane": "parity",
+    "driver": "external",
+    "reason": "Fixed REV13 fixture and chronology, not a merge gate."
+  }
+]

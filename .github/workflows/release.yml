@@ -27,7 +27,7 @@ jobs:
     name: Build and Stage Draft Release
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Parse release tag
         shell: pwsh
@@ -65,16 +65,16 @@ jobs:
           "GAME_VERSION=$gameVersion" >> $env:GITHUB_ENV
           "GAME_TARGET=$gameTarget" >> $env:GITHUB_ENV
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
       - name: Verify framework resource names and localization declarations
         run: python checks/general/playtest-audit/resource_contracts.py
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: '7.0.401'
+          global-json-file: global.json
 
       - name: Run standalone core checks
         shell: pwsh
@@ -103,7 +103,7 @@ jobs:
           }
 
       - name: Checkout Managed reference assemblies
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: ${{ vars.REFS_REPOSITORY }}
           token: ${{ secrets.REFS_REPO_TOKEN }}
