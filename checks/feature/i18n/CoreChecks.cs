@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using ProbablyOverhaul.I18n;
 using ProbablyOverhaul.Resources;
 
@@ -33,16 +34,30 @@ mounted.Dispose();
 texts.SetLocale("en");
 Check(root.Notifications == 3, "unmounted root does not receive events");
 
-for (int i = 0; i < 1000; i++) _ = title.Value;
-long allocated = GC.GetAllocatedBytesForCurrentThread();
-for (int i = 0; i < 200000; i++) if (!ReferenceEquals(title.Value, "Bottle")) throw new Exception("text changed");
-allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
-Check(allocated == 0, "bound repeated reads allocate no memory");
+Check(title.Value == "Bottle", "bound text follows the switch back to English");
 texts.RemoveSource("example");
 Check(title.Value == title.FullKey, "unregister clears existing bindings");
 scope.Register("en", new Dictionary<string, string> { ["item/bottle:title"] = "Returned" });
 Check(title.Value == "Returned", "binding survives source re-registration");
-Console.WriteLine("Core contracts passed; bound reads=200000, allocatedBytes=" + allocated);
+Console.WriteLine("Core contracts passed");
+
+// Warm the exact measured path; the first read after a catalog revision is not a cache hit.
+const int reads = 200_000;
+const string expected = "Returned";
+for (int i = 0; i < 4; i++) ReadBoundBatch(title, expected, reads);
+long beforeRead = GC.GetAllocatedBytesForCurrentThread();
+ReadBoundBatch(title, expected, reads);
+long allocated = GC.GetAllocatedBytesForCurrentThread() - beforeRead;
+Console.WriteLine($"Warm bound reads={reads}, allocatedBytes={allocated}");
+Check(allocated == 0, $"bound repeated reads allocate no memory (actual: {allocated} B)");
+
+[MethodImpl(MethodImplOptions.NoInlining)]
+static void ReadBoundBatch(TextRef title, string expected, int reads)
+{
+    for (int i = 0; i < reads; i++)
+        if (!ReferenceEquals(title.Value, expected))
+            throw new Exception("bound text reference changed without a catalog revision");
+}
 
 static void Check(bool condition, string contract) { if (!condition) throw new Exception(contract); }
 
