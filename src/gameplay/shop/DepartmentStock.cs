@@ -106,7 +106,7 @@ internal static class DepartmentStock
             "birth_control_pill", "box_tampon", "shampoo", "toilet_paper", "toothpaste", "luxury_supply_crate",
             "skincare_cream", "neuroactive_perfume", "pheromone_perfume", "scratcher_stack", "large_purple_injector",
             "portable_water_purifier", "water_filter_adv", "crypto_module_sec", "crypto_module_cmd", "crypto_module_med", "crypto_module_eng", "crypto_module_ser",
-            "energy_credit_dis", "energy_credit_breeder", "turbo_booster_adv", "advanced_flux_agent", "module_extractor_advanced", "module_bay_expansion_kit",
+            "energy_credit_dis", "energy_credit_breeder", "turbo_booster_adv", "module_programmer", "advanced_flux_agent", "module_extractor_advanced", "module_bay_expansion_kit",
             "system_module_performance", "system_module_efficiancy", "system_module_quality", "system_module_overclock", "system_module_eco",
             "system_module_fineness", "blue_blood_bag", "common_electronic", "small_raw_meat", "common_medical", "common_chemical",
             "restricted_chemical", "module_extractor", "caffeine_pill", "water_filter", "paper_towel", "water_test_container", "water_tablet_container",

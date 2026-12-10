@@ -11,6 +11,8 @@ public sealed class BottleAppearance : ItemComponent, IRenderState
     private readonly int capacity;
     private readonly Func<long, int> levelSelector;
     private ILiquidContainer liquid;
+    private ILiquidCapacity capacitySource;
+    private IToggleableLiquidCapacity toggleableCapacity;
     public int Level { get; private set; }
     public int Rgb { get; private set; }
     public int Palette { get; private set; }
@@ -25,15 +27,27 @@ public sealed class BottleAppearance : ItemComponent, IRenderState
     protected override void OnCreated()
     {
         liquid = Owner.Get<ILiquidContainer>();
+        Owner.TryGet<ILiquidCapacity>(out capacitySource);
+        if (capacitySource is IToggleableLiquidCapacity toggle)
+        {
+            toggleableCapacity = toggle;
+            toggleableCapacity.CapacityChanged += OnCapacityChanged;
+        }
         liquid.Changed += Update;
         Update(liquid);
     }
-    protected override void OnDestroyed() { if (liquid != null) liquid.Changed -= Update; }
+    protected override void OnDestroyed()
+    {
+        if (toggleableCapacity != null) toggleableCapacity.CapacityChanged -= OnCapacityChanged;
+        if (liquid != null) liquid.Changed -= Update;
+    }
+    private void OnCapacityChanged(int previous, int next) { if (liquid != null) Update(liquid); }
 
     private void Update(ILiquidContainer container)
     {
         var sample = container.Contents;
-        long pct = sample.Volume * 100 / capacity;
+        int effectiveCapacity = Math.Max(1, capacitySource?.Microlitres ?? capacity);
+        long pct = sample.Volume * 100 / effectiveCapacity;
         int level = levelSelector?.Invoke(pct) ?? (pct switch { 0 => 0, <= 15 => 1, <= 35 => 2, <= 65 => 3, <= 90 => 4, _ => 5 });
         double r = 0, g = 0, b = 0, sum = 0;
         for (int i = 0; level != 0 && i < sample.Catalog.Count; i++)

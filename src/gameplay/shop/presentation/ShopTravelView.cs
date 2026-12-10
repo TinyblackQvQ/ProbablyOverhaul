@@ -411,7 +411,7 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
     }
     internal void RequestReturn()
     {
-        if (shop.OutingGround?.IsEmpty == false)
+        if (shop.HasLooseOutingGroundItems)
         {
             if (Windows.Open(ShopWindows.Outing) is IOutingWindow window) window.ConfirmLeave();
         }

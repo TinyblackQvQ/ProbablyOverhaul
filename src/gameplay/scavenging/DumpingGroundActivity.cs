@@ -71,6 +71,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
     }
     internal static void Leave(ShopSession shop)
     {
+        Scavenging.DumpingGroundStashHost.HandleLeave(shop);
         var flags = shop.Player.Get<StoryFlags>();
         int waste = 0;
         foreach (var placed in shop.OutingGround.Placed)
@@ -110,6 +111,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
 
         void Count(IGameItem item)
         {
+            if (item.TryGet<IPersistentOutingStashItem>(out _)) return;
             var contents = item.Components.Contents;
             bool hasCalories = item.TryGet<Nutrition.IItemCalories>(out var food);
             if (hasCalories && item.Categories.Contains(Food)) calories += Math.Max(0, food.Calories.GetValueOrDefault());
@@ -189,6 +191,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
         var searches = shop.Player.Properties.GetProperty(Scavenging.ScavengingRisk.Searches);
         if (searches.BaseValue < int.MaxValue) searches.SetBase(searches.BaseValue + 1);
         else shop.Player.Get<Scavenging.ScavengingRisk>().NotifyChanged();
+        Scavenging.DumpingGroundStashHost.HandleSearchCompleted(shop, random);
 
         void DropRolledItem()
         {

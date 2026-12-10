@@ -26,6 +26,27 @@ public partial class ShopSession
     public void RunNightNormal() => RunPhase(NightPhase.Normal);
     public void RunNightLate() => RunPhase(NightPhase.Late);
 
+    /// <summary>Allows host features such as persistent off-site stashes to include items in nightly item processing without adding them to shop grids or player ownership counters.</summary>
+    public event Action<Action<IGameItem>> CollectingNightItems;
+
+    /// <summary>Visits every alive item supplied by <see cref="CollectingNightItems"/> subscribers recursively, visiting each instance once.</summary>
+    public void CollectSupplementalNightItems(Action<IGameItem> visit)
+    {
+        if (visit == null) throw new ArgumentNullException(nameof(visit));
+        var handlers = CollectingNightItems;
+        if (handlers == null) return;
+        var visited = new HashSet<IGameItem>(ItemReferenceComparer.Instance);
+        void Walk(IGameItem item)
+        {
+            if (item == null || item.Lifecycle != ItemLifecycle.Alive || !visited.Add(item)) return;
+            visit(item);
+            var contents = item.Components.Contents;
+            if (contents == null) return;
+            foreach (var child in contents.PhysicalChildren) Walk(child);
+        }
+        handlers.Invoke(Walk);
+    }
+
     public bool IsProcessingNight { get; private set; }
     private void RunPhase(NightPhase phase)
     {
@@ -35,6 +56,11 @@ public partial class ShopSession
         try
         {
             var items = OwnedItems();
+            if (CollectingNightItems != null)
+            {
+                var seen = new HashSet<IGameItem>(items, ItemReferenceComparer.Instance);
+                CollectSupplementalNightItems(item => { if (seen.Add(item)) items.Add(item); });
+            }
             var rules = Catalog.Night;
             switch (phase)
             {

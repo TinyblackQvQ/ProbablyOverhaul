@@ -161,7 +161,10 @@ public class NightEatingState : IHostStateComponent, INightEatingState
         var policy = ResolvePolicy(shop);
         var rules = shop.Catalog.Results.Get(BuiltInFlows.NightEatingCalorieRules);
         var candidates = new List<(IGameItem Item, int Kcal)>();
-        foreach (var item in shop.OwnedItems())
+        var pool = shop.OwnedItems();
+        var seen = new HashSet<IGameItem>(pool, ItemReferenceComparer.Instance);
+        shop.CollectSupplementalNightItems(item => { if (seen.Add(item)) pool.Add(item); });
+        foreach (var item in pool)
         {
             if (policy != null && !policy.IsItemEligible.Value(shop, item)) continue;
             int kcal = GetCalories(item, rules, skipDefaultEligibility: policy != null);

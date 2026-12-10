@@ -191,6 +191,10 @@ public static class EquipmentAssembly
         builder.Add<IEquipmentGrade>(equipment);
         builder.Add<IEquipmentRatings>(new EquipmentRatings(equipment, ratings, sockets, statTexts));
         builder.Add<IItemDropTarget>(new EquipmentRepair(equipment, repairability));
+        var disassembly = new FirearmDisassembly(builder.Factory);
+        builder.Add<IDisassemblableFirearm>(disassembly);
+        builder.Add<Shop.ISalvageTarget>(disassembly);
+        builder.Add<IPrintMaterialRecord>(new PrintMaterialRecord());
         if (artwork != null)
         {
             builder.Add<Unity.Visuals.IRenderAssets>(artwork);
@@ -245,6 +249,10 @@ internal static partial class PrintingContent
             b.Add<IEquipmentGrade>(equipment);
             b.Add<IEquipmentRatings>(new EquipmentRatings(equipment, new[] { 36, 50, 50, 38, 55, 52 }, null, statTexts));
             b.Add<IItemDropTarget>(new EquipmentRepair(equipment, 60));
+            var disassembly = new FirearmDisassembly(b.Factory);
+            b.Add<IDisassemblableFirearm>(disassembly);
+            b.Add<Shop.ISalvageTarget>(disassembly);
+            b.Add<IPrintMaterialRecord>(new PrintMaterialRecord());
         }, "weapon", "firearm", "midline");
         Contraband.Mark(revolver, w.Categories.Get(StockItem.Category("contraband")), 2);
         var barrel = EquipmentFootprints.Barrel;

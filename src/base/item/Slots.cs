@@ -238,6 +238,37 @@ public partial class SlotStorage : IFixedUpdatable
     public int Count => slots.Count;
     internal SlotGrid? GridOf(IGameItem item) => placements.TryGetValue(item, out var p) && p.IsGrid ? p.Grid : null;
     public int ItemCount => placements.Count;
+
+    /// <summary>Counts orthogonally touching unit-cell edges between <paramref name="item"/> and each distinct neighbouring item in the same <see cref="SlotGrid"/>.</summary>
+    public int CollectTouchingSides(IGameItem item, IDictionary<IGameItem, int> counts)
+    {
+        if (counts == null) throw new ArgumentNullException(nameof(counts));
+        counts.Clear();
+        if (item == null || !placements.TryGetValue(item, out var placement) || !placement.IsGrid) return 0;
+        var grid = placement.Grid;
+        var indices = placement.Indices;
+        for (int i = 0; i < indices.Length; i++)
+        {
+            int rel = indices[i] - grid.Start;
+            int x = rel % grid.Width;
+            int y = rel / grid.Width;
+            CheckNeighbour(x - 1, y);
+            CheckNeighbour(x + 1, y);
+            CheckNeighbour(x, y - 1);
+            CheckNeighbour(x, y + 1);
+        }
+        return counts.Count;
+
+        void CheckNeighbour(int nx, int ny)
+        {
+            if (!grid.Contains(nx, ny)) return;
+            int idx = grid.Index(nx, ny);
+            if ((uint)idx >= (uint)slots.Count) return;
+            var other = Occupant(slots[idx]);
+            if (other == null || ReferenceEquals(other, item)) return;
+            counts[other] = counts.TryGetValue(other, out int current) ? current + 1 : 1;
+        }
+    }
     internal bool ContainsItem(IGameItem item) => placements.ContainsKey(item);
     private ISlotStorageOwner holder;
     public ISlotStorageOwner Holder

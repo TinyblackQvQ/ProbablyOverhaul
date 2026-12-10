@@ -182,3 +182,27 @@ item/sign_out_of_stock:group_barter,以物易物顾客
 item/sign_out_of_stock:group_food_buyers,食品买家
 item/sign_out_of_stock:group_weapon_buyers,武器买家
 item/sign_out_of_stock:group_household_buyers,日用品买家
+component/armor_condition:plate_label,插板
+component/armor_condition:efficiency,防护效率：{0}%
+component/armor_condition:mitigation,减伤：{0}%
+component/armor_condition:protection,防护值：{0}
+component/armor_condition:resilience,韧性：{0}
+component/armor_condition:accuracy,精准度：{0}
+component/armor_condition:dodge,闪避：{0}
+component/armor_condition:label,护甲：
+component/armor_condition:plate,插板：{0}
+component/armor_condition:plate_none,插板：无（可装入一块护甲插板）
+manufacturer/armada:name,阿玛达
+item/armor_titan10:name,泰坦石 X 型护甲插板
+item/armor_titan10:description,共和国最新款制式防弹护甲。防护力略低于旧型号，但更耐用且量产成本大幅降低。
+item/armor_titan10l:name,泰坦石 X 型（轻型）护甲插板
+item/armor_titan10l:description,X 型护甲的轻量化改型，轻便灵活，配发给治安部队及低风险区域驻军，深受共和国远程侦察巡逻队青睐。
+item/armor_titan10h:name,泰坦石 X 型（重型）护甲插板
+item/armor_titan10h:description,X 型护甲的重装改型，坚固耐用，能承受持久战斗并提供更强防护，但长时间穿戴较为沉重累赘。
+item/armor_titan10s:name,泰坦石 X 型（特种）护甲插板
+item/armor_titan10s:description,X 型护甲的稀有改型，仅少量配发给共和国特种部队。它在不牺牲机动性的前提下兼顾防护力与耐久度，因此造价过高而无法量产。护甲表面没有任何共和国标识。
+item/armor_titan9:name,泰坦石 IX 型护甲插板
+item/armor_titan9:description,旧型号的泰坦石护甲。防护力优于新款 X 型，但耐久度较低，更受共和国老兵青睐。
+item/armor_vest_edc:name,阿玛达 EDC 护甲背心
+item/armor_vest_edc:description,带有一个单插板槽的携板背心。即使未装入插板，背心本身仍能提供一定防护。
+item/armor_vest_edc:flavor,共和国各地治安官的制式装备。EDC 在舒适度与防护力之间取得平衡，既方便警员与宪兵在追捕嫌犯时保持机动，又能对手枪口径提供可靠防护，现已服役多年。

@@ -101,7 +101,8 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
     private readonly PrinterTrays trays;
     private readonly IItemFactory factory;
     private readonly IItemRegistry items;
-    private int remainingWork, remainingOutputs, quality;
+    private int remainingWork, remainingOutputs, totalOutputs, deliveredOutputs, quality;
+    private Dictionary<ResourceId, int> batchMaterials;
     private ResourceId product;
     private IGameItem awaitingSpace;
     public System.Collections.Generic.IEnumerable<IGameItem> UnplacedItems
@@ -141,6 +142,7 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
     public int ProductsRemaining => remainingOutputs;
     public int UsesRemaining => remainingUses;
     public ResourceId? Product => Active ? product : null;
+    public bool IsActive => Active;
     private bool Active => remainingOutputs > 0 || remainingUses > 0;
     public Printer(PrinterTrays trays, IItemFactory factory, IItemRegistry items)
     {
@@ -157,7 +159,8 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
     {
         Owner.Runtime?.RequireMainThread();
         if (trays.Busy || !Active || remainingWork <= 0) return false;
-        remainingWork = 0; remainingOutputs = 0; remainingUses = 0; quality = 0; product = default;
+        remainingWork = 0; remainingOutputs = 0; totalOutputs = 0; deliveredOutputs = 0; remainingUses = 0; quality = 0; product = default;
+        batchMaterials = null;
         MarkDataChanged();
         ItemSound.Play(Owner, GameAudio.ModuleRemove);
         return true;
@@ -228,7 +231,9 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
             return DeliverLocked() ? ProcessCheck.Ready() : ProcessCheck.BlockedKey("printer_space");
         }
         var chip = trays.GetSlot(PrinterSlots.Chip).Item;
-        if (chip == null || !chip.TryGet<IPrintProgram>(out var program)) return ProcessCheck.BlockedKey("printer_chip");
+        if (chip == null || !chip.TryGet<IPrintProgram>(out var program) ||
+            (program is IProgrammablePrintChip programmable && !programmable.HasActiveProgram))
+            return ProcessCheck.BlockedKey("printer_chip");
         var modules = new List<IPrinterModule>();
         var (speed, efficiency) = ModuleRates(modules);
         int work = ComputeWork(speed, efficiency, modules);
@@ -291,6 +296,21 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
                 remainingWork = program.Work;
                 remainingUses = batch.TotalUses;
                 remainingOutputs = batch.TotalUses > 0 ? 1 : batch.Count;
+                totalOutputs = batch.TotalUses > 0 ? 0 : batch.Count;
+                deliveredOutputs = 0;
+                if (batch.TotalUses == 0 && wholeInputs.Count > 0)
+                {
+                    batchMaterials = new Dictionary<ResourceId, int>();
+                    for (int i = 0; i < wholeInputs.Count; i++)
+                    {
+                        var matId = wholeInputs[i].Definition.Id;
+                        batchMaterials[matId] = batchMaterials.TryGetValue(matId, out int cur) ? cur + 1 : 1;
+                    }
+                }
+                else
+                {
+                    batchMaterials = null;
+                }
                 product = batch.Product;
                 quality = batch.Quality;
                 foreach (var item in wholeInputs) item.Destroy();
@@ -358,6 +378,8 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
                         }
                     }
                     if (item.TryGet<IPrintedProduct>(out var printed)) printed.FinishPrint(quality);
+                    if (remainingUses == 0 && batchMaterials != null && totalOutputs > 0)
+                        PrintMaterialRecord.StampShare(item, batchMaterials, deliveredOutputs, totalOutputs);
                 }
                 catch { item.Destroy(); throw; }
                 SetPending(item);
@@ -420,6 +442,13 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
                     else
                     {
                         remainingOutputs--;
+                        deliveredOutputs++;
+                        if (remainingOutputs <= 0)
+                        {
+                            totalOutputs = 0;
+                            deliveredOutputs = 0;
+                            batchMaterials = null;
+                        }
                     }
                     placed = true;
                 }
@@ -450,6 +479,14 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
             ["awaitingSpace"] = awaitingSpace == null ? null : operation.Save(awaitingSpace)
         };
         if (remainingUses > 0) data["uses"] = remainingUses;
+        if (totalOutputs > 0) data["totalOutputs"] = totalOutputs;
+        if (deliveredOutputs > 0) data["deliveredOutputs"] = deliveredOutputs;
+        if (batchMaterials != null && batchMaterials.Count > 0)
+        {
+            var mats = new JObject();
+            foreach (var entry in batchMaterials) mats[entry.Key.FullId] = entry.Value;
+            data["batchMaterials"] = mats;
+        }
         return data;
     }
     public void ReadData(JObject data, int version) => ReadData(data, version, factory);
@@ -473,9 +510,41 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
                 throw new ArgumentException("Pending product differs from the active batch.");
             }
         }
+        int ReadOptionalNonNegInt(string key)
+        {
+            var token = data[key];
+            if (token == null || token.Type == JTokenType.Null) return 0;
+            if (token.Type != JTokenType.Integer) throw new ArgumentException("Invalid print output counters.");
+            long raw = (long)token;
+            if (raw < 0 || raw > int.MaxValue) throw new ArgumentException("Invalid print output counters.");
+            return (int)raw;
+        }
+        int restoredTotal = ReadOptionalNonNegInt("totalOutputs");
+        int restoredDelivered = ReadOptionalNonNegInt("deliveredOutputs");
+        if (restoredTotal > 0 && restoredDelivered > restoredTotal) throw new ArgumentException("Invalid print output counters.");
+        Dictionary<ResourceId, int> restoredMaterials = null;
+        var batchMatsToken = data["batchMaterials"];
+        if (batchMatsToken != null && batchMatsToken.Type != JTokenType.Null && batchMatsToken.Type != JTokenType.Object)
+            throw new ArgumentException("Invalid print batch materials.");
+        if (batchMatsToken is JObject matsObj)
+        {
+            restoredMaterials = new Dictionary<ResourceId, int>();
+            foreach (var prop in matsObj.Properties())
+            {
+                if (prop.Value.Type != JTokenType.Integer)
+                    throw new ArgumentException("Invalid print batch material count.");
+                long rawCount = (long)prop.Value;
+                if (rawCount <= 0 || rawCount > int.MaxValue)
+                    throw new ArgumentException("Invalid print batch material count.");
+                restoredMaterials[ResourceId.Parse(prop.Name)] = (int)rawCount;
+            }
+        }
         var previous = awaitingSpace;
         SetPending(pending);
         product = id; quality = restoredQuality; remainingWork = work; remainingOutputs = uses > 0 ? 1 : count; remainingUses = uses;
+        totalOutputs = uses > 0 ? 0 : restoredTotal;
+        deliveredOutputs = uses > 0 ? 0 : restoredDelivered;
+        batchMaterials = uses > 0 ? null : restoredMaterials;
         previous?.Destroy();
     }
 }

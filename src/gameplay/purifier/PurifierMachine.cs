@@ -5,7 +5,9 @@ using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Chemistry;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Purifier;
 using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Machines;
 
@@ -24,6 +26,8 @@ public sealed class PurifierCycleContext
     public long PerformanceBonus { get; set; }
     public long QualityBonus { get; set; }
     public int RemovedMicroliters { get; set; }
+    /// <summary>Per-chemical volume delta (microlitres removed) populated after a successful treatment cycle.</summary>
+    public IReadOnlyDictionary<ResourceId, int> RemovedByChemical { get; set; }
 
     internal PurifierCycleContext(IPurifierMachine machine, ItemProcessTrigger trigger, bool execute, long performanceBonus, long qualityBonus)
     {
@@ -41,6 +45,7 @@ public sealed class PurifierDefinition : MachineDefinition
     public const int ContainerIndex = 1;
     public const int NoteIndex = 37;
     public static readonly SlotGrid ModuleGrid = new SlotGrid(2, 7, 5);
+    public static readonly SlotGrid PelletGrid = new SlotGrid(38, 6, 4);
     internal I18n.TextRef RemovedText, PurityText;
     private readonly List<PurifierContaminant> contaminants = new();
     private PurifierRemovalMode removalMode;
@@ -144,12 +149,14 @@ public sealed class PurifierDefinition : MachineDefinition
 
     internal static ISlotBase[] BuildSlots()
     {
-        var slots = new ISlotBase[NoteIndex + 1];
+        var slots = new ISlotBase[PelletGrid.Start + PelletGrid.Width * PelletGrid.Height];
         slots[BatteryIndex] = new BasicSlot();
         slots[ContainerIndex] = new BasicSlot();
         slots[NoteIndex] = new BasicSlot();
         for (int i = 0; i < ModuleGrid.Width * ModuleGrid.Height; i++)
             slots[ModuleGrid.Start + i] = new BasicSlot();
+        for (int i = 0; i < PelletGrid.Width * PelletGrid.Height; i++)
+            slots[PelletGrid.Start + i] = new BasicSlot();
         return slots;
     }
 
@@ -165,7 +172,9 @@ public sealed class PurifierDefinition : MachineDefinition
         builder.Add<IRechargeableMachine>(machine);
         builder.Add<IPurifierMachine>(machine);
         builder.Add<IUnplacedItemContents>(machine.Reserve);
-        builder.Add<Shop.IItemInventoryPanel>(machine.CreatePanel());
+        var panel = machine.CreatePanel();
+        builder.Add<Shop.IItemInventoryPanel>(panel);
+        if (panel is IMachineSectionLayout layout) builder.Add<IMachineSectionLayout>(layout);
         builder.AddCheckedProcessor(machine);
         builder.Add<ITurboBoostTarget>(machine);
     }
@@ -180,15 +189,49 @@ public interface IPurifierMachine : IItemMachine
 }
 
 /// <summary>Owns the purifier's equipment, contained liquid and last completed treatment result.</summary>
-public sealed class PurifierMachine : ItemMachine, IMachinePowerDraw, IModuleBreakdownReceiver, IPurifierMachine, IWorkstationAccess, ISocketStorage, IItemDocumentStateComponent, ICheckedItemProcessor, ITurboBoostTarget, IRechargeableMachine, IItemInfoProvider
+public class PurifierMachine : ItemMachine, IMachinePowerDraw, IModuleBreakdownReceiver, IPurifierMachine, IWorkstationAccess, ISocketStorage, IItemDocumentStateComponent, IItemStateReadComplete, ICheckedItemProcessor, ITurboBoostTarget, IRechargeableMachine, IItemInfoProvider
 {
     bool IModuleBreakdownReceiver.TryReplaceModule(IGameItem installed, IGameItem product) =>
         Storage.TryGetPlacement(installed, out var position) && PurifierDefinition.ModuleGrid.ContainsIndex(position.OriginIndex) &&
         Accepts(product, position.OriginIndex) && Storage.TryReplaceGridItem(installed, product);
 
     private static readonly Shop.ShopSpriteReference BottleBackdrop = new("Items/water_container4", "xl");
-    internal Shop.IItemInventoryPanel CreatePanel() => new MachineServicePanel(() => Storage, PurifierDefinition.ModuleGrid,
-        new(PurifierDefinition.ContainerIndex,1,1), PurifierDefinition.NoteIndex, "mech_purifier_label_container", BottleBackdrop);
+    internal Shop.IItemInventoryPanel CreatePanel() => new PurifierPanel(() => Storage, BottleBackdrop, () => this);
+    private List<IPurifierByproductAttachment> byproducts;
+    internal SlotStorage InternalStorage => Storage;
+    public IReadOnlyList<IPurifierByproductAttachment> Byproducts => (IReadOnlyList<IPurifierByproductAttachment>)byproducts ?? Array.Empty<IPurifierByproductAttachment>();
+    public bool HasActiveByproductTray
+    {
+        get
+        {
+            if (byproducts == null) return false;
+            for (int i = 0; i < byproducts.Count; i++)
+                if (byproducts[i].IsInstalled && byproducts[i].UsesByproductTray) return true;
+            return false;
+        }
+    }
+    public void AttachByproduct(IPurifierByproductAttachment attachment)
+    {
+        if (attachment == null) throw new ArgumentNullException(nameof(attachment));
+        byproducts ??= new List<IPurifierByproductAttachment>();
+        if (!byproducts.Contains(attachment)) byproducts.Add(attachment);
+    }
+    public bool TryStoreByproduct(IGameItem item)
+    {
+        if (item == null || item.Lifecycle != ItemLifecycle.Alive) return false;
+        var grid = PurifierDefinition.PelletGrid;
+        for (int y = 0; y < grid.Height; y++)
+            for (int x = 0; x < grid.Width; x++)
+                if (Storage.TryPutGrid(item, grid, x, y, item.Shape.Rotation, SlotUsable))
+                    return true;
+        if (Owner != null && Shop.OutingStashScope.IsPowerSuppressed(Owner))
+            return false;
+        if (Owner?.FindHolder<IItemOverflowDestination>() is { } overflow && overflow.TryPlaceOverflow(item))
+            return true;
+        var holder = Owner != null ? Shop.SalvageContent.ShopHolder(Owner) : null;
+        if (holder?.Session != null) { holder.Session.RestoreItem(item); return item.IsHeld(); }
+        return false;
+    }
     public bool IsSocketSlot(int index) => index is PurifierDefinition.BatteryIndex or PurifierDefinition.ContainerIndex or PurifierDefinition.NoteIndex;
 
     private MachineStatusText statusInfo;
@@ -249,12 +292,16 @@ public sealed class PurifierMachine : ItemMachine, IMachinePowerDraw, IModuleBre
     public override bool CanPutItem(IGameItem item, int index, int? rotation = null, string side = null)
     {
         if (changing || Owner?.Lifecycle != ItemLifecycle.Alive || !Accepts(item, index)) return false;
-        if (!PurifierDefinition.ModuleGrid.ContainsIndex(index)) return Storage.CanPutSingle(item, index);
-        var grid = PurifierDefinition.ModuleGrid;
+        var grid = GridForSlot(index);
+        if (!grid.HasValue) return Storage.CanPutSingle(item, index);
         var shape = item.Shape;
-        int offset = index - grid.Start;
-        return Storage.CanPutGrid(item, grid, offset % grid.Width, offset / grid.Width, rotation ?? shape.Rotation, SlotUsable);
+        int offset = index - grid.Value.Start;
+        return Storage.CanPutGrid(item, grid.Value, offset % grid.Value.Width, offset / grid.Value.Width, rotation ?? shape.Rotation, SlotUsable);
     }
+
+    private static SlotGrid? GridForSlot(int index) =>
+        PurifierDefinition.ModuleGrid.ContainsIndex(index) ? PurifierDefinition.ModuleGrid :
+        PurifierDefinition.PelletGrid.ContainsIndex(index) ? PurifierDefinition.PelletGrid : null;
 
     public override bool TryPutItem(IGameItem item, int index, int? rotation = null, string side = null)
     {
@@ -289,17 +336,24 @@ public sealed class PurifierMachine : ItemMachine, IMachinePowerDraw, IModuleBre
     {
         if (item == null || ReferenceEquals(item, Owner) || item.Lifecycle != ItemLifecycle.Alive ||
             Storage.TryGetPlacement(item, out var before) && !CanExport(before.MainIndex,null)) return false;
+        if (PurifierDefinition.PelletGrid.ContainsIndex(index))
+        {
+            if (byproducts == null) return false;
+            for (int i = 0; i < byproducts.Count; i++)
+                if (byproducts[i].AcceptsOutputItem(item)) return true;
+            return false;
+        }
         return purifier.AcceptsInputHandler.Value(item, index);
     }
 
     private bool Place(IGameItem item, int index, int? rotation = null)
     {
         if (!Accepts(item, index)) return false;
-        var grid = PurifierDefinition.ModuleGrid;
-        if (!grid.ContainsIndex(index)) return Storage.TryPutSingle(item, index);
+        var grid = GridForSlot(index);
+        if (!grid.HasValue) return Storage.TryPutSingle(item, index);
         var shape = item.Shape;
-        int offset = index - grid.Start;
-        return Storage.TryPutGrid(item, grid, offset % grid.Width, offset / grid.Width, rotation ?? shape.Rotation, SlotUsable);
+        int offset = index - grid.Value.Start;
+        return Storage.TryPutGrid(item, grid.Value, offset % grid.Value.Width, offset / grid.Value.Width, rotation ?? shape.Rotation, SlotUsable);
     }
 
     public int RunNightlyCycle() => TryProcess(ItemProcessTrigger.Overnight).CanRun ? LastRemovedMicroliters : 0;
@@ -322,6 +376,9 @@ public sealed class PurifierMachine : ItemMachine, IMachinePowerDraw, IModuleBre
                 LastRemovedMicroliters = 0;
                 MarkDataChanged();
             }
+            if (execute && byproducts != null)
+                for (int i = 0; i < byproducts.Count; i++)
+                    byproducts[i].OnBeginCycle(this, trigger);
             var (performance, quality) = ModuleBonuses();
             var context = new PurifierCycleContext(this, trigger, execute, performance, quality);
             var check = purifier.ProcessCycleHandler.Value(context);
@@ -347,14 +404,30 @@ public sealed class PurifierMachine : ItemMachine, IMachinePowerDraw, IModuleBre
         if (bottle?.TryGet<ILiquidContainer>(out var liquid) != true) return ProcessCheck.Blocked("Insert a liquid container.");
         if (!power.CanSupply(purifier.PowerUse)) return ProcessCheck.Blocked("The power source has insufficient charge.");
 
-        var check = purifier.Treatment.Evaluate(liquid.Contents, context.PerformanceBonus, context.QualityBonus,
+        var beforeLiquid = liquid.Contents;
+        var check = purifier.Treatment.Evaluate(beforeLiquid, context.PerformanceBonus, context.QualityBonus,
             purifier.TreatmentLimitsHandler.Value, context.Execute, out var next, out int removed);
         if (!context.Execute || !check.CanRun) return check;
+        Dictionary<ResourceId, int> removedByChemical = null;
+        if (removed > 0)
+        {
+            var catalog = beforeLiquid.Catalog;
+            for (int i = 0; i < catalog.Count; i++)
+            {
+                var chemical = catalog.GetAt(i);
+                int delta = beforeLiquid.GetAmount(chemical) - next.GetAmount(chemical);
+                if (delta > 0) (removedByChemical ??= new Dictionary<ResourceId, int>())[chemical.Id] = delta;
+            }
+        }
         bool supplied = true;
         if (!liquid.SetContents(next, () => supplied = power.TrySupply(purifier.PowerUse)))
             return ProcessCheck.Blocked(supplied ? "The container declined treatment." : "The power source could not deliver the required charge.");
         context.RemovedMicroliters = removed;
+        context.RemovedByChemical = removedByChemical;
         LastRemovedMicroliters = removed;
+        if (removedByChemical != null && byproducts != null)
+            for (int i = 0; i < byproducts.Count; i++)
+                byproducts[i].OnChemicalsRemoved(this, removedByChemical, context.Trigger);
         MarkDataChanged();
         return check;
     }
@@ -436,6 +509,14 @@ public sealed class PurifierMachine : ItemMachine, IMachinePowerDraw, IModuleBre
             MarkDataChanged();
             RecoverUnplaced();
         }
+        finally { changing = false; }
+    }
+
+    public void AfterRead()
+    {
+        if (changing || unplaced.Count == 0) return;
+        changing = true;
+        try { RecoverUnplaced(); }
         finally { changing = false; }
     }
 

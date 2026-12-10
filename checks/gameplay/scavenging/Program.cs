@@ -55,7 +55,8 @@ var rolls = new RollSequence();
 Check(new SearchPreview(false, 1, 5, 1, false, false).RollInjury(rolls) == 0 && rolls.Count == 0);
 Check(new SearchPreview(false, 1, 5, 1, true, false).RollInjury(rolls) == 2 && rolls.Count == 1);
 Check(new SearchPreview(false, 1, 5, 1, true, true).RollInjury(rolls) == 5 && rolls.Count == 3);
-Console.WriteLine("Scavenging PASS independent medical stock, injury ownership, save/restore, modifiers and registration hooks.");
+Rev2M3HiddenStashChecks.Run(Check);
+Console.WriteLine("Scavenging PASS independent medical stock, injury ownership, save/restore, modifiers, registration hooks, and hidden stash.");
 
 static void Check(bool condition)
 {

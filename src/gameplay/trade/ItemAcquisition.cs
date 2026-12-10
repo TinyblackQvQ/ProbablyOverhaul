@@ -98,7 +98,7 @@ public sealed class ItemAcquisition : ItemComponent, IItemAcquisition, IOptional
             writer.Register(def);
         }
 
-        Make("ashvins","#548100","blue_blood_bag"); Make("blueshield","#007cb7","tazer");
+        Make("armada","#be514c","armor_vest_edc"); Make("ashvins","#548100","blue_blood_bag"); Make("blueshield","#007cb7","tazer");
         Make("carmicheal","#42a28b","bicarsole_pill_bottle chem_scanner fixalin_pill_bottle large_purple_injector ocutol_pill_bottle organ_transport_container oxycodone_pill_bottle phagimycin_pill phagimycin_pill_bottle smelling_salt zerochew pure_white_injector white_injector blood_red_injector pink_injector pink_alt_injector");
         Make("davre","#548100","aquascan cup_noodle processed_meat uv_filter water_tablet water_tablet_container water_test_container water_test_strip");
         Make("eminence","#93964a","current_converter energy_credit energy_credit_breeder energy_credit_dis energy_credit_ext energy_credit_hyp");

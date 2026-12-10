@@ -81,7 +81,7 @@ internal sealed class CurrentConverter : ItemComponent, ICurrentConverter, IPlay
     public int EfficiencyUpgrades { get; private set; }
     public long UnitValue => Owner.Definition.DefaultUnitValue + extraValue;
     private IShopElectricityAccount Account =>
-        ChargingEquipment.ShopOf(Owner)?.TryGet<IShopElectricityAccount>(out var account) == true ? account : null;
+        !OutingStashScope.IsPowerSuppressed(Owner) && ChargingEquipment.ShopOf(Owner)?.TryGet<IShopElectricityAccount>(out var account) == true ? account : null;
     public long MeteredUnits => Account is { } account && period != account.BillingDay ? 0 : units;
     public decimal UnitRate => RateFor(Account);
     private decimal RateFor(IShopElectricityAccount account) => (1.5m - EfficiencyUpgrades * .1m) * (account?.RateMultiplier.Value ?? 1m);

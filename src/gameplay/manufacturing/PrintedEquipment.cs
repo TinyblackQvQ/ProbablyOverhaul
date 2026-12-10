@@ -1,8 +1,10 @@
 using System;
 using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Manufacturing;
 
@@ -12,17 +14,23 @@ public interface IAssemblyPart : IItemComponent { }
 public interface IFrameProduct : IItemComponent { void Assemble(EquipmentGrade grade, int? printQuality); }
 
 /// <summary>Accepts dropped assembly parts to repair equipment grade incrementally.</summary>
-public sealed class EquipmentRepair : ItemComponent, IItemDropTarget, IItemStateComponent
+public class EquipmentRepair : ItemComponent, IItemDropTarget, IItemStateComponent
 {
+    public static readonly ResourceId RefurbishSuccessSound = new(ResourceId.VanillaSource, "sound", "modding1");
+    public static readonly ResourceId RefurbishFailSound = new(ResourceId.VanillaSource, "sound", "modding2");
     public ItemDropHandlers OnDropItem { get; }
     private readonly IEquipmentGrade equipment;
-    private readonly int chancePerPart;
     private int accumulated;
+    public IModifiableProperty<int> ChancePerPart { get; }
+    public int AccumulatedChance => accumulated;
+    public int BaseRefurbishChance => Math.Min(100, accumulated + Math.Max(0, ChancePerPart.Value));
+    public virtual int EffectiveChance => Math.Min(100, BaseRefurbishChance + FirearmDisassembly.GetSceneRefurbishBonus(Owner));
+
     public EquipmentRepair(IEquipmentGrade equipment, int chancePerPart)
     {
         this.equipment = equipment ?? throw new ArgumentNullException(nameof(equipment));
         if ((uint)chancePerPart > 100) throw new ArgumentOutOfRangeException(nameof(chancePerPart));
-        this.chancePerPart = chancePerPart;
+        ChancePerPart = new ModifiableProperty<int>(chancePerPart, static (a, b) => checked(a + b));
         OnDropItem = new ItemDropHandlers(this, TryDrop, AcceptsDrop);
     }
     public bool AcceptsDrop(IGameItem part) => Owner?.Lifecycle == ItemLifecycle.Alive && part?.Lifecycle == ItemLifecycle.Alive &&
@@ -31,9 +39,21 @@ public sealed class EquipmentRepair : ItemComponent, IItemDropTarget, IItemState
     {
         if (!AcceptsDrop(part)) return false;
         Owner.Runtime?.RequireMainThread();
-        int chance = Math.Min(100, accumulated + chancePerPart);
-        if (GameplayRandom.Current.Next(100) < chance) { equipment.Grade++; accumulated = 0; }
-        else accumulated = chance;
+        int baseChance = BaseRefurbishChance;
+        int rollChance = EffectiveChance;
+        if (GameplayRandom.Current.Next(100) < rollChance)
+        {
+            equipment.Grade++;
+            accumulated = 0;
+            ItemSound.Play(Owner, RefurbishSuccessSound);
+        }
+        else
+        {
+            // Upstream 101-rev2 GunHelper: tool bonus increases this roll only and is not banked into accumulated pity.
+            accumulated = baseChance;
+            ItemSound.Play(Owner, RefurbishFailSound);
+        }
+        MarkDataChanged();
         part.Destroy();
         return true;
     }
@@ -208,6 +228,8 @@ public sealed class EquipmentFrame : Equipment, IItemDropTarget, IPrintedProduct
         {
             if (!item.TryGet<IFrameProduct>(out var result)) return false;
             result.Assemble(Grade, PrintQuality);
+            if (Owner.TryGet<IPrintMaterialRecord>(out var sourceMaterials) && item.TryGet<IPrintMaterialRecord>(out var targetMaterials))
+                targetMaterials.CopyFrom(sourceMaterials);
             if (item.Shape.Flip is { } flip) flip.Flipped = Owner.Shape.Flip?.Flipped == true;
             placed = Owner.TryReplaceWith(item);
             if (!placed) return false;

@@ -212,6 +212,8 @@ static class Program
         CheckWineTreatment(false);
         CheckWineTreatment(true);
         ContainerChecks.Run(Check);
+        Rev2M3GutterflowChecks.Run(Check);
+        Rev2M3PipetteChecks.Run(Check);
         Console.WriteLine($"PURIFIER PASS {assertions}: native-rule fixtures, holder lifecycle, battery and liquid persistence, modules, placement recovery, and a replacement treatment rule.");
     }
 

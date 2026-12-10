@@ -157,7 +157,8 @@ public class Desequencer : ProcessingWorkstation
         : base(def,b.Factory,39,(item,i) => i switch
         {
             0 => item.TryGet<IItemPower>(out _), Chip => item.TryGet<IKeycardProgram>(out _),
-            Input => item.Categories.Contains(cards), Output => item.Categories.Contains(cards) && !item.Definition.Id.Equals(blank),
+            Input => item.Categories.Contains(cards) || item.TryGet<IMultiLockKeycard>(out _),
+            Output => (item.Categories.Contains(cards) && !item.Definition.Id.Equals(blank)) || item.TryGet<IMultiLockKeycard>(out _),
             _ => Modules.ContainsIndex(i) && item.TryGet<IMachineModule>(out _)
         }, ready, working, true, Modules)
     {
@@ -169,6 +170,8 @@ public class Desequencer : ProcessingWorkstation
         Locked = i => Active && i == Input;
     }
 
+    public bool IsActive => Active;
+    public IGameItem InputItem => At(Input);
     protected override bool IsModuleSocket(int index) => index == Chip || base.IsModuleSocket(index);
     protected override int InputPriority(IGameItem item,int slot) => slot == Input ? 2 : slot == Output ? 1 : 0;
     private int ComputeCost(ModuleStats stats) => Definition is DesequencerDefinition def
@@ -190,6 +193,7 @@ public class Desequencer : ProcessingWorkstation
         if (!Active)
         {
             if (At(Chip)?.TryGet<IKeycardProgram>(out var chip) != true || chip.Work <= 0 || !items.TryGet(chip.Output, out _)) return false;
+            if (At(Input).TryGet<IMultiLockKeycard>(out var pendingMulti) && !pendingMulti.CanWriteOutput(chip.Output)) return false;
             id = chip.Output; required = chip.Work;
         }
         KeycardProgramDefinition activeProgram = null;
@@ -208,7 +212,8 @@ public class Desequencer : ProcessingWorkstation
         try
         {
             var sourceCard = At(Input);
-            if (finish)
+            bool isMulti = sourceCard.TryGet<IMultiLockKeycard>(out var multi);
+            if (finish && !isMulti)
             {
                 result = activeProgram != null
                     ? activeProgram.CreateKeycardHandler.Value(new KeycardProcessContext(this, Factory, sourceCard, id))
@@ -218,15 +223,59 @@ public class Desequencer : ProcessingWorkstation
             product = id; Required = required; Progress = next;
             if (finish)
             {
-                activeProgram?.OnProducedHandler.Value(new KeycardProducedContext(this, result, sourceCard, stats));
-                if (!Storage.TryPutSingle(result, Output)) throw new InvalidOperationException("Could not deliver keycard.");
-                result = null;
-                if (!Storage.TryExport(Input, out var consumed)) throw new InvalidOperationException("Lost working card.");
-                Progress = Required = 0; consumed.Destroy();
+                if (isMulti)
+                {
+                    if (multi.CanWriteOutput(id))
+                    {
+                        bool movedToOutput = false;
+                        if (!multi.StaysInInput)
+                        {
+                            if (!Storage.TryExport(Input, out var moved)) throw new InvalidOperationException("Lost working card.");
+                            if (!Storage.TryPutSingle(moved, Output))
+                            {
+                                Storage.TryPutSingle(moved, Input);
+                                throw new InvalidOperationException("Could not deliver keycard.");
+                            }
+                            movedToOutput = true;
+                        }
+                        if (!multi.TryRecordWrittenOutput(id))
+                        {
+                            if (movedToOutput && Storage.TryExport(Output, out var rollback))
+                                Storage.TryPutSingle(rollback, Input);
+                            result = activeProgram != null
+                                ? activeProgram.CreateKeycardHandler.Value(new KeycardProcessContext(this, Factory, sourceCard, id))
+                                : Factory.Create(id);
+                            activeProgram?.OnProducedHandler.Value(new KeycardProducedContext(this, result, sourceCard, stats));
+                            if (!Storage.TryPutSingle(result, Output)) throw new InvalidOperationException("Could not deliver keycard.");
+                            result = null;
+                        }
+                        sourceCard.CustomDescription = null;
+                        Progress = Required = 0;
+                    }
+                    else
+                    {
+                        result = activeProgram != null
+                            ? activeProgram.CreateKeycardHandler.Value(new KeycardProcessContext(this, Factory, sourceCard, id))
+                            : Factory.Create(id);
+                        activeProgram?.OnProducedHandler.Value(new KeycardProducedContext(this, result, sourceCard, stats));
+                        if (!Storage.TryPutSingle(result, Output)) throw new InvalidOperationException("Could not deliver keycard.");
+                        result = null;
+                        sourceCard.CustomDescription = null;
+                        Progress = Required = 0;
+                    }
+                }
+                else
+                {
+                    activeProgram?.OnProducedHandler.Value(new KeycardProducedContext(this, result, sourceCard, stats));
+                    if (!Storage.TryPutSingle(result, Output)) throw new InvalidOperationException("Could not deliver keycard.");
+                    result = null;
+                    if (!Storage.TryExport(Input, out var consumed)) throw new InvalidOperationException("Lost working card.");
+                    Progress = Required = 0; consumed.Destroy();
+                }
             }
             else
             {
-                sourceCard.CustomName = modifiedCardName.Value;
+                if (!isMulti) sourceCard.CustomName = modifiedCardName.Value;
                 sourceCard.CustomDescription = cardProgress.Format(Progress, Required);
             }
             ModuleAffixes.AfterRun(Storage, Modules);
@@ -249,6 +298,16 @@ public class Desequencer : ProcessingWorkstation
         if (required < 0 || progress < 0 || progress > required || required > 0 && !items.TryGet(id, out _)) throw new ArgumentException("Invalid keycard job.");
         base.ReadData(data, version, operation); Required = required; Progress = progress; product = id;
         if (Active) At(Input)?.Components.NotifyInformationChanged();
+    }
+
+    private sealed class KeycardAbsorbTarget : ItemComponent, IItemDropTarget
+    {
+        public ItemDropHandlers OnDropItem { get; }
+        public KeycardAbsorbTarget() => OnDropItem = new ItemDropHandlers(this, Accept, CanAccept);
+        private bool CanAccept(IGameItem dropped) =>
+            Owner != null && dropped != null && dropped.TryGet<IMultiLockKeycard>(out var multi) && multi.CanAbsorb(Owner);
+        private bool Accept(IGameItem dropped) =>
+            Owner != null && dropped != null && dropped.TryGet<IMultiLockKeycard>(out var multi) && multi.TryAbsorb(Owner);
     }
 
     internal static void Configure(RegistrationPlan plan)
@@ -306,7 +365,11 @@ public class Desequencer : ProcessingWorkstation
             var key = access == null ? null : new CrateKeycard(access);
             var card = new ItemDefinition(cardId, ShapeGrid.Rectangle(2, 2), b =>
             {
-                if (key != null) b.Add<ICrateKeycard>(key);
+                if (key != null)
+                {
+                    b.Add<ICrateKeycard>(key);
+                    b.Add<IItemDropTarget>(new KeycardAbsorbTarget());
+                }
                 b.Add<IStolenGoods>(new ItemProvenance());
                 var spriteRef = new ShopSpriteReference("Items/items_misc", sprite);
                 b.Add<ShopSpriteReference>(spriteRef);

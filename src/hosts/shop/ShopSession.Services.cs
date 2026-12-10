@@ -119,6 +119,9 @@ public partial class ShopSession
         Catalog.TryGetOutsideDestination(entry.Id, out var registered) && ReferenceEquals(entry, registered) && entry.Discovered.Value(this) &&
         entry.Available.Value(this) && Catalog.EnterDestination.Value(this, entry);
 
+    /// <summary>Raised right before tearing down an outing ground when <see cref="TryTravelTo(ResourceId, IGameItem)"/> rolls back after a failed entry handler.</summary>
+    public event Action<ShopSession> AbortingOutingVisit;
+
     public bool TryTravelTo(ResourceId id) => TryTravelTo(id, null);
 
     public bool TryTravelTo(ResourceId id, IGameItem backpack)
@@ -150,8 +153,12 @@ public partial class ShopSession
         }
         catch
         {
-            if (HasMerchantCounters) LeaveMerchant();
-            Outing.EndVisit();
+            try { AbortingOutingVisit?.Invoke(this); }
+            finally
+            {
+                if (HasMerchantCounters) LeaveMerchant();
+                Outing.EndVisit();
+            }
             lastOutingDay = previousOuting;
             destination = null;
             if (packed && ReferenceEquals(Player.Carry[CarrySlot.Backpack], backpack) &&
@@ -173,13 +180,27 @@ public partial class ShopSession
         }
     }
 
+    /// <summary>True when the current outing ground contains at least one non-persistent item that would be abandoned upon leaving.</summary>
+    public bool HasLooseOutingGroundItems
+    {
+        get
+        {
+            var ground = Outing.Ground;
+            if (ground == null) return false;
+            foreach (var placed in ground.Placed)
+                if (!placed.Item.TryGet<IPersistentOutingStashItem>(out var stash) || !stash.IgnoreInAbandonCheck)
+                    return true;
+            return false;
+        }
+    }
+
     public bool TryReturnFromOutside() => TryReturnFromOutside(false);
 
     public bool TryReturnFromOutside(bool abandonGroundItems)
     {
         using var possessionTransfer = ItemPossession.BeginTransfer();
         RequireServiceAccess();
-        if (!IsOutside || !abandonGroundItems && Outing.Ground?.IsEmpty == false) return false;
+        if (!IsOutside || !abandonGroundItems && HasLooseOutingGroundItems) return false;
         InvokeService(shop =>
         {
             CurrentDestination?.Return.Value(shop);

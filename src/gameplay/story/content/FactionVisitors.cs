@@ -62,7 +62,7 @@ internal static class FactionVisitors
         {
             Offer(shop, "energy_credit_breeder");
             foreach (var id in modules) Offer(shop, id, module: true);
-            foreach (var id in new[] { "advanced_flux_agent", "neuroactive_perfume", "module_extractor_advanced", "turbo_booster_adv" })
+            foreach (var id in new[] { "advanced_flux_agent", "neuroactive_perfume", "module_extractor_advanced", "turbo_booster_adv", "module_programmer" })
                 if (Roll(33)) Offer(shop, id);
         });
         Visit("rareLowerLevelChemist", "pharmacist", "rare_chemist", 3, CustomerPortraits.Scientist,
@@ -170,7 +170,7 @@ internal static class FactionVisitors
         {
             for (int i = 0; i < count; i++) if (Roll(chance)) Offer(shop, id, stolen: stolen);
         }
-        Stock("energy_credit_dis", 12); Stock("energy_credit_breeder", 6); Stock("turbo_booster_adv", 7.5); Stock("advanced_flux_agent", 7.5);
+        Stock("energy_credit_dis", 12); Stock("energy_credit_breeder", 6); Stock("turbo_booster_adv", 7.5); Stock("module_programmer", 7.5); Stock("advanced_flux_agent", 7.5);
         Stock("module_extractor_advanced", 6); Stock("module_bay_expansion_kit", 9);
         foreach (var id in modules) if (Roll(22.5)) Offer(shop, id, stolen: true, module: true);
         Stock("blue_blood_bag", 22.5); Stock("common_electronic", 37.5, count: 2); Stock("printer_plastic", 22.5, false, 2);

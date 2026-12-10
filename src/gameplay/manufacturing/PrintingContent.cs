@@ -171,7 +171,8 @@ internal static partial class PrintingContent
             b.Add<IItemUnitValue>(value);
             b.Add<IItemInfoProvider>(value);
         }, "material");
-        Stock(w, "common_electronic", "Common Electronics", 33, "111/111", material, "electronic1", null, "material");
+        Stock(w, "common_electronic", "Common Electronics", 33, "111/111", material, "electronic1",
+            b => b.Add<IItemTargetTool>(new ProbablyOverhaul.Upgrades.UpgradeMaterialTool()), "material");
         var part = new Part();
         Stock(w, "gun_part", "Gun Part", 25, "111/111", material, "gun_part", b => b.Add<IAssemblyPart>(part), "material", "gunsmith_supply");
         void AddModule(string id, string name, string sprite, int price, PrinterModule effect, params object[] args) =>
@@ -210,6 +211,7 @@ internal static partial class PrintingContent
             {
                 var frame = new EquipmentFrame(product, b.Factory);
                 b.Add<IEquipmentGrade>(frame); b.Add<IPrintedProduct>(frame); b.Add<IItemDropTarget>(frame);
+                b.Add<IPrintMaterialRecord>(new PrintMaterialRecord());
             }, "firearm_frame");
             Contraband.Mark(frameDefinition, w.Categories.Get(StockItem.Category("contraband")), restriction);
             var gunStatTexts = EquipmentStatTexts.Bind(w.Texts.ForSource(w.Source));

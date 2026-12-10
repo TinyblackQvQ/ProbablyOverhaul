@@ -104,7 +104,7 @@ internal sealed class PowerBlock : ItemComponent, IEarlyItemProcessor, IItemStat
     public void ProcessEarly(ItemProcessTrigger trigger)
     {
         if (trigger != ItemProcessTrigger.Overnight) return;
-        var shop = ChargingEquipment.ShopOf(Owner);
+        var shop = OutingStashScope.IsPowerSuppressed(Owner) ? null : ChargingEquipment.ShopOf(Owner);
         SetPowered(shop?.Get<ShopNightServices>().PowerOn == true);
         if (Powered)
         {
@@ -140,7 +140,7 @@ internal sealed class RechargerFace : IRenderState, Runtime.IFixedUpdatable
     private bool lastPower;
     internal RechargerFace(Recharger machine) => this.machine = machine;
     internal IGameItem Battery(int index) => machine.DisplayedBattery(index);
-    internal bool Powered => ChargingEquipment.ShopOf(machine.Owner)?.Get<ShopNightServices>().PowerOn == true;
+    internal bool Powered => !OutingStashScope.IsPowerSuppressed(machine.Owner) && ChargingEquipment.ShopOf(machine.Owner)?.Get<ShopNightServices>().PowerOn == true;
     public event Action Changed;
     public void OnFixedUpdate(double elapsedSeconds)
     {
@@ -201,7 +201,7 @@ internal sealed class Recharger : Workstation, IItemProcessor, IRechargerDisplay
     public bool ProcessOnce(ItemProcessTrigger trigger)
     {
         if (trigger != ItemProcessTrigger.Overnight) return false;
-        var shop = ChargingEquipment.ShopOf(Owner);
+        var shop = OutingStashScope.IsPowerSuppressed(Owner) ? null : ChargingEquipment.ShopOf(Owner);
         bool charged = false;
         if (shop?.Get<ShopNightServices>().PowerOn == true)
         {

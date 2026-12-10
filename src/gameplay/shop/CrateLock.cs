@@ -7,11 +7,19 @@ using ProbablyOverhaul.Resources;
 namespace ProbablyOverhaul.Shop;
 
 /// <summary>A shared access credential. Mods may use additional types for their own cards and crates.</summary>
-public sealed class CrateLockType
+public class CrateLockType
 {
+    public string Id { get; }
     public HeldItemEffect SealedCrates { get; } = new();
-    public static readonly CrateLockType Security = new(), Command = new(), Engineering = new(),
-        Medical = new(), Service = new(), Supply = new(), Science = new();
+    public CrateLockType(string id = null) => Id = id;
+    public static readonly CrateLockType
+        Security = new("LOCK_ID_SEC"),
+        Command = new("LOCK_ID_COMMAND"),
+        Engineering = new("LOCK_ID_ENG"),
+        Medical = new("LOCK_ID_MED"),
+        Service = new("LOCK_ID_SER"),
+        Supply = new("LOCK_ID_SUP"),
+        Science = new("LOCK_ID_SCI");
 }
 
 /// <summary>Credential read from the actual item dropped on the crate.</summary>
@@ -49,8 +57,22 @@ public sealed class AccessCardStorage : ItemGridContainer, ILockableStorage
     private ItemDropResult TryUnlock(IGameItem item, ItemDropPhase phase)
     {
         if (!IsLocked) return ItemDropResult.Pass;
-        if (!item.TryGet<ICrateKeycard>(out var key)) return ItemDropResult.Pass;
         var box = Owner;
+        if (item.TryGet<Manufacturing.IMultiLockKeycard>(out var multi))
+        {
+            if (phase == ItemDropPhase.Preview) return multi.CanOpen(Type) ? ItemDropResult.Accept : ItemDropResult.Reject;
+            box.Runtime?.RequireMainThread();
+            if (!multi.TryConsumeFor(Type, out _))
+            {
+                if (wrongCardSound is { } deniedMulti) ItemSound.Play(box, deniedMulti);
+                return ItemDropResult.Reject;
+            }
+            using var multiTransfer = ItemPossession.BeginTransfer();
+            Unlock(null);
+            if (box.Lifecycle == ItemLifecycle.Alive && openSound is { } unlockedSound) ItemSound.Play(box, unlockedSound);
+            return ItemDropResult.Accept;
+        }
+        if (!item.TryGet<ICrateKeycard>(out var key)) return ItemDropResult.Pass;
         bool matches = key.Access == Type || key.Access == CrateLockType.Command;
         if (phase == ItemDropPhase.Preview) return matches ? ItemDropResult.Accept : ItemDropResult.Reject;
         box.Runtime?.RequireMainThread();

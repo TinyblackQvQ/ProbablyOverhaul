@@ -116,7 +116,7 @@ internal static class FarmConnections
         Supplier(Chemist, static access => access.Reagents.Value, "retired_chemist", "Retired Chemist", 2, shop =>
         {
             Stock(shop, "blender", "heating_plate", "evaporator", "chem_finisher", "common_chemical", "chem_module");
-            foreach (var id in new[] { "storage_bay_chem", "restricted_chemical", "chem_scanner", "1ml_dropper", "5ml_dropper", "25ml_cylinder",
+            foreach (var id in new[] { "storage_bay_chem", "restricted_chemical", "chem_scanner", "1ml_dropper", "5ml_dropper", "pipette", "25ml_cylinder",
                 "50ml_cylinder", "100ml_cylinder", "module_extractor", "water_filter", "water_filter", "water_pitcher", "chem_module" })
                 if (GameplayRandom.Current.Next(2) == 0) Stock(shop, id);
             foreach (var id in new[] { "evaporator_module_solvent_recovery", "kotton_fabric", "water_filter" })
@@ -163,7 +163,7 @@ internal static class FarmConnections
             }
             bool advanced = shop.Offers(static access => access.AdvancedFish.Value);
             if (!advanced) StockEquipment();
-            Stock(shop,"water_filter","industrial_fish_feed");
+            Stock(shop,"water_filter","industrial_fish_feed","gutterflow_press");
             shop.OfferCounterItem(Item("tilapia_roe"),Fertilize);
             if (advanced) StockEquipment();
         });
@@ -193,7 +193,7 @@ internal static class FarmConnections
             }
             OfferStolen("bottled_water_premium",5); OfferStolen("skincare_cream",5);
             OfferStolen("neuroactive_perfume",6); OfferStolen("pheromone_perfume",4);
-            OfferStolen("turbo_booster_adv",5); OfferStolen("cmd_keycard",5); OfferStolen("scratcher_stack",15);
+            OfferStolen("turbo_booster_adv",5); OfferStolen("module_programmer",5); OfferStolen("cmd_keycard",5); OfferStolen("scratcher_stack",15);
             OfferStolen("sec_keycard",10); OfferStolen("med_keycard",15); OfferStolen("eng_keycard",15); OfferStolen("ser_keycard",20);
             OfferStolen("system_module_performance",12); OfferStolen("system_module_efficiancy",12); OfferStolen("system_module_quality",12);
             OfferStolen("system_module_overclock",8); OfferStolen("system_module_eco",8); OfferStolen("system_module_fineness",8);

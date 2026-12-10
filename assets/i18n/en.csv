@@ -182,3 +182,27 @@ item/sign_out_of_stock:group_barter,Barter customers
 item/sign_out_of_stock:group_food_buyers,Food buyers
 item/sign_out_of_stock:group_weapon_buyers,Weapon buyers
 item/sign_out_of_stock:group_household_buyers,Household goods buyers
+component/armor_condition:plate_label,Plate
+component/armor_condition:efficiency,Efficiency: {0}%
+component/armor_condition:mitigation,Mitigation: {0}%
+component/armor_condition:protection,Protection: {0}
+component/armor_condition:resilience,Resilience: {0}
+component/armor_condition:accuracy,Accuracy: {0}
+component/armor_condition:dodge,Dodge: {0}
+component/armor_condition:label,Armor:
+component/armor_condition:plate,Plate: {0}
+component/armor_condition:plate_none,Plate: none (takes one armor plate)
+manufacturer/armada:name,Armada
+item/armor_titan10:name,Titanite Serie X Armor Plate
+item/armor_titan10:description,"The latest version of the Republic's standard body armor. It provides less protection than the older series, but it is more durable and much cheaper to produce."
+item/armor_titan10l:name,Titanite Serie X (L) Armor Plate
+item/armor_titan10l:description,"Lightweight variant of the Serie X armor, designed to be light and flexible. Issued to security forces and troops stationed in low-risk areas. Preferred by the Republic's Long Range Reconnaissance Patrol units."
+item/armor_titan10h:name,Titanite Serie X (H) Armor Plate
+item/armor_titan10h:description,"Heavy variant of the Serie X armor. Designed to be robust and durable, able to withstand the rigors of prolonged combat while providing superior protection. It can be heavy and cumbersome to wear for extended periods."
+item/armor_titan10s:name,Titanite Serie X (S) Armor Plate
+item/armor_titan10s:description,"Rare variant of the Serie X armor. Issued sparingly to the Republic's special forces. It offers better protection and durability without sacrificing mobility, which made it too expensive to ever mass produce. This armor is devoid of any Republic marking."
+item/armor_titan9:name,Titanite Serie IX Armor Plate
+item/armor_titan9:description,An older series of Titanite armor. It provides more protection than the new Serie X but is less durable. Preferred by the Republic's veteran troops over its newer counterpart.
+item/armor_vest_edc:name,Armada EDC Armor Vest
+item/armor_vest_edc:description,"A plate carrier with a slot for one armor plate. Even without any plate, this vest still offers some protection."
+item/armor_vest_edc:flavor,"Standard issue for security officers across the Republic. The EDC balances comfort and protection, allowing officers and military police to stay mobile enough to chase down a fleeing suspect, with respectable protection against pistol calibers. It has been in service for a long time."

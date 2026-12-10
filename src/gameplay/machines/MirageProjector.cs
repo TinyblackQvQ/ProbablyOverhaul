@@ -76,7 +76,12 @@ internal sealed class MirageProjector : Workstation, IMachinePowerDraw, IRecharg
     public bool ProcessOnce(ItemProcessTrigger trigger)
     {
         RequireRuntimeMutation();
-        if (trigger != ItemProcessTrigger.Overnight || Busy || ChargingEquipment.ShopOf(Owner) is not { } shop) return false;
+        if (trigger != ItemProcessTrigger.Overnight || Busy) return false;
+        if (OutingStashScope.IsPowerSuppressed(Owner) || ChargingEquipment.ShopOf(Owner) is not { } shop)
+        {
+            if (active) { active = false; MarkDataChanged(); }
+            return false;
+        }
         Busy = true;
         try
         {

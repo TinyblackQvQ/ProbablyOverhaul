@@ -132,11 +132,34 @@ internal static class HusbandrySupplies
     public sealed class FishFeed : ItemComponent, IItemCalories, IPortionedFishFeed, IItemUnitValue, IItemStateComponent
     {
         private readonly bool industrial;
+        private readonly int maxCalories;
         private int left;
-        public FishFeed(bool industrial, int kcal) { this.industrial = industrial; left = kcal; }
+        public FishFeed(bool industrial, int kcal) { this.industrial = industrial; maxCalories = Math.Max(0, kcal); left = maxCalories; }
         public bool IsIndustrial => industrial;
+        public int MaxCalories => maxCalories;
         public int? Calories => left;
         public long UnitValue => left / (industrial ? 50 : 100);
+        public void SetCalories(int kcal)
+        {
+            Owner?.Runtime?.RequireMainThread();
+            int clamped = Math.Max(0, kcal);
+            if (clamped == left) return;
+            left = clamped;
+            if (left == 0 && Owner?.Lifecycle == ItemLifecycle.Alive) Owner.Destroy();
+            else MarkDataChanged();
+        }
+        public int AddCalories(int amount, int? cap = null)
+        {
+            Owner?.Runtime?.RequireMainThread();
+            if (amount <= 0) return 0;
+            int limit = cap ?? maxCalories;
+            int room = Math.Max(0, limit - left);
+            int added = Math.Min(amount, room);
+            if (added <= 0) return 0;
+            left += added;
+            MarkDataChanged();
+            return added;
+        }
         public FeedPortion Draw(int requested)
         {
             int drawn = Math.Clamp(requested, 0, left);

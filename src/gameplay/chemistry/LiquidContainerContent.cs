@@ -10,13 +10,17 @@ using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Chemistry;
 
-public sealed class WaterBottleOptions
+public class WaterBottleOptions
 {
     public ResourceId Id { get; }
     public string Name { get; set; } = "";
     public int UnitValue { get; set; }
     public ShapeGrid BodyShape { get; set; }
     public int Millilitres { get; set; }
+    /// <summary>Optional exact capacity in microlitres overriding <see cref="Millilitres"/> for sub-millilitre containers.</summary>
+    public int? CapacityMicrolitres { get; set; }
+    /// <summary>Optional per-instance factory supplying a dynamic <see cref="ILiquidCapacity"/> component (e.g., <see cref="ToggleableLiquidCapacity"/>).</summary>
+    public Func<ILiquidCapacity> CreateCapacity { get; set; }
     public string Atlas { get; set; } = "Items/water_container3";
     public string Sprite { get; set; }
     public string SpriteSource { get; set; } = ResourceId.VanillaSource;
@@ -113,16 +117,20 @@ public static class LiquidContainerContent
         var chemistry = writer.Chemistry;
         var sampler = new LiquidDropper();
         var art = new ShopSpriteReference(options.Atlas, options.Sprite);
-        int capacityMicrolitres = checked(options.Millilitres * 1000);
-        var capacity = new LiquidCapacity(capacityMicrolitres);
+        int capacityMicrolitres = options.CapacityMicrolitres is { } exact
+            ? (exact > 0 ? exact : throw new ArgumentOutOfRangeException(nameof(options), "CapacityMicrolitres must be positive."))
+            : checked(options.Millilitres * 1000);
+        var sharedCapacity = options.CreateCapacity == null ? new LiquidCapacity(capacityMicrolitres) : null;
         var layers = sprites != null && options.UseLiquidLayers
             ? BottleLayers.Create(sprites, options.Atlas, options.Sprite, options.Dropper, options.SpriteSource)
             : null;
         var definition = new LiquidBottleDefinition(options.Id, options.BodyShape, capacityMicrolitres, builder =>
         {
+            var capacity = options.CreateCapacity != null ? options.CreateCapacity() : sharedCapacity;
             builder.Add<ShopSpriteReference>(art);
             builder.Add<ILiquidCapacity>(capacity);
-            new LiquidContainer(chemistry, maximumVolume: capacity.Microlitres, contentsTitle: contentsTitle, labelTitle: labelTitle).Register(builder);
+            int maxVolume = capacity is IToggleableLiquidCapacity toggleCap ? Math.Max(capacityMicrolitres, toggleCap.MaximumMicrolitres) : capacityMicrolitres;
+            new LiquidContainer(chemistry, maximumVolume: maxVolume, contentsTitle: contentsTitle, labelTitle: labelTitle).Register(builder);
             LiquidPourTarget.Register(builder);
             var label = new WaterQualityLabel(water, options.QualityGrades, options.DefaultDeclaredPurity);
             builder.Add<IWaterQualityLabel>(label);
@@ -136,7 +144,7 @@ public static class LiquidContainerContent
             if (layers != null)
             {
                 builder.Add<ProbablyOverhaul.Unity.Visuals.IRenderAssets>(layers);
-                builder.Add<BottleAppearance>(new BottleAppearance(capacity.Microlitres));
+                builder.Add<BottleAppearance>(new BottleAppearance(capacityMicrolitres));
             }
             if (options.PlasticHandlingSound) builder.Add<IItemHandlingSound>(new PlasticBottleSound());
             if (options.Dropper) builder.Add<LiquidDropper>(sampler);

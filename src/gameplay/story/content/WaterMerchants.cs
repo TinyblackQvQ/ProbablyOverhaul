@@ -156,11 +156,20 @@ internal static partial class WaterMerchants
             if (shop.Day >= 14 || shop.SkipIntro) Stock(toolbox);
             if (shop.Day > 14 && Roll(40)) Stock(coordinator);
             if (shop.Day >= 21) Machines.HeavyEquipment.OfferPair(shop);
+            bool isFenceStart = shop.StartingScenarioId?.Equals(Perks.SpecialistRules.FenceScenario) == true;
+            var repackagerId = Machines.RepackagerContent.ItemId;
+            if ((first || second || isFenceStart) && catalog.TryGet(repackagerId, out var repackagerDef) && (owned.Count(repackagerDef) == 0 || Roll(25)))
+                shop.OfferCounterItem(repackagerId);
+            var hackedCardId = Manufacturing.HackedKeycardContent.ItemId;
+            if ((first || second || isFenceStart) && catalog.TryGet(hackedCardId, out var hackedCardDef) && Roll(owned.Count(hackedCardDef) > 0 ? 8 : 33))
+                shop.OfferCounterItem(hackedCardId);
             if (Roll(4)) shop.OfferCounterItem(StockItem.Item("module_extractor_advanced"));
             Stock(guide);
-            if (shop.StartingScenarioId?.Equals(new Resources.ResourceId("ps", "scenario", "chemist")) == true ||
-                shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Chemist))
-                Stock(catalog.Get(StockItem.Item("chemistry_guide_adv")));
+            var advChemGuide = catalog.Get(StockItem.Item("chemistry_guide_adv"));
+            if ((shop.StartingScenarioId?.Equals(new Resources.ResourceId("ps", "scenario", "chemist")) == true ||
+                shop.Get<NetworkAccount>().HasNetworkUpgrade(FarmConnections.Chemist)) &&
+                !HasSupplementalItem(shop, advChemGuide.Id))
+                Stock(advChemGuide);
             var printer3dId = StockItem.Item("printer");
             bool ownsPrinter3d = catalog.TryGet(printer3dId, out var printer3dDef) && owned.Count(printer3dDef) > 0;
             bool offeredPrinter3d = false;
@@ -174,6 +183,7 @@ internal static partial class WaterMerchants
                     if (catalog.TryGet(chipId, out var chipDef)) shop.OfferCounterItem(chipDef.Id);
             foreach (var chipId in Reloading.ReloadNetworkContent.GetReloadingChipIds(shop))
                 if (catalog.TryGet(chipId, out var chipDef) && (owned.Count(chipDef) == 0 || Roll(25))) shop.OfferCounterItem(chipDef.Id);
+            if (ownsPrinter3d && Roll(8)) shop.OfferCounterItem(Manufacturing.ProgrammablePrintChipContent.ItemId);
             OfferNetworkEquipment(shop,catalog,first,second,scanner,printer,analyser,genetics);
 
             if (Roll(8)) OfferJacksonTape(shop);
@@ -202,18 +212,38 @@ internal static partial class WaterMerchants
                 if (Roll(20)) shop.OfferCounterItem(StockItem.Item("module_bay_expansion_kit"));
             }
 
+            List<Manufacturing.IMultiLockKeycard> multiCards = null;
+            bool CoveredByMultiCard(CrateLockType lockType)
+            {
+                if (multiCards == null)
+                {
+                    multiCards = new List<Manufacturing.IMultiLockKeycard>();
+                    void Collect(IGameItem candidate)
+                    {
+                        if (candidate.TryGet<Manufacturing.IMultiLockKeycard>(out var multi) && !multiCards.Contains(multi))
+                            multiCards.Add(multi);
+                    }
+                    foreach (var held in shop.OwnedItems()) Collect(held);
+                    if (shop.IsOutside)
+                        foreach (var carried in shop.OutingItems())
+                            if (owned.Contains(carried)) Collect(carried);
+                }
+                for (int i = 0; i < multiCards.Count; i++)
+                    if (multiCards[i].CanOpen(lockType)) return true;
+                return false;
+            }
             int missingCards = 0;
             foreach (var supply in crateSupplies)
             {
                 int crates = owned.Count(supply.Type.SealedCrates);
-                if (crates == 0 || owned.Count(supply.Card) != 0) continue;
+                if (crates == 0 || owned.Count(supply.Card) != 0 || CoveredByMultiCard(supply.Type)) continue;
                 missingCards += crates;
             }
             if (missingCards != 0)
             {
                 Stock(desequencer);
                 foreach (var supply in crateSupplies)
-                    if (owned.Count(supply.Type.SealedCrates) != 0 && owned.Count(supply.Card) == 0) Stock(supply.Chip);
+                    if (owned.Count(supply.Type.SealedCrates) != 0 && owned.Count(supply.Card) == 0 && !CoveredByMultiCard(supply.Type)) Stock(supply.Chip);
                 for (int i = owned.Count(blankCard); i < missingCards; i++) shop.OfferCounterItem(blankCard.Id);
             }
         }
@@ -333,6 +363,13 @@ internal static partial class WaterMerchants
         }
     }
 
+    private static bool HasSupplementalItem(ShopSession shop, Resources.ResourceId itemId)
+    {
+        bool found = false;
+        shop.CollectSupplementalNightItems(item => { if (item.Definition.Id.Equals(itemId)) found = true; });
+        return found;
+    }
+
     private static void Offer(ShopSession shop,int grade,int? advertised = null,bool large = false)
     {
         int? claim = advertised switch { 0=>Draw(9990,9999),1=>Draw(9900,9989),2=>Draw(9800,9899),_=>null };
@@ -361,6 +398,10 @@ internal static partial class WaterMerchants
         foreach (var code in new[] { "cmd", "eng", "med", "sec", "ser" }) Offer("crypto_module_" + code, 1);
         Offer("module_bay_expansion_kit", 2); Offer("module_extractor_advanced", 1);
         Offer("advanced_flux_agent", 1); Offer("turbo_booster_adv", 2);
+        Offer("module_programmer", 1); Offer("hacked_blank_keycard", 1);
+        if (shop.Catalog.Results.Get(BuiltInFlows.Items).TryGet(StockItem.Item("printer"), out var specialPrinterDef) &&
+            shop.Player.HeldItems.Count(specialPrinterDef) > 0)
+            Offer("programmable_printer_chip", 1);
         foreach (var id in new[] { "node_medium", "system_module_performance", "system_module_efficiancy", "system_module_quality",
             "system_module_overclock", "system_module_eco", "system_module_fineness" })
             for (int i = 0; i < 5; i++) OfferJacksonModule(shop,id);

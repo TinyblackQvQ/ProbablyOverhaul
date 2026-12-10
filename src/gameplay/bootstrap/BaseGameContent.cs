@@ -63,8 +63,10 @@ internal sealed class BaseGameContent : ContentMod
         CounterMerchants.Register(plan);
         FirearmLicensing.Register(plan);
         ArmorStock.Register(plan);
+        ArmorEquipmentContent.Configure(plan);
         Medical.DressingMaterials.Configure(plan);
         Scavenging.ScavengingContent.Configure(plan);
+        Scavenging.HiddenStashContent.Configure(plan);
         Scavenging.ScavengingInjuries.Configure(plan);
         OutingNightReport.Configure(plan);
         Nutrition.TreatableAddictions.Configure(plan);
@@ -95,6 +97,7 @@ internal sealed class BaseGameContent : ContentMod
         Machines.ChargingEquipment.Configure(plan, liquidSprites);
         WaterFilterContent.Configure(plan);
         LiquidContainerContent.Configure(plan, openingText, liquidSprites);
+        PipetteContent.Configure(plan, liquidSprites);
         AgricultureContent.ConfigureFarms(plan, liquidSprites);
         plan.OnRegister(BuiltInFlows.Categories, w => w.RegisterCategory("access_card"));
         Manufacturing.Desequencer.Configure(plan);
@@ -103,12 +106,18 @@ internal sealed class BaseGameContent : ContentMod
         LaboratoryEquipment.Configure(plan, openingText);
         AugmentationContent.Configure(plan);
         PrintingContent.Configure(plan, openingText, liquidSprites);
+        Manufacturing.PrecisionToolContent.Configure(plan);
+        Manufacturing.ProgrammablePrintChipContent.Configure(plan);
+        Manufacturing.HackedKeycardContent.Configure(plan);
+        Machines.ModuleProgrammerContent.Configure(plan);
+        Machines.RepackagerContent.Configure(plan);
         Reloading.ReloadItemsContent.Register(plan, liquidSprites);
         Reloading.ReloadNetworkContent.Register(plan);
         Salvage.RuinedMachinePartsContent.Register(plan, liquidSprites);
         Salvage.RuinedMachineNetworkContent.Register(plan);
         plan.OnRegister(BuiltInFlows.Categories, w => { w.RegisterCategory("standard_machine").ShowInTooltip = false; w.RegisterCategory("manufacture").ShowInTooltip = false; });
         PurifierRules.Configure(plan, openingText);
+        Purifier.GutterflowPressContent.Configure(plan);
         WineContent.Configure(plan, openingText, liquidSprites);
         Nutrition.FridgeDefinition.Configure(plan);
         DepartmentStock.Configure(plan);

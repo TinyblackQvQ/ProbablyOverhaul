@@ -23,7 +23,7 @@ internal static class AugmentationContent
     private static readonly string due = new ResourceId("ps","story_flag","hypertech_delivery").FullId;
     private static readonly string available = new ResourceId("ps","story_flag","hypertech_reorder").FullId;
     private static readonly ResourceId[] goods = Array.ConvertAll(new[] { "hypertech_electronic","energy_credit_hyp",
-        "turbo_booster_hypertech","hypertech_bay","mind_reprogrammer","system_uncapped_neural_core" },StockItem.Item);
+        "turbo_booster_hypertech","hypertech_bay","mind_reprogrammer","system_uncapped_neural_core","module_programmer_hypertech" },StockItem.Item);
     internal static void Configure(RegistrationPlan plan)
     {
         BargainAnalysisRules.Configure(plan);

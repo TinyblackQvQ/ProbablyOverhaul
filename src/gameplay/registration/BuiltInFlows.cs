@@ -67,6 +67,20 @@ public static class BuiltInFlows
     public static readonly ContentFlow<DefinitionWriter<PhoneContactDefinition>, IReadOnlyList<PhoneContactDefinition>> PhoneContacts = new(Id("phone_contacts"));
     public static readonly ContentFlow<DefinitionWriter<CustomerDefinition>, IReadOnlyList<CustomerDefinition>> Customers =
         new(Id("customers"));
+    public static readonly ContentFlow<DefinitionWriter<Manufacturing.FirearmDisassemblyRecipe>, PublishedDefinitions<Manufacturing.FirearmDisassemblyRecipe>> FirearmDisassemblyRecipes =
+        new(Id("firearm_disassembly_recipes"));
+    public static readonly ContentFlow<DefinitionWriter<Machines.RepackagerDefinition>, PublishedDefinitions<Machines.RepackagerDefinition>> RepackagerDefinitions =
+        new(Id("repackager_definitions"));
+    public static readonly ContentFlow<DefinitionWriter<Manufacturing.ProgrammableChipPolicyDefinition>, PublishedDefinitions<Manufacturing.ProgrammableChipPolicyDefinition>> ProgrammableChipPolicies =
+        new(Id("programmable_chip_policies"));
+    public static readonly ContentFlow<DefinitionWriter<Machines.ModuleProgrammerDefinition>, PublishedDefinitions<Machines.ModuleProgrammerDefinition>> ModuleProgrammerDefinitions =
+        new(Id("module_programmer_definitions"));
+    public static readonly ContentFlow<DefinitionWriter<Manufacturing.KeycardLockMappingDefinition>, PublishedDefinitions<Manufacturing.KeycardLockMappingDefinition>> KeycardLockMappings =
+        new(Id("keycard_lock_mappings"));
+    public static readonly ContentFlow<DefinitionWriter<Scavenging.HiddenStashPolicyDefinition>, PublishedDefinitions<Scavenging.HiddenStashPolicyDefinition>> HiddenStashPolicies =
+        new(Id("hidden_stash_policies"));
+    public static readonly ContentFlow<DefinitionWriter<Shop.ArmorItemDefinition>, PublishedDefinitions<Shop.ArmorItemDefinition>> ArmorDefinitions =
+        new(Id("armor_definitions"));
     public static readonly ContentFlow<DefinitionWriter<Chemistry.ShopWaterSourceDefinition>, IReadOnlyList<Chemistry.ShopWaterSourceDefinition>> ShopWaterSources =
         new(Id("shop_water_sources"));
     public static readonly ContentFlow<DefinitionWriter<Shop.EquipmentSupplyPolicyDefinition>, PublishedDefinitions<Shop.EquipmentSupplyPolicyDefinition>> EquipmentSupplyPolicies =
@@ -188,6 +202,13 @@ public static class BuiltInFlows
         InSequence(FinishingRecipe.DefineFlow(plan));
         InSequence(Manufacturing.EquipmentSockets.DefineFlow(plan));
         InSequence(Manufacturing.EquipmentArtwork.DefineFlow(plan));
+        InSequence(plan.DefineDefinitions(FirearmDisassemblyRecipes));
+        InSequence(plan.DefineDefinitions(RepackagerDefinitions));
+        InSequence(plan.DefineDefinitions(ProgrammableChipPolicies));
+        InSequence(plan.DefineDefinitions(ModuleProgrammerDefinitions));
+        InSequence(plan.DefineDefinitions(KeycardLockMappings));
+        InSequence(plan.DefineDefinitions(HiddenStashPolicies));
+        InSequence(plan.DefineDefinitions(ArmorDefinitions));
         InSequence(Gameplay.ItemAppraisal.DefineFlow(plan));
         InSequence(plan.DefineDefinitions(RefrigeratedGoods));
         InSequence(plan.DefineDefinitions(MachineManuals, static entries => new Machines.MachineManualCatalog(entries)));
