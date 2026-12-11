@@ -506,7 +506,7 @@ public partial class SlotStorage : IFixedUpdatable
         slot.Item = item;
         placements.Add(item, new Placement { Item = item, Origin = index, Indices = new[] { index } });
         if (started) Observe(item);
-        item.Components.InventoryHolder = this;
+        item.Components.AttachToInventory(this);
         UpdateTemperature(item, index, sameStorage);
         UpdatePossession(item);
         item.Components.NotifyInformationChanged();
@@ -555,7 +555,7 @@ public partial class SlotStorage : IFixedUpdatable
         placements.Add(item, new Placement { Item = item, Origin = origin, Grid = grid,
             Footprint = footprint, Rotation = rotation, Usable = usable, Indices = indices });
         if (started) Observe(item);
-        item.Components.InventoryHolder = this;
+        item.Components.AttachToInventory(this);
         UpdateTemperature(item, origin, sameStorage);
         UpdatePossession(item);
         item.Components.NotifyInformationChanged();

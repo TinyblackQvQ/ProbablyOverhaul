@@ -74,10 +74,14 @@ internal static class IndependentStorageTransfer
             }
             catch (Exception error)
             {
-                if (item.Runtime == null && ReferenceEquals(state.InventoryHolder, store))
+                if (ReferenceEquals(state.InventoryHolder, store))
                 {
-                    try { Rollback(store, item, previousTitle); }
-                    catch (Exception cleanup) { throw new AggregateException(error, cleanup); }
+                    if (item.Runtime == null)
+                    {
+                        try { Rollback(store, item, previousTitle); }
+                        catch (Exception cleanup) { throw new AggregateException(error, cleanup); }
+                    }
+                    else state.AttachToInventory(store);
                 }
                 throw;
             }
@@ -86,6 +90,7 @@ internal static class IndependentStorageTransfer
                 Rollback(store, item, previousTitle);
                 return false;
             }
+            state.AttachToInventory(store);
             state.NotifyInformationChanged();
             return true;
         }
@@ -143,6 +148,7 @@ internal static class IndependentStorageTransfer
             int retained = store.IndexOf(item);
             if (retained >= 0 && ReferenceEquals(item.Components.InventoryHolder, store))
             {
+                item.Components.AttachToInventory(store);
                 SlotStorage.BindPlacement(item, store, retained);
                 if (store.StorageRuntime is { } runtime) item.Mount(runtime);
             }

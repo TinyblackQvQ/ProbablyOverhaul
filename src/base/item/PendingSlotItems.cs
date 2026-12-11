@@ -22,7 +22,7 @@ internal sealed class PendingSlotItems<TPosition> : ItemComponent, IUnplacedItem
     private void Track(IGameItem item)
     {
         using var transfer = ItemPossession.BeginTransfer();
-        item.Components.InventoryHolder = this;
+        item.Components.AttachToInventory(this);
         item.Destroyed += OnChildDestroyed;
         ItemPossession.Transfer(item, Owner?.Components.Possession);
     }

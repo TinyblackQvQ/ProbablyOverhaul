@@ -18,15 +18,45 @@ public sealed partial class ItemComponents
     private ItemInfoSource[] defaultInfoProviders;
     // A slot storage or the inventory retaining a child until it can be placed.
     private object inventoryHolder;
+    private Action commitIncomingPlacement;
     internal bool ChangingInventory { get; set; }
     internal object InventoryHolder
     {
         get => inventoryHolder;
-        set
+        set => SetInventoryHolder(value, committed: false);
+    }
+
+    internal void AttachToInventory(object holder) => SetInventoryHolder(holder, committed: true);
+
+    private void SetInventoryHolder(object holder, bool committed)
+    {
+        bool changed = !ReferenceEquals(inventoryHolder, holder);
+        inventoryHolder = holder;
+        if (committed && commitIncomingPlacement is { } commit)
         {
-            if (ReferenceEquals(inventoryHolder, value)) return;
-            inventoryHolder = value;
-            NotifyHolderChanged();
+            commitIncomingPlacement = null;
+            commit();
+        }
+        if (changed) NotifyHolderChanged();
+    }
+
+    internal bool PlaceWithReservation(ItemResourceReservation reservation, Action place)
+    {
+        if (inventoryHolder != null || commitIncomingPlacement != null)
+            throw new InvalidOperationException("Only a detached item can settle a resource reservation on placement.");
+        bool committed = false;
+        Action notify = null;
+        // Settle backing state at attachment so synchronous inventory observers see the final amounts.
+        commitIncomingPlacement = () =>
+        {
+            notify = reservation.Resolve(true);
+            committed = true;
+        };
+        try { place(); return committed; }
+        finally
+        {
+            commitIncomingPlacement = null;
+            notify?.Invoke();
         }
     }
     /// <summary>The direct inventory or its owner changed. Inspect the committed placement after the transfer.</summary>

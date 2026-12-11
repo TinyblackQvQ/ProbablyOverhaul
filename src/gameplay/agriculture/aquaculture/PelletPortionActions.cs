@@ -40,18 +40,13 @@ public class PelletPortionActions : ItemComponent, IPlayerItemUse, IItemTargetTo
             if (split.Calories != amount / 2 || original.Calories != amount || !player.HeldItems.Contains(Owner) || Owner.ImmediateHolder() != holder) return false;
             using var draw = original.TryReserveCalories(-(amount / 2));
             if (draw?.Amount != amount / 2) return false;
-            var notifyOriginal = draw.Resolve(true);
-            try
+            using var handoff = ItemPossession.BeginTransfer();
+            return piece.Components.PlaceWithReservation(draw, () =>
             {
                 int slot = holder is IItemStorageAccess storage ? storage.FindInput(piece) : -1;
                 if (slot < 0 || !InventorySurface.PutWithoutReplacement((IItemStorageAccess)holder, piece, slot))
                     overflow?.TryPlaceOverflow(piece);
-            }
-            finally
-            {
-                notifyOriginal?.Invoke();
-            }
-            return true;
+            });
         }
         finally
         {

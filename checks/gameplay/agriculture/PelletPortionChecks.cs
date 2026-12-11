@@ -38,5 +38,65 @@ internal static class PelletPortionChecks
             "Targeting a second pellet combines calories and consumes exactly one item.");
         portions.SetCalories(portions.MinimumSplitCalories - 1);
         check(!shop.Get<ShopItemActions>().TryActivate(ShopArea.Storage, 0, 0), "A sub-threshold pellet remains intact.");
+        FullInventory(content, check);
+    }
+
+    private static void FullInventory(ContentRegistration content, Action<bool, string> check)
+    {
+        var factory = content.ItemFactory;
+        using var player = Player.CreateNew(content.Perks);
+        using var pellet = factory.Create("ps::item/gutterflow_pellet");
+        int width = pellet.Shape.Grid.GetWidth(pellet.Shape.Rotation);
+        int height = pellet.Shape.Grid.GetHeight(pellet.Shape.Rotation);
+        using var shop = new ShopSession(player, factory, storageWidth: width, storageHeight: height, counterWidth: width, counterHeight: height);
+        check(shop.Storage.Place(pellet, 0, 0), "Fill storage with one pellet.");
+        var portions = (IPelletPortions)pellet.Get<IPortionedFishFeed>();
+        portions.SetCalories(4000);
+        foreach (var area in new[] { ShopArea.Counter, ShopArea.FrontCounter, ShopArea.DisplayCase })
+        {
+            var grid = shop.GetGrid(area);
+            for (int y = 0; y < grid.Height; y++)
+                for (int x = 0; x < grid.Width; x++)
+                    check(grid.Place(factory.Create("ps::item/tiny_fish_fillet"), x, y), "Fill every pellet overflow cell.");
+        }
+        bool activated = shop.Get<ShopItemActions>().TryActivate(ShopArea.Storage, 0, 0);
+        check(!activated && portions.Calories == 4000, $"A full shop refuses the split and keeps 4000 kcal (activated={activated}, kcal={portions.Calories}).");
+
+        foreach (var filler in shop.Counter.Placed.ToArray()) filler.Item.Destroy();
+        int? observedCalories = null;
+        void ReadPlacement()
+        {
+            var incoming = shop.Counter.GetItem(0, 0);
+            if (incoming != null) observedCalories = portions.Calories + ((IPelletPortions)incoming.Get<IPortionedFishFeed>()).Calories;
+        }
+        shop.Counter.LayoutChanged += ReadPlacement;
+        try { check(shop.Get<ShopItemActions>().TryActivate(ShopArea.Storage, 0, 0), "Split into the freed overflow cell."); }
+        finally { shop.Counter.LayoutChanged -= ReadPlacement; }
+        var result = shop.Counter.GetItem(0, 0);
+        check(observedCalories == 4000, $"A synchronous placement observer sees both settled halves (kcal={observedCalories}).");
+        check(player.HeldItems.Contains(result) && portions.Calories == 2000 && ((IPelletPortions)result.Get<IPortionedFishFeed>()).Calories == 2000,
+            "A successful overflow split delivers both halves with the original total.");
+
+        check(shop.Get<ShopItemActions>().TryUseOn(result, pellet), "Recombine both halves before testing placement exceptions.");
+        var error = new InvalidOperationException("pellet placement test");
+        shop.Counter.GroundAdmission = _ => throw error;
+        try { CheckReportedFailure(); }
+        finally { shop.Counter.GroundAdmission = null; }
+        check(portions.Calories == 4000 && shop.Counter.GetItem(0, 0) == null, "A rejection before attachment releases the calorie reservation.");
+
+        void FailedObserver() => throw error;
+        shop.Counter.LayoutChanged += FailedObserver;
+        try { CheckReportedFailure(); }
+        finally { shop.Counter.LayoutChanged -= FailedObserver; }
+        var attached = shop.Counter.GetItem(0, 0);
+        check(portions.Calories == 2000 && player.HeldItems.Contains(attached) && ((IPelletPortions)attached.Get<IPortionedFishFeed>()).Calories == 2000,
+            "An observer failure after attachment retains both settled portions.");
+
+        void CheckReportedFailure()
+        {
+            try { shop.Get<ShopItemActions>().TryActivate(ShopArea.Storage, 0, 0); }
+            catch (InvalidOperationException reported) when (ReferenceEquals(reported, error)) { return; }
+            throw new InvalidOperationException("The placement exception was not reported.");
+        }
     }
 }

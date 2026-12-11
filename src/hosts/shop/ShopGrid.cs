@@ -223,7 +223,7 @@ public partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShap
         using var transfer = ItemPossession.BeginTransfer();
         pending.Add((x, y, item, anywhere, page));
         if (page == 0 || page == StockPage) eligiblePending++;
-        item.Components.InventoryHolder = this;
+        item.Components.AttachToInventory(this);
         item.Destroyed += OnPendingDestroyed;
         ItemPossession.Transfer(item, OwnerOf(item));
     }
