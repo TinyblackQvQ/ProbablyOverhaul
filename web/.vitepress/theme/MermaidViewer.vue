@@ -51,10 +51,6 @@ function enhanceMermaid(container) {
     '<button type="button" data-act="in" title="放大">+</button>' +
     '<button type="button" data-act="fit" title="适应画面">适应</button>'
 
-  const hint = document.createElement('span')
-  hint.className = 'po-mermaid-hint'
-  hint.textContent = '拖拽移动 · 滚轮缩放'
-
   const pctBtn = toolbar.querySelector('.po-mermaid-pct')
 
   const idealHeight = Math.round(Math.min(540, Math.max(240, natH + 48)))
@@ -64,7 +60,6 @@ function enhanceMermaid(container) {
   stage.appendChild(container)
   frame.appendChild(stage)
   frame.appendChild(toolbar)
-  frame.appendChild(hint)
 
   let scale = 1
   let tx = 0

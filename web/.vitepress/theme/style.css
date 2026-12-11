@@ -481,6 +481,20 @@
   text-align: left;
 }
 
+/* Reset .vp-doc paragraph spacing/line-height inside Mermaid foreignObject labels to prevent vertical clipping */
+.vp-doc .mermaid foreignObject {
+  overflow: visible;
+}
+
+.vp-doc .mermaid foreignObject p,
+.vp-doc .mermaid .nodeLabel p,
+.vp-doc .mermaid .edgeLabel p,
+.vp-doc .mermaid .cluster-label p {
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 1.35 !important;
+}
+
 .po-mermaid-toolbar {
   position: absolute;
   top: 10px;
@@ -517,14 +531,4 @@
 .po-mermaid-toolbar .po-mermaid-pct {
   min-width: 48px;
   font-variant-numeric: tabular-nums;
-}
-
-.po-mermaid-hint {
-  position: absolute;
-  right: 12px;
-  bottom: 8px;
-  z-index: 3;
-  font-size: 11px;
-  color: var(--vp-c-text-3);
-  pointer-events: none;
 }

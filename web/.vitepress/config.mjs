@@ -13,6 +13,12 @@ export default withMermaid(defineConfig({
   description: 'ProbablyOverhaul 模组开发手册与 API 参考',
   cleanUrls: true,
   lastUpdated: false,
+  mermaid: {
+    flowchart: {
+      wrappingWidth: 260,
+      padding: 16
+    }
+  },
   markdown: {
     config(md) {
       md.use(poEnhancementsPlugin, { glossary, vars: docsVars })
