@@ -20,7 +20,7 @@ internal static class ArchitectureExamples
                 ",
             ["hosts/store"] = @"
                 namespace ProbablyOverhaul.NewGame { public interface IRunWorldCalendar {} }
-                namespace ProbablyOverhaul.Players { public class Player { public int[] Perks => null; } }
+                namespace ProbablyOverhaul.Players { public class PlayerPerks { public int[] Owned => null; } }
                 namespace ProbablyOverhaul.Perks { public class PerkDefinition {} }
                 namespace ProbablyOverhaul.Scenes { public interface IWindow {} }
                 namespace ProbablyOverhaul.Shop {
@@ -74,11 +74,11 @@ internal static class ArchitectureExamples
                     public class Shipped : IPort { public int Size => 1; }
                     public interface IPrices : IRunWorldCalendar { int Price { get; } }
                     public class Window: ProbablyOverhaul.Scenes.IWindow {
-                        public void Draw(ProbablyOverhaul.Players.Player actor) { foreach (var row in actor.Perks) {} }
+                        public void Draw(ProbablyOverhaul.Players.PlayerPerks actor) { foreach (var row in actor.Owned) {} }
                     }
                     public class Reads {
-                        public int Raw(ProbablyOverhaul.Players.Player actor) => actor.Perks.Length; // PO-PROVIDER
-                        public string Caption() => ""player.Perks; ps::perk/example"";
+                        public int Raw(ProbablyOverhaul.Players.PlayerPerks actor) => actor.Owned.Length; // PO-PROVIDER
+                        public string Caption() => ""perks.Owned; ps::perk/example"";
                         public int Good(IHost host) => host.Get<IPort>().Size;
                         public bool Bad(IHost host) {
                             host.TryGet<IPort>(out var alias);

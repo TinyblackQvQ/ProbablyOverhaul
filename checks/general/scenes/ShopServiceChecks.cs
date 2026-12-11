@@ -18,7 +18,7 @@ static class ShopServiceChecks
         var extension = new ServiceExtension();
         content.Load(new ContentMod[] { extension, new BaseContent(), fixture });
         using var player = Player.CreateNew(content.Perks);
-        player.SetCredits(600);
+        player.Get<IPlayerWallet>().SetBalance(600);
         player.Get<StoryFlags>().Set("tutorial.afterhoursIntroduced", true);
         using var shop = new ShopSession(player, content.ItemFactory, content.Shop);
         Check(!shop.TryWelcomeCustomer(fixture.Customer), "only admit customers when open");
@@ -33,19 +33,19 @@ static class ShopServiceChecks
         Check(buyer.Funds == 73 && buyer.Bid(player, testSupply, null) == 28, "external budget and bid edits reach the live visit");
         testSupply.Destroy();
         Check(shop.TryDismissCustomer() && fixture.Departures == 1, "dismiss that customer");
-        Check(!shop.TryUsePhoneService(fixture.Service) && shop.TryUsePhoneService(fixture.Upgrade) && player.Credits == 500,
+        Check(!shop.TryUsePhoneService(fixture.Service) && shop.TryUsePhoneService(fixture.Upgrade) && player.Get<IPlayerWallet>().Balance == 500,
             "charge for the required upgrade before offering its service");
-        Check(!shop.TryUsePhoneService(fixture.Upgrade) && shop.TryUsePhoneService(fixture.Service) && player.Credits == 490,
+        Check(!shop.TryUsePhoneService(fixture.Upgrade) && shop.TryUsePhoneService(fixture.Service) && player.Get<IPlayerWallet>().Balance == 490,
             "enforce one-time upgrades and repeatable paid options");
         try { shop.TryUsePhoneService(fixture.Failed); throw new InvalidOperationException("Expected the registered failure."); }
         catch (ApplicationException) { }
-        Check(player.Credits == 490 && !shop.HasPhoneUpgrade(fixture.Failed), "refund and clear entitlement after a failed upgrade");
+        Check(player.Get<IPlayerWallet>().Balance == 490 && !shop.HasPhoneUpgrade(fixture.Failed), "refund and clear entitlement after a failed upgrade");
         try { shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(fixture.FailedReward); throw new InvalidOperationException("Expected reward preparation to fail."); }
         catch (ApplicationException) { }
-        Check(fixture.Prepared.Lifecycle == ItemLifecycle.Destroyed && player.Credits == 490 && !shop.Get<NetworkAccount>().HasNetworkUpgrade(fixture.FailedReward),
+        Check(fixture.Prepared.Lifecycle == ItemLifecycle.Destroyed && player.Get<IPlayerWallet>().Balance == 490 && !shop.Get<NetworkAccount>().HasNetworkUpgrade(fixture.FailedReward),
             "an external reward initializer can fail without charging, granting access or orphaning an item");
         Check(!shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(fixture.Package) && shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(fixture.Contact) &&
-            shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(fixture.Package) && player.Credits == 464 && !shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(fixture.Package) &&
+            shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(fixture.Package) && player.Get<IPlayerWallet>().Balance == 464 && !shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(fixture.Package) &&
             extension.Applied == 1 && player.HeldItems.Count(content.Items.Get(fixture.Supply)) == 3,"external network definitions grant their own items once through the shop");
         Check(shop.Get<Discount>().Percent.Value == 12, "base and extension both contribute to the same property");
         shop.SetShutterOpen(false);
@@ -67,7 +67,7 @@ static class ShopServiceChecks
         using var restoredPlayer = Player.Restore(content.Perks, player.SaveData(), content.ItemFactory);
         using var restored = new ShopSession(restoredPlayer, content.ItemFactory, content.Shop);
         restored.ReadData(shop.SaveData());
-        Check(restoredPlayer.Credits == 464 && restored.Get<NetworkAccount>().HasNetworkUpgrade(fixture.Package) && restored.HasPhoneUpgrade(fixture.Upgrade) && restored.CurrentDestination?.Id.Equals(fixture.Destination) == true &&
+        Check(restoredPlayer.Get<IPlayerWallet>().Balance == 464 && restored.Get<NetworkAccount>().HasNetworkUpgrade(fixture.Package) && restored.HasPhoneUpgrade(fixture.Upgrade) && restored.CurrentDestination?.Id.Equals(fixture.Destination) == true &&
             fixture.Visits == 2, "restore the purchase and route without replaying callbacks");
         var restoredRate = restored.Get<Discount>().Percent;
         Check(restoredRate.Value == 12 && extension.Applied == 1 && secondShop.Get<Discount>().Percent.Value == 0,

@@ -136,7 +136,7 @@ internal static class Offline
                 "saving an open machine window preserves its dragged position on the restored instance");
         }
         shop.SetShutterOpen(true);
-        while(!shop.CanCloseShutter && shop.TryCallNextCustomer())
+        while(!shop.CanCloseShutter && shop.Get<ShopVisitQueue>().TryCallNext())
         {
             for(int line=0;line<25 && shop.Conversation.IsActive;line++) shop.Conversation.Advance();
             if(!shop.TryDismissCustomer())break;
@@ -163,7 +163,7 @@ internal static class Offline
         Check(shop.TryMoveOutingItem(bag,OutingPocket.Ground,0,2),"return the filled bag to the ground before leaving");
         Check(shop.TryReturnFromOutside(true),"return from ground");
         run.SetDay(2); // Jackson is closed on Monday, the first day.
-        shop.Player.SetCredits(100000);
+        shop.Player.Get<IPlayerWallet>().SetBalance(100000);
         var homeCounter = shop.Counter;
         var fillers = new List<IGameItem>();
         foreach (var grid in new[] { homeCounter, shop.Storage, shop.GetGrid(ShopArea.DisplayCase) })
@@ -192,9 +192,9 @@ internal static class Offline
             shop.TryPlaceSelection(bagSurface, counterSurface, new HashSet<IGameItem>{material}, default, 0, 0),
             "drag a player-owned material out of the bag onto Jackson's weighing counter");
         var sale = new ShopTabletQuote(shop, shop.ShowingCustomerOffer());
-        long beforeSale = shop.Player.Credits;
+        long beforeSale = shop.Player.Get<IPlayerWallet>().Balance;
         Check(!sale.Merchant && sale.Sales.Count == 1 && sale.Sales[0].Item == material && sale.Total > 0 &&
-            sale.Exchange(false) && shop.Player.Credits == beforeSale + sale.Total, "Jackson pays the tablet quote for the material");
+            sale.Exchange(false) && shop.Player.Get<IPlayerWallet>().Balance == beforeSale + sale.Total, "Jackson pays the tablet quote for the material");
         var ids = JacksonInventory(shop);
         var required = new[] { "satchel", "storage_bay", "machine_bay", "furnace", "fridge" }
             .Where(id => shop.Player.HeldItems.Count(content.Items.Get(Id("item/"+id))) == 0).ToList();
@@ -226,8 +226,8 @@ internal static class Offline
             "weigh the selected Jackson offer through the drag path, retaining merchant title");
         var quote=new ShopTabletQuote(shop,shop.ShowingCustomerOffer());
         Check(quote.Merchant && quote.Weighed.Count==1 && quote.Weighed.Price>0,"actual tablet quote recognises the single item");
-        long funds=shop.Player.Credits;
-        Check(quote.Exchange(false) && shop.Player.Credits==funds-quote.Weighed.Price && !VisitTradeStock.Contains(shop.CurrentVisit, offer.Item) &&
+        long funds=shop.Player.Get<IPlayerWallet>().Balance;
+        Check(quote.Exchange(false) && shop.Player.Get<IPlayerWallet>().Balance==funds-quote.Weighed.Price && !VisitTradeStock.Contains(shop.CurrentVisit, offer.Item) &&
             !quote.Exchange(false),"one checkout settles price, transfers ownership and rejects the stale quote");
         var purchased = offer.Item;
         var small = Item("small_morsel");

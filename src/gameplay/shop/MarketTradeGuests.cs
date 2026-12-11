@@ -148,7 +148,7 @@ internal static class MarketTradeGuests
             new ResourceId("ps", "story", "market/price_visitors"), ShopSession.StoreScene, scope =>
             {
                 var shop = scope.Scene<ShopSession>();
-                scope.On(shop.GeneratingCustomers, queue =>
+                scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), queue =>
                 {
                     if (shop.GetMarketPrices() == null) return;
                     foreach (string kind in kinds)

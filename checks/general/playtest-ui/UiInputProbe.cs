@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -107,7 +108,7 @@ internal sealed partial class InputScenarios : MonoBehaviour
         {
             yield return AppraisalTypes();
             fixture.SetDay(2);
-            Scene.Session.Player.SetCredits(100000);
+            Scene.Session.Player.Get<IPlayerWallet>().SetBalance(100000);
             Check(Scene.Session.TryTravelTo(Id("outside_destination/dr_jackson")), "enter Jackson for the capture");
             Check(Scene.Session.CanDiscussTrade,"the wall tablet is available directly on arrival");
             yield return CaptureJackson(Scene.Session);
@@ -166,7 +167,7 @@ internal sealed partial class InputScenarios : MonoBehaviour
     {
         var shop=Scene.Session;
         if(!shop.IsShutterOpen)shop.SetShutterOpen(true);
-        while(!shop.CanCloseShutter && shop.TryCallNextCustomer())
+        while(!shop.CanCloseShutter && shop.Get<ShopVisitQueue>().TryCallNext())
         {
             for(int i=0;i<25 && shop.Conversation.IsActive;i++) shop.Conversation.Advance();
             if(!shop.TryDismissCustomer())break;
@@ -200,7 +201,7 @@ internal sealed partial class InputScenarios : MonoBehaviour
     private IEnumerator Market()
     {
         var shop=Scene.Session;
-        shop.Player.SetCredits(100000);
+        shop.Player.Get<IPlayerWallet>().SetBalance(100000);
         Check(shop.TryTravelTo(Id("outside_destination/dr_jackson")),"enter Jackson's independent counters");
         Check(shop.CanDiscussTrade,"Jackson is open for trade on arrival");
         yield return CaptureJackson(shop);
@@ -243,11 +244,11 @@ internal sealed partial class InputScenarios : MonoBehaviour
         yield return null; yield return null;
         var quote=shop.QuoteWeighedPurchase();
         Check(quote!=null && quote.Count==1,"weighed purchase has one item");
-        long balance=shop.Player.Credits;
+        long balance=shop.Player.Get<IPlayerWallet>().Balance;
         var actions=Scene.WindowRoot.GetComponentsInChildren<Button>().Where(b=>b.transform.parent.name=="Actions" && b.interactable).ToList();
         Check(actions.Count>0,"checkout action enabled");
         yield return pointer.Click(actions[0]);
-        Check(shop.Player.Credits==balance-quote.Price && !VisitTradeStock.Contains(shop.CurrentVisit, offer.Item),"one checkout click pays the quote and transfers the actual item");
+        Check(shop.Player.Get<IPlayerWallet>().Balance==balance-quote.Price && !VisitTradeStock.Contains(shop.CurrentVisit, offer.Item),"one checkout click pays the quote and transfers the actual item");
         yield return new WaitForEndOfFrame();
         VerifyJacksonControls(shop,area);
         Scene.Windows.Close(ShopWindows.Trade);

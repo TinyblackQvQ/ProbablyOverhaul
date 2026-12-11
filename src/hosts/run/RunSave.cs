@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
+using ProbablyOverhaul.Players;
 
 namespace ProbablyOverhaul.NewGame;
 
@@ -13,7 +15,7 @@ public static class RunSave
     {
         if (run == null) throw new ArgumentNullException(nameof(run));
         var snapshot = run.SaveData();
-        library.Save(slot, snapshot, (int)snapshot["day"], (long)snapshot["player"]["credits"], run.Scenario.Id, version, locale, keep,
+        library.Save(slot, snapshot, (int)snapshot["day"], PlayerWallet.ReadSavedBalance((JObject)snapshot["player"]), run.Scenario.Id, version, locale, keep,
             frameworkVersion, mods);
     }
 }

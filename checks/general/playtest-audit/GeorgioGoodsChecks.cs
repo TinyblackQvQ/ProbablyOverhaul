@@ -34,8 +34,8 @@ internal static class GeorgioGoodsChecks
             ("georgio1_1", "large_bottled_water", "item_dehydrated_water_name", null) })
         {
             var visit = new ShopVisit(new ResourceId("ps", "customer", visitor));
-            shop.QueueCustomer(visit, next: true);
-            Require(shop.TryCallNextCustomer() && shop.CurrentVisit == visit, visitor + " arrived");
+            shop.Get<ShopVisitQueue>().Enqueue(visit, next: true);
+            Require(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == visit, visitor + " arrived");
             for (int line = 1; line <= 5; line++)
             {
                 Require(!VisitTradeStock.Items(shop.CurrentVisit).Any() && shop.Conversation.IsActive, visitor + " before line " + line);

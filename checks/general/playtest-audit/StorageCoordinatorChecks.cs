@@ -89,7 +89,7 @@ internal static class StorageCoordinatorChecks
                 rows[0].Items[0].Tabs.SequenceEqual(new[]{1}) && rows[1].Items[0].Tabs.Single()==0, "snapshot links resolve to restored instances and keep distinct selections");
         }
         shop.SetShutterOpen(true);
-        while (!shop.CanCloseShutter && shop.TryCallNextCustomer())
+        while (!shop.CanCloseShutter && shop.Get<ShopVisitQueue>().TryCallNext())
         {
             for (int i=0;i<25 && shop.Conversation.IsActive;i++) shop.Conversation.Advance();
             if (!shop.TryDismissCustomer()) break;

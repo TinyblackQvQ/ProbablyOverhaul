@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Players;
 
 namespace ProbablyOverhaul.Perks;
 
@@ -11,6 +13,7 @@ public sealed class PerkRegistry
     public IReadOnlyList<PerkDefinition> Definitions { get; }
     public bool IsReady { get; private set; }
 
+    public HandlerSlot<Func<Player, PlayerPerks>> CreatePlayerPerks { get; internal set; }
     internal Players.PlayerPropertyRegistry OwnerProperties { get; }
     internal PerkRegistry(Players.PlayerPropertyRegistry ownerProperties)
     {

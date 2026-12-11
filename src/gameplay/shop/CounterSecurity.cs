@@ -300,7 +300,7 @@ public class DefaultCounterSecurityRules : ICounterSecurityRules
             : FactionRanks.Security;
         var flags = c.Player.Get<StoryFlags>();
         var visit = c.Customer;
-        long oldBalance = c.Player.Credits;
+        long oldBalance = c.Player.Get<IPlayerWallet>().Balance;
         var factionNames = c.Shop.Catalog.Factions;
         string degradedFaction = null;
         int securityGain = 0;
@@ -320,12 +320,12 @@ public class DefaultCounterSecurityRules : ICounterSecurityRules
         {
             case SecurityOutcome.WantedCapture:
                 var wanted = visit.Get<IWantedCustomer>();
-                c.Player.AddCredits(Math.Min(long.MaxValue - c.Player.Credits, AdjustReward(c.Player, wanted.Bounty)));
+                c.Player.Get<IPlayerWallet>().Add(Math.Min(long.MaxValue - c.Player.Get<IPlayerWallet>().Balance, AdjustReward(c.Player, wanted.Bounty)));
                 TrackChange(securityFaction,(int)Math.Min(int.MaxValue, AdjustReward(c.Player,5)));
                 if (visit.TryGet<WantedNoticeReference>(out var posted)) flags.Set("arrested/" + posted.NoticeId.FullId,true);
                 break;
             case SecurityOutcome.IllegalGoods:
-                c.Player.AddCredits(Math.Min(long.MaxValue - c.Player.Credits, AdjustReward(c.Player, c.Evidence.Reward)));
+                c.Player.Get<IPlayerWallet>().Add(Math.Min(long.MaxValue - c.Player.Get<IPlayerWallet>().Balance, AdjustReward(c.Player, c.Evidence.Reward)));
                 securityGain = (int)Math.Min(int.MaxValue, AdjustReward(c.Player,c.Evidence.Severity));
                 TrackChange(securityFaction, securityGain);
                 if (visit.Get<ICounterSecuritySubject>().Profile.DegradeFactionOnGoodsReport &&
@@ -345,12 +345,12 @@ public class DefaultCounterSecurityRules : ICounterSecurityRules
                 break;
             case SecurityOutcome.FalseAlarm:
                 TrackChange(securityFaction,-8);
-                if (c.Player.Credits >= 100) c.Player.AddCredits(-50);
+                if (c.Player.Get<IPlayerWallet>().Balance >= 100) c.Player.Get<IPlayerWallet>().Add(-50);
                 flags.Set("security.wrongfulReports",flags.Get<int>("security.wrongfulReports")+1);
                 c.Shop.RecordBusiness(BusinessStatEvent.WrongfulReport);
                 break;
             case SecurityOutcome.Aug when c.Action == CounterAction.Shoot:
-                c.Player.AddCredits(Math.Clamp(100 + c.Shop.Day - flags.Get(ShopStoryContent.AugIntroducedDay,c.Shop.Day),100,250));
+                c.Player.Get<IPlayerWallet>().Add(Math.Clamp(100 + c.Shop.Day - flags.Get(ShopStoryContent.AugIntroducedDay,c.Shop.Day),100,250));
                 TrackChange(FactionRanks.Revolution,2); TrackChange(FactionRanks.Market,2); TrackChange(FactionRanks.Lower,2); TrackChange(securityFaction,8);
                 break;
             case SecurityOutcome.Innocent:
@@ -362,7 +362,7 @@ public class DefaultCounterSecurityRules : ICounterSecurityRules
                 break;
         }
         string T(string key,params object[] args) => string.Format(c.Shop.Text("Mechanic",key),args);
-        long payment = c.Player.Credits-oldBalance;
+        long payment = c.Player.Get<IPlayerWallet>().Balance-oldBalance;
         var identity = visit.TryGet<WantedNoticeReference>(out var warrant)
             ? c.Shop.Catalog.Results.Get(BuiltInFlows.WantedNotices)[warrant.NoticeId].Name : c.Shop.CurrentCustomerName;
         int wrongful = flags.Get<int>("security.wrongfulReports");

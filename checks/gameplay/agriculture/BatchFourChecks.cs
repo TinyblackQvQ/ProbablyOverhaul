@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
 using ProbablyOverhaul.Agriculture;
@@ -272,10 +273,10 @@ internal static class BatchFourChecks
             treatments.Register(external);
             check(treatments.Count == 1 && Use(Item("black_injector")) && treatments.Count == 0,
                 "medicine treats an independently registered player effect without a perk");
-            player.AddCredits(5000);
+            player.Get<IPlayerWallet>().Add(5000);
             check(!shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(FarmConnections.Dna) && shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(FarmConnections.Farmer),"network upgrade enforces prerequisite");
-            long balance = player.Credits;
-            check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(FarmConnections.Dna) && player.Credits == balance - 1250 && !shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(FarmConnections.Dna),
+            long balance = player.Get<IPlayerWallet>().Balance;
+            check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(FarmConnections.Dna) && player.Get<IPlayerWallet>().Balance == balance - 1250 && !shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(FarmConnections.Dna),
                 "network bundle charges once");
             check(player.HeldItems.Count(content.Items.Get(StockItem.Item("plant_dna_disk"))) == 4 &&
                 shop.Counter.Placed.Single(p => p.Item.Definition.Id.Id == "plant_dna_manipulator").Item.Get<IWorkstationAccess>().GetSlot(39).Item?.TryGet<MachineInstructions>(out var manual) == true && manual.Printed != null, "network rewards include the prebuilt machine's instructions and four disks");
@@ -289,8 +290,8 @@ internal static class BatchFourChecks
             }
             check(FarmerWaiting(2) && !FarmerWaiting(3) && FarmerWaiting(5),"the farmer visits after purchase and on the weekly schedule");
             var queued = shop.SaveData()["waiting"].Single(v => (string)v["customer"] == ResourceId.Parse("ps::customer/retired_farmer").FullId);
-            shop.QueueCustomer(ShopVisit.Read(queued,factory,shop),next:true);
-            check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Id == "retired_farmer","call the scheduled farmer first");
+            shop.Get<ShopVisitQueue>().Enqueue(ShopVisit.Read(queued,factory,shop),next:true);
+            check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Id == "retired_farmer","call the scheduled farmer first");
             while (shop.Conversation.IsActive && shop.Conversation.Advance()) { }
             check(shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Id == "plant_analyser"),"the farmer puts the plant analyser on the counter");
             IGameItem last = null;

@@ -97,8 +97,8 @@ internal sealed class PlayerPropertyChecks : ContentMod
         var luck = properties.GetProperty(ShopPlayerProperties.Luck);
         properties.Set(ShopPlayerProperties.DaysSinceAlcoholUse, 3);
         Check(prices.PenaltyPercent == 0, "A clock alone cannot create an addiction.");
-        player.TryAddPerk(alcohol);
-        player.TryAddPerk(narcotic);
+        player.Get<PlayerPerks>().TryAdd(alcohol);
+        player.Get<PlayerPerks>().TryAdd(narcotic);
         properties.Set(ShopPlayerProperties.DaysSinceNarcoticUse, 4);
         Check(prices.PenaltyPercent == 16, "Owned addictions independently affect quotes.");
         int detailLines = 0;
@@ -114,7 +114,7 @@ internal sealed class PlayerPropertyChecks : ContentMod
         Check(drink.BaseValue == 4 && drink.Value == 2 && relief.BaseValue == 2 && relief.Value == 4,
             "Day advancement must preserve temporary offsets.");
         drink.RemoveModifier(prices);
-        Check(prices.PenaltyPercent == 16 && player.TryRemovePerk(narcotic), "Removing one addiction releases its listener.");
+        Check(prices.PenaltyPercent == 16 && player.Get<PlayerPerks>().TryRemove(narcotic), "Removing one addiction releases its listener.");
         relief.RemoveModifier(prices);
         relief.SetBase(5);
         Check(prices.PenaltyPercent == 8, "A cured addiction cannot resume from clock writes.");
@@ -186,14 +186,14 @@ internal sealed class PlayerPropertyChecks : ContentMod
         using (var shop = new ShopSession(queueOwner, content.ItemFactory, content.Shop))
         {
             var queued = new ShopVisit(ScoreGuest);
-            shop.QueueCustomer(queued);
+            shop.Get<ShopVisitQueue>().Enqueue(queued);
             var score = (ScoreState)queued.Get<IScore>();
             score.Score = 37;
             using var otherShop = new ShopSession(restoredOwner, content.ItemFactory, content.Shop);
             otherShop.ReadData(shop.SaveData());
             Check(JToken.DeepEquals(otherShop.SaveData()["waiting"], shop.SaveData()["waiting"]));
             otherShop.SetShutterOpen(true);
-            Check(otherShop.TryCallNextCustomer());
+            Check(otherShop.Get<ShopVisitQueue>().TryCallNext());
             var resumed = (ScoreState)otherShop.CurrentVisit.Get<IScore>();
             Check(resumed.Score == 37 && resumed.Reads == 1 && otherShop.TryDismissCustomer() && resumed.Releases == 1);
             shop.Dispose();
@@ -218,8 +218,8 @@ internal sealed class PlayerPropertyChecks : ContentMod
         reputationState.RestoreState(new Newtonsoft.Json.Linq.JObject(), null);
         Check(standing.Amount == 0);
         Check(restored.SaveData()["components"]["probablystolen::component/properties"].Value<int>("missingmod::player_property/original") == 34);
-        Check(first.TryRemovePerk(MarkupId) && Quote(first) == 240 && Quote(restored) == 300);
-        Check(second.TryAddPerk(MarkupId) && Quote(second) == 150);
+        Check(first.Get<PlayerPerks>().TryRemove(MarkupId) && Quote(first) == 240 && Quote(restored) == 300);
+        Check(second.Get<PlayerPerks>().TryAdd(MarkupId) && Quote(second) == 150);
         first.Properties.RemoveModifier(license, item);
         Check(!first.Properties.Get(license));
         const decimal precise = 1.0000000000000000000000000001m;

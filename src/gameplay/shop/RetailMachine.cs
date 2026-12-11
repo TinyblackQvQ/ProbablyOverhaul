@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -170,8 +171,8 @@ internal sealed class RetailMachine : Workstation, IMachinePowerDraw, IRetailFac
     public bool Collect()
     {
         var p=Shop?.Player;
-        if (p==null || Cash<=0 || p.Credits>long.MaxValue-Cash) return false;
-        long amount=Cash; Cash=0; p.AddCredits(amount); MarkDataChanged(); return true;
+        if (p==null || Cash<=0 || p.Get<IPlayerWallet>().Balance>long.MaxValue-Cash) return false;
+        long amount=Cash; Cash=0; p.Get<IPlayerWallet>().Add(amount); MarkDataChanged(); return true;
     }
     private bool CanPower(out IItemPower power)
     {

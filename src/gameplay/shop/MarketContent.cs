@@ -31,7 +31,7 @@ internal static class MarketContent
         plan.OnRegister(BuiltInFlows.MarketEvents, writer => writer.OnShopCreated(shop =>
             shop.Events.Subscribe<OpeningMarketDay>(day => shop.Get<ShopCalendar>().LearnMarketDates(day.Events))));
         plan.OnRegister(BuiltInFlows.MarketEvents, writer => writer.OnShopCreated(shop =>
-            shop.GeneratingMarketVisitors += static (s, queue) => s.GetMarketEvents()?.GenerateVisitors(s, queue)));
+            shop.Get<ShopVisitQueue>().GeneratingMarketVisitors += static (s, queue) => s.GetMarketEvents()?.GenerateVisitors(s, queue)));
         WorldMarketCalendar.RegisterWorld(plan);
         MarketVisitors.Register(plan);
         MarketTradeGuests.Register(plan);

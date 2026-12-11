@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using DG.Tweening;
 using ProbablyOverhaul.Shop;
@@ -64,10 +65,10 @@ public class CounterArrestView : IDisposable
                 var visit = escort;
                 escort = arrested = null;
                 Escaped = false;
-                long previous = shop.Player.Credits;
+                long previous = shop.Player.Get<IPlayerWallet>().Balance;
                 shop.Get<CounterSecuritySession>().FinishReportEscort(visit);
                 current = shop.CurrentVisit;
-                if (shop.Player.Credits != previous) audio.Channel<Audio.EffectsChannel>().Play(ShopWindows.CashRegister);
+                if (shop.Player.Get<IPlayerWallet>().Balance != previous) audio.Channel<Audio.EffectsChannel>().Play(ShopWindows.CashRegister);
             }
         }
         if (departing) return;

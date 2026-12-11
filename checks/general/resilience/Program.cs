@@ -721,7 +721,7 @@ internal static class Program
         Check(shop.Storage.Width >= 1 && shop.Storage.Width < 24, "Minimalist perk shrinks storage safely");
 
         // Shop improvements & showcase expand preserve coordinates.
-        run.Player.AddCredits(50_000);
+        run.Player.Get<IPlayerWallet>().Add(50_000);
         var display = shop.GetGrid(ShopArea.DisplayCase);
         var sign = content.ItemFactory.Create(Id("item/sign_water"));
         Check(shop.Counter.Place(sign, 0, 0) && shop.TryMove(ShopArea.Counter, 0, 0, ShopArea.DisplayCase, 1, 1),
@@ -737,7 +737,7 @@ internal static class Program
             "renting hides all advanced offers and prevents direct purchase");
         var lease = shop.GetLease();
         long price = shop.Get<ShopTenancy>().PropertyPrice;
-        run.Player.AddCredits(price);
+        run.Player.Get<IPlayerWallet>().Add(price);
         Check(lease.TakeMortgage(run.Player,shop.Day,price,.25m,0,2) && lease.TryPay(run.Player,lease.DueDay) &&
             advanced.All(upgrade => !upgrade.IsVisible.Value(shop)), "advanced offers stay hidden during the mortgage");
         Check(lease.TryPay(run.Player,lease.DueDay) && advanced.All(upgrade => upgrade.IsVisible.Value(shop)),
@@ -767,8 +767,8 @@ internal static class Program
         sec.ChangeRaw(200);   // clamped to 100 -> SEC_RELIABLE_VENDOR
         shop.SetShutterOpen(true);
         var whale = new ShopVisit(ResilienceMod.WhaleCustomer);
-        shop.QueueCustomer(whale, next: true);
-        Check(shop.TryCallNextCustomer() && shop.CustomerBudget == long.MaxValue,
+        shop.Get<ShopVisitQueue>().Enqueue(whale, next: true);
+        Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CustomerBudget == long.MaxValue,
             "Extreme customer budget with stacked rank/endorsement/attractiveness bonuses saturates to long.MaxValue");
 
         // Extreme negative penalty clamps bid to 0, extreme positive multiplier saturates without OverflowException.
@@ -787,8 +787,8 @@ internal static class Program
         var lower = run.Player.Reputation.ForFaction(FactionRanks.Lower);
         lower.ChangeRaw(-60);
         var llBuyer = new ShopVisit(Id("customer/lower_level_flexi_buyer"));
-        shop.QueueCustomer(llBuyer, next: true);
-        Check(shop.TryCallNextCustomer(), "welcome lower level buyer");
+        shop.Get<ShopVisitQueue>().Enqueue(llBuyer, next: true);
+        Check(shop.Get<ShopVisitQueue>().TryCallNext(), "welcome lower level buyer");
         using var illegal = content.ItemFactory.Create(Id("item/sec_box"));
         Check(!shop.CurrentVisit.Get<ICustomerStock>().TryOffer(illegal, queueWhenFull: false) && !VisitTradeStock.Contains(shop.CurrentVisit, illegal) &&
             !shop.FrontCounter.Contains(illegal) && !shop.TryQuoteTrade(illegal, out _, out _),
@@ -971,8 +971,8 @@ internal static class Program
                 // Customer bottle confrontation via WaterTestStrip.
                 rShop.SetShutterOpen(true);
                 var waterBuyer = new ShopVisit(Id("customer/generic_water_buyer"));
-                rShop.QueueCustomer(waterBuyer, next: true);
-                Check(rShop.TryCallNextCustomer(), "welcome water customer");
+                rShop.Get<ShopVisitQueue>().Enqueue(waterBuyer, next: true);
+                Check(rShop.Get<ShopVisitQueue>().TryCallNext(), "welcome water customer");
                 while (rShop.Conversation.IsActive) rShop.Conversation.Advance();
                 var guestBottle = content.ItemFactory.Create(Id("item/bottled_water"));
                 guestBottle.Get<ILiquidContainer>().SetContents(dirty);
@@ -1015,8 +1015,8 @@ internal static class Program
             shop.SetShutterOpen(true);
             var fugitive = new ShopVisit(Id("customer/lower_level_flexi_buyer"));
             fugitive.Data["carryContraband"] = true;
-            shop.QueueCustomer(fugitive, next: true);
-            Check(shop.TryCallNextCustomer(), "welcome ordinary fugitive customer");
+            shop.Get<ShopVisitQueue>().Enqueue(fugitive, next: true);
+            Check(shop.Get<ShopVisitQueue>().TryCallNext(), "welcome ordinary fugitive customer");
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
             var contraband = content.ItemFactory.Create(Id("item/dream_dust"));
             Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(contraband, queueWhenFull: false), "offer contraband for arrest trigger");
@@ -1174,7 +1174,7 @@ internal static class Program
             s.SetShutterOpen(true);
             while (!s.CanCloseShutter)
             {
-                if (s.CurrentVisit == null) s.TryCallNextCustomer();
+                if (s.CurrentVisit == null) s.Get<ShopVisitQueue>().TryCallNext();
                 else if (!s.TryDismissCustomer()) s.Conversation.Advance();
             }
             s.SetShutterOpen(false);
@@ -1198,7 +1198,7 @@ internal static class Program
             run.Mount(runtime);
             var shop = run.Shop;
             shop.Mount(runtime);
-            run.Player.AddCredits(5_000);
+            run.Player.Get<IPlayerWallet>().Add(5_000);
             shop.Get<ResilienceMod.IModShopState>().Tag = 77;
 
             var extBay = content.ItemFactory.Create(Id("item/machine_bay_ext"));
@@ -1347,13 +1347,13 @@ internal static class Program
             run.Mount(runtime);
             var shop = run.Shop;
             shop.Mount(runtime);
-            run.Player.AddCredits(50_000);
+            run.Player.Get<IPlayerWallet>().Add(50_000);
             shop.SetShutterOpen(true);
             var playerItem = content.ItemFactory.Create(ResilienceMod.ModSmallBattery);
             Check(shop.FrontCounter.PlaceInFirstSpace(playerItem), "place player item on FrontCounter before merchant arrival");
 
-            shop.QueueCustomer(new ShopVisit(ResilienceMod.WhaleCustomer), next: true);
-            Check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Equals(ResilienceMod.WhaleCustomer),
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(ResilienceMod.WhaleCustomer), next: true);
+            Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Equals(ResilienceMod.WhaleCustomer),
                 "open the test merchant's visit");
             int displayCells = shop.FrontCounter.Width * shop.FrontCounter.Height;
             for (int i = 0; i <= displayCells; i++)
@@ -1405,7 +1405,7 @@ internal static class Program
             run.Mount(runtime);
             var shop = run.Shop;
             shop.Mount(runtime);
-            run.Player.AddCredits(5_000);
+            run.Player.Get<IPlayerWallet>().Add(5_000);
             Check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/marketplace_requests")),
                 "purchase marketplace_requests upgrade");
             run.Player.Reputation.ForFaction(FactionRanks.Revolution).ChangeRaw(25);
@@ -1433,11 +1433,11 @@ internal static class Program
                     "Restored Revolution order preserves original sender");
                 var validCard = content.ItemFactory.Create(Id("item/sec_keycard"));
                 Check(rShop.Storage.PlaceInFirstSpace(validCard), "place deliverable sec_keycard");
-                long creditsBefore = restored.Player.Credits;
+                long creditsBefore = restored.Player.Get<IPlayerWallet>().Balance;
                 double revBefore = restored.Player.Reputation.ForFaction(FactionRanks.Revolution).Amount;
                 Check(rShop.Get<ShopOrderBoard>().CanDeliverOrder(rOrder) && rShop.Get<ShopOrderBoard>().TryDeliverOrder(rOrder) &&
                       rOrder.Delivered && rShop.Get<ShopOrderBoard>().DeliveryCount(orderId) == 1 &&
-                      restored.Player.Credits == creditsBefore + rOrder.Definition.Credits &&
+                      restored.Player.Get<IPlayerWallet>().Balance == creditsBefore + rOrder.Definition.Credits &&
                       restored.Player.Reputation.ForFaction(FactionRanks.Revolution).Amount > revBefore,
                     "Delivering Revolution order awards credits, reputation and increments DeliveryCount");
             }
@@ -1469,7 +1469,7 @@ internal static class Program
         // 4. Direct drop into installed vending_machine facility accepts eligible items and rejects ineligible/customer stock.
         using (var vRun = NewRun(content, "apprentice", "normal", skipIntro: true))
         {
-            vRun.Player.AddCredits(5000);
+            vRun.Player.Get<IPlayerWallet>().Add(5000);
             vRun.Mount(runtime);
             var vShop = vRun.Shop;
             vShop.Mount(runtime);
@@ -1489,7 +1489,7 @@ internal static class Program
             Check(moved == 1 && !vShop.Storage.Contains(ingot) && shelf.Contains(ingot) &&
                   vShop.Storage.Contains(bottle) && !shelf.Contains(bottle),
                 "DropIntoFacility moves eligible items to vending_machine shelf and leaves ineligible items in storage");
-            Check(vShop.TryCallNextCustomer(), "welcome visitor before offering customer stock");
+            Check(vShop.Get<ShopVisitQueue>().TryCallNext(), "welcome visitor before offering customer stock");
             vShop.CurrentVisit.Get<ICustomerStock>().TryOffer(Id("item/metal_ingot"));
             var customerIngot = VisitTradeStock.Items(vShop.CurrentVisit).First();
             var frontSelection = new HashSet<IGameItem>(ItemReferenceComparer.Instance) { customerIngot };
@@ -1560,7 +1560,7 @@ internal static class Program
             gRun.Mount(runtime);
             var gShop = gRun.Shop;
             bool queued = false;
-            using var hook = gShop.GeneratingCustomers.Subscribe(e =>
+            using var hook = gShop.Events.GetEvent<GenerateShopCustomers>().Subscribe(e =>
             {
                 if (queued) return;
                 queued = true;
@@ -1577,7 +1577,7 @@ internal static class Program
             });
             gShop.Mount(runtime);
             gShop.SetShutterOpen(true);
-            Check(gShop.TryCallNextCustomer() &&
+            Check(gShop.Get<ShopVisitQueue>().TryCallNext() &&
                   gShop.CurrentVisit?.Customer.Equals(Id("customer/merc_gun_buyer")) == true,
                 "Welcome deterministic firearm service commission customer");
             while (gShop.Conversation.IsActive) gShop.Conversation.Advance();
@@ -1660,13 +1660,13 @@ internal static class Program
                 var restoredCargo = VisitTradeStock.Items(restoredShop.CurrentVisit).Single(item => item.Definition.Id.Equals(cargo.Definition.Id));
                 var restoredBattery = restoredCargo.Components.Contents.ContainedItems.Single(item => item.Definition.Id.Equals(battery.Definition.Id));
                 var restoredEvidence = restoredShop.Get<CounterSecuritySession>().SecurityRulesFor(restoredVisit).EvaluateEvidence(restoredShop, restoredVisit);
-                var credits = restored.Player.Credits;
+                var credits = restored.Player.Get<IPlayerWallet>().Balance;
                 var unusedSpareCount = restored.Player.HeldItems.Count(spare.Definition);
                 Check(restoredEvidence.Reward == expectedReward && restoredEvidence.Severity == Math.Max(2, cardLevel) &&
                       restoredShop.Get<CounterSecuritySession>().TryAct(restored.Player, restoredVisit, CounterAction.Report),
                     "Actual report on restored customer work uses the same evidence");
                 for (int line = 0; line < 16 && restoredShop.Conversation.IsActive; line++) restoredShop.Conversation.Advance();
-                Check(restored.Player.Credits == credits + expectedReward && restored.Player.HeldItems.Contains(ownPart) &&
+                Check(restored.Player.Get<IPlayerWallet>().Balance == credits + expectedReward && restored.Player.HeldItems.Contains(ownPart) &&
                       restored.Player.HeldItems.Contains(restoredBattery) && restoredShop.Counter.Owns(restoredBattery) &&
                       restored.Player.HeldItems.Count(spare.Definition) == unusedSpareCount + 1 &&
                       ownPart.Lifecycle == ItemLifecycle.Alive && customerPart.Lifecycle == ItemLifecycle.Destroyed &&

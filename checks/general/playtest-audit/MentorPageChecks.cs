@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -45,8 +46,8 @@ internal static class MentorPageChecks
         var runtime = new ItemRuntimeContext(events);
         run.Mount(runtime); shop.Mount(runtime);
         shop.SetShutterOpen(true);
-        shop.QueueCustomer(new ShopVisit(ResourceId.Parse("ps::customer/mentor_event_tip")), next: true);
-        Require(shop.TryCallNextCustomer(), "mentor event tutorial begins");
+        shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(ResourceId.Parse("ps::customer/mentor_event_tip")), next: true);
+        Require(shop.Get<ShopVisitQueue>().TryCallNext(), "mentor event tutorial begins");
         for (int i = 0; i < 7; i++) Require(shop.Conversation.Advance(), "mentor event tutorial line");
         var eventPage = shop.FrontCounter.Placed.Single(p => p.Item.Definition.Id.Equals(ShopStoryContent.Paper)).Item;
         var printedEvent = eventPage.Get<HandwrittenNote>();
@@ -57,9 +58,9 @@ internal static class MentorPageChecks
         ShopStoryContent.GiveMentorPage(shop, "shotgun");
         var shotgun = shop.FrontCounter.Placed.Last(p => p.Item.Definition.Id.Equals(ShopStoryContent.Paper)).Item;
         Keep(shotgun);
-        shop.QueueCustomer(new ShopVisit(ResourceId.Parse("ps::customer/appraisalBoardIntro")), next: true);
-        shop.Player.SetCredits(1000);
-        Require(shop.TryCallNextCustomer(), "board member arrives");
+        shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(ResourceId.Parse("ps::customer/appraisalBoardIntro")), next: true);
+        shop.Player.Get<IPlayerWallet>().SetBalance(1000);
+        Require(shop.Get<ShopVisitQueue>().TryCallNext(), "board member arrives");
         for (int i = 0; i < 7; i++) shop.Conversation.Advance();
         Require(shop.Conversation.Choose(2) && shop.Conversation.Advance() && shop.Conversation.Advance(), "join appraisal guild");
         var appraisal = shop.FrontCounter.Placed.Single(p => p.Item.Definition.Id.Equals(ShopStoryContent.Paper) && p.Item != shotgun).Item;

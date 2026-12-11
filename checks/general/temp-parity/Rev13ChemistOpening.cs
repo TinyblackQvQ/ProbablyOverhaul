@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Shop;
 // TEMP-PARITY: REV13 — the chemist opening schedules the cartel introduction first.
 using System;
 using ProbablyOverhaul.Content;
@@ -27,7 +28,7 @@ static class Program
         run.Mount(runtime);
         run.Shop.Mount(runtime);
         run.Shop.SetShutterOpen(true);
-        if (!run.Shop.TryCallNextCustomer() || run.Shop.CurrentVisit?.Customer.Equals(ResourceId.Parse("ps::customer/cartelIntro")) != true)
+        if (!run.Shop.Get<ShopVisitQueue>().TryCallNext() || run.Shop.CurrentVisit?.Customer.Equals(ResourceId.Parse("ps::customer/cartelIntro")) != true)
             throw new InvalidOperationException("REV13 chemist day-one visitor differs.");
     }
 }

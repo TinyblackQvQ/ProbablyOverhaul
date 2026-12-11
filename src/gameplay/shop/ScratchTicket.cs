@@ -78,8 +78,8 @@ internal sealed class ScratchTicket : ItemComponent,IScratchTicket,IItemWindow,I
     {
         if (mask != 7 || UnitValue <= 0 || Owner?.Lifecycle != ItemLifecycle.Alive || !player.HeldItems.Contains(Owner)) return false;
         var amount = UnitValue;
-        if (player.Credits > long.MaxValue-amount) return false;
-        Owner.Destroy(); player.AddCredits(amount); return true;
+        if (player.Get<IPlayerWallet>().Balance > long.MaxValue-amount) return false;
+        Owner.Destroy(); player.Get<IPlayerWallet>().Add(amount); return true;
     }
     public ItemWindowContent Build(IGameItem item) => new ItemHostedWindow(new Unity.ScratchTicketWindow(this));
     public string StateKey => "ps::component/scratcher";

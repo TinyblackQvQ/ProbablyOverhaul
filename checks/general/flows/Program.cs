@@ -1072,8 +1072,8 @@ internal static class InteractionFlowChecks
         var shop = run.Shop;
         shop.Mount(runtime);
         shop.SetShutterOpen(true);
-        shop.QueueCustomer(new ShopVisit(ResourceId.Parse("ps::customer/thief")), next: true);
-        if (!shop.TryCallNextCustomer())
+        shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(ResourceId.Parse("ps::customer/thief")), next: true);
+        if (!shop.Get<ShopVisitQueue>().TryCallNext())
             throw new InvalidOperationException("Failed to call test seller visit.");
         for (int i = 0; i < 8 && shop.Conversation.IsActive; i++) shop.Conversation.Advance();
 
@@ -1405,16 +1405,16 @@ partial class Program
         if (estVal <= 0 || estBasis <= 0)
             throw new InvalidOperationException("Public TradeValue.Estimate failed.");
 
-        shop.QueueCustomer(new ShopVisit(buyerId), next: true);
-        if (!shop.TryCallNextCustomer())
+        shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(buyerId), next: true);
+        if (!shop.Get<ShopVisitQueue>().TryCallNext())
             throw new InvalidOperationException("Failed to call trade customer for quote check.");
         shop.TryExplainCounterPrice(gadget, out var dir, out var quotedPrice, priceLines.Add);
         if (dir != TradeDirection.PlayerSells || !quotedPrice.HasValue || priceLines.Count == 0)
             throw new InvalidOperationException("Public ShopSession.TryExplainCounterPrice failed to emit read-only quote lines.");
 
         shop.TryDismissCustomer();
-        shop.QueueCustomer(new ShopVisit(ResourceId.Parse("ps::customer/scavAppraisal")), next: true);
-        if (!shop.TryCallNextCustomer())
+        shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(ResourceId.Parse("ps::customer/scavAppraisal")), next: true);
+        if (!shop.Get<ShopVisitQueue>().TryCallNext())
             throw new InvalidOperationException("Failed to call appraisal visitor.");
         for (int i = 0; i < 8 && shop.Conversation.IsActive; i++) shop.Conversation.Advance();
         IGameItem commission = null;
@@ -2141,8 +2141,8 @@ partial class Program
             // 3. CustomerProfiles + CustomerBudgetAdjustment + BargainingRules + CounterSecurityPolicies
             shop.SetShutterOpen(true);
             shop.Player.Get<StoryFlags>().Set("tutorial.bargainingIntroduced", true);
-            shop.QueueCustomer(new ShopVisit(customCustomerId), next: true);
-            if (!shop.TryCallNextCustomer() || shop.CurrentVisit == null || budgetHooks == 0 || shop.CurrentVisit.Budget < 200)
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(customCustomerId), next: true);
+            if (!shop.Get<ShopVisitQueue>().TryCallNext() || shop.CurrentVisit == null || budgetHooks == 0 || shop.CurrentVisit.Budget < 200)
                 throw new InvalidOperationException("CustomerBudgetAdjustment or custom CustomerReception profile failed.");
             var visit = shop.CurrentVisit;
             if (visit.Get<ICounterSecuritySubject>().Profile.ReportFactionChange != -12)
@@ -2163,15 +2163,15 @@ partial class Program
                 throw new InvalidOperationException("CounterSecurityPolicyDefinition.SettleHandler check failed.");
 
             // 4. CustomerProfiles AssembleHandler hook on vanilla visitor (officerLunVisit)
-            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("officerLunVisit")), next: true);
-            if (!shop.TryCallNextCustomer() || profileAssembleHooks != 1)
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("officerLunVisit")), next: true);
+            if (!shop.Get<ShopVisitQueue>().TryCallNext() || profileAssembleHooks != 1)
                 throw new InvalidOperationException("CustomerReceptionProfileDefinition.AssembleHandler check failed.");
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
             shop.TryDismissCustomer();
 
             // 5. AppraisalPolicies
-            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("scavAppraisal")), next: true);
-            if (!shop.TryCallNextCustomer() || shop.CurrentVisit == null)
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("scavAppraisal")), next: true);
+            if (!shop.Get<ShopVisitQueue>().TryCallNext() || shop.CurrentVisit == null)
                 throw new InvalidOperationException("Failed to admit scavAppraisal for AppraisalPolicy check.");
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
             using var hand = reg.ItemFactory.Create(StockItem.Item("hand"));
@@ -2228,8 +2228,8 @@ partial class Program
             // 1a. Selling at budget 0 grants faction reputation and completes trade.
             // Also verify hospitalAdmin (IsPersonalUse == false) still reports chem crime on lethal/mislabeled chem but does NOT generate a handnote/return visit,
             // and Unusable Immunivax does NOT trigger ChemicalFeedback (matches vanilla REV13).
-            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("hospitalAdmin")), next: true);
-            if (!shop.TryCallNextCustomer() || shop.CurrentVisit == null)
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("hospitalAdmin")), next: true);
+            if (!shop.Get<ShopVisitQueue>().TryCallNext() || shop.CurrentVisit == null)
                 throw new InvalidOperationException("Failed to call hospitalAdmin.");
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
             shop.CurrentVisit.Budget = 0;
@@ -2250,8 +2250,8 @@ partial class Program
             shop.TryDismissCustomer();
 
             // 1b. Selling ghostwater (band 3: 97% water) claimed as pure_water (band 0 -> 4x weight = 3000 mL >= 2500) -> ghostwater threat note + Endangerment
-            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("corporateBuyer")), next: true);
-            if (!shop.TryCallNextCustomer() || shop.CurrentVisit == null)
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("corporateBuyer")), next: true);
+            if (!shop.Get<ShopVisitQueue>().TryCallNext() || shop.CurrentVisit == null)
                 throw new InvalidOperationException("Failed to call corporateBuyer.");
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
             using var ghostBottle = reg.ItemFactory.Create(StockItem.Item("bottled_water"));
@@ -2269,8 +2269,8 @@ partial class Program
             shop.TryDismissCustomer();
 
             // 1c. Selling lethal zyanide-spiked drink to personal-use customer -> next-day Handnote + rep loss + crime
-            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("generic_water_buyer")), next: true);
-            if (!shop.TryCallNextCustomer() || shop.CurrentVisit == null)
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("generic_water_buyer")), next: true);
+            if (!shop.Get<ShopVisitQueue>().TryCallNext() || shop.CurrentVisit == null)
                 throw new InvalidOperationException("Failed to call generic_water_buyer for lethal drink test.");
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
             shop.CurrentVisit.Budget = 1000;
@@ -2291,7 +2291,7 @@ partial class Program
             {
                 for (int i = 0; i < 96 && !shop.CanCloseShutter && !shop.ClosedForDay; i++)
                 {
-                    if (shop.CurrentVisit == null) { if (!shop.TryCallNextCustomer()) break; }
+                    if (shop.CurrentVisit == null) { if (!shop.Get<ShopVisitQueue>().TryCallNext()) break; }
                     else if (!shop.TryDismissCustomer())
                     {
                         if (!shop.Conversation.IsActive) break;
@@ -2317,8 +2317,8 @@ partial class Program
 
             // 1d. Selling mislabeled Caffeine Pill with HandnoteChancePercent = 0 -> Returning refund visitor in customer queue
             handnoteChance = 0;
-            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("spacerMedical")), next: true);
-            if (!shop.TryCallNextCustomer() || shop.CurrentVisit == null)
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("spacerMedical")), next: true);
+            if (!shop.Get<ShopVisitQueue>().TryCallNext() || shop.CurrentVisit == null)
                 throw new InvalidOperationException("Failed to call spacerMedical for mislabel refund test.");
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
             shop.CurrentVisit.Budget = 1000;
@@ -2333,22 +2333,22 @@ partial class Program
             while (shop.CurrentVisit == null || !shop.CurrentVisit.Customer.Equals(TradeFeedback.FeedbackCustomerId))
             {
                 if (shop.CurrentVisit != null) shop.TryDismissCustomer();
-                if (!shop.TryCallNextCustomer())
+                if (!shop.Get<ShopVisitQueue>().TryCallNext())
                     throw new InvalidOperationException("Returning chemical_feedback visitor was not inserted into customer queue.");
             }
             while (shop.Conversation.IsActive && shop.Conversation.Current.Choices.Count == 0)
                 shop.Conversation.Advance();
             if (!shop.Conversation.IsActive || shop.Conversation.Current.Choices.Count < 2)
                 throw new InvalidOperationException("Returning refund visitor did not present accept/refuse choices.");
-            long cashBeforeRefund = shop.Player.Credits;
+            long cashBeforeRefund = shop.Player.Get<IPlayerWallet>().Balance;
             shop.Conversation.Choose(0);
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
-            if (shop.Player.Credits >= cashBeforeRefund)
+            if (shop.Player.Get<IPlayerWallet>().Balance >= cashBeforeRefund)
                 throw new InvalidOperationException("Accepting refund did not deduct customer refund credits.");
 
             // 1e. Selling non-toxic euphoric drink (euphoria >= Mild) to personal-use buyer -> returns as FeedbackBuyerCustomerId with 3x budget
-            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("waterSpace2")), next: true);
-            if (!shop.TryCallNextCustomer() || shop.CurrentVisit == null)
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("waterSpace2")), next: true);
+            if (!shop.Get<ShopVisitQueue>().TryCallNext() || shop.CurrentVisit == null)
                 throw new InvalidOperationException("Failed to call waterSpace2 for returning buyer test.");
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
             shop.CurrentVisit.Budget = 1000;
@@ -2369,7 +2369,7 @@ partial class Program
             while (shop.CurrentVisit == null || !shop.CurrentVisit.Customer.Equals(TradeFeedback.FeedbackBuyerCustomerId))
             {
                 if (shop.CurrentVisit != null) shop.TryDismissCustomer();
-                if (!shop.TryCallNextCustomer())
+                if (!shop.Get<ShopVisitQueue>().TryCallNext())
                     throw new InvalidOperationException("Returning euphoric chemical_returning_buyer was not inserted into customer queue.");
             }
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
@@ -2919,7 +2919,7 @@ partial class Program
                 }
             });
             shop.SetShutterOpen(true);
-            if (!shop.TryCallNextCustomer() || !shop.CurrentVisit.Customer.Equals(replaceVisitorId))
+            if (!shop.Get<ShopVisitQueue>().TryCallNext() || !shop.CurrentVisit.Customer.Equals(replaceVisitorId))
                 throw new InvalidOperationException("Replaced customer did not arrive.");
             var cInfo = ProbablyOverhaul.Presentation.CustomerTooltipBlocks.Build(shop, shop.CurrentVisit,
                 modifiers: ItemInfoModifiers.Expand);
@@ -2928,7 +2928,7 @@ partial class Program
             shop.TryDismissCustomer();
             for (int i = 0; i < 64 && !shop.CanCloseShutter && !shop.ClosedForDay; i++)
             {
-                if (shop.CurrentVisit == null) { if (!shop.TryCallNextCustomer()) break; }
+                if (shop.CurrentVisit == null) { if (!shop.Get<ShopVisitQueue>().TryCallNext()) break; }
                 else if (!shop.TryDismissCustomer())
                 {
                     if (!shop.Conversation.IsActive) break;

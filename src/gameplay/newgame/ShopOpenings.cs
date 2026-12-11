@@ -77,7 +77,7 @@ public static class ShopOpenings
             if (owner.TryGet<TreatableAddictions>(out var addictions)) addictions.Unregister(this);
             base.OnDetach(owner);
         }
-        public bool TryTreat(Player player) => player.TryRemovePerk(Id);
+        public bool TryTreat(Player player) => player.Get<PlayerPerks>().TryRemove(Id);
     }
     private sealed class DependencePerk : TreatablePerk
     {
@@ -182,7 +182,7 @@ public static class ShopOpenings
             var hoarder = Perk("hoarder");
             w.Register(new Perks.PerkDefinition(hoarder,null,null,Option(hoarder,0,Array.Empty<ResourceId>()),
                 beforeStartingItems:run => run.Shop.PlaceHoarderPiles()));
-            Start("saving",1,run => run.Player.AddCredits(150), null,150);
+            Start("saving",1,run => run.Player.Get<IPlayerWallet>().Add(150), null,150);
             Start("bad_lease",-1,run => run.Shop.GetLease().AdjustWeeklyRent(40), null,40);
             Property(Perk("convict"), -1, ShopPlayerProperties.ReportRewardMultiplier, .75m, new[] { Perk("model_citizen") },
                 run => run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(-30), -30, 25);
@@ -341,11 +341,11 @@ public static class ShopOpenings
             Scenario("water_merchant", "water_merchant", "Water Merchant", "Test, purify and bottle water for sale.", run => WaterMerchant(run, factory));
             Scenario("hydroponic_farmer", "hydroponic_farmer", "Hydroponic Farmer", "Grow crops in two equipped hydroponic systems.",
                 run => FarmConnections.StartHydroponics(run, factory));
-            Scenario("rock_bottom", "rock_bottom", "Rock Bottom", "Start without cash or supplies.", run => run.Player.SetCredits(0), true);
+            Scenario("rock_bottom", "rock_bottom", "Rock Bottom", "Start without cash or supplies.", run => run.Player.Get<IPlayerWallet>().SetBalance(0), true);
             Scenario("fence", "fence", "Fence", "Start with black-market stock and connections.", run =>
             {
                 run.Shop.GetLease().AdjustWeeklyRent(50);
-                run.Player.AddCredits(-150);
+                run.Player.Get<IPlayerWallet>().Add(-150);
                 run.Player.Reputation.ForFaction(FactionRanks.Market).ChangeRaw(30);
                 run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(-30);
                 run.Shop.AddStartingItem(StockItem.Item("smuggler_bay"), prepare: Shabby);
@@ -359,7 +359,7 @@ public static class ShopOpenings
             {
                 run.Player.Properties.Set(ShopPlayerProperties.CartelAccess, true);
                 run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(-15);
-                run.Player.AddCredits(-300);
+                run.Player.Get<IPlayerWallet>().Add(-300);
                 FarmConnections.ChemistryStock(factory,(id, prepare) => run.Shop.AddStartingItem(StockItem.Item(id), prepare: prepare), true);
                 run.Shop.Get<NetworkAccount>().GrantNetworkAccess(FarmConnections.Chemist);
             }, true);
@@ -367,7 +367,7 @@ public static class ShopOpenings
             {
                 run.Shop.Get<NetworkAccount>().GrantNetworkAccess(FirearmLicensing.Gunsmith);
                 run.Shop.Get<FirearmLicensing>().GrantStartingPermit();
-                run.Player.AddCredits(-450);
+                run.Player.Get<IPlayerWallet>().Add(-450);
                 run.Shop.GetLease().AdjustWeeklyRent(50);
                 run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(25);
                 run.Shop.AddStartingItem(StockItem.Item("printer"), prepare: it =>
@@ -455,7 +455,7 @@ public static class ShopOpenings
 
     private static void Apprentice(GameRun run)
     {
-        run.Player.AddCredits(-50);
+        run.Player.Get<IPlayerWallet>().Add(-50);
         run.Shop.AddStartingItem(StockItem.Item("storage_bay"), prepare: Shabby);
         foreach (var id in new[] { "processed_meat", "processed_meat", "processed_juice", "toothpaste", "toothpaste", "toilet_paper", "toilet_paper" })
             run.Shop.AddStartingItem(StockItem.Item(id));
@@ -483,7 +483,7 @@ public static class ShopOpenings
                 if (!cell.Get<IItemPower>().TrySupply(75)) throw new InvalidOperationException("Cannot prepare the starting energy credit.");
             });
         });
-        run.Player.AddCredits(-200);
+        run.Player.Get<IPlayerWallet>().Add(-200);
         run.Shop.Get<NetworkAccount>().GrantNetworkAccess(FarmConnections.Water);
     }
 

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Trading;
 
@@ -18,14 +19,14 @@ public sealed class ShopStockOffer
         using var transfer = ItemPossession.BeginTransfer();
         shop.RequireAccess();
         var stock = VisitTradeStock.Find(Visit);
-        if (agreedPrice < 0 || shop.Player.Credits < agreedPrice || Visit != shop.CurrentVisit || shop.ActiveTrade is not { IsClosed: false } ||
+        if (agreedPrice < 0 || shop.Player.Get<IPlayerWallet>().Balance < agreedPrice || Visit != shop.CurrentVisit || shop.ActiveTrade is not { IsClosed: false } ||
             stock?.Entries.TryGetValue(Item, out var original) != true || !original.Basis.HasValue ||
             !shop.FrontCounter.RemoveStock(Item)) return false;
         stock.Release(Item);
         try
         {
             shop.Counter.RestoreDetached(Item);
-            shop.Player.AddCredits(-agreedPrice);
+            shop.Player.Get<IPlayerWallet>().Add(-agreedPrice);
         }
         catch
         {

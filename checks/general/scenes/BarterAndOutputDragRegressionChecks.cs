@@ -81,8 +81,8 @@ internal static partial class BarterAndOutputDragRegressionChecks
         int salesSettled = 0;
         shop.SaleSettled += (_, _) => salesSettled++;
 
-        shop.QueueCustomer(new ShopVisit(new ResourceId("ps", "customer", "normalFoodBarter")), next: true);
-        Check(shop.TryCallNextCustomer(), "call normalFoodBarter");
+        shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(new ResourceId("ps", "customer", "normalFoodBarter")), next: true);
+        Check(shop.Get<ShopVisitQueue>().TryCallNext(), "call normalFoodBarter");
         Check(shop.CurrentVisit.TryGet<ICounterBarter>(out var barter) && !barter.Introduced && !barter.Pending,
             "barter starts unintroduced during intro lines");
 
@@ -161,8 +161,8 @@ internal static partial class BarterAndOutputDragRegressionChecks
 
         foreach (var id in new[] { "storyFoodBarter", "addictBarter", "addictGeneralBarter" })
         {
-            shop.QueueCustomer(new ShopVisit(new ResourceId("ps", "customer", id)), next: true);
-            Check(shop.TryCallNextCustomer(), "call " + id);
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(new ResourceId("ps", "customer", id)), next: true);
+            Check(shop.Get<ShopVisitQueue>().TryCallNext(), "call " + id);
             AdvanceAll(shop);
             Check(shop.CurrentVisit.TryGet<ICounterBarter>(out var b) && b.Pending && b.OfferCount > 0,
                 id + " registered with a usable barter offer");
@@ -190,8 +190,8 @@ internal static partial class BarterAndOutputDragRegressionChecks
         {
             shop.Player.Get<StoryFlags>().Set("serpico.documentChoice", 2);
             int before = opened;
-            shop.QueueCustomer(new ShopVisit(new ResourceId("ps", "customer", visitor)), next: true);
-            Check(shop.TryCallNextCustomer(), "call " + visitor);
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(new ResourceId("ps", "customer", visitor)), next: true);
+            Check(shop.Get<ShopVisitQueue>().TryCallNext(), "call " + visitor);
             AdvanceAll(shop);
             Check(opened == before + 1 && shop.CurrentVisit.TryGet<ICounterBarter>(out _) &&
                 shop.CurrentVisit.Get<ICounterBarter>().IsFreeReward, visitor + " opens a free reward on the tablet");
@@ -344,10 +344,10 @@ internal static partial class BarterAndOutputDragRegressionChecks
         Check(!bannedShop.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess), "banned_commissary disables CommissaryAccess");
         Check(bannedShop.Catalog.TryGetCustomer(stampSellerId, out var stampDef) && !stampDef.Available.Value(bannedShop),
             "scavStamp definition reports unavailable when banned from commissary");
-        bannedShop.QueueCustomer(new ShopVisit(stampSellerId));
-        Check(bannedShop.WaitingCustomers == 0, "direct queue rejects scavStamp under banned_commissary");
+        bannedShop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(stampSellerId));
+        Check(bannedShop.Get<ShopVisitQueue>().Count == 0, "direct queue rejects scavStamp under banned_commissary");
 
-        using (bannedShop.GeneratingCustomers.Subscribe(day => day.TryEnqueue(new ShopVisit(stampSellerId), next:true)))
+        using (bannedShop.Events.GetEvent<GenerateShopCustomers>().Subscribe(day => day.TryEnqueue(new ShopVisit(stampSellerId), next:true)))
             bannedShop.SetShutterOpen(true);
         var queue = (Newtonsoft.Json.Linq.JArray)bannedShop.SaveData()["waiting"];
         Check(!queue.Any(visit => (string)visit["customer"] == stampSellerId.FullId),
@@ -387,8 +387,8 @@ internal static partial class BarterAndOutputDragRegressionChecks
             "writable BottlePrinter output allows overlapping rotation of liquid container");
 
         // 2. Externally replaced reaction bubble in CounterBarter does not throw InvalidOperationException
-        shop.QueueCustomer(new ShopVisit(new ResourceId("ps", "customer", "normalFoodBarter")), next: true);
-        Check(shop.TryCallNextCustomer(), "call normalFoodBarter for stale reaction test");
+        shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(new ResourceId("ps", "customer", "normalFoodBarter")), next: true);
+        Check(shop.Get<ShopVisitQueue>().TryCallNext(), "call normalFoodBarter for stale reaction test");
         AdvanceAll(shop);
         var junk1 = content.ItemFactory.Create(SyntheticCellId);
         var junk2 = content.ItemFactory.Create(SyntheticCellId);

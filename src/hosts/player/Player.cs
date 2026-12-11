@@ -14,9 +14,7 @@ namespace ProbablyOverhaul.Players;
 
 public sealed class Player : StatefulComponentHost
 {
-    private readonly PerkRegistry catalog;
-    private readonly List<PerkDefinition> perks = new List<PerkDefinition>();
-    private readonly List<PerkBinding> bindings = new List<PerkBinding>();
+    private readonly PlayerPropertyRegistry properties;
     private IItemFactory inventoryFactory;
     private PlayerEffectBinding runtimeEffects;
     public static ResourceId DefaultOwnerId { get; } = new(ResourceId.VanillaSource, "owner", "player");
@@ -27,13 +25,10 @@ public sealed class Player : StatefulComponentHost
     /// <summary>Personal storage. Viewing another shop leaves this holder attached to its player.</summary>
     public ShopGrid Inventory { get; private set; }
     public PlayerCarryInventory Carry => Get<PlayerCarryInventory>();
-    public long Credits { get; private set; } = 600;
     public event Action<Player> DayAdvanced;
     internal void AdvanceDay() => DayAdvanced?.Invoke(this);
 
-    private bool preparingPerks = true;
     private bool changing, faulted, disposed, disposingComponents;
-    public IReadOnlyList<PerkDefinition> Perks { get; }
     public PlayerProperties Properties => Get<PlayerProperties>();
     public PlayerReputation Reputation => Get<PlayerReputation>();
     public ItemRuntimeContext Runtime { get; private set; }
@@ -44,10 +39,10 @@ public sealed class Player : StatefulComponentHost
         if (ownerId.Kind != "owner") throw new ArgumentException("Expected an owner ID.", nameof(ownerId));
         OwnerId = ownerId;
         HeldItems = new ItemPossession(this);
-        this.catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+        if (catalog == null) throw new ArgumentNullException(nameof(catalog));
         if (!catalog.IsReady) throw new InvalidOperationException("Publish perk definitions before creating a player.");
-        Set(new PlayerProperties(this, catalog.OwnerProperties));
-        Perks = perks.AsReadOnly();
+        properties = catalog.OwnerProperties;
+        Set(new PlayerProperties(this, properties));
     }
 
     internal static Player Assemble(PerkRegistry catalog, ResourceId ownerId, IEnumerable<ResourceId> startingPerks, Action<Player> assemble)
@@ -55,32 +50,19 @@ public sealed class Player : StatefulComponentHost
         var player = new Player(catalog, ownerId);
         try
         {
+            catalog.OwnerProperties.Initialize(player);
+            var perks = catalog.CreatePlayerPerks.Value(player);
+            if (!ReferenceEquals(perks?.Owner, player))
+                throw new InvalidOperationException("The perk factory must return a collection for this player.");
+            player.SetScoped(perks);
             if (startingPerks != null)
-                foreach (var id in startingPerks) player.TryAddPerk(id);
+                foreach (var id in startingPerks) perks.TryAdd(id);
             catalog.OwnerProperties.Assemble(player);
             assemble?.Invoke(player);
-            player.AttachPreparedPerks();
+            player.Get<PlayerPerks>().AttachPrepared();
             return player;
         }
         catch { player.Dispose(); throw; }
-    }
-
-    private void AttachPreparedPerks()
-    {
-        preparingPerks = false;
-        changing = true;
-        int index = 0;
-        try
-        {
-            for (; index < perks.Count; index++) perks[index].Attach.Value(this);
-        }
-        catch
-        {
-            // Dispose releases every attempted attachment, including the one that failed.
-            perks.RemoveRange(index + 1, perks.Count - index - 1);
-            throw;
-        }
-        finally { changing = false; }
     }
 
     public static Player CreateNew(PerkRegistry catalog, IEnumerable<ResourceId> startingPerks = null)
@@ -92,7 +74,7 @@ public sealed class Player : StatefulComponentHost
         try
         {
             player.changing = true;
-            try { foreach (var perk in player.perks) perk.InitializeNew.Value(player); }
+            try { player.Get<PlayerPerks>().InitializeNew(); }
             finally { player.changing = false; }
             return player;
         }
@@ -123,30 +105,22 @@ public sealed class Player : StatefulComponentHost
     internal static Player Restore(PerkRegistry catalog, JObject data, IItemFactory factory, Action<Player> assemble, IItemFactory snapshot)
     {
         if (data == null) throw new ArgumentNullException(nameof(data));
-        if (data["perks"] is not JArray ids || data["credits"]?.Type != JTokenType.Integer)
-            throw new ArgumentException("A player snapshot requires perks and credits.", nameof(data));
-        IEnumerable<ResourceId> ReadIds()
-        {
-            foreach (var id in ids)
-            {
-                if (id.Type != JTokenType.String) throw new ArgumentException("Expected a perk resource ID.", nameof(data));
-                yield return ResourceId.Parse(id.Value<string>());
-            }
-        }
         var ownerId = data["ownerId"] switch
         {
             null => DefaultOwnerId,
             { Type: JTokenType.String } value => ResourceId.Parse((string)value),
             _ => throw new ArgumentException("Expected a player owner ID.", nameof(data))
         };
-        Dictionary<string, IHostStateComponent> alreadyRead = null;
-        var restored = Assemble(catalog, ownerId, ReadIds(), player =>
+        long balance = PlayerWallet.ReadSavedBalance(data);
+        IPlayerWallet initializedWallet = null;
+        var alreadyRead = new Dictionary<string, IHostStateComponent>(StringComparer.Ordinal);
+        var restored = Assemble(catalog, ownerId, PlayerPerks.ReadSelection(data), player =>
         {
             player.inventoryFactory = factory;
             assemble?.Invoke(player);
-            if (player.perks.Count != 0) alreadyRead = new(StringComparer.Ordinal);
             player.ReadComponentState(data["components"], snapshot, alreadyRead);
-            player.SetCredits((long)data["credits"]);
+            initializedWallet = player.GetPermanent<IPlayerWallet>();
+            initializedWallet.SetBalance(balance);
             if (data["inventory"] != null)
             {
                 if (data["inventory"] is not JObject inventory) throw new ArgumentException("Invalid player inventory.");
@@ -156,7 +130,9 @@ public sealed class Player : StatefulComponentHost
         // Perk Attach can install additional permanent state during assembly.
         try
         {
-            if (alreadyRead != null) restored.ReadComponentState(data["components"], snapshot, alreadyRead);
+            restored.ReadComponentState(data["components"], snapshot, alreadyRead);
+            var finalWallet = restored.GetPermanent<IPlayerWallet>();
+            if (!ReferenceEquals(initializedWallet, finalWallet)) finalWallet.SetBalance(balance);
             return restored;
         }
         catch { restored.Dispose(); throw; }
@@ -166,9 +142,8 @@ public sealed class Player : StatefulComponentHost
     internal JObject SaveData(IItemFactory snapshot)
     {
         RequireChange();
-        var ids = new JArray();
-        foreach (var perk in perks) ids.Add(perk.Id.FullId);
-        var data = new JObject { ["ownerId"] = OwnerId.FullId, ["perks"] = ids, ["credits"] = Credits };
+        var data = new JObject { ["ownerId"] = OwnerId.FullId, ["credits"] = GetPermanent<IPlayerWallet>().Balance };
+        GetPermanent<PlayerPerks>().WriteSelection(data);
         WriteComponentState(data, snapshot);
         if (Inventory != null)
         {
@@ -180,85 +155,20 @@ public sealed class Player : StatefulComponentHost
         return data;
     }
 
-    public void AddCredits(long amount) => SetCredits(checked(Credits + amount));
-
-    internal void SetCredits(long amount)
-    {
-        RequireAccess();
-        if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
-        Credits = amount;
-    }
-
-    /// <summary>Adds ownership. New-game effects execute separately during CreateNew.</summary>
-    public bool TryAddPerk(ResourceId id)
-    {
-        RequireChange();
-        if (IndexOf(id) >= 0) return false;
-        var perk = catalog.Get(id);
-        int firstBinding = bindings.Count;
-        perks.Add(perk);
-        if (preparingPerks) return true;
-        changing = true;
-        try
-        {
-            perk.Attach.Value(this);
-            Bind(perk);
-        }
-        catch (Exception bindError)
-        {
-            try
-            {
-                if (bindings.Count > firstBinding) ReleaseAt(firstBinding);
-                perk.Detach.Value(this);
-                perks.RemoveAt(perks.Count - 1);
-            }
-            catch (Exception cleanupError) { faulted = true; throw new AggregateException(bindError, cleanupError); }
-            throw;
-        }
-        finally { changing = false; }
-        return true;
-    }
-
-    public bool TryRemovePerk(ResourceId id)
-    {
-        RequireChange();
-        int ownedIndex = IndexOf(id);
-        if (ownedIndex < 0) return false;
-        var perk = perks[ownedIndex];
-        changing = true;
-        try
-        {
-            for (int i = 0; i < bindings.Count; i++)
-                if (ReferenceEquals(bindings[i].Definition, perk)) { ReleaseAt(i); break; }
-            if (!preparingPerks) perk.Detach.Value(this);
-            perks.RemoveAt(ownedIndex);
-        }
-        catch { faulted = true; throw; }
-        finally { changing = false; }
-        return true;
-    }
-
-    private int IndexOf(ResourceId id)
-    {
-        for (int i = 0; i < perks.Count; i++) if (perks[i].Id.Equals(id)) return i;
-        return -1;
-    }
-
     public void Mount(ItemRuntimeContext context)
     {
         if (context == null) throw new ArgumentNullException(nameof(context));
         context.RequireMainThread();
         RequireChange();
-        if (preparingPerks) throw new InvalidOperationException("Finish assembling the player before mounting it.");
+        if (Get<PlayerPerks>().IsPreparing) throw new InvalidOperationException("Finish assembling the player before mounting it.");
         if (ReferenceEquals(Runtime, context)) return;
         if (Runtime != null) throw new InvalidOperationException("Unmount the player before changing runtime.");
         Runtime = context;
         changing = true;
         try
         {
-            foreach (var perk in perks) Bind(perk);
             runtimeEffects = new PlayerEffectBinding(this, context);
-            try { catalog.OwnerProperties.Mount(runtimeEffects); }
+            try { properties.Mount(runtimeEffects); }
             finally { runtimeEffects.Seal(); }
         }
         catch (Exception bindError)
@@ -280,38 +190,12 @@ public sealed class Player : StatefulComponentHost
         finally { changing = false; }
     }
 
-    private void Bind(PerkDefinition perk)
-    {
-        if (Runtime == null || !perk.HasRuntimeEffects) return;
-        var binding = new PerkBinding(perk, this, Runtime);
-        bindings.Add(binding);
-        try { perk.BindEffects.Value(binding); }
-        finally { binding.Seal(); }
-    }
-
-    private void ReleaseAt(int index)
-    {
-        bindings[index].Release();
-        bindings.RemoveAt(index);
-    }
-
     private void ReleaseRuntime()
     {
         // Retain the runtime and remaining bindings if a handle fails to release.
         faulted = true;
-        List<Exception> errors = null;
-        try
-        {
-            runtimeEffects?.Release();
-            runtimeEffects = null;
-        }
-        catch (Exception error) { (errors ??= new()).Add(error); }
-        for (int i = bindings.Count - 1; i >= 0; i--)
-        {
-            try { ReleaseAt(i); }
-            catch (Exception error) { (errors ??= new()).Add(error); }
-        }
-        if (errors != null) throw new AggregateException("Some player effects still require cleanup.", errors);
+        runtimeEffects?.Release();
+        runtimeEffects = null;
         Runtime = null;
         faulted = false;
     }
@@ -334,7 +218,17 @@ public sealed class Player : StatefulComponentHost
         if (!IsMounted) throw new InvalidOperationException("Mount the player before applying gameplay effects.");
     }
 
-    private void RequireChange()
+    internal void DuringTransition(Action action)
+    {
+        RequireChange();
+        changing = true;
+        try { action(); }
+        finally { changing = false; }
+    }
+
+    internal void MarkFaulted() => faulted = true;
+
+    internal void RequireChange()
     {
         RequireAccess();
         if (changing || faulted) throw new InvalidOperationException("Finish or clean up the player binding transition first.");
@@ -363,12 +257,7 @@ public sealed class Player : StatefulComponentHost
         changing = true;
         try
         {
-            while (perks.Count != 0)
-            {
-                int index = perks.Count - 1;
-                if (!preparingPerks) perks[index].Detach.Value(this);
-                perks.RemoveAt(index);
-            }
+            if (TryGet<PlayerPerks>(out var perks)) perks.DetachAll();
         }
         catch { faulted = true; throw; }
         finally { changing = false; }

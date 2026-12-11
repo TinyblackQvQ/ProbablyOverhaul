@@ -135,8 +135,8 @@ internal static class Rev13VisitorsAndTooltips
             if (!shop.Counter.PlaceInFirstSpace(luxuryWater))
                 throw new InvalidOperationException("Place premium water failed.");
 
-            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("thirstySpacer")), next: true);
-            shop.TryCallNextCustomer();
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("thirstySpacer")), next: true);
+            shop.Get<ShopVisitQueue>().TryCallNext();
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
             if (shop.TryQuoteTrade(luxuryWater, out _, out _, true))
                 throw new InvalidOperationException("Lower-level water buyer must refuse luxury_item.");
@@ -148,8 +148,8 @@ internal static class Rev13VisitorsAndTooltips
 
             foreach (var allowedWaterGuest in new[] { "waterStockpiler", "cluelessTouristBuyer" })
             {
-                shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer(allowedWaterGuest)), next: true);
-                shop.TryCallNextCustomer();
+                shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer(allowedWaterGuest)), next: true);
+                shop.Get<ShopVisitQueue>().TryCallNext();
                 while (shop.Conversation.IsActive) shop.Conversation.Advance();
                 shop.ActiveTrade.UpdateItem(shop.Player, luxuryWater);
                 if (shop.Conversation.IsActive && shop.Conversation.Current.Text.Key == "dialogue_no_luxury")
@@ -160,8 +160,8 @@ internal static class Rev13VisitorsAndTooltips
             }
 
             // poisonBuyer
-            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("poisonBuyer")), next: true);
-            shop.TryCallNextCustomer();
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("poisonBuyer")), next: true);
+            shop.Get<ShopVisitQueue>().TryCallNext();
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
             using var poison = reg.ItemFactory.Create(StockItem.Item("zyanide_pill"));
             using var reagent = reg.ItemFactory.Create(StockItem.Item("common_chemical"));
@@ -171,7 +171,7 @@ internal static class Rev13VisitorsAndTooltips
                 throw new InvalidOperationException("poisonBuyer interest checks failed.");
             shop.TryDismissCustomer();
             foreach (var p in shop.Counter.Placed.ToArray()) p.Item.Destroy();
-            shop.Player.AddCredits(50000);
+            shop.Player.Get<IPlayerWallet>().Add(50000);
 
             void FinishDialogue()
             {
@@ -197,7 +197,7 @@ internal static class Rev13VisitorsAndTooltips
                 {
                     shop.Player.Properties.Set(ShopPlayerProperties.DaysSinceInjection, 0);
                     int guard = 0;
-                    while (shop.TryCallNextCustomer() && guard++ < 64)
+                    while (shop.Get<ShopVisitQueue>().TryCallNext() && guard++ < 64)
                     {
                         FinishDialogue();
                         shop.TryDismissCustomer();
@@ -221,7 +221,7 @@ internal static class Rev13VisitorsAndTooltips
             shop.Storage.PlaceInFirstSpace(c2);
             AdvanceToDay(2);
             bool sawCaseEnjoyer = false;
-            while (shop.TryCallNextCustomer())
+            while (shop.Get<ShopVisitQueue>().TryCallNext())
             {
                 if (shop.CurrentVisit.Customer.Id == "caseEnjoyer") sawCaseEnjoyer = true;
                 FinishDialogue();
@@ -233,7 +233,7 @@ internal static class Rev13VisitorsAndTooltips
             AdvanceToDay(3);
             foreach (var clutter in shop.FrontCounter.Placed.ToArray()) clutter.Item.Destroy();
             bool sawRetiredWater = false;
-            while (shop.TryCallNextCustomer())
+            while (shop.Get<ShopVisitQueue>().TryCallNext())
             {
                 if (shop.CurrentVisit.Customer.Id == "retired_water_merchant")
                 {
@@ -251,7 +251,7 @@ internal static class Rev13VisitorsAndTooltips
             // Day 6: scalper (Sentinel + 6 % 7 == 6, Genuine large_purple_injector)
             AdvanceToDay(6);
             bool sawScalper = false;
-            while (shop.TryCallNextCustomer())
+            while (shop.Get<ShopVisitQueue>().TryCallNext())
             {
                 if (shop.CurrentVisit.Customer.Id == "scalper")
                 {
@@ -273,7 +273,7 @@ internal static class Rev13VisitorsAndTooltips
             AdvanceToDay(9);
             foreach (var clutter in shop.FrontCounter.Placed.ToArray()) clutter.Item.Destroy();
             bool sawCaseReturn = false;
-            while (shop.TryCallNextCustomer())
+            while (shop.Get<ShopVisitQueue>().TryCallNext())
             {
                 if (shop.CurrentVisit.Customer.Id == "caseEnjoyerReturning")
                 {
@@ -296,7 +296,7 @@ internal static class Rev13VisitorsAndTooltips
             // Day 13 -> Day 15: foodieTourist -> foodieTouristReturning
             AdvanceToDay(13);
             bool sawFoodie = false;
-            while (shop.TryCallNextCustomer())
+            while (shop.Get<ShopVisitQueue>().TryCallNext())
             {
                 if (shop.CurrentVisit.Customer.Id == "foodieTourist") sawFoodie = true;
                 FinishDialogue();
@@ -306,7 +306,7 @@ internal static class Rev13VisitorsAndTooltips
 
             AdvanceToDay(15);
             bool sawFoodieReturn = false;
-            while (shop.TryCallNextCustomer())
+            while (shop.Get<ShopVisitQueue>().TryCallNext())
             {
                 if (shop.CurrentVisit.Customer.Id == "foodieTouristReturning") sawFoodieReturn = true;
                 FinishDialogue();
@@ -316,7 +316,7 @@ internal static class Rev13VisitorsAndTooltips
 
             // Nellis storyline is unreachable in REV13 (CheckStoryLineNellis never called) and must remain unscheduled.
             AdvanceToDay(21);
-            while (shop.TryCallNextCustomer())
+            while (shop.Get<ShopVisitQueue>().TryCallNext())
             {
                 if (shop.CurrentVisit.Customer.Id == "nellis1")
                     throw new InvalidOperationException("nellis1 should stay disabled for REV13 parity.");
@@ -327,7 +327,7 @@ internal static class Rev13VisitorsAndTooltips
             // UL_HITMAN is unreachable in REV13 (omitted from CreatePerks("FACTION_UPPER_LEVEL")) and must remain disabled.
             shop.Player.Reputation.ForFaction(FactionRanks.Upper).ChangeRaw(-200);
             AdvanceToDay(22);
-            while (shop.TryCallNextCustomer())
+            while (shop.Get<ShopVisitQueue>().TryCallNext())
             {
                 if (shop.CurrentVisit.Customer.Id == "morningULHitman")
                     throw new InvalidOperationException("morningULHitman should stay disabled for REV13 parity.");

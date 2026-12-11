@@ -2,7 +2,22 @@
 
 # `ProbablyOverhaul.Players`
 
-本命名空间共 **15** 个公开类型。
+本命名空间共 **18** 个公开类型。
+
+## `IPlayerWallet` {#iplayerwallet}
+
+Credit account for this player. Its nonnegative balance is saved with the player.
+
+```csharp
+public interface IPlayerWallet : IComponent
+```
+<small>类型：interface · 源码：<code>src/hosts/player/IPlayerWallet.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `prop` | `long Balance { get; }` | — |
+| `method` | `void Add(long amount)` | — |
+| `method` | `void SetBalance(long amount)` | — |
 
 ## `FactionDefinition` {#factiondefinition}
 
@@ -49,12 +64,10 @@ public sealed class Player : StatefulComponentHost
 | :--- | :--- | :--- |
 | `static prop` | `static ResourceId DefaultOwnerId { get; }` | — |
 | `prop` | `PlayerCarryInventory Carry { get; }` | — |
-| `prop` | `long Credits { get; private set; }` | — |
 | `prop` | `ItemPossession HeldItems { get; }` | Active holdings across personal and shop inventories, including nested items and equipment. |
 | `prop` | `ShopGrid Inventory { get; private set; }` | Personal storage. Viewing another shop leaves this holder attached to its player. |
 | `prop` | `bool IsMounted { get; }` | — |
 | `prop` | `ResourceId OwnerId { get; }` | Persistent identity used when this player acquires an item. |
-| `prop` | `IReadOnlyList<PerkDefinition> Perks { get; }` | — |
 | `prop` | `PlayerProperties Properties { get; }` | — |
 | `prop` | `PlayerReputation Reputation { get; }` | — |
 | `prop` | `ItemRuntimeContext Runtime { get; private set; }` | — |
@@ -65,12 +78,9 @@ public sealed class Player : StatefulComponentHost
 | `static` | `static Player CreateNew(IRunContent content, ResourceId ownerId, int inventoryWidth = 24, int inventoryHeight = 10)` | — |
 | `static` | `static Player Restore(IRunContent content, JObject data)` | — |
 | `static` | `static Player Restore(PerkRegistry catalog, JObject data, IItemFactory factory = null, Action<Player> assemble = null)` | — |
-| `method` | `void AddCredits(long amount)` | — |
 | `method` | `override void Dispose()` | — |
 | `method` | `void Mount(ItemRuntimeContext context)` | — |
 | `method` | `JObject SaveData()` | — |
-| `method` | `bool TryAddPerk(ResourceId id)` | Adds ownership. New-game effects execute separately during CreateNew. |
-| `method` | `bool TryRemovePerk(ResourceId id)` | — |
 | `method` | `void Unmount()` | — |
 
 ## `PlayerCarryInventory` {#playercarryinventory}
@@ -122,6 +132,23 @@ public sealed class PlayerOuting : IHostStateComponent, IHostComponentLifetime
 | `prop` | `int LastOutingDay { get; internal set; }` | — |
 | `prop` | `JObject VisitData { get; private set; }` | — |
 | `method` | `bool IsOnGround(IGameItem item)` | — |
+
+## `PlayerPerks` {#playerperks}
+
+Selected perks, their ownership effects, and their subscriptions during a player mount.
+
+```csharp
+public class PlayerPerks : IComponent
+```
+<small>类型：class · 源码：<code>src/hosts/player/PlayerPerks.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `ctor` | `PlayerPerks(Player player, PerkRegistry catalog)` | — |
+| `prop` | `IReadOnlyList<PerkDefinition> Owned { get; }` | — |
+| `prop` | `Player Owner { get; }` | — |
+| `method` | `virtual bool TryAdd(ResourceId id)` | — |
+| `method` | `virtual bool TryRemove(ResourceId id)` | — |
 
 ## `PlayerProperties` {#playerproperties}
 
@@ -203,6 +230,20 @@ public sealed class PlayerReputation : IHostStateComponent
 | `prop` | `IReadOnlyList<ReputationStanding> Standings { get; }` | — |
 | `method` | `IDisposable BindDifficultyMultipliers(double gain, double loss)` | — |
 | `method` | `ReputationStanding ForFaction(ResourceId faction)` | Resolve once at binding or setup. Retain the standing for gameplay reads and writes. |
+
+## `PlayerWallet` {#playerwallet}
+
+```csharp
+public sealed class PlayerWallet : IPlayerWallet
+```
+<small>类型：class · 源码：<code>src/hosts/player/PlayerWallet.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `ctor` | `PlayerWallet(Player player, long startingBalance = 600)` | — |
+| `prop` | `long Balance { get; private set; }` | — |
+| `method` | `void Add(long amount)` | — |
+| `method` | `void SetBalance(long amount)` | — |
 
 ## `ReputationStanding` {#reputationstanding}
 

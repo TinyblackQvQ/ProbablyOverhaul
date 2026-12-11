@@ -13,8 +13,8 @@ internal sealed partial class InputScenarios
         var shop = Scene.Session;
         shop.SetShutterOpen(true);
         var visit = new ShopVisit(Id("customer/ll_gun_buyer"));
-        shop.QueueCustomer(visit, next: true);
-        Check(shop.TryCallNextCustomer() && shop.CurrentVisit == visit, "admit the lower-level workshop customer");
+        shop.Get<ShopVisitQueue>().Enqueue(visit, next: true);
+        Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == visit, "admit the lower-level workshop customer");
         var tablet = (ShopTradeWindow)Scene.Windows.Open(ShopWindows.Trade);
         var label = tablet.Surface.Find("Customer").GetComponent<TMP_Text>();
         const string nativeKey = "name_lower_level_citizen";

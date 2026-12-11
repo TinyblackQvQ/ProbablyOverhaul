@@ -37,12 +37,12 @@ internal static partial class Rev13ReviewChecks
                         "Jackson fixture could not place the owned " + key);
             shop.SetShutterOpen(true);
             var visit = new ShopVisit(Id("customer/inventor"));
-            shop.QueueCustomer(visit, next: true);
+            shop.Get<ShopVisitQueue>().Enqueue(visit, next: true);
             var previous = random.GetValue(null);
             try
             {
                 random.SetValue(null, new JacksonSupplyRoll(roll));
-                Check(shop.TryCallNextCustomer() && shop.CurrentVisit == visit, "Jackson did not arrive");
+                Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == visit, "Jackson did not arrive");
             }
             finally { random.SetValue(null, previous); }
             var offer = VisitTradeStock.Items(shop.CurrentVisit).SingleOrDefault(it => it.Definition.Id.Equals(Id("item/mirage_projector")));

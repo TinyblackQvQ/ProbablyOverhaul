@@ -65,7 +65,7 @@ public partial class UnityShopScene
                 if (pendingAutoCallDelay <= 0f)
                 {
                     pendingAutoCallDay = null;
-                    PerformVisitAction(shop.TryCallNextCustomer);
+                    PerformVisitAction(shop.Get<ShopVisitQueue>().TryCallNext);
                 }
             }
         }
@@ -81,7 +81,7 @@ public partial class UnityShopScene
             {
                 counterConversation.UpdateAimReaction();
                 counterConversation.ProjectSceneAnchors();
-                if (!fading && MousePressed(1) && CounterAct(CounterAction.Holster) && shop.CurrentVisit == null && shop.WaitingCustomers > 0)
+                if (!fading && MousePressed(1) && CounterAct(CounterAction.Holster) && shop.CurrentVisit == null && shop.Get<ShopVisitQueue>().Count > 0)
                 {
                     pendingAutoCallDay = shop.Day;
                     pendingAutoCallDelay = -1f;

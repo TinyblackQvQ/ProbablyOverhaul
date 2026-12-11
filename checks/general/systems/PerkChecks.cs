@@ -40,7 +40,7 @@ static class PerkChecks
         var marker = player.Get<OwnerMarker>();
         Verify.That(marker.Active && marker.AttachCount == 1 && marker.CreditsAtAttach == 600, "ownership attaches before mounting, once per selected perk");
         var standing = player.Reputation.ForFaction(upperLevel);
-        Verify.That(player.Perks.Count == 2 && standing.Amount == 15, "new-game effects run once per selected perk");
+        Verify.That(player.Get<PlayerPerks>().Owned.Count == 2 && standing.Amount == 15, "new-game effects run once per selected perk");
         runtime.Events.Publish(new Probe(player));
         Verify.That(addon.Notifications == 0, "private creation has no runtime subscription");
 
@@ -54,7 +54,7 @@ static class PerkChecks
         Verify.That(standing.Amount == 23 && securityStanding.Amount == 8 && addon.Notifications == 1,
             "mount binds only upper-level positive changes and subscribes once");
 
-        player.AddCredits(42);
+        player.Get<IPlayerWallet>().Add(42);
         var data = player.SaveData();
         using var restored = Player.Restore(perks, JObject.Parse(data.ToString()));
         var restoredMarker = restored.Get<OwnerMarker>();
@@ -66,10 +66,10 @@ static class PerkChecks
         restored.Mount(runtime);
         restoredStanding.Change(8);
         Verify.That(restoredStanding.Amount == 33 && standing.Amount == 23, "restored gain effects bind per player");
-        Verify.That(restored.TryRemovePerk(sycophant) && !restored.TryRemovePerk(sycophant), "remove a selected effect once");
+        Verify.That(restored.Get<PlayerPerks>().TryRemove(sycophant) && !restored.Get<PlayerPerks>().TryRemove(sycophant), "remove a selected effect once");
         restoredStanding.Change(8);
         Verify.That(restoredStanding.Amount == 41, "removed multiplier stops applying without changing saved reputation");
-        Verify.That(restored.TryAddPerk(sycophant) && !restored.TryAddPerk(sycophant), "a newly acquired perk binds once");
+        Verify.That(restored.Get<PlayerPerks>().TryAdd(sycophant) && !restored.Get<PlayerPerks>().TryAdd(sycophant), "a newly acquired perk binds once");
         restoredStanding.Change(8);
         Verify.That(restoredStanding.Amount == 51, "runtime grant binds the multiplier without a new-game award");
 
@@ -81,7 +81,7 @@ static class PerkChecks
         runtime.Events.Publish(new Probe(restored));
         Verify.That(restoredStanding.Amount == 61 && addon.Notifications == 3,
             "unmount releases modifiers and subscriptions before remounting them once");
-        Verify.That(restored.TryRemovePerk(observer), "remove listener perk while mounted");
+        Verify.That(restored.Get<PlayerPerks>().TryRemove(observer), "remove listener perk while mounted");
         runtime.Events.Publish(new Probe(restored));
         Verify.That(addon.Notifications == 3, "removal releases the event subscription");
         Verify.That(restoredMarker.AttachCount == 1 && restoredMarker.DetachCount == 1 && marker.Active,
@@ -111,11 +111,11 @@ static class PerkChecks
         using var player = Player.CreateNew(perks, new[] { observer });
         player.Mount(runtime);
         int before = addon.Notifications;
-        Verify.Throws<InvalidOperationException>(() => player.TryAddPerk(broken));
+        Verify.Throws<InvalidOperationException>(() => player.Get<PlayerPerks>().TryAdd(broken));
         var standing = player.Reputation.ForFaction(upperLevel);
         standing.Change(8);
         runtime.Events.Publish(new Probe(player));
-        Verify.That(player.Perks.Count == 1 && standing.Amount == 8 && addon.Notifications == before + 1,
+        Verify.That(player.Get<PlayerPerks>().Owned.Count == 1 && standing.Amount == 8 && addon.Notifications == before + 1,
             "failed addition rolls back acquired handles and keeps existing effects");
 
         using var incomplete = Player.CreateNew(perks, new[] { observer, broken });
@@ -158,7 +158,7 @@ static class PerkChecks
         {
             if (!owner.TryGet<OwnerMarker>(out var marker)) owner.Set(marker = new OwnerMarker());
             marker.AttachCount++;
-            marker.CreditsAtAttach = owner.Credits;
+            marker.CreditsAtAttach = owner.Get<IPlayerWallet>().Balance;
         }
         protected override void OnDetach(Player owner) => owner.Get<OwnerMarker>().DetachCount++;
     }

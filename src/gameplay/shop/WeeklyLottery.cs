@@ -194,11 +194,11 @@ internal sealed class LotteryTicket : ItemComponent, ILotteryTicket, IItemUnitVa
     }
     public bool Expired => Result != 0 && UnitValue == 1;
     public DialogueText ActionName => redeem;
-    public bool CanUse(Player p) => Result != 0 && UnitValue > 1 && p.HeldItems.Contains(Owner) && p.Credits <= long.MaxValue - UnitValue;
+    public bool CanUse(Player p) => Result != 0 && UnitValue > 1 && p.HeldItems.Contains(Owner) && p.Get<IPlayerWallet>().Balance <= long.MaxValue - UnitValue;
     public bool TryUse(Player p)
     {
         if (!CanUse(p)) return false;
-        long prize=UnitValue; Owner.Destroy(); p.AddCredits(prize); return true;
+        long prize=UnitValue; Owner.Destroy(); p.Get<IPlayerWallet>().Add(prize); return true;
     }
     public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {

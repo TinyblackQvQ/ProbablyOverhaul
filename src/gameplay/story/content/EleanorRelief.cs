@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Globalization;
 using System.Linq;
@@ -104,7 +105,7 @@ internal static class EleanorRelief
         }
         if (key == "9")
             return new DialogueLine(Eleanor, StoryVisit.Text("dialog_eleanor4_9"), choices: new[] {
-                new DialogueChoice(Gift, "cash", () => { shop.Player.AddCredits(-50); Help(); }, () => shop.Player.Credits >= 50)
+                new DialogueChoice(Gift, "cash", () => { shop.Player.Get<IPlayerWallet>().Add(-50); Help(); }, () => shop.Player.Get<IPlayerWallet>().Balance >= 50)
             }) { AllowsTrade = true };
         if (key == "cash") return new DialogueLine("PLAYER", Gift, "thanks");
         if (key == "thanks" || key == "food")

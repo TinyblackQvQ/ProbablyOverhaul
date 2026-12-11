@@ -94,7 +94,7 @@ public partial class ShopSession
     {
         if (CurrentVisit?.Purchases is CustomerPurchases batch && batch.Sales.Count != 0) pastSales.Add(batch);
     }
-    private void ReviewPreviousSales()
+    internal void ReviewPreviousSales()
     {
         // Outstanding sales are chronological. Reopening during the same day keeps today's purchases.
         int count = 0;

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
 using ProbablyOverhaul.Content;
@@ -28,7 +29,7 @@ internal sealed class AppraisalCertificate : IAppraisalCertificate, ISharableCom
     private static readonly int[] chances = {33,42,48,55};
     public ResourceId Customer { get; } = OpeningSchedule.Customer("scavAppraisalRandom");
     public int Chance(ShopSession shop) => Math.Min(100,chances[AppraisalClient.Rank(shop)] *
-        (2 + Math.Min(shop.MissedDisplayVisits(Customer), 10)) / 2);
+        (2 + Math.Min(shop.Get<ShopVisitQueue>().MissedDisplayVisits(Customer), 10)) / 2);
 }
 
 internal static class AppraisalGuild
@@ -75,7 +76,7 @@ internal static class AppraisalGuild
             ResourceId.Parse("ps::story/appraisal/skipped_intro"),ShopSession.StoreScene,scope =>
             {
                 var shop = scope.Scene<ShopSession>();
-                scope.On(shop.GeneratingCustomers, day =>
+                scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), day =>
                 {
                     if (shop.SkipIntro && day.Day == 5) day.Enqueue(new ShopVisit(OpeningSchedule.Customer("appraisalBoardIntro")));
                 });
@@ -95,7 +96,7 @@ internal static class AppraisalGuild
         void Accept()
         {
             if (AppraisalClient.Rank(shop)>=rank) return;
-            shop.Player.AddCredits(-price);
+            shop.Player.Get<IPlayerWallet>().Add(-price);
             flags.Set("appraisal.rank",rank); flags.Set("appraisal.progress",0); flags.Set("appraisal.promotionDay",0);
             var certificates=shop.OwnedItems().Where(i=>i.TryGet<IAppraisalCertificate>(out _)).ToArray();
             var area=ShopArea.Storage;
@@ -116,7 +117,7 @@ internal static class AppraisalGuild
             "4"=>new(speaker,T("appraisal_promo_4"),types.Length>0?"items":"fee"),
             "items"=>new(speaker,T("appraisal_promo_items"),"fee"),
             "fee"=>new(speaker,T("appraisal_promo_fee",price),null,null,
-                new DialogueChoice(T("chem_feedback_choice_accept",price),"yes",Accept,()=>shop.Player.Credits>=price),
+                new DialogueChoice(T("chem_feedback_choice_accept",price),"yes",Accept,()=>shop.Player.Get<IPlayerWallet>().Balance>=price),
                 new DialogueChoice(T("landlord_vending_player_decline"),"later",()=>flags.Set("appraisal.promotionDay",shop.Day+7)),
                 new DialogueChoice(T("appraisal_promo_choice_never"),"never",()=>flags.Set("appraisal.declined",true))),
             "yes"=>new("PLAYER",T("chem_feedback_choice_accept",price),"accept"),
@@ -148,12 +149,12 @@ internal static class AppraisalGuild
             "fee" => new(name,Text(returning?"2_fee":"_fee",fee),null,null,
                 new DialogueChoice(Text("_choice_decline"),"decline"),
                 new DialogueChoice(Text("_choice_later"),"later"),
-                new DialogueChoice(Text("_choice_join",fee),"join",allowed:()=>shop.Player.Credits >= fee)),
+                new DialogueChoice(Text("_choice_join",fee),"join",allowed:()=>shop.Player.Get<IPlayerWallet>().Balance >= fee)),
             "join" => new("PLAYER",Text("_choice_join",fee),"join1"),
             "join1" => new(name,Text("_join_1"),"join2",() =>
             {
                 if (flags.Get<bool>(Member)) return;
-                shop.Player.AddCredits(-fee);
+                shop.Player.Get<IPlayerWallet>().Add(-fee);
                 flags.Set(Member,true);
                 flags.Set(ReturnDay,0);
                 ShopStoryContent.GiveMentorPage(shop,"appraisal");

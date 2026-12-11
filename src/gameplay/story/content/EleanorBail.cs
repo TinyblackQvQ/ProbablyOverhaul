@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
@@ -58,7 +59,7 @@ internal static class EleanorBail
         {
             var state = shop.Player.Get<StoryFlags>();
             if (state.Get<int>("eleanor.bailChoice") != 0) return;
-            if (i == 0) shop.Player.SetCredits(shop.Player.Credits - 500);
+            if (i == 0) shop.Player.Get<IPlayerWallet>().SetBalance(shop.Player.Get<IPlayerWallet>().Balance - 500);
             state.Set("eleanor.bailChoice", i + 1);
             state.Set("eleanor.bailDay", shop.Day);
         }
@@ -66,7 +67,7 @@ internal static class EleanorBail
             "1" => new DialogueLine(Officer, StoryVisit.Text("dialog_eleanor_bail_1"), "2"),
             "2" => new DialogueLine(Officer, StoryVisit.Text("dialog_eleanor_bail_2"), "3"),
             "3" => new DialogueLine(Officer, StoryVisit.Text("dialog_eleanor_bail_3", 500), choices: new[] {
-                new DialogueChoice(Label(0), "pay", () => Choose(0), () => shop.Player.Credits >= 500),
+                new DialogueChoice(Label(0), "pay", () => Choose(0), () => shop.Player.Get<IPlayerWallet>().Balance >= 500),
                 new DialogueChoice(Label(1), "vouch", () => Choose(1), () => shop.Player.Reputation.ForFaction(Security).Amount >= 40),
                 new DialogueChoice(Label(2), "decline", () => Choose(2))
             }),

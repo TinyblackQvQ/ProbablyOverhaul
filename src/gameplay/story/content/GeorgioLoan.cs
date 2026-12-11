@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Globalization;
 using Newtonsoft.Json.Linq;
@@ -26,7 +27,7 @@ internal static class GeorgioLoan
             var loan = shop.Player.Get<StoryFlags>();
             if (shop.Endless || !(loan.Get<long?>("georgio.outstanding") > 0)) return false;
             long elapsed = shop.Day - loan.Get<long>("georgio.lentDay");
-            return elapsed > 5 && shop.GetLease()?.Due(shop.Day) == true && shop.Player.Credits < shop.GetLease().AmountDue ||
+            return elapsed > 5 && shop.GetLease()?.Due(shop.Day) == true && shop.Player.Get<IPlayerWallet>().Balance < shop.GetLease().AmountDue ||
                 elapsed > 25 && shop.Day % 7 != 0;
         }, Repayment).Register(plan, CustomerPortraits.Fixed("george"), GeorgioVisits.TrackVisit);
     }
@@ -39,7 +40,7 @@ internal static class GeorgioLoan
         if (key == "5")
         {
             // The original quotes both prices when this line opens. Reopening the save must preserve those quotes.
-            if (visit["quote"] == null) visit["quote"] = shop.Player.Credits;
+            if (visit["quote"] == null) visit["quote"] = shop.Player.Get<IPlayerWallet>().Balance;
             long cash = (long)visit["quote"];
             return new DialogueLine(Georgio, StoryVisit.Text("dialog_georgio_loan_5"), choices: new[] {
                 new DialogueChoice(Offer(cash / 4), "small"), new DialogueChoice(Offer(cash / 2), "large"),
@@ -74,7 +75,7 @@ internal static class GeorgioLoan
 
     private static void Lend(ShopSession shop, StoryFlags loan, long amount)
     {
-        shop.Player.SetCredits(Math.Max(0, shop.Player.Credits - amount));
+        shop.Player.Get<IPlayerWallet>().SetBalance(Math.Max(0, shop.Player.Get<IPlayerWallet>().Balance - amount));
         loan.Set("georgio.outstanding", amount);
         loan.Set("georgio.lentDay", shop.Day);
         shop.RecordBusiness(BusinessStatEvent.GeorgioLoan, amount);
@@ -97,8 +98,8 @@ internal static class GeorgioLoan
             {
                 var loan = shop.Player.Get<StoryFlags>();
                 long amount = loan.Get<long>("georgio.outstanding");
-                shop.Player.SetCredits(amount > (long.MaxValue - shop.Player.Credits) / 4 ?
-                    long.MaxValue : shop.Player.Credits + 4 * amount);
+                shop.Player.Get<IPlayerWallet>().SetBalance(amount > (long.MaxValue - shop.Player.Get<IPlayerWallet>().Balance) / 4 ?
+                    long.MaxValue : shop.Player.Get<IPlayerWallet>().Balance + 4 * amount);
                 loan.Set("georgio.outstanding", 0);
                 shop.RecordBusiness(BusinessStatEvent.GeorgioPayback, (long)Math.Min(long.MaxValue, 4m * amount));
             } : null);

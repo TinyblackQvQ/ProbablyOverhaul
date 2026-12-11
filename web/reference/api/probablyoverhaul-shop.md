@@ -2,7 +2,7 @@
 
 # `ProbablyOverhaul.Shop`
 
-本命名空间共 **314** 个公开类型。
+本命名空间共 **315** 个公开类型。
 
 ## `IAlarmTransmitter` {#ialarmtransmitter}
 
@@ -3119,6 +3119,7 @@ public class ShopCatalog : IComponent
 | `slot` | `HandlerSlot<Func<SupplierQuote, int>> SupplierPlayerAdjustment { get; internal set; }` | — |
 | `slot` | `HandlerSlot<Func<ShopGrid, IGameItem, bool>> TryRouteOverflow { get; internal set; }` | — |
 | `slot` | `HandlerSlot<Func<ShopSession, bool>> VisitInteractive { get; internal set; }` | — |
+| `slot` | `HandlerSlot<Func<ShopVisit, int, int, int>> VisitQueuePosition { get; internal set; }` | Choose the admission position for a visit from the current queue length and requested index. |
 | `method` | `HandlerSlot<Func<IGameItem, bool>> AreaAdmission(ShopArea area)` | Registration-time item classifications used by the default area policy. |
 | `method` | `bool TryGetCustomer(ResourceId id, out CustomerDefinition definition)` | — |
 | `method` | `bool TryGetOutsideDestination(ResourceId id, out OutsideDestinationDefinition definition)` | — |
@@ -3739,7 +3740,6 @@ public class ShopSession : StatefulComponentHost, IFixedUpdatable
 | `prop` | `ShopVisit CurrentVisit { get; private set; }` | — |
 | `prop` | `IEventSource<ShopCustomerArrived> CustomerArrived { get; }` | — |
 | `prop` | `long? CustomerBudget { get; }` | — |
-| `prop` | `IReadOnlyList<CustomerDefinition> CustomerChoices { get; private set; }` | — |
 | `prop` | `IEventSource<ShopCustomerDeparted> CustomerDeparted { get; }` | — |
 | `prop` | `int Day { get; }` | — |
 | `prop` | `ShopDialogueHistory DialogueHistory { get; }` | — |
@@ -3751,8 +3751,6 @@ public class ShopSession : StatefulComponentHost, IFixedUpdatable
 | `prop` | `bool FollowStorageLayout { get; set; }` | — |
 | `prop` | `ShopGrid FrontCounter { get; }` | — |
 | `prop` | `int GarbageLevel { get; internal set; }` | — |
-| `prop` | `IEventSource<GenerateShopCustomers> GeneratingCustomers { get; }` | — |
-| `prop` | `IEventSource<OpeningShopCustomers> GeneratingOpeningCustomers { get; }` | — |
 | `prop` | `bool HasDayCycle { get; }` | — |
 | `prop` | `bool HasMerchantCounters { get; }` | — |
 | `prop` | `IInventoryPlacementPolicy InventoryPlacement { get; set; }` | — |
@@ -3782,7 +3780,6 @@ public class ShopSession : StatefulComponentHost, IFixedUpdatable
 | `prop` | `StoryEventHost StoryEvents { get; private set; }` | — |
 | `prop` | `IEventSource<ShopTradeCompleted> TradeCompleted { get; }` | — |
 | `prop` | `int TrashPenalty { get; }` | — |
-| `prop` | `int WaitingCustomers { get; }` | — |
 | `prop` | `IRunWorldCalendar WorldCalendar { get; }` | — |
 | `event` | `Action ConfirmationChanged` | — |
 | `event` | `Action<ShopSession> DayClosing` | — |
@@ -3790,7 +3787,6 @@ public class ShopSession : StatefulComponentHost, IFixedUpdatable
 | `event` | `Action DestinationChanged` | — |
 | `event` | `Action<TradeReceipt> ExchangeSettled` | — |
 | `event` | `Action<double> FixedStep` | — |
-| `event` | `Action<ShopSession, GenerateShopCustomers> GeneratingMarketVisitors` | — |
 | `event` | `Action NetworkServicesRequested` | — |
 | `event` | `Action<ShopSession> NightEnding` | — |
 | `event` | `Action<ShopSession> NightItemsCompleted` | — |
@@ -3837,7 +3833,6 @@ public class ShopSession : StatefulComponentHost, IFixedUpdatable
 | `method` | `void InvalidatePlacementPolicy()` | Call after changing external placement preferences without replacing the policy. |
 | `method` | `bool IsServiceIntroduced(ResourceId service)` | — |
 | `method` | `bool IsServiceUnlocked(ResourceId service)` | — |
-| `method` | `int MissedDisplayVisits(ResourceId customer)` | — |
 | `method` | `void Mount(ItemRuntimeContext context)` | — |
 | `method` | `void OnFixedUpdate(double elapsedSeconds)` | — |
 | `method` | `IEnumerable<IGameItem> OutingItems()` | Enumerate accessible equipment, nested contents and ground at this destination on demand. |
@@ -3845,7 +3840,6 @@ public class ShopSession : StatefulComponentHost, IFixedUpdatable
 | `method` | `bool PlaceCommissionWorkpiece(IGameItem item)` | — |
 | `method` | `bool PlaceCustomerProperty(IGameItem item)` | — |
 | `method` | `bool PlaceCustomerProperty(IGameItem item, bool nearCenter)` | — |
-| `method` | `void QueueCustomer(ShopVisit visit, bool next = false)` | — |
 | `method` | `WholesaleQuote QuoteWeighedPurchase()` | — |
 | `method` | `WholesaleQuote QuoteWholesale()` | — |
 | `method` | `void ReadData(JObject data)` | — |
@@ -3867,7 +3861,6 @@ public class ShopSession : StatefulComponentHost, IFixedUpdatable
 | `method` | `bool TryActivate(ShopArea area, int x, int y)` | — |
 | `method` | `bool TryBuyWeighed(WholesaleQuote quote)` | — |
 | `method` | `bool TryBuyWholesale(WholesaleQuote quote)` | — |
-| `method` | `bool TryCallNextCustomer()` | — |
 | `method` | `bool TryCollectGroundItem(IGameItem item)` | — |
 | `method` | `bool TryDismissCustomer()` | — |
 | `method` | `bool TryDoOutingActivity()` | — |
@@ -3978,6 +3971,24 @@ public class ShopVisit : StatefulComponentHost
 | `prop` | `CustomerPurchases Purchases { get; private set; }` | — |
 | `prop` | `bool RefusesContraband { get; set; }` | — |
 | `prop` | `bool RequireVariety { get; set; }` | — |
+
+## `ShopVisitQueue` {#shopvisitqueue}
+
+Waiting visits, invitations and daily admission history for one shop.
+
+```csharp
+public sealed class ShopVisitQueue : IComponent
+```
+<small>类型：class · 源码：<code>src/hosts/shop/ShopVisitQueue.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `prop` | `int Count { get; }` | — |
+| `prop` | `IReadOnlyList<CustomerDefinition> CustomerChoices { get; private set; }` | — |
+| `event` | `Action<ShopSession, GenerateShopCustomers> GeneratingMarketVisitors` | — |
+| `method` | `void Enqueue(ShopVisit visit, bool next = false)` | — |
+| `method` | `int MissedDisplayVisits(ResourceId customer)` | — |
+| `method` | `bool TryCallNext()` | — |
 
 ## `ShopWindowTarget` {#shopwindowtarget}
 

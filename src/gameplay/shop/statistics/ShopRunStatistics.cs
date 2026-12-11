@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -34,7 +35,7 @@ public sealed class ShopRunStatistics : IShopRunStatistics, IHostStateComponent,
 
     public long EstimateNetWorth(ShopSession shop)
     {
-        decimal total = shop.Player.Credits;
+        decimal total = shop.Player.Get<IPlayerWallet>().Balance;
         foreach (var area in countedAreas)
             foreach (var item in shop.GetGrid(area).PhysicalChildren)
                 AddOwned(item);

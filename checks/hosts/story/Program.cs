@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -45,10 +46,10 @@ static class Program
             run.Mount(runtime);
             shop.Mount(runtime);
             Check(run.Day == 1 && !Offered(shop), "initial day");
-            run.Player.SetCredits(0);
+            run.Player.Get<IPlayerWallet>().SetBalance(0);
             Check(!shop.TryUsePhoneService(Permit) && run.Get<StoryProgress>().Status(PermitStory.Visit) == StoryStatus.Inactive, "failed payment");
-            run.Player.SetCredits(75);
-            Check(shop.TryUsePhoneService(Permit) && observer.Purchases == 1 && listenerErrors == 1 && run.Player.Credits == 0,
+            run.Player.Get<IPlayerWallet>().SetBalance(75);
+            Check(shop.TryUsePhoneService(Permit) && observer.Purchases == 1 && listenerErrors == 1 && run.Player.Get<IPlayerWallet>().Balance == 0,
                 "successful purchase reaches the other mod even after a failing listener");
             Check(run.Get<StoryProgress>().Status(PermitStory.Visit) == StoryStatus.Active && !Offered(shop), "queued for a future day");
             Check(run.Get<StoryProgress>().Status(OutsideEvent) == StoryStatus.Active && observer.OutsideMounts == 0, "deferred across scenes");
@@ -74,7 +75,7 @@ static class Program
             shop.Mount(runtime);
             Check(observer.Purchases == 1 && !Offered(shop), "loading does not replay purchase");
             int generations = 0;
-            using var count = shop.GeneratingCustomers.Subscribe(_ => generations++);
+            using var count = shop.Events.GetEvent<GenerateShopCustomers>().Subscribe(_ => generations++);
             shop.SetShutterOpen(true);
             shop.SetShutterOpen(false);
             shop.EndDay();
@@ -93,7 +94,7 @@ static class Program
         {
             run.Mount(runtime);
             int generations = 0;
-            using var count = shop.GeneratingCustomers.Subscribe(_ => generations++);
+            using var count = shop.Events.GetEvent<GenerateShopCustomers>().Subscribe(_ => generations++);
             shop.Mount(runtime);
             Check(generations == 0 && Offered(shop), "same-day resume restores the original invitation list");
             Check(shop.TryWelcomeCustomer(PermitStory.Inspector) && !Offered(shop), "success consumes the invitation");
@@ -124,7 +125,7 @@ static class Program
             shop.SetShutterOpen(false);
             shop.EndDay();
             int openings = 0;
-            using var watch = shop.GeneratingCustomers.Subscribe(_ => openings++);
+            using var watch = shop.Events.GetEvent<GenerateShopCustomers>().Subscribe(_ => openings++);
             shop.SetShutterOpen(true);
             Check(openings == 1 && !Offered(shop) && !shop.TryWelcomeCustomer(PermitStory.Inspector),
                 "a completed invitation must not be regenerated when the shop reopens");
@@ -154,7 +155,7 @@ static class Program
         Console.WriteLine("STORY PASS registration, typed completion across Mods, purchases, daily invitations, arrival, scene lifetime and run/shop restore.");
     }
 
-    private static bool Offered(ShopSession shop) => shop.CustomerChoices.Any(x => x.Id.Equals(PermitStory.Inspector));
+    private static bool Offered(ShopSession shop) => shop.Get<ShopVisitQueue>().CustomerChoices.Any(x => x.Id.Equals(PermitStory.Inspector));
     private static void Check(bool ok, string message) { if (!ok) throw new InvalidOperationException(message); }
 
     private sealed class BaseGame : ContentMod

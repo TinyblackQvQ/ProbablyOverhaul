@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Agriculture;
 using System;
 using System.Linq;
@@ -45,7 +46,7 @@ internal static class CartelVisits
                 new DialogueChoice(StoryVisit.Text("dialog_cartel_sec_choice_report"), "report"),
                 new DialogueChoice(StoryVisit.Text("dialog_cartel_sec_choice_no_report"), "no_report") });
             return new DialogueLine(officer, StoryVisit.Text("dialog_cartel_sec_" + key + "_response"),
-                leave: key == "report" ? () => s.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("cartelSecSnitched")), true) : null);
+                leave: key == "report" ? () => s.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("cartelSecSnitched")), true) : null);
         }).Register(plan, CustomerPortraits.Security);
         new StoryVisit("cartel/report", "cartelSecSnitched", "Cartel Handler", null, StoryVisit.Lines("name_cartel_handler", "dialog_cartel_snitched_", 9,
             (n, s, _) => { if (n == 2) s.Player.Reputation.ForFaction(FactionRanks.Cartel).Change(-20); })).Register(plan, face);
@@ -173,7 +174,7 @@ internal static class CartelVisits
         if (key == "pay" || key == "terms") return Say("pay", final ? "exit_1" : "bye", () =>
         {
             if (!final) { flags.Set("cartel.quantity", target + 5); flags.Set("cartel.purity", Math.Min(70, purity + 5)); }
-            shop.Player.AddCredits(150 + (long)shop.Player.Properties.GetOrDefault(ShopReputationProperties.CartelStipendPerStanding) * (int)reputation.Amount);
+            shop.Player.Get<IPlayerWallet>().Add(150 + (long)shop.Player.Properties.GetOrDefault(ShopReputationProperties.CartelStipendPerStanding) * (int)reputation.Amount);
             if (count >= target && quality > purity - 5) shop.GiveCounterItem(StockItem.Item("chem_module"), ShopArea.FrontCounter);
             Materials(shop);
         });

@@ -72,7 +72,7 @@ plan.OnRegister(BuiltInFlows.StoryEvents, stories =>
         mount: scope =>
         {
             var shop = scope.Scene<ShopSession>();
-            scope.On(shop.GeneratingOpeningCustomers, e =>
+            scope.On(shop.Events.GetEvent<OpeningShopCustomers>(), e =>
             {
                 if (shop.Day == 5)
                 {

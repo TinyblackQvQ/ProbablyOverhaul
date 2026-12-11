@@ -182,11 +182,24 @@ public static class BuiltInFlows
         Add(ChemicalRecipes, c => new ChemicalRecipeWriter(c), () => content.Chemistry, content.Chemistry.PublishRecipes);
         Add(WineRecipes, c => new WineRecipeWriter(c), () => content.WineRecipes, content.WineRecipes.Publish);
         InSequence(content.PlayerProperties.DefineFlow(plan));
+        plan.OnRegister(PlayerProperties, _ => content.PlayerProperties.BeforeMount(binding =>
+        {
+            var perks = binding.Player.Get<PlayerPerks>();
+            binding.OnRelease(perks.Unmount);
+            perks.Mount();
+        }));
+        plan.OnRegister(PlayerProperties, _ => content.PlayerProperties.BeforeAssembly(p => p.Set<IPlayerWallet>(new PlayerWallet(p))));
         PlayerPropertyRegistration.RegisterPlayerCarryInventory(plan);
         PlayerPropertyRegistration.RegisterPlayerOuting(plan);
         PlayerPropertyRegistration.RegisterPlayerReputation(plan);
         PlayerTrade.Register(plan);
         Definitions(Perks, content.Perks.Register, () => content.Perks, content.Perks.Publish);
+        plan.OnRegister(Perks, w =>
+        {
+            var catalog = w.Perks;
+            catalog.CreatePlayerPerks = w.DeclareFunction<Func<Player, PlayerPerks>>(
+                p => new PlayerPerks(p, catalog), nameof(catalog.CreatePlayerPerks));
+        });
         Definitions(StartingScenarios, content.NewGame.Register, content.NewGame.CloseScenarios);
         Definitions(Difficulties, content.NewGame.Register, () => content.NewGame, content.NewGame.Publish);
         Definitions(Factions, content.Shop.Register, content.Shop.CloseFactions);

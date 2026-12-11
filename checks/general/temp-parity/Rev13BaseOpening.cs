@@ -42,14 +42,14 @@ internal static class Rev13BaseOpening
                 Check(shop.Conversation.Advance(), "advance conversation");
             Check(!shop.Conversation.IsActive, "conversation finished");
         }
-        void Call(ShopSession shop, string id) => Check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Equals(Id("customer/" + id)), "call " + id);
+        void Call(ShopSession shop, string id) => Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Equals(Id("customer/" + id)), "call " + id);
         JObject snapshot;
         using (var run = Start("apprentice"))
         {
             var shop = run.Shop;
             var inventory = run.Player.Inventory;
             var bay = Find(inventory, "storage_bay");
-            Check(run.Player.Credits == 550 && inventory.Placed.Count() == 8 && bay.Item.UnitValue == 75 && bay.Item.Get<IItemCondition>().Shabby, "apprentice stock and condition");
+            Check(run.Player.Get<IPlayerWallet>().Balance == 550 && inventory.Placed.Count() == 8 && bay.Item.UnitValue == 75 && bay.Item.Get<IItemCondition>().Shabby, "apprentice stock and condition");
             Check(shop.GetGrid(ShopArea.Dossier).Placed.Single().Item.Definition.Id.Id == "mentor_contract" &&
                 shop.GetGrid(ShopArea.CassetteStorage).Placed.Select(p => p.Item.Get<IMusicCassette>().Track.Id).SequenceEqual(new[] { "track3d", "track4d", "track5d", "track6d" }), "separate starting fixtures");
             run.Mount(runtime); shop.Mount(runtime);
@@ -73,7 +73,7 @@ internal static class Rev13BaseOpening
                 "open shop blocks travel and unpaid stock cannot be discarded");
             Check(shop.FrontCounter.Placed.Count(p => VisitTradeStock.Contains(shop.CurrentVisit, p.Item)) == 5 &&
                 shop.TryMove(ShopArea.FrontCounter, cat.OriginIndex % shop.FrontCounter.Width, cat.OriginIndex / shop.FrontCounter.Width, ShopArea.Counter, 0, 0) &&
-                shop.TryBuyWeighed(shop.QuoteWeighedPurchase()) && run.Player.Credits == 535 && !VisitTradeStock.Contains(shop.CurrentVisit, cat.Item), "first supplier's actual stock and purchase");
+                shop.TryBuyWeighed(shop.QuoteWeighedPurchase()) && run.Player.Get<IPlayerWallet>().Balance == 535 && !VisitTradeStock.Contains(shop.CurrentVisit, cat.Item), "first supplier's actual stock and purchase");
             Check(shop.DropSelection(ShopArea.Counter, goods, ShopArea.Trash) == 1 &&
                 shop.GetGrid(ShopArea.Trash).Contains(cat.Item), "the same goods can enter the trash after payment");
             Check(shop.TryMove(ShopArea.Trash, 0, 0, ShopArea.Counter, 0, 0), "recover the purchase before closing");
@@ -81,7 +81,7 @@ internal static class Rev13BaseOpening
             Call(shop, "spacerFoodStory"); Talk(shop);
             meat = Find(inventory, "processed_meat");
             Check(shop.TryMove(ShopArea.Storage, meat.OriginIndex % width, meat.OriginIndex / width, ShopArea.Counter, 3, 0) &&
-                shop.TryTrade(meat.Item) && run.Player.Credits == 564, "sell starting meat to first buyer");
+                shop.TryTrade(meat.Item) && run.Player.Get<IPlayerWallet>().Balance == 564, "sell starting meat to first buyer");
             Check(shop.TryDismissCustomer(), "first food buyer leaves");
             Call(shop, "spacerFoodStory2"); Talk(shop); shop.TryDismissCustomer();
             Call(shop, "wanted_intro");
@@ -98,7 +98,7 @@ internal static class Rev13BaseOpening
             shop.EndDay(); snapshot = run.SaveData();
         }
         using (var restored = GameRun.Restore(snapshot, content))
-            Check(restored.Day == 2 && restored.Player.Credits == 559 && restored.Player.Inventory.Placed.Count(p => p.Item.Definition.Id.Id == "processed_meat") == 1 &&
+            Check(restored.Day == 2 && restored.Player.Get<IPlayerWallet>().Balance == 559 && restored.Player.Inventory.Placed.Count(p => p.Item.Definition.Id.Id == "processed_meat") == 1 &&
                 restored.Shop.Counter.GetItem(0, 0).Definition.Id.Id == "cat_bar", "overnight save retains wallet, purchase and remaining stock");
         string junkerFace;
         using (var secondDay = GameRun.Restore(snapshot, content))
@@ -132,16 +132,16 @@ internal static class Rev13BaseOpening
             shop.Mount(runtime);
             Check(shop.CurrentVisit.Get<ICustomerPortrait>().Art.Id.Id == junkerFace, "restored visitor keeps the same face");
             var quote = shop.QuoteWholesale();
-            shortWallet.Player.SetCredits(quote.Price - 1);
+            shortWallet.Player.Get<IPlayerWallet>().SetBalance(quote.Price - 1);
             int purchases = 0;
             using var listener = shortWallet.Player.Get<ITradeAbility>().Purchased.Subscribe(_ => purchases++);
-            Check(!shop.TryBuyWholesale(quote) && shortWallet.Player.Credits == 63 && purchases == 0 &&
+            Check(!shop.TryBuyWholesale(quote) && shortWallet.Player.Get<IPlayerWallet>().Balance == 63 && purchases == 0 &&
                 shop.FrontCounter.Placed.Count(p => VisitTradeStock.Contains(shop.CurrentVisit, p.Item)) == 6, "unaffordable lot leaves all six titles and funds intact");
             var wire = Find(shop.FrontCounter, "wire");
             Check(shop.TryMove(ShopArea.FrontCounter, wire.OriginIndex % shop.FrontCounter.Width, wire.OriginIndex / shop.FrontCounter.Width,
                 ShopArea.Counter, 0, 0) && shop.TryTrade(wire.Item), "vendor also sells an individual wire");
-            long remainder = shortWallet.Player.Credits;
-            Check(!shop.TryBuyWholesale(quote) && shop.QuoteWholesale().Count == 5 && shortWallet.Player.Credits == remainder &&
+            long remainder = shortWallet.Player.Get<IPlayerWallet>().Balance;
+            Check(!shop.TryBuyWholesale(quote) && shop.QuoteWholesale().Count == 5 && shortWallet.Player.Get<IPlayerWallet>().Balance == remainder &&
                 purchases == 1, "a unit sale invalidates the previous lot without charging again");
         }
         using (var week = GameRun.Restore(snapshot, content))
@@ -149,13 +149,13 @@ internal static class Rev13BaseOpening
             week.Mount(runtime); var shop = week.Shop; shop.Mount(runtime); var grid = week.Player.Inventory;
             var quoted = shop.QuoteWholesale();
             Check(quoted?.Count == 6 && quoted.Price == 64 && shop.TryBuyWholesale(quoted) && !shop.TryBuyWholesale(quoted) &&
-                week.Player.Credits == 495, "restored wholesale offer charges once for all six items");
+                week.Player.Get<IPlayerWallet>().Balance == 495, "restored wholesale offer charges once for all six items");
             Check(shop.TryDismissCustomer(), "junker departs"); shop.ReturnCounterStock(); shop.ReturnCounterStock();
             Call(shop, "lowerRepairman"); Talk(shop);
             var wire = Find(grid, "wire");
             Check(shop.CustomerBudget is >= 100 and <= 125 &&
                 shop.TryMove(ShopArea.Storage, wire.OriginIndex % grid.Width, wire.OriginIndex / grid.Width, ShopArea.Counter, 0, 0) &&
-                shop.TryTrade(wire.Item) && week.Player.Credits == 513, "repairman buys the wire just acquired");
+                shop.TryTrade(wire.Item) && week.Player.Get<IPlayerWallet>().Balance == 513, "repairman buys the wire just acquired");
             shop.TryDismissCustomer(); Call(shop, "food_scav_story2"); Talk(shop);
             var cans = shop.QuoteWholesale();
             Check(cans?.Count == 6 && cans.Price == 128 && shop.TryBuyWholesale(cans), "six cans at the rounded lot price");
@@ -196,14 +196,14 @@ internal static class Rev13BaseOpening
             while (week.Day <= 7)
             {
                 int day = week.Day, visitorCount = 0;
-                while (shop.TryCallNextCustomer())
+                while (shop.Get<ShopVisitQueue>().TryCallNext())
                 {
                     Check(++visitorCount <= 100, $"First-week visitor queue did not drain on day {day}.");
                     if (shop.CurrentVisit.Customer.Id == "landlord")
                     {
-                        long beforeRent = week.Player.Credits, rent = shop.GetLease().AmountDue;
+                        long beforeRent = week.Player.Get<IPlayerWallet>().Balance, rent = shop.GetLease().AmountDue;
                         Check(day == 7 && shop.Conversation.Choose(0), $"Pay first rent on day 7; observed day {day}.");
-                        long debit = beforeRent - week.Player.Credits;
+                        long debit = beforeRent - week.Player.Get<IPlayerWallet>().Balance;
                         Check(debit == rent, $"First-week rent debit: expected {rent}, observed {debit}.");
                         rentPayments++;
                     }

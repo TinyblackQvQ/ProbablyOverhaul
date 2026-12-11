@@ -111,7 +111,7 @@ internal static class HostExtractor
                     Record(itemRecords, iItemWindow, null, rel, line);
                     continue;
                 }
-                if (methodName is not ("Add" or "Set" or "SetSharedComponent")) continue;
+                if (methodName is not ("Add" or "Set" or "SetScoped" or "SetSharedComponent")) continue;
 
                 var receiverType = receiver == null
                     ? model.GetEnclosingSymbol(inv.SpanStart)?.ContainingType

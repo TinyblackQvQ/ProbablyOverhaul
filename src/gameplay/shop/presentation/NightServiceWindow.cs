@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Shop;
 using System;
 using ProbablyOverhaul.Presentation;
@@ -38,7 +39,7 @@ internal sealed class NightServiceWindow : IWindow, IWindowFocus, Runtime.IUpdat
         frame.clientName.text = T("ui_end_day");
         frame.sectionHeader.text = T("ui_endofday_info");
         foreach (var group in new[] { frame.content, frame.footer, frame.buttonHost }) TradeTabletWidgets.Clear(group);
-        shownBalance = shop.Player.Credits;
+        shownBalance = shop.Player.Get<IPlayerWallet>().Balance;
         shownQuoteRevision = shop.Get<ShopNightServices>().NightServiceQuoteRevision;
         var quotes = shop.Get<ShopNightServices>().QuoteNightServices(true, out decimal total);
         foreach (var quote in quotes)
@@ -54,14 +55,14 @@ internal sealed class NightServiceWindow : IWindow, IWindowFocus, Runtime.IUpdat
             });
             service.DescribeBill.Value(shop, quote.Paid, (label, value) => frame.Detail(label.Resolve(shop.Text), value));
         }
-        frame.Footer(0,T("ui_nego_your_funds"),frame.Credits(shop.Player.Credits));
-        frame.Footer(35,T("ui_nego_total"),frame.Credits((long)Math.Min(total,long.MaxValue)),total > shop.Player.Credits ? frame.Red : null);
-        frame.ActionButton(frame.buttonHost,153,T("ui_end_day"),() => { scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.PanelBack); host.Close(this); rest(); },shop.CanEndDay && total <= shop.Player.Credits);
+        frame.Footer(0,T("ui_nego_your_funds"),frame.Credits(shop.Player.Get<IPlayerWallet>().Balance));
+        frame.Footer(35,T("ui_nego_total"),frame.Credits((long)Math.Min(total,long.MaxValue)),total > shop.Player.Get<IPlayerWallet>().Balance ? frame.Red : null);
+        frame.ActionButton(frame.buttonHost,153,T("ui_end_day"),() => { scene.Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.PanelBack); host.Close(this); rest(); },shop.CanEndDay && total <= shop.Player.Get<IPlayerWallet>().Balance);
         frame.Layout(true);
     }
     public void OnUpdate(double seconds)
     {
-        if (shownBalance != scene.Session.Player.Credits || shownQuoteRevision != scene.Session.Get<ShopNightServices>().NightServiceQuoteRevision) Draw();
+        if (shownBalance != scene.Session.Player.Get<IPlayerWallet>().Balance || shownQuoteRevision != scene.Session.Get<ShopNightServices>().NightServiceQuoteRevision) Draw();
     }
     public void BringToFront() => frame.Root.SetAsLastSibling();
     public void Unmount() { frame.Root.gameObject.SetActive(false); UnityEngine.Object.Destroy(frame.Root.gameObject); }

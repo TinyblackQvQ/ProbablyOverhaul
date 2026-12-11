@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Components;
 using System;
 using System.Collections.Generic;
@@ -164,7 +165,7 @@ public sealed class ShopOrderBoard : IHostStateComponent
         ownerShop.RequireServiceAccess();
         if (!ownerShop.Player.IsMounted) return false;
         var goods = Delivery(order);
-        if (goods == null || ownerShop.Player.Credits > long.MaxValue - order.Credits) return false;
+        if (goods == null || ownerShop.Player.Get<IPlayerWallet>().Balance > long.MaxValue - order.Credits) return false;
         var standing = ownerShop.Player.Reputation.ForFaction(order.Definition.Faction);
         int completed = checked(DeliveryCount(order.Definition.Id)+1);
         ownerShop.InvokeService(_ =>
@@ -174,7 +175,7 @@ public sealed class ShopOrderBoard : IHostStateComponent
             List<Exception> errors = null;
             foreach (var item in goods)
                 try { item.Destroy(); } catch (Exception e) { (errors ??= new()).Add(e); }
-            ownerShop.Player.AddCredits(order.Credits);
+            ownerShop.Player.Get<IPlayerWallet>().Add(order.Credits);
             standing.Change(order.Definition.Reputation);
             if (!orders.Exists(candidate => !candidate.Delivered)) UnreadOrders = false;
             OrdersChanged?.Invoke();

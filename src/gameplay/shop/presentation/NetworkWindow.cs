@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Content;
 using System;
 using System.Collections.Generic;
@@ -262,7 +263,7 @@ internal sealed class NetworkWindow : ShopInformationSheet
         var entry=cell == null ? null : entries[cell.Id];
         void Line(string key,string text) => Slot(key).GetComponent<TMP_Text>().text=text ?? "";
         Line("fundsLabel",Format("available_credit","").TrimEnd(' ',':','：','\u00a0'));
-        Line("funds",Shop.Player.Credits.ToString());
+        Line("funds",Shop.Player.Get<IPlayerWallet>().Balance.ToString());
         Line("favorLabel",Format("favor","").TrimEnd(' ',':','：','\u00a0'));
         Line("favor",Shop.Get<NetworkAccount>().NetworkFavor.ToString());
         Line("title",entry?.Name); Line("subtitle",cell == null ? "" : cell.Subtitle?.Invoke() ?? groups.First(g => g.Cells.Contains(cell)).Title);

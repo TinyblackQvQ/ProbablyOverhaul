@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -44,7 +45,7 @@ var lease = shop.GetLease();
 Check(lease.Buy(run.Player,lease.DueDay,0),"test shop acquires property");
 CheckLayout(true);
 var account = shop.Get<NetworkAccount>();
-run.Player.AddCredits(20000);
+run.Player.Get<IPlayerWallet>().Add(20000);
 var removeId = ResourceId.Parse("ps::network_upgrade/evidence_removal");
 var ledger = shop.Get<ShopInvestigation>();
 ledger.Record(run.Player,ResourceId.Parse("ps::crime/fencing"),1500);

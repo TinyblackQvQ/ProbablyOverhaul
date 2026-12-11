@@ -105,14 +105,14 @@ static class NewGameChecks
 
         Check(restoredRun.StartingPerks.Count == 1 && restoredRun.StartingPerks[0].Equals(Buff),
             "the original selection is kept separately from current effects");
-        Check(restored.TryRemovePerk(Buff) && restored.TryAddPerk(Exclusive), "change acquired perks after starting");
+        Check(restored.Get<PlayerPerks>().TryRemove(Buff) && restored.Get<PlayerPerks>().TryAdd(Exclusive), "change acquired perks after starting");
         var changed = restoredRun.SaveData();
         using (var savedOpening = GameRun.Restore(changed, content))
             Check(savedOpening.Shop.StartingPerks.Count == 1 && savedOpening.Shop.StartingPerks[0].Equals(Buff),
                 "summary keeps the original selection after live perk changes and a restore");
         changed.Remove("startingPerks");
         using (var oldOpening = GameRun.Restore(changed, content))
-            Check(oldOpening.Shop.StartingPerks.Count == 0 && oldOpening.Player.TryRemovePerk(Exclusive),
+            Check(oldOpening.Shop.StartingPerks.Count == 0 && oldOpening.Player.Get<PlayerPerks>().TryRemove(Exclusive),
                 "a save without an opening selection must not misreport a later perk as an original choice");
         CheckWaterOpening(bus);
         BaseOpeningChecks.Run(bus);
@@ -148,7 +148,7 @@ static class NewGameChecks
                 {
                     Check(run.Shop.IsServiceIntroduced(service), "difficulty initializes the actual shop before starting stock");
                     order.Add("stock");
-                    run.Player.SetCredits(400);
+                    run.Player.Get<IPlayerWallet>().SetBalance(400);
                     void GiveWater(ResourceId id, int volume, int pure)
                     {
                         run.Shop.AddStartingItem(id, prepare: item => {
@@ -183,7 +183,7 @@ static class NewGameChecks
         {
             otherShop.AddStartingItem(jug);
             var shop = run.Shop;
-            Check(run.Player.Credits == 400 && string.Join(",", order) == "before,stock,after", "opening order and wallet");
+            Check(run.Player.Get<IPlayerWallet>().Balance == 400 && string.Join(",", order) == "before,stock,after", "opening order and wallet");
             Check(shop.Storage.GetItem(0, 0).Get<ILiquidContainer>().Contents.Volume == 2000000 &&
                 shop.Storage.GetItem(2, 0).Get<ILiquidContainer>().Contents.Volume == 6000000, "multiple independently filled items fit");
             Check(shop.GetGrid(ShopArea.Storage, visitor) == visitor.Inventory && shop.Storage != visitor.Inventory &&
@@ -200,7 +200,7 @@ static class NewGameChecks
             var machine = restored.Shop.GetGrid(ShopArea.DisplayCase).GetItem(0, 0).Get<IPurifierMachine>();
             var power = machine.GetSlot(PurifierDefinition.BatteryIndex).Item.Get<IItemPower>();
             Check(power.CanSupply(25) && !power.CanSupply(26), "nested machine equipment retains its starting charge");
-            Check(restored.Player.TryGet<OpeningAbility>(out _) && order.Count == 3 && restored.Player.Credits == 400 &&
+            Check(restored.Player.TryGet<OpeningAbility>(out _) && order.Count == 3 && restored.Player.Get<IPlayerWallet>().Balance == 400 &&
                 restored.Shop.Counter.GetItem(0, 0).Definition.Id.Equals(bottle), "reassemble capabilities and restore fixtures without replay");
         }
     }

@@ -20,10 +20,19 @@ public sealed class PlayerPropertyKey<T>
 
 public sealed class PlayerPropertyRegistry
 {
+    private Action<Player> initializePlayer;
+    private Action<PlayerEffectBinding> startRuntime;
+    internal void BeforeAssembly(Action<Player> initialize) => initializePlayer += initialize;
+    internal void Initialize(Player player) => initializePlayer?.Invoke(player);
+    internal void BeforeMount(Action<PlayerEffectBinding> mount) => startRuntime += mount;
     private Action<Player> assemblePlayer;
     private Action<PlayerEffectBinding> mountPlayer;
     internal void OnPlayerMounted(Action<PlayerEffectBinding> mount) => mountPlayer += mount;
-    internal void Mount(PlayerEffectBinding binding) => mountPlayer?.Invoke(binding);
+    internal void Mount(PlayerEffectBinding binding)
+    {
+        startRuntime?.Invoke(binding);
+        mountPlayer?.Invoke(binding);
+    }
     internal void OnPlayerCreated(Action<Player> assemble) => assemblePlayer += assemble;
     internal void Assemble(Player player) => assemblePlayer?.Invoke(player);
     private readonly Dictionary<ResourceId,int> ids = new();

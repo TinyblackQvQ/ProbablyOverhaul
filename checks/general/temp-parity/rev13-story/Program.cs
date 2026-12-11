@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 // TEMP-PARITY: REV13
 using System;
 using System.Linq;
@@ -232,8 +233,8 @@ internal static partial class Program
             Check(custom.Count==2 && custom[0].Id.Equals(extra) && custom[1].Id.Equals(Id("wanted_notice/wanted4")),"another paper selects a different roster and order");
             void Welcome(bool ownBudget = false)
             {
-                shop.QueueCustomer(new ShopVisit(new ResourceId("test","customer","warrant_check"), new JObject { ["ownBudget"] = ownBudget }),next:true);
-                Check(shop.TryCallNextCustomer(),"receive external customer without a posted notice");
+                shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(new ResourceId("test","customer","warrant_check"), new JObject { ["ownBudget"] = ownBudget }),next:true);
+                Check(shop.Get<ShopVisitQueue>().TryCallNext(),"receive external customer without a posted notice");
             }
             Welcome();
             ShopVisit guest = shop.CurrentVisit;
@@ -253,19 +254,19 @@ internal static partial class Program
             var flags = run.Player.Get<StoryFlags>();
             var warrant = (WantedCustomer)guest.Get<IWantedCustomer>();
             warrant.Bounty = 812;
-            long cash = run.Player.Credits;
+            long cash = run.Player.Get<IPlayerWallet>().Balance;
             Check(!shop.Get<CounterSecuritySession>().TryAct(run.Player,guest,CounterAction.Draw),"locked sidearm");
-            Check(shop.Get<CounterSecuritySession>().TryAct(run.Player,guest,CounterAction.Report) && run.Player.Credits==cash,"bounty awaits escort");
+            Check(shop.Get<CounterSecuritySession>().TryAct(run.Player,guest,CounterAction.Report) && run.Player.Get<IPlayerWallet>().Balance==cash,"bounty awaits escort");
             Check(!shop.Get<CounterSecuritySession>().TryAct(run.Player,guest,CounterAction.Report),"resolved report cannot pay twice");
             Check(shop.CurrentVisit == guest && !shop.TryDismissCustomer(),"reported visitor waits for the patrol");
             Check(shop.Conversation.Advance() && shop.Conversation.Advance() && shop.Conversation.Current.Position == ProbablyOverhaul.Dialogue.DialogueSpeakerPosition.Security &&
-                shop.Conversation.Advance() && shop.CurrentVisit == null && run.Player.Credits == cash+812,"patrol takes the visitor away before the reward");
+                shop.Conversation.Advance() && shop.CurrentVisit == null && run.Player.Get<IPlayerWallet>().Balance == cash+812,"patrol takes the visitor away before the reward");
             Welcome();
             ((WantedCustomer)shop.CurrentVisit.Get<IWantedCustomer>()).IsWanted = false;
-            cash = run.Player.Credits;
-            Check(shop.Get<CounterSecuritySession>().TryAct(run.Player,shop.CurrentVisit,CounterAction.Report) && run.Player.Credits==cash,"false report awaits escort");
+            cash = run.Player.Get<IPlayerWallet>().Balance;
+            Check(shop.Get<CounterSecuritySession>().TryAct(run.Player,shop.CurrentVisit,CounterAction.Report) && run.Player.Get<IPlayerWallet>().Balance==cash,"false report awaits escort");
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
-            Check(run.Player.Credits==cash-50,"revoked warrant follows false report rules");
+            Check(run.Player.Get<IPlayerWallet>().Balance==cash-50,"revoked warrant follows false report rules");
             Welcome(); guest = shop.CurrentVisit;
             flags.Set(ProbablyOverhaul.Story.Content.ShopStoryContent.SidearmUnlocked,true);
             Check(shop.Get<CounterSecuritySession>().TryAct(run.Player,guest,CounterAction.Draw) && shop.Get<CounterSecuritySession>().IsAiming,"draw for this visit");
@@ -298,8 +299,8 @@ internal static partial class Program
                 var attendance = new RegularVisitorAttendance(run.Player,3,1);
                 bus.Publish(attendance); return attendance.OutingPenalty;
             }
-            Check(Penalty()==1 && run.Player.TryAddPerk(sleeper) && Penalty()==0 &&
-                run.Player.TryRemovePerk(sleeper) && Penalty()==1,"install and remove Short Sleeper attendance behavior");
+            Check(Penalty()==1 && run.Player.Get<PlayerPerks>().TryAdd(sleeper) && Penalty()==0 &&
+                run.Player.Get<PlayerPerks>().TryRemove(sleeper) && Penalty()==1,"install and remove Short Sleeper attendance behavior");
             Check(shop.Catalog.TryGetPhoneContact(51189,out var contact) && contact.Answer.Value(shop, false)==null,"Odin's number before introduction");
             var flags = run.Player.Get<StoryFlags>();
             flags.Set("odin.available", true);
@@ -313,9 +314,9 @@ internal static partial class Program
             var extra = shop.Catalog.Results.Get(BuiltInFlows.NightServices).Single(s => s.Id.Source=="test");
             foreach (var service in shop.Catalog.Results.Get(BuiltInFlows.NightServices))
                 if (service.Available.Value(shop)) shop.Get<ShopNightServices>().SelectNightService(service,ReferenceEquals(service,extra));
-            long cash = run.Player.Credits;
+            long cash = run.Player.Get<IPlayerWallet>().Balance;
             shop.EndDay();
-            Check(flags.Get<int>("test.settlements")==1 && flags.Get<bool>("test.selected") && cash-run.Player.Credits==7,"selected external service charged and resolved once");
+            Check(flags.Get<int>("test.settlements")==1 && flags.Get<bool>("test.selected") && cash-run.Player.Get<IPlayerWallet>().Balance==7,"selected external service charged and resolved once");
             shop.SetShutterOpen(true);
             NextDay(shop);
             Check(flags.Get<int>("test.settlements")==2 && !flags.Get<bool>("test.selected"),"service receives the unchecked result on the next night");
@@ -324,11 +325,11 @@ internal static partial class Program
         void Save(GameRun run, ShopSession shop) { saved = run.SaveData(); counter = shop.SaveData(); }
         bool WaitingFor(ShopSession shop, string id) => shop.SaveData()["waiting"] is JArray visits &&
             visits.Any(visit => visit.Value<string>("customer") == Id("customer/" + id).FullId);
-        void Call(ShopSession s, string id) => Check(s.TryCallNextCustomer() && s.CurrentVisit.Customer.Equals(Id("customer/" + id)), id);
+        void Call(ShopSession s, string id) => Check(s.Get<ShopVisitQueue>().TryCallNext() && s.CurrentVisit.Customer.Equals(Id("customer/" + id)), id);
         void CallScheduled(ShopSession shop, string id)
         {
             Check(WaitingFor(shop, id), id + " is scheduled");
-            while (shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Id != id)
+            while (shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Id != id)
                 while (shop.CurrentVisit != null && !shop.TryDismissCustomer())
                     Check(shop.Conversation.Advance(), "finish the preceding visitor's dialogue");
             Check(shop.CurrentVisit?.Customer.Id == id, "call scheduled visitor " + id);
@@ -344,7 +345,7 @@ internal static partial class Program
         {
             for (int i = 0; i < 96 && !shop.CanCloseShutter && !shop.ClosedForDay; i++)
             {
-                if (shop.CurrentVisit == null) Check(shop.TryCallNextCustomer(), "mandatory visitor is queued");
+                if (shop.CurrentVisit == null) Check(shop.Get<ShopVisitQueue>().TryCallNext(), "mandatory visitor is queued");
                 else if (!shop.TryDismissCustomer()) Check(shop.Conversation.Advance(), "finish required opening dialogue");
             }
             shop.SetShutterOpen(false);
@@ -397,12 +398,12 @@ internal static partial class Program
                 events++; Check(e.Item == bought && e.Visit == shop.CurrentVisit, "receipt identifies exact instance and occurrence");
                 Check(!shop.TryTrade(bought), "no duplicate commit inside receipt");
             });
-            run.Player.SetCredits(34);
+            run.Player.Get<IPlayerWallet>().SetBalance(34);
             Check(!shop.TryTrade(bought) && VisitTradeStock.Contains(shop.CurrentVisit, bought) && events == 0, "declined purchase changes nothing");
-            run.Player.SetCredits(100);
-            Check(shop.TryTrade(bought) && !VisitTradeStock.Contains(shop.CurrentVisit, bought) && shop.Player.Credits == 65, "purchased item transferred");
+            run.Player.Get<IPlayerWallet>().SetBalance(100);
+            Check(shop.TryTrade(bought) && !VisitTradeStock.Contains(shop.CurrentVisit, bought) && shop.Player.Get<IPlayerWallet>().Balance == 65, "purchased item transferred");
             Check(!shop.TryTrade(bought) && shop.CustomerBudget == 92 && events == 1, "full-price sale exceeds budget");
-            Check(shop.TryTrade(bought, true) && shop.Player.Credits == 157 && shop.CustomerBudget == 0 && events == 2, "confirmed lower sale");
+            Check(shop.TryTrade(bought, true) && shop.Player.Get<IPlayerWallet>().Balance == 157 && shop.CustomerBudget == 0 && events == 2, "confirmed lower sale");
             Check(titleChanges.SequenceEqual(new[] { false, true, false, true, false }),
                 "release, consignment, purchase and sale publish title once each; rejected deals publish nothing");
             Check(playerBuys == 1 && playerSells == 1 && customerBuys == 1, "committed purchases and sales observable on the participants");
@@ -447,8 +448,8 @@ internal static partial class Program
             Check(queue.Count(v => v.Value<string>("customer") == Buyer.FullId) >= 2,
                 "REV13 tutorial and weekly schedules both contribute a day-six buyer");
             // Exercise two successive occurrences independently of other visitors on the native schedule.
-            shop.QueueCustomer(new ShopVisit(Buyer), next: true);
-            shop.QueueCustomer(new ShopVisit(Buyer, new JObject { ["serial"] = 17 }), next: true);
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(Buyer), next: true);
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(Buyer, new JObject { ["serial"] = 17 }), next: true);
             Save(run, shop);
         });
         Play(saved, counter, (run, shop) => {
@@ -469,8 +470,8 @@ internal static partial class Program
         });
         Play(saved, counter, (run, shop) => {
             Check(shop.Conversation.Choose(0), "quarter loan");
-            Step(shop, 2); Check(run.Player.Credits == 600, "await Georgio's second response");
-            Step(shop, 1); Check(run.Player.Credits == 450 && shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/scav_token"))) &&
+            Step(shop, 2); Check(run.Player.Get<IPlayerWallet>().Balance == 600, "await Georgio's second response");
+            Step(shop, 1); Check(run.Player.Get<IPlayerWallet>().Balance == 450 && shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/scav_token"))) &&
                 shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/handnote")) && p.Item.Get<HandwrittenNote>().Heading == "note_georgio_iou_title"), "paid with IOU and token");
             Finish(shop); Save(run, shop);
         });
@@ -478,18 +479,18 @@ internal static partial class Program
         Play(saved, null, (run, shop) => {
             Check(!WaitingFor(shop, "georgioLoanPayback"), "no early repayment at exactly 25 days");
             NextDay(shop); CallScheduled(shop, "georgioLoanPayback"); Step(shop, 3);
-            Check(run.Player.Credits == 450, "no payment before fourth line");
-            Step(shop, 1); Check(run.Player.Credits == 1050, "quadruple payment"); Finish(shop);
+            Check(run.Player.Get<IPlayerWallet>().Balance == 450, "no payment before fourth line");
+            Step(shop, 1); Check(run.Player.Get<IPlayerWallet>().Balance == 1050, "quadruple payment"); Finish(shop);
         });
         Play(Fresh(3), null, (run, shop) => {
             Call(shop, "mentor_visual_inspection"); Finish(shop);
             foreach (var id in new[] { "story_cigarette_vendor", "spacerFoodI", "scavGeneral", "wanted3" })
             { Call(shop, id); Check(shop.TryDismissCustomer(), "dismiss the preceding scheduled visitor"); }
             Call(shop, "eleanorBailOfficer"); Step(shop, 2);
-            run.Player.SetCredits(499);
+            run.Player.Get<IPlayerWallet>().SetBalance(499);
             Check(!shop.Conversation.Choose(0) && !shop.Conversation.Choose(1), "blocked choices recheck wallet and standing");
-            run.Player.SetCredits(500); Check(shop.Conversation.Choose(0), "post bail");
-            Check(run.Player.Credits == 0, "charge on choice"); Finish(shop); NextDay(shop);
+            run.Player.Get<IPlayerWallet>().SetBalance(500); Check(shop.Conversation.Choose(0), "post bail");
+            Check(run.Player.Get<IPlayerWallet>().Balance == 0, "charge on choice"); Finish(shop); NextDay(shop);
             CallScheduled(shop, "insuranceIntroduction");
             Finish(shop);
             Check(shop.IsServiceUnlocked(Id("store_service/insurance")), "insurance dialogue unlock");
@@ -511,7 +512,7 @@ internal static partial class Program
                 Step(shop, selected == 1 ? 2 : 1);
                 if (selected == 1) run.Player.Reputation.ForFaction(Id("faction/lower_level")).ChangeRaw(40);
                 Check(shop.Conversation.Choose(selected), "delivery option"); Finish(shop);
-                Check(run.Player.Credits == (selected == 0 ? 450 : 600), "delivery charge");
+                Check(run.Player.Get<IPlayerWallet>().Balance == (selected == 0 ? 450 : 600), "delivery charge");
                 Check(run.Player.Get<StoryFlags>().Get<int>("serpico.foodKcal") == (selected == 2 ? 0 : 2000), "food delivered");
                 Save(run, shop);
             }, r => r.Player.Properties.Set(ProbablyOverhaul.Scavenging.ScavengingInjuries.Condition, new ProbablyOverhaul.Scavenging.WoundCondition(selected == 1 ? 6 : 5, false)));
@@ -611,7 +612,7 @@ internal static partial class Program
             Check(shop.TryMove(ShopArea.FrontCounter, pos % shop.FrontCounter.Width, pos / shop.FrontCounter.Width, ShopArea.Counter, 0, 0), "weigh crate");
             var crate = shop.Counter.GetItem(0, 0);
             Check(crate.Definition.Id.Equals(Id("item/luxury_supply_crate")) && shop.TryTradeAt(crate, TradeDirection.PlayerBuys, 0), "accept free crate");
-            Check(shop.TryDismissCustomer() && shop.Counter.Contains(crate) && run.Player.Credits == 600, "owned crate retained");
+            Check(shop.TryDismissCustomer() && shop.Counter.Contains(crate) && run.Player.Get<IPlayerWallet>().Balance == 600, "owned crate retained");
         });
         for (int i = 0; i < 2; i++)
         {
@@ -620,7 +621,7 @@ internal static partial class Program
                 CallScheduled(shop, "eleanor4"); Step(shop, 8);
                 if (useFood)
                 {
-                    run.Player.SetCredits(0);
+                    run.Player.Get<IPlayerWallet>().SetBalance(0);
                     Check(!shop.Conversation.Choose(0) && shop.CanDiscussTrade, "food alternative at the same choice");
                     shop.GiveCounterItem(Id("item/scav_token"), ShopArea.Counter);
                     var food = shop.Counter.GetItem(0, 0); food.Categories.Set(content.Categories.Get(Id("category/food")), true);
@@ -630,7 +631,7 @@ internal static partial class Program
                 }
                 else
                 {
-                    Check(shop.Conversation.Choose(0) && run.Player.Credits == 550 && run.Player.Get<StoryFlags>().Get<int>("eleanor.helped") == 1, "cash help on choice");
+                    Check(shop.Conversation.Choose(0) && run.Player.Get<IPlayerWallet>().Balance == 550 && run.Player.Get<StoryFlags>().Get<int>("eleanor.helped") == 1, "cash help on choice");
                     Finish(shop);
                 }
             });
@@ -644,7 +645,7 @@ internal static partial class Program
             run.Mount(runtime);
             var shop = run.Shop;
             shop.Mount(runtime);
-            Check(shop.WaitingCustomers == 0 && !shop.CanEndDay, "closed morning permits showcase arrangement before recruitment");
+            Check(shop.Get<ShopVisitQueue>().Count == 0 && !shop.CanEndDay, "closed morning permits showcase arrangement before recruitment");
             Check(shop.GiveCounterItem(Id("item/display_food_check"), ShopArea.Counter) &&
                 shop.TryMove(ShopArea.Counter, 0, 0, ShopArea.DisplayCase, 0, 0), "place merchandise before opening");
             shop.SetShutterOpen(true);
@@ -654,13 +655,13 @@ internal static partial class Program
         Play(Fresh(4), null, (run,shop) =>
         {
             var wine = Id("network_upgrade/winemaker");
-            run.Player.SetCredits(1000);
+            run.Player.Get<IPlayerWallet>().SetBalance(1000);
             Check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(wine) && !shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(wine) &&
-                run.Player.Credits == 800 && shop.OwnedItems().Count(i => i.Definition.Id.Equals(Id("item/wine_bottle"))) == 3 &&
+                run.Player.Get<IPlayerWallet>().Balance == 800 && shop.OwnedItems().Count(i => i.Definition.Id.Equals(Id("item/wine_bottle"))) == 3 &&
                 shop.OwnedItems().Any(i => i.Definition.Id.Equals(Id("item/wine_book"))), "winemaker purchase delivers its bottles and guide once");
             var grace = Id("network_upgrade/landlord_grace");
             shop.Get<NetworkAccount>().GrantNetworkAccess(grace);
-            Check(shop.Get<NetworkAccount>().TryConsumeNetworkUpgrade(grace) && shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(grace) && run.Player.Credits == 700,
+            Check(shop.Get<NetworkAccount>().TryConsumeNetworkUpgrade(grace) && shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(grace) && run.Player.Get<IPlayerWallet>().Balance == 700,
                 "a used starting rent favor can be bought for 100");
             Check(shop.Get<NetworkAccount>().TryConsumeNetworkUpgrade(grace) && !shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(grace) &&
                 shop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(grace,out var renewal) && shop.Get<NetworkAccount>().NetworkPrice(renewal) == 200,
@@ -670,12 +671,12 @@ internal static partial class Program
         saved["day"] = 19;
         Play(saved,counter,(run,shop) =>
         {
-            Check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/landlord_grace")) && run.Player.Credits == 500,
+            Check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/landlord_grace")) && run.Player.Get<IPlayerWallet>().Balance == 500,
                 "the renewed favor can be bought again after 15 days");
         });
         var skipped = Fresh(1); skipped["skipIntro"] = true;
         Play(skipped, null, (run, shop) => {
-            Check(shop.WaitingCustomers == 2 && shop.IsServiceUnlocked(Id("store_service/insurance")) &&
+            Check(shop.Get<ShopVisitQueue>().Count == 2 && shop.IsServiceUnlocked(Id("store_service/insurance")) &&
                 shop.IsServiceUnlocked(Id("store_service/janitorial")), "skip tutorial opens taught services");
         });
         var endless = Fresh(43); endless["endless"] = true;

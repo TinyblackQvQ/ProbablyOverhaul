@@ -86,9 +86,9 @@ public partial class UnityShopScene
         if (shop.IsOutside || !shop.IsShutterOpen || !CanAdvanceVisit()) return;
         bool replacing = shop.CurrentVisit != null;
         if (replacing && !PerformVisitAction(shop.TryDismissCustomer)) return;
-        if (shop.WaitingCustomers > 0)
-            PerformVisitAction(shop.TryCallNextCustomer);
-        else if ((shop.HasInvitations || !shop.HasDayCycle) && shop.CustomerChoices.Count != 0) OpenServices();
+        if (shop.Get<ShopVisitQueue>().Count > 0)
+            PerformVisitAction(shop.Get<ShopVisitQueue>().TryCallNext);
+        else if ((shop.Get<ShopVisitQueue>().HasInvitations || !shop.HasDayCycle) && shop.Get<ShopVisitQueue>().CustomerChoices.Count != 0) OpenServices();
     }
 
     private void OpenServices()
@@ -128,9 +128,9 @@ public partial class UnityShopScene
         }
         serviceRows = WindowUI.Column(serviceBody, "Options", serviceBody.sizeDelta.x - 8, serviceBody.sizeDelta.y - 8);
         serviceRows.GetComponent<VerticalLayoutGroup>().spacing = 4;
-        int count = shop.CustomerChoices.Count;
-        if (shop.WaitingCustomers > 0)
-            AddServiceAction(visuals.Ui("call"), () => PerformVisitAction(shop.TryCallNextCustomer), shop.IsShutterOpen);
+        int count = shop.Get<ShopVisitQueue>().CustomerChoices.Count;
+        if (shop.Get<ShopVisitQueue>().Count > 0)
+            AddServiceAction(visuals.Ui("call"), () => PerformVisitAction(shop.Get<ShopVisitQueue>().TryCallNext), shop.IsShutterOpen);
         else if (count == 0)
             WindowUI.Text(serviceRows, visuals.Font, visuals.Ui("empty"), 13, 34);
         int end = Math.Min(count, (servicePage + 1) * ServicesPerPage);
@@ -156,7 +156,7 @@ public partial class UnityShopScene
 
     private void AddRegisteredOption(int index)
     {
-        var customer = shop.CustomerChoices[index];
+        var customer = shop.Get<ShopVisitQueue>().CustomerChoices[index];
         AddServiceAction(customer.Name, () => { if (RunShopAction(() => shop.TryWelcomeCustomer(customer.Id))) RefreshServices(); },
             shop.CanWelcomeCustomer(customer));
     }

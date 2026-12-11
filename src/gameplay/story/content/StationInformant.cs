@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -80,7 +81,7 @@ internal static class StationInformant
                 var name = visitor.LocalizedName;
                 var buy = new DialogueText(texts.Bind(Visitor,"buy"), " (€" + TipPrice + ")");
                 var decline = texts.Bind(Visitor,"decline");
-                bool Available() => (bool?)saved["bought"] != true && shop.Player.Credits >= TipPrice && shop.GetMarketEvents() != null && !shop.GetMarketEvents().OnCooldown(id);
+                bool Available() => (bool?)saved["bought"] != true && shop.Player.Get<IPlayerWallet>().Balance >= TipPrice && shop.GetMarketEvents() != null && !shop.GetMarketEvents().OnCooldown(id);
                 visit.Set<IConversation>(new Conversation("1",cursor =>
                 {
                     if (cursor[0] == 's')
@@ -100,7 +101,7 @@ internal static class StationInformant
                 {
                     if (!Available() || !shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).TryGet(id,out var marketEvent) || !shop.GetMarketEvents().ScheduleFor(marketEvent,shop.Day+delay,duration)) return;
                     saved["bought"]=true;
-                    shop.Player.AddCredits(-TipPrice);
+                    shop.Player.Get<IPlayerWallet>().Add(-TipPrice);
                     var slip = shop.Get<ShopDocuments>().IssueDocument(IssuedDocuments.GeneralSlip,texts.Bind(Visitor,"slip_name").Value,"");
                     slip.Get<IMarketTipSlip>().Issue(marketEvent.Title,delay,duration);
                 }
@@ -110,7 +111,7 @@ internal static class StationInformant
         plan.OnRegister(BuiltInFlows.StoryEvents,w=>w.Register(StoryEventDefinition.Listen(new ResourceId("ps","story","customers/informant"),ShopSession.StoreScene,scope=>
         {
             var shop=scope.Scene<ShopSession>();
-            scope.On(shop.GeneratingCustomers,queue=>
+            scope.On(shop.Events.GetEvent<GenerateShopCustomers>(),queue=>
             {
                 if (queue.Contains(Visitor)) { scope.State["last"]=queue.Day; return; }
                 if (shop.GetMarketEvents() == null || !shop.SkipIntro && queue.Day <= 13 || !leads.Any(l=>!shop.GetMarketEvents().OnCooldown(l.Event))) return;

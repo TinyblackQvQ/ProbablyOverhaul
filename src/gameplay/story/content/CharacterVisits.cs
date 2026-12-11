@@ -133,7 +133,7 @@ internal static class CharacterVisits
             {
                 var shop = scope.Scene<ShopSession>();
                 if (shop.Endless) return;
-                scope.On(shop.GeneratingCustomers, day => generate(scope, shop, name =>
+                scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), day => generate(scope, shop, name =>
                 {
                     var id = OpeningSchedule.Customer(name);
                     return shop.Catalog.TryGetCustomer(id,out _) && day.TryEnqueue(new ShopVisit(id));

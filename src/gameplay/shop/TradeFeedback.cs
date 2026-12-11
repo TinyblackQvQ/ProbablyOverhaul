@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -918,7 +919,7 @@ public static class TradeFeedback
     {
         var shop = scope.Scene<ShopSession>();
         scope.On(shop.ReviewingSales, review => OnReviewingSales(shop, review));
-        scope.On(shop.GeneratingCustomers, queue =>
+        scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), queue =>
         {
             if (shop.TryGet<TradeFeedbackLedger>(out var ledger)) ledger.FlushReturningVisitors(queue);
         });
@@ -1335,7 +1336,7 @@ public static class TradeFeedback
                 var choices = new[]
                 {
                     new DialogueChoice(StoryVisit.Text("dialog_chem_feedback_choice_accept", refund), "accept_reply",
-                        () => shop.Player.AddCredits(-refund), () => shop.Player.Credits >= refund),
+                        () => shop.Player.Get<IPlayerWallet>().Add(-refund), () => shop.Player.Get<IPlayerWallet>().Balance >= refund),
                     new DialogueChoice(StoryVisit.Text("dialog_chem_feedback_choice_refuse", repLoss), "refuse_reply",
                         () =>
                         {

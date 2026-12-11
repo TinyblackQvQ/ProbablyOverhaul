@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Agriculture;
 using System;
 using System.Collections.Generic;
@@ -237,9 +238,9 @@ internal static partial class WaterMerchants
         new StoryVisit("supplier/inventor_storage", "inventorStorage", "Dr. Jackson", (shop, scope) =>
         {
             if (shop.Day % 7 == 5 || shop.Player.Properties.GetOrDefault(ShopReputationProperties.SupplierBoycott) ||
-                shop.Day < ((long?)scope.State["nextVisit"] ?? 0) || shop.Player.Credits < 850) return false;
+                shop.Day < ((long?)scope.State["nextVisit"] ?? 0) || shop.Player.Get<IPlayerWallet>().Balance < 850) return false;
             if (!BayAvailable(shop, largeStorage, 12, 40, 70) &&
-                (shop.Player.Credits < 1200 || !BayAvailable(shop, extendedBay, 30, 55, 85))) return false;
+                (shop.Player.Get<IPlayerWallet>().Balance < 1200 || !BayAvailable(shop, extendedBay, 30, 55, 85))) return false;
             scope.State["nextVisit"] = (long)shop.Day + 10;
             return true;
         }, StoryVisit.Lines("name_dr._jackson", "dialog_inventor_storage_", 4, (line, shop, _) =>

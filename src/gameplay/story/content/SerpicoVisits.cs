@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Globalization;
 using System.Linq;
@@ -64,8 +65,8 @@ internal static class SerpicoVisits
         DialogueText Decline() => StoryVisit.Text("dialog_georgio_loan_choice_decline");
         void Deliver(bool paid)
         {
-            if (state.Get<int>("serpico.foodKcal") >= 2000 || paid && shop.Player.Credits < 150) return;
-            if (paid) shop.Player.AddCredits(-150);
+            if (state.Get<int>("serpico.foodKcal") >= 2000 || paid && shop.Player.Get<IPlayerWallet>().Balance < 150) return;
+            if (paid) shop.Player.Get<IPlayerWallet>().Add(-150);
             state.Set("serpico.foodKcal", 2000);
         }
         if (key == "1" || key == "2" || key == "3")
@@ -75,7 +76,7 @@ internal static class SerpicoVisits
             "offer" => new DialogueLine(Georgio, StoryVisit.Text(food + (unable ? "unable_1" : "offer_1")), unable ? "unable2" : "ask"),
             "unable2" => new DialogueLine(Georgio, StoryVisit.Text(food + "unable_2"), "ask"),
             "ask" => new DialogueLine(Georgio, StoryVisit.Text(food + (unable ? "unable_3" : "offer_2"), 150), choices: new[] {
-                new DialogueChoice(Price(), "pay", allowed: () => shop.Player.Credits >= 150),
+                new DialogueChoice(Price(), "pay", allowed: () => shop.Player.Get<IPlayerWallet>().Balance >= 150),
                 new DialogueChoice(Favor(), "favor", allowed: () => shop.Player.Reputation.ForFaction(LowerLevel).Amount >= 40),
                 new DialogueChoice(Decline(), "decline")
             }),

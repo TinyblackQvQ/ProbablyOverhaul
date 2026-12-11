@@ -96,8 +96,8 @@ internal static class CalendarExtensionChecks
             paper.Articles.Contains((bulletin.Title.Value, bulletin.Description.Value))), "Newspaper did not print the provider's current bulletin.");
 
         var visit = new ShopVisit(customer);
-        shop.QueueCustomer(visit, next: true);
-        Check(shop.TryCallNextCustomer() && shop.CurrentVisit == visit, "Could not call the test merchant.");
+        shop.Get<ShopVisitQueue>().Enqueue(visit, next: true);
+        Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == visit, "Could not call the test merchant.");
         Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(sample), "The merchant did not offer the test item.");
         var offered = VisitTradeStock.Items(shop.CurrentVisit).Single(item => item.Definition.Id.Equals(sample));
         using var unlisted = registration.ItemFactory.Create(sample);

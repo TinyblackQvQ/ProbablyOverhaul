@@ -105,7 +105,7 @@ public readonly struct ShopPlacementRequest
 | 网格与摆放 | `GetGrid(ShopArea)`、`AddPlacementRule(Func<ShopPlacementRequest, bool>)`、`RemovePlacementRule(...)`、`TryMove(...)`、`TryDropOn(...)`、`TryStow(...)`、`TryEject(...)` |
 | 存放与归还 | `AddStartingItem(id, dest, prepare)`、`RestoreItem(item, target)`、`RestoreItems(items, target)`、`GiveCounterItem(id, counter, prepare, nearCenter)` |
 | 开关与日结 | `SetShutterOpen(bool)`、`SetPosterRaised(bool)`、`EndDay()`、`FinishRun(ResourceId)`、`NightCompleted`、`ShutterOpened` |
-| 来访与交易 | `CurrentCustomer`、`CurrentVisit`、`QueueCustomer(ShopVisit, next)`、`TryWelcomeCustomer(id)`、`TryCallNextCustomer()`、`TryDismissCustomer()` |
+| 来访与交易 | `CurrentCustomer`、`CurrentVisit`、`Get<ShopVisitQueue>().Enqueue(visit, next)`、`TryWelcomeCustomer(id)`、`Get<ShopVisitQueue>().TryCallNext()`、`TryDismissCustomer()` |
 | 放置策略 | `IInventoryPlacementPolicy InventoryPlacement { get; set; }`、`bool FollowStorageLayout { get; set; }`、`InvalidatePlacementPolicy()` |
 | 交互与确认 | `RequestConfirmation(DialogueText, Func<bool>)`、`PickItems(source, select, ended)` |
 
@@ -117,7 +117,7 @@ public readonly struct ShopPlacementRequest
 
 ```mermaid
 flowchart LR
-    Open["开店: SetShutterOpen(true) 触发 ShutterOpened"] --> Queue["TryCallNextCustomer / QueueCustomer 接待来访"]
+    Open["开店: SetShutterOpen(true) 触发 ShutterOpened"] --> Queue["ShopVisitQueue.Enqueue / TryCallNext 接待来访"]
     Queue --> Visit["当前来访 ShopVisit: 交易、鉴定、委托或盘查"]
     Visit -->|"TryDismissCustomer / Depart"| Next{"当日仍有待接待或可拉客?"}
     Next -->|"是"| Queue

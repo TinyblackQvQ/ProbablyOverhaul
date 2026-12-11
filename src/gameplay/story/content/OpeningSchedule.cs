@@ -39,7 +39,7 @@ internal static class OpeningSchedule
             writer.Register(StoryEventDefinition.Listen(ResourceId.Parse("ps::story/opening/customers"), ShopSession.StoreScene, scope =>
             {
                 var shop = scope.Scene<ShopSession>();
-                scope.On(shop.GeneratingOpeningCustomers, opening =>
+                scope.On(shop.Events.GetEvent<OpeningShopCustomers>(), opening =>
                 {
                     var day = opening.Queue;
                     showcase.Generate(shop, day);
@@ -51,7 +51,7 @@ internal static class OpeningSchedule
                     }
                     if (shop.SkipIntro && day.Day == 2 && Allowed("wanted4", shop, scope)) day.Enqueue(new ShopVisit(Customer("wanted4")));
                 });
-                scope.On(shop.GeneratingCustomers, day =>
+                scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), day =>
                 {
                     if (!shop.SkipIntro && day.Day <= visits.Length)
                         foreach (var guest in visits[day.Day - 1])

@@ -12,6 +12,9 @@ public static class ShopRegistration
         plan.OnRegister(BuiltInFlows.Items, writer => catalog.BindAreaAdmission(writer));
         plan.OnRegister(BuiltInFlows.Customers, writer =>
         {
+            catalog.VisitQueuePosition = writer.DeclareFunction<Func<ShopVisit, int, int, int>>(
+                static (_, _, requested) => requested, nameof(catalog.VisitQueuePosition));
+            catalog.BeforeAssembly(shop => shop.SetScoped(new ShopVisitQueue(shop)));
             catalog.CollectBarterReward = writer.DeclareFunction<Func<ShopSession, Items.IGameItem, bool>>(
                 static (shop, item) => shop.TryGet<ICounterBarterDelivery>(out var delivery) && delivery.MoveToInventory(shop, item),
                 nameof(catalog.CollectBarterReward));

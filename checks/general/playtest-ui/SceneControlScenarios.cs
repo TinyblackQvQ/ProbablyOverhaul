@@ -63,8 +63,8 @@ internal sealed partial class InputScenarios
         Check(outline.sprite == drain.GetComponent<UnityEngine.UI.Image>().sprite && !outline.raycastTarget,"drain hover outlines its installed sprite");
         shop.SetShutterOpen(true);
         var visitor = new ShopVisit(Id("customer/pharmacist"));
-        shop.QueueCustomer(visitor,next:true);
-        Check(shop.TryCallNextCustomer() && shop.CurrentVisit == visitor,"admit test visitor");
+        shop.Get<ShopVisitQueue>().Enqueue(visitor,next:true);
+        Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == visitor,"admit test visitor");
         float arriveBy = Time.time + 6f;
         while (!Scene.ViewResources.Actor.AtCounter && Time.time < arriveBy) yield return null;
         Check(Scene.ViewResources.Actor.AtCounter, "visitor reached the normal dialogue position");
@@ -108,7 +108,7 @@ internal sealed partial class InputScenarios
             "leaving the viewport restores the counter and its control");
         Check(Vector2.Distance(pointer.Screen(bubble,Vector2.zero),normalPosition) < 1,"return restores the normal speaker position");
         visitor = new ShopVisit(Id("customer/pharmacist"));
-        shop.QueueCustomer(visitor,next:true);
+        shop.Get<ShopVisitQueue>().Enqueue(visitor,next:true);
         float counterX = Scene.ViewResources.Actor.transform.position.x;
         yield return EquipAtCounter();
         bool leftRight = false;

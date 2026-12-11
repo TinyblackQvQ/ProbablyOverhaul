@@ -27,10 +27,10 @@ public sealed class ShopLease
     public bool TakeMortgage(Player buyer,int day,long price,decimal share,int rate,int weeks)
     {
         long down = DownPayment(price,share);
-        if (Purchased || IsMortgaged || down > price || buyer.Credits < down) return false;
+        if (Purchased || IsMortgaged || down > price || buyer.Get<IPlayerWallet>().Balance < down) return false;
         long payment=Installment(price-down,rate,weeks);
         int due=day > int.MaxValue-7 ? throw new ArgumentOutOfRangeException(nameof(day)) : day+7;
-        buyer.AddCredits(-down);
+        buyer.Get<IPlayerWallet>().Add(-down);
         MortgagePayment=payment; WeeksRemaining=weeks; Arrears=0; DueDay=due;
         if (Shop != null && Shop.TryGet<IShopRunStatistics>(out var stats)) stats.RecordMortgage(day, price, down, payment, weeks);
         return true;
@@ -54,22 +54,22 @@ public sealed class ShopLease
     public bool Due(int day) => !Purchased && day >= DueDay;
     public bool TryPay(Player player, int day)
     {
-        if (!Due(day) || player.Credits < AmountDue) return false;
+        if (!Due(day) || player.Get<IPlayerWallet>().Balance < AmountDue) return false;
         long amount = AmountDue;
         if (IsMortgaged)
         {
             int due=checked(day+7);
-            player.AddCredits(-amount); DueDay=due;
+            player.Get<IPlayerWallet>().Add(-amount); DueDay=due;
             if (--WeeksRemaining == 0) Purchased=true;
-            Record(BusinessStatEvent.MortgagePayment, day, amount, player.Credits);
+            Record(BusinessStatEvent.MortgagePayment, day, amount, player.Get<IPlayerWallet>().Balance);
             if (Purchased) Record(BusinessStatEvent.MortgagePaidOff, day);
             return true;
         }
         var next = NextPeriod(day);
-        player.AddCredits(-amount);
+        player.Get<IPlayerWallet>().Add(-amount);
         (WeeklyRent, DueDay) = next;
         Arrears = 0;
-        Record(BusinessStatEvent.RentPaid, day, amount, player.Credits);
+        Record(BusinessStatEvent.RentPaid, day, amount, player.Get<IPlayerWallet>().Balance);
         return true;
     }
     public bool Defer(int day)
@@ -93,8 +93,8 @@ public sealed class ShopLease
 
     internal bool Buy(Player buyer, int day, long price)
     {
-        if (!Due(day) || buyer.Credits < price || price < 0) return false;
-        buyer.AddCredits(-price);
+        if (!Due(day) || buyer.Get<IPlayerWallet>().Balance < price || price < 0) return false;
+        buyer.Get<IPlayerWallet>().Add(-price);
         Purchased = true;
         Record(BusinessStatEvent.StorePurchase, day, price);
         return true;

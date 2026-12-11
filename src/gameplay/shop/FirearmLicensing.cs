@@ -133,7 +133,7 @@ internal sealed class FirearmLicensing : Components.IComponent
                     });
                 var licensing = shop.Get<FirearmLicensing>();
                 scope.On(shop.ShutterOpened, _ => licensing.Issue());
-                scope.On(shop.GeneratingCustomers, queue =>
+                scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), queue =>
                 {
                     for (int i = 1; i <= applications.Length; i++)
                         if (licensing.ShouldRevoke(i)) { queue.TryEnqueue(new ShopVisit(officer)); break; }

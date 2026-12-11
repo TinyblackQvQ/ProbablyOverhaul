@@ -64,7 +64,7 @@ internal static class AugmentationContent
             new ResourceId("ps","story","hypertech_smuggler"),ShopSession.StoreScene,scope =>
         {
             var shop = scope.Scene<ShopSession>();
-            scope.On(shop.GeneratingCustomers,day =>
+            scope.On(shop.Events.GetEvent<GenerateShopCustomers>(),day =>
             {
                 var flags = shop.Player.Get<StoryFlags>();
                 int delivery = flags.Get<int>(due);

@@ -80,7 +80,7 @@ public class ShopFixtureHint : MonoBehaviour, IPointerEnterHandler, IPointerExit
             return ("Interactable",shop.ClosedForDay ? "door_leave_store" : "door_day_not_over",0);
         }
         if (Prompt == FixturePrompt.Waiting)
-            return ("UI", shop.IsShutterOpen ? "inte_client_counter" : null, shop.WaitingCustomers);
+            return ("UI", shop.IsShutterOpen ? "inte_client_counter" : null, shop.Get<ShopVisitQueue>().Count);
         return key != null ? ("UI", key, 0) : (null, Caption?.Invoke(), 0);
     }
 }

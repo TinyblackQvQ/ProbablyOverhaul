@@ -83,10 +83,10 @@ public class GenerateShopCustomers
 
     /// <summary>Test a random-pool admission, including the saved cooldown and today's queue.</summary>
     public bool CanDrawRegular(ResourceId customer) => shop.Catalog.TryGetCustomer(customer, out var definition) &&
-        shop.RegularVisitDue(customer) && !Contains(customer) && definition.Available.Value(shop);
+        shop.Get<ShopVisitQueue>().RegularVisitDue(customer) && !Contains(customer) && definition.Available.Value(shop);
 
     /// <summary>Admit a regular or market-pool occurrence. Use Enqueue for an authored visit that must take place.</summary>
-    public bool TryEnqueueRegular(ShopVisit visit) => visit != null && shop.RegularVisitDue(visit.Customer) &&
+    public bool TryEnqueueRegular(ShopVisit visit) => visit != null && shop.Get<ShopVisitQueue>().RegularVisitDue(visit.Customer) &&
         !Contains(visit.Customer) && TryEnqueue(visit);
 
     internal ResourceId? Attraction { get; set; }
@@ -107,7 +107,7 @@ public class GenerateShopCustomers
     {
         if (invitations == null) throw new InvalidOperationException("Customer generation has finished.");
         if (visit != null) visit.Attraction ??= Attraction;
-        return shop.Enqueue(queue, visit, next);
+        return shop.Get<ShopVisitQueue>().Enqueue(queue, visit, next);
     }
 
     public bool TryInsert(int index, ShopVisit visit)
@@ -115,7 +115,7 @@ public class GenerateShopCustomers
         if (invitations == null) throw new InvalidOperationException("Customer generation has finished.");
         if (index < 0) throw new ArgumentOutOfRangeException(nameof(index));
         if (visit != null) visit.Attraction ??= Attraction;
-        return shop.Enqueue(queue, visit, false, index);
+        return shop.Get<ShopVisitQueue>().Enqueue(queue, visit, false, index);
     }
 
     public ShopVisit this[int index] => TryGetAt(index, out var visit)
@@ -222,20 +222,8 @@ public partial class ShopSession
     public IRunWorldCalendar WorldCalendar => run?.Calendar;
     private StoryCatalog stories;
     private ResourceId scene;
-    private int generatedDay;
-    private LinkedList<ShopVisit> generatingQueue;
-    private Dictionary<ResourceId, long> nextRegularDay = new();
-    private Dictionary<ResourceId, long> stagedRegularDays;
-    internal bool RegularVisitDue(ResourceId id) => !(stagedRegularDays ?? nextRegularDay).TryGetValue(id, out long due) || Day >= due;
-    private void RecordVisitInterval(CustomerDefinition customer) =>
-        (stagedRegularDays ?? nextRegularDay)[customer.Id] = (long)Day + customer.RevisitDays;
     public bool IsSettlingDay { get; private set; }
-    private HashSet<ResourceId> invitations = new();
-    private readonly Dictionary<ResourceId, int> missedDisplayVisits = new();
-    public int MissedDisplayVisits(ResourceId customer) =>
-        missedDisplayVisits.TryGetValue(customer, out int days) ? days : 0;
     internal readonly EventBus shopEvents;
-    public event Action<ShopSession, GenerateShopCustomers> GeneratingMarketVisitors;
     public IEventBus Events => shopEvents;
     /// <summary>Commit observers run synchronously on the session thread, in registration order.</summary>
     public event Action<ShopSession> ShutterClosing;
@@ -249,9 +237,6 @@ public partial class ShopSession
     public IEventSource<PhoneServicePurchased> ServicePurchased => shopEvents.GetSource<PhoneServicePurchased>();
     public IEventSource<ShopCustomerDeparted> CustomerDeparted => shopEvents.GetSource<ShopCustomerDeparted>();
     public IEventSource<ShopCustomerArrived> CustomerArrived => shopEvents.GetSource<ShopCustomerArrived>();
-    public IEventSource<OpeningShopCustomers> GeneratingOpeningCustomers => shopEvents.GetSource<OpeningShopCustomers>();
-    public IEventSource<GenerateShopCustomers> GeneratingCustomers => shopEvents.GetSource<GenerateShopCustomers>();
-    public IReadOnlyList<CustomerDefinition> CustomerChoices { get; private set; }
     public StoryEventHost StoryEvents { get; private set; }
     /// <summary>External additive contributions apply to this store's base draw before the trash penalty.</summary>
     public Components.IWritableBaseProperty<int> AttractionBase { get; } = new Components.ModifiableProperty<int>(250, static (a, b) => checked(a + b));
@@ -312,7 +297,7 @@ public partial class ShopSession
         {
             if (run.TryGet<StoryProgress>(out var progress)) StoryEvents = progress.Mount(stories, scene, this, runtime);
             OpenCustomerConversation();
-            if (IsShutterOpen) GenerateCustomersForToday();
+            if (IsShutterOpen) Get<ShopVisitQueue>().GenerateForToday();
         }
         finally { IsSettlingDay = false; }
     }
@@ -346,119 +331,6 @@ public partial class ShopSession
     {
         DialogueHistory.Clear();
         IsShutterOpen = ClosedForDay = false;
-        generatedDay = 0;
-        ClearWaiting();
-        invitations.Clear();
-        RefreshCustomerChoices();
-    }
-
-    private void GenerateCustomersForToday()
-    {
-        if (generatedDay == Day) return;
-        var next = new HashSet<ResourceId>();
-        var queue = generatedDay == 0 ? new LinkedList<ShopVisit>(waiting) : new LinkedList<ShopVisit>();
-        var request = new GenerateShopCustomers(Day, this, next, queue);
-        generatingQueue = queue;
-        stagedRegularDays = new Dictionary<ResourceId, long>();
-        foreach (var entry in nextRegularDay)
-            if (entry.Value > Day) stagedRegularDays.Add(entry.Key, entry.Value);
-        try
-        {
-            ReviewPreviousSales();
-            shopEvents.Publish(new OpeningShopCustomers(request));
-            GeneratingMarketVisitors?.Invoke(this, request);
-            shopEvents.Publish(request);
-            nextRegularDay = stagedRegularDays;
-        }
-        catch
-        {
-            foreach (var visit in queue)
-                if (generatedDay != 0 || !waiting.Contains(visit)) visit.Dispose();
-            throw;
-        }
-        finally { request.Close(); generatingQueue = null; stagedRegularDays = null; }
-        request.RecordDisplayVisits(missedDisplayVisits);
-        if (generatedDay != 0) ClearWaiting();
-        invitations = next;
-        waiting = queue;
-        generatedDay = Day;
-        RefreshCustomerChoices();
-    }
-
-    internal bool HasInvitations => invitations.Count != 0;
-    private void RefreshCustomerChoices()
-    {
-        if (invitations.Count == 0)
-        {
-            CustomerChoices = Catalog.RegularCustomers;
-            return;
-        }
-        var choices = new List<CustomerDefinition>();
-        foreach (var entry in Catalog.Customers)
-            if (!entry.RequiresInvitation || invitations.Contains(entry.Id)) choices.Add(entry);
-        CustomerChoices = choices.AsReadOnly();
-    }
-
-    private void WriteInvitations(JObject data)
-    {
-        var future = new JObject();
-        foreach (var entry in nextRegularDay)
-            if (entry.Value > Day) future.Add(entry.Key.FullId, entry.Value);
-        if (future.HasValues) data["nextRegularVisit"] = future;
-        if (missedDisplayVisits.Count > 0)
-        {
-            var missed = new JObject();
-            foreach (var entry in missedDisplayVisits) missed[entry.Key.FullId] = entry.Value;
-            data["missedDisplayVisits"] = missed;
-        }
-        if (generatedDay == 0) return;
-        var ids = new JArray();
-        foreach (var id in invitations) ids.Add(id.FullId);
-        data["customersDay"] = generatedDay;
-        data["invitedCustomers"] = ids;
-    }
-
-    private void ReadInvitations(JObject data)
-    {
-        nextRegularDay.Clear();
-        if (data["nextRegularVisit"] is JObject future)
-            foreach (var entry in future.Properties())
-            {
-                var id = ResourceId.Parse(entry.Name);
-                if (id.Kind != "customer" || entry.Value.Type != JTokenType.Integer || entry.Value.Value<long>() < 1)
-                    throw new ArgumentException("Invalid next regular visit day.");
-                nextRegularDay.Add(id, entry.Value.Value<long>());
-            }
-        missedDisplayVisits.Clear();
-        if (data["missedDisplayVisits"] is JObject missed)
-            foreach (var entry in missed.Properties())
-            {
-                var id = ResourceId.Parse(entry.Name);
-                if (id.Kind != "customer" || entry.Value.Type != JTokenType.Integer || entry.Value.Value<int>() < 1)
-                    throw new ArgumentException("Invalid missed display visit count.");
-                missedDisplayVisits.Add(id, entry.Value.Value<int>());
-            }
-        var day = data["customersDay"];
-        var ids = data["invitedCustomers"];
-        if (day == null && ids == null)
-        {
-            generatedDay = 0;
-            invitations.Clear();
-            RefreshCustomerChoices();
-            return;
-        }
-        if (day?.Type != JTokenType.Integer || day.Value<int>() < 1 || !(ids is JArray list))
-            throw new ArgumentException("Invalid daily customer invitations.");
-        var restored = new HashSet<ResourceId>();
-        foreach (var entry in list)
-        {
-            if (entry.Type != JTokenType.String) throw new ArgumentException("Expected a customer ID.");
-            var id = ResourceId.Parse(entry.Value<string>());
-            if (id.Kind != "customer") throw new ArgumentException("Expected a customer ID.");
-            restored.Add(id);
-        }
-        generatedDay = day.Value<int>();
-        invitations = restored;
-        RefreshCustomerChoices();
+        Get<ShopVisitQueue>().ResetMorning();
     }
 }

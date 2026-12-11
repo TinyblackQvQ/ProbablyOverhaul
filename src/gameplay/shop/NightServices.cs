@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Components;
 using System;
 using System.Collections.Generic;
@@ -69,7 +70,7 @@ public sealed class ShopNightServices : IHostStateComponent
     private bool UsesOpeningPrices => !ownerShop.ClosedForDay && serviceSettlementDay == 0;
     internal void QuoteInsuranceAtClose()
     {
-        decimal assets = ownerShop.Player.Credits;
+        decimal assets = ownerShop.Player.Get<IPlayerWallet>().Balance;
         foreach (var item in InsuredStock()) assets += Trading.TradeValue.Of(item);
         decimal premium = (decimal.Floor(assets / 400) + 3) * (ownerShop.Difficulty?.InsuranceMultiplier ?? 1);
         if (ownerShop.Player.Properties.TryGet(ShopPlayerProperties.InsurancePricePercent, out int rate)) premium *= rate / 100m;
@@ -169,7 +170,7 @@ public sealed class ShopNightServices : IHostStateComponent
         foreach (var line in lines)
         {
             if (!line.Selected || !line.Service.AllowArrears) continue;
-            line.Paid = total + line.Cost <= ownerShop.Player.Credits;
+            line.Paid = total + line.Cost <= ownerShop.Player.Get<IPlayerWallet>().Balance;
             if (line.Paid) total += line.Cost;
         }
         return lines;
@@ -185,9 +186,9 @@ public sealed class ShopNightServices : IHostStateComponent
         if (serviceSettlementDay == ownerShop.Day) return;
         var lines = QuoteNightServices(false, out decimal total);
         insuredTonight = hiredCrew = false;
-        if (total > ownerShop.Player.Credits) throw new InvalidOperationException("Insufficient funds for the selected nightly services.");
+        if (total > ownerShop.Player.Get<IPlayerWallet>().Balance) throw new InvalidOperationException("Insufficient funds for the selected nightly services.");
         overnightLog.Clear();
-        ownerShop.Player.AddCredits(-(long)total);
+        ownerShop.Player.Get<IPlayerWallet>().Add(-(long)total);
         serviceSettlementDay = ownerShop.Day;
 
         List<Exception> failures = null;

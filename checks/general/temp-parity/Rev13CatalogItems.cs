@@ -57,7 +57,7 @@ internal static partial class Rev13ReviewChecks
             resumed.Mount(runtime);
             var shop = resumed.Shop;
             shop.Mount(runtime);
-            Check(shop.TryCallNextCustomer() && !VisitTradeStock.Items(shop.CurrentVisit).Any(), "Supplier stock before dialogue");
+            Check(shop.Get<ShopVisitQueue>().TryCallNext() && !VisitTradeStock.Items(shop.CurrentVisit).Any(), "Supplier stock before dialogue");
             for (int line = 0; line < (day == 7 ? 3 : 2); line++)
                 Check(shop.Conversation.Advance(), "Supplier dialogue");
             var tapes = VisitTradeStock.Items(shop.CurrentVisit).Where(it => it.TryGet<IMusicCassette>(out _)).ToArray();

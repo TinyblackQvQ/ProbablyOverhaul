@@ -4,21 +4,83 @@ using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Events;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Players;
+using ProbablyOverhaul.Perks;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Runtime;
 using ProbablyOverhaul.Shop;
+using ProbablyOverhaul.Trading;
 
 using var bus = new EventBus(error => throw error);
 var content = new ContentRegistration(new ItemRegistry(), bus);
 content.Load(new[] { new TradeTools() });
 ActorSettlementChecks.Run(content.ItemFactory, TradeTools.Stock);
+using (var holder = Player.CreateNew(content.Perks, new[] { TradeTools.Purse }))
+{
+    if (holder.Get<PlayerPerks>() is not RegisteredPlayerPerks)
+        throw new Exception("The selected perk factory must install the collection used by this player.");
+    holder.Get<IPlayerWallet>().SetBalance(37);
+    using var loaded = Player.Restore(content, holder.SaveData());
+    if (loaded.Get<IPlayerWallet>() is not TestWallet { Balance: 37 })
+        throw new Exception("A wallet installed by a restored perk must receive the saved balance.");
+}
 using var owner = Player.CreateNew(content);
+using (var seller = Player.CreateNew(content))
+using (var offered = content.ItemFactory.Create(TradeTools.Stock))
+{
+    var charged = owner.Get<IPlayerWallet>();
+    var paid = seller.Get<IPlayerWallet>();
+    var replacement = new TestWallet(43);
+    var session = new TradeSession(owner, seller, _ =>
+    {
+        seller.Set<IPlayerWallet>(replacement);
+        owner.Set<IPlayerWallet>(replacement);
+        return false;
+    });
+    if (session.TryTrade(owner, offered, 17) || charged.Balance != 600 || paid.Balance != 600 || replacement.Balance != 43)
+        throw new Exception("A rejected sale must undo both payments on the accounts that made them.");
+    session.Close();
+    using (var copy = Player.Restore(content, owner.SaveData()))
+        if (copy.Get<IPlayerWallet>().Balance != 43)
+            throw new Exception("Saving an independently implemented permanent wallet must preserve its balance.");
+    owner.Set<IPlayerWallet>(charged);
+    using (owner.Override<IPlayerWallet>(replacement))
+    using (var copy = Player.Restore(content, owner.SaveData()))
+        if (copy.Get<IPlayerWallet>().Balance != charged.Balance)
+            throw new Exception("A temporary wallet must not replace the durable balance in a snapshot.");
+}
 using var shop = new ShopSession(owner, content.ItemFactory, content.Shop, counterWidth: 1, counterHeight: 1);
+var phoneWallet = owner.Get<IPlayerWallet>();
+try { shop.TryUsePhoneService(TradeTools.Phone); throw new Exception("Expected the failed service."); }
+catch (ApplicationException) { }
+if (phoneWallet.Balance != 600 || owner.Get<IPlayerWallet>().Balance != 29 || shop.HasPhoneUpgrade(TradeTools.Phone))
+    throw new Exception("A failed service must restore the charged account and release its one-time upgrade.");
+owner.Set<IPlayerWallet>(phoneWallet);
 var visit = new ShopVisit(TradeTools.Merchant);
 visit.Set(new PerfumeInfluence(2));
 if (visit.TryApplyBargainAnalysis(9, static () => false) || !visit.TryApplyBargainAnalysis(0))
     throw new Exception("A failed payment must leave the analysis available; a successful zero bonus consumes it.");
-shop.QueueCustomer(visit);
+shop.Get<ShopVisitQueue>().Enqueue(visit);
+try { shop.Override(new ShopVisitQueue(shop)); throw new Exception("Shadowed the durable queue."); }
+catch (InvalidOperationException) { }
+try { owner.Remove(owner.Get<PlayerPerks>()); throw new Exception("Removed attached perk state from its player."); }
+catch (InvalidOperationException) { }
+var priority = new ShopVisit(TradeTools.Merchant);
+priority.Data["first"] = true;
+shop.Get<ShopVisitQueue>().Enqueue(priority);
+var queueSnapshot = shop.SaveData();
+using (var queuePlayer = Player.CreateNew(content))
+using (var queueShop = new ShopSession(queuePlayer, content.ItemFactory, content.Shop, counterWidth: 1, counterHeight: 1))
+{
+    queueShop.ReadData(queueSnapshot);
+    queueShop.SetShutterOpen(true);
+    var queue = queueShop.Get<ShopVisitQueue>();
+    if (queue.Count != 2 || !queue.TryCallNext() || (bool?)queueShop.CurrentVisit.Data["first"] != true ||
+        !queueShop.TryDismissCustomer() || !queue.TryCallNext() || queueShop.CurrentVisit.Data["first"] != null)
+        throw new Exception("The queue must persist the registered ordering and admit each occurrence once.");
+}
+shop.SetShutterOpen(true);
+if (!shop.Get<ShopVisitQueue>().TryCallNext() || !shop.TryDismissCustomer())
+    throw new Exception("Could not release the priority visitor.");
 var snapshot = shop.SaveData();
 using var other = Player.CreateNew(content);
 using var restored = new ShopSession(other, content.ItemFactory, content.Shop, counterWidth: 1, counterHeight: 1);
@@ -28,7 +90,7 @@ if ((int?)waiting?["probablystolen::component/perfume_influence"]?["strength"] !
     (int?)waiting?["probablystolen::component/bargain_analysis"]?["bonus"] != 0)
     throw new Exception("Resaving before admission lost an optional visit component.");
 restored.SetShutterOpen(true);
-if (!restored.TryCallNextCustomer() || !restored.CurrentVisit.Get<ICustomerStock>().TryOffer(TradeTools.Stock,
+if (!restored.Get<ShopVisitQueue>().TryCallNext() || !restored.CurrentVisit.Get<ICustomerStock>().TryOffer(TradeTools.Stock,
         item => item.TransferOwnership(restored.CurrentVisit.OwnerId)))
     throw new Exception("The saved merchant could not offer its stock.");
 var current = restored.CurrentVisit;
@@ -110,6 +172,19 @@ using (var reloaded = new ShopSession(reader, content.ItemFactory, content.Shop,
 }
 Console.WriteLine("Trade gameplay PASS pricing, queued visits, interchangeable offering policies, paged custody and title persistence.");
 
+sealed class RegisteredPlayerPerks : PlayerPerks
+{
+    public RegisteredPlayerPerks(Player player, PerkRegistry catalog) : base(player, catalog) { }
+}
+
+sealed class TestWallet : IPlayerWallet
+{
+    public long Balance { get; private set; }
+    public TestWallet(long balance) => Balance = balance;
+    public void Add(long amount) => SetBalance(checked(Balance + amount));
+    public void SetBalance(long amount) => Balance = amount;
+}
+
 sealed class FixtureStock : CustomerStock
 {
     public FixtureStock(ShopSession shop, ShopVisit visit) : base(shop, visit) { }
@@ -135,14 +210,39 @@ sealed class IndependentStock : ICustomerStock
 sealed class TradeTools : ContentMod
 {
     internal static readonly ResourceId Stock = new("ps", "item", "trade_fixture");
+    internal static readonly ResourceId Purse = new("ps", "perk", "wallet_test");
+    internal static readonly ResourceId Phone = new("ps", "phone_service", "wallet_test");
     internal static readonly ResourceId Merchant = new("ps", "customer", "trade_fixture");
     public TradeTools() : base(ResourceId.VanillaSource) { }
     public override void ConfigureRegistration(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.Perks, w =>
+        {
+            var catalog = w.Perks;
+            w.ReplaceMain(catalog.CreatePlayerPerks, player => new RegisteredPlayerPerks(player, catalog));
+            var purse = new PerkDefinition(Purse);
+            w.Register(purse);
+            w.ReplaceMain(purse.Attach, player => player.Set<IPlayerWallet>(new TestWallet(100)));
+        });
+        plan.OnRegister(BuiltInFlows.PlayerProperties, w => w.OnPlayerCreated(p =>
+        {
+            if (p.Get<IPlayerWallet>().Balance != 600) throw new Exception("Missing wallet during early player assembly.");
+        }));
+        plan.OnRegister(BuiltInFlows.Items, w => w.OnShopCreated(shop =>
+        {
+            if (shop.Get<ShopVisitQueue>().Count != 0) throw new Exception("Missing queue during early shop assembly.");
+        }));
+        plan.OnRegister(BuiltInFlows.PhoneServices, w => w.Register(new PhoneServiceDefinition(Phone, "Test", shop =>
+        {
+            shop.Player.Set<IPlayerWallet>(new TestWallet(29));
+            throw new ApplicationException("Service failed after wallet replacement.");
+        }, cost: 7, oneTime: true)));
         PerfumeInfluence.Configure(plan);
         BargainAnalysisRules.Configure(plan);
         plan.OnRegister(BuiltInFlows.Customers, w =>
         {
+            w.ReplaceMain(w.Shop.VisitQueuePosition,
+                (visit, _, requested) => (bool?)visit.Data["first"] == true ? 0 : requested);
             w.ReplaceMain(w.Shop.CreateCustomerStock, (shop, visit) => new FixtureStock(shop, visit));
             w.Register(new CustomerDefinition(Merchant, "Fixture", _ => { }) { Trade = new CustomerTrade() });
         });

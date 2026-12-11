@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
 using ProbablyOverhaul.Content;
@@ -23,8 +24,8 @@ internal static class Program
     private static void Call(ShopSession shop, ResourceId customer)
     {
         var visit = new ShopVisit(customer);
-        shop.QueueCustomer(visit, next: true);
-        Require(shop.TryCallNextCustomer() && shop.CurrentVisit == visit, "call " + customer);
+        shop.Get<ShopVisitQueue>().Enqueue(visit, next: true);
+        Require(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == visit, "call " + customer);
     }
     private static void JoinGuild(ShopSession shop)
     {
@@ -132,11 +133,11 @@ internal static class Program
         glass.Destroy();
         shop.Player.Properties.Set(ShopPlayerProperties.AppraisalEnrollmentCost, 29);
         long fee = 29 * shop.Difficulty.AppraisalFeeMultiplier;
-        shop.Player.SetCredits(fee + 10);
+        shop.Player.Get<IPlayerWallet>().SetBalance(fee + 10);
         shop.SetShutterOpen(true);
         Call(shop, Id("customer/appraisalBoardIntro"));
         JoinGuild(shop);
-        Require(shop.Player.Credits == 10 && shop.OwnedItems().Any(it => it.TryGet<IAppraisalCertificate>(out _)),
+        Require(shop.Player.Get<IPlayerWallet>().Balance == 10 && shop.OwnedItems().Any(it => it.TryGet<IAppraisalCertificate>(out _)),
             "enrollment charges the configured fee and issues an owned certificate");
         Call(shop, Customer);
         var hands=VisitTradeStock.Items(shop.CurrentVisit).ToArray();
@@ -147,27 +148,27 @@ internal static class Program
         Require(shop.Catalog.Results.Get(BuiltInFlows.AppraisalTypes).ContainsKey(ResourceId.Parse("example::appraisal_type/marked_hand")),"public type registration");
         var external=layerIds.Where(id=>id.Source=="example");
         Require(external.All(id=>content.Shop.Results.Get(BuiltInFlows.InspectionGraphics).ContainsKey(id)),"graphics registration");
-        var before=run.Player.Credits;
+        var before=run.Player.Get<IPlayerWallet>().Balance;
         var appraiser = shop.Get<ShopAppraisal>();
         int estimate = hands[0].Get<IAppraisalValue>().TrueValue;
         Require(appraiser.TryPreviewEstimate(hands[0], estimate, out var first) && first.Accepted &&
             first.TotalPayout > 0 && appraiser.TrySubmitEstimate(hands[0], estimate), "submit first");
-        var paid=run.Player.Credits;
+        var paid=run.Player.Get<IPlayerWallet>().Balance;
         Require(paid==before+first.TotalPayout && !shop.Get<ShopAppraisal>().TrySubmitEstimate(hands[0],1),"no duplicate fee");
         using var resumed=GameRun.Restore(run.SaveData(),content);
         resumed.Mount(runtime); resumed.Shop.Mount(runtime);
         Require(resumed.Shop.Conversation.IsActive,"resume actual acceptance response");
         var remaining=VisitTradeStock.Items(resumed.Shop.CurrentVisit).Single();
         var resumedAppraiser = resumed.Shop.Get<ShopAppraisal>();
-        Require(resumed.Player.Credits == paid && resumedAppraiser.TryPreviewEstimate(remaining, 0, out var refused) &&
+        Require(resumed.Player.Get<IPlayerWallet>().Balance == paid && resumedAppraiser.TryPreviewEstimate(remaining, 0, out var refused) &&
             !refused.Accepted && resumedAppraiser.TrySubmitEstimate(remaining, 0),
             "quote the second item during the first acceptance response");
         Finish(resumed.Shop);
-        Require(VisitTradeStock.Contains(resumed.Shop.CurrentVisit, remaining) && resumed.Player.Credits==paid,"retained commission");
+        Require(VisitTradeStock.Contains(resumed.Shop.CurrentVisit, remaining) && resumed.Player.Get<IPlayerWallet>().Balance==paid,"retained commission");
         estimate = remaining.Get<IAppraisalValue>().TrueValue;
         Require(resumedAppraiser.TryPreviewEstimate(remaining, estimate, out var second) && second.Accepted &&
             second.TotalPayout > 0 && resumedAppraiser.TrySubmitEstimate(remaining, estimate) &&
-            resumed.Player.Credits == paid + second.TotalPayout, "accept re-estimate and pay the quoted fee");
+            resumed.Player.Get<IPlayerWallet>().Balance == paid + second.TotalPayout, "accept re-estimate and pay the quoted fee");
         Require(remaining.Lifecycle==ItemLifecycle.Destroyed && resumed.Shop.Conversation.IsActive &&
             resumed.Shop.FrontCounter.Placed.Count(p=>p.Item.Definition.Id.Id=="slip" && p.Item.Get<ISlipText>().Body.Length>0)==2,
             "the accepted object is removed and its slip is issued before the response finishes");

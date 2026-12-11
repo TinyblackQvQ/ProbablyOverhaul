@@ -71,7 +71,7 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
     public bool IsShutterOpen { get; private set; }
     public bool ClosedForDay { get; private set; }
     public bool CanCloseShutter => !EndingPending && IsShutterOpen && Catalog.VisitInteractive.Value(this) && Conversation.AllowsDismiss && (!HasDayCycle || Catalog.CanSettleDay.Value(this) &&
-        CurrentCustomer?.RequiresVisitBeforeClosing != true && !waiting.Any(v => Catalog.TryGetCustomer(v.Customer, out var c) && c.RequiresVisitBeforeClosing));
+        CurrentCustomer?.RequiresVisitBeforeClosing != true && !Get<ShopVisitQueue>().HasRequiredVisit);
     public bool IsPosterRaised { get; private set; }
 
     public ShopSession(Player player, IItemFactory factory, int storageWidth = 24, int storageHeight = 10,
@@ -121,7 +121,6 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         foreach (var entry in grids) entry.Grid.SetTemperatureScope(Temperatures);
         Player.Carry.RefreshTemperatures();
         if (Player.Get<PlayerOuting>().Ground is { } ground) { ground.SetTemperatureScope(Temperatures); ground.GroundAdmission = MayLeaveOnGround; }
-        RefreshCustomerChoices();
         if (Player.Carry.HasPendingReturns)
         {
             WatchCarrySpace(true);
@@ -165,7 +164,7 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
             if (open)
             {
                 if (ClosedForDay || HasDayCycle && runtime == null) return;
-                if (HasDayCycle) GenerateCustomersForToday();
+                if (HasDayCycle) Get<ShopVisitQueue>().GenerateForToday();
                 else ReviewPreviousSales();
                 IsShutterOpen = true;
                 shopEvents.Publish(new ShopShutterOpened(Day));
@@ -176,7 +175,7 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
                 if (HasDayCycle) ShutterClosing?.Invoke(this);
                 IsShutterOpen = false;
                 ClosedForDay = HasDayCycle;
-                ClearWaiting();
+                Get<ShopVisitQueue>().ClearWaiting();
             }
         }
         finally { changingShutter = false; }
@@ -1232,7 +1231,6 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         WriteServices(data);
         data["baseAttractiveness"] = AttractionBase.BaseValue;
         data["garbageLevel"] = GarbageLevel;
-        WriteInvitations(data);
         WritePendingEnding(data);
         WritePastSales(data, snapshot);
         WriteComponentState(data, snapshot);
@@ -1277,7 +1275,6 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
             AttractionBase.SetBase((int)data["baseAttractiveness"]);
             GarbageLevel = Math.Clamp(data.Value<int>("garbageLevel"), 0, 10);
             DialogueHistory.Restore(data["dialogueHistory"] as JArray);
-            ReadInvitations(data);
             ReadServices(data);
             ReadPastSales(data, snapshot);
             ReadPendingEnding(data);
@@ -1313,7 +1310,7 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
             {
                 ReleaseMerchantCounters();
                 ReleaseSales(pastSales);
-                ClearWaiting();
+                Get<ShopVisitQueue>().ClearWaiting();
                 CurrentVisit?.Purchases?.Release();
                 CurrentVisit?.Dispose();
                 CurrentVisit = null;
@@ -1395,7 +1392,7 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
                 shopEvents.Dispose();
                 CurrentVisit?.Purchases?.Release();
                 ReleaseSales(pastSales);
-                ClearWaiting();
+                if (TryGet<ShopVisitQueue>(out var queue)) queue.ClearWaiting();
                 CurrentVisit?.Dispose();
                 CurrentVisit = null;
                 placementRules.Clear();

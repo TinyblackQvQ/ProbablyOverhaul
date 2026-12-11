@@ -52,7 +52,7 @@ internal static partial class OccasionalVisitors
             {
                 var shop = scope.Scene<ShopSession>();
                 var flags = shop.Player.Get<StoryFlags>();
-                scope.On(shop.GeneratingOpeningCustomers, opening =>
+                scope.On(shop.Events.GetEvent<OpeningShopCustomers>(), opening =>
                 {
                     int due = flags.Get<int>(LiNextDay);
                     if (due <= 0 || opening.Queue.Day < due) return;

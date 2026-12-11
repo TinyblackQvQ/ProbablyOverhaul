@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -204,8 +205,8 @@ internal static class ShopExtensionChecks
             "Opening the restored stack did not generate its tickets with the luck recorded at offer time.");
 
         var introduced = new ShopVisit(Id("customer/wanted_intro"));
-        shop.QueueCustomer(introduced, next:true);
-        Check(shop.TryCallNextCustomer() && shop.CurrentVisit == introduced, "Wanted intro did not arrive.");
+        shop.Get<ShopVisitQueue>().Enqueue(introduced, next:true);
+        Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == introduced, "Wanted intro did not arrive.");
         for (int i = 0; i < 25 && shop.Conversation.IsActive; i++) shop.Conversation.Advance();
         Check(shop.CurrentVisit == introduced && !shop.Conversation.IsActive, "Story dismissed an introduced merchant with final trade terms.");
         run.Player.Get<StoryFlags>().Set("tutorial.bargainingIntroduced",true);
@@ -214,12 +215,12 @@ internal static class ShopExtensionChecks
         for (int i = 0; i < 8 && shop.Conversation.IsActive; i++) shop.Conversation.Advance();
         Check(shop.TryDismissCustomer(), "Could not dismiss the test merchant.");
 
-        run.Player.AddCredits(1000);
+        run.Player.Get<IPlayerWallet>().Add(1000);
         foreach (var name in new[] { "eleanor6", "eleanorScav" })
         {
             var seller = new ShopVisit(Id("customer/" + name));
-            shop.QueueCustomer(seller, next:true);
-            Check(shop.TryCallNextCustomer() && shop.CurrentVisit == seller, "Could not call Eleanor's merchant.");
+            shop.Get<ShopVisitQueue>().Enqueue(seller, next:true);
+            Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == seller, "Could not call Eleanor's merchant.");
             for (int i = 0; i < 32 && shop.Conversation.IsActive && !shop.CanDiscussTrade; i++)
             {
                 if (!shop.Conversation.Advance()) shop.Conversation.Choose(0);
@@ -247,9 +248,9 @@ internal static class ShopExtensionChecks
 
         var certificate = registration.ItemFactory.Create(Id("item/cert1"));
         shop.RestoreItem(certificate,ShopArea.DisplayCase);
-        shop.QueueCustomer(new ShopVisit(Id("customer/appraisalBoardPromotion"),
+        shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(Id("customer/appraisalBoardPromotion"),
             new JObject { ["story"] = Id("story/appraisal/promotion").FullId }), next:true);
-        Check(shop.TryCallNextCustomer(), "Appraisal promotion visit did not arrive.");
+        Check(shop.Get<ShopVisitQueue>().TryCallNext(), "Appraisal promotion visit did not arrive.");
         for (int i = 0; i < 16 && shop.Conversation.IsActive; i++)
             if (!shop.Conversation.Advance()) Check(shop.Conversation.Choose(0), "Appraisal promotion fee was unavailable.");
         Check(certificate.Lifecycle == ItemLifecycle.Destroyed && shop.GetGrid(ShopArea.DisplayCase).Placed.Any(p =>
@@ -257,9 +258,9 @@ internal static class ShopExtensionChecks
 
         var terms = new JObject { ["greeting"] = 0, ["extraPay"] = 0, ["spec"] = spec.FullId };
         var visit = new ShopVisit(customer,new JObject { ["probablystolen::component/equipment_order"] = terms });
-        shop.QueueCustomer(visit,next:true);
+        shop.Get<ShopVisitQueue>().Enqueue(visit,next:true);
         terms = (JObject)visit.Data["probablystolen::component/equipment_order"];
-        Check(shop.TryCallNextCustomer() && (int?)terms["terms"]?["pay"] == 86,
+        Check(shop.Get<ShopVisitQueue>().TryCallNext() && (int?)terms["terms"]?["pay"] == 86,
             "Legacy basic_accurate was reissued with the new catalog's 1000-credit reward.");
         var newTerms = (JObject)terms["terms"];
         newTerms["pay"] = 57;

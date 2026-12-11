@@ -49,8 +49,8 @@ internal static partial class Rev13ReviewChecks
                 "Inspect a locked crate containing the actual restricted item");
             shop.SetShutterOpen(true);
             var inspector = new ShopVisit(Id("customer/securityInspector"));
-            shop.QueueCustomer(inspector, next: true);
-            Check(shop.TryCallNextCustomer(), "Inspector arrived");
+            shop.Get<ShopVisitQueue>().Enqueue(inspector, next: true);
+            Check(shop.Get<ShopVisitQueue>().TryCallNext(), "Inspector arrived");
             for (int step = 0; step < 20 && shop.Conversation.IsActive; step++)
                 if (shop.Conversation.Current.Choices.Count > 0) shop.Conversation.Choose(0);
                 else shop.Conversation.Advance();
@@ -87,7 +87,7 @@ internal static partial class Rev13ReviewChecks
         double RunCartelPurityDelivery(int extractPercent)
         {
             using var run = NewRun(content, "chemist", "normal", skipIntro: true);
-            run.Player.AddCredits(10_000);
+            run.Player.Get<IPlayerWallet>().Add(10_000);
             run.Mount(runtime);
             var shop = run.Shop;
             shop.Mount(runtime);
@@ -102,7 +102,7 @@ internal static partial class Rev13ReviewChecks
             {
                 if (shop.CurrentVisit == null)
                 {
-                    if (!shop.TryCallNextCustomer()) break;
+                    if (!shop.Get<ShopVisitQueue>().TryCallNext()) break;
                 }
                 else if (!shop.TryDismissCustomer())
                 {
@@ -149,8 +149,8 @@ internal static partial class Rev13ReviewChecks
         shop.SetShutterOpen(true);
         run.Player.Get<ProbablyOverhaul.Story.StoryFlags>().Set(ProbablyOverhaul.Story.Content.ShopStoryContent.SidearmUnlocked, true);
         var visitor = new ShopVisit(Id("customer/pharmacist"));
-        shop.QueueCustomer(visitor, next: true);
-        Check(shop.TryCallNextCustomer() && shop.CurrentVisit == visitor, "Ordinary pharmacist reached the counter");
+        shop.Get<ShopVisitQueue>().Enqueue(visitor, next: true);
+        Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == visitor, "Ordinary pharmacist reached the counter");
         var security = shop.Get<CounterSecuritySession>();
         bool Act(CounterAction action) => security.TryAct(run.Player, visitor, action);
         Check(Act(CounterAction.Draw) && security.IsAiming && Act(CounterAction.Holster) && !security.IsAiming &&
@@ -159,13 +159,13 @@ internal static partial class Rev13ReviewChecks
         var presence = Id("story_flag/aug_presence").FullId;
         int beforeEscape = flags.Get(presence,15);
         visitor = new ShopVisit(Id("customer/aug_med"));
-        shop.QueueCustomer(visitor,next:true);
-        Check(shop.TryCallNextCustomer() && Act(CounterAction.Draw) && Act(CounterAction.Holster) &&
+        shop.Get<ShopVisitQueue>().Enqueue(visitor,next:true);
+        Check(shop.Get<ShopVisitQueue>().TryCallNext() && Act(CounterAction.Draw) && Act(CounterAction.Holster) &&
             shop.CurrentVisit == null && flags.Get(presence,15) == beforeEscape + shop.Difficulty.AugEscapePresenceRise,
             "Holstering lets a live aug leave and applies its ordinary escape consequence once");
         visitor = new ShopVisit(Id("customer/pharmacist"));
-        shop.QueueCustomer(visitor,next:true);
-        Check(shop.TryCallNextCustomer() && shop.CurrentVisit == visitor, "New ordinary visitor for the inspection");
+        shop.Get<ShopVisitQueue>().Enqueue(visitor,next:true);
+        Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == visitor, "New ordinary visitor for the inspection");
         Check(Act(CounterAction.Draw) && Act(CounterAction.Shoot) && !security.IsAiming && !Act(CounterAction.Shoot),
             "Redrawing and shooting begins one officer inspection");
         foreach (var line in new[] { "arrival", "check", "pause", "pause", "no_aug", "innocent", "arrest", "sentence", "departure" })
@@ -187,16 +187,16 @@ internal static partial class Rev13ReviewChecks
         shop.SetShutterOpen(true);
         run.Player.Get<ProbablyOverhaul.Story.StoryFlags>().Set(ProbablyOverhaul.Story.Content.ShopStoryContent.SidearmUnlocked, true);
         var visitor = new ShopVisit(Id("customer/wanted6"));
-        shop.QueueCustomer(visitor, next: true);
-        Check(shop.TryCallNextCustomer() && visitor == shop.CurrentVisit, "Li arrived");
-        long before = run.Player.Credits;
+        shop.Get<ShopVisitQueue>().Enqueue(visitor, next: true);
+        Check(shop.Get<ShopVisitQueue>().TryCallNext() && visitor == shop.CurrentVisit, "Li arrived");
+        long before = run.Player.Get<IPlayerWallet>().Balance;
         int bounty = visitor.Get<IWantedCustomer>().Bounty;
         Check(shop.Get<CounterSecuritySession>().TryAct(run.Player, visitor, CounterAction.Draw) &&
             shop.Get<CounterSecuritySession>().TryAct(run.Player, visitor, CounterAction.Shoot) &&
             shop.Conversation.Current.Position == ProbablyOverhaul.Dialogue.DialogueSpeakerPosition.Security &&
             shop.Conversation.Current.Text.Key.EndsWith(":arrival", StringComparison.Ordinal) && !shop.Get<CounterSecuritySession>().IsAiming, "Officers arrived at the shot");
         for (int i = 0; i < 3; i++) Check(shop.Conversation.Advance(), "Reached the end of the officers' examination");
-        Check(run.Player.Credits == before && !shop.TryDismissCustomer(), "The pending capture cannot pay early or be dismissed");
+        Check(run.Player.Get<IPlayerWallet>().Balance == before && !shop.TryDismissCustomer(), "The pending capture cannot pay early or be dismissed");
         using var restored = GameRun.Restore(run.SaveData(), content);
         restored.Mount(runtime);
         var resumed = restored.Shop;
@@ -205,8 +205,8 @@ internal static partial class Rev13ReviewChecks
         for (int i = 1; i <= 4; i++)
             Check(resumed.Conversation.Advance() && resumed.Conversation.Current.Text.Key.EndsWith(":shot_" + i, StringComparison.Ordinal),
                 "Li's authored response follows the examination");
-        Check(restored.Player.Credits == before && resumed.Conversation.Advance() && resumed.CurrentVisit == null &&
-            restored.Player.Credits == before + bounty && !resumed.Conversation.Advance(), "Li's bounty settled once on the final response");
+        Check(restored.Player.Get<IPlayerWallet>().Balance == before && resumed.Conversation.Advance() && resumed.CurrentVisit == null &&
+            restored.Player.Get<IPlayerWallet>().Balance == before + bounty && !resumed.Conversation.Advance(), "Li's bounty settled once on the final response");
     }
 
     private sealed class OfficerDialogue : ICounterShotDialogue
@@ -239,8 +239,8 @@ internal static partial class Rev13ReviewChecks
         shop.Set<ICounterShotDialogue>(officer);
         shop.Set<ICounterSecurityRules>(storeRules);
         var customer = new ShopVisit(Id("customer/pharmacist"));
-        shop.QueueCustomer(customer, next: true);
-        Check(shop.TryCallNextCustomer() && shop.CurrentVisit == customer, "Called the ordinary counter customer");
+        shop.Get<ShopVisitQueue>().Enqueue(customer, next: true);
+        Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == customer, "Called the ordinary counter customer");
         var action = new CounterInteraction(shop, customer, CounterAction.Report);
         Check(action.Evidence.Reward == 60 && action.Evidence.Illegal && storeRules.Evaluations == 1, "Store rule evaluates evidence once");
         Check(shop.Get<CounterSecuritySession>().TryAct(run.Player, customer, CounterAction.Draw) &&
@@ -273,7 +273,7 @@ internal static partial class Rev13ReviewChecks
         var shortage = shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).Single(d => d.Id.Equals(Id("market_event/medicalSuppliesShortage")));
         Check(run.Shop.GetMarket().Schedule(shortage, run.Day), "Scheduled medical shortage for the opening");
         bool sawBothOrigins = false;
-        using var observe = shop.GeneratingCustomers.Subscribe(queue =>
+        using var observe = shop.Events.GetEvent<GenerateShopCustomers>().Subscribe(queue =>
         {
             var visitors = queue.PendingVisits.ToArray();
             sawBothOrigins = visitors.Any(v => v.Customer.Equals(Id("customer/pharmacist")) && v.Attraction?.Equals(shortage.Id) == true) &&
@@ -290,7 +290,7 @@ internal static partial class Rev13ReviewChecks
         foreach (var name in new[] { "desperateAddict", "wornOutSpacer", "upperLevelHedonist" })
         {
             var visit = new ShopVisit(Id("customer/" + name));
-            shop.QueueCustomer(visit);
+            shop.Get<ShopVisitQueue>().Enqueue(visit);
             var trade = visit.Get<ITradeAbility>();
             foreach (int purity in new[] { 30, 45, 60 })
             {
@@ -320,11 +320,11 @@ internal static partial class Rev13ReviewChecks
             using var run = NewRun(content, "apprentice", "normal", true);
             var shop = run.Shop;
             run.Mount(runtime); shop.Mount(runtime);
-            run.Player.SetCredits(10_000);
+            run.Player.Get<IPlayerWallet>().SetBalance(10_000);
             shop.SetShutterOpen(true);
             var guest = new ShopVisit(Id("customer/" + visitor));
-            shop.QueueCustomer(guest, next: true);
-            Check(shop.TryCallNextCustomer() && shop.CurrentVisit == guest, visitor + " arrived");
+            shop.Get<ShopVisitQueue>().Enqueue(guest, next: true);
+            Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == guest, visitor + " arrived");
             while (shop.Conversation.IsActive) Check(shop.Conversation.Advance(), visitor + " opens trading");
             var stock = VisitTradeStock.Items(shop.CurrentVisit).ToArray();
             long total = 0;
@@ -335,11 +335,11 @@ internal static partial class Rev13ReviewChecks
             }
             var quote = shop.QuoteWholesale();
             long expected = total - total * discount / 100;
-            long before = run.Player.Credits;
+            long before = run.Player.Get<IPlayerWallet>().Balance;
             Check(stock.Length > 0 && quote?.DiscountPercent == discount && quote.Price == expected &&
-                shop.TryBuyWholesale(quote) && run.Player.Credits == before - expected &&
+                shop.TryBuyWholesale(quote) && run.Player.Get<IPlayerWallet>().Balance == before - expected &&
                 stock.All(item => !VisitTradeStock.Contains(shop.CurrentVisit, item)), visitor + " paid the discounted lot and conveyed every item");
-            Console.WriteLine($"{visitor}: {stock.Length} items, total {total}, {discount}% discount, paid {before - run.Player.Credits}.");
+            Console.WriteLine($"{visitor}: {stock.Length} items, total {total}, {discount}% discount, paid {before - run.Player.Get<IPlayerWallet>().Balance}.");
         }
     }
 
@@ -387,7 +387,7 @@ internal static partial class Rev13ReviewChecks
         run.Mount(runtime);
         var shop = run.Shop;
         shop.Mount(runtime);
-        run.Player.AddCredits(2_000);
+        run.Player.Get<IPlayerWallet>().Add(2_000);
         var insurance = Id("store_service/insurance");
         shop.IntroduceService(insurance);
         (IGameItem Alarm, IItemPower Battery) InstallAlarm()
@@ -444,7 +444,7 @@ internal static partial class Rev13ReviewChecks
     {
         for (int step = 0; step < 512 && !shop.CanCloseShutter; step++)
         {
-            if (shop.CurrentVisit == null) Check(shop.TryCallNextCustomer(), "Expected the pending visitor before closing");
+            if (shop.CurrentVisit == null) Check(shop.Get<ShopVisitQueue>().TryCallNext(), "Expected the pending visitor before closing");
             else if (!shop.TryDismissCustomer())
             {
                 var choices = shop.Conversation.Current?.Choices;

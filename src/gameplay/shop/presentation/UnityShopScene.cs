@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Presentation;
 using System;
 using System.Collections.Generic;
@@ -318,7 +319,7 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
                     break;
                 }
         if (TabletVisible && (tabletTrading != shop.CanDiscussTrade || tabletVisitor != shop.CurrentVisit || weighedVersion != shop.Counter.PlacementVersion || offerVersion != shop.FrontCounter.PlacementVersion ||
-            tabletCredits != shop.Player.Credits || tabletBudget != shop.CustomerBudget || tabletBargainBonus != shop.CurrentVisit?.GetBargainBonus() ||
+            tabletCredits != shop.Player.Get<IPlayerWallet>().Balance || tabletBudget != shop.CustomerBudget || tabletBargainBonus != shop.CurrentVisit?.GetBargainBonus() ||
             PriceEffectsChanged())) RefreshTablet();
         if (moving && dragPointer != null) UpdateDragOrientation();
         else if (dragInventory != null && !innerBand) UpdateInnerOrientation();
@@ -544,7 +545,7 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
     {
         if (shop.IsOutside) return;
         if (shop.IsShutterOpen && !shop.CanCloseShutter || shop.ClosedForDay) return;
-        if (shop.IsShutterOpen && shop.WaitingCustomers > 0 && Windows.IsRegistered(ShopWindows.ShutterConfirmation))
+        if (shop.IsShutterOpen && shop.Get<ShopVisitQueue>().Count > 0 && Windows.IsRegistered(ShopWindows.ShutterConfirmation))
         {
             Windows.Open(ShopWindows.ShutterConfirmation);
             return;

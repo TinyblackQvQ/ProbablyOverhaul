@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 // TEMP-PARITY: REV13 SaveFiles.RotateIntoHistory, DuplicateSlot and PlayerStore.LoadGame.
 using System;
 using System.IO;
@@ -23,7 +24,7 @@ internal static class RunSaveLibraryChecks
             for (int day = 1; day <= 4; day++)
             {
                 run.SetDay(day);
-                run.Player.SetCredits(day * 100);
+                run.Player.Get<IPlayerWallet>().SetBalance(day * 100);
                 saves.Save(slot, run, "100-Rev13", day < 3 ? "en" : "zh", 3);
             }
 
@@ -41,9 +42,9 @@ internal static class RunSaveLibraryChecks
                 "duplicate contains the entire timeline");
 
             using var earlier = GameRun.Restore(saves.Load(slot, original.Revisions[2].Id), content);
-            Check(earlier.Day == 2 && earlier.Player.Credits == 200 && Read(slot).Latest.Id == original.Latest.Id,
+            Check(earlier.Day == 2 && earlier.Player.Get<IPlayerWallet>().Balance == 200 && Read(slot).Latest.Id == original.Latest.Id,
                 "reading an earlier save leaves the current version in place");
-            earlier.Player.AddCredits(1);
+            earlier.Player.Get<IPlayerWallet>().Add(1);
             saves.Save(slot, earlier, "100-Rev13", "zh", 3);
             var branched = Read(slot);
             Check(branched.Revisions.Select(r => r.Credits).SequenceEqual(new long[] { 201, 400, 300 }) &&
@@ -79,7 +80,7 @@ internal static class RunSaveLibraryChecks
             foreach (var revision in remaining.Revisions)
             {
                 using var restored = GameRun.Restore(saves.Load(copy, revision.Id), content);
-                Check(restored.Day == revision.Day && restored.Player.Credits == revision.Credits, "copied history loads the displayed progress");
+                Check(restored.Day == revision.Day && restored.Player.Get<IPlayerWallet>().Balance == revision.Credits, "copied history loads the displayed progress");
             }
             saves.Rename(copy, "   ");
             Check(Read(copy).Name == null, "clearing a title restores the scenario name");

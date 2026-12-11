@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
@@ -64,8 +65,8 @@ internal static class BusinessPermit
                             {
                                 var document=shop.ItemFactory.Create(permit);
                                 shop.RestoreItem(document,ShopArea.FrontCounter);
-                                shop.Player.AddCredits(-price); flags.Set(BoughtDay,shop.Day); shop.RecordBusiness(BusinessStatEvent.PermitPurchase, price); data["accepting"]=false;
-                            },()=>flags.Get<int>(BoughtDay)==0 && shop.Player.Credits>=price),
+                                shop.Player.Get<IPlayerWallet>().Add(-price); flags.Set(BoughtDay,shop.Day); shop.RecordBusiness(BusinessStatEvent.PermitPurchase, price); data["accepting"]=false;
+                            },()=>flags.Get<int>(BoughtDay)==0 && shop.Player.Get<IPlayerWallet>().Balance>=price),
                             new DialogueChoice(text[stage==0?"later":"decline"],stage==0?"later_1":"fine_1",()=>data["accepting"]=false)
                         });
                         result.Enter=()=>{ flags.Set(visits,Math.Min(2,stage+1)); data["accepting"]=stage>0; };
@@ -86,7 +87,7 @@ internal static class BusinessPermit
         {
             var shop=scope.Scene<ShopSession>();
             var flags=shop.Player.Get<StoryFlags>();
-            scope.On(shop.GeneratingCustomers,queue=>
+            scope.On(shop.Events.GetEvent<GenerateShopCustomers>(),queue=>
             {
                 if (queue.Day<38 || queue.Day%7!=3 || flags.Get<int>(BoughtDay)>0) return;
                 if (queue.Day>=45) flags.Set(bribe,Math.Max(10,flags.Get<int>(bribe)+25+queue.Day/7*10));

@@ -45,7 +45,7 @@ public sealed class FairBrokerPerk : PerkDefinition
         : base(
             id,
             bindEffects: b => b.Modify(WorkshopPlayerProperties.BonusSaleMultiplier, 1.15m),
-            initializeNew: player => player.AddCredits(100),
+            initializeNew: player => player.Get<IPlayerWallet>().Add(100),
             starting: new StartingPerkOption(cost: 2, title: myTitle, description: myDesc)
             {
                 Disposition = PerkDisposition.Positive
@@ -68,6 +68,8 @@ plan.OnRegister(BuiltInFlows.Perks, perks =>
 
 ### `Player`（`src/hosts/player/Player.cs`）
 
+通过 `player.Get<IPlayerWallet>()` 读取 `Balance` 或调用 `Add(amount)` 结算。通过 `player.Get<PlayerPerks>()` 查询 `Owned`、调用 `TryAdd(id)` 或 `TryRemove(id)`。
+
 拾荒模块注册 `ScavengingInjuries.Condition`，用 `player.Properties.GetOrDefault(ScavengingInjuries.Condition)` 读取伤势。养殖模块注册 `HarvestLedger.Total` 及 `IAnimalHarvestLedger`，计数由对应玩家持有。
 
 
@@ -77,17 +79,12 @@ public sealed class Player : StatefulComponentHost
     public ItemPossession HeldItems { get; }
     public ShopGrid Inventory { get; }
     public PlayerCarryInventory Carry { get; }
-    public long Credits { get; }
-    public IReadOnlyList<PerkDefinition> Perks { get; }
     public PlayerProperties Properties { get; }
     public PlayerReputation Reputation { get; }
     public ItemRuntimeContext Runtime { get; }
     public bool IsMounted { get; }
     public event Action<Player> DayAdvanced;
 
-    public void AddCredits(long amount);
-    public bool TryAddPerk(ResourceId id);
-    public bool TryRemovePerk(ResourceId id);
     public JObject SaveData();
 }
 ```

@@ -66,7 +66,7 @@ internal static class PermitStory
         var state = scope.State;
         if (state["scheduledOn"] == null) state["scheduledOn"] = shop.Day;
         int scheduledOn = (int)state["scheduledOn"];
-        scope.On(shop.GeneratingCustomers, candidates =>
+        scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), candidates =>
         {
             if (candidates.Day > scheduledOn) candidates.Offer(Inspector);
         });

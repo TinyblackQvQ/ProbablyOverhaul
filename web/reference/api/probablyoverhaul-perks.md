@@ -41,6 +41,7 @@ public sealed class PerkRegistry
 
 | 分类 | 签名 | 说明 |
 | :--- | :--- | :--- |
+| `slot` | `HandlerSlot<Func<Player, PlayerPerks>> CreatePlayerPerks { get; internal set; }` | — |
 | `prop` | `IReadOnlyList<PerkDefinition> Definitions { get; }` | — |
 | `prop` | `bool IsReady { get; private set; }` | — |
 | `method` | `PerkDefinition Get(ResourceId id)` | — |

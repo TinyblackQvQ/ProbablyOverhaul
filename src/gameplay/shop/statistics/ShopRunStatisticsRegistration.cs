@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Content;
@@ -38,7 +39,7 @@ internal sealed class ShopRunStatisticsRegistration : IHostComponentLifetime
     private void EndRun() => Sample(false);
     private void Sample(bool dayEnded)
     {
-        if (shop.TryGet<IShopRunStatistics>(out var stats)) stats.RecordDay(shop.Day, stats.EstimateNetWorth(shop), shop.Player.Credits, dayEnded);
+        if (shop.TryGet<IShopRunStatistics>(out var stats)) stats.RecordDay(shop.Day, stats.EstimateNetWorth(shop), shop.Player.Get<IPlayerWallet>().Balance, dayEnded);
     }
     private void Trade(TradeReceipt receipt)
     {

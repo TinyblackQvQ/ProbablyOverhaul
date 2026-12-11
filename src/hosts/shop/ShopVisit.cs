@@ -148,67 +148,13 @@ public class ShopVisit : StatefulComponentHost
 
 public partial class ShopSession
 {
-    private LinkedList<ShopVisit> waiting = new();
-    public int WaitingCustomers => waiting.Count;
     public static readonly ResourceId StoreScene = ResourceId.Parse("ps::scene/store");
     public DialogueSession Conversation { get; } = new();
     public ShopVisit CurrentVisit { get; private set; }
     public bool SkipIntro => run?.SkipIntro ?? false;
     public bool Endless => run?.Endless ?? false;
 
-    public void QueueCustomer(ShopVisit visit, bool next = false)
-    {
-        RequireAccess();
-        Enqueue(generatingQueue ?? waiting, visit, next);
-    }
-
-    internal bool Enqueue(LinkedList<ShopVisit> queue, ShopVisit visit, bool next, int? insertIndex = null)
-    {
-        if (visit == null || !Catalog.TryGetCustomer(visit.Customer, out var definition)) throw new ArgumentException("Expected a registered visitor.");
-        if (visit.Admitted) throw new InvalidOperationException("A shop visit can only be queued once.");
-        if (!definition.Available.Value(this)) return false;
-        visit.Prepare(this, definition);
-        visit.Admitted = true;
-        if (insertIndex.HasValue)
-        {
-            int target = Math.Clamp(insertIndex.Value, 0, queue.Count);
-            if (target == 0) queue.AddFirst(visit);
-            else if (target == queue.Count) queue.AddLast(visit);
-            else
-            {
-                var node = queue.First;
-                for (int i = 0; i < target; i++) node = node.Next;
-                queue.AddBefore(node, visit);
-            }
-        }
-        else if (next) queue.AddFirst(visit);
-        else queue.AddLast(visit);
-        RecordVisitInterval(definition);
-        return true;
-    }
-
-    public bool TryCallNextCustomer()
-    {
-        RequireServiceAccess();
-        if (Ending != null || EndingPending || CurrentVisit != null || IsOutside || !IsShutterOpen) return false;
-        while (waiting.First != null)
-        {
-            var visit = waiting.First.Value;
-            if (Catalog.TryGetCustomer(visit.Customer, out var entry))
-            {
-                waiting.RemoveFirst();
-                try { StartVisit(visit, entry); }
-                catch { waiting.AddFirst(visit); throw; }
-                NotifyArrival(visit);
-                return true;
-            }
-            visit.Dispose();
-            waiting.RemoveFirst(); // The definition may be absent when loading a save from a different mod set.
-        }
-        return false;
-    }
-
-    private void StartVisit(ShopVisit visit, CustomerDefinition entry)
+    internal void StartVisit(ShopVisit visit, CustomerDefinition entry)
     {
         CurrentVisit = visit;
         try
@@ -221,7 +167,7 @@ public partial class ShopSession
         catch { CloseTrade(); Conversation.Close(); VisitTradeStock.Find(CurrentVisit)?.WithdrawAll(); CurrentVisit = null; throw; }
     }
 
-    private void NotifyArrival(ShopVisit visit)
+    internal void NotifyArrival(ShopVisit visit)
     {
         shopEvents.Publish(new ShopCustomerArrived(visit));
         if (CurrentVisit == visit) OpenCustomerConversation();
@@ -244,69 +190,20 @@ public partial class ShopSession
         if (!Conversation.IsActive && CurrentVisit?.TryGet<ITradeConversation>(out var replies) == true) replies.Resume(this);
     }
 
-    private void ClearWaiting() => ClearWaiting(waiting);
-
-    private static void ClearWaiting(LinkedList<ShopVisit> visits)
-    {
-        List<Exception> errors = null;
-        while (visits.First != null)
-        {
-            var visit = visits.First.Value;
-            visits.RemoveFirst();
-            try { visit.Dispose(); } catch (Exception error) { (errors ??= new()).Add(error); }
-        }
-        if (errors != null) throw new AggregateException("Waiting customer cleanup failed.", errors);
-    }
-
     private void WriteVisits(JObject data, IItemFactory factory)
     {
         if (CurrentVisit != null) data["visit"] = CurrentVisit.Save(factory);
-        if (waiting.Count == 0) return;
-        var entries = new JArray();
-        foreach (var visit in waiting) entries.Add(visit.Save(factory));
-        data["waiting"] = entries;
+        Get<ShopVisitQueue>().Write(data, factory);
     }
 
     private void ReadVisits(JObject data, IItemFactory factory)
     {
-        var queue = new LinkedList<ShopVisit>();
-        ShopVisit current;
-        try
-        {
-            if (data["waiting"] != null)
-            {
-                if (data["waiting"] is not JArray entries) throw new ArgumentException("Invalid shop queue.");
-                foreach (var entry in entries)
-                {
-                    if (entry is JObject queued && queued["purchases"] != null) throw new ArgumentException("A waiting customer cannot own purchases.");
-                    var visit = ShopVisit.Read(entry, factory, this);
-                    if (VisitTradeStock.Find(visit)?.Entries.Count > 0)
-                    {
-                        visit.Dispose();
-                        throw new ArgumentException("A queued visit cannot hold counter items.");
-                    }
-                    visit.Admitted = true;
-                    queue.AddLast(visit);
-                }
-            }
-            current = data["visit"] == null ? null : ShopVisit.Read(data["visit"], factory, this);
-            if (current != null) current.Admitted = true;
-        }
-        catch (Exception error)
-        {
-            try { ClearWaiting(queue); }
-            catch (Exception cleanup) { throw new AggregateException(error, cleanup); }
-            throw;
-        }
+        Get<ShopVisitQueue>().Read(data, factory);
+        var current = data["visit"] == null ? null : ShopVisit.Read(data["visit"], factory, this);
+        if (current != null) current.Admitted = true;
         var previous = CurrentVisit;
-        var previousQueue = waiting;
         CurrentVisit = current;
-        waiting = queue;
         try { previous?.Purchases?.Release(); }
-        finally
-        {
-            try { previous?.Dispose(); }
-            finally { ClearWaiting(previousQueue); }
-        }
+        finally { previous?.Dispose(); }
     }
 }

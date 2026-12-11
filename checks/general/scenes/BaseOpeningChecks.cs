@@ -127,8 +127,8 @@ internal static class BaseOpeningChecks
         {
             var shop = tutorial.Shop; tutorial.Mount(runtime); shop.Mount(runtime);
             shop.SetShutterOpen(true);
-            shop.QueueCustomer(new ShopVisit(OpeningTradeChecks.Merchant), next:true);
-            Check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Equals(OpeningTradeChecks.Merchant),
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningTradeChecks.Merchant), next:true);
+            Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Equals(OpeningTradeChecks.Merchant),
                 "the selected supplier meets the player");
             Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(Id("item/aquascan"), 13), "offer an inspection instrument");
             Talk(shop);
@@ -144,11 +144,11 @@ internal static class BaseOpeningChecks
                 throw new InvalidOperationException("Missing merchant offer across all pages: " + name);
             }
             var offered = Browse("aquascan");
-            var purse = tutorial.Player.Credits;
+            var purse = tutorial.Player.Get<IPlayerWallet>().Balance;
             Check(shop.TryMove(ShopArea.FrontCounter, offered.OriginIndex % shop.FrontCounter.Width,
                 offered.OriginIndex / shop.FrontCounter.Width, ShopArea.Counter, 0, 0) &&
                 shop.TryQuoteTrade(offered.Item, out var direction, out long price) && direction == TradeDirection.PlayerBuys &&
-                shop.TryTradeAt(offered.Item, direction, price) && tutorial.Player.Credits == purse-price &&
+                shop.TryTradeAt(offered.Item, direction, price) && tutorial.Player.Get<IPlayerWallet>().Balance == purse-price &&
                 shop.OwnedItems().Contains(offered.Item), "weigh and buy the same offered instrument");
             var consignment = content.ItemFactory.Create(Id("item/bottled_water"));
             WaterStock.Fill(consignment,3,claim:9990);
@@ -249,8 +249,8 @@ internal static class BaseOpeningChecks
             for (int i=0;i<order.Definition.Quantity;i++) a.AddStartingItem(OpeningTradeChecks.Stock);
             first.Mount(runtime); first.Shop.Mount(runtime);
             second.Mount(runtime); second.Shop.Mount(runtime);
-            long before = first.Player.Credits;
-            Check(a.Get<ShopOrderBoard>().TryDeliverOrder(order) && first.Player.Credits == before+order.Credits && !a.Get<ShopOrderBoard>().TryDeliverOrder(order) &&
+            long before = first.Player.Get<IPlayerWallet>().Balance;
+            Check(a.Get<ShopOrderBoard>().TryDeliverOrder(order) && first.Player.Get<IPlayerWallet>().Balance == before+order.Credits && !a.Get<ShopOrderBoard>().TryDeliverOrder(order) &&
                 !b.Get<ShopOrderBoard>().Orders.Any(x=>x.Delivered) && a.Get<ShopOrderBoard>().DeliveryCount(order.Definition.Id) == 1,"independent fulfilment and single payout");
             using var reloaded = GameRun.Restore(first.SaveData(),content);
             Check(reloaded.Shop.Get<ShopOrderBoard>().Orders.Any(x=>x.Delivered) && reloaded.Shop.Get<ShopOrderBoard>().DeliveryCount(order.Definition.Id)==1,"order completion survives reload");
@@ -271,13 +271,13 @@ internal static class BaseOpeningChecks
                 "portable purifier updates the sales label on the starting six-litre rustwater jug");
             Check(shop.TryMove(ShopArea.Storage,jug.OriginIndex%shop.Storage.Width,jug.OriginIndex/shop.Storage.Width,ShopArea.DisplayCase,0,0),"display purified opening jug");
             shop.SetShutterOpen(true);
-            shop.QueueCustomer(new ShopVisit(OpeningTradeChecks.Merchant), next:true);
-            Check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Equals(OpeningTradeChecks.Merchant), "call the tablet buyer");
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningTradeChecks.Merchant), next:true);
+            Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Equals(OpeningTradeChecks.Merchant), "call the tablet buyer");
             Check(shop.TryMove(ShopArea.DisplayCase,0,0,ShopArea.Counter,0,0),"weigh the displayed water");
-            long funds = shop.Player.Credits;
+            long funds = shop.Player.Get<IPlayerWallet>().Balance;
             var tablet = new ProbablyOverhaul.Unity.ShopTabletQuote(shop,shop.ShowingCustomerOffer());
             Check(!tablet.Merchant && tablet.Sales.Any(line=>line.Item==jug.Item) && tablet.Exchange(tablet.RequiresBudgetConfirmation) &&
-                shop.Player.Credits > funds && !shop.Counter.Contains(jug.Item),"sell purified opening jug using the displayed tablet quote and budget confirmation");
+                shop.Player.Get<IPlayerWallet>().Balance > funds && !shop.Counter.Contains(jug.Item),"sell purified opening jug using the displayed tablet quote and budget confirmation");
         }
         OpeningTradeChecks.CheckWholesale(content, runtime);
         using (var ordinary = Start("apprentice"))
@@ -293,7 +293,7 @@ internal static class BaseOpeningChecks
         {
             visit.Mount(runtime); var shop = visit.Shop; shop.Mount(runtime);
             shop.SetShutterOpen(true);
-            while (shop.TryCallNextCustomer()) { Talk(shop); shop.TryDismissCustomer(); }
+            while (shop.Get<ShopVisitQueue>().TryCallNext()) { Talk(shop); shop.TryDismissCustomer(); }
             shop.SetShutterOpen(false);
             Check(shop.TryTravelTo(Id("outside_destination/dumping_ground")) && shop.TryDoOutingActivity(),"registered dumping ground action reachable");
             Check((bool?)visit.Player.Get<PlayerOuting>().VisitData["test::scavenging/found"] == true,
@@ -346,13 +346,13 @@ internal static class BaseOpeningChecks
             var rules = visit.Player.Get<ScavengingRisk>();
             var attempts = visit.Player.Properties.GetProperty(ScavengingRisk.Attempts);
             var arthritis = Id("perk/degenerative_osteoarthritis");
-            Check(visit.Player.TryAddPerk(arthritis) && rules.AdjustLimit.Value(15, 5) == 3 &&
+            Check(visit.Player.Get<PlayerPerks>().TryAdd(arthritis) && rules.AdjustLimit.Value(15, 5) == 3 &&
                 rules.AdjustLimit.Value(22, 5) == 2, "mobility reduces the personal limit once per elapsed week");
             shop.Get<ScavengingConditions>().ExtraAttempts.SetModifier(runtime, 5);
             attempts.SetBase(2);
             Check(!destination.Preview.Value(shop).CanSearch && !shop.TryDoOutingActivity(),
                 "bonus attempts cannot bypass the perk's personal limit");
-            Check(visit.Player.TryRemovePerk(arthritis) && destination.Preview.Value(shop).CanSearch,
+            Check(visit.Player.Get<PlayerPerks>().TryRemove(arthritis) && destination.Preview.Value(shop).CanSearch,
                 "removing the perk withdraws its own search veto");
             attempts.SetBase(5);
             shop.Get<ScavengingConditions>().ExtraAttempts.RemoveModifier(runtime);
@@ -394,7 +394,7 @@ internal static class BaseOpeningChecks
             shop.Mount(runtime);
             int generations = 0;
             var guestId = ResourceId.Parse("test::customer/display_guest");
-            using var subscription = shop.GeneratingCustomers.Subscribe(day =>
+            using var subscription = shop.Events.GetEvent<GenerateShopCustomers>().Subscribe(day =>
             {
                 generations++;
                 day.Enqueue(new ShopVisit(guestId), next:true);
@@ -438,9 +438,9 @@ internal static class BaseOpeningChecks
             visitors.LeadingCategory(shop,out _);
             shop.SetShutterOpen(true);
             Check(generations == 1 && JToken.DeepEquals(waiting,shop.SaveData()["waiting"]), "display edits, queries and repeated opening preserve ordered visit instances");
-            Check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Equals(guestId) && shop.WaitingCustomers == waiting.Count - 1,
+            Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Equals(guestId) && shop.Get<ShopVisitQueue>().Count == waiting.Count - 1,
                 "bell serves the admitted visitor even after their qualifying merchandise has been removed");
-            Check(shop.TryDismissCustomer() && shop.TryCallNextCustomer() && shop.DialogueHistory.Entries.Any(),
+            Check(shop.TryDismissCustomer() && shop.Get<ShopVisitQueue>().TryCallNext() && shop.DialogueHistory.Entries.Any(),
                 "recorder receives the next visitor's greeting");
             using var copy = GameRun.Restore(dayQueue.SaveData(),content);
             copy.Mount(runtime); copy.Shop.Mount(runtime);
@@ -494,7 +494,7 @@ internal static class BaseOpeningChecks
             cleaner.Resolve.Value(marked.Shop, true);
             Check(waste.Lifecycle == ItemLifecycle.Destroyed && trash.Contains(exempt) && marked.Shop.GarbageLevel == 0,
                 "janitorial collection removes only eligible trash");
-            Check(a.TryRemovePerk(Id("perk/narcotic_addiction")) && b.TryRemovePerk(Id("perk/maimed")), "detach selected perks");
+            Check(a.Get<PlayerPerks>().TryRemove(Id("perk/narcotic_addiction")) && b.Get<PlayerPerks>().TryRemove(Id("perk/maimed")), "detach selected perks");
             a.AdvanceDay();
             Check(a.Properties.Get(ShopPlayerProperties.DaysSinceNarcoticUse) == elapsed &&
                 b.Properties.Get(ShopPlayerProperties.CanScavenge), "detach removes only the holder's effect and daily callback");
@@ -545,7 +545,7 @@ internal static class BaseOpeningChecks
             console.Execute("/setMoney 321", null);
             console.Execute("/createCalendarEvent 6 fixture", null);
             using (var copy = GameRun.Restore(debug.SaveData(), content))
-                Check(copy.Player.Credits == 321 && copy.Shop.Get<ShopCalendar>().CalendarNotes(6).Contains("fixture"), "command changes survive in-memory restore");
+                Check(copy.Player.Get<IPlayerWallet>().Balance == 321 && copy.Shop.Get<ShopCalendar>().CalendarNotes(6).Contains("fixture"), "command changes survive in-memory restore");
             shop.SetShutterOpen(true);
             CloseBusiness(shop);
             using (var outing = GameRun.Restore(debug.SaveData(), content))
@@ -614,7 +614,7 @@ internal static class BaseOpeningChecks
                 shop.Get<ShopNightServices>().NightReportLines().Contains(shop.Texts.Bind(Id("night_report/wounds"), "mobility_regained").Value),
                 "the registered injury provider heals once and issues the matching night report");
             debug.Shop.GetMarket().Restore(null,debug.Day,shop.Catalog);
-            Check(!shop.IsShutterOpen && shop.WaitingCustomers == 0, "night settlement leaves the next morning's queue ungenerated");
+            Check(!shop.IsShutterOpen && shop.Get<ShopVisitQueue>().Count == 0, "night settlement leaves the next morning's queue ungenerated");
         }
         JObject snapshot;
 
@@ -645,7 +645,7 @@ internal static class BaseOpeningChecks
             for (int i = 0; !shop.CanCloseShutter; i++)
             {
                 Check(i < 128, "required visits must allow closing in finitely many steps");
-                if (shop.CurrentVisit == null) Check(shop.TryCallNextCustomer(), "a required visitor prevents closing");
+                if (shop.CurrentVisit == null) Check(shop.Get<ShopVisitQueue>().TryCallNext(), "a required visitor prevents closing");
                 else if (!shop.TryDismissCustomer()) Talk(shop);
             }
             shop.SetShutterOpen(false);
@@ -662,7 +662,7 @@ internal static class BaseOpeningChecks
         }
         void FindLandlord(ShopSession shop)
         {
-            while (shop.TryCallNextCustomer())
+            while (shop.Get<ShopVisitQueue>().TryCallNext())
             {
                 if (shop.CurrentVisit.Customer.Id == "landlord") return;
                 if (!shop.TryDismissCustomer()) Talk(shop);
@@ -675,17 +675,17 @@ internal static class BaseOpeningChecks
             var lease = paid.Shop.GetLease();
             long due = lease.AmountDue;
             int collectionDay = paid.Day;
-            paid.Player.AddCredits(due);
-            long initialCredits = paid.Player.Credits;
-            Check(paid.Shop.Conversation.Choose(0) && paid.Player.Credits == initialCredits - due && lease.DueDay > collectionDay, "pay rent from the restored dialogue");
+            paid.Player.Get<IPlayerWallet>().Add(due);
+            long initialCredits = paid.Player.Get<IPlayerWallet>().Balance;
+            Check(paid.Shop.Conversation.Choose(0) && paid.Player.Get<IPlayerWallet>().Balance == initialCredits - due && lease.DueDay > collectionDay, "pay rent from the restored dialogue");
             Talk(paid.Shop); paid.Shop.SetShutterOpen(false); paid.Shop.EndDay();
             Check(paid.Day == collectionDay + 1 && lease.Arrears == 0 && lease.WeeklyRent >= due, "following rent period");
         }
         using (var missed = GameRun.Restore(snapshot, content))
         {
             missed.Mount(runtime); missed.Shop.Mount(runtime);
-            long initialCredits = missed.Player.Credits, due = missed.Shop.GetLease().AmountDue;
-            Check(missed.Shop.Conversation.Choose(1) && missed.Shop.GetLease().Arrears == due && missed.Player.Credits == initialCredits, "first deferral uses landlord grace");
+            long initialCredits = missed.Player.Get<IPlayerWallet>().Balance, due = missed.Shop.GetLease().AmountDue;
+            Check(missed.Shop.Conversation.Choose(1) && missed.Shop.GetLease().Arrears == due && missed.Player.Get<IPlayerWallet>().Balance == initialCredits, "first deferral uses landlord grace");
             Talk(missed.Shop);
             missed.Shop.SetConsoleDay(missed.Shop.GetLease().DueDay);
             missed.Shop.SetShutterOpen(true);
@@ -693,7 +693,7 @@ internal static class BaseOpeningChecks
             Check(missed.Shop.Conversation.Choose(1), "decline second rent");
             Talk(missed.Shop);
             using var closed = GameRun.Restore(missed.SaveData(), content);
-            Check(closed.Ending == "rent" && !missed.Shop.CanEndDay && !missed.Shop.TryCallNextCustomer(), "eviction survives restore and ends business");
+            Check(closed.Ending == "rent" && !missed.Shop.CanEndDay && !missed.Shop.Get<ShopVisitQueue>().TryCallNext(), "eviction survives restore and ends business");
         }
 
         int remainingStrips, remainingPurifierCharge, installedUpgrades, remainingPrintCharge;
@@ -840,8 +840,8 @@ internal static class BaseOpeningChecks
             var grid = inspection.Player.Inventory;
             inspection.Mount(runtime); shop.Mount(runtime);
             shop.SetShutterOpen(true);
-            shop.QueueCustomer(new ShopVisit(OpeningTradeChecks.Merchant),next:true);
-            Check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Equals(OpeningTradeChecks.Merchant), "call the inspection supplier");
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningTradeChecks.Merchant),next:true);
+            Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Equals(OpeningTradeChecks.Merchant), "call the inspection supplier");
             var water = content.Chemicals.Get(Id("chemical/water"));
             Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(Id("item/bottled_water"), 5, it => it.Get<ILiquidContainer>().SetAmount(water, 100000)), "supplier presents a bottle");
             var kit = Find(grid, "water_test_container");

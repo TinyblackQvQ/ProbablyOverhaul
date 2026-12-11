@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Presentation;
 using ProbablyOverhaul.Items;
 using System;
@@ -383,9 +384,9 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
     private void DrawMerchantLabels()
     {
         if (merchantArtwork == null) return;
-        if (shownMerchantBalance != shop.Player.Credits)
+        if (shownMerchantBalance != shop.Player.Get<IPlayerWallet>().Balance)
         {
-            shownMerchantBalance = shop.Player.Credits;
+            shownMerchantBalance = shop.Player.Get<IPlayerWallet>().Balance;
             merchantBalance.text = shownMerchantBalance.Value + merchantArtwork.Currency;
         }
         if (merchantLanguageRevision == shop.Texts.Revision) return;
@@ -441,7 +442,7 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
             var counter = GetView(ShopArea.Counter);
             var stock = GetView(ShopArea.FrontCounter);
             if (TabletVisible && (weighedVersion != counter.Grid.PlacementVersion || offerVersion != stock.Grid.PlacementVersion ||
-                tabletCredits != shop.Player.Credits || tabletBudget != shop.CustomerBudget)) RefreshTablet();
+                tabletCredits != shop.Player.Get<IPlayerWallet>().Balance || tabletBudget != shop.CustomerBudget)) RefreshTablet();
             if (moving && dragPointer != null) UpdateDragOrientation();
             else if (dragInventory != null && !innerBand) UpdateInnerOrientation();
         }

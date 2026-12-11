@@ -63,8 +63,8 @@ internal static class BarterExtensionChecks
                 throw new Exception("The actual counter must accept the same item after withdrawal.");
         }
         shop.SetShutterOpen(true);
-        shop.QueueCustomer(new ShopVisit(BarterReplacement.Visitor), next: true);
-        if (!shop.TryCallNextCustomer()) throw new Exception("Barter customer did not arrive.");
+        shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(BarterReplacement.Visitor), next: true);
+        if (!shop.Get<ShopVisitQueue>().TryCallNext()) throw new Exception("Barter customer did not arrive.");
         var active = shop.CurrentVisit.Get<ICounterBarter>();
         if (replaceGoods == (active is BarterReplacement.Offer))
             throw new Exception("Only the requested component should be replaced.");

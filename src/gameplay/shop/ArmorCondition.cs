@@ -135,7 +135,7 @@ internal static class ArmorStock
             new ResourceId("ps", "story", "armor_surplus"), ShopSession.StoreScene, scope =>
             {
                 var shop = scope.Scene<ShopSession>();
-                scope.On(shop.GeneratingCustomers, morning =>
+                scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), morning =>
                 {
                     if ((long?)scope.State["next"] > morning.Day || shop.GetMarketPrices() == null || Rate(shop) > -30) return;
                     if (morning.TryEnqueue(new ShopVisit(surplus))) scope.State["next"] = (long)morning.Day + 3;

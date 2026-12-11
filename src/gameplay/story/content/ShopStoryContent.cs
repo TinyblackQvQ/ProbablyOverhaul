@@ -202,7 +202,7 @@ internal static class ShopStoryContent
             ResourceId.Parse("ps::story/shop/ordinary_visitors"), ShopSession.StoreScene, scope =>
             {
                 var shop = scope.Scene<ShopSession>();
-                scope.On(shop.GeneratingCustomers, day =>
+                scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), day =>
                 {
                     shop.Get<RegularVisitors>().Generate(day);
                     FactionVisitors.Generate(shop, day);

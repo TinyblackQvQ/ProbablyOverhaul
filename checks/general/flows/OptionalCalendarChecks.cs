@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -80,8 +81,8 @@ internal static class OptionalCalendarChecks
             {
                 w.Register(closure);
                 w.Register(find);
-                w.Edit(find.Applies).Replace(shop => shop.IsShutterOpen && shop.Player.Credits == 113);
-                w.Edit(closure.Applies).Replace(shop => shop.Player.Credits == 113);
+                w.Edit(find.Applies).Replace(shop => shop.IsShutterOpen && shop.Player.Get<IPlayerWallet>().Balance == 113);
+                w.Edit(closure.Applies).Replace(shop => shop.Player.Get<IPlayerWallet>().Balance == 113);
             });
             plan.OnPostRegister(BuiltInFlows.StartingScenarios, w =>
             {
@@ -112,7 +113,7 @@ internal static class OptionalCalendarChecks
         eventWorld = false;
         using var first = GameRun.Create(request, content);
         var otherSave = first.SaveData();
-        first.Shop.Player.SetCredits(113);
+        first.Shop.Player.Get<IPlayerWallet>().SetBalance(113);
         var runtime = new ItemRuntimeContext(bus);
         first.Mount(runtime);
         first.Shop.Mount(runtime);
@@ -131,7 +132,7 @@ internal static class OptionalCalendarChecks
             "Outing-only calendar restores its dates and per-shop delivery.");
         ((JObject)otherSave["shop"]["components"]).Remove("probablystolen::component/shop_market_day");
         using var second = GameRun.Restore(otherSave, content, null, first.Calendar);
-        second.Player.SetCredits(17);
+        second.Player.Get<IPlayerWallet>().SetBalance(17);
         Check(openings[second.Shop] == 1 && second.Shop.GetOutingEvents() == first.Shop.GetOutingEvents() &&
             second.Shop.Catalog.EnterDestination.Value(second.Shop, destination) &&
             !first.Shop.Catalog.EnterDestination.Value(first.Shop, destination),
@@ -139,8 +140,8 @@ internal static class OptionalCalendarChecks
         second.Mount(runtime);
         second.Shop.Mount(runtime);
         second.Shop.SetShutterOpen(true);
-        first.Player.SetCredits(29);
-        second.Player.SetCredits(113);
+        first.Player.Get<IPlayerWallet>().SetBalance(29);
+        second.Player.Get<IPlayerWallet>().SetBalance(113);
         second.Shop.GetOutingEvents().NotifyOutingConditionsChanged();
         Check(first.Shop.Get<ScavengingConditions>().ExtraAttempts.Value == 0 &&
             second.Shop.Get<ScavengingConditions>().ExtraAttempts.Value == attempts &&

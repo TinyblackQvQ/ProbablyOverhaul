@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Diagnostics;
 using System;
 using System.Collections.Generic;
@@ -91,8 +92,8 @@ internal sealed class ShopConsoleCommands
             case "setmoney":
                 long money = long.Parse(rest, NumberStyles.Integer, CultureInfo.InvariantCulture);
                 if (money < 0) throw new FormatException("Money must be nonnegative.");
-                shop.Player.AddCredits(checked(money - shop.Player.Credits));
-                return shop.Player.Credits.ToString(CultureInfo.InvariantCulture);
+                shop.Player.Get<IPlayerWallet>().Add(checked(money - shop.Player.Get<IPlayerWallet>().Balance));
+                return shop.Player.Get<IPlayerWallet>().Balance.ToString(CultureInfo.InvariantCulture);
             case "setday":
                 shop.SetConsoleDay(int.Parse(rest, CultureInfo.InvariantCulture));
                 return shop.Day.ToString(CultureInfo.InvariantCulture);

@@ -104,7 +104,7 @@ public sealed class StorefrontSecurity : IHostStateComponent
             w.Register(StoryEventDefinition.Listen(new ResourceId("ps", "story", "shop/referrals"), ShopSession.StoreScene, scope =>
             {
                 var shop = scope.Scene<ShopSession>();
-                scope.On(shop.GeneratingCustomers, day =>
+                scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), day =>
                 {
                     if (shop.Get<StorefrontSecurity>().shopperDay == day.Day) shoppers.AddShopperReferral(shop, day);
                     if (shop.Get<StorefrontSecurity>().supplierDay == day.Day)

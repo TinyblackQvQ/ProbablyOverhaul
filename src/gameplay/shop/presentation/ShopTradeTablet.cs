@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Items;
@@ -27,7 +28,7 @@ internal sealed class ShopTabletQuote
     {
         this.shop = shop;
         Customer = shop.CurrentVisit;
-        Merchant = merchant; Funds = shop.Player.Credits; Budget = shop.CustomerBudget;
+        Merchant = merchant; Funds = shop.Player.Get<IPlayerWallet>().Balance; Budget = shop.CustomerBudget;
         Customer.TryGet<IDonationOffer>(out var donation);
         Donation = !merchant && donation != null;
         Lot = merchant ? shop.QuoteWholesale() : null;
@@ -88,7 +89,7 @@ public partial class UnityShopScene
         shop.Player.TryGet<ITradePriceEffects>(out var terms);
         tabletTradePenalty = terms?.PenaltyPercent ?? 0;
         tabletSaleMultiplier = terms?.SaleMultiplier ?? 1m;
-        tabletCredits = shop.Player.Credits; tabletBudget = shop.CustomerBudget;
+        tabletCredits = shop.Player.Get<IPlayerWallet>().Balance; tabletBudget = shop.CustomerBudget;
         tabletBargainBonus = shop.CurrentVisit?.GetBargainBonus();
     }
     private bool PriceEffectsChanged()

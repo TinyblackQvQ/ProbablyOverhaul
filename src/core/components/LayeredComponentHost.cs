@@ -22,6 +22,22 @@ public class LayeredComponentHost : ComponentHost, IDisposable
         internal void Clear() { Host = null; Previous = null; Component = null; }
     }
     private Dictionary<Type, Layer> layers;
+    private HashSet<Type> scoped;
+
+    /// <summary>Install state whose lifetime must coincide with this host, after selecting its implementation.</summary>
+    internal void SetScoped<T>(T component) where T : class, IComponent
+    {
+        if (TryGet<T>(out _)) throw new InvalidOperationException("Scope component already installed: " + typeof(T).Name);
+        Set(component);
+        (scoped ??= new()).Add(typeof(T));
+    }
+
+    private void RequireReplaceable<T>()
+    {
+        if (scoped?.Contains(typeof(T)) == true)
+            throw new InvalidOperationException("This component owns state for the lifetime of the host: " + typeof(T).Name);
+    }
+
     private bool released;
 
     protected virtual void RequireComponentChange()
@@ -33,6 +49,7 @@ public class LayeredComponentHost : ComponentHost, IDisposable
     {
         RequireComponentChange();
         base.TryGet<T>(out var previous);
+        if (!ReferenceEquals(previous, component)) RequireReplaceable<T>();
         base.Set(component);
         if (!ReferenceEquals(previous, component)) NotifyIfRemoved(previous);
     }
@@ -41,6 +58,7 @@ public class LayeredComponentHost : ComponentHost, IDisposable
     public bool Remove<T>(T expected) where T : class, IComponent
     {
         RequireComponentChange();
+        if (base.TryGet<T>(out var bound) && ReferenceEquals(bound, expected)) RequireReplaceable<T>();
         if (!RemoveBinding(expected)) return false;
         NotifyIfRemoved(expected);
         return true;
@@ -51,12 +69,18 @@ public class LayeredComponentHost : ComponentHost, IDisposable
     {
         RequireComponentChange();
         if (component == null) throw new ArgumentNullException(nameof(component));
+        RequireReplaceable<T>();
         layers ??= new();
         layers.TryGetValue(typeof(T), out var previous);
         var layer = new Layer { Host = this, Contract = typeof(T), Component = component, Previous = previous };
         layers[typeof(T)] = layer;
         return layer;
     }
+
+    /// <summary>Resolve the durable binding used for snapshots and scope cleanup.</summary>
+    internal T GetPermanent<T>() where T : class, IComponent =>
+        base.TryGet<T>(out var component) ? component :
+            throw new KeyNotFoundException("Missing permanent component: " + typeof(T).Name);
 
     public override bool TryGet<T>(out T component)
     {
@@ -118,6 +142,7 @@ public class LayeredComponentHost : ComponentHost, IDisposable
     {
         if (released) return;
         released = true;
+        scoped = null;
         List<IHostComponentLifetime> cleanup = null;
         void Collect(IComponent component)
         {

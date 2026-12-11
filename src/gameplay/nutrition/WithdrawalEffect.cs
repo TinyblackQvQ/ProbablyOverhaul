@@ -65,7 +65,7 @@ internal sealed class WithdrawalEffect : IDisposable, IAddictionNightReport
         {
             days.SetBase(0);
             relief?.SetBase(999);
-            owner.TryRemovePerk(perk);
+            owner.Get<PlayerPerks>().TryRemove(perk);
             return;
         }
         if (relief != null && relief.BaseValue < 999) relief.SetBase(relief.BaseValue + 1);

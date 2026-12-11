@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -29,7 +30,7 @@ internal static partial class OccasionalVisitors
             w.Register(StoryEventDefinition.Listen(new ResourceId("ps","story","customers/occasional"),ShopSession.StoreScene,scope =>
             {
                 var shop = scope.Scene<ShopSession>();
-                scope.On(shop.GeneratingCustomers,queue =>
+                scope.On(shop.Events.GetEvent<GenerateShopCustomers>(),queue =>
                 {
                     var state = scope.State;
                     var rng = GameplayRandom.Current;
@@ -126,7 +127,7 @@ internal static partial class OccasionalVisitors
                                 visit.Data["wasteTaken"] = true;
                                 VisitTradeStock.Find(shop.CurrentVisit)?.WithdrawAll();
                                 for (int i=0;i<barrels;i++) shop.RestoreItem(shop.ItemFactory.Create(StockItem.Item("nuclear_waste")),ShopArea.FrontCounter);
-                                shop.Player.AddCredits(barrels*100);
+                                shop.Player.Get<IPlayerWallet>().Add(barrels*100);
                             });
                             return new DialogueLine(name,writer.Texts.Bind(id,"offer"),choices:new[] { Take(1),Take(3),Take(5) });
                         }

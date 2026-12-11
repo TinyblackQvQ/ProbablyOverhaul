@@ -30,7 +30,7 @@ public partial class ShopSession
 
     public bool CanWelcomeCustomer(CustomerDefinition entry) => !EndingPending && Ending == null && !IsOutside && IsShutterOpen && CurrentCustomer == null &&
         Catalog.TryGetCustomer(entry.Id, out var registered) && ReferenceEquals(entry, registered) &&
-        (!entry.RequiresInvitation || invitations.Contains(entry.Id)) && entry.Available.Value(this);
+        (!entry.RequiresInvitation || Get<ShopVisitQueue>().IsInvited(entry.Id)) && entry.Available.Value(this);
 
     public bool TryWelcomeCustomer(ResourceId id)
     {
@@ -39,7 +39,7 @@ public partial class ShopSession
         var visit = new ShopVisit(id);
         try { StartVisit(visit, entry); }
         catch { visit.Dispose(); throw; }
-        if (invitations.Remove(id)) RefreshCustomerChoices();
+        Get<ShopVisitQueue>().AcceptInvitation(id);
         NotifyArrival(visit);
         return true;
     }
@@ -69,7 +69,7 @@ public partial class ShopSession
 
     public bool CanUsePhoneService(PhoneServiceDefinition entry)
     {
-        if (Ending != null || IsOutside || entry.Cost > Player.Credits || entry.OneTime && HasPhoneUpgrade(entry.Id) ||
+        if (Ending != null || IsOutside || entry.Cost > Player.Get<IPlayerWallet>().Balance || entry.OneTime && HasPhoneUpgrade(entry.Id) ||
             !Catalog.TryGetPhoneService(entry.Id, out var registered) || !ReferenceEquals(entry, registered)) return false;
         foreach (var prerequisite in entry.Prerequisites)
             if (!HasPhoneUpgrade(prerequisite)) return false;
@@ -80,14 +80,17 @@ public partial class ShopSession
     {
         RequireServiceAccess();
         if (!Catalog.TryGetPhoneService(id, out var entry) || !CanUsePhoneService(entry)) return false;
-        long balance = Player.Credits;
-        Player.SetCredits(balance - entry.Cost);
+        var wallet = Player.Get<IPlayerWallet>();
+        long balance = wallet.Balance;
+        long cost = entry.Cost;
+        if (balance < cost) return false;
+        wallet.SetBalance(balance - cost);
         if (entry.OneTime) purchasedUpgrades.Add(id);
         try { InvokeService(entry.Apply.Value); }
         catch
         {
             if (entry.OneTime) purchasedUpgrades.Remove(id);
-            Player.SetCredits(balance);
+            wallet.SetBalance(balance);
             throw;
         }
         shopEvents.Publish(new PhoneServicePurchased(id));

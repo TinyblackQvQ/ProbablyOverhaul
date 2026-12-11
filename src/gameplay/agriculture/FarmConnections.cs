@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
 using ProbablyOverhaul.Chemistry;
@@ -229,7 +230,7 @@ internal static class FarmConnections
 
     internal static void StartHydroponics(GameRun run, IItemFactory factory)
     {
-        run.Player.AddCredits(-150);
+        run.Player.Get<IPlayerWallet>().Add(-150);
         run.Shop.GetLease().AdjustWeeklyRent(40);
         void Give(string id, Action<IGameItem> prepare = null) => run.Shop.AddStartingItem(Item(id), prepare: prepare);
         Give("hydroponic_guide");
@@ -295,7 +296,7 @@ internal static class FarmConnections
 
     internal static void StartAquaculture(GameRun run,IItemFactory factory)
     {
-        run.Player.AddCredits(-450); run.Shop.GetLease()?.AdjustWeeklyRent(40);
+        run.Player.Get<IPlayerWallet>().Add(-450); run.Shop.GetLease()?.AdjustWeeklyRent(40);
         void Give(string id,Action<IGameItem> prepare = null) => run.Shop.AddStartingItem(Item(id),prepare:prepare);
         for (int i = 0; i < 2; i++)
             Give("ras",it =>

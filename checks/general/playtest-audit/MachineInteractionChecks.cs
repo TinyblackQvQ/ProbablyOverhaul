@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -161,7 +162,7 @@ internal static class MachineInteractionChecks
         var restoredCell = (StoredItemPower)restored.Get<IRechargerDisplay>().Face.Battery(1).Get<IItemPower>();
         var processor = restored.Get<IItemProcessor>();
         Require(processor.ProcessOnce(ItemProcessTrigger.Overnight) && restoredCell.Charge == 23, "restored charger delivers three units");
-        run.Player.SetCredits(10000);
+        run.Player.Get<IPlayerWallet>().SetBalance(10000);
         Require(run.Shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(ChargingEquipment.Commercial) && processor.ProcessOnce(ItemProcessTrigger.Overnight) &&
                 restoredCell.Charge == 29, "commercial power delivers six units");
         run.Shop.Get<NetworkAccount>().GrantNetworkAccess(ChargingEquipment.Hijack2);

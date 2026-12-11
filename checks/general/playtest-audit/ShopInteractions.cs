@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -29,7 +30,7 @@ internal static class ShopInteractions
         var shop = run.Shop;
         shop.Mount(runtime);
         string[] opening = null;
-        using (shop.GeneratingCustomers.Subscribe(day => opening = day.PendingVisits.Select(v => v.Customer.Id).ToArray()))
+        using (shop.Events.GetEvent<GenerateShopCustomers>().Subscribe(day => opening = day.PendingVisits.Select(v => v.Customer.Id).ToArray()))
             shop.SetShutterOpen(true);
         Check(opening != null && opening.SequenceEqual(new[] {"mentor","food_scav_story","spacerFoodStory","spacerFoodStory2","wanted_intro"}),
             "unmodified apprentice tutorial day-one queue: "+string.Join(", ",opening ?? Array.Empty<string>()));
@@ -62,9 +63,9 @@ internal static class ShopInteractions
         VerifyNetworkPhone(shop);
         var upgrade = shop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).First(u => u.Prerequisites.Count == 0 && shop.Get<NetworkAccount>().NetworkPrice(u) > 1 && !shop.Get<NetworkAccount>().HasNetworkUpgrade(u.Id));
         long price = shop.Get<NetworkAccount>().NetworkPrice(upgrade);
-        run.Player.SetCredits(1);
+        run.Player.Get<IPlayerWallet>().SetBalance(1);
         shop.Get<NetworkAccount>().AddNetworkFavor(price-1);
-        Check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(upgrade.Id) && shop.Get<NetworkAccount>().HasNetworkUpgrade(upgrade.Id) && shop.Get<NetworkAccount>().NetworkFavor == 0 && run.Player.Credits == 0,
+        Check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(upgrade.Id) && shop.Get<NetworkAccount>().HasNetworkUpgrade(upgrade.Id) && shop.Get<NetworkAccount>().NetworkFavor == 0 && run.Player.Get<IPlayerWallet>().Balance == 0,
             "network purchase combines favor and credit");
         foreach (var (locale, native) in languages)
         {
@@ -75,13 +76,13 @@ internal static class ShopInteractions
         }
         content.Texts.SetLocale("en");
         var informant = new ShopVisit(ResourceId.Parse("ps::customer/shadyCustomerInformation"));
-        shop.QueueCustomer(informant, next:true);
-        Check(shop.TryCallNextCustomer() && shop.CurrentVisit == informant, "informant arrives");
+        shop.Get<ShopVisitQueue>().Enqueue(informant, next:true);
+        Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == informant, "informant arrives");
         Check(shop.Conversation.Advance() && shop.Conversation.Advance(), "informant reaches the offer");
-        long creditsBeforeDecline = shop.Player.Credits;
+        long creditsBeforeDecline = shop.Player.Get<IPlayerWallet>().Balance;
         var papersBeforeDecline = shop.Counter.ContainedItems.ToArray();
         Check(shop.Conversation.Choose(1) && shop.CurrentVisit == null && !shop.Conversation.IsActive &&
-            shop.Player.Credits == creditsBeforeDecline && papersBeforeDecline.SequenceEqual(shop.Counter.ContainedItems),
+            shop.Player.Get<IPlayerWallet>().Balance == creditsBeforeDecline && papersBeforeDecline.SequenceEqual(shop.Counter.ContainedItems),
             "declining the tip ends the visit immediately without a sale, receipt or closing sales line");
         VerifySeller(shop,content.ItemFactory);
         VerifySkippedOpening(content,runtime);
@@ -147,10 +148,10 @@ internal static class ShopInteractions
                 shop.SetShutterOpen(true);
             }
             finally { random.SetValue(null,previous); }
-            Check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Id == "scavGeneral" && shop.CustomerBudget == null,"skip intro opens with a wholesale-only scavenger");
+            Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Id == "scavGeneral" && shop.CustomerBudget == null,"skip intro opens with a wholesale-only scavenger");
             FinishDialogue(shop);
             Check(shop.QuoteWholesale() is { Count: > 0, DiscountPercent: >= 15 and <= 25 },"scavenger offers a discounted lot");
-            Check(shop.TryDismissCustomer() && shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Id == suppliers[i],"first-day supplier draw "+suppliers[i]);
+            Check(shop.TryDismissCustomer() && shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Id == suppliers[i],"first-day supplier draw "+suppliers[i]);
             var budget = shop.CustomerBudget;
             Check(i switch { 0 => budget is >= 65 and <= 75, 1 => budget == null, 2 => budget == 75, _ => budget is >= 80 and <= 150 },
                 "supplier initial funds "+suppliers[i]+": "+budget);
@@ -159,7 +160,7 @@ internal static class ShopInteractions
             Check(quote is { Count: > 0 } && (i is 0 or 2 ? quote.DiscountPercent is >= 15 and <= 25 : quote.DiscountPercent == 15),"supplier stock and wholesale terms");
             if (i == 2)
             {
-                run.Player.SetCredits(quote.Price);
+                run.Player.Get<IPlayerWallet>().SetBalance(quote.Price);
                 long converted = quote.Lines.Sum(line => line.Price * 125 / 100);
                 Check(shop.TryBuyWholesale(quote) && shop.CustomerBudget == 75 + converted,"actual chemist proceeds increase budget at 125 percent");
             }
@@ -273,8 +274,8 @@ internal static class ShopInteractions
     private static void VerifySeller(ShopSession shop,IItemFactory factory)
     {
         var thief = new ShopVisit(ResourceId.Parse("ps::customer/thief"));
-        shop.QueueCustomer(thief,next:true);
-        Check(shop.TryCallNextCustomer() && shop.CurrentVisit == thief,"thief starts a selling visit");
+        shop.Get<ShopVisitQueue>().Enqueue(thief,next:true);
+        Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == thief,"thief starts a selling visit");
         // Drive only the loot rolls. The installed offer callbacks and shop inventory paths run normally.
         var random = typeof(GameplayRandom).GetField("random",BindingFlags.Static | BindingFlags.NonPublic);
         var previous = random.GetValue(null);

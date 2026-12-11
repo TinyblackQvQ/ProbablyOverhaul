@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -225,14 +226,14 @@ internal static partial class LouVisits
                         if (Day(s, "transmitter") >= 0) return;
                         Give(s, LouItems.Transmitter.Id);
                         Stamp(s, "transmitter");
-                        if (shot) s.Player.AddCredits(750);
+                        if (shot) s.Player.Get<IPlayerWallet>().Add(750);
                     } : null, 750, 750);
             case "louOperativeQuestioning": return Line("lou_operative_" + questions[n-1], n<4 ? (n+1).ToString() : null);
             case "louOperativeReward":
             case "louOperativeTrapFailed":
                 bool fail = key == "louOperativeTrapFailed";
                 return Sequence(fail ? "lou_operative_fail_" : "lou_operative_reward_", n, fail ? 4 : 3, null,
-                    n == (fail ? 3 : 2) ? () => { if (Day(s,"reward") < 0) { Stamp(s,"reward"); s.Player.AddCredits(750);
+                    n == (fail ? 3 : 2) ? () => { if (Day(s,"reward") < 0) { Stamp(s,"reward"); s.Player.Get<IPlayerWallet>().Add(750);
                         s.Player.Get<StoryFlags>().Set("arrested/" + LouItems.Notice.FullId, true); } } :
                     fail && n == 4 ? () =>
                     {

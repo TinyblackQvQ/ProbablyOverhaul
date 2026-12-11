@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Content;
 using System;
@@ -287,7 +288,7 @@ public sealed class NetworkAccount : IHostStateComponent, IHostComponentLifetime
     }
     public bool CanPurchaseNetworkUpgrade(NetworkUpgradeDefinition upgrade)
     {
-        if (upgrade == null || ownerShop.Ending != null || ownerShop.IsOutside || (decimal)ownerShop.Player.Credits + NetworkFavor < NetworkPrice(upgrade) || HasNetworkUpgrade(upgrade.Id) ||
+        if (upgrade == null || ownerShop.Ending != null || ownerShop.IsOutside || (decimal)ownerShop.Player.Get<IPlayerWallet>().Balance + NetworkFavor < NetworkPrice(upgrade) || HasNetworkUpgrade(upgrade.Id) ||
             !ownerShop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(upgrade.Id,out var entry) || !ReferenceEquals(entry,upgrade) ||
             !upgrade.IsVisible.Value(ownerShop)) return false;
         if (networkPurchases.TryGetValue(upgrade.Id,out var previous) && previous.Day >= 0 &&
@@ -330,7 +331,7 @@ public sealed class NetworkAccount : IHostStateComponent, IHostComponentLifetime
             }
             int favor = (int)Math.Min(cost,NetworkFavor);
             if (favor > 0) ownerShop.Player.Properties.Set(ShopPlayerProperties.NetworkFavor,NetworkFavor-favor);
-            if (cost > favor) ownerShop.Player.AddCredits(favor-cost);
+            if (cost > favor) ownerShop.Player.Get<IPlayerWallet>().Add(favor-cost);
             ownerShop.RecordBusiness(BusinessStatEvent.NetworkUpgrade, cost - favor);
             ownerShop.RestoreItems(items);
             ownerShop.Events.Publish(new NetworkAccessChanged(id));

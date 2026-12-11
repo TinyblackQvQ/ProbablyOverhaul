@@ -38,7 +38,7 @@ internal static partial class EquipmentOrderContent
         public int Chance(ShopSession shop)
         {
             int basis = tier == 0 ? 50 : tier == 1 ? 40 : 35;
-            int missed = Math.Min(6, shop.MissedDisplayVisits(Customer));
+            int missed = Math.Min(6, shop.Get<ShopVisitQueue>().MissedDisplayVisits(Customer));
             var calendar = shop.GetMarketPrices();
             long market = calendar == null ? 0 : (long)calendar.CategoryPricePercent(weapon) + calendar.CategoryPricePercent(firearm);
             return (int)Math.Clamp(decimal.Round(Math.Min(100, basis * (2 + missed) / 2) * Math.Max(0, 100m + market) / 100), 0, 100);
@@ -106,7 +106,7 @@ internal static partial class EquipmentOrderContent
             new ResourceId("ps", "story", "equipment_orders"), ShopSession.StoreScene, scope =>
             {
                 var shop = scope.Scene<ShopSession>();
-                scope.On(shop.GeneratingCustomers, day =>
+                scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), day =>
                 {
                     if (shop.SkipIntro && scenario.Equals(shop.StartingScenarioId) && day.Day is 1 or 4 && !day.Contains(buyers[0]))
                         day.TryEnqueue(new ShopVisit(buyers[0]));

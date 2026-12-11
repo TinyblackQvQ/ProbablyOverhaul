@@ -139,7 +139,7 @@ internal static class FridgeChecks
         check(shop.Counter.Place(parts, 5, 0) && shop.TryDropOn(ShopArea.Counter, 5, 0, ShopArea.Storage, 1, 1) &&
             machine.PowerCost == 2, "efficiency upgrade removes the extra power draw");
         var tinkerer = ResourceId.Parse("ps::perk/tinkerer");
-        check(player.TryAddPerk(tinkerer) && player.Properties.Get(UpgradeMaterial.RetentionPercent) == 20,
+        check(player.Get<PlayerPerks>().TryAdd(tinkerer) && player.Properties.Get(UpgradeMaterial.RetentionPercent) == 20,
             "Tinkerer grants the owning player its REV13 retention percentage");
         var guarantee = new object();
         player.Properties.SetModifier(UpgradeMaterial.RetentionPercent, guarantee, 80);
@@ -148,7 +148,7 @@ internal static class FridgeChecks
             shop.Counter.GetItem(5, 0) == reusable && machine.StorageUpgrades == 2,
             "a retained upgrade part stays in the original player's handoff cell");
         player.Properties.RemoveModifier(UpgradeMaterial.RetentionPercent, guarantee);
-        check(player.TryRemovePerk(tinkerer) && player.Properties.Get(UpgradeMaterial.RetentionPercent) == 0 &&
+        check(player.Get<PlayerPerks>().TryRemove(tinkerer) && player.Properties.Get(UpgradeMaterial.RetentionPercent) == 0 &&
             shop.TryDropOn(ShopArea.Counter, 5, 0, ShopArea.Storage, 1, 1) && reusable.Lifecycle == ItemLifecycle.Destroyed &&
             machine.StorageUpgrades == 3, "removing retention consumes that same instance on the next upgrade");
 

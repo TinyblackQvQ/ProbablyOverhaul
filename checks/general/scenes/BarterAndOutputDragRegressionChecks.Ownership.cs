@@ -21,8 +21,8 @@ internal static partial class BarterAndOutputDragRegressionChecks
         var shop = original.Shop;
         shop.Mount(runtime);
         shop.SetShutterOpen(true);
-        shop.QueueCustomer(new ShopVisit(ResourceId.Parse("ps::customer/normalFoodBarter")), next: true);
-        Check(shop.TryCallNextCustomer(), "start visit with independent custody");
+        shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(ResourceId.Parse("ps::customer/normalFoodBarter")), next: true);
+        Check(shop.Get<ShopVisitQueue>().TryCallNext(), "start visit with independent custody");
         var barter = shop.CurrentVisit.Get<ICounterBarter>();
         var blood = ResourceId.Parse("ps::item/blood_bag");
         var frontCustody = content.ItemFactory.Create(blood);

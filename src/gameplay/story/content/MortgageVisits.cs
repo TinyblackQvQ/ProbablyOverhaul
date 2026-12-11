@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Gameplay;
@@ -21,11 +22,11 @@ internal static class MortgageVisits
     {
         var portrait = CustomerPortraits.Fixed("shadyMerchant");
         new StoryVisit("mortgage/introduction", "loan_shark", "Loan Shark", (s, _) =>
-            s.GetLease() is { Purchased: false, IsMortgaged: false } && s.Player.Credits >= Down(s),
+            s.GetLease() is { Purchased: false, IsMortgaged: false } && s.Player.Get<IPlayerWallet>().Balance >= Down(s),
             (s, _, key) => Sequence(s, "intro_", key, 10), onEnd: (s, _) => s.Player.Get<StoryFlags>().Set("mortgage.introduced", true)).Register(plan, portrait);
         new StoryVisit("mortgage/offer", "loan_shark2", "Loan Shark", (s, _) =>
             s.GetLease() is { Purchased: false, IsMortgaged: false } && s.GetLease().Due(s.Day) &&
-            s.Player.Credits >= 2 * Down(s) && s.Player.Get<StoryFlags>().Get<bool>("mortgage.introduced") &&
+            s.Player.Get<IPlayerWallet>().Balance >= 2 * Down(s) && s.Player.Get<StoryFlags>().Get<bool>("mortgage.introduced") &&
             !s.Player.Get<StoryFlags>().Get<bool>("mortgage.declined"), Offer, recurring: true).Register(plan, portrait);
         new StoryVisit("mortgage/collection", "loan_shark_collect", "Loan Shark", (s, _) =>
             s.GetLease()?.IsMortgaged == true && s.GetLease().Due(s.Day), Collect, recurring: true).Register(plan, portrait);
@@ -51,7 +52,7 @@ internal static class MortgageVisits
             return new DialogueLine(T(s, "name"), T(s, "offer_" + n, args), next);
         }
         if (key == "choice") return new DialogueLine(T(s, "name"), T(s, "offer_choice"), choices: new[]{
-            new DialogueChoice(T(s,"agree",down),"yes1",allowed:()=>s.Player.Credits>=down && !s.GetLease().Purchased && !s.GetLease().IsMortgaged),
+            new DialogueChoice(T(s,"agree",down),"yes1",allowed:()=>s.Player.Get<IPlayerWallet>().Balance>=down && !s.GetLease().Purchased && !s.GetLease().IsMortgaged),
             new DialogueChoice(T(s,"decline"),"no1"),new DialogueChoice(T(s,"later"),"soon1") })
         { Enter = () => f.Set("mortgage.offered", true) };
         if (key == "yes3") return new DialogueLine(T(s, "name"), T(s, key), "yes4")
@@ -74,7 +75,7 @@ internal static class MortgageVisits
             bool repo = s.Get<ShopNightServices>().Collateral(lease.MortgagePayment) != null;
             return new DialogueLine(T(s, "name"), T(s, "collect_2"), choices: new[]{
                 new DialogueChoice(T(s,"pay",lease.MortgagePayment),lease.WeeksRemaining==1?"last1":"regular1",
-                    allowed:()=>s.Player.Credits>=lease.MortgagePayment),
+                    allowed:()=>s.Player.Get<IPlayerWallet>().Balance>=lease.MortgagePayment),
                 new DialogueChoice(T(s,"no_pay"),repo?"repo1":"loss1") });
         }
         string prefix = key.TrimEnd('1', '2', '3', '4', '5'); int n = key[^1] - '0';

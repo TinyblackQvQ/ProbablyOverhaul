@@ -65,9 +65,9 @@ internal sealed class MindReprogrammer : ItemComponent, IMindReprogrammer, IItem
             perk?.Starting?.MindEditable != true || CooldownDays != 0 || !perks.Definitions.Contains(perk)) return false;
         long cost = Math.Abs((long)perk.Starting.Cost);
         if (cost > Charges || cost > int.MaxValue/5) return false;
-        if (owner.Perks.Contains(perk)) return true;
+        if (owner.Get<PlayerPerks>().Owned.Contains(perk)) return true;
         if (perk.Starting.Disposition == PerkDisposition.Negative) return false;
-        foreach (var owned in owner.Perks)
+        foreach (var owned in owner.Get<PlayerPerks>().Owned)
             if (perk.Starting.Excludes(owned.Id) || owned.Starting?.Excludes(perk.Id) == true) return false;
         return true;
     }
@@ -77,7 +77,7 @@ internal sealed class MindReprogrammer : ItemComponent, IMindReprogrammer, IItem
         applying = true;
         try
         {
-            bool changed = owner.Perks.Contains(perk) ? owner.TryRemovePerk(perk.Id) : owner.TryAddPerk(perk.Id);
+            bool changed = owner.Get<PlayerPerks>().Owned.Contains(perk) ? owner.Get<PlayerPerks>().TryRemove(perk.Id) : owner.Get<PlayerPerks>().TryAdd(perk.Id);
             if (!changed) return false;
             int cost = Math.Abs(perk.Starting.Cost);
             Charges -= cost; CooldownDays = cost*5; MarkDataChanged(); return true;

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 // TEMP-PARITY: HydroponicDirectory.MealCap, LouToyBoxHelper, LouOperativeHelper, StoreUIManager.TriggerBombing.
 using System;
 using System.Linq;
@@ -36,8 +37,8 @@ internal static partial class Rev13ReviewChecks
             "Lou must enter the normal queue fourteen days after her first eligible morning");
         void Call(string id)
         {
-            shop.QueueCustomer(new ShopVisit(Id("customer/" + id)), next: true);
-            Check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Equals(Id("customer/"+id)), "Arrive " + id);
+            shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(Id("customer/" + id)), next: true);
+            Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Equals(Id("customer/"+id)), "Arrive " + id);
         }
         static void Speak(ShopSession s)
         {
@@ -63,8 +64,8 @@ internal static partial class Rev13ReviewChecks
             restored.Mount(runtime);
             var s = restored.Shop;
             s.Mount(runtime);
-            s.QueueCustomer(new ShopVisit(Id("customer/louBoxCollect")), next: true);
-            Check(s.TryCallNextCustomer(), "Collect box after restoring references");
+            s.Get<ShopVisitQueue>().Enqueue(new ShopVisit(Id("customer/louBoxCollect")), next: true);
+            Check(s.Get<ShopVisitQueue>().TryCallNext(), "Collect box after restoring references");
             Speak(s);
             Check(s.CurrentVisit.TryGet<ICounterBarter>(out var gift) && gift.Pending && gift.IsFreeReward && gift.OfferCount == 4 &&
                 s.CurrentVisit.Data.Value<string>("box") == "untouched" &&
@@ -92,8 +93,8 @@ internal static partial class Rev13ReviewChecks
             var inventory = (ItemInventoryWindow)ItemWindows.Build(toyBox);
             Check(!toyBox.Get<LouToyBox>().Opened, "Building the inventory preview counted as opening the box");
             inventory.Opened();
-            s.QueueCustomer(new ShopVisit(Id("customer/louBoxCollect")), next: true);
-            Check(s.TryCallNextCustomer(), "Opened box collection");
+            s.Get<ShopVisitQueue>().Enqueue(new ShopVisit(Id("customer/louBoxCollect")), next: true);
+            Check(s.Get<ShopVisitQueue>().TryCallNext(), "Opened box collection");
             Speak(s);
             Check(s.CurrentVisit.Data.Value<string>("box") == "peeked", "Opened, complete box");
         }
@@ -110,8 +111,8 @@ internal static partial class Rev13ReviewChecks
             var grid = (IItemGridStorage)toyBox.Storage;
             Check(grid.TryGetPlacement(device, out var place) && grid.TryExportItem(place.MainIndex, out _), "Remove transmitter");
             s.RestoreItem(device, ShopArea.FrontCounter);
-            s.QueueCustomer(new ShopVisit(Id("customer/louBoxCollect")), next: true);
-            Check(s.TryCallNextCustomer(), "Start the expose route");
+            s.Get<ShopVisitQueue>().Enqueue(new ShopVisit(Id("customer/louBoxCollect")), next: true);
+            Check(s.Get<ShopVisitQueue>().TryCallNext(), "Start the expose route");
             s.OnFixedUpdate(.1);
             Check(!s.CurrentVisit.Data.Value<bool>("revealed") && s.FrontCounter.Export(device), "Expose delay");
             Check(grid.TryPutItem(device, grid.FindInput(device)), "Conceal before reveal");
@@ -135,17 +136,17 @@ internal static partial class Rev13ReviewChecks
             Check(s.IsShutterOpen && s.CurrentVisit != null && !s.CurrentVisit.Data.Value<bool>("collecting"),
                 "The shutter settles Lou's donation through her dismissal handler");
             Speak(s);
-            long before = s.Player.Credits;
+            long before = s.Player.Get<IPlayerWallet>().Balance;
             Check(s.Conversation.Choose(0), "Cover remaining trap expenses");
             Speak(s);
-            Check(s.Player.Credits == before - (500 - contribution) && s.CurrentVisit == null &&
+            Check(s.Player.Get<IPlayerWallet>().Balance == before - (500 - contribution) && s.CurrentVisit == null &&
                 s.Player.Get<StoryFlags>().Get<int>("probablystolen::story_flag/lou/trap_won") == s.Day, "Trap settled once");
         }
         var orders = box.Components.Contents.PhysicalChildren.Single(i => i.Definition.Id.Equals(Id("item/lou_old_orders")));
         orders.Destroy();
         Call("louBoxCollect");
         Speak(shop);
-        Check(shop.EndingPending && shop.Ending == null && !shop.CanCloseShutter && !shop.TryCallNextCustomer() &&
+        Check(shop.EndingPending && shop.Ending == null && !shop.CanCloseShutter && !shop.Get<ShopVisitQueue>().TryCallNext() &&
             shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/c4_set"))), "Missing toys start the counter countdown");
         shop.OnFixedUpdate(2);
         using (var restored = GameRun.Restore(run.SaveData(), content))
@@ -164,8 +165,8 @@ internal static partial class Rev13ReviewChecks
         shot.Shop.SetShutterOpen(true);
         shot.Player.Get<StoryFlags>().Set(ShopStoryContent.SidearmUnlocked, true);
         var suspect = new ShopVisit(Id("customer/wanted5"));
-        shot.Shop.QueueCustomer(suspect, next: true);
-        Check(shot.Shop.TryCallNextCustomer(), "First Lou visit at counter");
+        shot.Shop.Get<ShopVisitQueue>().Enqueue(suspect, next: true);
+        Check(shot.Shop.Get<ShopVisitQueue>().TryCallNext(), "First Lou visit at counter");
         var interrupted = shot.Shop.Conversation.Current;
         Check(shot.Shop.Get<CounterSecuritySession>().TryAct(shot.Player, suspect, CounterAction.Draw) &&
             suspect.Get<CounterAimReaction>().Open(shot.Shop).Single().Text.Key.EndsWith(":lou_gun_drawn") &&

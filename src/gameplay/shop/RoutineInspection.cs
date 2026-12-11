@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -62,12 +63,12 @@ internal static class RoutineInspection
             if (personality == 1)
             {
                 int price = (int)Math.Clamp(100L + 2L * shop.Day - 2 * (long)shop.Player.Reputation.ForFaction(FactionRanks.Security).Amount, 40, 400);
-                if (shop.Player.Credits >= price) choices.Add(new DialogueChoice(StoryVisit.Text("sec_inspection_bribe_label", price), "bribed", () =>
+                if (shop.Player.Get<IPlayerWallet>().Balance >= price) choices.Add(new DialogueChoice(StoryVisit.Text("sec_inspection_bribe_label", price), "bribed", () =>
                 {
-                    shop.Player.AddCredits(-price);
+                    shop.Player.Get<IPlayerWallet>().Add(-price);
                     shop.Get<ShopInvestigation>().RecordBribe(price);
                     shop.RecordBusiness(BusinessStatEvent.InspectorBribe, price);
-                }, () => shop.Player.Credits >= price));
+                }, () => shop.Player.Get<IPlayerWallet>().Balance >= price));
             }
             return new DialogueLine(speaker, openingPrompt ?? StoryVisit.Text("dialog_sec_inspect_last_open"), choices: choices.ToArray());
         }
@@ -92,7 +93,7 @@ internal static class RoutineInspection
                 else if (result == "arrest" || result == "fine_arrest") shop.FinishRun("arrest");
                 else if (result == "fine")
                 {
-                    if (shop.Player.Credits >= fine) shop.Player.AddCredits(-fine); else shop.FinishRun("arrest");
+                    if (shop.Player.Get<IPlayerWallet>().Balance >= fine) shop.Player.Get<IPlayerWallet>().Add(-fine); else shop.FinishRun("arrest");
                 }
             });
     }
@@ -146,7 +147,7 @@ internal static class RoutineInspection
         state["fine"] = (long)Math.Clamp(value, 0, long.MaxValue);
         if (impersonating) highest = Math.Min(highest,2);
         bool grace = shop.Get<NetworkAccount>().HasNetworkUpgrade(Grace);
-        string result = highest switch { >= 4 => grace ? "grace" : "arrest", 3 when shop.Player.Credits < value => grace ? "fine_grace" : "fine_arrest",
+        string result = highest switch { >= 4 => grace ? "grace" : "arrest", 3 when shop.Player.Get<IPlayerWallet>().Balance < value => grace ? "fine_grace" : "fine_arrest",
             3 => "fine", 2 => "seizure", _ when theft => "seizure_stolen", 1 => "warning", _ => "cleared" };
         state["result"] = result;
         bool passed = highest <= 1 && !theft;

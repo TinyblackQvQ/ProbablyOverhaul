@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Content;
@@ -21,7 +22,7 @@ internal static class LandlordVisit
             new ResourceId("ps", "story", "shop/rent_day_merchant"), ShopSession.StoreScene, scope =>
             {
                 var shop = scope.Scene<ShopSession>();
-                scope.On(shop.GeneratingCustomers, day =>
+                scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), day =>
                 {
                     if (shop.GetLease() is { } lease && day.Day >= lease.DueDay && (day.Day - lease.DueDay) % 7 == 0 &&
                         !day.Contains(merchant)) day.TryEnqueue(new ShopVisit(merchant));
@@ -46,18 +47,18 @@ internal static class LandlordVisit
                 {
                     visit["quoted"] = lease.AmountDue;
                     if (!lease.TryPay(shop.Player, shop.Day)) throw new InvalidOperationException("Rent is no longer payable.");
-                }, () => lease.Due(shop.Day) && shop.Player.Credits >= lease.AmountDue),
+                }, () => lease.Due(shop.Day) && shop.Player.Get<IPlayerWallet>().Balance >= lease.AmountDue),
                 new(StoryVisit.Text("dialog_landlord_player_nopay"), grace ? "defer" : "lose", () =>
                 {
                     if (!lease.Defer(shop.Day)) throw new InvalidOperationException("The rent has been settled.");
                     if (grace) shop.Get<NetworkAccount>().TryConsumeNetworkUpgrade(Grace);
                 })
             };
-            if (shop.Player.Credits >= price)
+            if (shop.Player.Get<IPlayerWallet>().Balance >= price)
                 choices.Add(new DialogueChoice(StoryVisit.Text("dialog_landlord_player_buyout", price), "buy", () =>
                 {
                     if (!lease.Buy(shop.Player, shop.Day, price)) throw new InvalidOperationException("Purchase refused.");
-                }, () => lease.Due(shop.Day) && shop.Player.Credits >= price));
+                }, () => lease.Due(shop.Day) && shop.Player.Get<IPlayerWallet>().Balance >= price));
             return new DialogueLine(Name, StoryVisit.Text(grace ? "dialog_landlord_first_line_normal" : "dialog_landlord_first_line_grace"), choices: choices.ToArray());
         }
         return key switch

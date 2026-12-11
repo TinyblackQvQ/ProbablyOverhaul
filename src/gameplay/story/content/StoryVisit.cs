@@ -78,7 +78,7 @@ internal sealed class StoryVisit
             });
         }
         if (due != null)
-            scope.On(shop.GeneratingCustomers, morning =>
+            scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), morning =>
             {
                 if (due(shop, scope))
                     morning.Enqueue(new ShopVisit(Customer, new Newtonsoft.Json.Linq.JObject { ["story"] = Id.FullId }), next: priority);

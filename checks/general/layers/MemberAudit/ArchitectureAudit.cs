@@ -55,8 +55,8 @@ internal sealed class ArchitectureAudit
             }
             if (node is SimpleNameSyntax { Identifier.ValueText: "GetMarket" or "Calendar" } legacy && IsLegacyRead(model.GetSymbolInfo(legacy).Symbol))
                 Report(legacy, Provider, "consume the registered calendar capability instead of the legacy concrete accessor");
-            if (node is SimpleNameSyntax {Identifier.ValueText: "Perks"} perks &&
-                model.GetSymbolInfo(perks).Symbol is IPropertySymbol owned && owned.ContainingType.ToDisplayString() == "ProbablyOverhaul.Players.Player" &&
+            if (node is SimpleNameSyntax {Identifier.ValueText: "Owned"} perks &&
+                model.GetSymbolInfo(perks).Symbol is IPropertySymbol owned && owned.ContainingType.ToDisplayString() == "ProbablyOverhaul.Players.PlayerPerks" &&
                 !ReadsPerkList(perks, model, owned.ContainingType))
                 Report(perks, Provider, "read the installed player effect instead of inspecting the player's owned perks");
             var testedType = node switch

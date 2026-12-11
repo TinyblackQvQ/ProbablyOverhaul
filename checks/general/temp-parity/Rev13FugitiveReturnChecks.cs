@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 // TEMP-PARITY: StoreClientListWanted, StoreClientData and the normal trading tablet.
 using System;
 using System.Linq;
@@ -22,8 +23,8 @@ internal static partial class Rev13ReviewChecks
         void InjectFirstVisit(ShopSession shop, string id)
         {
             var first = new ShopVisit(Id("customer/" + id));
-            shop.QueueCustomer(first, next: true);
-            Check(shop.TryCallNextCustomer() && shop.CurrentVisit == first, id + " initial encounter");
+            shop.Get<ShopVisitQueue>().Enqueue(first, next: true);
+            Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == first, id + " initial encounter");
         }
         void Say(ShopSession shop, string line)
         {
@@ -49,11 +50,11 @@ internal static partial class Rev13ReviewChecks
             if (shop.GetLease().Due(day)) Check(shop.GetLease().TryPay(run.Player, day), "Settle rent before checking visitors");
             var customer = Id("customer/" + target);
             int count = 0;
-            using var observation = shop.GeneratingCustomers.Subscribe(q => count = q.PendingVisits.Count(v => v.Customer.Equals(customer)));
+            using var observation = shop.Events.GetEvent<GenerateShopCustomers>().Subscribe(q => count = q.PendingVisits.Count(v => v.Customer.Equals(customer)));
             shop.SetShutterOpen(true);
             Check(count == (expected ? 1 : 0), target + " scheduled occurrences on day " + day + " = " + count);
             if (!expected) return;
-            while (shop.TryCallNextCustomer())
+            while (shop.Get<ShopVisitQueue>().TryCallNext())
             {
                 if (shop.CurrentVisit.Customer.Equals(customer)) return;
                 Dismiss(shop);
@@ -65,10 +66,10 @@ internal static partial class Rev13ReviewChecks
             foreach (string id in supplies)
                 Check(shop.Counter.PlaceInFirstSpace(content.ItemFactory.Create(Id("item/" + id))), "Place donation " + id);
             var quote = new ShopTabletQuote(shop, false);
-            long credits = shop.Player.Credits;
+            long credits = shop.Player.Get<IPlayerWallet>().Balance;
             int evidence = shop.Get<ShopInvestigation>().Evidence;
             Check(quote.Donation && quote.DonationCredit > 0 && quote.Total == 0 && quote.Sales.Count == supplies.Length, "Only eligible boxes contribute to the donation");
-            Check(quote.Exchange(false) && shop.Player.Credits == credits && shop.Get<ShopInvestigation>().Evidence == evidence, "Complete donation without payment or sale evidence");
+            Check(quote.Exchange(false) && shop.Player.Get<IPlayerWallet>().Balance == credits && shop.Get<ShopInvestigation>().Evidence == evidence, "Complete donation without payment or sale evidence");
         }
         void CheckGifts(ShopSession shop)
         {
@@ -87,7 +88,7 @@ internal static partial class Rev13ReviewChecks
         using var run = NewRun(content, "apprentice", "normal", true);
         Mount(run);
         var shop = run.Shop;
-        run.Player.SetCredits(10_000);
+        run.Player.Get<IPlayerWallet>().SetBalance(10_000);
         shop.SetShutterOpen(true);
         InjectFirstVisit(shop, "wanted6");
         Check(!shop.TryDismissCustomer(), "First farewell interrupts dismissal");
@@ -126,7 +127,7 @@ internal static partial class Rev13ReviewChecks
         bailey.SetDay(51);
         Mount(bailey);
         var market = bailey.Shop;
-        bailey.Player.SetCredits(10_000);
+        bailey.Player.Get<IPlayerWallet>().SetBalance(10_000);
         Check(market.GetLease().TryPay(bailey.Player, 51), "Settle rent before Bailey arrives");
         market.SetShutterOpen(true);
         InjectFirstVisit(market, "wanted1");

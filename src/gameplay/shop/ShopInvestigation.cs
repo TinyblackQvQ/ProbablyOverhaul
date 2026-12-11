@@ -252,11 +252,11 @@ public sealed class ShopInvestigation : IHostStateComponent
             if (key == "crime") return new DialogueLine(officer, StoryVisit.Text(prefix + "crime", ledger.PrincipalCrime(shop)), fine ? "amount" : "sentence");
             if (key == "amount") return new DialogueLine(officer, StoryVisit.Text(prefix + "amount", amount), "pay");
             if (key == "pay") return new DialogueLine(officer, StoryVisit.Text(prefix + "threat"), choices: new[] {
-                new DialogueChoice(StoryVisit.Text(prefix + "choice_pay", amount), "paid", allowed: () => shop.Player.Credits >= amount),
-                new DialogueChoice(StoryVisit.Text(prefix + "choice_refuse"), "refuse", allowed: () => shop.Player.Credits < amount) });
+                new DialogueChoice(StoryVisit.Text(prefix + "choice_pay", amount), "paid", allowed: () => shop.Player.Get<IPlayerWallet>().Balance >= amount),
+                new DialogueChoice(StoryVisit.Text(prefix + "choice_refuse"), "refuse", allowed: () => shop.Player.Get<IPlayerWallet>().Balance < amount) });
             if (key == "paid") return new DialogueLine(officer, StoryVisit.Text(prefix + "pay_1"), leave: () =>
             {
-                shop.Player.AddCredits(-amount); shop.Player.Reputation.ForFaction(FactionRanks.Security).Change(-10);
+                shop.Player.Get<IPlayerWallet>().Add(-amount); shop.Player.Reputation.ForFaction(FactionRanks.Security).Change(-10);
                 ledger.crimes.Clear(); ledger.Evidence = 0;
             });
             if (key == "refuse") return new DialogueLine(officer, StoryVisit.Text(prefix + "refuse_1"), "refused");

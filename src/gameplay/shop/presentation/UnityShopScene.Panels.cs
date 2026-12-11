@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Presentation;
 using System;
 using System.Linq;
@@ -395,13 +396,13 @@ public partial class UnityShopScene
             if (visuals.Pause?.CloseSettings?.Invoke() == true || Windows.CloseTop()) return;
             TogglePause();
         }
-        int waiting = shop.IsShutterOpen ? shop.WaitingCustomers : -1;
+        int waiting = shop.IsShutterOpen ? shop.Get<ShopVisitQueue>().Count : -1;
         if (shownWaiting != waiting)
         {
             visuals.ShowWaiting?.Invoke(waiting < 0 ? null : waiting);
             shownWaiting = waiting;
         }
-        long funds = shop.Player.Credits;
+        long funds = shop.Player.Get<IPlayerWallet>().Balance;
         int due = shop.GetLease()?.DueDay ?? 0;
         if (funds != shownFunds || shownDay != shop.Day || due != shownDue)
         {

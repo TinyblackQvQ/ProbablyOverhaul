@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -38,7 +39,7 @@ internal static partial class LouVisits
             new ResourceId("ps", "story", "lou/visits"), ShopSession.StoreScene, scope =>
             {
                 var shop = scope.Scene<ShopSession>();
-                scope.On(shop.GeneratingCustomers, queue => Morning(shop, queue));
+                scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), queue => Morning(shop, queue));
                 scope.On(shop.NightCompleted, _ => Night(shop));
                 scope.On(shop.TradeCompleted, t =>
                 {
@@ -75,8 +76,8 @@ internal static partial class LouVisits
         int permit = shop.Player.Get<StoryFlags>().Get<int>(BusinessPermit.BoughtDay);
         if (permit > 0 && shop.Day > permit && Day(shop, "met") < 0 && !shop.Player.Get<StoryFlags>().Get<bool>("arrested/" + LouItems.Notice.FullId))
         {
-            if (Day(shop, "first_visit") < 0 && (shop.Player.Credits < 75 ||
-                shop.GetLease()?.Due(shop.Day) == true && shop.Player.Credits < shop.GetLease().AmountDue || shop.Day - permit >= 15))
+            if (Day(shop, "first_visit") < 0 && (shop.Player.Get<IPlayerWallet>().Balance < 75 ||
+                shop.GetLease()?.Due(shop.Day) == true && shop.Player.Get<IPlayerWallet>().Balance < shop.GetLease().AmountDue || shop.Day - permit >= 15))
                 Stamp(shop, "first_visit");
             if (Day(shop, "first_visit") >= 0) Invite("wanted5", false);
         }

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -40,18 +41,18 @@ internal static class RunStatisticsChecks
 
         var lease = shop.GetLease();
         if (lease == null) shop.Get<ShopTenancy>().StartLease(lease = new ShopLease(21, 7, 1));
-        player.SetCredits(50000);
+        player.Get<IPlayerWallet>().SetBalance(50000);
         int due = lease.DueDay;
         long rent = lease.AmountDue;
         Check(!lease.TryPay(player, due - 1) && lease.TryPay(player,due) && !lease.TryPay(player,due), "settle exactly one period");
         var rentBook = stats.Snapshot();
         Check(rentBook.RentPaid == rent && rentBook.RentWeeksPaid == 1 && rentBook.ClosestCallDay == due &&
-            rentBook.ClosestCallCredits == player.Credits && !rentBook.ClosestCallMortgage, "record rent and post-payment balance");
+            rentBook.ClosestCallCredits == player.Get<IPlayerWallet>().Balance && !rentBook.ClosestCallMortgage, "record rent and post-payment balance");
         Check(lease.Defer(lease.DueDay) && stats.Snapshot().RentWeeksMissed == 1, "record a missed payment");
 
         shop.SetShutterOpen(true);
-        shop.QueueCustomer(new ShopVisit(OpeningTradeChecks.Merchant), next:true);
-        Check(shop.TryCallNextCustomer(), "welcome the controlled buyer");
+        shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningTradeChecks.Merchant), next:true);
+        Check(shop.Get<ShopVisitQueue>().TryCallNext(), "welcome the controlled buyer");
         IGameItem item = null;
         long originalWorth = stats.EstimateNetWorth(shop);
         Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(OpeningTradeChecks.Stock, 7, entry =>
@@ -85,7 +86,7 @@ internal static class RunStatisticsChecks
             sales.BiggestSaleValue == offer && !string.IsNullOrEmpty(sales.BiggestSaleClient), "record the matched purchase, sale and customer");
         var ending = Id("ending/arrest");
         shop.FinishRun(ending);
-        long cash = player.Credits;
+        long cash = player.Get<IPlayerWallet>().Balance;
         var ended = stats.Snapshot();
         Check(ended.SalesToday == offer && ended.BestDaySales == offer && ended.NetWorthByDay.SequenceEqual(new[]{stats.EstimateNetWorth(shop)}) &&
             ended.CreditsByDay.SequenceEqual(new[]{cash}), "ending samples the final day without resetting sales");
@@ -140,7 +141,7 @@ internal static class RunStatisticsChecks
         using var next = GameRun.Restore(evening,content);
         next.Mount(runtime); next.Shop.Mount(runtime);
         var book = next.Shop.Get<IShopRunStatistics>();
-        long before = next.Player.Credits;
+        long before = next.Player.Get<IPlayerWallet>().Balance;
         var services = next.Shop.Get<ShopNightServices>().QuoteNightServices(false, out _);
         long power = services.Where(line => line.Paid && line.Service.ExpenseCategory == BusinessStatEvent.Power).Sum(line => line.Cost);
         next.Shop.EndDay();
@@ -155,8 +156,8 @@ internal static class RunStatisticsChecks
         var visitor = new ShopVisit(OpeningTradeChecks.Merchant);
         var terms = new CustomerBusinessStatistics(countSales: false, onArrival: (ledger,day) => ledger.Record(BusinessStatEvent.GeorgioVisit,day));
         visitor.Set<ICustomerBusinessStatistics>(terms);
-        counter.QueueCustomer(visitor,next:true);
-        Check(counter.TryCallNextCustomer(), "admit independently configured customer");
+        counter.Get<ShopVisitQueue>().Enqueue(visitor,next:true);
+        Check(counter.Get<ShopVisitQueue>().TryCallNext(), "admit independently configured customer");
         var goods = content.ItemFactory.Create(OpeningTradeChecks.Stock);
         Check(counter.TryPlaceProductionOverflow(counter.Counter,goods) && counter.TryTrade(goods), "sell to independent visitor");
         var special = counter.Get<IShopRunStatistics>().Snapshot();

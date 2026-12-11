@@ -114,7 +114,7 @@ internal static class WeeklyLotteryContent
                     string key = ticket ? boughtTickets : boughtScratchers;
                     int count = offer.Visit.Data.Value<int>(key);
                     int price = ticket ? 25 : id.Equals(Scratcher) ? 20 : 100;
-                    if ((uint)count >= impulse.Length || player.Credits < price * impulse[count].CashMultiple) return;
+                    if ((uint)count >= impulse.Length || player.Get<IPlayerWallet>().Balance < price * impulse[count].CashMultiple) return;
                     if ((count == 0 || GameplayRandom.Current.Next(100) < impulse[count].Chance) && offer.TryPurchase(price))
                         offer.Visit.Data[key] = count + 1;
                 });

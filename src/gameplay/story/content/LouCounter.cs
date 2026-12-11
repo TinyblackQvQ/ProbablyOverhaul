@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -170,16 +171,16 @@ internal static partial class LouVisits
             {
                 v.Data["collecting"] = false;
                 Stamp(s, "demand");
-                long cash = Math.Min(s.Player.Credits, rest);
+                long cash = Math.Min(s.Player.Get<IPlayerWallet>().Balance, rest);
                 if (cash + given < target / 2) { v.Data["payment"] = "demand_bomb1"; return; }
-                s.Player.AddCredits(-cash);
+                s.Player.Get<IPlayerWallet>().Add(-cash);
                 v.Data["payment"] = cash < rest ? "demand_cash_all" : "demand_cash";
                 QueueNews(s, "louAdmiralAssassinated");
             }, rest);
         }
         if (cursor == "trap_pay") return new DialogueLine(name, Say(s, "lou_trap_credits", rest), null, null,
             new DialogueChoice(Say(s, "lou_trap_choice_pay", rest), "trap_paid", () =>
-            { s.Player.AddCredits(-rest); SettleTrap(true); }, () => s.Player.Credits >= rest),
+            { s.Player.Get<IPlayerWallet>().Add(-rest); SettleTrap(true); }, () => s.Player.Get<IPlayerWallet>().Balance >= rest),
             new DialogueChoice(Say(s, "decline"), "trap_declined", () => SettleTrap(false)));
         if (cursor == "trap_paid") return Line("trap_enough_1", "trap_won");
         if (cursor == "trap_won") return Line("trap_enough_2");

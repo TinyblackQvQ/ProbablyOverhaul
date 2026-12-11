@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -378,7 +379,7 @@ public sealed class AppraisalClient : IAppraisalClient
                 T("Mechanic","appraisal_slip_body",variableFee,rate,evaluation.BaseFee);
             shop.Get<ShopDocuments>().IssueDocument(IssuedDocuments.GeneralSlip,T("Mechanic","appraisal_slip_name"),body);
             item.Destroy();
-            shop.Player.AddCredits(evaluation.TotalPayout);
+            shop.Player.Get<IPlayerWallet>().Add(evaluation.TotalPayout);
             leaving = !VisitTradeStock.Items(shop.CurrentVisit).Any();
             response = grade switch {
                 0 => new[]{"appraisal_accept_perfect_1","appraisal_accept_thanks"}, 1 => new[]{"appraisal_accept_great","appraisal_accept_thanks"},

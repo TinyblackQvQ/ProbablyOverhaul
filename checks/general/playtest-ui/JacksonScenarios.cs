@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System.Collections;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -92,7 +93,7 @@ internal sealed partial class InputScenarios
             leave.GetComponent<Image>().sprite == nativeLeave.image.sprite, "return button has REV13 plate, size and position");
         var cash = controls.Find("Merchant balance").GetComponent<TMP_Text>();
         Check(cash.rectTransform.anchoredPosition == new Vector2(-525.9f, 215.9f) && ((Color32)cash.color).Equals(new Color32(204,119,85,255)) &&
-            cash.text == shop.Player.Credits + GeneralHelper.CreditIcon(), "Jackson's wall display shows the current cash and native credit symbol");
+            cash.text == shop.Player.Get<IPlayerWallet>().Balance + GeneralHelper.CreditIcon(), "Jackson's wall display shows the current cash and native credit symbol");
         var equipment = Scene.TravelLayer.Find("Outing inventory").GetComponentsInChildren<OutingGridInput>();
         Check(equipment.Any(section => section.Pocket == OutingPocket.Ground && section.Width == 12 && section.Height == 9) &&
             equipment.Any(section => section.Pocket == OutingPocket.LeftHand) && equipment.Any(section => section.Pocket == OutingPocket.Backpack) &&

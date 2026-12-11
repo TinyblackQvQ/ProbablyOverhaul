@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Scenes;
@@ -110,7 +111,7 @@ public class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWindow, IWi
     private void ShowPerks()
     {
         if (art.PerkRows == null) return;
-        foreach (var perk in shop.Player.Perks)
+        foreach (var perk in shop.Player.Get<PlayerPerks>().Owned)
         {
             var row = new GameObject(perk.Id.FullId, typeof(RectTransform));
             row.transform.SetParent(art.PerkRows,false); rows.Add(row);
@@ -312,12 +313,12 @@ public class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWindow, IWi
     }
     private void UpdateStatus()
     {
-        decimal estimate = shop.Player.Credits;
+        decimal estimate = shop.Player.Get<IPlayerWallet>().Balance;
         foreach (var area in new[] { ShopArea.Storage, ShopArea.Counter, ShopArea.FrontCounter, ShopArea.DisplayCase, ShopArea.Dossier, ShopArea.Trash })
             foreach (var placed in shop.GetGrid(area).Placed)
                 if (!VisitTradeStock.Contains(shop.CurrentVisit, placed.Item)) estimate += Trading.TradeValue.Of(placed.Item);
         string unit = " " + Text("mech_credits");
-        SetStatus(shop.Player.Credits + unit, estimate + unit);
+        SetStatus(shop.Player.Get<IPlayerWallet>().Balance + unit, estimate + unit);
     }
 }
 

@@ -155,11 +155,11 @@ export const referenceSidebar = [
         "link": "/reference/hosts/game-run"
       },
       {
-        "text": "Player (14)",
+        "text": "Player (16)",
         "link": "/reference/hosts/player"
       },
       {
-        "text": "ShopSession (35)",
+        "text": "ShopSession (36)",
         "link": "/reference/hosts/shop-session"
       },
       {
@@ -283,7 +283,7 @@ export const referenceSidebar = [
         "link": "/reference/api/probablyoverhaul-perks"
       },
       {
-        "text": "Players (15)",
+        "text": "Players (18)",
         "link": "/reference/api/probablyoverhaul-players"
       },
       {
@@ -315,7 +315,7 @@ export const referenceSidebar = [
         "link": "/reference/api/probablyoverhaul-settings"
       },
       {
-        "text": "Shop (314)",
+        "text": "Shop (315)",
         "link": "/reference/api/probablyoverhaul-shop"
       },
       {

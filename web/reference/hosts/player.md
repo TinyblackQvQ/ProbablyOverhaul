@@ -17,13 +17,14 @@ int baseMoney = player.Properties.Get(myPropertyKey);
 
 完整挂载步骤见 [6. 宿主服务与事件协作](/guide/getting-started/events-and-hosts)。
 
-## 默认挂载的公开契约 · 14
+## 默认挂载的公开契约 · 16
 
 <TableFilter placeholder="搜索契约、实现类型或所属模块...">
 
 | 查询契约 | 实现类型 | 挂载来源（模块 · 文件） | 说明 |
 | :--- | :--- | :--- | :--- |
 | [`IAnimalHarvestLedger`](/reference/api/probablyoverhaul-agriculture#ianimalharvestledger) | `HarvestLedger` | gameplay/agriculture/husbandry · `HarvestLedger.cs:22` | — |
+| [`IPlayerWallet`](/reference/api/probablyoverhaul-players#iplayerwallet) | `PlayerWallet` | gameplay/registration · `BuiltInFlows.cs:191` | Credit account for this player. Its nonnegative balance is saved with the player. |
 | [`IScavengingInjuries`](/reference/api/probablyoverhaul-scavenging#iscavenginginjuries) | `ScavengingInjuries` | gameplay/scavenging · `ScavengingInjuries.cs:81` | — |
 | [`ITradeAbility`](/reference/api/probablyoverhaul-trading#itradeability) | `PlayerTrade` | gameplay/trade · `PlayerTrade.cs:9` | — |
 | [`ITradePermits`](/reference/api/probablyoverhaul-shop#itradepermits) | `TradePermits` | gameplay/shop · `FirearmLicensing.cs:90` | Licences held by this player for trading a category at a specific restriction level. |
@@ -31,10 +32,11 @@ int baseMoney = player.Properties.Get(myPropertyKey);
 | [`LotteryLuck`](/reference/api/probablyoverhaul-shop#lotteryluck) | `LotteryLuck` | gameplay/shop · `WeeklyLotteryContent.cs:51` | Player-lifetime lottery effects. Possession counts all coins, including those in the shop. |
 | [`PlayerCarryInventory`](/reference/api/probablyoverhaul-players#playercarryinventory) | `PlayerCarryInventory` | gameplay/registration · `PlayerPropertyRegistration.cs:16` | Equipment held by this player across scene changes. Each position holds one live item. |
 | [`PlayerOuting`](/reference/api/probablyoverhaul-players#playerouting) | `PlayerOuting` | gameplay/registration · `PlayerPropertyRegistration.cs:41` | The route taken by one player and the business day of their last departure. |
-| [`PlayerProperties`](/reference/api/probablyoverhaul-players#playerproperties) | `PlayerProperties` | hosts/player · `Player.cs:49` | Per-player base values and derived effects. Reads use prebound keys and cached effective values. |
+| [`PlayerPerks`](/reference/api/probablyoverhaul-players#playerperks) | `PlayerPerks` | hosts/player · `Player.cs:57` | Selected perks, their ownership effects, and their subscriptions during a player mount. |
+| [`PlayerProperties`](/reference/api/probablyoverhaul-players#playerproperties) | `PlayerProperties` | hosts/player · `Player.cs:45` | Per-player base values and derived effects. Reads use prebound keys and cached effective values. |
 | [`PlayerReputation`](/reference/api/probablyoverhaul-players#playerreputation) | `PlayerReputation` | gameplay/registration · `PlayerPropertyRegistration.cs:29` | — |
 | [`ScavengingRisk`](/reference/api/probablyoverhaul-scavenging#scavengingrisk) | `ScavengingRisk` | gameplay/scavenging · `ScavengingContent.cs:52` | Per-player search rules. The personal limit is evaluated before destination bonuses and before spent attempts. |
-| [`ShopCatalog`](/reference/api/probablyoverhaul-shop#shopcatalog) | `ShopCatalog` | gameplay/registration · `ShopRegistration.cs:37` | Published definitions shared by shop sessions in the same content registration. |
+| [`ShopCatalog`](/reference/api/probablyoverhaul-shop#shopcatalog) | `ShopCatalog` | gameplay/registration · `ShopRegistration.cs:40` | Published definitions shared by shop sessions in the same content registration. |
 | [`StoryFlags`](/reference/api/probablyoverhaul-story#storyflags) | `StoryFlags` | gameplay/registration · `StoryRegistration.cs:15` | Saved player flags. Any contributor can read or write the same key. |
 | [`TreatableAddictions`](/reference/api/probablyoverhaul-nutrition#treatableaddictions) | `TreatableAddictions` | gameplay/nutrition · `TreatableAddictions.cs:46` | Derived from the effects attached to this player. Each source registers on attachment and unregisters on detachment, including when its treatment succeeds. |
 
