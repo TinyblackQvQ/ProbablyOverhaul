@@ -19,15 +19,15 @@ public class GutterflowPressTool : ItemComponent, IItemDropSource
             return false;
         if (Owner.Components.Possession?.Owner is not Player player || !ReferenceEquals(target.Components.Possession?.Owner, player))
             return false;
-        return target.Definition.Id.Equals(PurifierRules.PurifierId) &&
-            target.TryGet<GutterflowPressAttachment>(out var attachment) && !attachment.IsInstalled;
+        return target.TryGet<IPurifierMachine>(out var machine) && machine is IPurifierByproductHost &&
+            target.TryGet<IPurifierByproductAttachment>(out var attachment) && attachment is IGutterflowPressSocket { IsInstalled: false };
     }
 
     public bool TryUseOn(IGameItem target)
     {
         if (!CanUseOn(target)) return false;
         Owner.Runtime?.RequireMainThread();
-        var attachment = target.Get<GutterflowPressAttachment>();
+        var attachment = (IGutterflowPressSocket)target.Get<IPurifierByproductAttachment>();
         int pressValue = (int)Math.Clamp(Trading.TradeValue.Of(Owner), 0L, int.MaxValue);
         if (!attachment.TryInstall(pressValue)) return false;
         ItemSound.Play(target, GameAudio.Ratchet);
@@ -74,15 +74,12 @@ public static class GutterflowPressContent
             var texts = writer.Texts.ForSource(ItemId.Source);
             var rateText = texts.Bind(ItemId, "rate", "Gutterflow Press: {0} kcal of pellets per mL of Organic Waste removed");
             var lastNightText = texts.Bind(ItemId, "last_night", "Pellets Pressed (Last Night): {0} kcal");
-            long baseValue = purifier.DefaultUnitValue;
             purifier.Extend(b =>
             {
-                var attachment = new GutterflowPressAttachment(b.Factory, baseValue, rateText, lastNightText);
+                var attachment = new GutterflowPressAttachment(b.Factory, purifier.DefaultUnitValue, rateText, lastNightText);
                 b.Add<GutterflowPressAttachment>(attachment);
                 b.Add<IPurifierByproductAttachment>(attachment);
                 b.Add<IItemUnitValue>(attachment);
-                if (b.TryGet<IPurifierMachine>(out var machine) && machine is PurifierMachine concrete)
-                    concrete.AttachByproduct(attachment);
             });
             writer.SetWindowBuilder(PurifierRules.PurifierId, PurifierWindowBuilder.Instance);
         });

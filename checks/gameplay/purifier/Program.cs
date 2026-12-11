@@ -137,6 +137,12 @@ static class Program
         Check(groupedTreatment.Evaluate(groupedSample, 0, 0, PurifierRules.GetPurifierLimits, true, out var groupedNext, out int groupedRemoved).CanRun &&
             groupedRemoved == 5100 && groupedNext.GetAmount(grit) == 1813 && groupedNext.GetAmount(dust) == 1087 && groupedNext.GetAmount(mineral) == 7000,
             "PriorityGroups removal mode retains ordered group apportionment before delayed minerals.");
+        var twoPass = new PurifierTreatment(water, new[] { new PurifierContaminant(grit, 1), new PurifierContaminant(dust, 1, purifierOnly: true) },
+            PurifierRemovalMode.OthersThenPurifierOnly);
+        var mixed = new GameLiquid(catalog, 18, new[] { new ChemicalAmount(water, 100), new ChemicalAmount(grit, 3), new ChemicalAmount(dust, 17) });
+        Check(twoPass.Evaluate(mixed, 0, 0, _ => new PurifierCycleLimits(7, 10000), true, out var treated, out int converted).CanRun &&
+            converted == 7 && treated.GetAmount(grit) == 0 && treated.GetAmount(dust) == 13 && treated.GetAmount(water) == 107 &&
+            treated.Volume == mixed.Volume && mixed.GetAmount(grit) == 3, "ordinary first pass leaves exactly its unspent budget for exclusive contaminants");
         var tieTreatment = new PurifierTreatment(water, new[]
         {
             new PurifierContaminant(dust, 40),
@@ -213,6 +219,7 @@ static class Program
         CheckWineTreatment(true);
         ContainerChecks.Run(Check);
         Rev2M3GutterflowChecks.Run(Check);
+        IndependentByproductChecks.Run(Check);
         Rev2M3PipetteChecks.Run(Check);
         Console.WriteLine($"PURIFIER PASS {assertions}: native-rule fixtures, holder lifecycle, battery and liquid persistence, modules, placement recovery, and a replacement treatment rule.");
     }

@@ -189,7 +189,7 @@ public interface IPurifierMachine : IItemMachine
 }
 
 /// <summary>Owns the purifier's equipment, contained liquid and last completed treatment result.</summary>
-public class PurifierMachine : ItemMachine, IMachinePowerDraw, IModuleBreakdownReceiver, IPurifierMachine, IWorkstationAccess, ISocketStorage, IItemDocumentStateComponent, IItemStateReadComplete, ICheckedItemProcessor, ITurboBoostTarget, IRechargeableMachine, IItemInfoProvider
+public class PurifierMachine : ItemMachine, IMachinePowerDraw, IModuleBreakdownReceiver, IPurifierByproductHost, IWorkstationAccess, ISocketStorage, IItemDocumentStateComponent, IItemStateReadComplete, ICheckedItemProcessor, ITurboBoostTarget, IRechargeableMachine, IItemInfoProvider
 {
     bool IModuleBreakdownReceiver.TryReplaceModule(IGameItem installed, IGameItem product) =>
         Storage.TryGetPlacement(installed, out var position) && PurifierDefinition.ModuleGrid.ContainsIndex(position.OriginIndex) &&
@@ -198,7 +198,14 @@ public class PurifierMachine : ItemMachine, IMachinePowerDraw, IModuleBreakdownR
     private static readonly Shop.ShopSpriteReference BottleBackdrop = new("Items/water_container4", "xl");
     internal Shop.IItemInventoryPanel CreatePanel() => new PurifierPanel(() => Storage, BottleBackdrop, () => this);
     private List<IPurifierByproductAttachment> byproducts;
-    internal SlotStorage InternalStorage => Storage;
+    public IEnumerable<IGameItem> ByproductItems
+    {
+        get
+        {
+            foreach (var placement in Storage.Contents)
+                if (PurifierDefinition.PelletGrid.ContainsIndex(placement.OriginIndex)) yield return placement.Item;
+        }
+    }
     public IReadOnlyList<IPurifierByproductAttachment> Byproducts => (IReadOnlyList<IPurifierByproductAttachment>)byproducts ?? Array.Empty<IPurifierByproductAttachment>();
     public bool HasActiveByproductTray
     {

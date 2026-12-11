@@ -8,6 +8,7 @@ using ProbablyOverhaul.Events;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Machines;
+using ProbablyOverhaul.Nutrition;
 using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Purifier;
 using ProbablyOverhaul.Resources;
@@ -52,11 +53,12 @@ static class Rev2M3GutterflowChecks
 
         check(shop.Storage.Place(purifierItem, 0, 0) && shop.Storage.Place(press1, 5, 0) && shop.Storage.Place(press2, 5, 3),
             "place purifier and two gutterflow presses");
+        long toolValue = ProbablyOverhaul.Trading.TradeValue.Of(press1);
         long baseValue = purifierItem.Get<IItemUnitValue>().UnitValue;
         check(!purifier.HasActiveByproductTray && tool1.CanUseOn(purifierItem) && tool1.TryUseOn(purifierItem),
             "gutterflow_press installs onto owned water_purifier");
         check(press1.Lifecycle == ItemLifecycle.Destroyed && purifier.HasActiveByproductTray &&
-              purifierItem.Get<IItemUnitValue>().UnitValue == baseValue + 300,
+              purifierItem.Get<IItemUnitValue>().UnitValue == baseValue + toolValue,
             "installed press destroys tool, activates output tray, and adds unit value");
         check(!press2.Get<IItemDropSource>().CanUseOn(purifierItem), "duplicate gutterflow_press install rejected");
 
@@ -83,16 +85,16 @@ static class Rev2M3GutterflowChecks
         check(probe.RemovedOrganic > 0 && producedTotal > 0,
             "custom IPurifierByproductAttachment receives RemovedByChemical and gutterflow press emits pellets");
 
-        // Top-up behavior up to 4000 kcal before spilling to a second stack.
+        int stackCap = attachment.PelletCapKcal.Value;
         attachment.OnChemicalsRemoved(purifier, new Dictionary<ResourceId, int>
         {
-            [GutterflowPressAttachment.OrganicWasteId] = 205_000
+            [GutterflowPressAttachment.OrganicWasteId] = checked((stackCap / attachment.KcalStep.Value + 1) * attachment.MicrolitresPerStep.Value)
         }, ItemProcessTrigger.Overnight);
         var pellets = purifierItem.Get<IItemContents>().ContainedItems
             .Where(i => i.Definition.Id.Equals(GutterflowPressAttachment.PelletId))
             .ToArray();
-        check(pellets.Length >= 2 && pellets.Any(p => p.Get<IPortionedFishFeed>() is HusbandrySupplies.FishFeed ff && ff.Calories == 4000),
-            "gutterflow press fills existing pellet stack to 4000 kcal before spawning another chunk");
+        check(pellets.Length >= 2 && pellets.Any(p => p.Get<IItemCalories>().Calories == stackCap),
+            "gutterflow press fills existing pellet stack to the registered cap before spawning another chunk");
 
         using (var restored = factory.Restore(factory.Save(purifierItem)))
         {
@@ -100,7 +102,7 @@ static class Rev2M3GutterflowChecks
             var rPellets = restored.Get<IItemContents>().ContainedItems
                 .Count(i => i.Definition.Id.Equals(GutterflowPressAttachment.PelletId));
             check(rPurifier.HasActiveByproductTray && rPellets == pellets.Length,
-                "installed press state and stored byproduct pellets persist in slots 38..61 across save/restore");
+                "installed press state and stored byproduct pellets persist in the output slots across save/restore");
         }
 
         // Next Overnight cycle resets LastNightKcal even when unpowered.

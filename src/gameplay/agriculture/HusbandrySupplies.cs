@@ -32,7 +32,7 @@ internal static class HusbandrySupplies
             b.Add<IItemUnitValue>(feed);
             if (blendToOrganicWaste)
             {
-                var chemistry = new GutterflowPelletChemistry(feed, organicWaste, pelletBlendHint);
+                var chemistry = new GutterflowPelletChemistry(organicWaste, pelletBlendHint);
                 b.Add<IBlendableIngredient>(chemistry);
                 b.Add<IItemInfoProvider>(chemistry);
             }
@@ -149,15 +149,13 @@ internal static class HusbandrySupplies
         public static int GetOrganicWasteMicroliters(int kcal) =>
             (int)Math.Min(int.MaxValue, Math.Max(0L, kcal) * 1000L / Math.Max(1, KcalPerMilliliter));
 
-        private readonly FishFeed feed;
         private readonly Chemical organicWaste;
         private readonly TextRef blendHint;
         private GameLiquid composition;
         private int cachedKcal = -1;
 
-        public GutterflowPelletChemistry(FishFeed feed, Chemical organicWaste, TextRef blendHint)
+        public GutterflowPelletChemistry(Chemical organicWaste, TextRef blendHint)
         {
-            this.feed = feed ?? throw new ArgumentNullException(nameof(feed));
             this.organicWaste = organicWaste ?? throw new ArgumentNullException(nameof(organicWaste));
             this.blendHint = blendHint ?? throw new ArgumentNullException(nameof(blendHint));
         }
@@ -166,7 +164,7 @@ internal static class HusbandrySupplies
         {
             get
             {
-                int kcal = Math.Max(0, feed.Calories ?? 0);
+                int kcal = Math.Max(0, Owner.Get<IItemCalories>().Calories ?? 0);
                 if (composition == null) composition = new GameLiquid(organicWaste.Catalog);
                 if (cachedKcal != kcal)
                 {
@@ -188,7 +186,7 @@ internal static class HusbandrySupplies
         }
     }
 
-    public sealed class FishFeed : ItemComponent, IItemCalories, IPortionedFishFeed, IItemUnitValue, IItemStateComponent
+    public sealed class FishFeed : ItemComponent, IRefillableFishFeed, IItemUnitValue, IItemStateComponent
     {
         private readonly bool industrial;
         private readonly int maxCalories;

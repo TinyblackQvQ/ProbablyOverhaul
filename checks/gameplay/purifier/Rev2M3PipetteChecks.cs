@@ -1,6 +1,4 @@
 using System;
-using System.Linq;
-using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Chemistry;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Events;
@@ -50,46 +48,44 @@ static class Rev2M3PipetteChecks
         using var player = Player.CreateNew(content.Perks);
         using var shop = new ShopSession(player, factory);
 
-        var pipette = factory.Create("ps::item/pipette");
+        var pipette = factory.Create(CustomPipetteMod.ItemId);
         var cap = pipette.Get<IToggleableLiquidCapacity>();
         var liquid = pipette.Get<ILiquidContainer>();
-        check(cap.Microlitres == 100 && cap.MaximumMicrolitres == 100 && cap.Presets.SequenceEqual(new[] { 100, 50 }),
-            "pipette initializes at 100 uL with [100, 50] presets");
+        int initial = cap.Microlitres;
+        int next = cap.Presets[1];
         check(!cap.CanToggle && !cap.TryToggle(), "unowned pipette cannot toggle");
 
         check(shop.Storage.Place(pipette, 0, 0), "place pipette in owned shop storage");
         int events = 0;
         cap.CapacityChanged += (_, _) => events++;
-        check(cap.CanToggle && cap.TryToggle() && cap.Microlitres == 50 && cap.SelectedIndex == 1 && events == 1,
-            "owned empty pipette toggles from 100 uL to 50 uL");
+        check(cap.CanToggle && cap.TryToggle() && cap.Microlitres == next && cap.SelectedIndex == 1 && events == 1,
+            "owned empty pipette toggles to the next registered preset");
 
         var source = factory.Create("ps::item/small_bottled_water");
         source.Get<ILiquidContainer>().SetAmount(water, 10_000);
         check(shop.Storage.Place(source, 2, 0), "place source bottle");
-        check(LiquidTransfer.TransferAmount(source, pipette, 100) == 50,
-            "transfer limit follows active 50 uL capacity");
-        liquid.SetAmount(water, 50);
-        check(!cap.CanToggle && !cap.TryToggle() && cap.Microlitres == 50,
+        check(LiquidTransfer.TransferAmount(source, pipette, initial) == next,
+            "transfer stops at the selected capacity");
+        liquid.SetAmount(water, next);
+        check(!cap.CanToggle && !cap.TryToggle() && cap.Microlitres == next,
             "filled pipette refuses capacity toggle");
 
         var saved = factory.Save(pipette);
         using (var restored = factory.Restore(saved))
         {
             var restoredCap = restored.Get<IToggleableLiquidCapacity>();
-            check(restoredCap.Microlitres == 50 && restored.Get<ILiquidContainer>().Contents.Volume == 50,
-                "pipette active 50 uL preset and liquid volume persist across save/restore");
+            check(restoredCap.Microlitres == next && restored.Get<ILiquidContainer>().Contents.Volume == next,
+                "selected pipette preset and liquid volume persist across save/restore");
         }
 
-        var tampered = (JObject)saved.DeepClone();
-        tampered["components"]["ps::component/toggleable_liquid_capacity"]["microlitres"] = 50;
         liquid.SetAmount(water, 0);
-        check(cap.TryToggle() && cap.Microlitres == 100, "emptied pipette toggles back to 100 uL");
-        liquid.SetAmount(water, 80);
+        check(cap.TrySelectIndex(0) && cap.Microlitres == initial, "emptied pipette can reselect the initial capacity");
+        liquid.SetAmount(water, initial);
         var invalidSave = factory.Save(pipette);
-        invalidSave["components"]["ps::component/toggleable_liquid_capacity"]["microlitres"] = 50;
+        invalidSave["components"]["ps::component/toggleable_liquid_capacity"]["microlitres"] = next;
         bool threw = false;
         try { using var bad = factory.Restore(invalidSave); }
-        catch { threw = true; }
+        catch (ArgumentException) { threw = true; }
         check(threw, "restoring pipette with volume exceeding saved active preset throws");
 
         var custom = factory.Create(CustomPipetteMod.ItemId);

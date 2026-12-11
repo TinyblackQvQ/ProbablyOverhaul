@@ -13,6 +13,10 @@ public interface IPurifierByproductAttachment : IItemComponent
     bool UsesByproductTray { get; }
     int AddedUnitValue { get; }
     bool AcceptsOutputItem(IGameItem item);
-    void OnBeginCycle(PurifierMachine purifier, ItemProcessTrigger trigger);
-    void OnChemicalsRemoved(PurifierMachine purifier, IReadOnlyDictionary<ResourceId, int> removedByChemical, ItemProcessTrigger trigger);
+    // Existing attachments can keep their concrete-host overloads. New attachments can run on any byproduct host.
+    void OnBeginCycle(PurifierMachine purifier, ItemProcessTrigger trigger) => OnBeginCycle((IPurifierByproductHost)purifier, trigger);
+    void OnChemicalsRemoved(PurifierMachine purifier, IReadOnlyDictionary<ResourceId, int> removedByChemical, ItemProcessTrigger trigger) =>
+        OnChemicalsRemoved((IPurifierByproductHost)purifier, removedByChemical, trigger);
+    void OnBeginCycle(IPurifierByproductHost purifier, ItemProcessTrigger trigger) { }
+    void OnChemicalsRemoved(IPurifierByproductHost purifier, IReadOnlyDictionary<ResourceId, int> removedByChemical, ItemProcessTrigger trigger) { }
 }

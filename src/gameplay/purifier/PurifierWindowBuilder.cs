@@ -16,8 +16,7 @@ public class PurifierWindowBuilder : IItemWindow, ISharableComponent
     {
         var panel = item.Get<IItemInventoryPanel>();
         item.TryGet<IPurifierMachine>(out var purifier);
-        var machine = purifier as PurifierMachine;
-        if (machine == null)
+        if (purifier is not IPurifierByproductHost machine)
             return ItemInventoryWindow.FromItem(item);
         WindowChanges changed = (mount, refresh) =>
         {
