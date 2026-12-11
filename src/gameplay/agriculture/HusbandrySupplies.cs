@@ -26,7 +26,13 @@ internal static class HusbandrySupplies
         void Feed(string id, string name, string sprite, bool industrial, int calories, bool blendToOrganicWaste = false) =>
             StockItem.Define(writer, id, name, calories / (industrial ? 50 : 100), "Items/items_aquaculture", sprite, 2, 2, b =>
         {
-            var feed = new FishFeed(industrial, calories);
+            FishFeed feed = industrial ? new FishFeed(true, calories) : new PelletFeed(calories);
+            if (!industrial)
+            {
+                var portions = new PelletPortionActions(b.Factory);
+                b.Add<IPlayerItemUse>(portions);
+                b.Add<IItemTargetTool>(portions);
+            }
             b.Add<IItemCalories>(feed);
             b.Add<IPortionedFishFeed>(feed);
             b.Add<IItemUnitValue>(feed);
@@ -186,11 +192,19 @@ internal static class HusbandrySupplies
         }
     }
 
-    public sealed class FishFeed : ItemComponent, IRefillableFishFeed, IItemUnitValue, IItemStateComponent
+    private sealed class PelletFeed : FishFeed, IPelletPortions
+    {
+        internal PelletFeed(int kcal) : base(false, kcal) { }
+        public int MinimumSplitCalories => 1000;
+        public ItemResourceReservation TryReserveCalories(int delta) => ReserveCalories(delta);
+    }
+
+    public class FishFeed : ItemComponent, IRefillableFishFeed, IItemUnitValue, IItemStateComponent
     {
         private readonly bool industrial;
         private readonly int maxCalories;
         private int left;
+        private bool reserved;
         public FishFeed(bool industrial, int kcal) { this.industrial = industrial; maxCalories = Math.Max(0, kcal); left = maxCalories; }
         public bool IsIndustrial => industrial;
         public int MaxCalories => maxCalories;
@@ -199,16 +213,33 @@ internal static class HusbandrySupplies
         public void SetCalories(int kcal)
         {
             Owner?.Runtime?.RequireMainThread();
+            if (reserved) throw new InvalidOperationException("Pellet calories are reserved.");
             int clamped = Math.Max(0, kcal);
             if (clamped == left) return;
             left = clamped;
+            NotifyCalories();
+        }
+        protected ItemResourceReservation ReserveCalories(int delta)
+        {
+            Owner?.Runtime?.RequireMainThread();
+            long next = (long)left + delta;
+            if (reserved || delta == 0 || next < 0 || next > int.MaxValue || delta > 0 && next > maxCalories) return null;
+            reserved = true;
+            return new ItemResourceReservation(Math.Abs(delta), commit =>
+            {
+                if (commit) left = (int)next;
+                reserved = false;
+            }, NotifyCalories);
+        }
+        private void NotifyCalories()
+        {
             if (left == 0 && Owner?.Lifecycle == ItemLifecycle.Alive) Owner.Destroy();
             else MarkDataChanged();
         }
         public int AddCalories(int amount, int? cap = null)
         {
             Owner?.Runtime?.RequireMainThread();
-            if (amount <= 0) return 0;
+            if (reserved || amount <= 0) return 0;
             int limit = cap ?? maxCalories;
             int room = Math.Max(0, limit - left);
             int added = Math.Min(amount, room);
@@ -219,6 +250,7 @@ internal static class HusbandrySupplies
         }
         public FeedPortion Draw(int requested)
         {
+            if (reserved) return new FeedPortion(0);
             int drawn = Math.Clamp(requested, 0, left);
             left -= drawn;
             if (left == 0) Owner.Destroy();
@@ -228,7 +260,11 @@ internal static class HusbandrySupplies
         public string StateKey => "probablystolen::component/fish_feed";
         public int SchemaVersion => 1;
         public JObject SaveData() => new JObject { ["left"] = left };
-        public void ReadData(JObject data, int version) => left = version == 1 ? Math.Max(0, data.Value<int>("left")) :
-            throw new ArgumentException("Unknown fish feed state.");
+        public void ReadData(JObject data, int version)
+        {
+            if (reserved) throw new InvalidOperationException("Pellet calories are reserved.");
+            if (version != 1) throw new ArgumentException("Unknown fish feed state.");
+            left = Math.Max(0, data.Value<int>("left"));
+        }
     }
 }

@@ -62,7 +62,8 @@ public static class PurifierRules
         protected override void OnDestroyed() { if (Owner != null) Owner.Components.InformationChanged -= Refresh; }
         private void Refresh()
         {
-            var next = machine.GetSlot(PurifierDefinition.ContainerIndex).Item == null ? empty : filled;
+            var slot = PurifierDefinition.ContainerIndex < machine.SlotCount ? machine.GetSlot(PurifierDefinition.ContainerIndex) : null;
+            var next = slot?.Item == null ? empty : filled;
             if (next == Art) return;
             Art = next;
             Changed?.Invoke();
