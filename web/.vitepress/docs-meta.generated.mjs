@@ -14,7 +14,7 @@ export const docsMeta = {
     "difficulties": 4,
     "playerProperties": 97,
     "factions": 6,
-    "scenes": 0,
+    "scenes": 2,
     "networkUpgrades": 53,
     "nightServices": 13,
     "phoneContacts": 6,

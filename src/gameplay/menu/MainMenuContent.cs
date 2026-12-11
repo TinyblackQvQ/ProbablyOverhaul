@@ -15,6 +15,11 @@ internal static class MainMenuContent
                 value => AudioListener.volume = value, group, validate: value => value >= 0 && value <= 1);
             context.RegisterSetting("scene_prototype/show_help", true, group: group);
         });
+        ConfigureScenes(plan);
+    }
+
+    internal static void ConfigureScenes(RegistrationPlan plan)
+    {
         plan.OnRegister(BuiltInFlows.Scenes, context =>
         {
             context.Register(new SceneDefinition<MainMenuScene>(UnitySceneApplication.MainMenuId, () => new MainMenuScene()));

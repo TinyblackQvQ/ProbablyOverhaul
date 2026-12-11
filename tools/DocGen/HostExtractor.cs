@@ -164,16 +164,32 @@ internal static class HostExtractor
         var priv = records.Where(r => !IsPubliclyAccessible(r.Contract)).OrderBy(r => r.Contract.Name, StringComparer.Ordinal).ToList();
 
         var sb = new StringBuilder();
+        sb.AppendLine("---");
+        sb.AppendLine("aside: false");
+        sb.AppendLine("---");
+        sb.AppendLine();
         sb.AppendLine($"# {host.Title}");
         sb.AppendLine();
         sb.AppendLine(host.ScopeDescription);
         sb.AppendLine();
-        sb.AppendLine($"## 公开挂载契约（{pub.Count}）");
+        sb.AppendLine($"## 公开挂载契约 · {pub.Count}");
         sb.AppendLine();
         if (pub.Count == 0)
+        {
             sb.AppendLine("当前分支未扫描到通过 `Set<T>` / `Add<T>` 静态挂载的公开组件契约。");
-        else
+        }
+        else if (pub.Count >= 12)
+        {
+            sb.AppendLine("<TableFilter placeholder=\"搜索契约、实现类型或来源文件...\">");
+            sb.AppendLine();
             AppendTable(sb, pub, publicApiKeys, includeCount: false);
+            sb.AppendLine();
+            sb.AppendLine("</TableFilter>");
+        }
+        else
+        {
+            AppendTable(sb, pub, publicApiKeys, includeCount: false);
+        }
 
         if (priv.Count > 0)
         {
@@ -195,14 +211,22 @@ internal static class HostExtractor
         var priv = records.Where(r => !IsPubliclyAccessible(r.Contract)).OrderBy(r => r.Contract.Name, StringComparer.Ordinal).ToList();
 
         var sb = new StringBuilder();
+        sb.AppendLine("---");
+        sb.AppendLine("aside: false");
+        sb.AppendLine("---");
+        sb.AppendLine();
         sb.AppendLine("# IGameItem 物品组件能力");
         sb.AppendLine();
         string explicitTip = MarkdownFormat.Tip("显式能力契约", "经 ItemBuilder.Add<T>、Set<T> 或 ItemWriter.SetSharedComponent<T> 登记后，通过 item.TryGet<T>() 检索");
         sb.AppendLine($"物品组件分为两类：**{explicitTip}**与**被动钩子接口**。");
         sb.AppendLine();
-        sb.AppendLine($"## 1. 需显式注册的公开能力契约（{pub.Count}）");
+        sb.AppendLine($"## 1. 需显式注册的公开能力契约 · {pub.Count}");
+        sb.AppendLine();
+        sb.AppendLine("<TableFilter placeholder=\"搜索物品能力契约、实现类型或来源文件...\">");
         sb.AppendLine();
         AppendTable(sb, pub, publicApiKeys, includeCount: true);
+        sb.AppendLine();
+        sb.AppendLine("</TableFilter>");
 
         sb.AppendLine();
         sb.AppendLine("## 2. 自动收集的被动钩子与标记接口");

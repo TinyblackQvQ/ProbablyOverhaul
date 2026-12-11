@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using ProbablyOverhaul.Chemistry;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Events;
@@ -37,7 +38,7 @@ internal static class CatalogExtractor
         using var bus = new EventBus(e => throw e);
         var items = new ItemRegistry();
         var content = new ContentRegistration(items, bus);
-        content.Load(new ContentMod[] { new BaseGameContent() });
+        content.Load(new ContentMod[] { new BaseGameContent(ProbablyOverhaul.Unity.MainMenuContent.ConfigureScenes) });
 
         var allItems = items.Definitions.OrderBy(d => d.Id.FullId, StringComparer.Ordinal).ToList();
         var allCategories = new List<ItemCategoryDefinition>(content.Categories.Count);
@@ -120,61 +121,100 @@ internal static class CatalogExtractor
 
     private static void RenderItems(List<ItemDefinition> allItems, List<ItemCategoryDefinition> allCategories, IItemFactory factory, IReadOnlySet<string> publicApiKeys, OutputSet output)
     {
-        var rows = new List<(ItemDefinition Def, string Size, string Capabilities, string Group)>(allItems.Count);
+        var capPalette = new Dictionary<string, (int Index, string Name, string Link)>(StringComparer.Ordinal);
+        var capList = new List<(string Name, string Link)>();
+        var rawRows = new List<(string Id, string Name, string Size, object Price, string[] Cats, int[] Caps, string Group)>(allItems.Count);
         foreach (var def in allItems)
         {
             string size = "—";
-            string caps = "—";
+            var capIndices = new List<int>();
             try
             {
                 using var probe = factory.Create(def);
                 if (probe.Shape?.Grid != null)
                     size = $"{probe.Shape.Grid.Width}×{probe.Shape.Grid.Height}";
-                var capLinks = probe.Components.Contracts
+                var capTypes = probe.Components.Contracts
                     .Select(kv => kv.Key)
                     .Where(t => t.IsPublic && t.FullName != "ProbablyOverhaul.Items.IItemShape")
                     .Distinct()
-                    .OrderBy(t => t.Name, StringComparer.Ordinal)
-                    .Select(t => LinkRuntimeType(t, publicApiKeys))
-                    .ToList();
-                if (capLinks.Count > 0) caps = string.Join(", ", capLinks);
+                    .OrderBy(t => t.Name, StringComparer.Ordinal);
+                foreach (var t in capTypes)
+                {
+                    var (name, link) = DescribeRuntimeType(t, publicApiKeys);
+                    string paletteKey = name + "|" + (link ?? "");
+                    if (!capPalette.TryGetValue(paletteKey, out var entry))
+                    {
+                        entry = (capList.Count, name, link);
+                        capPalette[paletteKey] = entry;
+                        capList.Add((name, link));
+                    }
+                    capIndices.Add(entry.Index);
+                }
             }
             catch
             {
                 size = "动态";
             }
-            string group = def.Categories.Count > 0
-                ? def.Categories.Select(c => c.Id.Id).OrderBy(x => x, StringComparer.Ordinal).First()
-                : "uncategorized";
-            rows.Add((def, size, caps, group));
+            string[] cats = def.Categories
+                .Select(c => c.Id.Id)
+                .OrderBy(x => x, StringComparer.Ordinal)
+                .ToArray();
+            string group = cats.Length > 0 ? cats[0] : "uncategorized";
+            rawRows.Add((ShortRid(def.Id), def.DefaultName ?? string.Empty, size, def.DefaultUnitValue, cats, capIndices.ToArray(), group));
         }
 
-        var grouped = rows.GroupBy(r => r.Group, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
+        // Re-index capabilities alphabetically so dropdown options are ordered cleanly.
+        var sortedCaps = capList
+            .Select((c, oldIndex) => (c.Name, c.Link, OldIndex: oldIndex))
+            .OrderBy(c => c.Name, StringComparer.Ordinal)
+            .ToList();
+        var remap = new int[sortedCaps.Count];
+        for (int newIdx = 0; newIdx < sortedCaps.Count; newIdx++)
+            remap[sortedCaps[newIdx].OldIndex] = newIdx;
+
+        var usedCategories = rawRows
+            .SelectMany(r => r.Cats)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(c => c, StringComparer.Ordinal)
+            .ToArray();
+
+        var orderedItems = rawRows
+            .OrderBy(r => r.Group, StringComparer.Ordinal)
+            .ThenBy(r => r.Id, StringComparer.Ordinal)
+            .Select(r => new
+            {
+                id = r.Id,
+                name = r.Name,
+                size = r.Size,
+                price = r.Price,
+                cats = r.Cats,
+                caps = r.Caps.Select(i => remap[i]).OrderBy(i => i).ToArray()
+            })
+            .ToList();
+
+        var payload = new
+        {
+            categories = usedCategories,
+            capabilities = sortedCaps.Select(c => new { name = c.Name, link = c.Link }).ToList(),
+            items = orderedItems
+        };
+        var jsonOptions = new JsonSerializerOptions
+        {
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
+        output.AddRaw("web/.vitepress/catalog-items.generated.json", JsonSerializer.Serialize(payload, jsonOptions));
+
         var sb = new StringBuilder();
+        sb.AppendLine("---");
+        sb.AppendLine("aside: false");
+        sb.AppendLine("---");
+        sb.AppendLine();
         sb.AppendLine($"# 内置物品 · {allItems.Count}");
         sb.AppendLine();
         string capTip = MarkdownFormat.Tip("公开能力", "离线调用 ItemFactory.Create(def) 读取的公开契约键，已省略所有物品共有的 IItemShape");
-        sb.AppendLine($"按首个字母序分类分组，{capTip}列展示各物品默认挂载的 `IGameItem` 契约。");
+        sb.AppendLine($"按首个字母序分类排列，支持按简写 RID、默认名、分类或{capTip}实时筛选；点击分类标签可直接按该分类过滤。");
         sb.AppendLine();
-        sb.AppendLine("<div class=\"po-dense-links\">");
-        sb.AppendLine();
-        sb.AppendLine("| 简写 RID | 默认名 | 占格 | 基础价 | 分类 | 公开能力 |");
-        sb.AppendLine("| :--- | :--- | :---: | ---: | :--- | :--- |");
-        foreach (var g in grouped)
-        {
-            foreach (var (def, size, caps, _) in g)
-            {
-                string shortRid = ShortRid(def.Id);
-                string name = MarkdownFormat.Cell(def.DefaultName);
-                string price = def.DefaultUnitValue.ToString(CultureInfo.InvariantCulture);
-                string cats = def.Categories.Count == 0
-                    ? "—"
-                    : string.Join(", ", def.Categories.Select(c => MarkdownFormat.Code(c.Id.Id)).OrderBy(x => x, StringComparer.Ordinal));
-                sb.AppendLine($"| {MarkdownFormat.Code(shortRid)} | {name} | {size} | {price} | {cats} | {caps} |");
-            }
-        }
-        sb.AppendLine();
-        sb.AppendLine("</div>");
+        sb.AppendLine("<ItemCatalogTable />");
         output.AddMarkdown("web/reference/catalog/items.md", sb.ToString());
     }
 
@@ -186,7 +226,13 @@ internal static class CatalogExtractor
                 counts[cat.Id] = counts.TryGetValue(cat.Id, out int n) ? n + 1 : 1;
 
         var sb = new StringBuilder();
-        sb.AppendLine($"# 物品分类（{categories.Count}）");
+        sb.AppendLine("---");
+        sb.AppendLine("aside: false");
+        sb.AppendLine("---");
+        sb.AppendLine();
+        sb.AppendLine($"# 物品分类 · {categories.Count}");
+        sb.AppendLine();
+        sb.AppendLine("<TableFilter placeholder=\"搜索分类 RID...\">");
         sb.AppendLine();
         sb.AppendLine("| 简写 RID | 归属物品数 | 提示栏显示 |");
         sb.AppendLine("| :--- | ---: | :---: |");
@@ -195,15 +241,23 @@ internal static class CatalogExtractor
             counts.TryGetValue(cat.Id, out int count);
             sb.AppendLine($"| {MarkdownFormat.Code(ShortRid(cat.Id))} | {count} | {(cat.ShowInTooltip ? "是" : "否")} |");
         }
+        sb.AppendLine();
+        sb.AppendLine("</TableFilter>");
         output.AddMarkdown("web/reference/catalog/categories.md", sb.ToString());
     }
 
     private static void RenderChemicals(List<Chemical> chemicals, ChemicalScheduler scheduler, OutputSet output)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"# 化学品与反应（{chemicals.Count} 种化学品）");
+        sb.AppendLine("---");
+        sb.AppendLine("aside: false");
+        sb.AppendLine("---");
+        sb.AppendLine();
+        sb.AppendLine($"# 化学品与反应 · {chemicals.Count}");
         sb.AppendLine();
         sb.AppendLine("## 化学品");
+        sb.AppendLine();
+        sb.AppendLine("<TableFilter placeholder=\"搜索化学品 RID 或色值...\">");
         sb.AppendLine();
         sb.AppendLine("| 简写 RID | 沸点 | 冰点 | 默认粒径 | 欣快度 | 毒性 | 颜色 |");
         sb.AppendLine("| :--- | ---: | ---: | ---: | ---: | ---: | :---: |");
@@ -217,10 +271,14 @@ internal static class CatalogExtractor
             string hex = $"`#{c.ColorRgb:X6}`";
             sb.AppendLine($"| {MarkdownFormat.Code(ShortRid(c.Id))} | {bp} | {fp} | {ps} | {eu} | {tx} | {hex} |");
         }
+        sb.AppendLine();
+        sb.AppendLine("</TableFilter>");
         if (scheduler.RecipeCount > 0)
         {
             sb.AppendLine();
-            sb.AppendLine($"## 化学反应（{scheduler.RecipeCount}）");
+            sb.AppendLine($"## 化学反应 · {scheduler.RecipeCount}");
+            sb.AppendLine();
+            sb.AppendLine("<TableFilter placeholder=\"搜索反应 RID 或参与物质...\">");
             sb.AppendLine();
             sb.AppendLine("| 顺序 | 简写 RID | 参与物质 |");
             sb.AppendLine("| ---: | :--- | :--- |");
@@ -233,6 +291,8 @@ internal static class CatalogExtractor
                     : string.Join(", ", r.EntryComponents.Select(e => MarkdownFormat.Code(e.Id.Id)));
                 sb.AppendLine($"| {r.Order} | {MarkdownFormat.Code(ShortRid(r.Id))} | {inputs} |");
             }
+            sb.AppendLine();
+            sb.AppendLine("</TableFilter>");
         }
         output.AddMarkdown("web/reference/catalog/chemicals.md", sb.ToString());
     }
@@ -240,12 +300,20 @@ internal static class CatalogExtractor
     private static void RenderCustomers(List<Shop.CustomerDefinition> customers, OutputSet output)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"# 顾客与访客（{customers.Count}）");
+        sb.AppendLine("---");
+        sb.AppendLine("aside: false");
+        sb.AppendLine("---");
+        sb.AppendLine();
+        sb.AppendLine($"# 顾客与访客 · {customers.Count}");
+        sb.AppendLine();
+        sb.AppendLine("<TableFilter placeholder=\"搜索顾客 RID 或名称...\">");
         sb.AppendLine();
         sb.AppendLine("| 简写 RID | 内部名称 | 再访间隔（天） | 需邀请 | 次要访客 |");
         sb.AppendLine("| :--- | :--- | ---: | :---: | :---: |");
         foreach (var c in customers)
             sb.AppendLine($"| {MarkdownFormat.Code(ShortRid(c.Id))} | {MarkdownFormat.Cell(c.Name)} | {c.RevisitDays} | {(c.RequiresInvitation ? "是" : "否")} | {(c.IsMinorVisitor ? "是" : "否")} |");
+        sb.AppendLine();
+        sb.AppendLine("</TableFilter>");
         output.AddMarkdown("web/reference/catalog/customers.md", sb.ToString());
     }
 
@@ -274,21 +342,27 @@ internal static class CatalogExtractor
         foreach (var d in difficulties) sb.AppendLine($"| {MarkdownFormat.Code(ShortRid(d.Id))} | `{d.Id.Source}` |");
 
         sb.AppendLine();
-        sb.AppendLine($"## 特性 / Perk（{perks.Count}）");
+        sb.AppendLine($"## 特性 / Perk · {perks.Count}");
+        sb.AppendLine();
+        sb.AppendLine("<TableFilter placeholder=\"搜索特性 RID...\">");
         sb.AppendLine();
         sb.AppendLine("| 简写 RID | 来源 |");
         sb.AppendLine("| :--- | :--- |");
         foreach (var p in perks) sb.AppendLine($"| {MarkdownFormat.Code(ShortRid(p.Id))} | `{p.Id.Source}` |");
+        sb.AppendLine();
+        sb.AppendLine("</TableFilter>");
 
         sb.AppendLine();
-        sb.AppendLine($"## 派系（{factions.Count}）");
+        sb.AppendLine($"## 派系 · {factions.Count}");
         sb.AppendLine();
         sb.AppendLine("| 简写 RID | 声望档数 |");
         sb.AppendLine("| :--- | ---: |");
         foreach (var f in factions) sb.AppendLine($"| {MarkdownFormat.Code(ShortRid(f.Id))} | {f.Ranks?.Count ?? 0} |");
 
         sb.AppendLine();
-        sb.AppendLine($"## 玩家属性键（{props.Count}）");
+        sb.AppendLine($"## 玩家属性键 · {props.Count}");
+        sb.AppendLine();
+        sb.AppendLine("<TableFilter placeholder=\"搜索玩家属性 RID 或类型...\">");
         sb.AppendLine();
         sb.AppendLine("| 简写 RID | 值类型 | 持久化 |");
         sb.AppendLine("| :--- | :--- | :---: |");
@@ -303,6 +377,8 @@ internal static class CatalogExtractor
         }
         foreach (var (rid, typeName, persistent) in propRows.OrderBy(r => r.Rid, StringComparer.Ordinal))
             sb.AppendLine($"| {MarkdownFormat.Code(rid)} | {MarkdownFormat.Code(typeName)} | {(persistent ? "是" : "否")} |");
+        sb.AppendLine();
+        sb.AppendLine("</TableFilter>");
 
         output.AddMarkdown("web/reference/catalog/player-and-run.md", sb.ToString());
     }
@@ -317,33 +393,50 @@ internal static class CatalogExtractor
         var contacts = content.Shop.PhoneContacts.Select(p => p.Id).ToList();
         var services = content.Shop.PhoneServices.Select(p => p.Id).ToList();
         var destinations = content.Shop.OutsideDestinations.Select(d => d.Id).ToList();
-        AppendIdList(sb, "场景（Scenes）", scenes.Select(s => s.Id));
-        AppendIdList(sb, "网络升级（NetworkUpgrades）", network);
-        AppendIdList(sb, "夜间服务（NightServices）", night);
-        AppendIdList(sb, "电话联系人（PhoneContacts）", contacts);
-        AppendIdList(sb, "电话服务（PhoneServices）", services);
-        AppendIdList(sb, "外出目的地（OutsideDestinations）", destinations);
+        AppendIdList(sb, "场景", scenes.Select(s => s.Id), "当前分支暂无内置场景。");
+        AppendIdList(sb, "网络升级", network, "当前分支暂无内置网络升级。");
+        AppendIdList(sb, "夜间服务", night, "当前分支暂无内置夜间服务。");
+        AppendIdList(sb, "电话联系人", contacts, "当前分支暂无内置电话联系人。");
+        AppendIdList(sb, "电话服务", services, "该注册流供外部 Mod 扩展，内置内容默认无注册条目；原版号码位于上方的电话联系人列表。");
+        AppendIdList(sb, "外出目的地", destinations, "当前分支暂无内置外出目的地。");
         output.AddMarkdown("web/reference/catalog/world-and-services.md", sb.ToString());
         int total = scenes.Count + network.Count + night.Count + contacts.Count + services.Count + destinations.Count;
         string detail = $"场景 {scenes.Count} · 网络升级 {network.Count} · 夜间服务 {night.Count} · 电话联系人 {contacts.Count} · 电话服务 {services.Count} · 外出目的地 {destinations.Count}";
         return (total, detail, network.Count, night.Count, contacts.Count, services.Count, destinations.Count);
     }
 
-    private static void AppendIdList(StringBuilder sb, string title, IEnumerable<ResourceId> ids)
+    private static void AppendIdList(StringBuilder sb, string title, IEnumerable<ResourceId> ids, string emptyNote)
     {
         var sorted = ids.OrderBy(id => id.FullId, StringComparer.Ordinal).ToList();
-        sb.AppendLine($"## {title}（{sorted.Count}）");
+        sb.AppendLine($"## {title} · {sorted.Count}");
         sb.AppendLine();
+        if (sorted.Count == 0)
+        {
+            sb.AppendLine(emptyNote);
+            sb.AppendLine();
+            return;
+        }
+        bool filterable = sorted.Count >= 12;
+        if (filterable)
+        {
+            sb.AppendLine($"<TableFilter placeholder=\"搜索{title} RID...\">");
+            sb.AppendLine();
+        }
         sb.AppendLine("| 简写 RID |");
         sb.AppendLine("| :--- |");
         foreach (var id in sorted) sb.AppendLine($"| {MarkdownFormat.Code(ShortRid(id))} |");
+        if (filterable)
+        {
+            sb.AppendLine();
+            sb.AppendLine("</TableFilter>");
+        }
         sb.AppendLine();
     }
 
     private static string ShortRid(ResourceId id) =>
         id.Source == ResourceId.VanillaSource ? $"ps::{id.Kind}/{id.Id}" : id.FullId;
 
-    private static string LinkRuntimeType(Type type, IReadOnlySet<string> publicApiKeys)
+    private static (string Name, string Link) DescribeRuntimeType(Type type, IReadOnlySet<string> publicApiKeys)
     {
         string rawName = type.IsGenericType ? type.Name.Substring(0, type.Name.IndexOf('`')) : type.Name;
         string fullKey = "global::" + (type.IsGenericType ? type.GetGenericTypeDefinition().FullName : type.FullName)?.Replace('+', '.');
@@ -351,9 +444,9 @@ internal static class CatalogExtractor
         {
             string slug = MarkdownFormat.NamespaceSlug(type.Namespace ?? string.Empty);
             string anchor = MarkdownFormat.TypeAnchor(type);
-            return $"[`{rawName}`](/reference/api/{slug}#{anchor})";
+            return (rawName, $"/reference/api/{slug}#{anchor}");
         }
-        return MarkdownFormat.Code(rawName);
+        return (rawName, null);
     }
 
     private static string FriendlyClrName(Type t)

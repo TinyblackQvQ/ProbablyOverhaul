@@ -11,4 +11,4 @@
 | [化学品与反应](/reference/catalog/chemicals) | 36 | 化学品 ID、相变温度、默认粒径与扫描属性 |
 | [顾客与访客](/reference/catalog/customers) | 299 | 顾客 ID、默认名、再访间隔与邀请或次要标记 |
 | [开局、难度、特性与属性](/reference/catalog/player-and-run) | <span class="po-tip" data-tip="开局 9 · 难度 4 · 特性 45 · 玩家属性 97 · 派系 6" tabindex="0">161</span> | 开局 9 · 难度 4 · 特性 45 · 玩家属性 97 · 派系 6 |
-| [网络、服务、外出与场景](/reference/catalog/world-and-services) | <span class="po-tip" data-tip="场景 0 · 网络升级 53 · 夜间服务 13 · 电话联系人 6 · 电话服务 0 · 外出目的地 3" tabindex="0">75</span> | 场景 0 · 网络升级 53 · 夜间服务 13 · 电话联系人 6 · 电话服务 0 · 外出目的地 3 |
+| [网络、服务、外出与场景](/reference/catalog/world-and-services) | <span class="po-tip" data-tip="场景 2 · 网络升级 53 · 夜间服务 13 · 电话联系人 6 · 电话服务 0 · 外出目的地 3" tabindex="0">77</span> | 场景 2 · 网络升级 53 · 夜间服务 13 · 电话联系人 6 · 电话服务 0 · 外出目的地 3 |
