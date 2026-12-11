@@ -96,6 +96,7 @@ public sealed class GameRun : StatefulComponentHost
 | `event` | `Action<GameRun> DayReady` | Fires for this store after its calendar is ready, including after a restore into a shared world. |
 | `static` | `static GameRun Create(NewGameRequest request, IRunContent content, Func<GameRun, ShopSession> createShop = null)` | — |
 | `static` | `static GameRun Create(NewGameRequest request, IRunContent content, Func<GameRun, ShopSession> createShop, IRunWorldCalendar sharedCalendar)` | — |
+| `static` | `static GameRun Create(NewGameRequest request, IRunContent content, ResourceId ownerId, Func<GameRun, ShopSession> createShop = null, IRunWorldCalendar sharedCalendar = null)` | Create a run whose player uses the supplied identity from assembly through save and restore. |
 | `static` | `static GameRun Restore(JObject data, IRunContent content, Func<GameRun, ShopSession> createShop = null)` | — |
 | `static` | `static GameRun Restore(JObject data, IRunContent content, Func<GameRun, ShopSession> createShop, IRunWorldCalendar sharedCalendar)` | — |
 | `method` | `override void Dispose()` | — |

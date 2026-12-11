@@ -16,6 +16,18 @@ internal sealed class OutputSet
     {
         string normalizedPath = relativePath.Replace('\\', '/').TrimStart('/');
         string normalizedBody = content.Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd() + "\n";
+        if (normalizedBody.StartsWith("---\n", StringComparison.Ordinal))
+        {
+            int end = normalizedBody.IndexOf("\n---\n", 4, StringComparison.Ordinal);
+            if (end >= 0)
+            {
+                int split = end + "\n---\n".Length;
+                string frontmatter = normalizedBody.Substring(0, split);
+                string rest = normalizedBody.Substring(split).TrimStart('\n');
+                files[normalizedPath] = frontmatter + "\n" + MarkdownHeader + rest;
+                return;
+            }
+        }
         files[normalizedPath] = MarkdownHeader + normalizedBody;
     }
 

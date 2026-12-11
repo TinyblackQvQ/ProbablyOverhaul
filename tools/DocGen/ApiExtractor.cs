@@ -52,8 +52,7 @@ internal static class ApiExtractor
         var hub = new StringBuilder();
         hub.AppendLine("# 公开 API 参考");
         hub.AppendLine();
-        string scopeTip = MarkdownFormat.Tip($"{byNs.Count} 个命名空间", "涵盖 src/core、src/base、src/feature、src/hosts 与 src/gameplay");
-        hub.AppendLine($"共收录 **`{seen.Count}`** 个 `public` 类型，分布于 **{scopeTip}**。签名与摘要由 Roslyn 直接从源码提取。");
+        hub.AppendLine($"共收录 **`{seen.Count}`** 个公开类型，分布于 **`{byNs.Count}`** 个命名空间。");
         hub.AppendLine();
         hub.AppendLine("| 命名空间 | 接口 | 类 | 结构 | 枚举 | 委托 | 合计 |");
         hub.AppendLine("| :--- | ---: | ---: | ---: | ---: | ---: | ---: |");

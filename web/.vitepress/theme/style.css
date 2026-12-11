@@ -172,3 +172,254 @@
     transition: none;
   }
 }
+
+/* Give wide reference pages (aside: false) room for structured tables */
+@media (min-width: 960px) {
+  .VPDoc.has-sidebar:not(.has-aside) .content-container {
+    max-width: 1180px;
+  }
+}
+
+.po-catalog,
+.po-table-filter {
+  margin: 16px 0 24px;
+}
+
+.po-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.po-filter-input,
+.po-filter-select {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-1);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.po-filter-input {
+  flex: 1 1 240px;
+  min-width: 180px;
+}
+
+.po-filter-select {
+  max-width: 210px;
+}
+
+.po-filter-select--sm {
+  max-width: 100px;
+}
+
+.po-filter-input:focus,
+.po-filter-select:focus {
+  outline: none;
+  border-color: var(--po-link-color);
+  background: var(--vp-c-bg);
+}
+
+.po-filter-btn {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-1);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.po-filter-btn:hover:not(:disabled) {
+  border-color: var(--po-link-color);
+  color: var(--po-link-color);
+}
+
+.po-filter-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.po-filter-btn--ghost {
+  background: transparent;
+}
+
+.po-filter-count {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--vp-c-text-2);
+  white-space: nowrap;
+}
+
+.po-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+}
+
+.vp-doc .po-item-table {
+  display: table;
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: 13px;
+  overflow: visible;
+}
+
+.vp-doc .po-item-table th,
+.vp-doc .po-item-table td {
+  padding: 7px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--vp-c-divider);
+  vertical-align: top;
+  line-height: 1.45;
+}
+
+.vp-doc .po-item-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--vp-c-bg-soft);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.vp-doc .po-item-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.vp-doc .po-wide-table table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  margin: 0;
+}
+
+.vp-doc .po-wide-table th {
+  white-space: nowrap;
+}
+
+.po-col-nowrap {
+  white-space: nowrap;
+}
+
+.po-col-center {
+  text-align: center;
+}
+
+.po-col-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.po-col-name {
+  min-width: 140px;
+}
+
+.po-col-cats {
+  min-width: 120px;
+}
+
+.po-col-caps {
+  min-width: 240px;
+}
+
+.po-rid-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.po-copy-btn {
+  padding: 1px 6px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vp-c-text-2);
+  font-size: 11px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.po-copy-btn:hover {
+  border-color: var(--po-link-color);
+  color: var(--po-link-color);
+}
+
+.po-chip {
+  display: inline-block;
+  margin: 1px 4px 1px 0;
+  padding: 1px 6px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 999px;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-2);
+  font-size: 11px;
+  line-height: 1.5;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.po-chip:hover,
+.po-chip.is-active {
+  border-color: var(--po-term-color);
+  color: var(--po-term-color);
+}
+
+.po-cap-list {
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.po-cap-sep {
+  color: var(--vp-c-text-3);
+}
+
+.po-cap-more {
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 999px;
+  background: var(--vp-c-bg-soft);
+  color: var(--po-term-color);
+  font-size: 11px;
+  line-height: 1.6;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.po-cap-more:hover {
+  border-color: var(--po-term-color);
+}
+
+.po-empty-row {
+  text-align: center;
+  padding: 24px 12px !important;
+  color: var(--vp-c-text-2);
+}
+
+.po-empty-note {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--vp-c-text-2);
+}
+
+.po-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.po-pager-info {
+  font-size: 12px;
+  color: var(--vp-c-text-2);
+}

@@ -131,26 +131,24 @@ internal static class HostExtractor
         var hub = new StringBuilder();
         hub.AppendLine("# 宿主与物品能力索引");
         hub.AppendLine();
-        hub.AppendLine("运行时宿主与物品均采用**精确契约匹配**。以下表格由 Roslyn 直接扫描 `src/` 中的挂载调用生成，并标注挂载来源。");
+        hub.AppendLine("运行时宿主与物品均采用**精确契约匹配**。以下按作用域列出各宿主默认挂载的公开组件契约，供调用 `Get<T>()` 或 `TryGet<T>()` 查询。");
         hub.AppendLine();
-        hub.AppendLine("| 宿主 | 公开挂载契约数 | 内部契约数 | 作用域说明 |");
-        hub.AppendLine("| :--- | ---: | ---: | :--- |");
+        hub.AppendLine("| 宿主 | 公开契约数 | 作用域说明 |");
+        hub.AppendLine("| :--- | ---: | :--- |");
         var sidebarItems = new List<SidebarItem> { new() { Text = "宿主概览", Link = "/reference/hosts/" } };
 
         foreach (var host in Hosts)
         {
             var recs = hostRecords[host.FullName].Values.ToList();
             int pubCount = recs.Count(r => IsPubliclyAccessible(r.Contract));
-            int intCount = recs.Count - pubCount;
-            hub.AppendLine($"| [{host.Title}](/reference/hosts/{host.Slug}) | {pubCount} | {intCount} | {host.ScopeDescription} |");
+            hub.AppendLine($"| [{host.Title}](/reference/hosts/{host.Slug}) | {pubCount} | {host.ScopeDescription} |");
             RenderHostPage(host, recs, publicApiKeys, output);
             sidebarItems.Add(new SidebarItem { Text = $"{host.Title.Split('（')[0]} ({pubCount})", Link = $"/reference/hosts/{host.Slug}" });
         }
 
         var itemList = itemRecords.Values.ToList();
         int itemPubCount = itemList.Count(r => IsPubliclyAccessible(r.Contract));
-        int itemIntCount = itemList.Count - itemPubCount;
-        hub.AppendLine($"| [IGameItem（物品组件能力）](/reference/hosts/game-item) | {itemPubCount} | {itemIntCount} | 单个物品实例；同时支持显式能力契约与自动收集的被动钩子接口。 |");
+        hub.AppendLine($"| [IGameItem 物品组件能力](/reference/hosts/game-item) | {itemPubCount} | 单个物品实例；支持显式能力契约与自动收集的被动钩子接口。 |");
         RenderItemPage(compilation, itemList, publicApiKeys, output);
         sidebarItems.Add(new SidebarItem { Text = $"IGameItem ({itemPubCount})", Link = "/reference/hosts/game-item" });
 
@@ -161,30 +159,35 @@ internal static class HostExtractor
     private static void RenderHostPage(HostTarget host, List<BindingRecord> records, IReadOnlySet<string> publicApiKeys, OutputSet output)
     {
         var pub = records.Where(r => IsPubliclyAccessible(r.Contract)).OrderBy(r => r.Contract.Name, StringComparer.Ordinal).ToList();
-        var priv = records.Where(r => !IsPubliclyAccessible(r.Contract)).OrderBy(r => r.Contract.Name, StringComparer.Ordinal).ToList();
 
         var sb = new StringBuilder();
+        sb.AppendLine("---");
+        sb.AppendLine("aside: false");
+        sb.AppendLine("---");
+        sb.AppendLine();
         sb.AppendLine($"# {host.Title}");
         sb.AppendLine();
         sb.AppendLine(host.ScopeDescription);
         sb.AppendLine();
-        sb.AppendLine($"## 公开挂载契约（{pub.Count}）");
+        sb.AppendLine($"## 公开挂载契约 · {pub.Count}");
         sb.AppendLine();
         if (pub.Count == 0)
-            sb.AppendLine("当前分支未扫描到通过 `Set<T>` / `Add<T>` 静态挂载的公开组件契约。");
-        else
-            AppendTable(sb, pub, publicApiKeys, includeCount: false);
-
-        if (priv.Count > 0)
         {
-            sb.AppendLine();
-            sb.AppendLine("<details>");
-            sb.AppendLine($"<summary>内部挂载契约（{priv.Count}，<code>internal</code>，仅供仓内维护参考）</summary>");
-            sb.AppendLine();
-            AppendTable(sb, priv, publicApiKeys, includeCount: false);
-            sb.AppendLine();
-            sb.AppendLine("</details>");
+            sb.AppendLine("当前版本暂无默认挂载的公开组件契约。");
         }
+        else if (pub.Count >= 12)
+        {
+            sb.AppendLine("<TableFilter placeholder=\"搜索契约、实现类型或所属模块...\">");
+            sb.AppendLine();
+            AppendTable(sb, pub, publicApiKeys, includeCount: false);
+            sb.AppendLine();
+            sb.AppendLine("</TableFilter>");
+        }
+        else
+        {
+            AppendTable(sb, pub, publicApiKeys, includeCount: false);
+        }
+
         output.AddMarkdown($"web/reference/hosts/{host.Slug}.md", sb.ToString());
     }
 
@@ -192,22 +195,29 @@ internal static class HostExtractor
     {
         var passiveSet = new HashSet<string>(PassiveItemInterfaces.Select(p => p.FullName), StringComparer.Ordinal);
         var pub = records.Where(r => IsPubliclyAccessible(r.Contract)).OrderBy(r => r.Contract.Name, StringComparer.Ordinal).ToList();
-        var priv = records.Where(r => !IsPubliclyAccessible(r.Contract)).OrderBy(r => r.Contract.Name, StringComparer.Ordinal).ToList();
 
         var sb = new StringBuilder();
+        sb.AppendLine("---");
+        sb.AppendLine("aside: false");
+        sb.AppendLine("---");
+        sb.AppendLine();
         sb.AppendLine("# IGameItem 物品组件能力");
         sb.AppendLine();
         string explicitTip = MarkdownFormat.Tip("显式能力契约", "经 ItemBuilder.Add<T>、Set<T> 或 ItemWriter.SetSharedComponent<T> 登记后，通过 item.TryGet<T>() 检索");
         sb.AppendLine($"物品组件分为两类：**{explicitTip}**与**被动钩子接口**。");
         sb.AppendLine();
-        sb.AppendLine($"## 1. 需显式注册的公开能力契约（{pub.Count}）");
+        sb.AppendLine($"## 1. 需显式注册的公开能力契约 · {pub.Count}");
+        sb.AppendLine();
+        sb.AppendLine("<TableFilter placeholder=\"搜索物品能力契约、实现类型或所属模块...\">");
         sb.AppendLine();
         AppendTable(sb, pub, publicApiKeys, includeCount: true);
+        sb.AppendLine();
+        sb.AppendLine("</TableFilter>");
 
         sb.AppendLine();
         sb.AppendLine("## 2. 自动收集的被动钩子与标记接口");
         sb.AppendLine();
-        sb.AppendLine("| 接口 | 机制说明 | 源码摘要 |");
+        sb.AppendLine("| 接口 | 机制说明 | 接口说明 |");
         sb.AppendLine("| :--- | :--- | :--- |");
         foreach (var (fullName, note) in PassiveItemInterfaces)
         {
@@ -218,16 +228,6 @@ internal static class HostExtractor
             sb.AppendLine($"| {linked} | {note} | {summary} |");
         }
 
-        if (priv.Count > 0)
-        {
-            sb.AppendLine();
-            sb.AppendLine("<details>");
-            sb.AppendLine($"<summary>内部物品契约（{priv.Count}，<code>internal</code>，仅供仓内维护参考）</summary>");
-            sb.AppendLine();
-            AppendTable(sb, priv, publicApiKeys, includeCount: true);
-            sb.AppendLine();
-            sb.AppendLine("</details>");
-        }
         output.AddMarkdown("web/reference/hosts/game-item.md", sb.ToString());
     }
 

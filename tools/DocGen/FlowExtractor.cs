@@ -300,7 +300,7 @@ internal static class FlowExtractor
         string flowSummary = aliasCount > 0
             ? MarkdownFormat.Tip($"{flows.Count} 个去重注册流", $"另含 {aliasCount} 个兼容别名，类型均为 ContentFlow<TWriter, TResult>")
             : MarkdownFormat.Tip($"{flows.Count} 个去重注册流", "类型均为 ContentFlow<TWriter, TResult>");
-        hub.AppendLine($"当前分支基线 **`{gameVersion}`** 共注册 **{flowSummary}**，按 **9 大功能域及子板块** 分页索引，包含独立流的板块各自生成详情页。");
+        hub.AppendLine($"游戏版本 **`{gameVersion}`** 提供 **{flowSummary}**，按 **9 大功能域及子板块** 分页索引，含独立注册流的板块各自提供详情页。");
         hub.AppendLine();
         hub.AppendLine("## 按功能域导航");
         hub.AppendLine();
@@ -324,7 +324,7 @@ internal static class FlowExtractor
                 string label = count > 0
                     ? $"└─ [{sub.Title}]({DomainCatalog.BucketToLink(key)})"
                     : $"└─ {MarkdownFormat.Tip(sub.Title, $"子板块标识：{key}")}";
-                string countText = count > 0 ? count.ToString() : MarkdownFormat.Tip("0", "当前分支暂无独立注册流");
+                string countText = count > 0 ? count.ToString() : MarkdownFormat.Tip("0", "当前版本暂无独立注册流");
                 hub.AppendLine($"| {label} | {countText} | {MarkdownFormat.EscapeInlineText(sub.Summary)} |");
             }
         }

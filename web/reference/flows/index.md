@@ -2,7 +2,7 @@
 
 # 注册流索引
 
-当前分支基线 **`100-rev13`** 共注册 **<span class="po-tip" data-tip="另含 2 个兼容别名，类型均为 ContentFlow&lt;TWriter, TResult&gt;" tabindex="0">66 个去重注册流</span>**，按 **9 大功能域及子板块** 分页索引，包含独立流的板块各自生成详情页。
+游戏版本 **`100-rev13`** 提供 **<span class="po-tip" data-tip="另含 2 个兼容别名，类型均为 ContentFlow&lt;TWriter, TResult&gt;" tabindex="0">66 个去重注册流</span>**，按 **9 大功能域及子板块** 分页索引，含独立注册流的板块各自提供详情页。
 
 ## 按功能域导航
 
@@ -15,7 +15,7 @@
 | └─ [特性（Perk）](/reference/flows/run/perks) | 1 | 特性定义及专精、夜食等特性规则策略。 |
 | **<span class="po-tip" data-tip="域标识：survival" tabindex="0">营养保鲜与医疗</span>** | 1 | 食物保鲜、营养消费与医疗物品。 |
 | └─ [营养与保鲜](/reference/flows/survival/nutrition) | 1 | 冷藏商品规则与营养相关注册流。 |
-| └─ <span class="po-tip" data-tip="子板块标识：survival/medical" tabindex="0">医疗</span> | <span class="po-tip" data-tip="当前分支暂无独立注册流" tabindex="0">0</span> | 医疗与包扎用品（无独立注册流）。 |
+| └─ <span class="po-tip" data-tip="子板块标识：survival/medical" tabindex="0">医疗</span> | <span class="po-tip" data-tip="当前版本暂无独立注册流" tabindex="0">0</span> | 医疗与包扎用品（无独立注册流）。 |
 | [**化学与液体体系**](/reference/flows/chemistry/) | <span class="po-tip" data-tip="域共 4 个注册流" tabindex="0">3</span> | 化学物质、液体反应、精制设备、店铺水源与净水子板块。 |
 | └─ [净水处理](/reference/flows/chemistry/purifier) | 1 | 污染物粒度、专属去除标记与净水规则。 |
 | **<span class="po-tip" data-tip="域标识：agriculture" tabindex="0">农牧与生物培育</span>** | 7 | 通用基因底座及其下游水培、水产、畜牧与酿酒分支。 |
@@ -27,21 +27,21 @@
 | **<span class="po-tip" data-tip="域标识：industry" tabindex="0">机器、制造与拆解回收</span>** | 7 | 通用机器、模块与升级、打印制造、门禁解序、残骸拆解与压缩回收。 |
 | └─ [机器与通用模块](/reference/flows/industry/machines) | 4 | 机器说明书、面板分区类型、模块词条、读数器、编程器与重打包器。 |
 | └─ [制造与门禁解序](/reference/flows/industry/manufacturing) | 3 | 打印程序、可编程芯片策略、制瓶机配方、门禁程序与锁型映射。 |
-| └─ <span class="po-tip" data-tip="子板块标识：industry/salvage" tabindex="0">残骸拆解</span> | <span class="po-tip" data-tip="当前分支暂无独立注册流" tabindex="0">0</span> | 废旧机器分级与内部拆解布局。 |
-| └─ <span class="po-tip" data-tip="子板块标识：industry/recycling" tabindex="0">回收与压缩</span> | <span class="po-tip" data-tip="当前分支暂无独立注册流" tabindex="0">0</span> | 压缩工具材料类型、回收机配方与回收返料规则。 |
+| └─ <span class="po-tip" data-tip="子板块标识：industry/salvage" tabindex="0">残骸拆解</span> | <span class="po-tip" data-tip="当前版本暂无独立注册流" tabindex="0">0</span> | 废旧机器分级与内部拆解布局。 |
+| └─ <span class="po-tip" data-tip="子板块标识：industry/recycling" tabindex="0">回收与压缩</span> | <span class="po-tip" data-tip="当前版本暂无独立注册流" tabindex="0">0</span> | 压缩工具材料类型、回收机配方与回收返料规则。 |
 | [**枪械与战术装备**](/reference/flows/firearms/) | <span class="po-tip" data-tip="域共 2 个注册流" tabindex="0">2</span> | 通用装备挂点与叠加贴图底座，以及配件改装、编辑器、拆解、复装、护甲与枪械委托。 |
-| └─ <span class="po-tip" data-tip="子板块标识：firearms/attachments" tabindex="0">配件与口径</span> | <span class="po-tip" data-tip="当前分支暂无独立注册流" tabindex="0">0</span> | 枪械配件口径规则与改装视觉点位贡献。 |
-| └─ <span class="po-tip" data-tip="子板块标识：firearms/editor" tabindex="0">改装视觉编辑器</span> | <span class="po-tip" data-tip="当前分支暂无独立注册流" tabindex="0">0</span> | 枪械改装点位编辑器（无独立注册流）。 |
-| └─ <span class="po-tip" data-tip="子板块标识：firearms/disassembly" tabindex="0">枪械拆解</span> | <span class="po-tip" data-tip="当前分支暂无独立注册流" tabindex="0">0</span> | 枪械拆解产出与配方。 |
-| └─ <span class="po-tip" data-tip="子板块标识：firearms/reloading" tabindex="0">弹药复装</span> | <span class="po-tip" data-tip="当前分支暂无独立注册流" tabindex="0">0</span> | 弹药复装与黑火药配方。 |
-| └─ <span class="po-tip" data-tip="子板块标识：firearms/armor" tabindex="0">护甲</span> | <span class="po-tip" data-tip="当前分支暂无独立注册流" tabindex="0">0</span> | 护甲物品与防护耐久定义。 |
-| └─ <span class="po-tip" data-tip="子板块标识：firearms/orders" tabindex="0">枪械委托</span> | <span class="po-tip" data-tip="当前分支暂无独立注册流" tabindex="0">0</span> | 枪械专属委托阵营、奖励芯片、大宗货物与登记枪械。 |
+| └─ <span class="po-tip" data-tip="子板块标识：firearms/attachments" tabindex="0">配件与口径</span> | <span class="po-tip" data-tip="当前版本暂无独立注册流" tabindex="0">0</span> | 枪械配件口径规则与改装视觉点位贡献。 |
+| └─ <span class="po-tip" data-tip="子板块标识：firearms/editor" tabindex="0">改装视觉编辑器</span> | <span class="po-tip" data-tip="当前版本暂无独立注册流" tabindex="0">0</span> | 枪械改装点位编辑器（无独立注册流）。 |
+| └─ <span class="po-tip" data-tip="子板块标识：firearms/disassembly" tabindex="0">枪械拆解</span> | <span class="po-tip" data-tip="当前版本暂无独立注册流" tabindex="0">0</span> | 枪械拆解产出与配方。 |
+| └─ <span class="po-tip" data-tip="子板块标识：firearms/reloading" tabindex="0">弹药复装</span> | <span class="po-tip" data-tip="当前版本暂无独立注册流" tabindex="0">0</span> | 弹药复装与黑火药配方。 |
+| └─ <span class="po-tip" data-tip="子板块标识：firearms/armor" tabindex="0">护甲</span> | <span class="po-tip" data-tip="当前版本暂无独立注册流" tabindex="0">0</span> | 护甲物品与防护耐久定义。 |
+| └─ <span class="po-tip" data-tip="子板块标识：firearms/orders" tabindex="0">枪械委托</span> | <span class="po-tip" data-tip="当前版本暂无独立注册流" tabindex="0">0</span> | 枪械专属委托阵营、奖励芯片、大宗货物与登记枪械。 |
 | **<span class="po-tip" data-tip="域标识：commerce" tabindex="0">店铺经营、交易与订单</span>** | 21 | 店面运营服务、交易市场、鉴定体系、委托供货与表现层。 |
 | └─ [店面运营与安保](/reference/flows/commerce/shop) | 6 | 夜间服务、柜台安保、通缉令、售货机、小卖部、饮水机与缺货牌规则。 |
 | └─ [交易、市场与易货](/reference/flows/commerce/trade) | 6 | 厂商、议价规则、交易反馈、市场事件、柜台易货库存与地下交易。 |
 | └─ [鉴定与目视检查](/reference/flows/commerce/appraisal) | 4 | 检查图层配置、鉴定档案、鉴定类别与公会策略。 |
 | └─ [订单、网络与供货](/reference/flows/commerce/orders) | 5 | 店铺订单、装备委托、供货策略、网络升级、许可证保底芯片、电话联系人与服务。 |
-| └─ <span class="po-tip" data-tip="子板块标识：commerce/presentation" tabindex="0">店铺表现层</span> | <span class="po-tip" data-tip="当前分支暂无独立注册流" tabindex="0">0</span> | 场景界面、弹窗与交互表现（无独立注册流）。 |
+| └─ <span class="po-tip" data-tip="子板块标识：commerce/presentation" tabindex="0">店铺表现层</span> | <span class="po-tip" data-tip="当前版本暂无独立注册流" tabindex="0">0</span> | 场景界面、弹窗与交互表现（无独立注册流）。 |
 | **<span class="po-tip" data-tip="域标识：world" tabindex="0">外出、剧情与访客</span>** | 7 | 外出拾荒目的地、隐藏储物箱策略、顾客与剧情日程。 |
 | └─ [外出与拾荒](/reference/flows/world/scavenging) | 2 | 外出目的地、地点事件与隐藏储物箱发现策略。 |
 | └─ [剧情与访客](/reference/flows/world/story) | 5 | 顾客定义、接待画像、常驻访客权重、剧情事件与角色日程。 |

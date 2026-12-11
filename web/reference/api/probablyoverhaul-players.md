@@ -47,19 +47,22 @@ public sealed class Player : StatefulComponentHost
 
 | 分类 | 签名 | 说明 |
 | :--- | :--- | :--- |
+| `static prop` | `static ResourceId DefaultOwnerId { get; }` | — |
 | `prop` | `PlayerCarryInventory Carry { get; }` | — |
 | `prop` | `long Credits { get; private set; }` | — |
 | `prop` | `ItemPossession HeldItems { get; }` | Active holdings across personal and shop inventories, including nested items and equipment. |
 | `prop` | `ShopGrid Inventory { get; private set; }` | Personal storage. Viewing another shop leaves this holder attached to its player. |
 | `prop` | `bool IsMounted { get; }` | — |
-| `prop` | `ResourceId OwnerId { get; }` | — |
+| `prop` | `ResourceId OwnerId { get; }` | Persistent identity used when this player acquires an item. |
 | `prop` | `IReadOnlyList<PerkDefinition> Perks { get; }` | — |
 | `prop` | `PlayerProperties Properties { get; }` | — |
 | `prop` | `PlayerReputation Reputation { get; }` | — |
 | `prop` | `ItemRuntimeContext Runtime { get; private set; }` | — |
 | `event` | `Action<Player> DayAdvanced` | — |
 | `static` | `static Player CreateNew(PerkRegistry catalog, IEnumerable<ResourceId> startingPerks = null)` | — |
+| `static` | `static Player CreateNew(PerkRegistry catalog, ResourceId ownerId, IEnumerable<ResourceId> startingPerks = null)` | — |
 | `static` | `static Player CreateNew(IRunContent content, int inventoryWidth = 24, int inventoryHeight = 10)` | — |
+| `static` | `static Player CreateNew(IRunContent content, ResourceId ownerId, int inventoryWidth = 24, int inventoryHeight = 10)` | — |
 | `static` | `static Player Restore(IRunContent content, JObject data)` | — |
 | `static` | `static Player Restore(PerkRegistry catalog, JObject data, IItemFactory factory = null, Action<Player> assemble = null)` | — |
 | `method` | `void AddCredits(long amount)` | — |

@@ -2,7 +2,7 @@
 
 # 公开 API 参考
 
-共收录 **`1385`** 个 `public` 类型，分布于 **<span class="po-tip" data-tip="涵盖 src/core、src/base、src/feature、src/hosts 与 src/gameplay" tabindex="0">32 个命名空间</span>**。签名与摘要由 Roslyn 直接从源码提取。
+共收录 **`1385`** 个公开类型，分布于 **`32`** 个命名空间。
 
 | 命名空间 | 接口 | 类 | 结构 | 枚举 | 委托 | 合计 |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
