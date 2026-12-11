@@ -144,7 +144,7 @@ internal sealed class CigaretteMarkings : ItemAppraisal, ICigaretteMarkings, ICi
     {
         if (!HasProfile) AddLayer(layers, 0, "box", 0);
     }
-    public ItemWindowContent BuildInspection() => new ItemHostedWindow(new Unity.InspectionWindow(Owner));
+    public ItemWindowContent BuildInspection() => new ItemHostedWindow(new Unity.InspectionWindow(Owner), readOnly: true);
     public ItemInfoEntry Inspect() =>
         new($"Seal: {MarkText(seal)} · Logo: {MarkText(logo)} · Lettering: {MarkText(lettering)} · Box: {MarkText(box)}", Owner.DisplayName);
     public string StateKey => "ps::component/cigarette_markings";
@@ -172,9 +172,9 @@ internal sealed class Magnifier : ItemComponent, IItemInspectionTool, IItemTarge
         if (inspected != null && inspected.TryGetTarget(out var target) && target.Lifecycle == ItemLifecycle.Alive)
         {
             if (target.TryGet<IInspectionView>(out var view)) return view.BuildInspection();
-            if (target.TryGet<IItemAppraisal>(out _) || ItemInspection.HasLayers(target)) return new ItemHostedWindow(new Unity.InspectionWindow(target));
+            if (target.TryGet<IItemAppraisal>(out _) || ItemInspection.HasLayers(target)) return new ItemHostedWindow(new Unity.InspectionWindow(target), readOnly: true);
         }
-        return reading.HasValue ? new ItemPanelWindow(Presentation.WindowUI.Text(reading.Value.Text)) : null;
+        return reading.HasValue ? new ItemPanelWindow(Presentation.WindowUI.Text(reading.Value.Text)) { ReadOnly = true } : null;
     }
     private WeakReference<IGameItem> lastCandidate;
     private int candidateVersion;
