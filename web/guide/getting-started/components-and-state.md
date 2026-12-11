@@ -19,13 +19,13 @@
 
 把对外暴露的操作抽成独立接口，同时用 `IModifiableProperty<int, int>` 开放上限，让其他模组（例如“扩容背包”特性）可以安全地叠加加成而不会互相覆盖：
 
-<<< @/../examples/SupplyPack/FieldRationCharge.cs#capability-contract
+<<< @/../examples/SupplyPack/IRationCharge.cs
 
 ## 第二步：实现组件与持久化
 
 继承 `ItemComponent` 并实现 `IRationCharge`、`IItemStateComponent`（以及下一章会讲的 `IItemInfoProvider`）：
 
-<<< @/../examples/SupplyPack/FieldRationCharge.cs#component-and-state
+<<< @/../examples/SupplyPack/FieldRationCharge.cs
 
 几个值得留意的细节：
 

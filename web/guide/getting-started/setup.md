@@ -135,7 +135,7 @@ ProbablyOverhaul 把“游戏启用入口”与“内容提交清单”拆成两
 <CodeMode>
 <template #manual>
 
-<<< @/../examples/SupplyPack/SupplyPackContent.cs#content-mod-shell
+<<< @/../examples/SupplyPack/SupplyPackContent.cs
 
 </template>
 <template #entry>

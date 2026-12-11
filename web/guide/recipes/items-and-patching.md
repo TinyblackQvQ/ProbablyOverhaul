@@ -6,7 +6,7 @@
 
 下面的示例在 `OnPostRegister` 中取出原版红啤 `ps::item/red_beer`，追加自定义分类、上调基础价值，并通过 `Extend` 挂入实例装配步骤：
 
-<<< @/../examples/SupplyPack/SupplyPackContent.cs#patch-vanilla
+<<< @/../examples/SupplyPack/PatchVanillaItems.cs
 
 - **`TryGet` 防御缺失**：原版版本调整或其他模组移除目标物品时，平滑跳过而不会在启动时抛异常。
 - **`Extend(builder => ...)`**：追加一段装配回调，所有后续创建的该物品实例（包含读档还原）都会按顺序执行它。
@@ -16,7 +16,7 @@
 
 想给一批物品打上轻量的只读元数据或标记（跨实例复用同一对象），实现 `ISharableComponent` 后调用 `items.SetSharedComponent<TContract>(itemId, instance)`：
 
-<<< @/../examples/SupplyPack/ShopSupplyLedger.cs#shared-marker
+<<< @/../examples/SupplyPack/ShiftSupplyTag.cs
 
 之后既可以在运行期用 `item.TryGet<IShiftSupplyTag>(out var tag)` 查询，也可以在注册期用 `items.ForShared<IShiftSupplyTag>(def => ...)` 批量遍历所有带该共享契约的物品定义。
 

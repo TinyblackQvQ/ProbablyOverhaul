@@ -17,13 +17,13 @@
 
 假设我们要统计这家店铺累计补货的次数。与物品组件一样，先定义接口（实现 `IComponent`），再写实现类：
 
-<<< @/../examples/SupplyPack/ShopSupplyLedger.cs#host-service
+<<< @/../examples/SupplyPack/ShopSupplyLedger.cs
 
 ## 第二步：在店铺创建时挂载
 
 在注册阶段调用 `OnShopCreated`，每当框架初始化一个 `ShopSession` 时，就会执行回调为你挂上该店铺独立的服务实例：
 
-<<< @/../examples/SupplyPack/SupplyPackContent.cs#register-shop-host
+<<< @/../examples/SupplyPack/RegisterShopHost.cs
 
 多店铺会话之间各自持有独立的 `ShopSupplyLedger`，避免使用静态全局字段导致读档串档或跨存档污染状态。
 
@@ -31,7 +31,7 @@
 
 当模块之间需要解耦通知（例如补货完成后通知统计或音效模块），优先使用只读 `struct` 定义事件载荷并通过 `EventBus` 发布与订阅：
 
-<<< @/../examples/SupplyPack/ShopSupplyLedger.cs#custom-event
+<<< @/../examples/SupplyPack/RationRestockedEvent.cs
 
 ## 与其他模组协作的三件套
 

@@ -22,7 +22,7 @@
 
 分类阶段在物品阶段之前执行。调用 `categories.RegisterCategory` 登记自己的分类 `supplypack::category/shift_supply`：
 
-<<< @/../examples/SupplyPack/SupplyPackContent.cs#register-category
+<<< @/../examples/SupplyPack/SupplyCategories.cs
 
 框架会自动把分类的显示名绑定到本地化键 `category/shift_supply:name`，在未提供译文时回退为去下划线后的英文名。
 
@@ -33,7 +33,7 @@
 <CodeMode>
 <template #manual>
 
-<<< @/../examples/SupplyPack/SupplyPackContent.cs#register-items
+<<< @/../examples/SupplyPack/SupplyItems.cs
 
 </template>
 <template #entry>

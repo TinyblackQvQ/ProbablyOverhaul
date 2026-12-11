@@ -9,7 +9,7 @@
 
 因为 `FieldRationCharge` 实现了 `IItemInfoProvider`，框架会在渲染物品提示时自动调用 `WriteInfo`：
 
-<<< @/../examples/SupplyPack/FieldRationCharge.cs#info-provider
+<<< @/../examples/SupplyPack/FieldRationCharge.Info.cs
 
 - `UI.Column(...)` 按从上到下的顺序排布节点，`UI.Row(...)` 按从左到右排布。
 - `UI.ProgressBar(value, maximum)` 直接绘制比例进度条。
@@ -24,7 +24,7 @@
 
 使用 `WindowUI` 描述窗口内部控件，用 `WindowValue<T>` 把控件与组件状态绑定在一起：
 
-<<< @/../examples/SupplyPack/FieldRationCharge.cs#item-window
+<<< @/../examples/SupplyPack/RationWindowFactory.cs
 
 理解这里的响应式更新链路只需要三步：
 
@@ -36,7 +36,7 @@
 
 在 `BuiltInFlows.Items` 注册回调里，调用 `ItemWriter` 的扩展方法 `SetWindowBuilder` 即可：
 
-<<< @/../examples/SupplyPack/SupplyPackContent.cs#register-window
+<<< @/../examples/SupplyPack/SupplyItemWindow.cs
 
 因为窗口构建器不持有单个物品的可变状态，框架底层会把它作为共享组件挂在物品定义上，双击任意一个 `supplypack::item/field_ration` 都会按需调用工厂方法创建面板。
 
