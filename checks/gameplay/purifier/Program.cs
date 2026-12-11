@@ -35,6 +35,7 @@ static class Program
 
     private static void Main()
     {
+        SlotlessPurifierChecks.Run(Check);
         var catalog = new ChemicalCatalog();
         var water = catalog.Register(Id("chemical", "water"));
         var grit = catalog.Register(Id("chemical", "grit"));
