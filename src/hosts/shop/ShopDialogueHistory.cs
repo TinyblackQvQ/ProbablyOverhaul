@@ -7,7 +7,7 @@ using ProbablyOverhaul.Dialogue;
 namespace ProbablyOverhaul.Shop;
 
 /// <summary>Lines recorded during this shop day in playback order, shared by all views of the recorder.</summary>
-public class ShopDialogueHistory
+public class ShopDialogueHistory : Components.IComponent
 {
     private const int Limit = 100;
     private readonly Queue<string> entries = new();
@@ -34,6 +34,7 @@ public class ShopDialogueHistory
         private readonly ShopDialogueHistory log;
         private readonly ShopSession shop;
         private readonly IDisposable arrivals;
+        private readonly DialogueSession conversation;
         internal Recording(ShopDialogueHistory log, ShopSession shop)
         {
             this.log = log; this.shop = shop;
@@ -41,7 +42,8 @@ public class ShopDialogueHistory
             {
                 if (shop.CurrentVisit?.TryGet<IConversation>(out var dialogue) == true && !dialogue.Finished) log.Add("---");
             });
-            shop.Conversation.LineEntered += Record;
+            conversation = shop.Get<DialogueSession>();
+            conversation.LineEntered += Record;
         }
         private void Record(DialogueLine line)
         {
@@ -50,6 +52,6 @@ public class ShopDialogueHistory
                 shop.CurrentCustomerName?.ResolveIn(shop.Texts,shop.Text));
             log.Add(formatting.Replace(name + ": " + line.Text.ResolveIn(shop.Texts,shop.Text),""));
         }
-        public void Dispose() { arrivals.Dispose(); shop.Conversation.LineEntered -= Record; }
+        public void Dispose() { arrivals.Dispose(); conversation.LineEntered -= Record; }
     }
 }

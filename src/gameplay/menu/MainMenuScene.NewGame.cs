@@ -100,6 +100,7 @@ public sealed partial class MainMenuScene
         FocusNewGamePage();
     }
 
+    private int modePage;
     private void ShowDifficulties(int page, string error = null)
     {
         var column = OpenNewGamePage(SetupText("setup_difficulty","Difficulty and options"));
@@ -124,19 +125,26 @@ public sealed partial class MainMenuScene
         }
         if (draft.Difficulty.Description != null) WindowUI.Text(column, resources.Font, draft.Difficulty.Description.Value, 17, 56);
         NewGamePager(column, page, difficulties.Count, next => ShowDifficulties(next), back);
-        var skip = WindowUI.Toggle(column, resources.Font, SetupText("setup_skip","Skip introduction"), draft.SkipIntro);
-        skip.interactable = !draft.Scenario.ForceSkipIntro;
-        skip.gameObject.AddComponent<MenuCancel>().Callback = back;
-        skip.onValueChanged.AddListener(value => {
-            if (draft.TrySetSkipIntro(value)) return;
-            ConfirmNewGame(SetupText("setup_skip_confirm","Skip the introduction on your first run?"), () => {
-                draft.TrySetSkipIntro(true, true);
-                ShowDifficulties(page);
-            }, () => ShowDifficulties(page));
-        });
-        var endless = WindowUI.Toggle(column, resources.Font, SetupText("setup_endless","Endless mode"), draft.Endless);
-        endless.gameObject.AddComponent<MenuCancel>().Callback = back;
-        endless.onValueChanged.AddListener(value => draft.Endless = value);
+        var modes = app.Content.NewGame.Modes;
+        int firstMode = modePage * 2;
+        for (int i = firstMode; i < Math.Min(firstMode + 2, modes.Count); i++)
+        {
+            var mode = modes[i];
+            var toggle = WindowUI.Toggle(column, resources.Font, mode.Title.Value, draft.IsEnabled(mode.Id));
+            toggle.interactable = !mode.ForcedValue.Value(draft).HasValue;
+            toggle.gameObject.AddComponent<MenuCancel>().Callback = back;
+            toggle.onValueChanged.AddListener(value =>
+            {
+                if (draft.TrySetMode(mode.Id, value)) { ShowDifficulties(page); return; }
+                if (mode.FirstRunConfirmation != null)
+                    ConfirmNewGame(mode.FirstRunConfirmation.Value, () => {
+                        draft.TrySetMode(mode.Id, value, true);
+                        ShowDifficulties(page);
+                    }, () => ShowDifficulties(page));
+            });
+        }
+        if (modes.Count > 2)
+            NewGamePager(column, modePage, modes.Count, next => { modePage = next; ShowDifficulties(page); }, back, 2);
         if (error != null) WindowUI.Text(column, resources.Font, error, 17, 36);
         Choice(column, SetupText("setup_start","Start game"), () => SubmitNewGame(page), back);
         Choice(column, SetupText("setup_back","Back"), back, back);
@@ -184,15 +192,15 @@ public sealed partial class MainMenuScene
         return button;
     }
 
-    private void NewGamePager(Transform parent, int page, int count, Action<int> show, Action back)
+    private void NewGamePager(Transform parent, int page, int count, Action<int> show, Action back, int perPage = ChoicesPerPage)
     {
-        if (count <= ChoicesPerPage) return;
+        if (count <= perPage) return;
         var pager = new GameObject("Pages", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
         pager.transform.SetParent(parent, false);
         pager.GetComponent<HorizontalLayoutGroup>().spacing = 12;
         pager.GetComponent<LayoutElement>().preferredHeight = 48;
         Choice(pager.transform, SetupText("setup_previous","Previous"), () => show(page - 1), back, page > 0);
-        Choice(pager.transform, SetupText("setup_page_next","Next"), () => show(page + 1), back, (page + 1) * ChoicesPerPage < count);
+        Choice(pager.transform, SetupText("setup_page_next","Next"), () => show(page + 1), back, (page + 1) * perPage < count);
     }
 
     private static string MarkSelected(string title, bool selected) => selected ? "✓ " + title : title;
@@ -217,6 +225,7 @@ public sealed partial class MainMenuScene
         if (draft == null) return;
         RemoveNewGamePanel();
         newGameFocus = null;
+        modePage = 0;
         draft = null;
         scenarioChoice = null;
         startingPerks = null;

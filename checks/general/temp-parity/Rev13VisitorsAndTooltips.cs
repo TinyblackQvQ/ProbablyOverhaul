@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 // TEMP-PARITY: REV13 stock visitor dates, merchandise and English presentation.
 using System;
 using System.Collections.Generic;
@@ -128,7 +129,7 @@ internal static class Rev13VisitorsAndTooltips
         shop.Mount(runtime);
         try
         {
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
 
             // Water luxury refusal: thirstySpacer vs waterStockpiler vs cluelessTouristBuyer
             using var luxuryWater = reg.ItemFactory.Create(StockItem.Item("bottled_water_premium"));
@@ -137,24 +138,24 @@ internal static class Rev13VisitorsAndTooltips
 
             shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("thirstySpacer")), next: true);
             shop.Get<ShopVisitQueue>().TryCallNext();
-            while (shop.Conversation.IsActive) shop.Conversation.Advance();
-            if (shop.TryQuoteTrade(luxuryWater, out _, out _, true))
+            while (shop.Get<DialogueSession>().IsActive) shop.Get<DialogueSession>().Advance();
+            if (shop.Get<ShopCounterTrade>().TryQuoteTrade(luxuryWater, out _, out _, true))
                 throw new InvalidOperationException("Lower-level water buyer must refuse luxury_item.");
             shop.ActiveTrade.UpdateItem(shop.Player, luxuryWater);
-            if (!shop.Conversation.IsActive || shop.Conversation.Current.Text.Key != "dialogue_no_luxury" || !shop.Conversation.Current.AllowsTrade)
+            if (!shop.Get<DialogueSession>().IsActive || shop.Get<DialogueSession>().Current.Text.Key != "dialogue_no_luxury" || !shop.Get<DialogueSession>().Current.AllowsTrade)
                 throw new InvalidOperationException("Expected dialogue_no_luxury with AllowsTrade=true on counter luxury item.");
-            shop.Conversation.Close();
+            shop.Get<DialogueSession>().Close();
             shop.TryDismissCustomer();
 
             foreach (var allowedWaterGuest in new[] { "waterStockpiler", "cluelessTouristBuyer" })
             {
                 shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer(allowedWaterGuest)), next: true);
                 shop.Get<ShopVisitQueue>().TryCallNext();
-                while (shop.Conversation.IsActive) shop.Conversation.Advance();
+                while (shop.Get<DialogueSession>().IsActive) shop.Get<DialogueSession>().Advance();
                 shop.ActiveTrade.UpdateItem(shop.Player, luxuryWater);
-                if (shop.Conversation.IsActive && shop.Conversation.Current.Text.Key == "dialogue_no_luxury")
+                if (shop.Get<DialogueSession>().IsActive && shop.Get<DialogueSession>().Current.Text.Key == "dialogue_no_luxury")
                     throw new InvalidOperationException(allowedWaterGuest + " should not trigger dialogue_no_luxury.");
-                if (!shop.TryQuoteTrade(luxuryWater, out _, out _, true))
+                if (!shop.Get<ShopCounterTrade>().TryQuoteTrade(luxuryWater, out _, out _, true))
                     throw new InvalidOperationException(allowedWaterGuest + " must accept luxury water.");
                 shop.TryDismissCustomer();
             }
@@ -162,12 +163,12 @@ internal static class Rev13VisitorsAndTooltips
             // poisonBuyer
             shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("poisonBuyer")), next: true);
             shop.Get<ShopVisitQueue>().TryCallNext();
-            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            while (shop.Get<DialogueSession>().IsActive) shop.Get<DialogueSession>().Advance();
             using var poison = reg.ItemFactory.Create(StockItem.Item("zyanide_pill"));
             using var reagent = reg.ItemFactory.Create(StockItem.Item("common_chemical"));
             if (!shop.Counter.PlaceInFirstSpace(poison) || !shop.Counter.PlaceInFirstSpace(reagent) ||
-                !shop.TryQuoteTrade(poison, out _, out _, true) || !shop.TryQuoteTrade(reagent, out _, out _, true) ||
-                shop.TryQuoteTrade(luxuryWater, out _, out _, true))
+                !shop.Get<ShopCounterTrade>().TryQuoteTrade(poison, out _, out _, true) || !shop.Get<ShopCounterTrade>().TryQuoteTrade(reagent, out _, out _, true) ||
+                shop.Get<ShopCounterTrade>().TryQuoteTrade(luxuryWater, out _, out _, true))
                 throw new InvalidOperationException("poisonBuyer interest checks failed.");
             shop.TryDismissCustomer();
             foreach (var p in shop.Counter.Placed.ToArray()) p.Item.Destroy();
@@ -175,18 +176,18 @@ internal static class Rev13VisitorsAndTooltips
 
             void FinishDialogue()
             {
-                for (int step = 0; step < 64 && shop.Conversation.IsActive; step++)
+                for (int step = 0; step < 64 && shop.Get<DialogueSession>().IsActive; step++)
                 {
-                    if (shop.Conversation.Advance()) continue;
-                    var current = shop.Conversation.Current;
+                    if (shop.Get<DialogueSession>().Advance()) continue;
+                    var current = shop.Get<DialogueSession>().Current;
                     if (current?.Choices.Count > 0)
                     {
                         bool picked = false;
                         for (int c = 0; c < current.Choices.Count; c++)
-                            if (shop.Conversation.Choose(c)) { picked = true; break; }
-                        if (!picked) { shop.Conversation.Close(); break; }
+                            if (shop.Get<DialogueSession>().Choose(c)) { picked = true; break; }
+                        if (!picked) { shop.Get<DialogueSession>().Close(); break; }
                     }
-                    else { shop.Conversation.Close(); break; }
+                    else { shop.Get<DialogueSession>().Close(); break; }
                 }
             }
 
@@ -195,7 +196,7 @@ internal static class Rev13VisitorsAndTooltips
             {
                 while (shop.Day < targetDay)
                 {
-                    shop.Player.Properties.Set(ShopPlayerProperties.DaysSinceInjection, 0);
+                    shop.Player.Get<PlayerProperties>().Set(ShopPlayerProperties.DaysSinceInjection, 0);
                     int guard = 0;
                     while (shop.Get<ShopVisitQueue>().TryCallNext() && guard++ < 64)
                     {
@@ -206,11 +207,11 @@ internal static class Rev13VisitorsAndTooltips
                     {
                         FinishDialogue();
                         if (shop.CurrentVisit != null && !shop.TryDismissCustomer())
-                            throw new InvalidOperationException($"Customer {shop.CurrentVisit?.Customer.Id} could not be dismissed on day {shop.Day} (conv={shop.Conversation.IsActive}, allowsDismiss={shop.Conversation.AllowsDismiss}, hasMerchants={shop.HasMerchantCounters}).");
+                            throw new InvalidOperationException($"Customer {shop.CurrentVisit?.Customer.Id} could not be dismissed on day {shop.Day} (conv={shop.Get<DialogueSession>().IsActive}, allowsDismiss={shop.Get<DialogueSession>().AllowsDismiss}, hasMerchants={shop.Get<ShopTravel>().HasMerchantCounters}).");
                     }
-                    shop.SetShutterOpen(false);
+                    shop.Get<ShopStorefront>().SetShutterOpen(false);
                     shop.SetConsoleDay(shop.Day + 1);
-                    shop.SetShutterOpen(true);
+                    shop.Get<ShopStorefront>().SetShutterOpen(true);
                 }
             }
 
@@ -260,7 +261,7 @@ internal static class Rev13VisitorsAndTooltips
                     var vaxPos = shop.FrontCounter.Placed.Single(p => p.Item.Definition.Id.Id == "large_purple_injector");
                     var vax = vaxPos.Item;
                     bool moved = shop.TryMove(ShopArea.FrontCounter, vaxPos.OriginIndex % shop.FrontCounter.Width, vaxPos.OriginIndex / shop.FrontCounter.Width, ShopArea.Counter, 0, 0);
-                    bool quoted = shop.TryQuoteTrade(vax, out _, out long scalperPrice, true);
+                    bool quoted = shop.Get<ShopCounterTrade>().TryQuoteTrade(vax, out _, out long scalperPrice, true);
                     if (!moved || vax.Get<IImmunivax>().Condition != InjectorCondition.Genuine || !quoted || scalperPrice < 160 * 125 / 100)
                         throw new InvalidOperationException($"scalper check failed: moved={moved}, cond={vax.Get<IImmunivax>().Condition}, quoted={quoted}, price={scalperPrice}");
                 }
@@ -325,7 +326,7 @@ internal static class Rev13VisitorsAndTooltips
             }
 
             // UL_HITMAN is unreachable in REV13 (omitted from CreatePerks("FACTION_UPPER_LEVEL")) and must remain disabled.
-            shop.Player.Reputation.ForFaction(FactionRanks.Upper).ChangeRaw(-200);
+            shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Upper).ChangeRaw(-200);
             AdvanceToDay(22);
             while (shop.Get<ShopVisitQueue>().TryCallNext())
             {
@@ -334,7 +335,7 @@ internal static class Rev13VisitorsAndTooltips
                 FinishDialogue();
                 shop.TryDismissCustomer();
             }
-            if (shop.Ending == "hitman")
+            if (shop.Get<RunOutcome>().Ending == "hitman")
                 throw new InvalidOperationException("hitman ending should stay disabled for REV13 parity.");
         }
         finally

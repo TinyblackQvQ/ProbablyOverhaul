@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
@@ -161,7 +162,7 @@ internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, 
         try
         {
             item.Get<IEquipmentGrade>().Grade = (EquipmentGrade)State.Value<int>("grade");
-            if (!shop.PlaceCommissionWorkpiece(item)) throw new InvalidOperationException("Customer property could not be placed.");
+            if (!shop.Get<ShopCounterTrade>().PlaceCommissionWorkpiece(item)) throw new InvalidOperationException("Customer property could not be placed.");
             var choices = new List<Metric> { Metric.Firepower, Metric.Style, Metric.Reliability, Metric.Recoil, Metric.Ergonomics, Metric.Accuracy };
             if (model.Id.Equals(Shotgun)) choices.Remove(Metric.Firepower);
             int main = tier == 1 ? 1 : 2, side = tier == 3 ? 3 : 2, step = 6 + tier * 2;
@@ -270,10 +271,10 @@ internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, 
     }
     private static readonly ResourceId weapon = StockItem.Category("weapon"), firearm = StockItem.Category("firearm");
     private int OrderMarketPercent => (shop.GetMarketPrices()?.CategoryPricePercent(weapon) ?? 0) + (shop.GetMarketPrices()?.CategoryPricePercent(firearm) ?? 0);
-    private long Reward(long basis) => (long)Math.Clamp(decimal.Round(basis * Math.Max(0, 100m + OrderMarketPercent + shop.RetailMarkupPercent) / 100m), 0, long.MaxValue);
+    private long Reward(long basis) => (long)Math.Clamp(decimal.Round(basis * Math.Max(0, 100m + OrderMarketPercent + shop.Get<RunOpening>().RetailMarkupPercent) / 100m), 0, long.MaxValue);
     private long MarketPrice(IGameItem item, bool includeContents = true)
     {
-        decimal rate = Math.Max(0,100m + (shop.GetMarketPrices()?.PricePercent(item) ?? 0) + shop.RetailMarkupPercent);
+        decimal rate = Math.Max(0,100m + (shop.GetMarketPrices()?.PricePercent(item) ?? 0) + shop.Get<RunOpening>().RetailMarkupPercent);
         decimal value = decimal.Round(item.UnitValue * rate / 100m);
         if (includeContents && item.TryGet<ITradeContents>(out var contents))
             foreach (var child in contents.ContainedItems) value += MarketPrice(child);
@@ -320,12 +321,12 @@ internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, 
     }
     public long? Quote(IGameItem item)
     {
-        if (!Pending || !shop.CanDiscussTrade || item == null) return null;
-        return shop.TryQuoteTrade(item, out var direction, out long pay) && direction == TradeDirection.PlayerSells ? pay : null;
+        if (!Pending || !shop.Get<ShopCounterTrade>().CanDiscussTrade || item == null) return null;
+        return shop.Get<ShopCounterTrade>().TryQuoteTrade(item, out var direction, out long pay) && direction == TradeDirection.PlayerSells ? pay : null;
     }
     public bool TrySubmit(IGameItem item, long expectedPrice)
     {
-        return Pending && shop.CurrentVisit == visit && item != null && shop.TryTradeAt(item, TradeDirection.PlayerSells, expectedPrice);
+        return Pending && shop.CurrentVisit == visit && item != null && shop.Get<ShopCounterTrade>().TryTradeAt(item, TradeDirection.PlayerSells, expectedPrice);
     }
     public void Delivered(IGameItem item)
     {
@@ -345,7 +346,7 @@ internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, 
             budget += decimal.Round((shop.GetMarketPrices()?.Value(item,value) ?? value) * .33m);
         }
         State["wantsMelee"] = wantsMelee; State["wantsMunition"] = wantsMunition;
-        visit.Budget = FactionRanks.Budget(shop,visit,(long)Math.Min(long.MaxValue, budget));
+        visit.Get<VisitTrading>().Budget = FactionRanks.Budget(shop,visit,(long)Math.Min(long.MaxValue, budget));
         if (!wantsAmmo && !wantsMelee && !wantsMunition) return;
         State["reply"] = "requests";
         Resume(shop);
@@ -353,23 +354,23 @@ internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, 
     public void Accepted(ShopSession session, TradeDirection direction) => Resume(session);
     public void Resume(ShopSession session)
     {
-        if (session.CurrentVisit != visit || session.Conversation.IsActive || State.Value<string>("reply") is not { } reply) return;
+        if (session.CurrentVisit != visit || session.Get<DialogueSession>().IsActive || State.Value<string>("reply") is not { } reply) return;
         var lines = new List<string>();
-        if (reply == "stay") lines.Add(text.Stay.Format(visit.Budget));
+        if (reply == "stay") lines.Add(text.Stay.Format(visit.Get<VisitTrading>().Budget));
         else
         {
             if (State.Value<string>("ammo") is { } familyId) lines.Add(text.FollowAmmo.Format(FamilyName(ResourceId.Parse(familyId))));
             if (State.Value<bool>("wantsMelee")) lines.Add(text.FollowMelee.Value);
             if (State.Value<bool>("wantsMunition")) lines.Add(text.FollowMunition.Format(text.Munition.Value));
-            lines.Add(text.More.Format(visit.Budget));
+            lines.Add(text.More.Format(visit.Get<VisitTrading>().Budget));
         }
-        session.Conversation.Open(new Conversation("reply", _ => new DialogueLine(name, string.Join(" ", lines), null,
+        session.Get<DialogueSession>().Open(new Conversation("reply", _ => new DialogueLine(name, string.Join(" ", lines), null,
             () => State.Remove("reply")), true));
     }
     private int MeleeBudget => tier == 1 ? 60 : tier == 2 ? 120 : 250;
     public void Cancel()
     {
-        if (Workpiece == null || !shop.TryReleaseCommissionWorkpiece(out var item)) return;
+        if (Workpiece == null || !shop.Get<ShopCounterTrade>().TryReleaseCommissionWorkpiece(out var item)) return;
         if (item.TryGet<IItemSockets>(out var mounts))
             foreach (var socket in mounts.Sockets)
                 if (shop.Player.HeldItems.Contains(socket.Installed) && socket.TryRemove(out var part)) shop.RestoreItem(part);
@@ -382,9 +383,9 @@ internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, 
     {
         if (!Pending) return false;
         if (visit.TryGet<IConversation>(out var greeting)) greeting.Finished=true;
-        session.Conversation.Close();
+        session.Get<DialogueSession>().Close();
         Cancel();
-        State["complete"] = true; State["wantsMelee"] = true; visit.Budget = FactionRanks.Budget(shop,visit,MeleeBudget);
+        State["complete"] = true; State["wantsMelee"] = true; visit.Get<VisitTrading>().Budget = FactionRanks.Budget(shop,visit,MeleeBudget);
         State["reply"] = "stay";
         Resume(shop);
         return true;

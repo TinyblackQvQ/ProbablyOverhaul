@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
@@ -114,7 +115,7 @@ internal static class StationInformant
             scope.On(shop.Events.GetEvent<GenerateShopCustomers>(),queue=>
             {
                 if (queue.Contains(Visitor)) { scope.State["last"]=queue.Day; return; }
-                if (shop.GetMarketEvents() == null || !shop.SkipIntro && queue.Day <= 13 || !leads.Any(l=>!shop.GetMarketEvents().OnCooldown(l.Event))) return;
+                if (shop.GetMarketEvents() == null || !shop.Get<RunOpening>().SkipIntro && queue.Day <= 13 || !leads.Any(l=>!shop.GetMarketEvents().OnCooldown(l.Event))) return;
                 int since=queue.Day-((int?)scope.State["last"] ?? 0);
                 if ((since>=7 || since>=4 && GameplayRandom.Current.Next(100)<25) && queue.TryEnqueue(new ShopVisit(Visitor))) scope.State["last"]=queue.Day;
             });

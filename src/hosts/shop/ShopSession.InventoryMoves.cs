@@ -1,3 +1,5 @@
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Players;
 using System.Collections.Generic;
 using ProbablyOverhaul.Items;
 
@@ -16,8 +18,8 @@ internal readonly struct InventorySurface
     internal bool Outing { get; }
     internal InventorySurface(ShopSession shop, Players.CarrySlot slot) : this()
     {
-        Root = shop.OutingGround;
-        Storage = shop.Player.Carry; Region = new SlotGrid((int)slot,1,1); Outing = true;
+        Root = shop.Get<ShopTravel>().OutingGround;
+        Storage = shop.Player.Get<PlayerCarryInventory>(); Region = new SlotGrid((int)slot,1,1); Outing = true;
     }
     internal InventorySurface(ShopGrid ground, IItemGridStorage contents) : this()
     {
@@ -34,12 +36,12 @@ internal readonly struct InventorySurface
     }
     internal InventorySurface(ShopSession shop, ShopWindowTarget window, IItemInventoryPanel panel, IItemStorageAccess storage, int section) : this()
     {
-        Window = window; Area = window.Area; Outing = window.Pocket.HasValue; Root = Outing ? shop.OutingGround : shop.GetGrid(Area);
+        Window = window; Area = window.Area; Outing = window.Pocket.HasValue; Root = Outing ? shop.Get<ShopTravel>().OutingGround : shop.GetGrid(Area);
         Panel = panel; Storage = storage; Section = section; Region = section >= 0 ? panel.Region(section) : default;
     }
     internal InventorySurface(ShopSession shop, ShopWindowTarget target, IItemStorageAccess storage, int index) : this()
     {
-        Window = target; Area = target.Area; Outing = target.Pocket.HasValue; Root = Outing ? shop.OutingGround : shop.GetGrid(Area); Storage = storage;
+        Window = target; Area = target.Area; Outing = target.Pocket.HasValue; Root = Outing ? shop.Get<ShopTravel>().OutingGround : shop.GetGrid(Area); Storage = storage;
         Region = new SlotGrid(index, 1, 1); Section = 0; Panel = null;
     }
     internal SlotGrid RegionFor(int index)
@@ -130,7 +132,7 @@ internal readonly struct InventorySurface
 
 public partial class ShopSession
 {
-    private sealed class InventoryMove
+    internal sealed class InventoryMove
     {
         internal SlotPlacement From;
         internal int To { get; set; }
@@ -154,23 +156,23 @@ public partial class ShopSession
             bool Reachable(InventorySurface area)
             {
                 if (!area.Outing)
-                    return area.Root == GetGrid(area.Area) && CanAccess(area.Area) && (area.Window == null || CanOpenWindow(area.Window));
-                if (!IsOutside || Ending != null) return false;
-                if (area.Window != null) return CanOpenWindow(area.Window);
-                return area.Root == OutingGround && (area.Storage == null || area.Storage == Player.Carry || area.Storage == OutingBag);
+                    return area.Root == GetGrid(area.Area) && CanAccess(area.Area) && (area.Window == null || Get<ShopItemActions>().CanOpenWindow(area.Window));
+                if (!Get<ShopTravel>().IsOutside || Get<RunOutcome>().Ending != null) return false;
+                if (area.Window != null) return Get<ShopItemActions>().CanOpenWindow(area.Window);
+                return area.Root == Get<ShopTravel>().OutingGround && (area.Storage == null || area.Storage == Player.Get<PlayerCarryInventory>() || area.Storage == Get<ShopTravel>().OutingBag);
             }
             return Reachable(from) && Reachable(to) && (from.Window == null || from.Window.CanTake()) &&
                 (from.Storage is not IItemExportPolicy export || export.CanExportItem(item)) &&
-                !(to.Outing && OutingBag != null && to.Storage == OutingBag && item == Player.Carry[Players.CarrySlot.Backpack]) && !VisitTradeStock.Contains(CurrentVisit, item) && ShopGrid.CanLift(item) &&
-                (to.Storage != null || (to.Outing ? MayLeaveOnGround(item) : Accepts(item,to.Area))) &&
+                !(to.Outing && Get<ShopTravel>().OutingBag != null && to.Storage == Get<ShopTravel>().OutingBag && item == Player.Get<PlayerCarryInventory>()[Players.CarrySlot.Backpack]) && !VisitTradeStock.Contains(CurrentVisit, item) && ShopGrid.CanLift(item) &&
+                (to.Storage != null || (to.Outing ? Get<ShopTravel>().MayLeaveOnGround(item) : Accepts(item,to.Area))) &&
                 to.Window?.Includes(item) != true && (to.Storage is not IStorageInputFilter admission || admission.AcceptsInput(item));
         }
         if (from.Root != GetGrid(from.Area) || to.Root != GetGrid(to.Area)) return false;
         if (from.Storage is IItemExportPolicy exportPolicy && !exportPolicy.CanExportItem(item)) return false;
         if (!CanAccess(from.Area) || !CanAccess(to.Area) || (to.Window == null && !Accepts(item, to.Area))) return false;
-        if (from.Window != null && !CanOpenWindow(from.Window)) return false;
+        if (from.Window != null && !Get<ShopItemActions>().CanOpenWindow(from.Window)) return false;
         if (to.Window == null) return true;
-        if (!CanOpenWindow(to.Window) || VisitTradeStock.Contains(CurrentVisit, item) || to.Window.Includes(item)) return false;
+        if (!Get<ShopItemActions>().CanOpenWindow(to.Window) || VisitTradeStock.Contains(CurrentVisit, item) || to.Window.Includes(item)) return false;
         return to.Storage is not IStorageInputFilter filter || filter.AcceptsInput(item);
     }
 

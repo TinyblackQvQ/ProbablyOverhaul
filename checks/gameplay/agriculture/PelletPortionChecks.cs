@@ -19,7 +19,7 @@ internal static class PelletPortionChecks
         var portions = (IPelletPortions)pellet.Get<IPortionedFishFeed>();
         int initial = portions.MinimumSplitCalories + 1;
         portions.SetCalories(initial);
-        check(shop.TryActivate(ShopArea.Storage, 0, 0), "Split a pellet through inventory activation.");
+        check(shop.Get<ShopItemActions>().TryActivate(ShopArea.Storage, 0, 0), "Split a pellet through inventory activation.");
         var piece = shop.Storage.Placed.Single(x => x.Item != pellet && x.Item.Definition == pellet.Definition).Item;
         var other = (IPelletPortions)piece.Get<IPortionedFishFeed>();
         check(portions.Calories == initial - initial / 2 && other.Calories == initial / 2 && player.HeldItems.Contains(piece),
@@ -28,15 +28,15 @@ internal static class PelletPortionChecks
         check(((IPelletPortions)restored.Get<IPortionedFishFeed>()).Calories == other.Calories, "A split portion retains its calories across save and restore.");
         check(!pellet.Get<IItemTargetTool>().CanUseOn(restored), "An unowned pellet is unavailable for merging.");
         other.SetCalories(other.MaxCalories);
-        check(!shop.TryUseOn(pellet, piece) && portions.Calories == initial - initial / 2, "An over-capacity merge preserves both items.");
+        check(!shop.Get<ShopItemActions>().TryUseOn(pellet, piece) && portions.Calories == initial - initial / 2, "An over-capacity merge preserves both items.");
         other.SetCalories(initial / 2);
         int available = portions.Calories.Value;
         using (var competing = other.TryReserveCalories(-1))
-            check(competing != null && !shop.TryUseOn(piece, pellet) && portions.Calories == available && other.Calories == initial / 2,
+            check(competing != null && !shop.Get<ShopItemActions>().TryUseOn(piece, pellet) && portions.Calories == available && other.Calories == initial / 2,
                 "A reserved source refuses the transfer and releases the destination unchanged.");
-        check(shop.TryUseOn(piece, pellet) && piece.Lifecycle == ItemLifecycle.Destroyed && portions.Calories == initial,
+        check(shop.Get<ShopItemActions>().TryUseOn(piece, pellet) && piece.Lifecycle == ItemLifecycle.Destroyed && portions.Calories == initial,
             "Targeting a second pellet combines calories and consumes exactly one item.");
         portions.SetCalories(portions.MinimumSplitCalories - 1);
-        check(!shop.TryActivate(ShopArea.Storage, 0, 0), "A sub-threshold pellet remains intact.");
+        check(!shop.Get<ShopItemActions>().TryActivate(ShopArea.Storage, 0, 0), "A sub-threshold pellet remains intact.");
     }
 }

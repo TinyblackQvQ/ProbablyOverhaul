@@ -15,15 +15,15 @@ public static class FactionRanks
 
     public static long Budget(ShopSession shop, ShopVisit visit, long basis)
     {
-        var properties = shop.Player.Properties;
+        var properties = shop.Player.Get<PlayerProperties>();
         decimal total = basis;
         void Add(int pct) => total += decimal.Round(basis * (decimal)pct / 100);
         Add(properties.GetOrDefault(ReviewBudgetPercent));
         Add(properties.GetOrDefault(VendorBudgetPercent));
         if (visit.TryGet<ICustomerFaction>(out var faction) && faction.Faction.Equals(Upper) &&
-            shop.Player.Properties.TryGet(ShopPlayerProperties.UpperBudgetBonus, out int bonus)) Add(bonus);
+            shop.Player.Get<PlayerProperties>().TryGet(ShopPlayerProperties.UpperBudgetBonus, out int bonus)) Add(bonus);
         if (shop.TryGet<ShopPromotion>(out var promotion)) Add(promotion.EndorsementBudgetPercent.Value);
-        Add(shop.Attractiveness switch { >= 900 => 100, >= 750 => 75, >= 600 => 50, >= 450 => 25, >= 300 => 10, _ => 0 });
+        Add(shop.Get<ShopAttraction>().Attractiveness switch { >= 900 => 100, >= 750 => 75, >= 600 => 50, >= 450 => 25, >= 300 => 10, _ => 0 });
         return (long)Math.Clamp(total, 0, long.MaxValue);
     }
 
@@ -51,7 +51,7 @@ public static class FactionRanks
             },
             "upper_level" => new[] {
                 Rank("ul_touristtrap", -40, b => b.Modify(UpperVisitorChanceAdjustment, -3)),
-                Rank("ul_petition", -60, b => { b.Modify(PetitionEvidenceBonus, 50); b.Own(b.Player.Reputation.ForFaction(Security).AddLossMultiplier(2)); }, 2f, 1.5f),
+                Rank("ul_petition", -60, b => { b.Modify(PetitionEvidenceBonus, 50); b.Own(b.Player.Get<PlayerReputation>().ForFaction(Security).AddLossMultiplier(2)); }, 2f, 1.5f),
                 Rank("ul_discerning_taste", 0, b => b.Modify(LuxuryShopperVisits, true)),
                 Rank("ul_tips", 20, b => b.Modify(UpperBidBonus, 15), 15),
                 Rank("ul_charity", 40, b => b.Modify(CharityVisits, true)),

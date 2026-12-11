@@ -1,3 +1,5 @@
+using ProbablyOverhaul.Dialogue;
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,11 +29,11 @@ internal static partial class BarterAndOutputDragRegressionChecks
     private static void AdvanceAll(ShopSession shop)
     {
         int guard = 0;
-        while (shop.Conversation.IsActive)
+        while (shop.Get<DialogueSession>().IsActive)
         {
-            Check(shop.Conversation.Current?.Choices.Count == 0,
-                "barter visit must not use DialogueChoice buttons (got choice on line: " + shop.Conversation.Current?.Text?.Key + ")");
-            Check(shop.Conversation.Advance(), "advance dialogue line");
+            Check(shop.Get<DialogueSession>().Current?.Choices.Count == 0,
+                "barter visit must not use DialogueChoice buttons (got choice on line: " + shop.Get<DialogueSession>().Current?.Text?.Key + ")");
+            Check(shop.Get<DialogueSession>().Advance(), "advance dialogue line");
             Check(++guard < 32, "dialogue loop guard");
         }
     }
@@ -73,13 +75,13 @@ internal static partial class BarterAndOutputDragRegressionChecks
         run.Mount(runtime);
         var shop = run.Shop;
         shop.Mount(runtime);
-        shop.SetShutterOpen(true);
-        Check(shop.IsShutterOpen, "open shutter for barter");
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
+        Check(shop.Get<ShopStorefront>().IsShutterOpen, "open shutter for barter");
 
         int tabletRequests = 0;
-        shop.TradeTabletRequested += () => tabletRequests++;
+        shop.Get<ShopCounterTrade>().TradeTabletRequested += () => tabletRequests++;
         int salesSettled = 0;
-        shop.SaleSettled += (_, _) => salesSettled++;
+        shop.Get<ShopCounterTrade>().SaleSettled += (_, _) => salesSettled++;
 
         shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(new ResourceId("ps", "customer", "normalFoodBarter")), next: true);
         Check(shop.Get<ShopVisitQueue>().TryCallNext(), "call normalFoodBarter");
@@ -112,7 +114,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
             -(wirePos.OriginIndex % shop.Storage.Width), -(wirePos.OriginIndex / shop.Storage.Width)), "move wire to counter");
         Check(tabletRequests >= 1, "placing item for barter requests trade tablet");
         Check(!barter.CanAccept, "wire does not satisfy food barter");
-        Check(shop.CanDiscussTrade, "reject reaction keeps trade interactive");
+        Check(shop.Get<ShopCounterTrade>().CanDiscussTrade, "reject reaction keeps trade interactive");
 
         // Save/load mid-visit must keep index=2 and avoid duplicating customer stock
         var snapshot = run.SaveData();
@@ -133,7 +135,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
         s2.RestoreItem(meat, ShopArea.Storage);
         var meatPos = s2.Storage.Position(meat);
         int s2Sales = 0;
-        s2.SaleSettled += (_, _) => s2Sales++;
+        s2.Get<ShopCounterTrade>().SaleSettled += (_, _) => s2Sales++;
         Check(s2.TryPlaceSelection(new InventorySurface(s2, ShopArea.Storage), new InventorySurface(s2, ShopArea.Counter),
             new HashSet<IGameItem> { meat }, default,
             2 - (meatPos.OriginIndex % s2.Storage.Width), -(meatPos.OriginIndex / s2.Storage.Width)), "move food to counter");
@@ -156,8 +158,8 @@ internal static partial class BarterAndOutputDragRegressionChecks
         run.Mount(runtime);
         var shop = run.Shop;
         shop.Mount(runtime);
-        shop.SetShutterOpen(true);
-        Check(shop.IsShutterOpen, "open shutter");
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
+        Check(shop.Get<ShopStorefront>().IsShutterOpen, "open shutter");
 
         foreach (var id in new[] { "storyFoodBarter", "addictBarter", "addictGeneralBarter" })
         {
@@ -180,11 +182,11 @@ internal static partial class BarterAndOutputDragRegressionChecks
         run.Mount(runtime);
         var shop = run.Shop;
         shop.Mount(runtime);
-        shop.SetShutterOpen(true);
-        Check(shop.IsShutterOpen, "open shutter for rewards");
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
+        Check(shop.Get<ShopStorefront>().IsShutterOpen, "open shutter for rewards");
 
         int opened = 0;
-        shop.TradeTabletRequested += () => opened++;
+        shop.Get<ShopCounterTrade>().TradeTabletRequested += () => opened++;
 
         foreach (var visitor in new[] { "eleanorWarned", "serpicoConclusion" })
         {
@@ -341,14 +343,14 @@ internal static partial class BarterAndOutputDragRegressionChecks
         bannedRun.Mount(runtime);
         var bannedShop = bannedRun.Shop;
         bannedShop.Mount(runtime);
-        Check(!bannedShop.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess), "banned_commissary disables CommissaryAccess");
+        Check(!bannedShop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.CommissaryAccess), "banned_commissary disables CommissaryAccess");
         Check(bannedShop.Catalog.TryGetCustomer(stampSellerId, out var stampDef) && !stampDef.Available.Value(bannedShop),
             "scavStamp definition reports unavailable when banned from commissary");
         bannedShop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(stampSellerId));
         Check(bannedShop.Get<ShopVisitQueue>().Count == 0, "direct queue rejects scavStamp under banned_commissary");
 
         using (bannedShop.Events.GetEvent<GenerateShopCustomers>().Subscribe(day => day.TryEnqueue(new ShopVisit(stampSellerId), next:true)))
-            bannedShop.SetShutterOpen(true);
+            bannedShop.Get<ShopStorefront>().SetShutterOpen(true);
         var queue = (Newtonsoft.Json.Linq.JArray)bannedShop.SaveData()["waiting"];
         Check(!queue.Any(visit => (string)visit["customer"] == stampSellerId.FullId),
             "generation rejects a deliberately nominated supplier when the store bans them");
@@ -368,7 +370,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
         run.Mount(runtime);
         var shop = run.Shop;
         shop.Mount(runtime);
-        shop.SetShutterOpen(true);
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
 
         // 1. Writable Output section (BottlePrinter) still allows overlapping shift/rotation of admitted ILiquidContainer items
         var bp = content.ItemFactory.Create(new ResourceId("ps", "item", "bottle_printer"));
@@ -398,9 +400,9 @@ internal static partial class BarterAndOutputDragRegressionChecks
         var j2Pos = shop.Storage.Position(junk2);
         Check(shop.TryMove(ShopArea.Storage, j1Pos.OriginIndex % shop.Storage.Width, j1Pos.OriginIndex / shop.Storage.Width, ShopArea.Counter, 0, 0),
             "move junk1 to counter to open reaction bubble");
-        Check(shop.Conversation.IsActive, "reaction bubble opened");
-        shop.Conversation.Close();
-        using var external = shop.Conversation.Open(
+        Check(shop.Get<DialogueSession>().IsActive, "reaction bubble opened");
+        shop.Get<DialogueSession>().Close();
+        using var external = shop.Get<DialogueSession>().Open(
             new ProbablyOverhaul.Dialogue.Conversation("0", _ => new ProbablyOverhaul.Dialogue.DialogueLine("ext", "interrupt"), allowsDismiss: true));
         Check(shop.TryMove(ShopArea.Storage, j2Pos.OriginIndex % shop.Storage.Width, j2Pos.OriginIndex / shop.Storage.Width, ShopArea.Counter, 1, 0),
             "move junk2 while external conversation is active must not throw");

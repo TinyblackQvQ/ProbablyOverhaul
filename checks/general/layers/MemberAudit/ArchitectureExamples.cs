@@ -12,6 +12,7 @@ internal static class ArchitectureExamples
             ["core/contracts"] = @"
                 namespace ProbablyOverhaul.Components {
                     public interface IComponent {}
+                    public abstract class StatefulComponentHost { public T Get<T>() where T : class, IComponent => null; }
                     public interface IHost { T Get<T>() where T: IComponent; bool TryGet<T>(out T value) where T: IComponent; void Set<T>(T value) where T: IComponent; }
                 }
                 namespace ProbablyOverhaul.Resources {
@@ -24,7 +25,11 @@ internal static class ArchitectureExamples
                 namespace ProbablyOverhaul.Perks { public class PerkDefinition {} }
                 namespace ProbablyOverhaul.Scenes { public interface IWindow {} }
                 namespace ProbablyOverhaul.Shop {
-                    public class ShopSession { public ProbablyOverhaul.NewGame.IRunWorldCalendar Calendar => null; }
+                    public class ReceiptBook : ProbablyOverhaul.Components.IComponent {}
+                    public class ShopSession : ProbablyOverhaul.Components.StatefulComponentHost {
+                        public ProbablyOverhaul.NewGame.IRunWorldCalendar Calendar => null;
+                        public ReceiptBook Book => Get<ReceiptBook>(); // PO-HOST-FORWARDER
+                    }
                 }
                 namespace Shared {
                     public class Consumer {

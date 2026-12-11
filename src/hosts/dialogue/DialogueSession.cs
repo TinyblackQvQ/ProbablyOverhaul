@@ -103,7 +103,7 @@ public class Conversation : IConversation
 }
 
 /// <summary>Executes the supplied conversation. Only the active UI binding is local to the executor.</summary>
-public sealed class DialogueSession
+public sealed class DialogueSession : Components.IComponent
 {
     private Binding active;
     private bool advancing;

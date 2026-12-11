@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Content;
@@ -154,17 +155,19 @@ public sealed class NetworkAccount : IHostStateComponent, IHostComponentLifetime
     ResourceId IHostStateComponent.StateId => SnapshotId;
 
     private readonly ShopSession ownerShop;
+    private readonly ShopCounterTrade counter;
     private bool changing, removed;
     internal NetworkAccount(ShopSession shop)
     {
         ownerShop = shop;
-        shop.ExchangeSettled += SettleFavor;
+        counter = shop.Get<ShopCounterTrade>();
+        counter.ExchangeSettled += SettleFavor;
     }
 
     private void SettleFavor(Trading.TradeReceipt receipt)
     {
-        if (ownerShop.Difficulty?.TradeFavorRate is > 0m)
-            AddNetworkFavor((long)decimal.Round(receipt.QuotedPrice * ownerShop.Difficulty.TradeFavorRate));
+        if (ownerShop.Get<RunOpening>().Difficulty?.TradeFavorRate is > 0m)
+            AddNetworkFavor((long)decimal.Round(receipt.QuotedPrice * ownerShop.Get<RunOpening>().Difficulty.TradeFavorRate));
     }
 
     private readonly struct Change : IDisposable
@@ -207,7 +210,7 @@ public sealed class NetworkAccount : IHostStateComponent, IHostComponentLifetime
     {
         if (removed) return;
         removed = true;
-        ownerShop.ExchangeSettled -= SettleFavor;
+        counter.ExchangeSettled -= SettleFavor;
         var bindings = new List<NetworkBenefitBinding>(heldBenefits.Values);
         heldBenefits.Clear();
         networkPurchases.Clear();
@@ -228,10 +231,10 @@ public sealed class NetworkAccount : IHostStateComponent, IHostComponentLifetime
     public Events.IEventSource<NetworkUpgradePurchase> NetworkUpgradePurchased => ownerShop.Events.GetEvent<NetworkUpgradePurchase>();
     public int? PurchasedOn(ResourceId id) => networkPurchases.TryGetValue(id,out var purchase) && purchase.Held ? purchase.Day : null;
     public bool HasNetworkUpgrade(ResourceId id) => networkPurchases.TryGetValue(id,out var purchase) && purchase.Held;
-    public int NetworkFavor => ownerShop.Player.Properties.GetOrDefault(ShopPlayerProperties.NetworkFavor);
+    public int NetworkFavor => ownerShop.Player.Get<PlayerProperties>().GetOrDefault(ShopPlayerProperties.NetworkFavor);
     internal void AddNetworkFavor(long value)
     {
-        if (value > 0) ownerShop.Player.Properties.Set(ShopPlayerProperties.NetworkFavor,(int)Math.Min(int.MaxValue,NetworkFavor + (decimal)value));
+        if (value > 0) ownerShop.Player.Get<PlayerProperties>().Set(ShopPlayerProperties.NetworkFavor,(int)Math.Min(int.MaxValue,NetworkFavor + (decimal)value));
     }
     internal int NetworkCooldown(NetworkUpgradeDefinition upgrade) =>
         upgrade.RenewalDays is int days && networkPurchases.TryGetValue(upgrade.Id,out var previous) && previous.Day >= 0
@@ -241,9 +244,9 @@ public sealed class NetworkAccount : IHostStateComponent, IHostComponentLifetime
 
     public long NetworkPrice(NetworkUpgradeDefinition upgrade)
     {
-        decimal factor = ownerShop.Difficulty?.UpgradePriceMultiplier ?? 1;
-        factor *= Math.Max(0m, 100m - ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.NetworkDiscountPercent)) / 100m;
-        if (ownerShop.Player.Properties.TryGet(ShopPlayerProperties.NetworkPricePercent, out int percent)) factor *= percent / 100m;
+        decimal factor = ownerShop.Get<RunOpening>().Difficulty?.UpgradePriceMultiplier ?? 1;
+        factor *= Math.Max(0m, 100m - ownerShop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.NetworkDiscountPercent)) / 100m;
+        if (ownerShop.Player.Get<PlayerProperties>().TryGet(ShopPlayerProperties.NetworkPricePercent, out int percent)) factor *= percent / 100m;
         networkPurchases.TryGetValue(upgrade.Id, out var purchase);
         decimal basis = Math.Min(long.MaxValue, upgrade.Price.Value + (decimal)upgrade.RenewalCostIncrease * purchase.Count);
         decimal amount = decimal.Round(basis * factor);
@@ -288,7 +291,7 @@ public sealed class NetworkAccount : IHostStateComponent, IHostComponentLifetime
     }
     public bool CanPurchaseNetworkUpgrade(NetworkUpgradeDefinition upgrade)
     {
-        if (upgrade == null || ownerShop.Ending != null || ownerShop.IsOutside || (decimal)ownerShop.Player.Get<IPlayerWallet>().Balance + NetworkFavor < NetworkPrice(upgrade) || HasNetworkUpgrade(upgrade.Id) ||
+        if (upgrade == null || ownerShop.Get<RunOutcome>().Ending != null || ownerShop.Get<ShopTravel>().IsOutside || (decimal)ownerShop.Player.Get<IPlayerWallet>().Balance + NetworkFavor < NetworkPrice(upgrade) || HasNetworkUpgrade(upgrade.Id) ||
             !ownerShop.Catalog.Results.Get(BuiltInFlows.NetworkUpgrades).TryGet(upgrade.Id,out var entry) || !ReferenceEquals(entry,upgrade) ||
             !upgrade.IsVisible.Value(ownerShop)) return false;
         if (networkPurchases.TryGetValue(upgrade.Id,out var previous) && previous.Day >= 0 &&
@@ -330,7 +333,7 @@ public sealed class NetworkAccount : IHostStateComponent, IHostComponentLifetime
                 throw;
             }
             int favor = (int)Math.Min(cost,NetworkFavor);
-            if (favor > 0) ownerShop.Player.Properties.Set(ShopPlayerProperties.NetworkFavor,NetworkFavor-favor);
+            if (favor > 0) ownerShop.Player.Get<PlayerProperties>().Set(ShopPlayerProperties.NetworkFavor,NetworkFavor-favor);
             if (cost > favor) ownerShop.Player.Get<IPlayerWallet>().Add(favor-cost);
             ownerShop.RecordBusiness(BusinessStatEvent.NetworkUpgrade, cost - favor);
             ownerShop.RestoreItems(items);

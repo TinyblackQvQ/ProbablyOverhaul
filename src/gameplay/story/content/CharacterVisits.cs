@@ -1,3 +1,5 @@
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -30,7 +32,7 @@ internal static class CharacterVisits
         string guest = offset switch
         {
             0 => "georgio1", 3 => "georgio1_1", 6 => "georgio_backpack",
-            9 when shop.Player.Properties.Get(ShopPlayerProperties.CanScavenge) => "georgio_assistance",
+            9 when shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.CanScavenge) => "georgio_assistance",
             12 => "georgio2", 16 => "georgio3", 21 => "georgio_luck_intro", 26 => "georgio_luck_sale", 31 => "georgio4", _ => null
         };
         if (guest != null) add(guest);
@@ -132,7 +134,7 @@ internal static class CharacterVisits
             new ResourceId("ps", "story", name), ShopSession.StoreScene, scope =>
             {
                 var shop = scope.Scene<ShopSession>();
-                if (shop.Endless) return;
+                if (shop.Get<RunOpening>().Endless) return;
                 scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), day => generate(scope, shop, name =>
                 {
                     var id = OpeningSchedule.Customer(name);

@@ -14,7 +14,7 @@ public static class InventoryOrganization
     public static bool IsPinned(IGameItem item) => item?.Categories.Contains(Pinned) == true;
     public static bool SetPinned(ShopSession shop, IGameItem item, bool value)
     {
-        if (item == null || !shop.CanUseHeldItem(item) || item.Definition.DefaultCategoryRegistry?.TryGet(Pinned, out var category) != true) return false;
+        if (item == null || !shop.Get<ShopItemActions>().CanUseHeldItem(item) || item.Definition.DefaultCategoryRegistry?.TryGet(Pinned, out var category) != true) return false;
         return item.Categories.Set(category, value);
     }
 

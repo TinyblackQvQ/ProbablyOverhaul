@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -30,7 +31,7 @@ internal sealed partial class ShopRunSummary
         {
             if (i % 3 == 0) b.BeginRow(14);
             var faction = factions[i];
-            int standing = (int)shop.Player.Reputation.ForFaction(faction.Id).Amount;
+            int standing = (int)shop.Player.Get<PlayerReputation>().ForFaction(faction.Id).Amount;
             b.BeginPanel(390.66666f,-1,TextAnchor.UpperLeft,12);
             Expand(b.CurrentContainer); Padding(b.CurrentContainer,18,12);
             Label(b,faction.Name.Resolve(shop.Text),16,Grey,wrap:false);

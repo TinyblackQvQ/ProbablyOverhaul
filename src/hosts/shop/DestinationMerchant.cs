@@ -18,50 +18,51 @@ public class DestinationMerchant
     }
 }
 
-public partial class ShopSession
+public sealed partial class ShopTravel
 {
-    private ShopGrid awayCounter, awayStock;
-    public bool HasMerchantCounters => awayCounter != null;
-    internal bool TradingCounterOpen => IsOutside ? HasMerchantCounters : IsShutterOpen;
+    internal ShopGrid AwayCounter { get; private set; }
+    internal ShopGrid AwayStock { get; private set; }
+    public bool HasMerchantCounters => AwayCounter != null;
+    internal bool TradingCounterOpen => IsOutside ? HasMerchantCounters : shop.Get<ShopStorefront>().IsShutterOpen;
 
-    private void CreateMerchantCounters(DestinationMerchant merchant)
+    internal void CreateMerchantCounters(DestinationMerchant merchant)
     {
-        var home = HomeGrid(ShopArea.Counter);
-        awayCounter = new ShopGrid(home.Width, home.Height) { Session = this, Area = ShopArea.Counter };
-        awayStock = new ShopGrid(merchant.StockWidth, merchant.StockHeight) { Session = this, Area = ShopArea.FrontCounter };
-        foreach (var grid in new[] { awayCounter, awayStock })
+        var home = shop.HomeGrid(ShopArea.Counter);
+        AwayCounter = new ShopGrid(home.Width, home.Height) { Session = shop, Area = ShopArea.Counter };
+        AwayStock = new ShopGrid(merchant.StockWidth, merchant.StockHeight) { Session = shop, Area = ShopArea.FrontCounter };
+        foreach (var grid in new[] { AwayCounter, AwayStock })
         {
-            grid.SetTemperatureScope(Temperatures);
-            if (runtime != null) grid.Mount(runtime);
+            grid.SetTemperatureScope(shop.Temperatures);
+            if (shop.Runtime != null) grid.Mount(shop.Runtime);
         }
     }
 
-    private void EnterMerchant(DestinationMerchant merchant)
+    internal void EnterMerchant(DestinationMerchant merchant)
     {
-        if (!Catalog.TryGetCustomer(merchant.Customer, out var definition) || definition.Trade == null)
+        if (!shop.Catalog.TryGetCustomer(merchant.Customer, out var definition) || definition.Trade == null)
             throw new InvalidOperationException("The destination requires a registered trading customer: " + merchant.Customer);
         CreateMerchantCounters(merchant);
         var visit = new ShopVisit(merchant.Customer);
-        try { StartVisit(visit, definition); }
+        try { shop.StartVisit(visit, definition); }
         catch { visit.Dispose(); throw; }
-        OpenCustomerConversation();
+        shop.OpenCustomerConversation();
     }
 
-    private void LeaveMerchant()
+    internal void LeaveMerchant()
     {
-        if (CurrentVisit != null) Depart();
+        if (shop.CurrentVisit != null) shop.Depart();
         void ReturnGoods(IGameItem item) => ReturnToShop(item, ShopArea.Counter);
-        awayCounter.TransferContentsTo(ReturnGoods);
-        awayStock.TransferContentsTo(ReturnGoods);
+        AwayCounter.TransferContentsTo(ReturnGoods);
+        AwayStock.TransferContentsTo(ReturnGoods);
         Outing.Ground?.TransferContentsTo(ReturnGoods);
         ReleaseMerchantCounters();
     }
 
-    private void ReleaseMerchantCounters()
+    internal void ReleaseMerchantCounters()
     {
-        if (awayCounter == null) return;
-        awayCounter.Unmount(); awayStock.Unmount();
-        awayCounter.DestroyContents(); awayStock.DestroyContents();
-        awayCounter = awayStock = null;
+        if (AwayCounter == null) return;
+        AwayCounter.Unmount(); AwayStock.Unmount();
+        AwayCounter.DestroyContents(); AwayStock.DestroyContents();
+        AwayCounter = AwayStock = null;
     }
 }

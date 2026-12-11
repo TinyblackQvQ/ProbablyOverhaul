@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Resources;
@@ -19,7 +20,7 @@ internal static class WantedEncounters
             c.Customer.Data["arthur.pleaded"] = true;
             c.Customer.Set<ICounterDismissal>(new ArthurDismissal());
             var name = new DialogueText("ClientName","name_lower_levels_citizen");
-            c.Shop.Conversation.Open(new Conversation("1", key => new DialogueLine(name,
+            c.Shop.Get<DialogueSession>().Open(new Conversation("1", key => new DialogueLine(name,
                 new DialogueText("Dialogue","dialog_wanted3_plea_" + key),key == "1" ? "2" : key == "2" ? "3" : null),true));
             return true;
         };
@@ -59,10 +60,10 @@ internal static class WantedEncounters
         {
             if ((bool?)visit.Data["arthur.spared"] == true) return false;
             visit.Data["arthur.spared"] = true;
-            shop.Conversation.Open(new Conversation("thanks", _ => new DialogueLine(new DialogueText("ClientName","name_lower_levels_citizen"),
+            shop.Get<DialogueSession>().Open(new Conversation("thanks", _ => new DialogueLine(new DialogueText("ClientName","name_lower_levels_citizen"),
                 new DialogueText("Dialogue","dialog_wanted3_thanks"))), () => {
                 if (shop.CurrentVisit != visit) return;
-                shop.Player.Reputation.ForFaction(Revolution).Change(15);
+                shop.Player.Get<PlayerReputation>().ForFaction(Revolution).Change(15);
                 shop.TryDismissCustomer();
             });
             return true;

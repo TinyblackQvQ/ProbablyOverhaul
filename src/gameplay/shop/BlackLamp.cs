@@ -63,7 +63,7 @@ internal sealed class BlackLamp : ItemComponent, IDisplaySignal, IDisplayVisitor
     public int Chance(ShopSession shop)
     {
         int count = shop.Get<DisplaySignals>().Count(Customer);
-        return count == 0 ? 0 : Math.Clamp(count * chances[target] + (int)shop.Player.Reputation.ForFaction(FactionRanks.Market).Amount / 2, 0, 95);
+        return count == 0 ? 0 : Math.Clamp(count * chances[target] + (int)shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Market).Amount / 2, 0, 95);
     }
     public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {

@@ -48,6 +48,9 @@ public static class BuiltInFlows
     public static readonly ContentFlow<DefinitionWriter<DifficultyDefinition>, NewGameCatalog> Difficulties =
         new(Id("difficulties"));
 
+    public static readonly ContentFlow<DefinitionWriter<RunModeDefinition>, NewGameCatalog> RunModes = new(Id("run_modes"));
+    public static readonly ContentFlow<DefinitionWriter<RunEndingDefinition>, NewGameCatalog> RunEndings = new(Id("run_endings"));
+
     public static readonly ContentFlow<PlayerPropertyWriter, PlayerPropertyRegistry> PlayerProperties = PlayerPropertyRegistration.Flow;
     public static readonly ContentFlow<DefinitionWriter<PerkDefinition>, PerkRegistry> Perks =
         new(Id("perks"));
@@ -201,6 +204,8 @@ public static class BuiltInFlows
                 p => new PlayerPerks(p, catalog), nameof(catalog.CreatePlayerPerks));
         });
         Definitions(StartingScenarios, content.NewGame.Register, content.NewGame.CloseScenarios);
+        Definitions(RunModes, content.NewGame.Register, () => content.NewGame);
+        Definitions(RunEndings, content.NewGame.Register, () => content.NewGame);
         Definitions(Difficulties, content.NewGame.Register, () => content.NewGame, content.NewGame.Publish);
         Definitions(Factions, content.Shop.Register, content.Shop.CloseFactions);
         Definitions(PhoneContacts, content.Shop.Register, content.Shop.CloseContacts);

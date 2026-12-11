@@ -77,7 +77,7 @@ public partial class UnityShopScene
 
     private event Action WindowLanguageChanged;
     private WindowLifetime ItemWindowLifetime(ShopWindowTarget target) =>
-        new(visuals.ControlSkin, () => shop.CanOpenWindow(target), shop.Text, (mount, refresh) =>
+        new(visuals.ControlSkin, () => shop.Get<ShopItemActions>().CanOpenWindow(target), shop.Text, (mount, refresh) =>
         {
             WindowLanguageChanged += refresh;
             mount.OnClose(() => WindowLanguageChanged -= refresh);
@@ -173,7 +173,7 @@ public partial class UnityShopScene
     public void PresentInspection(ShopWindowTarget target)
     {
         if (target?.Item == null) return;
-        bool canRead = shop.CanOpenWindow(target, readOnly: true);
+        bool canRead = shop.Get<ShopItemActions>().CanOpenWindow(target, readOnly: true);
         var built = canRead ? ItemWindows.Build(target.Item) : null;
         var inspected = built is ItemHostedWindow builtHosted && builtHosted.Window is InspectionWindow builtInspection
             ? builtInspection.Target
@@ -181,7 +181,7 @@ public partial class UnityShopScene
         foreach (var pair in componentWindows)
         {
             if (pair.Value.Window is InspectionWindow open && ReferenceEquals(open.Target, inspected) &&
-                shop.CanOpenWindow(pair.Value.Target, pair.Value.ReadOnly) &&
+                shop.Get<ShopItemActions>().CanOpenWindow(pair.Value.Target, pair.Value.ReadOnly) &&
                 IsInspectionTargetPresent(pair.Key, open.Target) &&
                 Windows.Focus(pair.Value.Window))
             {
@@ -218,24 +218,24 @@ public partial class UnityShopScene
         Vector2? screenPoint, ItemWindowContent prebuilt)
     {
         var item = target.Item;
-        if (!shop.CanOpenWindow(target, readOnly: true)) return false;
+        if (!shop.Get<ShopItemActions>().CanOpenWindow(target, readOnly: true)) return false;
         if (prebuilt is null or ItemPanelWindow && customWindows.TryGetValue(item, out var custom))
         {
-            if (shop.CanOpenWindow(custom.Target, custom.ReadOnly)) { Windows.Focus(custom.Window); return true; }
+            if (shop.Get<ShopItemActions>().CanOpenWindow(custom.Target, custom.ReadOnly)) { Windows.Focus(custom.Window); return true; }
             CloseCustomWindow(item);
         }
         if (prebuilt is null or ItemInventoryWindow && openInventories.TryGetValue(item, out var existing))
         {
-            if (shop.CanOpenWindow(existing.Target, existing.ReadOnly)) { Windows.Focus(existing.Frame); return true; }
+            if (shop.Get<ShopItemActions>().CanOpenWindow(existing.Target, existing.ReadOnly)) { Windows.Focus(existing.Frame); return true; }
             CloseInventory(item);
         }
         if (prebuilt is null or ItemHostedWindow && componentWindows.TryGetValue(item, out var existingWindow))
         {
-            if (shop.CanOpenWindow(existingWindow.Target, existingWindow.ReadOnly) && Windows.Focus(existingWindow.Window)) return true;
+            if (shop.Get<ShopItemActions>().CanOpenWindow(existingWindow.Target, existingWindow.ReadOnly) && Windows.Focus(existingWindow.Window)) return true;
             Windows.Close(existingWindow.Window);
         }
         var content = prebuilt ?? ItemWindows.Build(item);
-        if (content == null || !shop.CanOpenWindow(target, content.ReadOnly)) return false;
+        if (content == null || !shop.Get<ShopItemActions>().CanOpenWindow(target, content.ReadOnly)) return false;
         if (!placement.HasValue && content.OpenBesideItem)
         {
             if (anchor == null && !target.Pocket.HasValue && GetView(target.Area).ItemImages.TryGetValue(target.Root, out var icon)) anchor = icon.rectTransform;
@@ -470,7 +470,7 @@ public partial class UnityShopScene
 
                 slot.Read = (cell, screenPoint) =>
                 {
-                    if (!shop.CanOpenWindow(view.Target, readOnly: true) || cell.MainIndex < 0) return;
+                    if (!shop.Get<ShopItemActions>().CanOpenWindow(view.Target, readOnly: true) || cell.MainIndex < 0) return;
                     int slotIndex = cell.MainIndex;
                     var child = view.Storage.GetSlot(slotIndex).Item;
                     if (child != null) DoubleClickItem(new ShopWindowTarget(target, view.Storage, slotIndex, child), cell.Icon?.rectTransform ?? (RectTransform)cell.transform, screenPoint);
@@ -543,7 +543,7 @@ public partial class UnityShopScene
             void Execute()
             {
                 PlayControlClick();
-                shop.TryExecutePanelCommand(view.Target, commands, index);
+                shop.Get<ShopItemActions>().TryExecutePanelCommand(view.Target, commands, index);
                 UpdateInventoryWindow(view);
             }
             var button = view.Controls == null ? AddAction(parent, label, Execute) : resources.Button(parent, label, Execute);
@@ -571,14 +571,14 @@ public partial class UnityShopScene
         ReleaseLayoutPreview();
         ClearLongPress();
         if (data.button != PointerEventData.InputButton.Left || !openInventories.TryGetValue(slot.Target.Item, out var view) ||
-            !shop.CanOpenWindow(view.Target)) return;
+            !shop.Get<ShopItemActions>().CanOpenWindow(view.Target)) return;
         if (visuals.QuickMove?.Invoke() != null) return;
         if (slot.Item != null)
         {
             var slotTarget = new ShopWindowTarget(slot.Target, view.Storage, slot.MainIndex, slot.Item);
             if (DispatchPointerInteraction(slotTarget, Gameplay.ItemInteractionKind.DragBegin,
                 Gameplay.ToolTarget.ForItem(slot.Item, VisitTradeStock.Contains(shop.CurrentVisit, slot.Target.Root)),
-                0, 1, data.pressPosition, !shop.CanInteractWith(slotTarget)) != Gameplay.ItemInteractionResult.Pass) return;
+                0, 1, data.pressPosition, !shop.Get<ShopItemActions>().CanInteractWith(slotTarget)) != Gameplay.ItemInteractionResult.Pass) return;
             if (!CanExportFromInventory(view, slot.Item)) return;
         }
         if (selectedInventory != view) ClearInventorySelection();
@@ -724,7 +724,7 @@ public partial class UnityShopScene
         try
         {
             if (innerBand) { InnerDrag(data); bandCompletedFrame = Time.frameCount; SelectionChanged?.Invoke(); return; }
-            if (!shop.CanOpenWindow(view.Target)) return;
+            if (!shop.Get<ShopItemActions>().CanOpenWindow(view.Target)) return;
             var travel = data.pointerCurrentRaycast.gameObject?.GetComponentInParent<OutingGridInput>();
             if (travel != null)
             {
@@ -773,7 +773,7 @@ public partial class UnityShopScene
                 {
                     if (cell.Item == null || cell.Index != cell.MainIndex || !view.Selection.Contains(cell.Item)) continue;
                     var source = new ShopWindowTarget(view.Target, view.Storage, cell.Index, cell.Item);
-                    if (shop.DropOn(source, target) == Gameplay.ItemDropResult.Accept && source.Item.Lifecycle == ItemLifecycle.Alive && OpensToolView(source.Item)) reading = source;
+                    if (shop.Get<ShopItemActions>().DropOn(source, target) == Gameplay.ItemDropResult.Accept && source.Item.Lifecycle == ItemLifecycle.Alive && OpensToolView(source.Item)) reading = source;
                 }
                 RefreshAfterInventoryAction(drop?.Area);
                 if (reading != null) PresentInspection(reading);
@@ -794,7 +794,7 @@ public partial class UnityShopScene
                     if (cell.Item == null || cell.Index != cell.MainIndex || !view.Selection.Contains(cell.Item)) continue;
                     if (!cell.Item.TryGet<Gameplay.IEquippable>(out _)) break;
                     var source = new ShopWindowTarget(view.Target, view.Storage, cell.Index, cell.Item);
-                    if (shop.TryUseTool(source, Gameplay.ToolTarget.ForControl(fixture.ControlKey), out bool opensWindow))
+                    if (shop.Get<ShopItemActions>().TryUseTool(source, Gameplay.ToolTarget.ForControl(fixture.ControlKey), out bool opensWindow))
                     {
                         RefreshAfterInventoryAction();
                         if (opensWindow && cell.Item.Lifecycle == ItemLifecycle.Alive) PresentInspection(source);
@@ -825,7 +825,7 @@ public partial class UnityShopScene
                 var child = cell.Item;
                 if (child == null || cell.MainIndex != cell.Index || !view.Selection.Contains(child) ||
                     !ReferenceEquals(view.Storage.GetSlot(cell.Index)?.Item, child)) continue;
-                if (shop.TryEject(view.Area, host % grid.Width, host / grid.Width, cell.Index, drop?.Area ?? fixture.Area, null, view.Target, formation))
+                if (shop.Get<ShopItemActions>().TryEject(view.Area, host % grid.Width, host / grid.Width, cell.Index, drop?.Area ?? fixture.Area, null, view.Target, formation))
                     view.Selection.Remove(child);
             }
             RefreshItems(dest); UpdateInventoryWindow(view); PaintInnerSelection(view);
@@ -850,18 +850,18 @@ public partial class UnityShopScene
     private void UpdateInventories()
     {
         foreach (var pair in componentWindows)
-            if (!shop.CanOpenWindow(pair.Value.Target, pair.Value.ReadOnly) ||
+            if (!shop.Get<ShopItemActions>().CanOpenWindow(pair.Value.Target, pair.Value.ReadOnly) ||
                 (pair.Value.Window is InspectionWindow openInspection && !IsInspectionTargetPresent(pair.Key, openInspection.Target)))
                 closedInventories.Add(pair.Key);
         foreach (var item in closedInventories)
             if (componentWindows.Remove(item, out var entry)) Windows.Close(entry.Window);
         closedInventories.Clear();
         foreach (var pair in customWindows)
-            if (!shop.CanOpenWindow(pair.Value.Target, pair.Value.ReadOnly)) closedInventories.Add(pair.Key);
+            if (!shop.Get<ShopItemActions>().CanOpenWindow(pair.Value.Target, pair.Value.ReadOnly)) closedInventories.Add(pair.Key);
         foreach (var item in closedInventories) CloseCustomWindow(item);
         closedInventories.Clear();
         foreach (var pair in openInventories)
-            if (pair.Value.KeepOpen?.Invoke() != false && shop.CanOpenWindow(pair.Value.Target, pair.Value.ReadOnly)) UpdateInventoryWindow(pair.Value);
+            if (pair.Value.KeepOpen?.Invoke() != false && shop.Get<ShopItemActions>().CanOpenWindow(pair.Value.Target, pair.Value.ReadOnly)) UpdateInventoryWindow(pair.Value);
             else closedInventories.Add(pair.Key);
         foreach (var item in closedInventories) CloseInventory(item);
         closedInventories.Clear();
@@ -1043,7 +1043,7 @@ internal sealed class ShopInnerSlot : MonoBehaviour, IPointerDownHandler, IBegin
         if (data.button != PointerEventData.InputButton.Left || Item == null) return;
         var itemTarget = Scene.ResolveInnerTarget(this);
         if (itemTarget == null) return;
-        if (Scene.Session.DispatchItemInput(itemTarget, new Gameplay.ItemInputEvent(Item, Gameplay.ItemInputKind.PointerDown,
+        if (Scene.Session.Get<ShopItemActions>().DispatchItemInput(itemTarget, new Gameplay.ItemInputEvent(Item, Gameplay.ItemInputKind.PointerDown,
             pointerButton: 0, screenX: data.pressPosition.x, screenY: data.pressPosition.y,
             target: Gameplay.ToolTarget.ForItem(Item, VisitTradeStock.Contains(Scene.Session.CurrentVisit, Target.Root)))) == Gameplay.ItemInputResult.Block)
             return;
@@ -1059,7 +1059,7 @@ internal sealed class ShopInnerSlot : MonoBehaviour, IPointerDownHandler, IBegin
             else if (Item != null && Scene.ResolveInnerTarget(this) is { } itemTarget)
                 Scene.DispatchPointerInteraction(itemTarget, Gameplay.ItemInteractionKind.Click,
                     Gameplay.ToolTarget.ForItem(Item, VisitTradeStock.Contains(Scene.Session.CurrentVisit, Target.Root)),
-                    0, data.clickCount, data.position, !Scene.Session.CanInteractWith(itemTarget));
+                    0, data.clickCount, data.position, !Scene.Session.Get<ShopItemActions>().CanInteractWith(itemTarget));
         }
     }
     public void OnPointerEnter(PointerEventData data) => Scene.HoverSlot(this, data);

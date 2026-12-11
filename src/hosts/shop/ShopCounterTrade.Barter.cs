@@ -5,7 +5,7 @@ using ProbablyOverhaul.Trading;
 
 namespace ProbablyOverhaul.Shop;
 
-public partial class ShopSession
+public sealed partial class ShopCounterTrade
 {
     private bool settlingCounterBarter;
     internal bool BarterSettling => settlingCounterBarter;
@@ -20,11 +20,11 @@ public partial class ShopSession
     public bool TrySettleCounterBarter(Func<IReadOnlyList<IGameItem>> selectPayments, bool moveToCounter = true)
     {
         if (selectPayments == null) throw new ArgumentNullException(nameof(selectPayments));
-        RequireSessionThread();
-        if (committingTrade || changing) return false;
-        RequireServiceAccess();
-        var visit = CurrentVisit;
-        var session = ActiveTrade;
+        shop.RequireSessionThread();
+        if (CommittingTrade || shop.ChangingInventory) return false;
+        shop.RequireServiceAccess();
+        var visit = shop.CurrentVisit;
+        var session = shop.ActiveTrade;
         List<Exception> errors = null;
         void Collect(Exception error) => (errors ??= new()).Add(error);
         void Attempt(Action action)
@@ -36,7 +36,7 @@ public partial class ShopSession
         settlingCounterBarter = true;
         try
         {
-            if (visit == null || session == null || !TradingCounterOpen || !VisitAllowsTrade ||
+            if (visit == null || session == null || !shop.Get<ShopTravel>().TradingCounterOpen || !VisitAllowsTrade ||
                 !visit.TryGet<ICounterBarterGoods>(out var goods) || !goods.CanSettle) return false;
             var settlement = goods.Settlement;
             if (settlement == null || settlement.Completed) return false;
@@ -47,11 +47,11 @@ public partial class ShopSession
             var distinct = new HashSet<IGameItem>(ItemReferenceComparer.Instance);
             foreach (var item in payments)
             {
-                if (item?.Lifecycle != ItemLifecycle.Alive || VisitTradeStock.Contains(CurrentVisit, item) || !Counter.Contains(item) ||
+                if (item?.Lifecycle != ItemLifecycle.Alive || VisitTradeStock.Contains(shop.CurrentVisit, item) || !shop.Counter.Contains(item) ||
                     !ShopGrid.CanLift(item) || !distinct.Add(item)) return false;
                 long value = TradeValue.Of(item);
                 if (value < 0) return false;
-                staged.Add((new TradeReceipt(visit, Player, item, value), Counter.Position(item).OriginIndex));
+                staged.Add((new TradeReceipt(visit, shop.Player, item, value), shop.Counter.Position(item).OriginIndex));
             }
             foreach (var item in goods.Items)
             {
@@ -59,41 +59,41 @@ public partial class ShopSession
                 rewards.Add(item);
             }
             if (rewards.Count == 0 || !goods.CanSettle || !ReferenceEquals(goods.Settlement, settlement) ||
-                CurrentVisit != visit || ActiveTrade != session ||
+                shop.CurrentVisit != visit || shop.ActiveTrade != session ||
                 !visit.TryGet<ICounterBarterGoods>(out var active) || !ReferenceEquals(active, goods)) return false;
             // Appraisal and eligibility call public policies. Recheck the actual titles and positions after those callbacks.
             foreach (var reward in rewards)
                 if (!IsBarterGood(reward)) return false;
             foreach (var entry in staged)
-                if (VisitTradeStock.Contains(CurrentVisit, entry.Receipt.Item) || !Counter.Contains(entry.Receipt.Item) ||
-                    Counter.Position(entry.Receipt.Item).OriginIndex != entry.Origin) return false;
+                if (VisitTradeStock.Contains(shop.CurrentVisit, entry.Receipt.Item) || !shop.Counter.Contains(entry.Receipt.Item) ||
+                    shop.Counter.Position(entry.Receipt.Item).OriginIndex != entry.Origin) return false;
 
-            var frontRewards = moveToCounter ? rewards.FindAll(FrontCounter.Contains) : null;
+            var frontRewards = moveToCounter ? rewards.FindAll(shop.FrontCounter.Contains) : null;
             var transfer = ItemPossession.BeginTransfer();
             bool committed = false;
             int attemptedPayments = 0;
-            changing = true;
+            shop.ChangingInventory = true;
             try
             {
                 bool exported = true;
                 while (exported && attemptedPayments < staged.Count)
-                    exported = Counter.Export(staged[attemptedPayments++].Receipt.Item);
+                    exported = shop.Counter.Export(staged[attemptedPayments++].Receipt.Item);
                 if (exported)
                 {
-                    foreach (var entry in staged) visit.Receive(entry.Receipt.Item, entry.Receipt.Price, Day);
+                    foreach (var entry in staged) visit.Get<VisitTrading>().Receive(entry.Receipt.Item, entry.Receipt.Price, shop.Day);
                     var stock = visit.Get<VisitTradeStock>();
                     foreach (var reward in rewards) stock.Release(reward);
                     settlement.Complete();
                     committed = true;
                     foreach (var entry in staged) entry.Receipt.Item.TransferOwnership(visit.OwnerId);
-                    foreach (var reward in rewards) reward.TransferOwnership(Player.OwnerId);
+                    foreach (var reward in rewards) reward.TransferOwnership(shop.Player.OwnerId);
                     if (moveToCounter)
                     {
                         var frontItems = new List<IGameItem>();
-                        foreach (var placement in FrontCounter.Placed)
-                            if (!VisitTradeStock.Contains(CurrentVisit, placement.Item)) frontItems.Add(placement.Item);
+                        foreach (var placement in shop.FrontCounter.Placed)
+                            if (!VisitTradeStock.Contains(shop.CurrentVisit, placement.Item)) frontItems.Add(placement.Item);
                         foreach (var item in frontItems)
-                            Attempt(() => MoveBarterItem(FrontCounter, Counter, item));
+                            Attempt(() => MoveBarterItem(shop.FrontCounter, shop.Counter, item));
                         foreach (var reward in frontRewards)
                             Attempt(() => CollectBarterReward(reward));
                     }
@@ -105,17 +105,17 @@ public partial class ShopSession
                 if (!committed)
                 {
                     foreach (var reward in rewards)
-                        if (!VisitTradeStock.Contains(CurrentVisit, reward) && reward.Lifecycle == ItemLifecycle.Alive)
+                        if (!VisitTradeStock.Contains(shop.CurrentVisit, reward) && reward.Lifecycle == ItemLifecycle.Alive)
                             Attempt(() => visit.Get<VisitTradeStock>().SetTerms(reward, default));
                     for (int i = attemptedPayments - 1; i >= 0; i--)
                     {
                         var entry = staged[i];
-                        visit.Purchases?.Remove(entry.Receipt.Item);
+                        visit.Get<VisitTrading>().Purchases?.Remove(entry.Receipt.Item);
                         if (!entry.Receipt.Item.IsHeld() && entry.Receipt.Item.Lifecycle == ItemLifecycle.Alive)
-                            Attempt(() => RestoreBarterItem(Counter, entry.Receipt.Item, entry.Origin));
+                            Attempt(() => RestoreBarterItem(shop.Counter, entry.Receipt.Item, entry.Origin));
                     }
                 }
-                changing = false;
+                shop.ChangingInventory = false;
                 try { transfer.Dispose(); }
                 catch (Exception error) { Collect(error); }
             }
@@ -137,8 +137,8 @@ public partial class ShopSession
         }
         finally { settlingCounterBarter = false; }
 
-        if (CurrentVisit == visit && visit.TryGet<ITradeConversation>(out var conversation))
-            Attempt(() => conversation.Accepted(this, TradeDirection.PlayerBuys));
+        if (shop.CurrentVisit == visit && visit.TryGet<ITradeConversation>(out var conversation))
+            Attempt(() => conversation.Accepted(shop, TradeDirection.PlayerBuys));
         if (DealAccepted is { } accepted)
             foreach (Action<ShopVisit, TradeDirection> listener in accepted.GetInvocationList())
                 Attempt(() => listener(visit, TradeDirection.PlayerBuys));
@@ -148,11 +148,11 @@ public partial class ShopSession
 
     private void CollectBarterReward(IGameItem reward)
     {
-        if (!Catalog.CollectBarterReward.Value(this, reward)) return;
+        if (!shop.Catalog.CollectBarterReward.Value(shop, reward)) return;
         ShopGrid inventory;
-        if (IsOutside) inventory = OutingGround;
-        else inventory = Accepts(reward, ShopArea.Storage) ? Storage : null;
-        if (inventory != null) MoveBarterItem(Counter.Contains(reward) ? Counter : FrontCounter, inventory, reward);
+        if (shop.Get<ShopTravel>().IsOutside) inventory = shop.Get<ShopTravel>().OutingGround;
+        else inventory = shop.Accepts(reward, ShopArea.Storage) ? shop.Storage : null;
+        if (inventory != null) MoveBarterItem(shop.Counter.Contains(reward) ? shop.Counter : shop.FrontCounter, inventory, reward);
     }
 
     private static void MoveBarterItem(ShopGrid source, ShopGrid destination, IGameItem item)

@@ -1,3 +1,5 @@
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Agriculture;
 using System;
 using System.Linq;
@@ -53,7 +55,7 @@ internal static class FactionVisitors
         Visit("revQuartermaster", "revolution_quartermaster", "rev_quartermaster", 3, CustomerPortraits.Revolution, new CustomerTrade(), shop =>
         {
             string id = Roll(25) ? "common_ore" : Roll(25) ? "scrap_metal" : "nutrifruit";
-            int bonus = (int)shop.Player.Reputation.ForFaction(FactionRanks.Revolution).Amount / 20;
+            int bonus = (int)shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Revolution).Amount / 20;
             int count = id == "nutrifruit" ? Math.Clamp(6 + bonus, 5, 15) : Math.Clamp(5 + bonus, 5, 12);
             Offer(shop, id, count);
         }, RevolutionDiscount);
@@ -92,7 +94,7 @@ internal static class FactionVisitors
 
     internal static void Generate(ShopSession shop, GenerateShopCustomers day)
     {
-        var rep = shop.Player.Reputation;
+        var rep = shop.Player.Get<PlayerReputation>();
         bool Ready(string id) => shop.Day >= shop.Player.Get<StoryFlags>().Get<int>("ranks.next/" + id);
         void Add(string id)
         {
@@ -102,38 +104,38 @@ internal static class FactionVisitors
         shop.Get<ShopInvestigation>().ScheduleInspection(shop, day);
         if (shop.Get<ShopInvestigation>().Evidence >= 100) Add("securityOfficer");
         void First(string id) => day.Enqueue(new ShopVisit(OpeningSchedule.Customer(id)), next: true);
-        if (shop.Player.Properties.GetOrDefault(ShopReputationProperties.MobLeaderSummons)) First("morningMobLeader");
-        if (shop.Player.Properties.GetOrDefault(ShopReputationProperties.ArrestSummons)) First("morningSecLeader");
-        if (shop.Player.Properties.GetOrDefault(ShopReputationProperties.RevolutionHitOrdered)) LouVisits.BeginEnding(shop, "bombed");
-        if (shop.Player.Properties.Get(ShopPlayerProperties.CartelAccess) && shop.Player.Properties.GetOrDefault(ShopReputationProperties.CartelRetirementSummons)) First("cartelRetired");
+        if (shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.MobLeaderSummons)) First("morningMobLeader");
+        if (shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.ArrestSummons)) First("morningSecLeader");
+        if (shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.RevolutionHitOrdered)) LouVisits.BeginEnding(shop, "bombed");
+        if (shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.CartelAccess) && shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.CartelRetirementSummons)) First("cartelRetired");
         int weekday = day.Day % 7;
-        if (weekday == 3 && shop.Player.Properties.GetOrDefault(ShopReputationProperties.SurplusMerchantVisits)) Add("secSurplusMerchant");
-        if (weekday == 4 && day.Day > 7 && shop.Player.Properties.GetOrDefault(ShopReputationProperties.RequisitionVisits)) Add("secRequisitionOfficer");
-        if (weekday is 1 or 5 && shop.Player.Properties.GetOrDefault(ShopReputationProperties.RareMerchantVisits))
+        if (weekday == 3 && shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.SurplusMerchantVisits)) Add("secSurplusMerchant");
+        if (weekday == 4 && day.Day > 7 && shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.RequisitionVisits)) Add("secRequisitionOfficer");
+        if (weekday is 1 or 5 && shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.RareMerchantVisits))
         {
             if (Roll(50)) Add("lower_level_rare_merchant");
             else if (Roll(25)) Add("lower_level_gunsmith");
             else if (Roll(25)) Add("rareLowerLevelChemist");
         }
-        if (shop.Player.Properties.GetOrDefault(ShopReputationProperties.ThiefVisits))
+        if (shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.ThiefVisits))
         {
             if (weekday == 1) Add("thief");
             if (Roll(20)) Add("pettyThief");
         }
-        int upperGuestChance = shop.Player.Properties.GetOrDefault(ShopReputationProperties.UpperGuestChance);
+        int upperGuestChance = shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.UpperGuestChance);
         if (upperGuestChance > 0 && Roll(upperGuestChance))
             shop.Get<RegularVisitors>().TryDrawUpper(day);
-        if ((shop.SkipIntro || day.Day > 13) && Ready("ulDiscerningShopper") && shop.Player.Properties.GetOrDefault(ShopReputationProperties.LuxuryShopperVisits) &&
+        if ((shop.Get<RunOpening>().SkipIntro || day.Day > 13) && Ready("ulDiscerningShopper") && shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.LuxuryShopperVisits) &&
             shop.GetGrid(ShopArea.DisplayCase).Placed.Any(p => p.Item.Categories.Contains(StockItem.Category("luxury_item"))) &&
             Roll(1 + (int)rep.ForFaction(FactionRanks.Upper).Amount / 5)) Add("ulDiscerningShopper");
-        if (shop.Player.Properties.GetOrDefault(ShopReputationProperties.CharityVisits) && charityTypes.Any(id => Shortage(shop, id)))
+        if (shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.CharityVisits) && charityTypes.Any(id => Shortage(shop, id)))
             day.TryEnqueueRegular(new ShopVisit(OpeningSchedule.Customer("upperLevelCharity")));
-        if (weekday == 0 && shop.Player.Properties.GetOrDefault(ShopReputationProperties.QuartermasterVisits)) Add("revQuartermaster");
-        if (weekday == 5 && shop.Player.Properties.GetOrDefault(ShopReputationProperties.RaiderVisits)) Add("revRaider");
+        if (weekday == 0 && shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.QuartermasterVisits)) Add("revQuartermaster");
+        if (weekday == 5 && shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.RaiderVisits)) Add("revRaider");
     }
 
     private static bool Shortage(ShopSession shop, string category) => shop.GetMarketPrices()?.CategoryPricePercent(StockItem.Category(category)) >= 66;
-    private static int RevolutionDiscount(ShopSession shop) => Math.Clamp(20 + ((int)shop.Player.Reputation.ForFaction(FactionRanks.Revolution).Amount - 40) / 4, 0, 100);
+    private static int RevolutionDiscount(ShopSession shop) => Math.Clamp(20 + ((int)shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Revolution).Amount - 40) / 4, 0, 100);
     private static void Donate(ShopSession shop, string category)
     {
         void Give(string id, Action<IGameItem> init = null) => shop.GiveCounterItem(StockItem.Item(id), ShopArea.FrontCounter, prepare: init);
@@ -152,13 +154,13 @@ internal static class FactionVisitors
             ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item(id), item =>
             {
                 if (stolen) item.Get<IStolenGoods>().SetStolen(true);
-                if (module && item.TryGet<IModuleLootRoll>(out var roll)) roll.Roll(GameplayRandom.Current, shop.SkipIntro || shop.Day >= 21);
+                if (module && item.TryGet<IModuleLootRoll>(out var roll)) roll.Roll(GameplayRandom.Current, shop.Get<RunOpening>().SkipIntro || shop.Day >= 21);
             });
     }
     private static void SecurityStock(ShopSession shop)
     {
         shop.Get<FirearmLicensing>().OfferSecurityStock();
-        bool reliable = shop.Player.Properties.GetOrDefault(ShopReputationProperties.GuaranteedSurplusStock);
+        bool reliable = shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.GuaranteedSurplusStock);
         if (reliable || Roll(15)) Offer(shop, "stun_gun");
         if (reliable || Roll(15)) Offer(shop, "tazer");
         if (reliable || Roll(50)) Offer(shop, "pink_injector");
@@ -180,7 +182,7 @@ internal static class FactionVisitors
     }
     private static void FoodTheftStock(ShopSession shop)
     {
-        double rep = shop.Player.Reputation.ForFaction(FactionRanks.Market).Amount;
+        double rep = shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Market).Amount;
         double multiplier = rep >= 100 ? 2.5 : rep >= 80 ? 1.75 : rep >= 60 ? 1.5 : rep >= 40 ? 1.25 : 1;
         void Stock(string id, params int[] chances)
         {
@@ -199,7 +201,7 @@ internal static class FactionVisitors
     private static void PettyTheftStock(ShopSession shop)
     {
         var ctx = CrateLoot.Context(shop);
-        double rep = shop.Player.Reputation.ForFaction(FactionRanks.Market).Amount;
+        double rep = shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Market).Amount;
         double chance = 25 * (rep >= 100 ? 2.5 : rep >= 80 ? 1.75 : rep >= 60 ? 1.5 : rep >= 40 ? 1.25 : 1);
         void From(ResourceId table, int draws, bool guaranteed = false)
         {

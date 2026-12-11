@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 using System;
 using ProbablyOverhaul.Presentation;
 using ProbablyOverhaul.Resources;
@@ -53,12 +54,12 @@ public class ShopFixtureHint : MonoBehaviour, IPointerEnterHandler, IPointerExit
         if (ReadText != null) return (null, ReadText(shop), 0);
         string key = Prompt switch
         {
-            FixturePrompt.Bell => !shop.IsShutterOpen ? "inte_bell_closed" : shop.CurrentVisit == null ? "inte_bell_next" :
-                shop.Conversation.AllowsDismiss ? "inte_bell_dismiss" : "inte_bell_cant_dismiss",
-            FixturePrompt.Dismiss => shop.CurrentVisit != null && !shop.Conversation.AllowsDismiss ? "inte_dimiss_cant" : "inte_dimiss_no_call",
-            FixturePrompt.Shutter => shop.ClosedForDay ? "inte_shutter_ended" : !shop.IsShutterOpen ? "inte_shutter_start" :
-                shop.CanCloseShutter ? "inte_shutter_dismiss" : "inte_shutter_cant",
-            FixturePrompt.Bed => shop.ClosedForDay ? "inte_sleep_normal" : shop.IsShutterOpen ? "inte_sleep_cant_open" : "inte_sleep_cant",
+            FixturePrompt.Bell => !shop.Get<ShopStorefront>().IsShutterOpen ? "inte_bell_closed" : shop.CurrentVisit == null ? "inte_bell_next" :
+                shop.Get<DialogueSession>().AllowsDismiss ? "inte_bell_dismiss" : "inte_bell_cant_dismiss",
+            FixturePrompt.Dismiss => shop.CurrentVisit != null && !shop.Get<DialogueSession>().AllowsDismiss ? "inte_dimiss_cant" : "inte_dimiss_no_call",
+            FixturePrompt.Shutter => shop.Get<ShopStorefront>().ClosedForDay ? "inte_shutter_ended" : !shop.Get<ShopStorefront>().IsShutterOpen ? "inte_shutter_start" :
+                shop.Get<ShopStorefront>().CanCloseShutter ? "inte_shutter_dismiss" : "inte_shutter_cant",
+            FixturePrompt.Bed => shop.Get<ShopStorefront>().ClosedForDay ? "inte_sleep_normal" : shop.Get<ShopStorefront>().IsShutterOpen ? "inte_sleep_cant_open" : "inte_sleep_cant",
             FixturePrompt.Calendar => "inte_calendar_hover",
             FixturePrompt.PC => "inte_pc",
             FixturePrompt.Tablet => "inte_tablet_hover",
@@ -73,14 +74,14 @@ public class ShopFixtureHint : MonoBehaviour, IPointerEnterHandler, IPointerExit
         if (Prompt == FixturePrompt.Door)
         {
             if (shop.Player.TryGet<Scavenging.IScavengingInjuries>(out var injuries) && injuries.Wound.Value.Severity > 5) return ("Interactable","door_wounded",0);
-            if (shop.ClosedForDay && shop.Player.Get<Players.PlayerOuting>().LastOutingDay == shop.Day) return ("Interactable","door_too_late",0);
-            int nights = shop.OutingRestNightsLeft;
+            if (shop.Get<ShopStorefront>().ClosedForDay && shop.Player.Get<Players.PlayerOuting>().LastOutingDay == shop.Day) return ("Interactable","door_too_late",0);
+            int nights = shop.Get<ShopTravel>().OutingRestNightsLeft;
             if (nights > 0) return ("Interactable",nights == 1 ? "door_agoraphobia_rest_last" : "door_agoraphobia_rest",nights);
             if (shop.GetMarketEvents()?.TransitClosed == true) return ("Interactable","door_crackdown",0);
-            return ("Interactable",shop.ClosedForDay ? "door_leave_store" : "door_day_not_over",0);
+            return ("Interactable",shop.Get<ShopStorefront>().ClosedForDay ? "door_leave_store" : "door_day_not_over",0);
         }
         if (Prompt == FixturePrompt.Waiting)
-            return ("UI", shop.IsShutterOpen ? "inte_client_counter" : null, shop.Get<ShopVisitQueue>().Count);
+            return ("UI", shop.Get<ShopStorefront>().IsShutterOpen ? "inte_client_counter" : null, shop.Get<ShopVisitQueue>().Count);
         return key != null ? ("UI", key, 0) : (null, Caption?.Invoke(), 0);
     }
 }

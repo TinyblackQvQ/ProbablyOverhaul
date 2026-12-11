@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Components;
@@ -15,12 +16,20 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
     private static readonly ResourceId FirearmCategory = new("ps", "category", "firearm");
     private static readonly ResourceId TouristFaction = new("ps", "faction", "tourist");
     private readonly ShopVisit visit;
+    private readonly VisitTrading trading;
     private readonly int visitDay, markup;
     private readonly CustomerDefinition customer;
     private CustomerTrade terms => customer.Trade;
     private readonly IMarketPrices market;
     internal CustomerTradeAbility(ShopVisit visit, int visitDay, CustomerDefinition customer, int markup, IMarketPrices market = null)
-    { this.visit = visit; this.visitDay = visitDay; this.customer = customer; this.markup = markup; this.market = market; }
+    {
+        this.visit = visit;
+        trading = visit.Get<VisitTrading>();
+        this.visitDay = visitDay;
+        this.customer = customer;
+        this.markup = markup;
+        this.market = market;
+    }
 
     internal static bool RefusesLuxuryItem(ShopVisit visit, IGameItem item)
     {
@@ -49,12 +58,12 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
         return false;
     }
 
-    public override long? Funds => visit.Budget;
+    public override long? Funds => trading.Budget;
     public bool TryAdjustBudget(int percentChange)
     {
-        if (visit.Budget is not long funds) return false;
+        if (trading.Budget is not long funds) return false;
         decimal delta = decimal.Round((decimal)funds * percentChange / 100);
-        visit.Budget = (long)Math.Clamp(funds + delta, 0, long.MaxValue);
+        trading.Budget = (long)Math.Clamp(funds + delta, 0, long.MaxValue);
         return true;
     }
     public override long? Bid(IComponentHost seller, IGameItem item, long? askingPrice) => Bid(seller,item,askingPrice,null);
@@ -71,8 +80,8 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
     private long? Appraise(IComponentHost seller, IGameItem item, Action<TradePriceLine> explain)
     {
         if (item.TryGet<INotForResale>(out _)) return null;
-        if (visit.RequireVariety && visit.BoughtKinds?.Contains(item.Definition.Id) == true ||
-            visit.RefusesContraband && item.MaxLevelFor(seller as Players.Player) > 0 ||
+        if (trading.RequireVariety && trading.HasBoughtKind(item.Definition.Id) ||
+            trading.RefusesContraband && item.MaxLevelFor(seller as Players.Player) > 0 ||
             RefusesLuxuryItem(visit, item)) return null;
         if (customer.AgreedPayment.Value(visit, item) is long payment)
         {
@@ -89,9 +98,9 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
         if (perfume != 0) TradeQuoteText.Percent(explain, TradePriceReasons.Perfume[influence.Strength], perfume);
         int tips = 0;
         if (seller is Players.Player player && visit.TryGet<ICustomerFaction>(out var faction) && faction.Faction.Equals(FactionRanks.Upper))
-            tips = player.Properties.GetOrDefault(ShopReputationProperties.UpperBidBonus);
+            tips = player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.UpperBidBonus);
         TradeQuoteText.Percent(explain, TradePriceReasons.Upper, tips);
-        int variety = visit.RequireVariety ? 15 : 0;
+        int variety = trading.RequireVariety ? 15 : 0;
         TradeQuoteText.Percent(explain, TradePriceReasons.Variety, variety);
         decimal percent = (decimal)retail + perfume + tips + variety;
         decimal marketRate = (market?.PricePercent(item, explain) ?? 0) + TradeRestrictions.MarketPercent(item, seller as Players.Player, false, explain);
@@ -113,23 +122,23 @@ internal sealed class CustomerTradeAbility : TradeAbility, INegotiableBudget, IE
     }
     protected override Action ApplyPurchase(TradeReceipt trade)
     {
-        var previous = visit.Budget;
-        bool newKind = visit.RequireVariety && (visit.BoughtKinds ??= new HashSet<ResourceId>()).Add(trade.Item.Definition.Id);
-        if (previous.HasValue) visit.Budget -= trade.Price;
-        visit.Receive(trade.Item, trade.Price, visitDay);
+        var previous = trading.Budget;
+        bool newKind = trading.RequireVariety && trading.RecordKind(trade.Item.Definition.Id);
+        if (previous.HasValue) trading.Budget -= trade.Price;
+        trading.Receive(trade.Item, trade.Price, visitDay);
         return () =>
         {
-            visit.Purchases.Remove(trade.Item);
-            visit.Budget = previous;
-            if (newKind) visit.BoughtKinds.Remove(trade.Item.Definition.Id);
+            trading.Purchases.Remove(trade.Item);
+            trading.Budget = previous;
+            if (newKind) trading.ForgetKind(trade.Item.Definition.Id);
         };
     }
     protected override Action ApplySale(TradeReceipt trade)
     {
-        if (!visit.Budget.HasValue) return null;
-        long previous = visit.Budget.Value;
+        if (!trading.Budget.HasValue) return null;
+        long previous = trading.Budget.Value;
         decimal gain = decimal.Truncate((decimal)trade.Price * terms.BudgetConversionPercent / 100m);
-        visit.Budget = (long)Math.Min(long.MaxValue, previous + gain);
-        return () => visit.Budget = previous;
+        trading.Budget = (long)Math.Min(long.MaxValue, previous + gain);
+        return () => trading.Budget = previous;
     }
 }

@@ -4,7 +4,7 @@ using ProbablyOverhaul.Players;
 
 namespace ProbablyOverhaul.Shop;
 
-public partial class ShopSession
+public sealed partial class ShopTravel
 {
     private IEnumerable<(IGameItem Item, InventorySurface Source, SlotPlacement Placement)> CarriableBags()
     {
@@ -12,7 +12,7 @@ public partial class ShopSession
         IEnumerable<(IGameItem, InventorySurface, SlotPlacement)> Walk(InventorySurface source, SlotPlacement placement, ShopWindowTarget target)
         {
             var item = placement.Item;
-            if (!visited.Add(item) || item.Lifecycle != ItemLifecycle.Alive || VisitTradeStock.Contains(CurrentVisit, item)) yield break;
+            if (!visited.Add(item) || item.Lifecycle != ItemLifecycle.Alive || VisitTradeStock.Contains(shop.CurrentVisit, item)) yield break;
             if (item.Categories.Contains(PlayerCarryInventory.BackpackCategory)) yield return (item, source, placement);
             if (!item.TryGet<IItemContents>(out var contents) || item.Storage is not { } storage) yield break;
             item.TryGet<IItemInventoryPanel>(out var panel);
@@ -21,14 +21,14 @@ public partial class ShopSession
                 SlotPlacement position;
                 if (!(storage is IItemGridStorage grid && grid.TryGetPlacement(child, out position)) &&
                     !(panel != null && panel.TryGetPlacement(child, out position))) continue;
-                var holder = new InventorySurface(this, target, storage, position.MainIndex);
+                var holder = new InventorySurface(shop, target, storage, position.MainIndex);
                 var nested = new ShopWindowTarget(target, storage, position.MainIndex, child);
                 foreach (var bag in Walk(holder, position, nested)) yield return bag;
             }
         }
-        for (int i = 0; i < grids.Length; i++)
+        for (int i = 0; i < shop.GridCount; i++)
         {
-            var source = new InventorySurface(this, (ShopArea)i);
+            var source = new InventorySurface(shop, (ShopArea)i);
             foreach (var placement in source.Root.Placed)
                 foreach (var bag in Walk(source, placement, new ShopWindowTarget(source.Area, placement.Item))) yield return bag;
         }
@@ -38,46 +38,46 @@ public partial class ShopSession
     {
         var result = new List<IGameItem>();
         if (!CanOpenTransit) return result;
-        if (Player.Carry[CarrySlot.Backpack] is { } equipped) result.Add(equipped);
+        if (shop.Player.Get<PlayerCarryInventory>()[CarrySlot.Backpack] is { } equipped) result.Add(equipped);
         foreach (var bag in CarriableBags()) result.Add(bag.Item);
-        foreach (var item in Storage.WaitingForSpace)
+        foreach (var item in shop.Storage.WaitingForSpace)
             if (item.Categories.Contains(PlayerCarryInventory.BackpackCategory)) result.Add(item);
         return result;
     }
 
-    private bool PackForTravel(IGameItem selected, out InventorySurface source, out SlotPlacement original)
+    internal bool PackForTravel(IGameItem selected, out InventorySurface source, out SlotPlacement original)
     {
         source = default;
         original = default;
-        if (ReferenceEquals(selected.Components.InventoryHolder,Storage) && selected.Categories.Contains(PlayerCarryInventory.BackpackCategory))
+        if (ReferenceEquals(selected.Components.InventoryHolder,shop.Storage) && selected.Categories.Contains(PlayerCarryInventory.BackpackCategory))
         {
-            source = new InventorySurface(this, ShopArea.Storage);
+            source = new InventorySurface(shop, ShopArea.Storage);
             original = new SlotPlacement(selected,-1,-1,false);
-            try { return Storage.RemoveStock(selected) && Player.Carry.TryEquip(CarrySlot.Backpack,selected); }
-            finally { if (!selected.IsHeld() && selected.Lifecycle == ItemLifecycle.Alive) Storage.RestoreDetached(selected); }
+            try { return shop.Storage.RemoveStock(selected) && shop.Player.Get<PlayerCarryInventory>().TryEquip(CarrySlot.Backpack,selected); }
+            finally { if (!selected.IsHeld() && selected.Lifecycle == ItemLifecycle.Alive) shop.Storage.RestoreDetached(selected); }
         }
         foreach (var bag in CarriableBags())
         {
             if (!ReferenceEquals(selected, bag.Item)) continue;
             source = bag.Source;
             original = bag.Placement;
-            try { return source.Remove(original) && Player.Carry.TryEquip(CarrySlot.Backpack, selected); }
+            try { return source.Remove(original) && shop.Player.Get<PlayerCarryInventory>().TryEquip(CarrySlot.Backpack, selected); }
             finally
             {
-                if (Player.Carry[CarrySlot.Backpack] != selected) RestorePackingSource(source, original);
+                if (shop.Player.Get<PlayerCarryInventory>()[CarrySlot.Backpack] != selected) RestorePackingSource(source, original);
             }
         }
         return false;
     }
 
-    private void RestorePackingSource(InventorySurface source, SlotPlacement original)
+    internal void RestorePackingSource(InventorySurface source, SlotPlacement original)
     {
         var item = original.Item;
         if (item.Lifecycle != ItemLifecycle.Alive) return;
         if (original.OriginIndex < 0) { if (!item.IsHeld()) source.Root.RestoreDetached(item); return; }
-        if (source.Window != null && !CanOpenWindow(source.Window))
+        if (source.Window != null && !shop.Get<ShopItemActions>().CanOpenWindow(source.Window))
         {
-            RestoreItem(item, ShopArea.Storage);
+            shop.RestoreItem(item, ShopArea.Storage);
             return;
         }
         if (source.Locate(item, out _)) return;
@@ -85,7 +85,7 @@ public partial class ShopSession
         finally
         {
             if (item.Lifecycle == ItemLifecycle.Alive && !source.Locate(item, out _))
-                RestoreItem(item, ShopArea.Storage);
+                shop.RestoreItem(item, ShopArea.Storage);
         }
     }
 
@@ -93,13 +93,27 @@ public partial class ShopSession
     internal static readonly CarrySlot[] ReturnSlots = { CarrySlot.Backpack, CarrySlot.RightHand, CarrySlot.LeftHand };
     private bool watchingCarrySpace, carrySpaceChanged;
 
-    private void WatchCarrySpace(bool watch)
+    internal void Attach()
+    {
+        if (Outing.Ground is { } ground)
+        {
+            ground.SetTemperatureScope(shop.Temperatures);
+            ground.GroundAdmission = MayLeaveOnGround;
+        }
+        if (shop.Player.Get<PlayerCarryInventory>().HasPendingReturns)
+        {
+            WatchCarrySpace(true);
+            carrySpaceChanged = true;
+        }
+    }
+
+    internal void WatchCarrySpace(bool watch)
     {
         if (watchingCarrySpace == watch) return;
         watchingCarrySpace = watch;
         foreach (var area in ReturnAreas)
         {
-            var grid = HomeGrid(area);
+            var grid = shop.HomeGrid(area);
             if (watch) grid.LayoutChanged += OnCarrySpaceChanged;
             else grid.LayoutChanged -= OnCarrySpaceChanged;
         }
@@ -108,21 +122,21 @@ public partial class ShopSession
 
     private void OnCarrySpaceChanged() => carrySpaceChanged = true;
 
-    private void RetryReturnedItems()
+    internal void RetryReturnedItems()
     {
         // Layout callbacks run inside export, placement and rollback. Retry on the next stable simulation step.
         if (!watchingCarrySpace || ItemPossession.TransferInProgress) return;
-        if (!Player.Carry.HasPendingReturns) WatchCarrySpace(false);
-        else if (carrySpaceChanged && !IsOutside && !changing && !usingService) UnpackReturnedItems(false);
+        if (!shop.Player.Get<PlayerCarryInventory>().HasPendingReturns) WatchCarrySpace(false);
+        else if (carrySpaceChanged && !IsOutside && !shop.ChangingInventory && !shop.UsingService) UnpackReturnedItems(false);
     }
 
-    private void UnpackReturnedItems(bool returning)
+    internal void UnpackReturnedItems(bool returning)
     {
-        var carry = Player.Carry;
+        var carry = shop.Player.Get<PlayerCarryInventory>();
         using var transfer = ItemPossession.BeginTransfer();
         WatchCarrySpace(true);
         carrySpaceChanged = false;
-        changing = true;
+        shop.ChangingInventory = true;
         try
         {
             foreach (var slot in ReturnSlots)
@@ -141,7 +155,7 @@ public partial class ShopSession
         }
         finally
         {
-            changing = false;
+            shop.ChangingInventory = false;
             WatchCarrySpace(carry.HasPendingReturns);
         }
     }
@@ -151,28 +165,28 @@ public partial class ShopSession
 
     private void ReturnToShop(IGameItem item, ShopArea overflow)
     {
-        RequireSessionThread();
+        shop.RequireSessionThread();
         if (item == null || item.Lifecycle != ItemLifecycle.Alive || item.IsHeld() || item.IsMounted) throw new System.ArgumentException("A detached live item is required.",nameof(item));
         foreach (var area in ReturnAreas)
         {
-            var grid = HomeGrid(area);
+            var grid = shop.HomeGrid(area);
             if (grid.FindReturnPlacement(item,out var placement) && grid.PlaceReturnedItem(placement)) return;
         }
-        HomeGrid(overflow).KeepForNextSpace(item);
+        shop.HomeGrid(overflow).KeepForNextSpace(item);
     }
     /// <summary>Place an equipped item on a visiting merchant's active trade counter.</summary>
     public bool TryRetrieveCarrySlot(CarrySlot slot, ShopArea target, int x, int y)
     {
-        RequireServiceAccess();
-        if (!IsOutside || !HasMerchantCounters || !IsTradeArea(target) || Player.Carry[slot] is not { } item) return false;
-        return TryPlaceSelection(new InventorySurface(this,slot),new InventorySurface(this,target),
+        shop.RequireServiceAccess();
+        if (!IsOutside || !HasMerchantCounters || !ShopSession.IsTradeArea(target) || shop.Player.Get<PlayerCarryInventory>()[slot] is not { } item) return false;
+        return shop.TryPlaceSelection(new InventorySurface(shop,slot),new InventorySurface(shop,target),
             new HashSet<IGameItem>(ItemReferenceComparer.Instance) { item },default,x,y);
     }
     private void Unpack(PlayerCarryInventory carry, CarrySlot slot, IGameItem item)
     {
         foreach (var area in ReturnAreas)
         {
-            var grid = HomeGrid(area);
+            var grid = shop.HomeGrid(area);
             if (!grid.FindReturnPlacement(item,out var placement)) continue;
             try
             {
@@ -181,7 +195,7 @@ public partial class ShopSession
             finally
             {
                 if (!item.IsHeld() && item.Lifecycle == ItemLifecycle.Alive &&
-                    !carry.TryEquip(slot,item)) HomeGrid(ShopArea.Storage).RestoreDetached(item);
+                    !carry.TryEquip(slot,item)) shop.HomeGrid(ShopArea.Storage).RestoreDetached(item);
             }
             return;
         }

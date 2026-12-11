@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Presentation;
 using ProbablyOverhaul.Items;
@@ -60,24 +61,24 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
     {
         if (DispatchPointerInteraction(target, Gameplay.ItemInteractionKind.DoubleClick,
             Gameplay.ToolTarget.ForItem(target.Item), 0, 2, screenPoint) != Gameplay.ItemInteractionResult.Pass) return;
-        if (!PresentItemWindow(target,anchor,screenPoint: screenPoint)) shop.TryActivate(target);
+        if (!PresentItemWindow(target,anchor,screenPoint: screenPoint)) shop.Get<ShopItemActions>().TryActivate(target);
     }
     private void BindTravel(ItemRuntimeContext runtime)
     {
-        if (shop.SceneRegistry != null) outsideHost = new SceneHost(shop.SceneRegistry, runtime, shop.PrepareDestinationScene);
+        if (shop.SceneRegistry != null) outsideHost = new SceneHost(shop.SceneRegistry, runtime, shop.Get<ShopTravel>().PrepareDestinationScene);
         travelLayer = WindowUI.Stretch(root.parent, "After hours");
-        shop.DestinationChanged += ShowDestination;
-        if (shop.IsOutside) ShowDestination();
+        shop.Get<ShopTravel>().DestinationChanged += ShowDestination;
+        if (shop.Get<ShopTravel>().IsOutside) ShowDestination();
     }
     private void ShowTransit()
     {
-        if (!shop.CanOpenTransit) return;
+        if (!shop.Get<ShopTravel>().CanOpenTransit) return;
         if (!Windows.Close(ShopWindows.Transit)) ToggleWindow(ShopWindows.TravelPacking);
     }
 
     internal IWindow CreatePackingWindow()
     {
-        var bags = shop.GetTravelBackpacks();
+        var bags = shop.Get<ShopTravel>().GetTravelBackpacks();
         const int emptyChoice = 1;
         int cell = visuals.CellSize;
         const int columns = 24, rows = 12;
@@ -189,7 +190,7 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
 
     public void OpenTravelMap(IGameItem backpack = null)
     {
-        if (!shop.CanOpenTransit) return;
+        if (!shop.Get<ShopTravel>().CanOpenTransit) return;
         if (!Windows.IsOpen(ShopWindows.Transit)) PlayItemEffect(ShopSounds.Door);
         var window = Windows.Open(ShopWindows.Transit);
         if (window is ITravelDestinationWindow map) map.SelectBackpack(backpack);
@@ -202,11 +203,11 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
 
     public void TravelTo(OutsideDestinationDefinition route, IGameItem selected = null)
     {
-        if (!shop.CanTravelTo(route)) return;
+        if (!shop.Get<ShopTravel>().CanTravelTo(route)) return;
         var fade = travelLayer.GetComponent<ShopNightTransition>() ?? travelLayer.gameObject.AddComponent<ShopNightTransition>();
         fade.Play(travelLayer, () =>
         {
-            if (!shop.TryTravelTo(route.Id, selected) && shop.CanOpenTransit) Windows.Open(ShopWindows.TravelPacking);
+            if (!shop.Get<ShopTravel>().TryTravelTo(route.Id, selected) && shop.Get<ShopTravel>().CanOpenTransit) Windows.Open(ShopWindows.TravelPacking);
         });
     }
     private readonly System.Collections.Generic.List<GameObject> suspendedShop = new();
@@ -256,7 +257,7 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
         while (Windows.Count > 0) Windows.CloseTop();
         activityWindow = null;
         if (homeStockView != null) ClearMerchantView();
-        var destination = shop.CurrentDestination;
+        var destination = shop.Get<ShopTravel>().CurrentDestination;
         if (destination != null && visuals.Transit == null) throw new InvalidOperationException("Shop travel layout is missing.");
         outsideHost?.Close();
         if (destination?.SceneId is { } id)
@@ -282,7 +283,7 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
         var backdropOverride = !destination.SceneId.HasValue
             ? (visuals.Assets ?? shop.Catalog.Results.Get(Content.BuiltInFlows.Assets))?.GetSprite(destination.StageBackdropSprite ?? ShopArtwork.DestinationBackdrop(destination.Id))
             : null;
-        if (!destination.SceneId.HasValue && destination.StageArtwork != null && shop.HasMerchantCounters &&
+        if (!destination.SceneId.HasValue && destination.StageArtwork != null && shop.Get<ShopTravel>().HasMerchantCounters &&
             visuals.Transit.TradeAreas.TryGetValue(destination.StageArtwork, out merchantArtwork))
         {
             if (backdropOverride != null && merchantArtwork.SceneryRenderer != null)
@@ -304,7 +305,7 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
                 stage = surface.gameObject;
             }
         }
-        if (shop.HasMerchantCounters) ShowMerchantView();
+        if (shop.Get<ShopTravel>().HasMerchantCounters) ShowMerchantView();
         if (destination.Activity != null || destination.UsesCarriedInventory)
             Windows.Open(ShopWindows.Outing);
         windowLayer.SetAsLastSibling(); pointerLayer.SetAsLastSibling();
@@ -412,7 +413,7 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
     }
     internal void RequestReturn()
     {
-        if (shop.OutingGround?.IsEmpty == false)
+        if (shop.Get<ShopTravel>().OutingGround?.IsEmpty == false)
         {
             if (Windows.Open(ShopWindows.Outing) is IOutingWindow window) window.ConfirmLeave();
         }
@@ -421,12 +422,12 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
     internal void ReturnFromTrip(bool abandon)
     {
         var fade = travelLayer.GetComponent<ShopNightTransition>() ?? travelLayer.gameObject.AddComponent<ShopNightTransition>();
-        fade.Play(travelLayer, () => { if (shop.TryReturnFromOutside(abandon)) PlayItemEffect(ShopSounds.Door); });
+        fade.Play(travelLayer, () => { if (shop.Get<ShopTravel>().TryReturnFromOutside(abandon)) PlayItemEffect(ShopSounds.Door); });
     }
     private void ReleaseTravel()
     {
         if (homeStockView != null) ClearMerchantView();
-        shop.DestinationChanged -= ShowDestination;
+        shop.Get<ShopTravel>().DestinationChanged -= ShowDestination;
         outsideHost?.Dispose();
         outsideHost = null;
         ClearStage();
@@ -442,19 +443,19 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
             var counter = GetView(ShopArea.Counter);
             var stock = GetView(ShopArea.FrontCounter);
             if (TabletVisible && (weighedVersion != counter.Grid.PlacementVersion || offerVersion != stock.Grid.PlacementVersion ||
-                tabletCredits != shop.Player.Get<IPlayerWallet>().Balance || tabletBudget != shop.CustomerBudget)) RefreshTablet();
+                tabletCredits != shop.Player.Get<IPlayerWallet>().Balance || tabletBudget != shop.Get<ShopCounterTrade>().CustomerBudget)) RefreshTablet();
             if (moving && dragPointer != null) UpdateDragOrientation();
             else if (dragInventory != null && !innerBand) UpdateInnerOrientation();
         }
-        if (shop.IsOutside && Windows != null)
+        if (shop.Get<ShopTravel>().IsOutside && Windows != null)
         {
             UpdateDeck();
             bool keyboardConsumed = !Windows.IsOpen(ShopWindows.Pause) && HandleWindowKeyboard();
             Windows.TryGetOpen(ShopWindows.Outing,out var inventory);
-            if (!keyboardConsumed && Input.GetKeyDown(KeyCode.Escape) && shop.Ending == null)
+            if (!keyboardConsumed && Input.GetKeyDown(KeyCode.Escape) && shop.Get<RunOutcome>().Ending == null)
             {
                 bool dismissed = inventory is IOutingConfirmationWindow outing && outing.CancelConfirmation();
-                if (!dismissed && visuals.Pause?.CloseSettings?.Invoke() != true && !WindowUI.TryDismissDropdown() && !shop.CancelPicking() && !ClearQuickTool())
+                if (!dismissed && visuals.Pause?.CloseSettings?.Invoke() != true && !WindowUI.TryDismissDropdown() && !shop.Get<ShopItemActions>().CancelPicking() && !ClearQuickTool())
                 {
                     if (Windows.Top != null && Windows.Top != activityWindow && Windows.Top != inventory) Windows.CloseTop();
                     else TogglePause();

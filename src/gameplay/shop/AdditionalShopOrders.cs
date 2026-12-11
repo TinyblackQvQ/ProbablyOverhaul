@@ -1,3 +1,5 @@
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
 using ProbablyOverhaul.Content;
@@ -82,9 +84,9 @@ internal static class AdditionalShopOrders
                 void Routine(bool forceWorker)
                 {
                     var random=GameplayRandom.Current;
-                    var r=shop.Player.Reputation.ForFaction(FactionRanks.Upper).Amount;
+                    var r=shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Upper).Amount;
                     if (random.Next(100)<(r>=25?12:r < -25?4:8)) Offer(random.Next(100)<75 ? upper : relief);
-                    r=shop.Player.Reputation.ForFaction(FactionRanks.Lower).Amount;
+                    r=shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Lower).Amount;
                     if (forceWorker || random.Next(100)<(r>=25?6:r < -25?2:4)) Offer(workersOrders);
                 }
                 scope.On(shop.Get<NetworkAccount>().NetworkUpgradePurchased,p=>
@@ -95,9 +97,9 @@ internal static class AdditionalShopOrders
                 scope.On(shop.Get<ShopOrderBoard>().OrderDayStarted,morning=>
                 {
                     var purchased=shop.Get<NetworkAccount>().PurchasedOn(MarketOrders.Access);
-                    if (!purchased.HasValue || !shop.SkipIntro && morning.Day<=8) return;
+                    if (!purchased.HasValue || !shop.Get<RunOpening>().SkipIntro && morning.Day<=8) return;
                     Routine(false);
-                    if (!shop.Endless)
+                    if (!shop.Get<RunOpening>().Endless)
                         foreach (var entry in milestones)
                             if ((long)morning.Day+purchased.Value==entry.Day) shop.Get<ShopOrderBoard>().TryIssueOrder(entry.Order);
                 });

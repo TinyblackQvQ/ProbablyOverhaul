@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -135,33 +136,33 @@ internal static class Offline
             Check(loaded.Shop.Get<InventoryWindowPositions>().TryGet(restoredCage,out var position) && position == (63,-45),
                 "saving an open machine window preserves its dragged position on the restored instance");
         }
-        shop.SetShutterOpen(true);
-        while(!shop.CanCloseShutter && shop.Get<ShopVisitQueue>().TryCallNext())
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
+        while(!shop.Get<ShopStorefront>().CanCloseShutter && shop.Get<ShopVisitQueue>().TryCallNext())
         {
-            for(int line=0;line<25 && shop.Conversation.IsActive;line++) shop.Conversation.Advance();
+            for(int line=0;line<25 && shop.Get<DialogueSession>().IsActive;line++) shop.Get<DialogueSession>().Advance();
             if(!shop.TryDismissCustomer())break;
         }
-        shop.SetShutterOpen(false);
-        Check(shop.TryTravelTo(Id("outside_destination/dumping_ground")),"travel to scavenging");
-        var ground=shop.OutingGround;
+        shop.Get<ShopStorefront>().SetShutterOpen(false);
+        Check(shop.Get<ShopTravel>().TryTravelTo(Id("outside_destination/dumping_ground")),"travel to scavenging");
+        var ground=shop.Get<ShopTravel>().OutingGround;
         var a=Item("water_test_strip"); var b=Item("water_test_strip");
         Check(ground.Place(a,1,0) && ground.Place(b,2,0),"place two fixture items");
-        Check(shop.TryOutingSurface(OutingPocket.Ground,out var surface) &&
+        Check(shop.Get<ShopTravel>().TryOutingSurface(OutingPocket.Ground,out var surface) &&
             shop.TryPlaceSelection(surface,surface,new HashSet<IGameItem>{a,b},default,0,1) &&
             ground.GetItem(1,1)==a && ground.GetItem(2,1)==b && ground.GetItem(1,0)==null && ground.GetItem(2,0)==null,"scavenging handles the two selected items through normal drop settlement");
         var bag=Item("fanny_pack");
-        Check(shop.DropOnOutingGround(bag) && shop.TryMoveOutingItem(bag,OutingPocket.LeftHand),"collect a storage item from the dump into a free hand");
+        Check(shop.Get<ShopTravel>().DropOnOutingGround(bag) && shop.Get<ShopTravel>().TryMoveOutingItem(bag,OutingPocket.LeftHand),"collect a storage item from the dump into a free hand");
         var bagTarget=new ShopWindowTarget(OutingPocket.LeftHand,bag);
         var plain=((ItemInventoryWindow)ItemInventoryWindow.FromItem(bag)).Layout;
         var inside=new InventorySurface(shop,bagTarget,plain,bag.Storage,0);
         var p=ground.Position(a);
-        Check(shop.CanOpenWindow(bagTarget) && shop.TryPlaceSelection(surface,inside,new HashSet<IGameItem>{a},default,
+        Check(shop.Get<ShopItemActions>().CanOpenWindow(bagTarget) && shop.TryPlaceSelection(surface,inside,new HashSet<IGameItem>{a},default,
             1-p.OriginIndex%ground.Width,1-p.OriginIndex/ground.Width) && inside.At(1,1)==a,
             "ground drop in the opened collected bag lands at the chosen cell");
-        Check(shop.DropOn(new ShopWindowTarget(OutingPocket.Ground,b),bagTarget)==ItemDropResult.Accept &&
+        Check(shop.Get<ShopItemActions>().DropOn(new ShopWindowTarget(OutingPocket.Ground,b),bagTarget)==ItemDropResult.Accept &&
             plain.TryGetPlacement(b,out _),"dropping directly on a hand-held container uses its available storage");
-        Check(shop.TryMoveOutingItem(bag,OutingPocket.Ground,0,2),"return the filled bag to the ground before leaving");
-        Check(shop.TryReturnFromOutside(true),"return from ground");
+        Check(shop.Get<ShopTravel>().TryMoveOutingItem(bag,OutingPocket.Ground,0,2),"return the filled bag to the ground before leaving");
+        Check(shop.Get<ShopTravel>().TryReturnFromOutside(true),"return from ground");
         run.SetDay(2); // Jackson is closed on Monday, the first day.
         shop.Player.Get<IPlayerWallet>().SetBalance(100000);
         var homeCounter = shop.Counter;
@@ -180,18 +181,18 @@ internal static class Offline
         var carried = Item("small_morsel");
         var material = Item("common_electronic");
         Check(travellingBag.Storage.TryPutItem(material, 0), "pack a material Jackson buys");
-        Check(shop.Player.Carry.TryEquip(CarrySlot.Backpack,travellingBag) &&
-            shop.Player.Carry.TryEquip(CarrySlot.LeftHand,carried),"equip supplies for the merchant visit");
-        Check(shop.TryTravelTo(Id("outside_destination/dr_jackson"),travellingBag) &&
-            shop.Player.Carry[CarrySlot.Backpack] == travellingBag &&
-            shop.Player.Carry[CarrySlot.LeftHand] == carried && shop.Counter.IsEmpty,
+        Check(shop.Player.Get<PlayerCarryInventory>().TryEquip(CarrySlot.Backpack,travellingBag) &&
+            shop.Player.Get<PlayerCarryInventory>().TryEquip(CarrySlot.LeftHand,carried),"equip supplies for the merchant visit");
+        Check(shop.Get<ShopTravel>().TryTravelTo(Id("outside_destination/dr_jackson"),travellingBag) &&
+            shop.Player.Get<PlayerCarryInventory>()[CarrySlot.Backpack] == travellingBag &&
+            shop.Player.Get<PlayerCarryInventory>()[CarrySlot.LeftHand] == carried && shop.Counter.IsEmpty,
             "enter Jackson with the selected bag and pocket item still equipped and an empty weighing counter");
-        Check(shop.CanDiscussTrade,"Jackson's wall tablet can trade immediately after arrival");
+        Check(shop.Get<ShopCounterTrade>().CanDiscussTrade,"Jackson's wall tablet can trade immediately after arrival");
         var counterSurface = new InventorySurface(shop, ShopArea.Counter);
-        Check(shop.TryOutingSurface(OutingPocket.BagContents, out var bagSurface) &&
+        Check(shop.Get<ShopTravel>().TryOutingSurface(OutingPocket.BagContents, out var bagSurface) &&
             shop.TryPlaceSelection(bagSurface, counterSurface, new HashSet<IGameItem>{material}, default, 0, 0),
             "drag a player-owned material out of the bag onto Jackson's weighing counter");
-        var sale = new ShopTabletQuote(shop, shop.ShowingCustomerOffer());
+        var sale = new ShopTabletQuote(shop, shop.Get<ShopCounterTrade>().ShowingCustomerOffer());
         long beforeSale = shop.Player.Get<IPlayerWallet>().Balance;
         Check(!sale.Merchant && sale.Sales.Count == 1 && sale.Sales[0].Item == material && sale.Total > 0 &&
             sale.Exchange(false) && shop.Player.Get<IPlayerWallet>().Balance == beforeSale + sale.Total, "Jackson pays the tablet quote for the material");
@@ -206,17 +207,17 @@ internal static class Offline
         foreach (var id in required)
             if ((index = ids.IndexOf(id,index+1)) < 0) throw new InvalidOperationException("Missing or misplaced normal stock: "+id);
         Check(!ids.Contains("intake_hopper") && !ids.Contains("outlet_hopper"),"Jackson's early normal stock follows REV13 order and excludes day-21 hoppers");
-        for(int i=0;i<128 && shop.MerchantStockPageCount<2;i++)
+        for(int i=0;i<128 && shop.Get<ShopCounterTrade>().MerchantStockPageCount<2;i++)
             if(!shop.CurrentVisit.Get<ICustomerStock>().TryOffer(Item("animal_cage")))throw new Exception("could not add stock");
-        Check(shop.MerchantStockPageCount>=2 && !shop.TryShowMerchantStockPage(0),"overflow available and page 0 rejected");
+        Check(shop.Get<ShopCounterTrade>().MerchantStockPageCount>=2 && !shop.Get<ShopCounterTrade>().TryShowMerchantStockPage(0),"overflow available and page 0 rejected");
         var first=shop.FrontCounter.Placed.Where(p=>VisitTradeStock.Contains(shop.CurrentVisit, p.Item)).Select(p=>p.Item).ToHashSet();
-        Check(first.Count>0 && shop.TryShowMerchantStockPage(2) && shop.FrontCounter.Placed.Any(p=>!first.Contains(p.Item)),
+        Check(first.Count>0 && shop.Get<ShopCounterTrade>().TryShowMerchantStockPage(2) && shop.FrontCounter.Placed.Any(p=>!first.Contains(p.Item)),
             "second page displays other registered stock");
-        Check(shop.TryShowMerchantStockPage(1) && first.SetEquals(shop.FrontCounter.Placed.Where(p=>VisitTradeStock.Contains(shop.CurrentVisit, p.Item)).Select(p=>p.Item)),
+        Check(shop.Get<ShopCounterTrade>().TryShowMerchantStockPage(1) && first.SetEquals(shop.FrontCounter.Placed.Where(p=>VisitTradeStock.Contains(shop.CurrentVisit, p.Item)).Select(p=>p.Item)),
             "return to the first page restores the same lot");
         var offer=shop.FrontCounter.Placed.First(p=>VisitTradeStock.Contains(shop.CurrentVisit, p.Item) && p.Item.Shape.Grid.Width * p.Item.Shape.Grid.Height > 1 && shop.Counter.FindInput(p.Item)>=0);
         var shelf = new InventorySurface(shop, ShopArea.FrontCounter);
-        Check(shop.TryOutingSurface(OutingPocket.Ground, out var marketGround) &&
+        Check(shop.Get<ShopTravel>().TryOutingSurface(OutingPocket.Ground, out var marketGround) &&
             !shop.MayTransfer(shelf, marketGround, offer.Item) && !shop.MayTransfer(shelf, bagSurface, offer.Item),
             "unpaid shelf stock cannot move to personal storage or ground");
         int target=shop.Counter.FindInput(offer.Item);
@@ -224,7 +225,7 @@ internal static class Offline
             new HashSet<IGameItem>{offer.Item}, default, target%shop.Counter.Width - offer.OriginIndex%shop.FrontCounter.Width,
             target/shop.Counter.Width - offer.OriginIndex/shop.FrontCounter.Width) && VisitTradeStock.Contains(shop.CurrentVisit, offer.Item),
             "weigh the selected Jackson offer through the drag path, retaining merchant title");
-        var quote=new ShopTabletQuote(shop,shop.ShowingCustomerOffer());
+        var quote=new ShopTabletQuote(shop,shop.Get<ShopCounterTrade>().ShowingCustomerOffer());
         Check(quote.Merchant && quote.Weighed.Count==1 && quote.Weighed.Price>0,"actual tablet quote recognises the single item");
         long funds=shop.Player.Get<IPlayerWallet>().Balance;
         Check(quote.Exchange(false) && shop.Player.Get<IPlayerWallet>().Balance==funds-quote.Weighed.Price && !VisitTradeStock.Contains(shop.CurrentVisit, offer.Item) &&
@@ -239,9 +240,9 @@ internal static class Offline
             Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(small) && boughtSmall,
                 "buy one small item with the rest of the personal inventory full");
         var unpaid = shop.FrontCounter.Placed.First(p => VisitTradeStock.Contains(shop.CurrentVisit, p.Item)).Item;
-        Check(shop.TryMoveOutingItem(carried,OutingPocket.Ground,0,0) && !shop.TryReturnFromOutside() &&
-            shop.OutingGround.Contains(carried), "goods left on Jackson's ground require the destination's return confirmation");
-        Check(shop.TryReturnFromOutside(true) && carried.Lifecycle == ItemLifecycle.Alive && shop.Player.HeldItems.Contains(carried) &&
+        Check(shop.Get<ShopTravel>().TryMoveOutingItem(carried,OutingPocket.Ground,0,0) && !shop.Get<ShopTravel>().TryReturnFromOutside() &&
+            shop.Get<ShopTravel>().OutingGround.Contains(carried), "goods left on Jackson's ground require the destination's return confirmation");
+        Check(shop.Get<ShopTravel>().TryReturnFromOutside(true) && carried.Lifecycle == ItemLifecycle.Alive && shop.Player.HeldItems.Contains(carried) &&
             purchased.Lifecycle == ItemLifecycle.Alive &&
             homeCounter.WaitingForSpace.Contains(purchased) && shop.Player.HeldItems.Contains(purchased),
             "paid goods left with Jackson wait on the full home counter without carry space");
@@ -255,7 +256,7 @@ internal static class Offline
         foreach (var id in new[] { "jackson1","jackson2","jackson_special_stock" })
             Check(shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(Id("network_upgrade/"+id)),"unlock Jackson stock tier "+id);
         run.SetDay(22); // Monday with both investments and the special-stock permission.
-        Check(shop.TryTravelTo(Id("outside_destination/dr_jackson")), "visit the unlocked Monday market");
+        Check(shop.Get<ShopTravel>().TryTravelTo(Id("outside_destination/dr_jackson")), "visit the unlocked Monday market");
         var specials = JacksonInventory(shop);
         var fixedOffers = new[] { "machine_bay_ext","storage_bay_large","energy_credit_breeder","energy_credit_breeder",
             "energy_credit_dis","energy_credit_dis","current_converter","current_converter","current_converter",
@@ -270,12 +271,12 @@ internal static class Offline
     private static List<string> JacksonInventory(ShopSession shop)
     {
         var items = new List<IGameItem>();
-        for (int page=1;page<=shop.MerchantStockPageCount;page++)
+        for (int page=1;page<=shop.Get<ShopCounterTrade>().MerchantStockPageCount;page++)
         {
-            if (!shop.TryShowMerchantStockPage(page)) throw new InvalidOperationException("Cannot inspect Jackson stock page "+page);
+            if (!shop.Get<ShopCounterTrade>().TryShowMerchantStockPage(page)) throw new InvalidOperationException("Cannot inspect Jackson stock page "+page);
             items.AddRange(shop.FrontCounter.ContainedItems.Where(item => VisitTradeStock.Contains(shop.CurrentVisit, item)));
         }
-        shop.TryShowMerchantStockPage(1);
+        shop.Get<ShopCounterTrade>().TryShowMerchantStockPage(1);
         return items.OrderBy(item=>item.InstanceId).Select(item=>item.Definition.Id.Id).ToList();
     }
 }

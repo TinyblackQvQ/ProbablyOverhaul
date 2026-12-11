@@ -91,7 +91,7 @@ internal static class EleanorRelief
             scope.On(shop.Player.Get<ITradeAbility>().Sold, sale =>
             {
                 if (sale.Buyer is ShopVisit visit && visit.Customer.Equals(Guest) && visit.TryGet<IConversation>(out var conversation))
-                    shop.Conversation.TryContinueAt(conversation, "food");
+                    shop.Get<DialogueSession>().TryContinueAt(conversation, "food");
             });
         }, initiallyActive: true)));
     }

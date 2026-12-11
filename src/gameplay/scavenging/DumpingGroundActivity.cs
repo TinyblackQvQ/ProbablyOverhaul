@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Content;
 using System;
 using System.Collections.Generic;
@@ -59,7 +60,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
                         shop.Get<ShopNightServices>().AddNightReportLine(shop.Texts.Bind(OutingEvents.Dump,"food_extra_night"),(long)state.Get<int>("character_calendar.serpico") + 10 + state.Get<int>("serpico.extraNights") - night.Day);
                     state.Remove("serpico.reportFoodDay"); state.Remove("serpico.reportFood");
                 }
-                if (shop.Endless || shop.GetMarketEvents() == null || state.Get<bool>("serpico.reported") || !state.Get<bool>("serpico.letterDelivered")) return;
+                if (shop.Get<RunOpening>().Endless || shop.GetMarketEvents() == null || state.Get<bool>("serpico.reported") || !state.Get<bool>("serpico.letterDelivered")) return;
                 int tomorrow = night.Day + 1;
                 long outcome = (long)state.Get<int>("character_calendar.serpico") + 11 + state.Get<int>("serpico.extraNights");
                 bool fed = state.Get<int>("serpico.foodKcal") >= 2000;
@@ -72,7 +73,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
     internal static void Leave(ShopSession shop)
     {
         var carried = new HashSet<IGameItem>(ItemReferenceComparer.Instance);
-        foreach (var slot in ShopSession.ReturnSlots) ItemContents.CollectTree(shop.Player.Carry[slot], carried);
+        foreach (var slot in ShopTravel.ReturnSlots) ItemContents.CollectTree(shop.Player.Get<PlayerCarryInventory>()[slot], carried);
         foreach (var item in carried) item.TransferOwnership(shop.Player.OwnerId);
     }
 
@@ -80,12 +81,12 @@ internal sealed class DumpingGroundActivity : OutingActivity
     {
         var flags = shop.Player.Get<StoryFlags>();
         int waste = 0;
-        foreach (var placed in shop.OutingGround.Placed)
+        foreach (var placed in shop.Get<ShopTravel>().OutingGround.Placed)
             if (placed.Item.Definition.Id.Equals(NuclearWaste)) waste++;
         if (waste > 0) flags.Set("georgio.nuclearWasteDumped", checked(flags.Get<int>("georgio.nuclearWasteDumped") + waste));
         if (!FoodWindowOpen(shop, flags)) return;
         int previous = flags.Get<int>("serpico.foodKcal");
-        long calories = FoodOnGround(shop.OutingGround);
+        long calories = FoodOnGround(shop.Get<ShopTravel>().OutingGround);
         if (calories == 0) return;
         int delivered = (int)Math.Min(calories,int.MaxValue - previous);
         int fed = previous + delivered;
@@ -101,7 +102,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
     internal static bool FoodWindowOpen(ShopSession shop, StoryFlags flags)
     {
         int start = flags.Get("character_calendar.serpico", -1);
-        return start >= 0 && !shop.Endless && !flags.Get<bool>("serpico.reported") && flags.Get<bool>("serpico.letterDelivered") &&
+        return start >= 0 && !shop.Get<RunOpening>().Endless && !flags.Get<bool>("serpico.reported") && flags.Get<bool>("serpico.letterDelivered") &&
             shop.Day >= (long)start + 8 && shop.Day < (long)start + 11 + flags.Get<int>("serpico.extraNights") &&
             flags.Get<int>("serpico.foodKcal") < 2000;
     }
@@ -133,7 +134,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
     private static bool Carried(ShopSession shop, string id)
     {
         var key = StockItem.Item(id);
-        foreach (var item in shop.OutingItems())
+        foreach (var item in shop.Get<ShopTravel>().OutingItems())
             if (item.Definition.Id.Equals(key)) return true;
         return false;
     }
@@ -152,7 +153,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
         var state = shop.Player.Get<PlayerOuting>().VisitData;
         var flags = shop.Player.Get<StoryFlags>();
         long used = (long?)state["searches"] ?? 0;
-        int luck = shop.Player.Properties.Get(ShopPlayerProperties.Luck);
+        int luck = shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.Luck);
         int injury = search.RollInjury(random);
         bool foundLoot = false;
         if (injury != 0)
@@ -195,7 +196,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
             shop.Announce(foundLoot ? success : empty, foundLoot ? new Resources.ResourceId("ps", "sound", "debris") : null, warning: !foundLoot);
         state["searches"] = used + 1;
         shop.RecordBusiness(BusinessStatEvent.ScavengeAttempt);
-        var searches = shop.Player.Properties.GetProperty(Scavenging.ScavengingRisk.Searches);
+        var searches = shop.Player.Get<PlayerProperties>().GetProperty(Scavenging.ScavengingRisk.Searches);
         if (searches.BaseValue < int.MaxValue) searches.SetBase(searches.BaseValue + 1);
         else shop.Player.Get<Scavenging.ScavengingRisk>().NotifyChanged();
 
@@ -209,11 +210,11 @@ internal sealed class DumpingGroundActivity : OutingActivity
                 var pool = random.NextDouble() * (junk + .35) < junk ? DumpingGroundLoot.Junk : DumpingGroundLoot.NonJunk;
                 table = shop.Catalog.Results.Get(ShopLoot.Tables)[pool];
             }
-            var prize = table.Roll(new ItemLootContext(shop.ItemFactory, random, shop.Day, shop.SkipIntro, shop.Player.Properties.Get(ShopPlayerProperties.Luck)));
+            var prize = table.Roll(new ItemLootContext(shop.ItemFactory, random, shop.Day, shop.Get<RunOpening>().SkipIntro, shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.Luck)));
             if (prize == null) return;
             RecordFind(prize);
-            try { shop.DropOnOutingGround(prize); }
-            finally { if (!shop.OutingGround.Contains(prize)) prize.Destroy(); }
+            try { shop.Get<ShopTravel>().DropOnOutingGround(prize); }
+            finally { if (!shop.Get<ShopTravel>().OutingGround.Contains(prize)) prize.Destroy(); }
         }
         void RecordFind(IGameItem item)
         {
@@ -228,7 +229,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
             if (!items.TryGet(id,out var def)) return false;
             var item = shop.ItemFactory.Create(def);
             RecordFind(item);
-            if (shop.DropOnOutingGround(item)) return true;
+            if (shop.Get<ShopTravel>().DropOnOutingGround(item)) return true;
             item.Destroy(); return false;
         }
     }

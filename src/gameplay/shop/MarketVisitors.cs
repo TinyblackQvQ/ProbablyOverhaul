@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Globalization;
 using System.Linq;
@@ -76,7 +77,7 @@ internal static class MarketVisitors
                     {
                         int i = int.Parse(cursor,CultureInfo.InvariantCulture);
                         bool last = i == chosen.Length - 1;
-                        return new DialogueLine(speaker, chosen[i].Format(visit.Budget),
+                        return new DialogueLine(speaker, chosen[i].Format(visit.Get<VisitTrading>().Budget),
                             last ? null : (i+1).ToString(CultureInfo.InvariantCulture), last && stock != null ? () => stock(shop) : null);
                     }, true));
                 });
@@ -168,7 +169,7 @@ internal static class MarketVisitors
     }
     private static void Clinic(ShopSession shop)
     {
-        double standing = shop.Player.Reputation.ForFaction(new ResourceId("ps","faction","lower_level")).Amount;
+        double standing = shop.Player.Get<PlayerReputation>().ForFaction(new ResourceId("ps","faction","lower_level")).Amount;
         int count = 2;
         foreach (int threshold in new[] { 33,66,99,149 }) if (standing >= threshold) count++;
         for (int i = 0; i < count; i++) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("pure_white_injector"),0);

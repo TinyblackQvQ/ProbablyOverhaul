@@ -23,7 +23,7 @@ internal static class HostExtractor
             "ProbablyOverhaul.Players.Player",
             "绑定单个玩家实例；容纳类型化属性、特质、随身背包、外出与声望组件。",
             "与单个玩家角色强绑定（属性键值、特性状态、背包与外出进度）的能力挂载在 `Player` 上。若只需存储单个标量数值或开关，优先注册类型化 `PlayerProperties`。",
-            "var stamina = player.Get<IMyPlayerTracker>();\nint baseMoney = player.Properties.Get(myPropertyKey);"),
+            "var stamina = player.Get<IMyPlayerTracker>();\nint baseMoney = player.Get<PlayerProperties>().Get(myPropertyKey);"),
         new(
             "shop-session",
             "ShopSession 店铺宿主",

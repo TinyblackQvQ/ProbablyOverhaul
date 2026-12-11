@@ -88,7 +88,9 @@ internal sealed partial class VanillaNewRunWindow : VanillaRunPage
         Bind(next, () => change(page + 1));
     }
 
-    private void Confirm(string key, Action accept)
+    private void Confirm(string key, Action accept) => ConfirmText(MenuText(key), accept);
+
+    private void ConfirmText(string message, Action accept)
     {
         var menu = MainMenuUIController.Instance;
         current.gameObject.SetActive(false);
@@ -101,7 +103,7 @@ internal sealed partial class VanillaNewRunWindow : VanillaRunPage
             Focus(current.continueButton);
         }
         cancelConfirmation = () => menu.confirmPanelUIManager.OnNoClick();
-        menu.confirmPanelUIManager.OpenPanel(MenuText(key), () => { Restore(); accept(); }, Restore);
+        menu.confirmPanelUIManager.OpenPanel(message, () => { Restore(); accept(); }, Restore);
         Focus(menu.confirmPanelUIManager.noTMP.GetComponentInParent<Button>());
     }
 

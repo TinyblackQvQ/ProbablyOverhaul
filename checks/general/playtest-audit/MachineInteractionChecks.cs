@@ -177,12 +177,12 @@ internal static class MachineInteractionChecks
                 "restoring purchased and granted connections rebinds their effects to the new shop");
             Require(replay.Get<ShopNightServices>().IncludedGridPower.Value, "restored bypass supplies grid power");
         }
-        run.Player.Properties.Set(LocalPower.OffGrid, true);
+        run.Player.Get<PlayerProperties>().Set(LocalPower.OffGrid, true);
         int before = repaints;
         face.OnFixedUpdate(.02);
         face.OnFixedUpdate(.02);
         Require(repaints == before + 1 && Layer(9) == null && Layer(10) == null, "loss of shop power repaints visible indicators once");
-        run.Player.Properties.Set(LocalPower.OffGrid, false);
+        run.Player.Get<PlayerProperties>().Set(LocalPower.OffGrid, false);
         face.OnFixedUpdate(.02);
         Require(Layer(9) == "recharger_g" && Layer(10) == "recharger_o", "restoring power relights existing batteries");
         before = repaints;

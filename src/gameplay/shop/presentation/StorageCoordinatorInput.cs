@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -43,7 +44,7 @@ public partial class UnityShopScene
         var verdict = coordinator.Verdict(preset,item);
         if (verdict != StoragePickResult.Available) return verdict;
         var target = shop.StorageWindowTarget(item);
-        if (target == null || !shop.CanOpenWindow(target)) return StoragePickResult.Unavailable;
+        if (target == null || !shop.Get<ShopItemActions>().CanOpenWindow(target)) return StoragePickResult.Unavailable;
         if (apply)
         {
             var window = StorageSurface(item);
@@ -61,7 +62,7 @@ public partial class UnityShopScene
     }
     internal bool HandleStorageHotkeys()
     {
-        if (!Input.anyKeyDown || shop.Conversation.Current?.Choices?.Count > 0 || shop.Player.Runtime == null ||
+        if (!Input.anyKeyDown || shop.Get<DialogueSession>().Current?.Choices?.Count > 0 || shop.Player.Runtime == null ||
             !shop.Player.Runtime.TryGet<StorageCoordinators>(out var devices) || !devices.HasPressedKey()) return false;
         var device = shop.FirstStorageCoordinator(visibleStorageRoots);
         if (device == null) return false;
@@ -123,7 +124,7 @@ public partial class UnityShopScene
                 var item = binding.Item;
                 if (item == null || !seen.Add(item) || !StorageCoordinator.HasContentWindow(item)) continue;
                 var target = shop.StorageWindowTarget(binding);
-                if (target == null || !shop.CanOpenWindow(target)) continue;
+                if (target == null || !shop.Get<ShopItemActions>().CanOpenWindow(target)) continue;
                 bool showing = openInventories.ContainsKey(item) || customWindows.ContainsKey(item) ||
                     componentWindows.ContainsKey(item) || readingTarget?.Item == item;
                 links.Add((target,binding,showing)); open |= !showing;

@@ -1,3 +1,5 @@
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
@@ -45,8 +47,8 @@ internal sealed class ToolDebris : ItemComponent, IDebrisPile, ISalvageTarget, I
             for (int i=0;i<3;i++) rewards.Add(factory.Create(StockItem.Item(material)));
             if ((used|flag) == 7)
             {
-                var context = new ItemLootContext(factory,GameplayRandom.Current,shop.Day,shop.SkipIntro,
-                    shop.Player.Properties.Get(ShopPlayerProperties.Luck));
+                var context = new ItemLootContext(factory,GameplayRandom.Current,shop.Day,shop.Get<RunOpening>().SkipIntro,
+                    shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.Luck));
                 foreach (var table in new[] { DumpingGroundLoot.Key,DumpingGroundLoot.NonJunk })
                     for (int i=0;i<5;i++)
                     {

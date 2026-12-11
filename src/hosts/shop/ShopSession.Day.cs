@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
@@ -226,7 +227,6 @@ public partial class ShopSession
     internal readonly EventBus shopEvents;
     public IEventBus Events => shopEvents;
     /// <summary>Commit observers run synchronously on the session thread, in registration order.</summary>
-    public event Action<ShopSession> ShutterClosing;
     public event Action<ShopSession> DayClosing;
     public event Action<ShopSession> NightStarting;
     public event Action<ShopSession> NightItemsCompleted;
@@ -238,37 +238,10 @@ public partial class ShopSession
     public IEventSource<ShopCustomerDeparted> CustomerDeparted => shopEvents.GetSource<ShopCustomerDeparted>();
     public IEventSource<ShopCustomerArrived> CustomerArrived => shopEvents.GetSource<ShopCustomerArrived>();
     public StoryEventHost StoryEvents { get; private set; }
-    /// <summary>External additive contributions apply to this store's base draw before the trash penalty.</summary>
-    public Components.IWritableBaseProperty<int> AttractionBase { get; } = new Components.ModifiableProperty<int>(250, static (a, b) => checked(a + b));
-    /// <summary>Per-source adjustments applied after the shop's trash penalty.</summary>
-    public Components.IModifiableProperty<int> AttractionAdjustment { get; } = new Components.ModifiableProperty<int>(0, static (a, b) => checked(a + b));
-    public int GarbageLevel { get; internal set; }
-    public int TrashPenalty => GarbageLevel <= 2 ? 0 : (int)(AttractionBase.Value * (GarbageLevel * .05));
-    public int Attractiveness => (int)Math.Clamp((long)AttractionBase.Value - TrashPenalty + AttractionAdjustment.Value, int.MinValue, int.MaxValue);
-    public int RetailMarkupPercent => run?.Difficulty?.RetailMarkupPercent ?? 0;
     public int Day => run?.Day ?? 1;
-    internal NewGame.DifficultyDefinition Difficulty => run?.Difficulty;
-    public string Ending => run?.Ending;
-    public bool TryResumeEnding(string expectedEnding) => run?.TryResume(expectedEnding) == true;
-    public ResourceId? StartingScenarioId => run?.Scenario.Id;
-    public IReadOnlyList<ResourceId> StartingPerks => run?.StartingPerks ?? Array.Empty<ResourceId>();
-    public event Action RunEnded;
-    internal void FinishRun(string ending)
-    {
-        if (run == null || run.Ending != null) return;
-        run.Finish(ending);
-        RunEnded?.Invoke();
-    }
-
-    public void FinishRun(ResourceId ending)
-    {
-        RequireSessionThread();
-        if (ending.Kind != "ending") throw new ArgumentException("Expected an ending resource.", nameof(ending));
-        FinishRun(ending.FullId);
-    }
     public bool HasDayCycle => run != null;
-    public bool CanEndDay => !EndingPending && ClosedForDay && !IsOutside && HasDayCycle && runtime != null && Ending == null && Catalog.CanSettleDay.Value(this) &&
-        Conversation.AllowsDismiss && !IsSettlingDay && !Get<ShopNightPhases>().IsProcessing && !committingTrade && !reviewingSales;
+    public bool CanEndDay => !Get<RunOutcome>().EndingPending && Get<ShopStorefront>().ClosedForDay && !Get<ShopTravel>().IsOutside && HasDayCycle && runtime != null && Get<RunOutcome>().Ending == null && Catalog.CanSettleDay.Value(this) &&
+        Get<DialogueSession>().AllowsDismiss && !IsSettlingDay && !Get<ShopNightPhases>().IsProcessing && !Get<ShopCounterTrade>().CommittingTrade && !Get<ShopSalesHistory>().Reviewing;
 
     internal bool BelongsTo(GameRun owner) => ReferenceEquals(run, owner);
 
@@ -279,7 +252,7 @@ public partial class ShopSession
         if (run == null) throw new ArgumentNullException(nameof(run));
         if (content == null) throw new ArgumentNullException(nameof(content));
         if (scene.Kind != "scene") throw new ArgumentException("Expected a scene ID.", nameof(scene));
-        if (storageWidth == 0) storageWidth = run.Player.Properties.TryGet(ShopHostProperties.StartingStorageWidth, out int width) ? width : 24;
+        if (storageWidth == 0) storageWidth = run.Player.Get<PlayerProperties>().TryGet(ShopHostProperties.StartingStorageWidth, out int width) ? width : 24;
         return new ShopSession(run.Player, content.ItemFactory, content.Shop, storageWidth, storageHeight, counterWidth, counterHeight,
             dossierItems, reportListenerError, run, content, scene);
     }
@@ -289,7 +262,7 @@ public partial class ShopSession
         if (CurrentVisit != null && CurrentCustomer != null)
         {
             CurrentVisit.Prepare(this, CurrentCustomer);
-            BeginTrade(CurrentVisit);
+            Get<ShopCounterTrade>().BeginTrade(CurrentVisit);
         }
         if (run == null) { OpenCustomerConversation(); return; }
         IsSettlingDay = true;
@@ -297,7 +270,7 @@ public partial class ShopSession
         {
             if (run.TryGet<StoryProgress>(out var progress)) StoryEvents = progress.Mount(stories, scene, this, runtime);
             OpenCustomerConversation();
-            if (IsShutterOpen) Get<ShopVisitQueue>().GenerateForToday();
+            if (Get<ShopStorefront>().IsShutterOpen) Get<ShopVisitQueue>().GenerateForToday();
         }
         finally { IsSettlingDay = false; }
     }
@@ -318,7 +291,7 @@ public partial class ShopSession
             Get<IShopNightCycle>().ProcessNight();
             NightItemsCompleted?.Invoke(this);
             shopEvents.Publish(new ShopNightSettling(this));
-            if (Ending != null) return;
+            if (Get<RunOutcome>().Ending != null) return;
             shopEvents.Publish(new ShopNightCompleted(Day));
             NightEnding?.Invoke(this);
             run.AdvanceDay();
@@ -329,8 +302,8 @@ public partial class ShopSession
 
     private void ResetMorning()
     {
-        DialogueHistory.Clear();
-        IsShutterOpen = ClosedForDay = false;
+        Get<ShopDialogueHistory>().Clear();
+        Get<ShopStorefront>().ResetMorning();
         Get<ShopVisitQueue>().ResetMorning();
     }
 }

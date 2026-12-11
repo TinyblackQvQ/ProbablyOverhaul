@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
@@ -220,7 +221,7 @@ internal sealed class RetailMachine : Workstation, IMachinePowerDraw, IRetailFac
         }
         finally { eligible.Clear(); sold.Clear(); duplicates.Clear(); Busy=false; }
     }
-    private static long Price(ShopSession shop,long basis,bool bonus)=> (long)Math.Clamp(decimal.Round(basis*(100m+shop.RetailMarkupPercent+(bonus?10:0))/100m),0,long.MaxValue);
+    private static long Price(ShopSession shop,long basis,bool bonus)=> (long)Math.Clamp(decimal.Round(basis*(100m+shop.Get<RunOpening>().RetailMarkupPercent+(bonus?10:0))/100m),0,long.MaxValue);
     private IGameItem Reservoir(int port)=>RetailMachineDefinition.Water(Storage.GetSlot(2+port).Item);
     public void ProcessLateNight()
     {

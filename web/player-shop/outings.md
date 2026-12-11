@@ -24,7 +24,7 @@ public sealed class ScrapYardActivity : OutingActivity
         yield return "消耗体力搜索周围废金属。";
     }
 
-    public override bool Available(ShopSession shop) => shop.Player.Properties.GetOrDefault(ProbablyOverhaul.Scavenging.ScavengingInjuries.Condition).Severity <= 3;
+    public override bool Available(ShopSession shop) => shop.Player.Get<PlayerProperties>().GetOrDefault(ProbablyOverhaul.Scavenging.ScavengingInjuries.Condition).Severity <= 3;
 
     public override void Perform(ShopSession shop)
     {
@@ -146,7 +146,9 @@ public sealed class DestinationMerchant
 }
 ```
 
-### 3. `ShopSession` 与地点/外出操作方法
+### 3. `ShopTravel` 与地点及外出操作
+
+通过 `shop.Get<ShopTravel>()` 访问以下操作。
 
 - `CanOpenTransit` / `CanTravelTo(OutsideDestinationDefinition)` / `OutingRestNightsLeft`
 - `TryTravelTo(ResourceId id)` / `TryTravelTo(ResourceId id, IGameItem backpack)`

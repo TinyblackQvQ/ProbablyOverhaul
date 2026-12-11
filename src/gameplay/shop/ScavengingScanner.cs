@@ -31,7 +31,7 @@ internal sealed class ScavengingScannerDefinition : ItemDefinition, IDeclaresSha
             writer.Edit(dump.ToolDrops).RegAfter((ref FunctionCall<Scavenging.SearchFind, ValueTuple> call) =>
             {
                 var find = call.Arguments;
-                foreach (var item in find.Shop.OutingItems())
+                foreach (var item in find.Shop.Get<ShopTravel>().OutingItems())
                 {
                     if (!item.TryGet<IScavengingScanner>(out var scanner)) continue;
                     int chance = scanner.ExtraDropPercent;

@@ -39,7 +39,7 @@ static class PerkChecks
         using var player = Player.CreateNew(perks, new[] { sycophant, observer, sycophant });
         var marker = player.Get<OwnerMarker>();
         Verify.That(marker.Active && marker.AttachCount == 1 && marker.CreditsAtAttach == 600, "ownership attaches before mounting, once per selected perk");
-        var standing = player.Reputation.ForFaction(upperLevel);
+        var standing = player.Get<PlayerReputation>().ForFaction(upperLevel);
         Verify.That(player.Get<PlayerPerks>().Owned.Count == 2 && standing.Amount == 15, "new-game effects run once per selected perk");
         runtime.Events.Publish(new Probe(player));
         Verify.That(addon.Notifications == 0, "private creation has no runtime subscription");
@@ -48,7 +48,7 @@ static class PerkChecks
         player.Mount(runtime);
         standing.Change(8);
         standing.Change(-2);
-        var securityStanding = player.Reputation.ForFaction(security);
+        var securityStanding = player.Get<PlayerReputation>().ForFaction(security);
         securityStanding.Change(8);
         runtime.Events.Publish(new Probe(player));
         Verify.That(standing.Amount == 23 && securityStanding.Amount == 8 && addon.Notifications == 1,
@@ -60,7 +60,7 @@ static class PerkChecks
         var restoredMarker = restored.Get<OwnerMarker>();
         Verify.That(marker != restoredMarker && restoredMarker.AttachCount == 1 && restoredMarker.CreditsAtAttach == 642,
             "loading attaches the definition to its new owner after restoring player data");
-        var restoredStanding = restored.Reputation.ForFaction(upperLevel);
+        var restoredStanding = restored.Get<PlayerReputation>().ForFaction(upperLevel);
         Verify.That(JToken.DeepEquals(data, restored.SaveData()) && restoredStanding.Amount == 23 && !restored.IsMounted,
             "restore keeps settled reputation and perk IDs without reapplying initial awards");
         restored.Mount(runtime);
@@ -112,7 +112,7 @@ static class PerkChecks
         player.Mount(runtime);
         int before = addon.Notifications;
         Verify.Throws<InvalidOperationException>(() => player.Get<PlayerPerks>().TryAdd(broken));
-        var standing = player.Reputation.ForFaction(upperLevel);
+        var standing = player.Get<PlayerReputation>().ForFaction(upperLevel);
         standing.Change(8);
         runtime.Events.Publish(new Probe(player));
         Verify.That(player.Get<PlayerPerks>().Owned.Count == 1 && standing.Amount == 8 && addon.Notifications == before + 1,
@@ -140,8 +140,8 @@ static class PerkChecks
         }
 
         private void RegisterPerks(DefinitionWriter<PerkDefinition> context) => context.Register(new PerkDefinition(sycophant,
-            bindEffects: effect => effect.Own(effect.Player.Reputation.ForFaction(upperLevel).AddGainMultiplier(1.25)),
-            initializeNew: player => player.Reputation.ForFaction(upperLevel).ChangeRaw(15)));
+            bindEffects: effect => effect.Own(effect.Player.Get<PlayerReputation>().ForFaction(upperLevel).AddGainMultiplier(1.25)),
+            initializeNew: player => player.Get<PlayerReputation>().ForFaction(upperLevel).ChangeRaw(15)));
     }
 
     private sealed class OwnerMarker : IComponent
@@ -181,7 +181,7 @@ static class PerkChecks
             Verify.That(context.Perks.Get(sycophant).Id.Equals(sycophant), "post stage sees earlier definitions");
             context.Register(new ObserverPerk(Subscribe));
             context.Register(new PerkDefinition(broken, effect => {
-                effect.Own(effect.Player.Reputation.ForFaction(upperLevel).AddGainMultiplier(2));
+                effect.Own(effect.Player.Get<PlayerReputation>().ForFaction(upperLevel).AddGainMultiplier(2));
                 Subscribe(effect);
                 throw new InvalidOperationException("Binding fixture failure.");
             }));

@@ -2,7 +2,7 @@
 
 # 注册流索引
 
-游戏版本 **`100-rev13`** 提供 **<span class="po-tip" data-tip="另含 2 个兼容别名，类型均为 ContentFlow&lt;TWriter, TResult&gt;" tabindex="0">66 个去重注册流</span>**，按 **9 大功能域及子板块** 分页索引。每个注册流代表启动期的一个阶段：通过 `plan.OnRegister` 提交新定义，通过 `plan.OnPostRegister` 修改已有定义，阶段结束后目录冻结为只读结果。
+游戏版本 **`100-rev13`** 提供 **<span class="po-tip" data-tip="另含 2 个兼容别名，类型均为 ContentFlow&lt;TWriter, TResult&gt;" tabindex="0">68 个去重注册流</span>**，按 **9 大功能域及子板块** 分页索引。每个注册流代表启动期的一个阶段：通过 `plan.OnRegister` 提交新定义，通过 `plan.OnPostRegister` 修改已有定义，阶段结束后目录冻结为只读结果。
 
 ```csharp
 public override void ConfigureRegistration(RegistrationPlan plan)
@@ -19,8 +19,8 @@ public override void ConfigureRegistration(RegistrationPlan plan)
 | 功能域 / 子板块 | 流数量 | 说明 |
 | :--- | ---: | :--- |
 | [**运行入口与公共底座**](/reference/flows/foundation/) | 12 | 资产、音频、设置、场景、本地化文本效果、分类、物品定义、通用战利品表与提示装配入口。 |
-| **<span class="po-tip" data-tip="域标识：run" tabindex="0">开局、玩家与特性</span>** | 5 | 新局开局方案、自定义难度、玩家属性、派系与特性（Perk）策略。 |
-| └─ [开局与难度](/reference/flows/run/newgame) | 2 | 开局剧本、难度分区、难度设置与难度预设。 |
+| **<span class="po-tip" data-tip="域标识：run" tabindex="0">开局、玩家与特性</span>** | 7 | 新局开局方案、自定义难度、玩家属性、派系与特性（Perk）策略。 |
+| └─ [开局与难度](/reference/flows/run/newgame) | 4 | 开局剧本、难度分区、难度设置与难度预设。 |
 | └─ [玩家与派系](/reference/flows/run/player) | 2 | 类型化玩家属性键与派系定义。 |
 | └─ [特性（Perk）](/reference/flows/run/perks) | 1 | 特性定义及专精、夜食等特性规则策略。 |
 | **<span class="po-tip" data-tip="域标识：survival" tabindex="0">营养保鲜与医疗</span>** | 1 | 食物保鲜、营养消费与医疗物品。 |
@@ -66,7 +66,7 @@ public override void ConfigureRegistration(RegistrationPlan plan)
 ## 完整执行顺序总览
 
 <details>
-<summary>展开全部 66 个注册流（按 <code>BuiltInFlows.Define</code> 顺序排列，独立约束流列于末尾）</summary>
+<summary>展开全部 68 个注册流（按 <code>BuiltInFlows.Define</code> 顺序排列，独立约束流列于末尾）</summary>
 
 | 顺序 | 流符号 | 流 ID | 所属子板块 | 显式前置 |
 | ---: | :--- | :--- | :--- | :--- |
@@ -95,36 +95,38 @@ public override void ConfigureRegistration(RegistrationPlan plan)
 | 23 | [`BuiltInFlows.WineRecipes`](/reference/flows/agriculture/wine#wine_recipes) | `ps::flow/wine_recipes` | 农牧与生物培育 / 酿酒 | — |
 | 24 | [`BuiltInFlows.Perks`](/reference/flows/run/perks#perks) | `ps::flow/perks` | 开局、玩家与特性 / 特性（Perk） | — |
 | 25 | [`BuiltInFlows.StartingScenarios`](/reference/flows/run/newgame#starting_scenarios) | `ps::flow/starting_scenarios` | 开局、玩家与特性 / 开局与难度 | — |
-| 26 | [`BuiltInFlows.Difficulties`](/reference/flows/run/newgame#difficulties) | `ps::flow/difficulties` | 开局、玩家与特性 / 开局与难度 | — |
-| 27 | [`BuiltInFlows.Factions`](/reference/flows/run/player#factions) | `ps::flow/factions` | 开局、玩家与特性 / 玩家与派系 | — |
-| 28 | [`BuiltInFlows.PhoneContacts`](/reference/flows/commerce/orders#phone_contacts) | `ps::flow/phone_contacts` | 店铺经营、交易与订单 / 订单、网络与供货 | — |
-| 29 | [`BuiltInFlows.WantedNotices`](/reference/flows/commerce/shop#wanted_notices) | `ps::flow/wanted_notices` | 店铺经营、交易与订单 / 店面运营与安保 | — |
-| 30 | [`BuiltInFlows.InspectionGraphics`](/reference/flows/commerce/appraisal#inspection_graphics) | `ps::flow/inspection_graphics` | 店铺经营、交易与订单 / 鉴定与目视检查 | — |
-| 31 | [`BuiltInFlows.AppraisalTypes`](/reference/flows/commerce/appraisal#appraisal_types) | `ps::flow/appraisal_types` | 店铺经营、交易与订单 / 鉴定与目视检查 | — |
-| 32 | [`BuiltInFlows.StoryCalendar`](/reference/flows/world/story#story_calendar) | `ps::flow/story_calendar` | 外出、剧情与访客 / 剧情与访客 | — |
-| 33 | [`BuiltInFlows.EquipmentOrders`](/reference/flows/commerce/orders#equipment_orders) | `ps::flow/equipment_orders` | 店铺经营、交易与订单 / 订单、网络与供货 | — |
-| 34 | [`BuiltInFlows.CustomerProfiles`](/reference/flows/world/story#customer_profiles) | `ps::flow/customer_profiles` | 外出、剧情与访客 / 剧情与访客 | — |
-| 35 | [`BuiltInFlows.BargainingRules`](/reference/flows/commerce/trade#bargaining_rules) | `ps::flow/bargaining_rules` | 店铺经营、交易与订单 / 交易、市场与易货 | — |
-| 36 | [`BuiltInFlows.CounterSecurityPolicies`](/reference/flows/commerce/shop#counter_security_policies) | `ps::flow/counter_security_policies` | 店铺经营、交易与订单 / 店面运营与安保 | — |
-| 37 | [`BuiltInFlows.AppraisalPolicies`](/reference/flows/commerce/appraisal#appraisal_policies) | `ps::flow/appraisal_policies` | 店铺经营、交易与订单 / 鉴定与目视检查 | — |
-| 38 | [`BuiltInFlows.TradeFeedbackPolicies`](/reference/flows/commerce/trade#trade_feedback_policies) | `ps::flow/trade_feedback_policies` | 店铺经营、交易与订单 / 交易、市场与易货 | — |
-| 39 | [`BuiltInFlows.BarterStock`](/reference/flows/commerce/trade#barter_stock) | `ps::flow/barter_stock` | 店铺经营、交易与订单 / 交易、市场与易货 | — |
-| 40 | [`BuiltInFlows.Customers`](/reference/flows/world/story#customers) | `ps::flow/customers` | 外出、剧情与访客 / 剧情与访客 | — |
-| 41 | [`BuiltInFlows.ShopOrders`](/reference/flows/commerce/orders#shop_orders) | `ps::flow/shop_orders` | 店铺经营、交易与订单 / 订单、网络与供货 | — |
-| 42 | [`BuiltInFlows.OutingEvents`](/reference/flows/world/scavenging#outing_events) | `ps::flow/outing_events` | 外出、剧情与访客 / 外出与拾荒 | — |
-| 43 | [`BuiltInFlows.CommissaryProducts`](/reference/flows/commerce/shop#commissary_products) | `ps::flow/commissary_products` | 店铺经营、交易与订单 / 店面运营与安保 | — |
-| 44 | [`BuiltInFlows.VendingGoods`](/reference/flows/commerce/shop#vending_goods) | `ps::flow/vending_goods` | 店铺经营、交易与订单 / 店面运营与安保 | — |
-| 45 | [`BuiltInFlows.FountainSales`](/reference/flows/commerce/shop#fountain_sales) | `ps::flow/fountain_sales` | 店铺经营、交易与订单 / 店面运营与安保 | — |
-| 46 | [`UndergroundExchangeOffer.Definitions`](/reference/flows/commerce/trade#underground_exchange) | `ps::flow/underground_exchange` | 店铺经营、交易与订单 / 交易、市场与易货 | — |
-| 47 | [`BuiltInFlows.NightServices`](/reference/flows/commerce/shop#night_services) | `ps::flow/night_services` | 店铺经营、交易与订单 / 店面运营与安保 | — |
-| 48 | [`BuiltInFlows.NetworkUpgrades`](/reference/flows/commerce/orders#network_upgrades) | `ps::flow/network_upgrades` | 店铺经营、交易与订单 / 订单、网络与供货 | — |
-| 49 | [`BuiltInFlows.PhoneServices`](/reference/flows/commerce/orders#phone_services) | `ps::flow/phone_services` | 店铺经营、交易与订单 / 订单、网络与供货 | — |
-| 50 | [`BuiltInFlows.OutsideDestinations`](/reference/flows/world/scavenging#outside_destinations) | `ps::flow/outside_destinations` | 外出、剧情与访客 / 外出与拾荒 | [ShopLoot.Tables](/reference/flows/foundation/#item_loot_tables) |
-| 51 | [`BuiltInFlows.Scenes`](/reference/flows/foundation/#scenes) | `ps::flow/scenes` | 运行入口与公共底座 | — |
-| 52 | [`BuiltInFlows.TooltipBlocks`](/reference/flows/foundation/#tooltip_blocks) | `ps::flow/tooltip_blocks` | 运行入口与公共底座 | — |
-| 53 | [`BuiltInFlows.CustomerTooltipBlocks`](/reference/flows/foundation/#customer_tooltip_blocks) | `ps::flow/customer_tooltip_blocks` | 运行入口与公共底座 | — |
-| 54 | [`BuiltInFlows.ControlTooltipBlocks`](/reference/flows/foundation/#control_tooltip_blocks) | `ps::flow/control_tooltip_blocks` | 运行入口与公共底座 | — |
-| 55 | [`BuiltInFlows.TooltipPresenters`](/reference/flows/foundation/#tooltip_presenters) | `ps::flow/tooltip_presenters` | 运行入口与公共底座 | — |
+| 26 | [`BuiltInFlows.RunModes`](/reference/flows/run/newgame#run_modes) | `ps::flow/run_modes` | 开局、玩家与特性 / 开局与难度 | — |
+| 27 | [`BuiltInFlows.RunEndings`](/reference/flows/run/newgame#run_endings) | `ps::flow/run_endings` | 开局、玩家与特性 / 开局与难度 | — |
+| 28 | [`BuiltInFlows.Difficulties`](/reference/flows/run/newgame#difficulties) | `ps::flow/difficulties` | 开局、玩家与特性 / 开局与难度 | — |
+| 29 | [`BuiltInFlows.Factions`](/reference/flows/run/player#factions) | `ps::flow/factions` | 开局、玩家与特性 / 玩家与派系 | — |
+| 30 | [`BuiltInFlows.PhoneContacts`](/reference/flows/commerce/orders#phone_contacts) | `ps::flow/phone_contacts` | 店铺经营、交易与订单 / 订单、网络与供货 | — |
+| 31 | [`BuiltInFlows.WantedNotices`](/reference/flows/commerce/shop#wanted_notices) | `ps::flow/wanted_notices` | 店铺经营、交易与订单 / 店面运营与安保 | — |
+| 32 | [`BuiltInFlows.InspectionGraphics`](/reference/flows/commerce/appraisal#inspection_graphics) | `ps::flow/inspection_graphics` | 店铺经营、交易与订单 / 鉴定与目视检查 | — |
+| 33 | [`BuiltInFlows.AppraisalTypes`](/reference/flows/commerce/appraisal#appraisal_types) | `ps::flow/appraisal_types` | 店铺经营、交易与订单 / 鉴定与目视检查 | — |
+| 34 | [`BuiltInFlows.StoryCalendar`](/reference/flows/world/story#story_calendar) | `ps::flow/story_calendar` | 外出、剧情与访客 / 剧情与访客 | — |
+| 35 | [`BuiltInFlows.EquipmentOrders`](/reference/flows/commerce/orders#equipment_orders) | `ps::flow/equipment_orders` | 店铺经营、交易与订单 / 订单、网络与供货 | — |
+| 36 | [`BuiltInFlows.CustomerProfiles`](/reference/flows/world/story#customer_profiles) | `ps::flow/customer_profiles` | 外出、剧情与访客 / 剧情与访客 | — |
+| 37 | [`BuiltInFlows.BargainingRules`](/reference/flows/commerce/trade#bargaining_rules) | `ps::flow/bargaining_rules` | 店铺经营、交易与订单 / 交易、市场与易货 | — |
+| 38 | [`BuiltInFlows.CounterSecurityPolicies`](/reference/flows/commerce/shop#counter_security_policies) | `ps::flow/counter_security_policies` | 店铺经营、交易与订单 / 店面运营与安保 | — |
+| 39 | [`BuiltInFlows.AppraisalPolicies`](/reference/flows/commerce/appraisal#appraisal_policies) | `ps::flow/appraisal_policies` | 店铺经营、交易与订单 / 鉴定与目视检查 | — |
+| 40 | [`BuiltInFlows.TradeFeedbackPolicies`](/reference/flows/commerce/trade#trade_feedback_policies) | `ps::flow/trade_feedback_policies` | 店铺经营、交易与订单 / 交易、市场与易货 | — |
+| 41 | [`BuiltInFlows.BarterStock`](/reference/flows/commerce/trade#barter_stock) | `ps::flow/barter_stock` | 店铺经营、交易与订单 / 交易、市场与易货 | — |
+| 42 | [`BuiltInFlows.Customers`](/reference/flows/world/story#customers) | `ps::flow/customers` | 外出、剧情与访客 / 剧情与访客 | — |
+| 43 | [`BuiltInFlows.ShopOrders`](/reference/flows/commerce/orders#shop_orders) | `ps::flow/shop_orders` | 店铺经营、交易与订单 / 订单、网络与供货 | — |
+| 44 | [`BuiltInFlows.OutingEvents`](/reference/flows/world/scavenging#outing_events) | `ps::flow/outing_events` | 外出、剧情与访客 / 外出与拾荒 | — |
+| 45 | [`BuiltInFlows.CommissaryProducts`](/reference/flows/commerce/shop#commissary_products) | `ps::flow/commissary_products` | 店铺经营、交易与订单 / 店面运营与安保 | — |
+| 46 | [`BuiltInFlows.VendingGoods`](/reference/flows/commerce/shop#vending_goods) | `ps::flow/vending_goods` | 店铺经营、交易与订单 / 店面运营与安保 | — |
+| 47 | [`BuiltInFlows.FountainSales`](/reference/flows/commerce/shop#fountain_sales) | `ps::flow/fountain_sales` | 店铺经营、交易与订单 / 店面运营与安保 | — |
+| 48 | [`UndergroundExchangeOffer.Definitions`](/reference/flows/commerce/trade#underground_exchange) | `ps::flow/underground_exchange` | 店铺经营、交易与订单 / 交易、市场与易货 | — |
+| 49 | [`BuiltInFlows.NightServices`](/reference/flows/commerce/shop#night_services) | `ps::flow/night_services` | 店铺经营、交易与订单 / 店面运营与安保 | — |
+| 50 | [`BuiltInFlows.NetworkUpgrades`](/reference/flows/commerce/orders#network_upgrades) | `ps::flow/network_upgrades` | 店铺经营、交易与订单 / 订单、网络与供货 | — |
+| 51 | [`BuiltInFlows.PhoneServices`](/reference/flows/commerce/orders#phone_services) | `ps::flow/phone_services` | 店铺经营、交易与订单 / 订单、网络与供货 | — |
+| 52 | [`BuiltInFlows.OutsideDestinations`](/reference/flows/world/scavenging#outside_destinations) | `ps::flow/outside_destinations` | 外出、剧情与访客 / 外出与拾荒 | [ShopLoot.Tables](/reference/flows/foundation/#item_loot_tables) |
+| 53 | [`BuiltInFlows.Scenes`](/reference/flows/foundation/#scenes) | `ps::flow/scenes` | 运行入口与公共底座 | — |
+| 54 | [`BuiltInFlows.TooltipBlocks`](/reference/flows/foundation/#tooltip_blocks) | `ps::flow/tooltip_blocks` | 运行入口与公共底座 | — |
+| 55 | [`BuiltInFlows.CustomerTooltipBlocks`](/reference/flows/foundation/#customer_tooltip_blocks) | `ps::flow/customer_tooltip_blocks` | 运行入口与公共底座 | — |
+| 56 | [`BuiltInFlows.ControlTooltipBlocks`](/reference/flows/foundation/#control_tooltip_blocks) | `ps::flow/control_tooltip_blocks` | 运行入口与公共底座 | — |
+| 57 | [`BuiltInFlows.TooltipPresenters`](/reference/flows/foundation/#tooltip_presenters) | `ps::flow/tooltip_presenters` | 运行入口与公共底座 | — |
 | 约束 | [`AgricultureFlows.AnimalGenes`](/reference/flows/agriculture/genetics#animal_genes) | `ps::flow/animal_genes` | 农牧与生物培育 / 基因底座 | — |
 | 约束 | [`AgricultureFlows.EnclosureMovement`](/reference/flows/agriculture/husbandry#enclosure_movement) | `ps::flow/enclosure_movement` | 农牧与生物培育 / 畜牧养殖 | — |
 | 约束 | [`AgricultureFlows.FishSpecies`](/reference/flows/agriculture/aquaculture#fish_species) | `ps::flow/fish_species` | 农牧与生物培育 / 水产养殖与 RAS | — |

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,7 +18,7 @@ internal sealed partial class ShopRunSummary
     private void Overview(SummaryLayout b)
     {
         var definitions = shop.Catalog.Results.Get(BuiltInFlows.Perks).Definitions;
-        var perks = shop.StartingPerks.Select(id => definitions.FirstOrDefault(p => p.Id.Equals(id))).Where(p => p?.Starting != null).ToArray();
+        var perks = shop.Get<RunOpening>().StartingPerks.Select(id => definitions.FirstOrDefault(p => p.Id.Equals(id))).Where(p => p?.Starting != null).ToArray();
         if (perks.Length > 0)
         {
             b.BeginColumn(10); Expand(b.CurrentContainer);

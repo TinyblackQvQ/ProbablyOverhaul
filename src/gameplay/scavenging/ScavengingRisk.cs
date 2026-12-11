@@ -30,13 +30,13 @@ public sealed class ScavengingRisk : IHostComponentLifetime
 
     internal ScavengingRisk(Player player)
     {
-        RiskMultiplier = player.Properties.GetProperty(Multiplier);
+        RiskMultiplier = player.Get<PlayerProperties>().GetProperty(Multiplier);
         AdjustLimit.Changed += ChangedValue;
         CanSearch.Changed += ChangedValue;
         RiskMultiplier.Changed += ChangedValue;
-        attempts = player.Properties.GetProperty(Attempts);
-        searches = player.Properties.GetProperty(Searches);
-        canScavenge = player.Properties.GetProperty(ShopPlayerProperties.CanScavenge);
+        attempts = player.Get<PlayerProperties>().GetProperty(Attempts);
+        searches = player.Get<PlayerProperties>().GetProperty(Searches);
+        canScavenge = player.Get<PlayerProperties>().GetProperty(ShopPlayerProperties.CanScavenge);
         attempts.Changed += ChangedValue;
         searches.Changed += ChangedValue;
         canScavenge.Changed += ChangedValue;

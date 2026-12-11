@@ -81,7 +81,7 @@ internal sealed class DnaManipulator : ProcessingWorkstation, IPlantDnaManipulat
             {
                 if (!Owned() || !Active) return;
                 if (player.Inventory?.Session is { } shop)
-                    shop.RequestConfirmation(ItemActionText.CancelConfirm, Cancel);
+                    shop.Get<ShopConfirmations>().RequestConfirmation(ItemActionText.CancelConfirm, Cancel);
                 else
                     Cancel();
             }, () => Owned() && Active));

@@ -48,7 +48,7 @@ internal sealed partial class InputScenarios
         bool checkedReturn = false;
         void OnReturn()
         {
-            if (shop.IsOutside) return;
+            if (shop.Get<ShopTravel>().IsOutside) return;
             var counter = shop.HomeGrid(ShopArea.Counter);
             Check(counter.TryGetPlacement(bought, out var placed), "return button restores the purchased instance on the home counter");
             var shape = bought.Shape;
@@ -62,7 +62,7 @@ internal sealed partial class InputScenarios
                 "home counter draws the purchased sprite at its assigned cell on the first frame back");
             checkedReturn = true;
         }
-        shop.DestinationChanged += OnReturn;
+        shop.Get<ShopTravel>().DestinationChanged += OnReturn;
         try
         {
             yield return pointer.Click(area.Find("Merchant controls/ReturnButton").GetComponent<Button>());
@@ -72,7 +72,7 @@ internal sealed partial class InputScenarios
             yield return new WaitForSeconds(.6f);
             yield return Screenshot("jackson-return");
         }
-        finally { shop.DestinationChanged -= OnReturn; }
+        finally { shop.Get<ShopTravel>().DestinationChanged -= OnReturn; }
     }
 
     private void VerifyJacksonControls(ShopSession shop, RectTransform area)

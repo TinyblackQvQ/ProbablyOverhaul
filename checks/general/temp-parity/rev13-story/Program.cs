@@ -155,7 +155,7 @@ internal static partial class Program
             run.Mount(runtime);
             var shop = run.Shop;
             shop.Mount(runtime);
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
             play(run, shop);
         }
         Play(Fresh(1), null, (_, shop) =>
@@ -175,7 +175,7 @@ internal static partial class Program
             var chlorine = chemicals.Get(Id("chemical/chlorine"));
             liquid.SetAmount(water,150000); liquid.SetAmount(microbes,10000);
             int from = shop.FrontCounter.Position(tablet).OriginIndex, to = shop.Counter.Position(bottle).OriginIndex;
-            Check(shop.TryDropOn(ShopArea.FrontCounter,from % shop.FrontCounter.Width,from / shop.FrontCounter.Width,
+            Check(shop.Get<ShopItemActions>().TryDropOn(ShopArea.FrontCounter,from % shop.FrontCounter.Width,from / shop.FrontCounter.Width,
                 ShopArea.Counter,to % shop.Counter.Width,to / shop.Counter.Width) && liquid.Contents.GetAmount(chlorine)==15000,"drop tablet into mounted shop bottle");
             shop.OnFixedUpdate(10);
             Check(liquid.Contents.GetAmount(chlorine)==0 && liquid.Contents.GetAmount(microbes)<10000,"chlorine reacts inside the mounted shop");
@@ -242,14 +242,14 @@ internal static partial class Program
             IGameItem kit = null;
             shop.GiveCounterItem(Id("item/water_test_container"),ShopArea.Counter,i => kit = i);
             kit.Get<IItemStorageAccess>().TryPutItem(shop.ItemFactory.Create(Id("item/water_test_strip")),0);
-            Check(shop.TryQuoteTrade(kit,out var direction,out long price) && price==4,"registered buyer quotes contents on the counter");
+            Check(shop.Get<ShopCounterTrade>().TryQuoteTrade(kit,out var direction,out long price) && price==4,"registered buyer quotes contents on the counter");
             var chilled = shop.ItemFactory.Create(Id("item/soda_red"));
             chilled.Get<ProbablyOverhaul.Nutrition.IRefrigeratedProduct>().KeepCold(ProbablyOverhaul.Nutrition.RefrigeratorZone.Chill);
-            Check(shop.Counter.PlaceInFirstSpace(chilled) && chilled.UnitValue == 18 && shop.TryQuoteTrade(chilled, out _, out long coldPrice) &&
+            Check(shop.Counter.PlaceInFirstSpace(chilled) && chilled.UnitValue == 18 && shop.Get<ShopCounterTrade>().TryQuoteTrade(chilled, out _, out long coldPrice) &&
                 coldPrice == 18, "counter quotes the same chilled price shown on the soda");
             var addon = new object();
             chilled.SetValueModifier(addon, 20);
-            Check(shop.TryQuoteTrade(chilled, out _, out coldPrice) && coldPrice == 21, "live quote includes a second independent price contribution");
+            Check(shop.Get<ShopCounterTrade>().TryQuoteTrade(chilled, out _, out coldPrice) && coldPrice == 21, "live quote includes a second independent price contribution");
             chilled.Destroy();
             var flags = run.Player.Get<StoryFlags>();
             var warrant = (WantedCustomer)guest.Get<IWantedCustomer>();
@@ -259,37 +259,37 @@ internal static partial class Program
             Check(shop.Get<CounterSecuritySession>().TryAct(run.Player,guest,CounterAction.Report) && run.Player.Get<IPlayerWallet>().Balance==cash,"bounty awaits escort");
             Check(!shop.Get<CounterSecuritySession>().TryAct(run.Player,guest,CounterAction.Report),"resolved report cannot pay twice");
             Check(shop.CurrentVisit == guest && !shop.TryDismissCustomer(),"reported visitor waits for the patrol");
-            Check(shop.Conversation.Advance() && shop.Conversation.Advance() && shop.Conversation.Current.Position == ProbablyOverhaul.Dialogue.DialogueSpeakerPosition.Security &&
-                shop.Conversation.Advance() && shop.CurrentVisit == null && run.Player.Get<IPlayerWallet>().Balance == cash+812,"patrol takes the visitor away before the reward");
+            Check(shop.Get<DialogueSession>().Advance() && shop.Get<DialogueSession>().Advance() && shop.Get<DialogueSession>().Current.Position == ProbablyOverhaul.Dialogue.DialogueSpeakerPosition.Security &&
+                shop.Get<DialogueSession>().Advance() && shop.CurrentVisit == null && run.Player.Get<IPlayerWallet>().Balance == cash+812,"patrol takes the visitor away before the reward");
             Welcome();
             ((WantedCustomer)shop.CurrentVisit.Get<IWantedCustomer>()).IsWanted = false;
             cash = run.Player.Get<IPlayerWallet>().Balance;
             Check(shop.Get<CounterSecuritySession>().TryAct(run.Player,shop.CurrentVisit,CounterAction.Report) && run.Player.Get<IPlayerWallet>().Balance==cash,"false report awaits escort");
-            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            while (shop.Get<DialogueSession>().IsActive) shop.Get<DialogueSession>().Advance();
             Check(run.Player.Get<IPlayerWallet>().Balance==cash-50,"revoked warrant follows false report rules");
             Welcome(); guest = shop.CurrentVisit;
             flags.Set(ProbablyOverhaul.Story.Content.ShopStoryContent.SidearmUnlocked,true);
             Check(shop.Get<CounterSecuritySession>().TryAct(run.Player,guest,CounterAction.Draw) && shop.Get<CounterSecuritySession>().IsAiming,"draw for this visit");
-            Check(shop.TryQuoteTrade(kit,out _,out var afterDraw) && afterDraw==price,"drawing preserves prices");
+            Check(shop.Get<ShopCounterTrade>().TryQuoteTrade(kit,out _,out var afterDraw) && afterDraw==price,"drawing preserves prices");
             Check(shop.Get<CounterSecuritySession>().TryAct(run.Player,guest,CounterAction.Holster) && !shop.Get<CounterSecuritySession>().IsAiming,"holster without shooting");
             Check(shop.ActiveTrade.TryBargain(guest,BargainOffer.Discount,25),"offer customer a discount");
-            Check(shop.Conversation.IsActive && shop.CanDiscussTrade && shop.TryQuoteTrade(kit,out direction,out price) && price == 3,
+            Check(shop.Get<DialogueSession>().IsActive && shop.Get<ShopCounterTrade>().CanDiscussTrade && shop.Get<ShopCounterTrade>().TryQuoteTrade(kit,out direction,out price) && price == 3,
                 "discount is in the active quote while the customer is still speaking");
-            while (shop.Conversation.IsActive) shop.Conversation.Advance();
-            Check(shop.TryQuoteTrade(kit,out direction,out price) && price==3,"bargain changes the actual quotation");
-            double before = run.Player.Reputation.ForFaction(Id("faction/lower_level")).Amount;
-            Check(shop.TryTradeAt(kit,direction,price) && run.Player.Reputation.ForFaction(Id("faction/lower_level")).Amount>before,"receipt applies the buyer's faction standing");
+            while (shop.Get<DialogueSession>().IsActive) shop.Get<DialogueSession>().Advance();
+            Check(shop.Get<ShopCounterTrade>().TryQuoteTrade(kit,out direction,out price) && price==3,"bargain changes the actual quotation");
+            double before = run.Player.Get<PlayerReputation>().ForFaction(Id("faction/lower_level")).Amount;
+            Check(shop.Get<ShopCounterTrade>().TryTradeAt(kit,direction,price) && run.Player.Get<PlayerReputation>().ForFaction(Id("faction/lower_level")).Amount>before,"receipt applies the buyer's faction standing");
             long priorEvidence = shop.Get<ShopInvestigation>().Outstanding;
             Check(shop.Get<CounterSecuritySession>().TryAct(run.Player,guest,CounterAction.Draw) &&
                 shop.Get<CounterSecuritySession>().TryAct(run.Player,guest,CounterAction.Shoot) &&
-                shop.Conversation.IsActive && !shop.Get<CounterSecuritySession>().IsAiming && shop.Get<ShopInvestigation>().Outstanding == priorEvidence,
+                shop.Get<DialogueSession>().IsActive && !shop.Get<CounterSecuritySession>().IsAiming && shop.Get<ShopInvestigation>().Outstanding == priorEvidence,
                 "civilian shooting starts the inspection before settlement");
-            while (shop.Conversation.IsActive) Check(shop.Conversation.Advance(), "complete the shooting investigation");
+            while (shop.Get<DialogueSession>().IsActive) Check(shop.Get<DialogueSession>().Advance(), "complete the shooting investigation");
             Check(shop.Get<ShopInvestigation>().Outstanding == priorEvidence + 250 && shop.CurrentVisit != guest, "officers settle the manslaughter charge");
             Welcome(ownBudget:true);
             var visitor = shop.CurrentVisit;
-            Check(shop.CustomerBudget == 200 && shop.ActiveTrade.TryBargain(visitor, BargainOffer.Discount,25) &&
-                shop.CustomerBudget == 300 && visitor.Budget == 1000, "bargaining adjusts the active mod participant's budget");
+            Check(shop.Get<ShopCounterTrade>().CustomerBudget == 200 && shop.ActiveTrade.TryBargain(visitor, BargainOffer.Discount,25) &&
+                shop.Get<ShopCounterTrade>().CustomerBudget == 300 && visitor.Get<VisitTrading>().Budget == 1000, "bargaining adjusts the active mod participant's budget");
         });
         Play(Fresh(1),null,(run,shop) =>
         {
@@ -317,7 +317,7 @@ internal static partial class Program
             long cash = run.Player.Get<IPlayerWallet>().Balance;
             shop.EndDay();
             Check(flags.Get<int>("test.settlements")==1 && flags.Get<bool>("test.selected") && cash-run.Player.Get<IPlayerWallet>().Balance==7,"selected external service charged and resolved once");
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
             NextDay(shop);
             Check(flags.Get<int>("test.settlements")==2 && !flags.Get<bool>("test.selected"),"service receives the unchecked result on the next night");
         });
@@ -331,25 +331,25 @@ internal static partial class Program
             Check(WaitingFor(shop, id), id + " is scheduled");
             while (shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Id != id)
                 while (shop.CurrentVisit != null && !shop.TryDismissCustomer())
-                    Check(shop.Conversation.Advance(), "finish the preceding visitor's dialogue");
+                    Check(shop.Get<DialogueSession>().Advance(), "finish the preceding visitor's dialogue");
             Check(shop.CurrentVisit?.Customer.Id == id, "call scheduled visitor " + id);
         }
-        void Step(ShopSession s, int n) { for (int i = 0; i < n; i++) Check(s.Conversation.Advance(), "advance " + i); }
+        void Step(ShopSession s, int n) { for (int i = 0; i < n; i++) Check(s.Get<DialogueSession>().Advance(), "advance " + i); }
         void Finish(ShopSession s)
         {
-            for (int i = 0; i < 32 && s.Conversation.IsActive; i++) Step(s, 1);
+            for (int i = 0; i < 32 && s.Get<DialogueSession>().IsActive; i++) Step(s, 1);
             Check(s.CurrentVisit == null, "finished visit");
         }
 
         void CloseBusiness(ShopSession shop)
         {
-            for (int i = 0; i < 96 && !shop.CanCloseShutter && !shop.ClosedForDay; i++)
+            for (int i = 0; i < 96 && !shop.Get<ShopStorefront>().CanCloseShutter && !shop.Get<ShopStorefront>().ClosedForDay; i++)
             {
                 if (shop.CurrentVisit == null) Check(shop.Get<ShopVisitQueue>().TryCallNext(), "mandatory visitor is queued");
-                else if (!shop.TryDismissCustomer()) Check(shop.Conversation.Advance(), "finish required opening dialogue");
+                else if (!shop.TryDismissCustomer()) Check(shop.Get<DialogueSession>().Advance(), "finish required opening dialogue");
             }
-            shop.SetShutterOpen(false);
-            Check(shop.ClosedForDay, "business closed for today");
+            shop.Get<ShopStorefront>().SetShutterOpen(false);
+            Check(shop.Get<ShopStorefront>().ClosedForDay, "business closed for today");
         }
         void NextDay(ShopSession shop)
         {
@@ -360,12 +360,12 @@ internal static partial class Program
             shop.EndDay();
             // This fixture asserts the fixed story queue. Market visits are exercised in the calendar fixture.
             shop.GetMarket().Restore(null,shop.Day,shop.Catalog);
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
         }
 
         Play(Fresh(1), null, (run, shop) => {
             int updates = 0;
-            shop.TradeOpened += session => session.ItemChanged += (actor, item) => {
+            shop.Get<ShopCounterTrade>().TradeOpened += session => session.ItemChanged += (actor, item) => {
                 Check((actor == run.Player || actor == shop.CurrentVisit) && item != null, "counter event identifies participant and physical item");
                 updates++;
             };
@@ -388,34 +388,34 @@ internal static partial class Program
             using var titleWatch = run.Player.HeldItems.Observe(bought, titleChanges.Add);
             Check(!run.Player.HeldItems.Contains(unsold) && !run.Player.HeldItems.Contains(bought), "restored visitor stock excluded from possession");
             Check(VisitTradeStock.Contains(shop.CurrentVisit, bought) && VisitTradeStock.Contains(shop.CurrentVisit, unsold), "both titles survive restore");
-            Check(!shop.TryTrade(bought) && shop.CurrentVisit.Get<VisitTradeStock>().TryReleaseCustody(bought) && shop.CurrentVisit.Get<VisitTradeStock>().TryConsign(bought, 35), "custody survives loading and can be released without payment");
+            Check(!shop.Get<ShopCounterTrade>().TryTrade(bought) && shop.CurrentVisit.Get<VisitTradeStock>().TryReleaseCustody(bought) && shop.CurrentVisit.Get<VisitTradeStock>().TryConsign(bought, 35), "custody survives loading and can be released without payment");
             int events = 0;
             int playerBuys = 0, playerSells = 0, customerBuys = 0;
             using var onBuy = run.Player.Get<ITradeAbility>().Purchased.Subscribe(_ => playerBuys++);
             using var onSell = run.Player.Get<ITradeAbility>().Sold.Subscribe(_ => playerSells++);
             using var onCustomerBuy = shop.CurrentVisit.Get<ITradeAbility>().Purchased.Subscribe(_ => customerBuys++);
-            using var listener = shop.TradeCompleted.Subscribe(e => {
+            using var listener = shop.Get<ShopCounterTrade>().TradeCompleted.Subscribe(e => {
                 events++; Check(e.Item == bought && e.Visit == shop.CurrentVisit, "receipt identifies exact instance and occurrence");
-                Check(!shop.TryTrade(bought), "no duplicate commit inside receipt");
+                Check(!shop.Get<ShopCounterTrade>().TryTrade(bought), "no duplicate commit inside receipt");
             });
             run.Player.Get<IPlayerWallet>().SetBalance(34);
-            Check(!shop.TryTrade(bought) && VisitTradeStock.Contains(shop.CurrentVisit, bought) && events == 0, "declined purchase changes nothing");
+            Check(!shop.Get<ShopCounterTrade>().TryTrade(bought) && VisitTradeStock.Contains(shop.CurrentVisit, bought) && events == 0, "declined purchase changes nothing");
             run.Player.Get<IPlayerWallet>().SetBalance(100);
-            Check(shop.TryTrade(bought) && !VisitTradeStock.Contains(shop.CurrentVisit, bought) && shop.Player.Get<IPlayerWallet>().Balance == 65, "purchased item transferred");
-            Check(!shop.TryTrade(bought) && shop.CustomerBudget == 92 && events == 1, "full-price sale exceeds budget");
-            Check(shop.TryTrade(bought, true) && shop.Player.Get<IPlayerWallet>().Balance == 157 && shop.CustomerBudget == 0 && events == 2, "confirmed lower sale");
+            Check(shop.Get<ShopCounterTrade>().TryTrade(bought) && !VisitTradeStock.Contains(shop.CurrentVisit, bought) && shop.Player.Get<IPlayerWallet>().Balance == 65, "purchased item transferred");
+            Check(!shop.Get<ShopCounterTrade>().TryTrade(bought) && shop.Get<ShopCounterTrade>().CustomerBudget == 92 && events == 1, "full-price sale exceeds budget");
+            Check(shop.Get<ShopCounterTrade>().TryTrade(bought, true) && shop.Player.Get<IPlayerWallet>().Balance == 157 && shop.Get<ShopCounterTrade>().CustomerBudget == 0 && events == 2, "confirmed lower sale");
             Check(titleChanges.SequenceEqual(new[] { false, true, false, true, false }),
                 "release, consignment, purchase and sale publish title once each; rejected deals publish nothing");
             Check(playerBuys == 1 && playerSells == 1 && customerBuys == 1, "committed purchases and sales observable on the participants");
-            Check(shop.CurrentVisit.Purchases.Sales.Count == 1 && ReferenceEquals(shop.CurrentVisit.Purchases.Sales[0].Item, bought) && bought.Lifecycle == ItemLifecycle.Alive, "buyer receives the live instance");
-            Check(!shop.TryTrade(bought) && !shop.Counter.Placed.Any(), "sold item cannot be submitted twice");
+            Check(shop.CurrentVisit.Get<VisitTrading>().Purchases.Sales.Count == 1 && ReferenceEquals(shop.CurrentVisit.Get<VisitTrading>().Purchases.Sales[0].Item, bought) && bought.Lifecycle == ItemLifecycle.Alive, "buyer receives the live instance");
+            Check(!shop.Get<ShopCounterTrade>().TryTrade(bought) && !shop.Counter.Placed.Any(), "sold item cannot be submitted twice");
             Check(shop.TryDismissCustomer() && !shop.FrontCounter.Placed.Any() && unsold.Lifecycle == ItemLifecycle.Destroyed && bought.Lifecycle == ItemLifecycle.Alive, "sold goods held for feedback after departure, unsold stock withdrawn");
             Save(run, shop);
         });
         Play(saved, counter, (run, shop) => {
             int reviews = 0;
             IGameItem reviewed = null;
-            using var listener = shop.ReviewingSales.Subscribe(e => {
+            using var listener = shop.Get<ShopSalesHistory>().ReviewingSales.Subscribe(e => {
                 var batch = e.Buyers.Single();
                 var sale = batch.Sales.Single();
                 reviewed = sale.Item;
@@ -424,11 +424,11 @@ internal static partial class Program
                 reviews++;
             });
             CloseBusiness(shop);
-            shop.SetShutterOpen(true);
-            Check(!shop.IsShutterOpen && reviews == 0, "the shutter stays closed for the rest of the day");
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
+            Check(!shop.Get<ShopStorefront>().IsShutterOpen && reviews == 0, "the shutter stays closed for the rest of the day");
             shop.EndDay();
             Check(reviews == 0, "closed morning waits for opening");
-            shop.SetShutterOpen(true); shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true); shop.Get<ShopStorefront>().SetShutterOpen(true);
             Check(reviews == 1 && reviewed.Lifecycle == ItemLifecycle.Destroyed, "business opening settles prior sales once");
         });
         Play(Fresh(1), null, (run, shop) => {
@@ -439,7 +439,7 @@ internal static partial class Program
             Save(run, shop);
         });
         Play(saved, counter, (run, shop) => {
-            Check(shop.Conversation.Current.Text.Key == "dialog_mentor_intro_5" && shop.FrontCounter.Placed.Count() == 2, "resume mentor cursor without granting pages again");
+            Check(shop.Get<DialogueSession>().Current.Text.Key == "dialog_mentor_intro_5" && shop.FrontCounter.Placed.Count() == 2, "resume mentor cursor without granting pages again");
             Finish(shop);
             Check(run.Get<StoryProgress>().Status(Id("story/mentor/opening")) == StoryStatus.Finished, "mentor completed");
         });
@@ -458,18 +458,18 @@ internal static partial class Program
             Check(shop.TryDismissCustomer(), "dismiss first queued occurrence");
             Call(shop, Buyer.Id);
             Check(shop.CurrentVisit.Data["serial"] == null, "separate occurrence state");
-            Check(shop.CustomerBudget >= 96 && shop.CustomerBudget <= 116, "day-six native budget range");
-            Step(shop, 2); Check(!shop.Conversation.IsActive && (string)shop.CurrentVisit.Data["kind"] == "food", "recurring buyer opens trade");
+            Check(shop.Get<ShopCounterTrade>().CustomerBudget >= 96 && shop.Get<ShopCounterTrade>().CustomerBudget <= 116, "day-six native budget range");
+            Step(shop, 2); Check(!shop.Get<DialogueSession>().IsActive && (string)shop.CurrentVisit.Data["kind"] == "food", "recurring buyer opens trade");
             Save(run, shop);
         });
-        Play(saved, counter, (_, shop) => Check(!shop.Conversation.IsActive && shop.CurrentVisit.Customer.Equals(Buyer), "buyer resumes trade after greeting"));
+        Play(saved, counter, (_, shop) => Check(!shop.Get<DialogueSession>().IsActive && shop.CurrentVisit.Customer.Equals(Buyer), "buyer resumes trade after greeting"));
         Play(Fresh(43), null, (run, shop) => {
             CallScheduled(shop, "georgioLoan"); Step(shop, 4);
-            Check(shop.Conversation.Current.Choices.Count == 3 && !shop.Conversation.Advance(), "loan choice");
+            Check(shop.Get<DialogueSession>().Current.Choices.Count == 3 && !shop.Get<DialogueSession>().Advance(), "loan choice");
             Save(run, shop);
         });
         Play(saved, counter, (run, shop) => {
-            Check(shop.Conversation.Choose(0), "quarter loan");
+            Check(shop.Get<DialogueSession>().Choose(0), "quarter loan");
             Step(shop, 2); Check(run.Player.Get<IPlayerWallet>().Balance == 600, "await Georgio's second response");
             Step(shop, 1); Check(run.Player.Get<IPlayerWallet>().Balance == 450 && shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/scav_token"))) &&
                 shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/handnote")) && p.Item.Get<HandwrittenNote>().Heading == "note_georgio_iou_title"), "paid with IOU and token");
@@ -488,12 +488,12 @@ internal static partial class Program
             { Call(shop, id); Check(shop.TryDismissCustomer(), "dismiss the preceding scheduled visitor"); }
             Call(shop, "eleanorBailOfficer"); Step(shop, 2);
             run.Player.Get<IPlayerWallet>().SetBalance(499);
-            Check(!shop.Conversation.Choose(0) && !shop.Conversation.Choose(1), "blocked choices recheck wallet and standing");
-            run.Player.Get<IPlayerWallet>().SetBalance(500); Check(shop.Conversation.Choose(0), "post bail");
+            Check(!shop.Get<DialogueSession>().Choose(0) && !shop.Get<DialogueSession>().Choose(1), "blocked choices recheck wallet and standing");
+            run.Player.Get<IPlayerWallet>().SetBalance(500); Check(shop.Get<DialogueSession>().Choose(0), "post bail");
             Check(run.Player.Get<IPlayerWallet>().Balance == 0, "charge on choice"); Finish(shop); NextDay(shop);
             CallScheduled(shop, "insuranceIntroduction");
             Finish(shop);
-            Check(shop.IsServiceUnlocked(Id("store_service/insurance")), "insurance dialogue unlock");
+            Check(shop.Get<ShopServiceAccess>().IsServiceUnlocked(Id("store_service/insurance")), "insurance dialogue unlock");
             CallScheduled(shop, "eleanorFreed"); Save(run, shop);
         }, run => { var flags = run.Player.Get<StoryFlags>(); flags.Set("eleanor.arrested", true); flags.Set("eleanor.arrestDay", 1); });
         Play(saved, counter, (run, shop) => {
@@ -508,24 +508,24 @@ internal static partial class Program
                 Check(shop.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Equals(Id("item/handnote")) &&
                     p.Item.Get<HandwrittenNote>().Body?.Contains("note_serpico_letter_body_1") == true) == 1, "letter delivered at start");
                 Step(shop, 3);
-                Check(shop.Conversation.Current.Text.Key.EndsWith(selected == 1 ? "unable_1" : "offer_1"), "wound threshold");
+                Check(shop.Get<DialogueSession>().Current.Text.Key.EndsWith(selected == 1 ? "unable_1" : "offer_1"), "wound threshold");
                 Step(shop, selected == 1 ? 2 : 1);
-                if (selected == 1) run.Player.Reputation.ForFaction(Id("faction/lower_level")).ChangeRaw(40);
-                Check(shop.Conversation.Choose(selected), "delivery option"); Finish(shop);
+                if (selected == 1) run.Player.Get<PlayerReputation>().ForFaction(Id("faction/lower_level")).ChangeRaw(40);
+                Check(shop.Get<DialogueSession>().Choose(selected), "delivery option"); Finish(shop);
                 Check(run.Player.Get<IPlayerWallet>().Balance == (selected == 0 ? 450 : 600), "delivery charge");
                 Check(run.Player.Get<StoryFlags>().Get<int>("serpico.foodKcal") == (selected == 2 ? 0 : 2000), "food delivered");
                 Save(run, shop);
-            }, r => r.Player.Properties.Set(ProbablyOverhaul.Scavenging.ScavengingInjuries.Condition, new ProbablyOverhaul.Scavenging.WoundCondition(selected == 1 ? 6 : 5, false)));
+            }, r => r.Player.Get<PlayerProperties>().Set(ProbablyOverhaul.Scavenging.ScavengingInjuries.Condition, new ProbablyOverhaul.Scavenging.WoundCondition(selected == 1 ? 6 : 5, false)));
             saved["day"] = 52;
             Play(saved, null, (run, shop) => {
                 if (selected == 2) { Check(!WaitingFor(shop, "serpicoOfficerReturn"), "officer stays away when unfed"); return; }
                 CallScheduled(shop, "serpicoOfficerReturn"); Finish(shop);
                 NextDay(shop); NextDay(shop);
                 CallScheduled(shop, "serpico7"); Step(shop, 5);
-                Check(!shop.Conversation.Choose(2), "security option requires standing");
-                run.Player.Reputation.ForFaction(Id("faction/security")).ChangeRaw(50);
+                Check(!shop.Get<DialogueSession>().Choose(2), "security option requires standing");
+                run.Player.Get<PlayerReputation>().ForFaction(Id("faction/security")).ChangeRaw(50);
                 int route = selected == 0 ? 2 : 1;
-                Check(shop.Conversation.Choose(route), "document routing"); Finish(shop);
+                Check(shop.Get<DialogueSession>().Choose(route), "document routing"); Finish(shop);
                 Check(run.Player.Get<StoryFlags>().Get<int>("serpico.documentChoice") == route + 1, "document outcome");
             });
         }
@@ -547,19 +547,19 @@ internal static partial class Program
                 "Dr. Jackson offers an unowned fridge through normal consignment");
             Check(shop.TryDismissCustomer(), "dismiss the scheduled inventor");
             CallScheduled(shop, "officerLunShot"); Step(shop, 4);
-            Check(shop.CustomerBudget == 100 && !shop.Conversation.IsActive, "Lun remains to trade after dialogue");
+            Check(shop.Get<ShopCounterTrade>().CustomerBudget == 100 && !shop.Get<DialogueSession>().IsActive, "Lun remains to trade after dialogue");
             shop.GiveCounterItem(Id("item/scav_token"), ShopArea.Counter);
             var sample = shop.Counter.GetItem(0, 0);
-            Check(!shop.TryTrade(sample), "Lun refuses unrelated item");
+            Check(!shop.Get<ShopCounterTrade>().TryTrade(sample), "Lun refuses unrelated item");
             sample.Categories.Set(content.Categories.Get(Id("category/narcotic")), true);
-            Check(shop.TryQuoteTrade(sample, out var direction, out long price) && price == 100 &&
+            Check(shop.Get<ShopCounterTrade>().TryQuoteTrade(sample, out var direction, out long price) && price == 100 &&
                 run.Player.Get<StoryFlags>().Get<int>("lun.addiction") == 0, "placing and quoting narcotic has no story effect");
-            Check(!shop.TryTradeAt(sample, direction, 99) && shop.TryTradeAt(sample, direction, price), "commit only the displayed quote");
+            Check(!shop.Get<ShopCounterTrade>().TryTradeAt(sample, direction, 99) && shop.Get<ShopCounterTrade>().TryTradeAt(sample, direction, price), "commit only the displayed quote");
             Check(run.Player.Get<StoryFlags>().Get<int>("lun.addiction") == 1, "sale changes Lun once"); Save(run, shop);
         });
         Play(saved, counter, (run, shop) => {
-            Check(shop.CustomerBudget == 0 && run.Player.Get<StoryFlags>().Get<int>("lun.addiction") == 1 && shop.Conversation.Current?.Text.Key == "dialog_lun_shot_accept", "Lun resumes his own acknowledgement after the sale");
-            Check(shop.CurrentVisit.Purchases.Sales.Single().Item.Categories.Contains(Id("category/narcotic")), "buyer inventory retains the sold instance state on load");
+            Check(shop.Get<ShopCounterTrade>().CustomerBudget == 0 && run.Player.Get<StoryFlags>().Get<int>("lun.addiction") == 1 && shop.Get<DialogueSession>().Current?.Text.Key == "dialog_lun_shot_accept", "Lun resumes his own acknowledgement after the sale");
+            Check(shop.CurrentVisit.Get<VisitTrading>().Purchases.Sales.Single().Item.Categories.Contains(Id("category/narcotic")), "buyer inventory retains the sold instance state on load");
         });
         var lunRun = saved;
         var lunShop = counter;
@@ -582,13 +582,13 @@ internal static partial class Program
                     }
                     return item;
                 }
-                shop.SetPosterRaised(true);
+                shop.Get<ShopStorefront>().SetPosterRaised(true);
                 var hidden = PlaceSample(ShopArea.HiddenStash);
                 var inspected = visible ? new[] { PlaceSample(ShopArea.Storage), PlaceSample(ShopArea.FrontCounter), PlaceSample(ShopArea.DisplayCase), PlaceSample(ShopArea.Counter) } : Array.Empty<IGameItem>();
                 Check(inspected.All(i => i.Lifecycle == ItemLifecycle.Alive), "inspection waits for fourth line");
                 Step(shop, 1);
                 Check(inspected.All(i => i.Lifecycle == ItemLifecycle.Destroyed) && hidden.Lifecycle == ItemLifecycle.Alive, "Lun searches exposed goods only");
-                Check(shop.Conversation.Current.Text.Key == (visible ? "dialog_lun_inspect_drugs_1" : "dialog_lun_inspect_clear"), "inspection outcome");
+                Check(shop.Get<DialogueSession>().Current.Text.Key == (visible ? "dialog_lun_inspect_drugs_1" : "dialog_lun_inspect_clear"), "inspection outcome");
                 Save(run, shop);
             });
             Play(saved, counter, (run, shop) => {
@@ -611,7 +611,7 @@ internal static partial class Program
             var pos = shop.FrontCounter.Placed.Single(p => p.Item.Definition.Id.Equals(Id("item/luxury_supply_crate"))).MainIndex;
             Check(shop.TryMove(ShopArea.FrontCounter, pos % shop.FrontCounter.Width, pos / shop.FrontCounter.Width, ShopArea.Counter, 0, 0), "weigh crate");
             var crate = shop.Counter.GetItem(0, 0);
-            Check(crate.Definition.Id.Equals(Id("item/luxury_supply_crate")) && shop.TryTradeAt(crate, TradeDirection.PlayerBuys, 0), "accept free crate");
+            Check(crate.Definition.Id.Equals(Id("item/luxury_supply_crate")) && shop.Get<ShopCounterTrade>().TryTradeAt(crate, TradeDirection.PlayerBuys, 0), "accept free crate");
             Check(shop.TryDismissCustomer() && shop.Counter.Contains(crate) && run.Player.Get<IPlayerWallet>().Balance == 600, "owned crate retained");
         });
         for (int i = 0; i < 2; i++)
@@ -622,21 +622,21 @@ internal static partial class Program
                 if (useFood)
                 {
                     run.Player.Get<IPlayerWallet>().SetBalance(0);
-                    Check(!shop.Conversation.Choose(0) && shop.CanDiscussTrade, "food alternative at the same choice");
+                    Check(!shop.Get<DialogueSession>().Choose(0) && shop.Get<ShopCounterTrade>().CanDiscussTrade, "food alternative at the same choice");
                     shop.GiveCounterItem(Id("item/scav_token"), ShopArea.Counter);
                     var food = shop.Counter.GetItem(0, 0); food.Categories.Set(content.Categories.Get(Id("category/food")), true);
-                    Check(shop.TryTradeAt(food, TradeDirection.PlayerSells, 0, true), "accept gift as zero-budget sale");
+                    Check(shop.Get<ShopCounterTrade>().TryTradeAt(food, TradeDirection.PlayerSells, 0, true), "accept gift as zero-budget sale");
                     Check(run.Player.Get<StoryFlags>().Get<int>("eleanor.helped") == 0, "wait for acknowledgement");
                     Save(run, shop);
                 }
                 else
                 {
-                    Check(shop.Conversation.Choose(0) && run.Player.Get<IPlayerWallet>().Balance == 550 && run.Player.Get<StoryFlags>().Get<int>("eleanor.helped") == 1, "cash help on choice");
+                    Check(shop.Get<DialogueSession>().Choose(0) && run.Player.Get<IPlayerWallet>().Balance == 550 && run.Player.Get<StoryFlags>().Get<int>("eleanor.helped") == 1, "cash help on choice");
                     Finish(shop);
                 }
             });
             if (useFood) Play(saved, counter, (run, shop) => {
-                Check(shop.Conversation.Current.Text.Key == "dialog_eleanor4_accept", "resume trade-triggered reply");
+                Check(shop.Get<DialogueSession>().Current.Text.Key == "dialog_eleanor4_accept", "resume trade-triggered reply");
                 Finish(shop); Check(run.Player.Get<StoryFlags>().Get<int>("eleanor.helped") == 1, "food help on finishing acknowledgement");
             });
         }
@@ -648,9 +648,9 @@ internal static partial class Program
             Check(shop.Get<ShopVisitQueue>().Count == 0 && !shop.CanEndDay, "closed morning permits showcase arrangement before recruitment");
             Check(shop.GiveCounterItem(Id("item/display_food_check"), ShopArea.Counter) &&
                 shop.TryMove(ShopArea.Counter, 0, 0, ShopArea.DisplayCase, 0, 0), "place merchandise before opening");
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
             Call(shop, "expeditionSupplier");
-            Check(shop.CurrentVisit.Get<ITradeAbility>() != null && shop.Conversation.Current.Text.Key == "dialog_expedition_supplier_1", "showcase produces a trading customer with the authored greeting");
+            Check(shop.CurrentVisit.Get<ITradeAbility>() != null && shop.Get<DialogueSession>().Current.Text.Key == "dialog_expedition_supplier_1", "showcase produces a trading customer with the authored greeting");
         }
         Play(Fresh(4), null, (run,shop) =>
         {
@@ -676,8 +676,8 @@ internal static partial class Program
         });
         var skipped = Fresh(1); skipped["skipIntro"] = true;
         Play(skipped, null, (run, shop) => {
-            Check(shop.Get<ShopVisitQueue>().Count == 2 && shop.IsServiceUnlocked(Id("store_service/insurance")) &&
-                shop.IsServiceUnlocked(Id("store_service/janitorial")), "skip tutorial opens taught services");
+            Check(shop.Get<ShopVisitQueue>().Count == 2 && shop.Get<ShopServiceAccess>().IsServiceUnlocked(Id("store_service/insurance")) &&
+                shop.Get<ShopServiceAccess>().IsServiceUnlocked(Id("store_service/janitorial")), "skip tutorial opens taught services");
         });
         var endless = Fresh(43); endless["endless"] = true;
         Play(endless, null, (_, shop) => Check(!WaitingFor(shop, "georgioLoan"), "no character loan in endless mode"));

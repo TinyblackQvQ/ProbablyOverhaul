@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -63,9 +64,9 @@ internal static class BaseOpeningChecks
         }
         void Talk(ShopSession shop)
         {
-            for (int i = 0; i < 20 && shop.Conversation.IsActive; i++)
-                Check(shop.Conversation.Advance(), "advance conversation");
-            Check(!shop.Conversation.IsActive, "conversation finished");
+            for (int i = 0; i < 20 && shop.Get<DialogueSession>().IsActive; i++)
+                Check(shop.Get<DialogueSession>().Advance(), "advance conversation");
+            Check(!shop.Get<DialogueSession>().IsActive, "conversation finished");
         }
         using (var tools = Start("water_merchant", true))
         {
@@ -126,7 +127,7 @@ internal static class BaseOpeningChecks
         using (var tutorial = Start("water_merchant"))
         {
             var shop = tutorial.Shop; tutorial.Mount(runtime); shop.Mount(runtime);
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
             shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningTradeChecks.Merchant), next:true);
             Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Equals(OpeningTradeChecks.Merchant),
                 "the selected supplier meets the player");
@@ -135,9 +136,9 @@ internal static class BaseOpeningChecks
             SlotPlacement Browse(string name)
             {
                 var id = Id("item/" + name);
-                for (int page = 1; page <= shop.MerchantStockPageCount; page++)
+                for (int page = 1; page <= shop.Get<ShopCounterTrade>().MerchantStockPageCount; page++)
                 {
-                    Check(shop.TryShowMerchantStockPage(page), "open inventor stock page " + page);
+                    Check(shop.Get<ShopCounterTrade>().TryShowMerchantStockPage(page), "open inventor stock page " + page);
                     foreach (var placed in shop.FrontCounter.Placed)
                         if (placed.Item.Definition.Id.Equals(id) && VisitTradeStock.Contains(shop.CurrentVisit, placed.Item)) return placed;
                 }
@@ -147,15 +148,15 @@ internal static class BaseOpeningChecks
             var purse = tutorial.Player.Get<IPlayerWallet>().Balance;
             Check(shop.TryMove(ShopArea.FrontCounter, offered.OriginIndex % shop.FrontCounter.Width,
                 offered.OriginIndex / shop.FrontCounter.Width, ShopArea.Counter, 0, 0) &&
-                shop.TryQuoteTrade(offered.Item, out var direction, out long price) && direction == TradeDirection.PlayerBuys &&
-                shop.TryTradeAt(offered.Item, direction, price) && tutorial.Player.Get<IPlayerWallet>().Balance == purse-price &&
+                shop.Get<ShopCounterTrade>().TryQuoteTrade(offered.Item, out var direction, out long price) && direction == TradeDirection.PlayerBuys &&
+                shop.Get<ShopCounterTrade>().TryTradeAt(offered.Item, direction, price) && tutorial.Player.Get<IPlayerWallet>().Balance == purse-price &&
                 shop.OwnedItems().Contains(offered.Item), "weigh and buy the same offered instrument");
             var consignment = content.ItemFactory.Create(Id("item/bottled_water"));
             WaterStock.Fill(consignment,3,claim:9990);
             Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(consignment), "merchant offers an incorrectly labelled bottle");
             var instrument = (WaterScanner)offered.Item.Get<IItemInspectionTool>();
             Check(instrument.TryInspect(consignment) && consignment.Get<IWaterQualityLabel>().DisplayPurity == 9990 &&
-                !instrument.Match(consignment,shop) && instrument.Confront(consignment,shop) && shop.Conversation.IsActive &&
+                !instrument.Match(consignment,shop) && instrument.Confront(consignment,shop) && shop.Get<DialogueSession>().IsActive &&
                 consignment.Get<IWaterQualityLabel>().DisplayPurity == WaterStock.Purity(consignment.Get<ILiquidContainer>().Contents),
                 "the purchased scanner reads merchant stock and exposes its claim through a confrontation");
         }
@@ -207,7 +208,7 @@ internal static class BaseOpeningChecks
         using (var run = Start("apprentice", true))
         {
             var owner = run.Player;
-            var days = owner.Properties.GetProperty(LotteryLuck.Days);
+            var days = owner.Get<PlayerProperties>().GetProperty(LotteryLuck.Days);
             int stored = days.BaseValue;
             days.SetModifier(run, 2);
             var potion = content.ItemFactory.Create(Id("item/liquid_luck"));
@@ -227,9 +228,9 @@ internal static class BaseOpeningChecks
                 effects.PenaltyPercent == 0, "a drink relieves the holder's withdrawal");
             for (int elapsed = 0; elapsed < 100 && effects.PenaltyPercent == 0; elapsed++) owner.AdvanceDay();
             Check(effects.PenaltyPercent > 0, "withdrawal returns after the drink wears off");
-            for (int elapsed = 0; elapsed < 100 && owner.Properties.Get(ShopPlayerProperties.AlcoholDependence); elapsed++)
+            for (int elapsed = 0; elapsed < 100 && owner.Get<PlayerProperties>().Get(ShopPlayerProperties.AlcoholDependence); elapsed++)
                 owner.AdvanceDay();
-            Check(!owner.Properties.Get(ShopPlayerProperties.AlcoholDependence) && effects.PenaltyPercent == 0,
+            Check(!owner.Get<PlayerProperties>().Get(ShopPlayerProperties.AlcoholDependence) && effects.PenaltyPercent == 0,
                 "abstinence eventually ends dependence and its penalty");
         }
         using (var origin = Start("apprentice",true))
@@ -270,12 +271,12 @@ internal static class BaseOpeningChecks
             Check(purifier.TryUseOn(jug.Item) && label.DisplayPurity > initialPurity && !label.Exposed,
                 "portable purifier updates the sales label on the starting six-litre rustwater jug");
             Check(shop.TryMove(ShopArea.Storage,jug.OriginIndex%shop.Storage.Width,jug.OriginIndex/shop.Storage.Width,ShopArea.DisplayCase,0,0),"display purified opening jug");
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
             shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningTradeChecks.Merchant), next:true);
             Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Equals(OpeningTradeChecks.Merchant), "call the tablet buyer");
             Check(shop.TryMove(ShopArea.DisplayCase,0,0,ShopArea.Counter,0,0),"weigh the displayed water");
             long funds = shop.Player.Get<IPlayerWallet>().Balance;
-            var tablet = new ProbablyOverhaul.Unity.ShopTabletQuote(shop,shop.ShowingCustomerOffer());
+            var tablet = new ProbablyOverhaul.Unity.ShopTabletQuote(shop,shop.Get<ShopCounterTrade>().ShowingCustomerOffer());
             Check(!tablet.Merchant && tablet.Sales.Any(line=>line.Item==jug.Item) && tablet.Exchange(tablet.RequiresBudgetConfirmation) &&
                 shop.Player.Get<IPlayerWallet>().Balance > funds && !shop.Counter.Contains(jug.Item),"sell purified opening jug using the displayed tablet quote and budget confirmation");
         }
@@ -292,35 +293,35 @@ internal static class BaseOpeningChecks
         using (var visit = Start("apprentice",true))
         {
             visit.Mount(runtime); var shop = visit.Shop; shop.Mount(runtime);
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
             while (shop.Get<ShopVisitQueue>().TryCallNext()) { Talk(shop); shop.TryDismissCustomer(); }
-            shop.SetShutterOpen(false);
-            Check(shop.TryTravelTo(Id("outside_destination/dumping_ground")) && shop.TryDoOutingActivity(),"registered dumping ground action reachable");
+            shop.Get<ShopStorefront>().SetShutterOpen(false);
+            Check(shop.Get<ShopTravel>().TryTravelTo(Id("outside_destination/dumping_ground")) && shop.Get<ShopTravel>().TryDoOutingActivity(),"registered dumping ground action reachable");
             Check((bool?)visit.Player.Get<PlayerOuting>().VisitData["test::scavenging/found"] == true,
                 "an external tool-drop hook runs through the actual successful search");
             var scavenged = shop.Get<IShopRunStatistics>().Snapshot();
             Check(scavenged.ScavengeAttempts == 1 && scavenged.Visits(Id("outside_destination/dumping_ground")) == 1,
                 "one successful search and one actual arrival update the outing ledger");
-            var values = shop.OutingGround.PhysicalChildren.Select(item => (long)decimal.Round(TradeValue.Of(item) *
+            var values = shop.Get<ShopTravel>().OutingGround.PhysicalChildren.Select(item => (long)decimal.Round(TradeValue.Of(item) *
                 (1 + (shop.GetMarketPrices()?.PricePercent(item) ?? 0) / 100m))).ToArray();
             Check(values.Length > 0 && scavenged.ScavengedValue == values.Sum() && scavenged.BestFindValue == values.Max(),
                 "record actual rolled items, their active market value and the most valuable find");
             var materialTools = new[] { "welder", "wire_cutter", "screwdriver", "screwdriver" }
                 .Select(name => content.ItemFactory.Create(Id("item/" + name))).ToArray();
             int beforeGround = playerRules.GroundChecks;
-            foreach (var tool in materialTools) Check(shop.DropOnOutingGround(tool), "admit registered salvage tool");
+            foreach (var tool in materialTools) Check(shop.Get<ShopTravel>().DropOnOutingGround(tool), "admit registered salvage tool");
             Check(playerRules.GroundChecks == beforeGround + materialTools.Length,
                 "check admission once per drop even when earlier cells are occupied");
             using (var denied = content.ItemFactory.Create(Id("item/wire")))
             {
                 denied.CustomName = "forbidden on ground";
                 int beforeDenied = playerRules.GroundChecks;
-                Check(!shop.DropOnOutingGround(denied) && !((IItemSlotTransfer)shop.OutingGround).TryPutItem(denied, 0) &&
+                Check(!shop.Get<ShopTravel>().DropOnOutingGround(denied) && !((IItemSlotTransfer)shop.Get<ShopTravel>().OutingGround).TryPutItem(denied, 0) &&
                     playerRules.GroundChecks == beforeDenied + 2 && !denied.IsHeld(),
                     "direct grid import and ground drop both respect a denied admission");
             }
             var drops = new List<ResourceId>();
-            ((ScavengingDestination)shop.CurrentDestination).ToolDrops.Value(new SearchFind(shop, new FixedRoll(0d),
+            ((ScavengingDestination)shop.Get<ShopTravel>().CurrentDestination).ToolDrops.Value(new SearchFind(shop, new FixedRoll(0d),
                 id => { drops.Add(id); return true; }, () => { }));
             Check(drops.SequenceEqual(new[] { Id("item/nuts_metal"), Id("item/wire"), Id("item/scrap_metal") }),
                 "tool drops use the registered order and roll once for either screwdriver");
@@ -329,28 +330,28 @@ internal static class BaseOpeningChecks
             var leave = content.ItemFactory.Create(Id("item/water_test_strip"));
             var possession = new List<bool>();
             using var track = shop.Player.HeldItems.Observe(keep, possession.Add);
-            Check(shop.DropOnOutingGround(keep) && shop.DropOnOutingGround(leave) && shop.TryCollectGroundItem(keep),"carry actual ground item");
-            Check(shop.TryDropCarriedItem(keep) && shop.OutingGround.Contains(keep) && shop.TryCollectGroundItem(keep),
+            Check(shop.Get<ShopTravel>().DropOnOutingGround(keep) && shop.Get<ShopTravel>().DropOnOutingGround(leave) && shop.Get<ShopTravel>().TryCollectGroundItem(keep),"carry actual ground item");
+            Check(shop.Get<ShopTravel>().TryDropCarriedItem(keep) && shop.Get<ShopTravel>().OutingGround.Contains(keep) && shop.Get<ShopTravel>().TryCollectGroundItem(keep),
                 "can put a held find back on the ground and pick up the same instance again");
             var pack = content.ItemFactory.Create(Id("item/fanny_pack"));
-            Check(shop.DropOnOutingGround(pack) && shop.TryMoveOutingItem(pack,OutingPocket.Backpack),"equip a found backpack from the ground");
-            Check(shop.TryMoveOutingItem(keep,OutingPocket.RightHand) && shop.Player.Carry[CarrySlot.RightHand] == keep &&
-                shop.TryMoveOutingItem(keep,OutingPocket.BagContents,0,0) &&
-                !shop.TryMoveOutingItem(pack,OutingPocket.BagContents) && !shop.TryMoveOutingItem(keep,OutingPocket.Ground,12,0) &&
+            Check(shop.Get<ShopTravel>().DropOnOutingGround(pack) && shop.Get<ShopTravel>().TryMoveOutingItem(pack,OutingPocket.Backpack),"equip a found backpack from the ground");
+            Check(shop.Get<ShopTravel>().TryMoveOutingItem(keep,OutingPocket.RightHand) && shop.Player.Get<PlayerCarryInventory>()[CarrySlot.RightHand] == keep &&
+                shop.Get<ShopTravel>().TryMoveOutingItem(keep,OutingPocket.BagContents,0,0) &&
+                !shop.Get<ShopTravel>().TryMoveOutingItem(pack,OutingPocket.BagContents) && !shop.Get<ShopTravel>().TryMoveOutingItem(keep,OutingPocket.Ground,12,0) &&
                 pack.Get<IItemGridStorage>().TryGetPlacement(keep,out _),"drag between both hands and the pack, reject invalid drops without losing custody");
-            Check(shop.TryMoveOutingItem(keep,OutingPocket.Ground,10,6) && shop.OutingGround.GetItem(10,6)==keep &&
-                shop.TryMoveOutingItem(keep,OutingPocket.BagContents,0,0),"drag from pack to an exact ground cell and back");
+            Check(shop.Get<ShopTravel>().TryMoveOutingItem(keep,OutingPocket.Ground,10,6) && shop.Get<ShopTravel>().OutingGround.GetItem(10,6)==keep &&
+                shop.Get<ShopTravel>().TryMoveOutingItem(keep,OutingPocket.BagContents,0,0),"drag from pack to an exact ground cell and back");
             Check(possession.SequenceEqual(new[] { false, true, false, true, false, true }) && !shop.Player.HeldItems.Contains(leave),
                 "outside title follows ground pickup and drop; moving between hands and backpack is silent");
-            var destination = (ScavengingDestination)shop.CurrentDestination;
+            var destination = (ScavengingDestination)shop.Get<ShopTravel>().CurrentDestination;
             var rules = visit.Player.Get<ScavengingRisk>();
-            var attempts = visit.Player.Properties.GetProperty(ScavengingRisk.Attempts);
+            var attempts = visit.Player.Get<PlayerProperties>().GetProperty(ScavengingRisk.Attempts);
             var arthritis = Id("perk/degenerative_osteoarthritis");
             Check(visit.Player.Get<PlayerPerks>().TryAdd(arthritis) && rules.AdjustLimit.Value(15, 5) == 3 &&
                 rules.AdjustLimit.Value(22, 5) == 2, "mobility reduces the personal limit once per elapsed week");
             shop.Get<ScavengingConditions>().ExtraAttempts.SetModifier(runtime, 5);
             attempts.SetBase(2);
-            Check(!destination.Preview.Value(shop).CanSearch && !shop.TryDoOutingActivity(),
+            Check(!destination.Preview.Value(shop).CanSearch && !shop.Get<ShopTravel>().TryDoOutingActivity(),
                 "bonus attempts cannot bypass the perk's personal limit");
             Check(visit.Player.Get<PlayerPerks>().TryRemove(arthritis) && destination.Preview.Value(shop).CanSearch,
                 "removing the perk withdraws its own search veto");
@@ -359,10 +360,10 @@ internal static class BaseOpeningChecks
             decimal unlit = rules.RiskMultiplier.Value;
             var lamp = content.ItemFactory.Create(Id("item/flashlight"));
             var spareLamp = content.ItemFactory.Create(Id("item/flashlight"));
-            Check(shop.DropOnOutingGround(lamp) && shop.DropOnOutingGround(spareLamp) && unlit > 0 &&
+            Check(shop.Get<ShopTravel>().DropOnOutingGround(lamp) && shop.Get<ShopTravel>().DropOnOutingGround(spareLamp) && unlit > 0 &&
                 rules.RiskMultiplier.Value == unlit / 2 && lamp.Components.Possession == null && spareLamp.Components.Possession == null && !visit.Player.HeldItems.Contains(lamp),
                 "two ground flashlights halve risk once without becoming carried possessions");
-            Check(shop.TryMoveOutingItem(lamp, OutingPocket.LeftHand), "move a risk tool to the free hand");
+            Check(shop.Get<ShopTravel>().TryMoveOutingItem(lamp, OutingPocket.LeftHand), "move a risk tool to the free hand");
             spareLamp.Destroy();
             Check(rules.RiskMultiplier.Value == unlit / 2, "removing one light leaves the other active");
             var lightRule = rules.BindRiskTool(Id("outing_tool/flashlight"), .25m);
@@ -370,7 +371,7 @@ internal static class BaseOpeningChecks
             lightRule.Dispose();
             lightRule.Dispose();
             spareLamp = content.ItemFactory.Create(Id("item/flashlight"));
-            Check(shop.DropOnOutingGround(spareLamp), "place a spare after removing one rule");
+            Check(shop.Get<ShopTravel>().DropOnOutingGround(spareLamp), "place a spare after removing one rule");
             spareLamp.Destroy();
             Check(rules.RiskMultiplier.Value == unlit / 2, "withdrawing one tool rule removes only its modifier");
             var outside = visit.SaveData();
@@ -378,12 +379,12 @@ internal static class BaseOpeningChecks
             restored.Mount(runtime); restored.Shop.Mount(runtime);
             Check(restored.Player.Get<ScavengingRisk>().RiskMultiplier.Value == unlit / 2,
                 "restoring an equipped light rebuilds its risk contribution");
-            var restoredBag = restored.Player.Carry[CarrySlot.Backpack];
+            var restoredBag = restored.Player.Get<PlayerCarryInventory>()[CarrySlot.Backpack];
             Check(restored.Player.HeldItems.Contains(restoredBag) && restored.Player.HeldItems.Contains(restoredBag.Get<IItemContents>().ContainedItems.First()) &&
                 !restored.Player.HeldItems.Contains(keep), "restored carry rebuilds the correct player's index");
-            Check(restored.Shop.OutingGround.HasPlacedItems && !restored.Shop.TryReturnFromOutside(),"saved outing retains items and requests confirmation");
-            var abandonedGround = shop.OutingGround;
-            Check(shop.TryReturnFromOutside(true) && abandonedGround.OutingTraveller == null && leave.Lifecycle != ItemLifecycle.Alive && keep.Lifecycle == ItemLifecycle.Alive && shop.OutingGround == null && shop.Counter.Contains(pack) && pack.Get<IItemGridStorage>().TryGetPlacement(keep,out _),"leaving destroys the ground and preserves the carried instance");
+            Check(restored.Shop.Get<ShopTravel>().OutingGround.HasPlacedItems && !restored.Shop.Get<ShopTravel>().TryReturnFromOutside(),"saved outing retains items and requests confirmation");
+            var abandonedGround = shop.Get<ShopTravel>().OutingGround;
+            Check(shop.Get<ShopTravel>().TryReturnFromOutside(true) && abandonedGround.OutingTraveller == null && leave.Lifecycle != ItemLifecycle.Alive && keep.Lifecycle == ItemLifecycle.Alive && shop.Get<ShopTravel>().OutingGround == null && shop.Counter.Contains(pack) && pack.Get<IItemGridStorage>().TryGetPlacement(keep,out _),"leaving destroys the ground and preserves the carried instance");
             Check(rules.RiskMultiplier.Value == unlit, "returning an equipped light to the shop removes its search benefit");
             Check(possession.Count == 6 && shop.Player.HeldItems.Contains(keep), "unpacking in the shop preserves the existing title");
         }
@@ -430,22 +431,22 @@ internal static class BaseOpeningChecks
             var food = content.ItemFactory.Create(Id("item/processed_meat"));
             Check(display.Place(food, 0, 0), "place real merchandise before opening");
             Check(visitors.LeadingCategory(shop,out _)?.Id.Id == "food" && generations == 0, "merchandise preview does not generate visits");
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
             var waiting = (JArray)shop.SaveData()["waiting"];
             Check(waiting.Count > 1 && generations == 1, "opening creates one committed visit list");
             Check(display.Export(food), "remove display merchandise after opening");
             food.Destroy();
             visitors.LeadingCategory(shop,out _);
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
             Check(generations == 1 && JToken.DeepEquals(waiting,shop.SaveData()["waiting"]), "display edits, queries and repeated opening preserve ordered visit instances");
             Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Equals(guestId) && shop.Get<ShopVisitQueue>().Count == waiting.Count - 1,
                 "bell serves the admitted visitor even after their qualifying merchandise has been removed");
-            Check(shop.TryDismissCustomer() && shop.Get<ShopVisitQueue>().TryCallNext() && shop.DialogueHistory.Entries.Any(),
+            Check(shop.TryDismissCustomer() && shop.Get<ShopVisitQueue>().TryCallNext() && shop.Get<ShopDialogueHistory>().Entries.Any(),
                 "recorder receives the next visitor's greeting");
             using var copy = GameRun.Restore(dayQueue.SaveData(),content);
             copy.Mount(runtime); copy.Shop.Mount(runtime);
             Check(JToken.DeepEquals(shop.SaveData()["waiting"],copy.Shop.SaveData()["waiting"]) &&
-                copy.Shop.DialogueHistory.Entries.SequenceEqual(shop.DialogueHistory.Entries), "mid-day restore retains the queue and does not replay recorded speech");
+                copy.Shop.Get<ShopDialogueHistory>().Entries.SequenceEqual(shop.Get<ShopDialogueHistory>().Entries), "mid-day restore retains the queue and does not replay recorded speech");
             var packet = content.ItemFactory.Create(Id("item/packet_red_cigarette"));
             try
             {
@@ -466,38 +467,38 @@ internal static class BaseOpeningChecks
             var cleaner = content.Shop.Results.Get(BuiltInFlows.NightServices).Single(s => s.Id.Id == "janitorial");
             Check(cleaner.Available.Value(marked.Shop) && cleaner.Cost.Value(marked.Shop) == 0 &&
                 cleaner.Cost.Value(limited.Shop) > 0, "membership grants free janitorial service to its holder");
-            Check(a.Properties.Get(ShopPlayerProperties.CanScavenge) && !b.Properties.Get(ShopPlayerProperties.CanScavenge) &&
-                a.Properties.Get(ShopPlayerProperties.CommissaryAccess) && !b.Properties.Get(ShopPlayerProperties.CommissaryAccess),
+            Check(a.Get<PlayerProperties>().Get(ShopPlayerProperties.CanScavenge) && !b.Get<PlayerProperties>().Get(ShopPlayerProperties.CanScavenge) &&
+                a.Get<PlayerProperties>().Get(ShopPlayerProperties.CommissaryAccess) && !b.Get<PlayerProperties>().Get(ShopPlayerProperties.CommissaryAccess),
                 "maimed and banned commissary apply only to the selected player");
             var faction = Id("faction/revolution");
-            double reputation = a.Reputation.ForFaction(faction).Amount;
-            Check(!a.Properties.Get(ShopPlayerProperties.PostedFugitivesVisit) &&
-                reputation < b.Reputation.ForFaction(faction).Amount &&
-                a.Reputation.ForFaction(Id("faction/black_market")).Amount < b.Reputation.ForFaction(Id("faction/black_market")).Amount,
+            double reputation = a.Get<PlayerReputation>().ForFaction(faction).Amount;
+            Check(!a.Get<PlayerProperties>().Get(ShopPlayerProperties.PostedFugitivesVisit) &&
+                reputation < b.Get<PlayerReputation>().ForFaction(faction).Amount &&
+                a.Get<PlayerReputation>().ForFaction(Id("faction/black_market")).Amount < b.Get<PlayerReputation>().ForFaction(Id("faction/black_market")).Amount,
                 "known snitch lowers faction reputation and disables wanted visitors");
             var tapes = marked.Shop.GetGrid(ShopArea.CassetteStorage).Placed.Select(p => p.Item).ToArray();
             Check(tapes.Length > limited.Shop.GetGrid(ShopArea.CassetteStorage).Placed.Count() &&
                 tapes.All(t => t.Get<IItemCondition>().Shabby) && a.Inventory.Placed.Any(p => p.Item.Definition.Id.Id == "pink_injector"),
                 "the selected perks grant shabby tapes and an injector");
-            int lastUse = a.Properties.Get(ShopPlayerProperties.DaysSinceNarcoticUse);
+            int lastUse = a.Get<PlayerProperties>().Get(ShopPlayerProperties.DaysSinceNarcoticUse);
             a.AdvanceDay();
-            int elapsed = a.Properties.Get(ShopPlayerProperties.DaysSinceNarcoticUse);
+            int elapsed = a.Get<PlayerProperties>().Get(ShopPlayerProperties.DaysSinceNarcoticUse);
             using var loaded = GameRun.Restore(marked.SaveData(), content);
-            Check(elapsed == lastUse + 1 && loaded.Player.Properties.Get(ShopPlayerProperties.DaysSinceNarcoticUse) == elapsed &&
+            Check(elapsed == lastUse + 1 && loaded.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.DaysSinceNarcoticUse) == elapsed &&
                 loaded.Shop.GetGrid(ShopArea.CassetteStorage).Placed.Count() == tapes.Length &&
-                loaded.Player.Reputation.ForFaction(faction).Amount == reputation, "restore without replaying grants");
+                loaded.Player.Get<PlayerReputation>().ForFaction(faction).Amount == reputation, "restore without replaying grants");
             var waste = content.ItemFactory.Create(Id("item/water_test_strip"));
             var exempt = content.ItemFactory.Create(Id("item/water_tablet"));
             var trash = marked.Shop.GetGrid(ShopArea.Trash);
             exempt.Categories.Set(content.Categories.Get(Id("category/hazardous_waste")), true);
             Check(trash.Place(waste, 0, 0) && trash.Place(exempt, 2, 0), "prepare ordinary and retained waste");
             cleaner.Resolve.Value(marked.Shop, true);
-            Check(waste.Lifecycle == ItemLifecycle.Destroyed && trash.Contains(exempt) && marked.Shop.GarbageLevel == 0,
+            Check(waste.Lifecycle == ItemLifecycle.Destroyed && trash.Contains(exempt) && marked.Shop.Get<ShopAttraction>().GarbageLevel == 0,
                 "janitorial collection removes only eligible trash");
             Check(a.Get<PlayerPerks>().TryRemove(Id("perk/narcotic_addiction")) && b.Get<PlayerPerks>().TryRemove(Id("perk/maimed")), "detach selected perks");
             a.AdvanceDay();
-            Check(a.Properties.Get(ShopPlayerProperties.DaysSinceNarcoticUse) == elapsed &&
-                b.Properties.Get(ShopPlayerProperties.CanScavenge), "detach removes only the holder's effect and daily callback");
+            Check(a.Get<PlayerProperties>().Get(ShopPlayerProperties.DaysSinceNarcoticUse) == elapsed &&
+                b.Get<PlayerProperties>().Get(ShopPlayerProperties.CanScavenge), "detach removes only the holder's effect and daily callback");
         }
         using (var debug = Start("water_merchant", true))
         {
@@ -534,10 +535,10 @@ internal static class BaseOpeningChecks
             var chlorine = content.Chemicals.Get(Id("chemical/chlorine"));
             var sample = granted.Get<ILiquidContainer>();
             var originalChlorine = sample.Contents.GetAmount(chlorine);
-            Check(shop.DropOn(dose, target) == ItemDropResult.Accept && !dose.IsPresent(shop) &&
+            Check(shop.Get<ShopItemActions>().DropOn(dose, target) == ItemDropResult.Accept && !dose.IsPresent(shop) &&
                 sample.Contents.GetAmount(chlorine) > originalChlorine, "drop a tablet straight from the box into a jug");
             var strip = Child(strips, out _);
-            Check(shop.TryUseOn(strip, target) && strip.IsPresent(shop) && strip.Item.Get<IWaterTestStrip>().PurityBasisPoints == WaterStock.Purity(sample.Contents) &&
+            Check(shop.Get<ShopItemActions>().TryUseOn(strip, target) && strip.IsPresent(shop) && strip.Item.Get<IWaterTestStrip>().PurityBasisPoints == WaterStock.Purity(sample.Contents) &&
                 ItemWindows.Build(strip.Item) is ItemDocumentWindow reading && reading.PageSet.Equals(ProbablyOverhaul.Resources.ResourceId.Parse("ps::document/water_test_result")), "used strip stays in its slot and opens the measured result");
             int count = shop.Storage.Placed.Count();
             try { console.Execute("/give water_jug 2 {\"this\":{\"Missing\":5}}", null); throw new InvalidOperationException("Accepted missing field"); }
@@ -546,7 +547,7 @@ internal static class BaseOpeningChecks
             console.Execute("/createCalendarEvent 6 fixture", null);
             using (var copy = GameRun.Restore(debug.SaveData(), content))
                 Check(copy.Player.Get<IPlayerWallet>().Balance == 321 && copy.Shop.Get<ShopCalendar>().CalendarNotes(6).Contains("fixture"), "command changes survive in-memory restore");
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
             CloseBusiness(shop);
             using (var outing = GameRun.Restore(debug.SaveData(), content))
             {
@@ -555,44 +556,44 @@ internal static class BaseOpeningChecks
                 var carry = outing.Player.Get<PlayerCarryInventory>();
                 var bag = content.ItemFactory.Create(Id("item/fanny_pack"));
                 var tablet = content.ItemFactory.Create(Id("item/water_tablet"));
-                var other = shop.Player.Carry;
+                var other = shop.Player.Get<PlayerCarryInventory>();
                 var otherBag = content.ItemFactory.Create(Id("item/fanny_pack"));
-                Check(shop.TryPlaceProductionOverflow(shop.Counter, otherBag), "second player's backpack is in their own inventory");
-                Check(bag.Get<IItemStorageAccess>().TryPutItem(tablet, 0) && outing.Shop.TryPlaceProductionOverflow(outing.Shop.Counter, bag), "pack a real item inside the selected bag");
-                Check(outing.Shop.GetTravelBackpacks().Contains(bag) && !outing.Shop.GetTravelBackpacks().Contains(otherBag) &&
-                    !outing.Shop.TryTravelTo(dump, otherBag) && !outing.Shop.IsOutside, "cannot travel with another player's bag");
+                Check(((IItemOverflowDestination)shop.Counter).TryPlaceOverflow(otherBag), "second player's backpack is in their own inventory");
+                Check(bag.Get<IItemStorageAccess>().TryPutItem(tablet, 0) && ((IItemOverflowDestination)outing.Shop.Counter).TryPlaceOverflow(bag), "pack a real item inside the selected bag");
+                Check(outing.Shop.Get<ShopTravel>().GetTravelBackpacks().Contains(bag) && !outing.Shop.Get<ShopTravel>().GetTravelBackpacks().Contains(otherBag) &&
+                    !outing.Shop.Get<ShopTravel>().TryTravelTo(dump, otherBag) && !outing.Shop.Get<ShopTravel>().IsOutside, "cannot travel with another player's bag");
                 var original = outing.Shop.Counter.Position(bag);
                 try
                 {
-                    outing.Shop.TryTravelTo(ResourceId.Parse("test::outside_destination/failed_entry"), bag);
+                    outing.Shop.Get<ShopTravel>().TryTravelTo(ResourceId.Parse("test::outside_destination/failed_entry"), bag);
                     throw new InvalidOperationException("Destination callback did not execute");
                 }
                 catch (ApplicationException) { }
-                Check(!outing.Shop.IsOutside && outing.Shop.CanOpenTransit && carry[CarrySlot.Backpack] == null &&
+                Check(!outing.Shop.Get<ShopTravel>().IsOutside && outing.Shop.Get<ShopTravel>().CanOpenTransit && carry[CarrySlot.Backpack] == null &&
                     outing.Shop.Counter.Position(bag).OriginIndex == original.OriginIndex, "failed arrival restores the same bag to its original position and refunds the outing");
                 var left = content.ItemFactory.Create(Id("item/water_test_strip"));
                 var right = content.ItemFactory.Create(Id("item/water_tablet"));
                 Check(carry.TryEquip(CarrySlot.LeftHand, left) && carry.TryEquip(CarrySlot.RightHand, right), "separate left and right hand positions");
-                Check(outing.Shop.TryTravelTo(dump, bag) && carry[CarrySlot.Backpack] == bag && !outing.Shop.Counter.Contains(bag) &&
-                    other[CarrySlot.LeftHand] == null && other[CarrySlot.Backpack] == null && !shop.IsOutside, "move the same bag and isolate both travellers");
+                Check(outing.Shop.Get<ShopTravel>().TryTravelTo(dump, bag) && carry[CarrySlot.Backpack] == bag && !outing.Shop.Counter.Contains(bag) &&
+                    other[CarrySlot.LeftHand] == null && other[CarrySlot.Backpack] == null && !shop.Get<ShopTravel>().IsOutside, "move the same bag and isolate both travellers");
                 using var atDump = GameRun.Restore(outing.SaveData(), content);
                 atDump.Mount(runtime); atDump.Shop.Mount(runtime);
                 var visits = atDump.Shop.Get<IShopRunStatistics>().Snapshot();
                 Check(visits.Visits(dump) == 1 && visits.VisitsByLocation.Count == 1 && shop.Get<IShopRunStatistics>().Snapshot().Visits(dump) == 0,
                     "count only successful departures and preserve each store's visits across an outside save");
-                var restoredBag = atDump.Player.Carry[CarrySlot.Backpack];
-                var restoredLeft = atDump.Player.Carry[CarrySlot.LeftHand];
-                var restoredRight = atDump.Player.Carry[CarrySlot.RightHand];
+                var restoredBag = atDump.Player.Get<PlayerCarryInventory>()[CarrySlot.Backpack];
+                var restoredLeft = atDump.Player.Get<PlayerCarryInventory>()[CarrySlot.LeftHand];
+                var restoredRight = atDump.Player.Get<PlayerCarryInventory>()[CarrySlot.RightHand];
                 Check(restoredBag.Get<IItemContents>().ContainedItems.Single().Definition.Id.Equals(tablet.Definition.Id) &&
                     restoredLeft.Definition.Id.Equals(left.Definition.Id) && restoredRight.Definition.Id.Equals(right.Definition.Id),
                     "all three positions and nested contents survive restoring outside");
-                Check(atDump.Shop.TryReturnFromOutside() && !atDump.Shop.CanOpenTransit && !atDump.Shop.TryTravelTo(dump),
+                Check(atDump.Shop.Get<ShopTravel>().TryReturnFromOutside() && !atDump.Shop.Get<ShopTravel>().CanOpenTransit && !atDump.Shop.Get<ShopTravel>().TryTravelTo(dump),
                     "return after loading outside spends this night's visit");
-                Check(atDump.Player.Carry[CarrySlot.Backpack] == null && atDump.Shop.OwnedItems().Contains(restoredBag) &&
+                Check(atDump.Player.Get<PlayerCarryInventory>()[CarrySlot.Backpack] == null && atDump.Shop.OwnedItems().Contains(restoredBag) &&
                     atDump.Shop.OwnedItems().Contains(restoredLeft) && atDump.Shop.OwnedItems().Contains(restoredRight), "return all three carried instances once");
                 atDump.Shop.EndDay();
                 Check(atDump.Shop.Get<IShopRunStatistics>().Snapshot().Visits(dump) == 1, "return and day advancement do not add another visit");
-                Check(atDump.Shop.WentOutLastNight, "apply the attendance modifier the next day");
+                Check(atDump.Shop.Get<ShopTravel>().WentOutLastNight, "apply the attendance modifier the next day");
             }
             debug.Player.Get<ProbablyOverhaul.Scavenging.IScavengingInjuries>().Injure(11);
             using var graft = content.ItemFactory.Create(Id("item/tilapia_skin_graft"));
@@ -603,18 +604,18 @@ internal static class BaseOpeningChecks
             eggs.Fertilized = true;
             Check(!treatment.CanUse(debug.Player) && !treatment.TryUse(debug.Player), "fertilized graft roe remains intact");
             eggs.Fertilized = false;
-            Check(treatment.TryUse(debug.Player) && debug.Player.Properties.GetOrDefault(ProbablyOverhaul.Scavenging.ScavengingInjuries.Condition).Severity == 8,
+            Check(treatment.TryUse(debug.Player) && debug.Player.Get<PlayerProperties>().GetOrDefault(ProbablyOverhaul.Scavenging.ScavengingInjuries.Condition).Severity == 8,
                 "unfertilized graft roe treats this player");
-            var wound = debug.Player.Properties.GetProperty(ProbablyOverhaul.Scavenging.ScavengingInjuries.Condition);
+            var wound = debug.Player.Get<PlayerProperties>().GetProperty(ProbablyOverhaul.Scavenging.ScavengingInjuries.Condition);
             wound.SetModifier(roe, default);
             shop.EndDay();
             Check(wound.Value.Severity == 0 && wound.BaseValue.Severity == 4, "a temporary override leaves underlying overnight recovery active");
             wound.RemoveModifier(roe);
-            Check(debug.Player.Properties.GetOrDefault(ProbablyOverhaul.Scavenging.ScavengingInjuries.Condition).Severity == 4 &&
+            Check(debug.Player.Get<PlayerProperties>().GetOrDefault(ProbablyOverhaul.Scavenging.ScavengingInjuries.Condition).Severity == 4 &&
                 shop.Get<ShopNightServices>().NightReportLines().Contains(shop.Texts.Bind(Id("night_report/wounds"), "mobility_regained").Value),
                 "the registered injury provider heals once and issues the matching night report");
             debug.Shop.GetMarket().Restore(null,debug.Day,shop.Catalog);
-            Check(!shop.IsShutterOpen && shop.Get<ShopVisitQueue>().Count == 0, "night settlement leaves the next morning's queue ungenerated");
+            Check(!shop.Get<ShopStorefront>().IsShutterOpen && shop.Get<ShopVisitQueue>().Count == 0, "night settlement leaves the next morning's queue ungenerated");
         }
         JObject snapshot;
 
@@ -642,13 +643,13 @@ internal static class BaseOpeningChecks
 
         void CloseBusiness(ShopSession shop)
         {
-            for (int i = 0; !shop.CanCloseShutter; i++)
+            for (int i = 0; !shop.Get<ShopStorefront>().CanCloseShutter; i++)
             {
                 Check(i < 128, "required visits must allow closing in finitely many steps");
                 if (shop.CurrentVisit == null) Check(shop.Get<ShopVisitQueue>().TryCallNext(), "a required visitor prevents closing");
                 else if (!shop.TryDismissCustomer()) Talk(shop);
             }
-            shop.SetShutterOpen(false);
+            shop.Get<ShopStorefront>().SetShutterOpen(false);
         }
 
         using (var rentRun = Start("apprentice", true))
@@ -656,7 +657,7 @@ internal static class BaseOpeningChecks
             rentRun.Mount(runtime); rentRun.Shop.Mount(runtime);
             rentRun.Shop.SetConsoleDay(rentRun.Shop.GetLease().DueDay);
             Check(!rentRun.Shop.CanEndDay && rentRun.Shop.GetLease().AmountDue > 0, "an outstanding rent payment blocks the next day");
-            rentRun.Shop.SetShutterOpen(true);
+            rentRun.Shop.Get<ShopStorefront>().SetShutterOpen(true);
             FindLandlord(rentRun.Shop);
             snapshot = rentRun.SaveData();
         }
@@ -677,23 +678,23 @@ internal static class BaseOpeningChecks
             int collectionDay = paid.Day;
             paid.Player.Get<IPlayerWallet>().Add(due);
             long initialCredits = paid.Player.Get<IPlayerWallet>().Balance;
-            Check(paid.Shop.Conversation.Choose(0) && paid.Player.Get<IPlayerWallet>().Balance == initialCredits - due && lease.DueDay > collectionDay, "pay rent from the restored dialogue");
-            Talk(paid.Shop); paid.Shop.SetShutterOpen(false); paid.Shop.EndDay();
+            Check(paid.Shop.Get<DialogueSession>().Choose(0) && paid.Player.Get<IPlayerWallet>().Balance == initialCredits - due && lease.DueDay > collectionDay, "pay rent from the restored dialogue");
+            Talk(paid.Shop); paid.Shop.Get<ShopStorefront>().SetShutterOpen(false); paid.Shop.EndDay();
             Check(paid.Day == collectionDay + 1 && lease.Arrears == 0 && lease.WeeklyRent >= due, "following rent period");
         }
         using (var missed = GameRun.Restore(snapshot, content))
         {
             missed.Mount(runtime); missed.Shop.Mount(runtime);
             long initialCredits = missed.Player.Get<IPlayerWallet>().Balance, due = missed.Shop.GetLease().AmountDue;
-            Check(missed.Shop.Conversation.Choose(1) && missed.Shop.GetLease().Arrears == due && missed.Player.Get<IPlayerWallet>().Balance == initialCredits, "first deferral uses landlord grace");
+            Check(missed.Shop.Get<DialogueSession>().Choose(1) && missed.Shop.GetLease().Arrears == due && missed.Player.Get<IPlayerWallet>().Balance == initialCredits, "first deferral uses landlord grace");
             Talk(missed.Shop);
             missed.Shop.SetConsoleDay(missed.Shop.GetLease().DueDay);
-            missed.Shop.SetShutterOpen(true);
+            missed.Shop.Get<ShopStorefront>().SetShutterOpen(true);
             FindLandlord(missed.Shop);
-            Check(missed.Shop.Conversation.Choose(1), "decline second rent");
+            Check(missed.Shop.Get<DialogueSession>().Choose(1), "decline second rent");
             Talk(missed.Shop);
             using var closed = GameRun.Restore(missed.SaveData(), content);
-            Check(closed.Ending == "rent" && !missed.Shop.CanEndDay && !missed.Shop.Get<ShopVisitQueue>().TryCallNext(), "eviction survives restore and ends business");
+            Check(closed.Get<RunOutcome>().Ending == "rent" && !missed.Shop.CanEndDay && !missed.Shop.Get<ShopVisitQueue>().TryCallNext(), "eviction survives restore and ends business");
         }
 
         int remainingStrips, remainingPurifierCharge, installedUpgrades, remainingPrintCharge;
@@ -717,7 +718,7 @@ internal static class BaseOpeningChecks
             var chosenStrip = kit.Item.Get<IItemContents>().ContainedItems.Last();
             int kitRevision = stripPanel.Revision;
             Check(stripPanel.TryGetPlacement(chosenStrip, out var stripPlace) &&
-                shop.TryEject(ShopArea.Storage, kit.OriginIndex % grid.Width, kit.OriginIndex / grid.Width, stripPlace.MainIndex,
+                shop.Get<ShopItemActions>().TryEject(ShopArea.Storage, kit.OriginIndex % grid.Width, kit.OriginIndex / grid.Width, stripPlace.MainIndex,
                     ShopArea.Storage, 7 * grid.Width) && grid.GetItem(0,7) == chosenStrip && kitRevision != stripPanel.Revision,
                 "drag a specific strip from the kit to an exact cell");
             var storage = new InventorySurface(shop, ShopArea.Storage);
@@ -734,7 +735,7 @@ internal static class BaseOpeningChecks
             var loose = new HashSet<IGameItem> { chosenStrip };
             Check(shop.TryPlaceSelection(storage,inner,loose,default,vacant,-7) &&
                 shop.TryPlaceSelection(inner, storage, loose, default,-vacant,7), "placed strip round-trips between counter and specific kit slot");
-            bool Drop(SlotPlacement from, SlotPlacement to) => shop.TryDropOn(ShopArea.Storage, from.OriginIndex % grid.Width, from.OriginIndex / grid.Width,
+            bool Drop(SlotPlacement from, SlotPlacement to) => shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, from.OriginIndex % grid.Width, from.OriginIndex / grid.Width,
                 ShopArea.Storage, to.OriginIndex % grid.Width, to.OriginIndex / grid.Width);
             var strip = Find(grid, "water_test_strip");
             Check(Drop(strip, jug) && strip.Item.Get<IWaterTestStrip>().PurityBasisPoints == initialPurity && !Drop(strip, jug), "one reading per physical strip");
@@ -773,7 +774,7 @@ internal static class BaseOpeningChecks
             int bottom = grid.Height - 1;
             int edge = Enumerable.Range(0,grid.Width-1).First(col => grid.CanPlace(spare,col,bottom));
             Check(grid.Place(spare, edge, bottom) && !shop.PreviewExchange(storage, destination, spare, 0).Accepted &&
-                !shop.TryDropOn(ShopArea.Storage, edge, bottom, ShopArea.Storage, x, y, 0) &&
+                !shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, edge, bottom, ShopArea.Storage, x, y, 0) &&
                 ReferenceEquals(grid.GetItem(edge,bottom), spare) && ReferenceEquals(machine.GetSlot(0).Item, equipped),
                 "reject an exchange whose upright old battery cannot fit the last row");
             Check(grid.Export(spare), "retrieve the rejected spare");
@@ -790,25 +791,25 @@ internal static class BaseOpeningChecks
             Check(shop.TryPlaceSelection(storage, destination, new HashSet<IGameItem> { spare }, default, 0, 0) &&
                 ReferenceEquals(grid.GetItem(12, 8), equipped) && ReferenceEquals(machine.GetSlot(0).Item, spare),
                 "drag exchanges actual instances");
-            Check(shop.TryDropOn(ShopArea.Storage, 12, 8, ShopArea.Storage, x, y, 0) &&
+            Check(shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 12, 8, ShopArea.Storage, x, y, 0) &&
                 ReferenceEquals(grid.GetItem(12,8), spare) && ReferenceEquals(machine.GetSlot(0).Item, equipped),
                 "explicit drop exchanges them back");
             Check(grid.Export(spare), "remove test spare");
             spare.Destroy();
             int beforePrint = panel.Revision;
             int charge = cell.Available;
-            Check(shop.TryExecuteCommand(ShopArea.Storage, x, y, 0) && cell.Available < charge && panel.Revision != beforePrint,
+            Check(shop.Get<ShopItemActions>().TryExecuteCommand(ShopArea.Storage, x, y, 0) && cell.Available < charge && panel.Revision != beforePrint,
                 "printing through the panel charges the equipped cell and refreshes the tray");
             var output = machine.GetSlot(firstOutput).Item;
             Check(output?.Definition.Id.Id == "small_bottled_water" &&
-                shop.TryEject(ShopArea.Storage, x, y, firstOutput, ShopArea.Storage, 7 * grid.Width + 3) &&
+                shop.Get<ShopItemActions>().TryEject(ShopArea.Storage, x, y, firstOutput, ShopArea.Storage, 7 * grid.Width + 3) &&
                 grid.GetItem(3,7) == output && machine.GetSlot(firstOutput).Item == null,
                 "the visible printed bottle can be taken from its exact output cell");
             var recipes = content.Results.Get(BuiltInFlows.BottlePrinterRecipes)
                 .OrderBy(r => r.RequiredUpgrades).ThenBy(r => r.SortOrder).ThenBy(r => r.Id.FullId, StringComparer.Ordinal).ToArray();
             var firmware = printer.Item.Get<IBottlePrinter>();
             int next = Array.FindIndex(recipes, recipe => recipe.RequiredUpgrades > firmware.Upgrades);
-            Check(next >= 0 && !shop.TryExecuteCommand(ShopArea.Storage, x, y, next), "the locked recipe cannot run");
+            Check(next >= 0 && !shop.Get<ShopItemActions>().TryExecuteCommand(ShopArea.Storage, x, y, next), "the locked recipe cannot run");
             while (firmware.Upgrades < recipes[next].RequiredUpgrades)
             {
                 int level = firmware.Upgrades;
@@ -817,7 +818,7 @@ internal static class BaseOpeningChecks
                     "each accepted upgrade advances the printer");
             }
             charge = cell.Available;
-            Check(shop.TryExecuteCommand(ShopArea.Storage, x, y, next) && charge - cell.Available == recipes[next].PowerCost,
+            Check(shop.Get<ShopItemActions>().TryExecuteCommand(ShopArea.Storage, x, y, next) && charge - cell.Available == recipes[next].PowerCost,
                 "reaching the selected recipe's threshold allows printing at the registered cost");
             remainingStrips = kit.Item.Get<IItemContents>().ContainedItems.Count();
             remainingPurifierCharge = purifying.Remaining;
@@ -839,16 +840,16 @@ internal static class BaseOpeningChecks
             var shop = inspection.Shop;
             var grid = inspection.Player.Inventory;
             inspection.Mount(runtime); shop.Mount(runtime);
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
             shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningTradeChecks.Merchant),next:true);
             Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Equals(OpeningTradeChecks.Merchant), "call the inspection supplier");
             var water = content.Chemicals.Get(Id("chemical/water"));
             Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(Id("item/bottled_water"), 5, it => it.Get<ILiquidContainer>().SetAmount(water, 100000)), "supplier presents a bottle");
             var kit = Find(grid, "water_test_container");
-            Check(shop.TryEject(ShopArea.Storage, kit.OriginIndex % grid.Width, kit.OriginIndex / grid.Width), "take a strip for inspection");
+            Check(shop.Get<ShopItemActions>().TryEject(ShopArea.Storage, kit.OriginIndex % grid.Width, kit.OriginIndex / grid.Width), "take a strip for inspection");
             var strip = Find(grid, "water_test_strip");
             var bottle = Find(shop.FrontCounter, "bottled_water");
-            bool Apply(SlotPlacement tool) => shop.TryDropOn(ShopArea.Storage, tool.OriginIndex % grid.Width, tool.OriginIndex / grid.Width,
+            bool Apply(SlotPlacement tool) => shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, tool.OriginIndex % grid.Width, tool.OriginIndex / grid.Width,
                 ShopArea.FrontCounter, bottle.OriginIndex % shop.FrontCounter.Width, bottle.OriginIndex / shop.FrontCounter.Width);
             Check(Apply(strip) && strip.Item.Get<IWaterTestStrip>().PurityBasisPoints == 10000 &&
                 !Apply(Find(grid, "portable_water_purifier")) && VisitTradeStock.Contains(shop.CurrentVisit, bottle.Item), "inspect consigned stock and preserve ownership");
@@ -900,14 +901,14 @@ internal static class BaseOpeningChecks
             int x = machinePlacement.MainIndex % grid.Width, y = machinePlacement.MainIndex / grid.Width;
             using var cell = content.ItemFactory.Create(Id("item/energy_credit"));
             Check(grid.Place(cell, 12, 8), "place cell for the nested printer");
-            Check(shop.DropOn(new ShopWindowTarget(area, cell), target, 0) == ItemDropResult.Accept, "insert cell through the nested window");
-            Check(shop.TryExecutePanelCommand(target, controls, 0), "execute the nested printer's command");
+            Check(shop.Get<ShopItemActions>().DropOn(new ShopWindowTarget(area, cell), target, 0) == ItemDropResult.Accept, "insert cell through the nested window");
+            Check(shop.Get<ShopItemActions>().TryExecutePanelCommand(target, controls, 0), "execute the nested printer's command");
             var printed = printer.Get<IItemMachine>().GetSlot(1).Item;
-            Check(printed?.Definition.Id.Id == "small_bottled_water" && shop.TryEject(area, x, y, 1, ShopArea.Counter, null, target) &&
+            Check(printed?.Definition.Id.Id == "small_bottled_water" && shop.Get<ShopItemActions>().TryEject(area, x, y, 1, ShopArea.Counter, null, target) &&
                 shop.GetGrid(ShopArea.Counter).Contains(printed), "take the actual child printer's output to the counter");
-            Check(shop.DropOn(outer, target, 0) == ItemDropResult.Reject, "a window cannot receive its own ancestor");
+            Check(shop.Get<ShopItemActions>().DropOn(outer, target, 0) == ItemDropResult.Reject, "a window cannot receive its own ancestor");
             Check(baySlots.TryExportItem(slot, out var removed) && removed == printer &&
-                !shop.CanOpenWindow(target) && !shop.TryExecutePanelCommand(target, controls, 0),
+                !shop.Get<ShopItemActions>().CanOpenWindow(target) && !shop.Get<ShopItemActions>().TryExecutePanelCommand(target, controls, 0),
                 "removing a nested item revokes the old window's access");
         }
         using (var jug = content.ItemFactory.Create(Id("item/water_jug")))

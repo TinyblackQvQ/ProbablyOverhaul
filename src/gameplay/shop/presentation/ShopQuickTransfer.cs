@@ -16,9 +16,9 @@ public partial class UnityShopScene
         if (visuals.QuickMove?.Invoke() is not { } command) return false;
         lastClickedItem = null;
         var preferred = command switch { ShopQuickMove.Inventory => ShopArea.Storage, ShopQuickMove.Showcase => ShopArea.DisplayCase, _ => ShopArea.Counter };
-        if (shop.IsOutside && (from.Outing || from.Window != null || command == ShopQuickMove.Inventory && !VisitTradeStock.Contains(shop.CurrentVisit, item)))
+        if (shop.Get<ShopTravel>().IsOutside && (from.Outing || from.Window != null || command == ShopQuickMove.Inventory && !VisitTradeStock.Contains(shop.CurrentVisit, item)))
         {
-            if (shop.QuickTransferOutside(from,item)) Moved();
+            if (shop.Get<ShopTravel>().QuickTransferOutside(from,item)) Moved();
             return true;
         }
         var selection = new HashSet<IGameItem>(ItemReferenceComparer.Instance) {item};
@@ -28,7 +28,7 @@ public partial class UnityShopScene
             InventoryWindow active = null;
             foreach (var box in openInventories.Values)
             {
-                if (box.Layout == null || !box.Frame.Root.gameObject.activeInHierarchy || box.Target.Includes(item) || !shop.CanOpenWindow(box.Target)) continue;
+                if (box.Layout == null || !box.Frame.Root.gameObject.activeInHierarchy || box.Target.Includes(item) || !shop.Get<ShopItemActions>().CanOpenWindow(box.Target)) continue;
                 if (active != null && box.Frame.Root.GetSiblingIndex() <= active.Frame.Root.GetSiblingIndex()) continue;
                 for (int section = 0; section < box.Layout.SectionCount; section++)
                 {

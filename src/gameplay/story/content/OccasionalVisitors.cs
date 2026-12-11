@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
@@ -34,9 +35,9 @@ internal static partial class OccasionalVisitors
                 {
                     var state = scope.State;
                     var rng = GameplayRandom.Current;
-                    int age = queue.Day - (shop.SkipIntro ? 0 : 8);
+                    int age = queue.Day - (shop.Get<RunOpening>().SkipIntro ? 0 : 8);
                     int minorChance = age <= 2 ? 0 : age <= 7 ? 100 : age <= 15 ? 50 : age <= 25 ? 25 : 10;
-                    if (!shop.Endless && minorChance > 0 && (minorChance == 100 || rng.Next(100) < minorChance))
+                    if (!shop.Get<RunOpening>().Endless && minorChance > 0 && (minorChance == 100 || rng.Next(100) < minorChance))
                     {
                         if (state["met"] is not JObject met) state["met"] = met = new JObject();
                         var pool = minors.Where(def => met[def.Id.FullId] == null && def.Available.Value(shop)).ToArray();
@@ -47,9 +48,9 @@ internal static partial class OccasionalVisitors
                         }
                     }
                     bool hasFollowup = QueueFugitiveReturns(shop,queue);
-                    if (queue.Day < (shop.SkipIntro ? 5 : 14) || hasFollowup || queue.Contains(scripted) || wanted.Any(def => queue.Contains(def.Id)))
+                    if (queue.Day < (shop.Get<RunOpening>().SkipIntro ? 5 : 14) || hasFollowup || queue.Contains(scripted) || wanted.Any(def => queue.Contains(def.Id)))
                     { state["lastWanted"] = queue.Day; return; }
-                    if (!shop.Player.Properties.Get(ShopPlayerProperties.PostedFugitivesVisit)) return;
+                    if (!shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.PostedFugitivesVisit)) return;
                     int elapsed = queue.Day - (int?)state["lastWanted"] ?? queue.Day;
                     int chance = elapsed >= 16 ? 100 : 4 + 2 * Math.Max(0,elapsed - 1);
                     if (rng.Next(100) >= chance) return;
@@ -137,7 +138,7 @@ internal static partial class OccasionalVisitors
                         string next = line != spoken.Length ? (line+1).ToString() : key == "radioactiveWasteCustomer" ? "offer" : null;
                         if (key == "OldScav1" && line == 6) next = "old_reply";
                         var text = key == "wanted7" && line == 2 && visit.Data.Value<bool>("returning") ? writer.Texts.Bind(id,"return_2") : spoken[line-1];
-                        return new DialogueLine(name,text.Format(visit.Budget),next,line == spoken.Length ? Supply : null);
+                        return new DialogueLine(name,text.Format(visit.Get<VisitTrading>().Budget),next,line == spoken.Length ? Supply : null);
                     },true));
                     void Supply()
                     {

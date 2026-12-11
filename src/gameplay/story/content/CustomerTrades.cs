@@ -182,7 +182,7 @@ internal static class CustomerTrades
             new StoryVisit(id, customer, name, null, (shop, _, key) =>
             {
                 int n = int.Parse(key, CultureInfo.InvariantCulture);
-                var text = n == budgetLine ? StoryVisit.Text(lines + key, shop.CustomerBudget) : StoryVisit.Text(lines + key);
+                var text = n == budgetLine ? StoryVisit.Text(lines + key, shop.Get<ShopCounterTrade>().CustomerBudget) : StoryVisit.Text(lines + key);
                 return new DialogueLine(who, text, n < count ? (n + 1).ToString(CultureInfo.InvariantCulture) : null, n == count && stock != null ? () =>
                 {
                     foreach (var product in stock) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item(product));

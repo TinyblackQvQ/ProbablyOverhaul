@@ -35,7 +35,7 @@ internal static class ShopImprovements
             });
 
         void ServiceUpgrade(string upgrade,string service,int cost) =>
-            Add(Upgrade(upgrade),cost,s=>s.IntroduceService(ShopNightServices.Service(service)));
+            Add(Upgrade(upgrade),cost,s=>s.Get<ShopServiceAccess>().IntroduceService(ShopNightServices.Service(service)));
         ServiceUpgrade("inspection_informant","security_informant",300);
         ServiceUpgrade("buyer_referral","buyer_referral",200);
         ServiceUpgrade("seller_referral","seller_referral",200);
@@ -54,7 +54,7 @@ internal static class ShopImprovements
         Endorse(0,2500,25);
         Endorse(1,5000,50,Endorsements[0]);
         Endorse(2,10000,75,Endorsements[1]);
-        void Renovate(ShopSession shop) => shop.AttractionBase.SetBase(checked(shop.AttractionBase.BaseValue + 150));
+        void Renovate(ShopSession shop) => shop.Get<ShopAttraction>().AttractionBase.SetBase(checked(shop.Get<ShopAttraction>().AttractionBase.BaseValue + 150));
         Add(Upgrade("renovation1"), 500, Renovate);
         Add(Upgrade("renovation2"), 750, Renovate, Upgrade("renovation1"));
         Add(Upgrade("renovation3"), 1000, Renovate, Upgrade("renovation2"));

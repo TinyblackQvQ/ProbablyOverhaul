@@ -64,7 +64,7 @@ internal static class ProjectorChecks
         shop.Get<IShopNightCycle>().ProcessNight();
         Require(shop.Get<ProjectorDisplay>().Bonus == 0 && machine.TryPutItem(battery, 0), "unpowered night and battery installation");
         shop.Get<IShopNightCycle>().ProcessNight();
-        Require(shop.Get<ProjectorDisplay>().Bonus == 108 && shop.Attractiveness == shop.AttractionBase.Value - shop.TrashPenalty + 108 &&
+        Require(shop.Get<ProjectorDisplay>().Bonus == 108 && shop.Get<ShopAttraction>().Attractiveness == shop.Get<ShopAttraction>().AttractionBase.Value - shop.Get<ShopAttraction>().TrashPenalty + 108 &&
             ((StoredItemPower)battery.Get<IItemPower>()).Charge == 88, "nightly draw and calendar attractiveness");
         using var restored = factory.Restore(factory.Save(projector));
         var restoredNote = restored.Storage.GetSlot(36).Item;
@@ -98,13 +98,13 @@ internal static class ProjectorChecks
         shop.Get<IShopNightCycle>().ProcessNight();
         Require(module.Get<IMachineModule>().BaseStats.Performance == before.Performance - 1, "module acts once per powered night");
         var independent = new object();
-        shop.AttractionAdjustment.SetModifier(independent, 7);
+        shop.Get<ShopAttraction>().AttractionAdjustment.SetModifier(independent, 7);
         var savedDisplay = shop.SaveData()["components"]?["probablystolen::component/projector_display"];
         Require((int?)savedDisplay?["bonus"] == shop.Get<ProjectorDisplay>().Bonus, "display owns its earned contribution");
         projector.Destroy();
         shop.Get<IShopNightCycle>().ProcessNight();
-        Require(shop.Get<ProjectorDisplay>().Bonus == 0 && shop.AttractionAdjustment.Value == 7, "expiry withdraws only the projector contribution");
-        shop.AttractionAdjustment.RemoveModifier(independent);
+        Require(shop.Get<ProjectorDisplay>().Bonus == 0 && shop.Get<ShopAttraction>().AttractionAdjustment.Value == 7, "expiry withdraws only the projector contribution");
+        shop.Get<ShopAttraction>().AttractionAdjustment.RemoveModifier(independent);
         Console.WriteLine($"Mirage projector: three window sections, 35 masked cells, manual and tooltip in {languages.Count} locales, night power, affixes, resale and restore.");
     }
 }

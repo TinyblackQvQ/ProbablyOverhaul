@@ -1,3 +1,5 @@
+using ProbablyOverhaul.Dialogue;
+using ProbablyOverhaul.Players;
 // TEMP-PARITY: REV13 MiscItemDirectory, StoreClientList.PlaceSupplierInventory and StoreShutterButton.
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -44,7 +46,7 @@ internal static partial class Rev13ReviewChecks
             if (day == 126)
                 foreach (var access in new[] { "water_trader", "winemaker", "retired_farmer", "retired_chemist" })
                     run.Shop.Get<NetworkAccount>().GrantNetworkAccess(Id("network_upgrade/" + access));
-            run.Shop.SetShutterOpen(true);
+            run.Shop.Get<ShopStorefront>().SetShutterOpen(true);
             var snapshot = run.SaveData();
             var queue = (JArray)snapshot["shop"]["waiting"];
             var sellers = queue?.Where(v => ((string)v["customer"]).EndsWith("/supplier") ||
@@ -59,7 +61,7 @@ internal static partial class Rev13ReviewChecks
             shop.Mount(runtime);
             Check(shop.Get<ShopVisitQueue>().TryCallNext() && !VisitTradeStock.Items(shop.CurrentVisit).Any(), "Supplier stock before dialogue");
             for (int line = 0; line < (day == 7 ? 3 : 2); line++)
-                Check(shop.Conversation.Advance(), "Supplier dialogue");
+                Check(shop.Get<DialogueSession>().Advance(), "Supplier dialogue");
             var tapes = VisitTradeStock.Items(shop.CurrentVisit).Where(it => it.TryGet<IMusicCassette>(out _)).ToArray();
             Check(tapes.Any(it => it.Definition.Id.Id.EndsWith("d")) && VisitTradeStock.Items(shop.CurrentVisit).Count(it => it.Definition.Id.Id == "printer_plastic") == 4,
                 "Supplier stock after dialogue");
@@ -80,7 +82,7 @@ internal static partial class Rev13ReviewChecks
         farm.Shop.Mount(runtime);
         var ledger = HarvestLedger.For(farm.Shop.Counter);
         for (int count = 0; count < 99; count++) ledger.RecordAnimalButchered();
-        farm.Shop.SetShutterOpen(true);
+        farm.Shop.Get<ShopStorefront>().SetShutterOpen(true);
         ledger.RecordAnimalButchered();
         int Knives(ShopSession shop) => shop.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Id == "skinning_knife");
         Check(Knives(farm.Shop) == 0, "Knife issued before the next opening");
@@ -92,13 +94,13 @@ internal static partial class Rev13ReviewChecks
             next.SetDay(before.Day + 1);
             next.Mount(runtime);
             next.Shop.Mount(runtime);
-            next.Shop.SetShutterOpen(true);
+            next.Shop.Get<ShopStorefront>().SetShutterOpen(true);
             return next;
         }
         using var rewardMorning = NextOpening(farm);
         Check(Knives(rewardMorning.Shop) == 1, "Missing hundredth-animal reward");
         using var laterMorning = NextOpening(rewardMorning);
-        Check(laterMorning.Player.Properties.Get(HarvestLedger.Total) == 100 && Knives(laterMorning.Shop) == 1, "Butcher reward repeated after restore");
+        Check(laterMorning.Player.Get<PlayerProperties>().Get(HarvestLedger.Total) == 100 && Knives(laterMorning.Shop) == 1, "Butcher reward repeated after restore");
         System.Console.WriteLine("REV13 catalog: 42 tape variants, weekly supplier dialogue and unlocked stock, three edible harvest sizes and one-time knife delivery passed.");
     }
 }

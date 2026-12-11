@@ -22,8 +22,8 @@ internal sealed class ScratchTicket : ItemComponent,IScratchTicket,IItemWindow,I
     internal void StartScratching(Player player)
     {
         if (started || !player.HeldItems.Contains(Owner)) return;
-        int next=checked(player.Properties.Get(WeeklyLotteryContent.Scratchers)+1);
-        player.Properties.Set(WeeklyLotteryContent.Scratchers,next);
+        int next=checked(player.Get<PlayerProperties>().Get(WeeklyLotteryContent.Scratchers)+1);
+        player.Get<PlayerProperties>().Set(WeeklyLotteryContent.Scratchers,next);
         started=true; MarkDataChanged();
     }
     public void Generate(Random random,int luck)
@@ -42,7 +42,7 @@ internal sealed class ScratchTicket : ItemComponent,IScratchTicket,IItemWindow,I
     }
     internal void Open(Player player)
     {
-        int current = player.Properties.Get(ShopPlayerProperties.Luck);
+        int current = player.Get<PlayerProperties>().Get(ShopPlayerProperties.Luck);
         if (symbols == null || current > luck) Generate(GameplayRandom.Current,current);
     }
     internal void Reveal(int spot,Player player)
@@ -52,7 +52,7 @@ internal sealed class ScratchTicket : ItemComponent,IScratchTicket,IItemWindow,I
         mask |= 1 << spot;
         if (mask == 7)
         {
-            var properties = player.Properties;
+            var properties = player.Get<PlayerProperties>();
             properties.Set(WeeklyLotteryContent.FinishedScratchers, checked(properties.Get(WeeklyLotteryContent.FinishedScratchers) + 1));
             properties.Set(WeeklyLotteryContent.ScratcherWinnings, checked(properties.Get(WeeklyLotteryContent.ScratcherWinnings) + UnitValue));
         }

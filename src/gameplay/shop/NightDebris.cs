@@ -1,3 +1,5 @@
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -43,8 +45,8 @@ internal sealed class NightDebris : ItemComponent, IDebrisPile, IShopFixture, II
 
     internal void ClearNight(ShopSession shop)
     {
-        var context = new ItemLootContext(shop.ItemFactory, GameplayRandom.Current, shop.Day, shop.SkipIntro,
-            shop.Player.Properties.Get(ShopPlayerProperties.Luck));
+        var context = new ItemLootContext(shop.ItemFactory, GameplayRandom.Current, shop.Day, shop.Get<RunOpening>().SkipIntro,
+            shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.Luck));
         void Roll(bool nonJunk, int count)
         {
             var table = shop.Catalog.Results.Get(ShopLoot.Tables)[nonJunk ? DumpingGroundLoot.NonJunk : DumpingGroundLoot.Key];

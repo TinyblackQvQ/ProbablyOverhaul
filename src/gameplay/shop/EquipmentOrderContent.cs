@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -108,10 +109,10 @@ internal static partial class EquipmentOrderContent
                 var shop = scope.Scene<ShopSession>();
                 scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), day =>
                 {
-                    if (shop.SkipIntro && scenario.Equals(shop.StartingScenarioId) && day.Day is 1 or 4 && !day.Contains(buyers[0]))
+                    if (shop.Get<RunOpening>().SkipIntro && scenario.Equals(shop.Get<RunOpening>().StartingScenarioId) && day.Day is 1 or 4 && !day.Contains(buyers[0]))
                         day.TryEnqueue(new ShopVisit(buyers[0]));
                 });
-                scope.On(shop.TradeCompleted, sale =>
+                scope.On(shop.Get<ShopCounterTrade>().TradeCompleted, sale =>
                 {
                     if (sale.Direction == TradeDirection.PlayerSells && sale.Visit.TryGet<IEquipmentOrder>(out var order))
                         order.Delivered(sale.Item);

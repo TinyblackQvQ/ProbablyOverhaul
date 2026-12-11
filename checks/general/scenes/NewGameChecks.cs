@@ -75,12 +75,12 @@ static class NewGameChecks
         Check(baseContent.ScenarioStarts == 1, "a starting scenario can initialize a new player");
         run.Mount(runtime);
         run.Mount(runtime);
-        var reputation = player.Reputation.ForFaction(Faction);
+        var reputation = player.Get<PlayerReputation>().ForFaction(Faction);
         reputation.Change(8);
         reputation.Change(-4);
         bus.Publish(new Pulse());
         Check(reputation.Amount == 17.5 && baseContent.Pulses == 1, "difficulty and perk modifiers apply once at mount");
-        var otherFaction = player.Reputation.ForFaction(ResourceId.Parse("ps::faction/other"));
+        var otherFaction = player.Get<PlayerReputation>().ForFaction(ResourceId.Parse("ps::faction/other"));
         using (otherFaction.AddLossMultiplier(0.5)) otherFaction.Change(-8);
         Check(otherFaction.Amount == -5, "a faction loss multiplier combines with difficulty");
         otherFaction.Change(-4);
@@ -91,11 +91,11 @@ static class NewGameChecks
         var saved = run.SaveData().ToString();
         using var restoredRun = GameRun.Restore(JObject.Parse(saved), content);
         Check(baseContent.ScenarioStarts == 1, "loading does not replay the starting scenario callback");
-        Check(restoredRun.Scenario.Id.Equals(Skip) && restoredRun.Difficulty.Id.Equals(Hard) && restoredRun.SkipIntro && restoredRun.Endless,
+        Check(restoredRun.Get<RunOpening>().Scenario.Id.Equals(Skip) && restoredRun.Get<RunOpening>().Difficulty.Id.Equals(Hard) && restoredRun.Get<RunOpening>().SkipIntro && restoredRun.Get<RunOpening>().Endless,
             "loading preserves all confirmed opening choices");
         restoredRun.Mount(runtime);
         var restored = restoredRun.Player;
-        var restoredReputation = restored.Reputation.ForFaction(Faction);
+        var restoredReputation = restored.Get<PlayerReputation>().ForFaction(Faction);
         restoredReputation.Change(8);
         Check(restoredReputation.Amount == 25, "restored session binds difficulty without repeating the opening award");
         restoredRun.Unmount();
@@ -103,16 +103,16 @@ static class NewGameChecks
         restoredReputation.Change(8);
         Check(restoredReputation.Amount == 35, "difficulty modifiers release with the binding");
 
-        Check(restoredRun.StartingPerks.Count == 1 && restoredRun.StartingPerks[0].Equals(Buff),
+        Check(restoredRun.Get<RunOpening>().StartingPerks.Count == 1 && restoredRun.Get<RunOpening>().StartingPerks[0].Equals(Buff),
             "the original selection is kept separately from current effects");
         Check(restored.Get<PlayerPerks>().TryRemove(Buff) && restored.Get<PlayerPerks>().TryAdd(Exclusive), "change acquired perks after starting");
         var changed = restoredRun.SaveData();
         using (var savedOpening = GameRun.Restore(changed, content))
-            Check(savedOpening.Shop.StartingPerks.Count == 1 && savedOpening.Shop.StartingPerks[0].Equals(Buff),
+            Check(savedOpening.Shop.Get<RunOpening>().StartingPerks.Count == 1 && savedOpening.Shop.Get<RunOpening>().StartingPerks[0].Equals(Buff),
                 "summary keeps the original selection after live perk changes and a restore");
         changed.Remove("startingPerks");
         using (var oldOpening = GameRun.Restore(changed, content))
-            Check(oldOpening.Shop.StartingPerks.Count == 0 && oldOpening.Player.Get<PlayerPerks>().TryRemove(Exclusive),
+            Check(oldOpening.Shop.Get<RunOpening>().StartingPerks.Count == 0 && oldOpening.Player.Get<PlayerPerks>().TryRemove(Exclusive),
                 "a save without an opening selection must not misreport a later perk as an original choice");
         CheckWaterOpening(bus);
         BaseOpeningChecks.Run(bus);
@@ -140,13 +140,13 @@ static class NewGameChecks
         var content = new WaterOpeningMod(plan =>
         {
             plan.OnRegister(BuiltInFlows.Difficulties, w => w.Register(new DifficultyDefinition(Hard,
-                initializeNew: run => run.Shop.IntroduceService(service))));
+                initializeNew: run => run.Shop.Get<ShopServiceAccess>().IntroduceService(service))));
             plan.OnRegister(BuiltInFlows.Perks, w => w.Register(new PerkDefinition(perk, null, null, new StartingPerkOption(1),
                 beforeStartingItems: run => order.Add("before"), afterStartingItems: run => order.Add("after"))));
             plan.OnRegister(BuiltInFlows.StartingScenarios, w => w.Register(new StartingScenarioDefinition(merchant,
                 assemblePlayer: player => player.Set(new OpeningAbility()), initializeNew: run =>
                 {
-                    Check(run.Shop.IsServiceIntroduced(service), "difficulty initializes the actual shop before starting stock");
+                    Check(run.Shop.Get<ShopServiceAccess>().IsServiceIntroduced(service), "difficulty initializes the actual shop before starting stock");
                     order.Add("stock");
                     run.Player.Get<IPlayerWallet>().SetBalance(400);
                     void GiveWater(ResourceId id, int volume, int pure)
@@ -218,6 +218,7 @@ static class NewGameChecks
 
         public override void ConfigureRegistration(RegistrationPlan plan)
         {
+            ShopOpenings.RegisterModes(plan);
             plan.OnRegister(BuiltInFlows.StartingScenarios, RegisterStartingScenarios);
             plan.OnPostRegister(BuiltInFlows.StartingScenarios, PostStartingScenarioRegister);
             plan.OnRegister(BuiltInFlows.Perks, RegisterPerks);
@@ -238,14 +239,14 @@ static class NewGameChecks
         private void RegisterPerks(DefinitionWriter<PerkDefinition> context)
         {
             context.Register(new PerkDefinition(Buff,
-                binding => binding.Own(binding.Player.Reputation.ForFaction(Faction).AddGainMultiplier(1.25)),
-                player => player.Reputation.ForFaction(Faction).ChangeRaw(15), new StartingPerkOption(1)));
+                binding => binding.Own(binding.Player.Get<PlayerReputation>().ForFaction(Faction).AddGainMultiplier(1.25)),
+                player => player.Get<PlayerReputation>().ForFaction(Faction).ChangeRaw(15), new StartingPerkOption(1)));
             context.Register(new PerkDefinition(Exclusive, null, null, new StartingPerkOption(1, incompatible: new[] { Buff })));
             context.Register(new PerkDefinition(Costly, null, null, new StartingPerkOption(3)));
         }
 
         private void RegisterDifficulties(DefinitionWriter<DifficultyDefinition> context) => context.Register(new DifficultyDefinition(Hard, binding => {
-            binding.Own(binding.Run.Player.Reputation.BindDifficultyMultipliers(0.75, 1.25));
+            binding.Own(binding.Run.Player.Get<PlayerReputation>().BindDifficultyMultipliers(0.75, 1.25));
             binding.Own(binding.Runtime.Events.Subscribe<Pulse>(_ => Pulses++));
         }));
     }

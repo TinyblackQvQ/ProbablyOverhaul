@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Components;
 using System;
@@ -70,7 +71,7 @@ public sealed class StorefrontSecurity : IHostStateComponent
             w.Register(new NightServiceDefinition(id, w.Texts.Bind(id, "name"), cost, (s, paid) => { if (paid) consume(s); }, available, mandatory)
             { Mandatory = mandatory, EarnsNetworkFavor = key is "buyer_referral" or "seller_referral" or "criminal_network" or "wild_fixer" });
         }
-        bool Unlocked(ShopSession s, string key) => s.IsServiceUnlocked(ShopNightServices.Service(key));
+        bool Unlocked(ShopSession s, string key) => s.Get<ShopServiceAccess>().IsServiceUnlocked(ShopNightServices.Service(key));
         Add("security_informant", s => 10, s =>
         {
             var warning = s.Get<ShopInvestigation>().InspectionDaysRemaining switch { 3 => "two_days", 2 => "tomorrow", 1 => "imminent", _ => null };
@@ -114,7 +115,7 @@ public sealed class StorefrontSecurity : IHostStateComponent
                     }
                     if (shop.Get<StorefrontSecurity>().criminalDay == day.Day)
                     {
-                        shop.Player.Reputation.ForFaction(FactionRanks.Market).Change(2);
+                        shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Market).Change(2);
                         day.Enqueue(new ShopVisit(OpeningSchedule.Customer(GameplayRandom.Current.Next(2) == 0 ? "criminalBuyerThief" : "criminalBuyerMerc")));
                     }
                 });
@@ -124,11 +125,11 @@ public sealed class StorefrontSecurity : IHostStateComponent
     internal void ResolveStorefrontNight()
     {
         ownerShop.Get<ShopNightServices>().ResolveInsurance(ownerShop.Get<ShopNightServices>().insuredTonight);
-        if (ownerShop.lastOutingDay != ownerShop.Day || ownerShop.Get<ShopNightServices>().hiredCrew)
+        if (ownerShop.Get<ShopTravel>().LastOutingDay != ownerShop.Day || ownerShop.Get<ShopNightServices>().hiredCrew)
         {
             var piles = new List<NightDebris>();
             foreach (var placement in ownerShop.Storage.Placed)
-                if (placement.Item.TryGet<NightDebris>(out var pile) && (pile.RequiresCrew ? ownerShop.Get<ShopNightServices>().hiredCrew : ownerShop.lastOutingDay != ownerShop.Day))
+                if (placement.Item.TryGet<NightDebris>(out var pile) && (pile.RequiresCrew ? ownerShop.Get<ShopNightServices>().hiredCrew : ownerShop.Get<ShopTravel>().LastOutingDay != ownerShop.Day))
                 {
                     piles.Add(pile);
                     if (pile.RequiresCrew) ownerShop.Get<ShopNightServices>().hiredCrew = false;
@@ -144,7 +145,7 @@ public sealed class StorefrontSecurity : IHostStateComponent
                 ownerShop.Get<ShopNightServices>().AddNightReportLine(ownerShop.Texts.Bind(action.Key, "vandalism"));
             }
         if (!ownerShop.Get<ShopNightServices>().Vandalized && ownerShop.Day - ownerShop.Get<ShopNightServices>().lastVandalism >= 2)
-            foreach (var faction in ownerShop.Player.Reputation.Standings)
+            foreach (var faction in ownerShop.Player.Get<PlayerReputation>().Standings)
             {
                 if (faction.Amount > -20 || GameplayRandom.Current.Next(100) >= Math.Abs(faction.Amount) / 5) continue;
                 ownerShop.Get<ShopNightServices>().Vandalized = true; ownerShop.Get<ShopNightServices>().lastVandalism = ownerShop.Day;

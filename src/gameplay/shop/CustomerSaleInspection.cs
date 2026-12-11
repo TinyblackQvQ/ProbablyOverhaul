@@ -31,9 +31,9 @@ internal sealed class CustomerChemicalInspection : ICustomerSaleInspection
     }
     public void Resume(ShopSession shop, ShopVisit buyer)
     {
-        if (shop.Conversation.IsActive || (string)buyer.Data[message.FullId] is not { } field) return;
+        if (shop.Get<DialogueSession>().IsActive || (string)buyer.Data[message.FullId] is not { } field) return;
         var speaker = shop.CurrentCustomerName;
-        shop.Conversation.Open(new Conversation("exposure", _ => new DialogueLine(speaker,
+        shop.Get<DialogueSession>().Open(new Conversation("exposure", _ => new DialogueLine(speaker,
             shop.Texts.ForSource(message.Source).Bind(message,field,"That label is a lie. I'll count it for what it really is."),
             leave: () => buyer.Data.Remove(message.FullId)),true));
     }

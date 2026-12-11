@@ -29,7 +29,7 @@ plan.OnRegister(BuiltInFlows.PlayerProperties, writer =>
 });
 
 // 2. 运行时读取当前玩家生效值
-decimal rate = player.Properties.GetOrDefault(WorkshopPlayerProperties.BonusSaleMultiplier);
+decimal rate = player.Get<PlayerProperties>().GetOrDefault(WorkshopPlayerProperties.BonusSaleMultiplier);
 ```
 
 ### 2. 注册 Perk（`PerkDefinition`）
@@ -70,7 +70,7 @@ plan.OnRegister(BuiltInFlows.Perks, perks =>
 
 通过 `player.Get<IPlayerWallet>()` 读取 `Balance` 或调用 `Add(amount)` 结算。通过 `player.Get<PlayerPerks>()` 查询 `Owned`、调用 `TryAdd(id)` 或 `TryRemove(id)`。
 
-拾荒模块注册 `ScavengingInjuries.Condition`，用 `player.Properties.GetOrDefault(ScavengingInjuries.Condition)` 读取伤势。养殖模块注册 `HarvestLedger.Total` 及 `IAnimalHarvestLedger`，计数由对应玩家持有。
+拾荒模块注册 `ScavengingInjuries.Condition`，用 `player.Get<PlayerProperties>().GetOrDefault(ScavengingInjuries.Condition)` 读取伤势。养殖模块注册 `HarvestLedger.Total` 及 `IAnimalHarvestLedger`，计数由对应玩家持有。
 
 
 ```csharp
@@ -226,3 +226,9 @@ public sealed class DifficultyDefinition : FunctionDefinition
         TextRef title = null, TextRef description = null, Action<GameRun> initializeNew = null, int retailMarkupPercent = 0);
 }
 ```
+
+## 开局选项和结局
+
+开局界面从 `BuiltInFlows.Perks` 枚举带有 `StartingPerkOption` 的特性。模式开关在 `BuiltInFlows.RunModes` 注册，每项使用独立的 `run_mode` ID。两个开局界面都按注册顺序分页显示选项。`ForcedValue` 可根据开局配置锁定取值，`FirstRunConfirmation` 可为首次启用添加确认提示。确认开局后，通过 `run.Get<RunOpening>().IsEnabled(id)` 查询本局的选择。
+
+在 `BuiltInFlows.RunEndings` 注册 `RunEndingDefinition`，提供结局原因与说明的本地化引用。玩法调用 `run.Get<RunOutcome>().FinishRun(id)` 即可触发结局。首次达成时执行 `Reached` 函数槽。读档时按 ID 恢复结局与结算页文本。

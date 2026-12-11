@@ -10,7 +10,7 @@ namespace ProbablyOverhaul.Shop;
 public sealed class FactionTradeReputation : ITradeStandingForecast, ITradeReputation, ICustomerFaction
 {
     public ResourceId Faction { get; }
-    public ReputationStanding GetStanding(Player player) => player.Reputation.ForFaction(Faction);
+    public ReputationStanding GetStanding(Player player) => player.Get<PlayerReputation>().ForFaction(Faction);
     public double FactionFactor { get; }
     public double BuyFactor { get; set; } = 1;
     public double SellFactor { get; set; } = 1;
@@ -22,7 +22,7 @@ public sealed class FactionTradeReputation : ITradeStandingForecast, ITradeReput
         double multiplier = offer.HasValue && terms is IBargainForecast preview ? preview.PreviewReputation(direction,initial,offer.Value,percent)
             : terms?.ReputationFactor(direction,initial) ?? initial;
         double perThousand = multiplier * FactionFactor * 2.5;
-        if (perThousand > 0 && player.Properties.TryGet(ShopPlayerProperties.TradeReputationBonus, out int bonus))
+        if (perThousand > 0 && player.Get<PlayerProperties>().TryGet(ShopPlayerProperties.TradeReputationBonus, out int bonus))
             perThousand *= 1 + bonus / 100d;
         return (multiplier, perThousand);
     }
@@ -46,9 +46,9 @@ public sealed class FactionTradeReputation : ITradeStandingForecast, ITradeReput
         int restriction = sold ? 0 : trade.Item.LevelFor(player);
         if (restriction >= 2) amount = Math.Round(amount * (1 + restriction / 2.0));
         amount = Math.Round(amount * FactionFactor);
-        if (amount > 0 && player.Properties.TryGet(ShopPlayerProperties.TradeReputationBonus, out int percent))
+        if (amount > 0 && player.Get<PlayerProperties>().TryGet(ShopPlayerProperties.TradeReputationBonus, out int percent))
             amount = Math.Round(amount * (1 + percent / 100.0));
-        player.Reputation.ForFaction(Faction).Change(amount / 400.0);
+        player.Get<PlayerReputation>().ForFaction(Faction).Change(amount / 400.0);
     }
     // REV13 tourists have a faction and a buying premium, but no reputation account.
     private sealed class TouristFaction : ICustomerFaction
@@ -90,7 +90,7 @@ public sealed class FactionTradeReputation : ITradeStandingForecast, ITradeReput
                             call.Result ??= chance(call.Arguments));
             }
             Refuse("OldScav1 addictBarter addictBarterBlood addictGeneralBarter brokenMachineIntro foodBuyer food_scav_story food_scav_story2 food_scav_story3 georgio1 georgio1_1 georgio2 georgio3 georgio4 georgioLoan georgioLoanPayback georgioSerpicoLetter georgio_assistance georgio_backpack georgio_luck_intro georgio_luck_sale georgio_nuclear_waste greytide junker lover luckyScavStory machine_scrapper normalFoodBarter peatMinorClient retired_junker retired_junker_intro scavAppraisal scavBarter scavBlood scavCrate scavGeneral scavHaul scavInspectable scavStamp scavWaterMinor scavWaterShopper scavenger scavengerHousehold scrap_byer sickChildCaretaker storyFoodBarter story_cigarette_vendor story_cigarette_vendor2 story_scrap_seller story_water_buyer story_water_buyer2 waterHishonestSellerScav waterScavenger waterSellerScav",
-                shop => 25 - (int)shop.Player.Reputation.ForFaction(FactionRanks.Lower).Amount / 4);
+                shop => 25 - (int)shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Lower).Amount / 4);
             Refuse("blackmailer blackmailer_intro businessPermitOfficial caseEnjoyer clinicVolunteer corporateBuyer farmerSeedBuyer foodBankBuyer foreman generic_water_buyer grandpa_cheng_2 grandpa_cheng_3 grandpa_cheng_ill grandpa_cheng_intro grandpa_cheng_referral iceMiner landlord_wholesale ll_gun_buyer ll_gun_seller lotteryRep lowerLevelChemistBarter lowerLevelCitizenMaintenanceBuying lowerLevelCitizenPowerBuying lower_level_flexi_buyer lunCriminel lynching_citizen merc_gun_buyer merc_gun_seller nellis1 nellis2 nellis3 nellis4 panicBuyer panickedShopkeeperWeaponBuyer pharmacist radioactiveWasteCustomer retired_aquafarmer retired_chemist retired_farmer retired_gunsmith retired_rancher retired_water_merchant retired_winemaker sawyer_grandpa_cheng serpico6 serpico7 shadyFarmer supplier supplierIntro waterCompany waterSpace2", _ => 35);
             Refuse("caseEnjoyerReturning conspiracyMinor desperateAddict officerLunBackOnDuty officerLunShot", _ => 0);
             void Group(string faction, double factor, string members, double customerFactor = 1)

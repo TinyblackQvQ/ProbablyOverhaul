@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using System;
 using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Presentation;
@@ -40,7 +41,7 @@ internal sealed class ShopCounterConversation
         Action advance, Action<int> choose, Action trade, Audio.AudioSystem audio)
     {
         this.shop = shop; this.visuals = visuals; this.audio = audio;
-        shop.Conversation.LineEntered += OfficerLine;
+        shop.Get<DialogueSession>().LineEntered += OfficerLine;
         shop.Get<CounterSecuritySession>().ReportEscortRequested += HandleReportEscort;
         normalRoot = canvas;
         var dialogueRoot = WindowUI.Stretch(canvas, "Counter dialogue");
@@ -77,7 +78,7 @@ internal sealed class ShopCounterConversation
     }
     private void Interact()
     {
-        if (shop.CanDiscussTrade) context.Trade();
+        if (shop.Get<ShopCounterTrade>().CanDiscussTrade) context.Trade();
         else view.AdvanceFromBubble();
     }
     internal void CloseupLayer(RectTransform overlay, bool armed)
@@ -133,14 +134,14 @@ internal sealed class ShopCounterConversation
     }
     internal void Unmount()
     {
-        shop.Conversation.LineEntered -= OfficerLine;
+        shop.Get<DialogueSession>().LineEntered -= OfficerLine;
         shop.Get<CounterSecuritySession>().ReportEscortRequested -= HandleReportEscort;
         visuals.Arrest?.Dispose();
         view.Dispose();
     }
     internal void Draw(bool servicesOpen)
     {
-        var visit = shop.IsShutterOpen && !shop.IsOutside && shop.Ending == null ? shop.CurrentVisit : null;
+        var visit = shop.Get<ShopStorefront>().IsShutterOpen && !shop.Get<ShopTravel>().IsOutside && shop.Get<RunOutcome>().Ending == null ? shop.CurrentVisit : null;
         if (visuals.Arrest != null)
         {
             visuals.Arrest.Update(shop,visit,visuals,audio);
@@ -165,9 +166,9 @@ internal sealed class ShopCounterConversation
         else visuals.Actor?.Show(visit, portrait.sprite);
         bool visible = !escorting && visit != null && !servicesOpen && (escaped ? (string)visit.Data["arrest.line"] != "alarm" &&
             visuals.Arrest?.WaitingForOfficer != true : visuals.Actor == null || portrait.sprite == null || visuals.Actor.AtCounter);
-        if (escaped && visuals.Arrest == null && (string)visit.Data["arrest.line"] == "alarm") shop.Conversation.Advance();
-        var line = visible && (!fallen || visuals.Arrest?.WaitingForOfficer != true) ? shop.Conversation.Current : null;
-        bool canTrade = visible && shop.CanDiscussTrade;
+        if (escaped && visuals.Arrest == null && (string)visit.Data["arrest.line"] == "alarm") shop.Get<DialogueSession>().Advance();
+        var line = visible && (!fallen || visuals.Arrest?.WaitingForOfficer != true) ? shop.Get<DialogueSession>().Current : null;
+        bool canTrade = visible && shop.Get<ShopCounterTrade>().CanDiscussTrade;
         bool interactive = line != null || canTrade || visible && shop.Get<CounterSecuritySession>().IsAiming;
         if (portrait.raycastTarget != interactive) portrait.raycastTarget = interactive;
         var name = shop.CurrentCustomerName;

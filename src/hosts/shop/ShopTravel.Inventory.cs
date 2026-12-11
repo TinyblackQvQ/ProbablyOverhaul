@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Content;
 using System;
 using System.Collections.Generic;
@@ -21,14 +22,14 @@ public abstract class OutingActivity
     public abstract void Perform(ShopSession shop);
 }
 
-public partial class ShopSession
+public sealed partial class ShopTravel
 {
     /// <summary>Enumerate accessible equipment, nested contents and ground at this destination on demand.</summary>
     public IEnumerable<IGameItem> OutingItems()
     {
         if (!IsOutside) yield break;
-        foreach (var slot in equippedPockets)
-            foreach (var item in ItemTree(Player.Carry[Hand(slot)])) yield return item;
+        foreach (var slot in EquippedPockets)
+            foreach (var item in ItemTree(shop.Player.Get<PlayerCarryInventory>()[Hand(slot)])) yield return item;
         if (OutingGround != null)
             foreach (var placement in OutingGround.Placed)
                 foreach (var item in ItemTree(placement.Item)) yield return item;
@@ -42,25 +43,23 @@ public partial class ShopSession
             foreach (var item in ItemTree(child)) yield return item;
     }
     public ShopGrid OutingGround => Outing.Ground;
-    internal event Action<DialogueText, Resources.ResourceId?, bool> Feedback;
-    internal void Announce(DialogueText message, Resources.ResourceId? sound = null, bool warning = false) => Feedback?.Invoke(message, sound, warning);
     public bool TryDoOutingActivity()
     {
-        RequireServiceAccess();
+        shop.RequireServiceAccess();
         var activity = CurrentDestination?.Activity;
-        if (activity == null || !activity.Available(this)) return false;
-        InvokeService(activity.Perform);
+        if (activity == null || !activity.Available(shop)) return false;
+        shop.InvokeService(activity.Perform);
         return true;
     }
-    internal bool MayLeaveOnGround(IGameItem item) => item != null && !VisitTradeStock.Contains(CurrentVisit, item) &&
-        (item.Components.Possession is not {} owner || owner == Player.HeldItems) &&
-        Catalog.GroundAdmission.Value(this, item);
+    internal bool MayLeaveOnGround(IGameItem item) => item != null && !VisitTradeStock.Contains(shop.CurrentVisit, item) &&
+        (item.Components.Possession is not {} owner || owner == shop.Player.HeldItems) &&
+        shop.Catalog.GroundAdmission.Value(shop, item);
     public bool DropOnOutingGround(IGameItem unheldItem)
     {
         var ground = OutingGround;
         return IsOutside && ground != null && ground.PlaceInFirstSpace(unheldItem);
     }
-    internal IItemGridStorage OutingBag => Player.Carry[CarrySlot.Backpack] is { } bag && bag.Storage is not ILockableStorage { IsLocked: true } &&
+    internal IItemGridStorage OutingBag => shop.Player.Get<PlayerCarryInventory>()[CarrySlot.Backpack] is { } bag && bag.Storage is not ILockableStorage { IsLocked: true } &&
         bag.TryGet<IItemGridStorage>(out var storage) ? storage : null;
 
     private bool LocateOutingItem(IGameItem item, out OutingPocket pocket, out int index)
@@ -69,15 +68,15 @@ public partial class ShopSession
         index = 0;
         if (item == null) return false;
         if (OutingGround?.Contains(item) == true) { index = OutingGround.Position(item).OriginIndex; return true; }
-        foreach (var slot in equippedPockets)
-            if (ReferenceEquals(Player.Carry[Hand(slot)], item)) { pocket = slot; return true; }
+        foreach (var slot in EquippedPockets)
+            if (ReferenceEquals(shop.Player.Get<PlayerCarryInventory>()[Hand(slot)], item)) { pocket = slot; return true; }
         pocket = OutingPocket.BagContents;
         if (OutingBag?.TryGetPlacement(item,out var place) != true) return false;
         index = place.OriginIndex;
         return true;
     }
 
-    private static readonly OutingPocket[] equippedPockets = { OutingPocket.LeftHand, OutingPocket.Backpack, OutingPocket.RightHand };
+    internal static readonly OutingPocket[] EquippedPockets = { OutingPocket.LeftHand, OutingPocket.Backpack, OutingPocket.RightHand };
     internal static CarrySlot Hand(OutingPocket pocket) => pocket switch
     {
         OutingPocket.LeftHand => CarrySlot.LeftHand,
@@ -89,13 +88,13 @@ public partial class ShopSession
     internal bool TryOutingSurface(OutingPocket pocket, out InventorySurface surface)
     {
         surface = default;
-        if (Ending != null || !IsOutside) return false;
+        if (shop.Get<RunOutcome>().Ending != null || !IsOutside) return false;
         if (pocket == OutingPocket.Ground && OutingGround == null || pocket == OutingPocket.BagContents && OutingBag == null) return false;
         surface = pocket switch
         {
             OutingPocket.Ground => new InventorySurface(OutingGround,null),
             OutingPocket.BagContents => new InventorySurface(OutingGround,OutingBag),
-            _ => new InventorySurface(this,Hand(pocket))
+            _ => new InventorySurface(shop,Hand(pocket))
         };
         return true;
     }
@@ -104,12 +103,12 @@ public partial class ShopSession
     {
         var ground = OutingGround;
         if (!LocateOutingItem(item,out var from,out _) || !TryOutingSurface(from,out var source) ||
-            !TryOutingSurface(to,out var target) || !MayTransfer(source,target,item)) return false;
+            !TryOutingSurface(to,out var target) || !shop.MayTransfer(source,target,item)) return false;
         if (to == OutingPocket.Ground)
             return MayLeaveOnGround(item) && (uint)x < ground.Width && (uint)y < ground.Height &&
                 ground.CanReturn(item,y*ground.Width+x, from == to ? item : null);
         if (to != OutingPocket.BagContents)
-            return from != to && Player.Carry.CanEquip(Hand(to),item);
+            return from != to && shop.Player.Get<PlayerCarryInventory>().CanEquip(Hand(to),item);
         var bag = OutingBag;
         if (bag == null || from == OutingPocket.Backpack || !bag.Grid.Contains(x,y)) return false;
         int index = bag.Grid.Index(x,y);
@@ -131,11 +130,11 @@ public partial class ShopSession
 
     public bool TryMoveOutingItem(IGameItem item, OutingPocket to, int x = 0, int y = 0)
     {
-        RequireServiceAccess();
+        shop.RequireServiceAccess();
         if (!LocateOutingItem(item,out var from,out _) || !TryOutingSurface(from,out var source) ||
             !TryOutingSurface(to,out var target) || !CanMoveOutingItem(item,to,x,y) || !source.Locate(item,out var p)) return false;
         int offset = p.OriginIndex - source.Region.Start;
-        return TryPlaceSelection(source,target,new HashSet<IGameItem>(ItemReferenceComparer.Instance) { item },default,
+        return shop.TryPlaceSelection(source,target,new HashSet<IGameItem>(ItemReferenceComparer.Instance) { item },default,
             x - offset % source.Width,y - offset / source.Width);
     }
 
@@ -155,11 +154,11 @@ public partial class ShopSession
 
         bool Move(OutingPocket pocket)
         {
-            if (!TryOutingSurface(pocket,out var to) || !MayTransfer(from,to,item)) return false;
+            if (!TryOutingSurface(pocket,out var to) || !shop.MayTransfer(from,to,item)) return false;
             int cell = to.Storage != null ? to.FindPackInput(item) : to.Root.FindInput(item);
             if (cell < 0) return false;
             int start = origin.OriginIndex - from.Region.Start, end = cell - to.Region.Start;
-            return TryPlaceSelection(from,to,selected,default,end%to.Width-start%from.Width,end/to.Width-start/from.Width);
+            return shop.TryPlaceSelection(from,to,selected,default,end%to.Width-start%from.Width,end/to.Width-start/from.Width);
         }
     }
 

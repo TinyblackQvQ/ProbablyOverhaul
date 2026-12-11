@@ -53,7 +53,7 @@ internal sealed partial class InputScenarios
         yield return pointer.Click(Button(Label("add")));
         Check(editor.TryPickHint(item,out var self) && self == Label("hint_cant_add",item.DisplayName,preset.Name),
             "the coordinator cannot bind itself");
-        Check(shop.PickClicked(new ShopWindowTarget(ShopArea.Counter,target)) && preset.Items.Single().Item == target,
+        Check(shop.Get<ShopItemActions>().PickClicked(new ShopWindowTarget(ShopArea.Counter,target)) && preset.Items.Single().Item == target,
             "picking an owned window target retains its actual instance");
         Check(editor.TryPickHint(target,out var duplicate) && duplicate == Label("hint_already",target.DisplayName,preset.Name),
             "an already assigned target has a duplicate hint");

@@ -85,31 +85,36 @@ public readonly struct ShopSalesReview
     internal ShopSalesReview(IReadOnlyList<CustomerPurchases> buyers) { Buyers = buyers; }
 }
 
-public partial class ShopSession
+public sealed class ShopSalesHistory : Components.IComponent
 {
+    private readonly ShopSession shop;
+    internal ShopSalesHistory(ShopSession shop) => this.shop = shop;
+
     private readonly List<CustomerPurchases> pastSales = new();
-    private bool reviewingSales;
-    public IEventSource<ShopSalesReview> ReviewingSales => shopEvents.GetSource<ShopSalesReview>();
-    private void KeepVisitorPurchases()
+    internal bool Reviewing { get; private set; }
+    public IEventSource<ShopSalesReview> ReviewingSales => shop.shopEvents.GetSource<ShopSalesReview>();
+    internal void KeepVisitorPurchases()
     {
-        if (CurrentVisit?.Purchases is CustomerPurchases batch && batch.Sales.Count != 0) pastSales.Add(batch);
+        if (shop.CurrentVisit?.Get<VisitTrading>().FilePurchases() is CustomerPurchases batch) pastSales.Add(batch);
     }
     internal void ReviewPreviousSales()
     {
         // Outstanding sales are chronological. Reopening during the same day keeps today's purchases.
         int count = 0;
-        while (count < pastSales.Count && pastSales[count].Day < Day) count++;
+        while (count < pastSales.Count && pastSales[count].Day < shop.Day) count++;
         if (count == 0) return;
         var due = pastSales.GetRange(0, count);
         pastSales.RemoveRange(0, count);
-        reviewingSales = true;
-        try { shopEvents.Publish(new ShopSalesReview(due.AsReadOnly())); }
+        Reviewing = true;
+        try { shop.shopEvents.Publish(new ShopSalesReview(due.AsReadOnly())); }
         finally
         {
             try { ReleaseSales(due); }
-            finally { reviewingSales = false; }
+            finally { Reviewing = false; }
         }
     }
+    internal void Clear() => ReleaseSales(pastSales);
+
     private static void ReleaseSales(List<CustomerPurchases> batches)
     {
         List<Exception> errors = null;
@@ -119,11 +124,11 @@ public partial class ShopSession
         batches.Clear();
         if (errors != null) throw new AggregateException(errors);
     }
-    private void WritePastSales(JObject data, IItemFactory factory)
+    internal void WritePastSales(JObject data, IItemFactory factory)
     {
         if (pastSales.Count != 0) data["pastSales"] = new JArray(pastSales.Where(b => b.Sales.Count != 0).Select(b => b.Save(factory)));
     }
-    private void ReadPastSales(JObject data, IItemFactory factory)
+    internal void ReadPastSales(JObject data, IItemFactory factory)
     {
         if (data["pastSales"] == null) return;
         if (data["pastSales"] is not JArray entries) throw new ArgumentException("Invalid past sales.");

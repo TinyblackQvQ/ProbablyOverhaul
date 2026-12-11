@@ -43,8 +43,8 @@ public class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow
     {
         if (quoteCooldown > 0 && elapsedSeconds > 0) quoteCooldown = Math.Max(0, quoteCooldown - elapsedSeconds);
         int barterVersion = shop.CurrentVisit?.TryGet<ICounterBarter>(out var barter) == true ? barter.Version : -1;
-        bool immediate = languageDirty || drawnPage != shop.MerchantStockPage ||
-            drawnPageCount != shop.MerchantStockPageCount || drawnBarterVersion != barterVersion;
+        bool immediate = languageDirty || drawnPage != shop.Get<ShopCounterTrade>().MerchantStockPage ||
+            drawnPageCount != shop.Get<ShopCounterTrade>().MerchantStockPageCount || drawnBarterVersion != barterVersion;
         if (immediate || (quoteDirty && quoteCooldown <= 0)) Refresh();
     }
     private void ReleaseQuote()
@@ -69,7 +69,7 @@ public class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow
         WindowControls.Bind(frame.resizeButton, () => { zoom = (zoom + 1) % 3; paper.SetZoom(zoom == 0 ? 1 : zoom == 1 ? .5f : .75f); Play(ShopSounds.PanelButton); });
         foreach (var b in new[] { frame.closeButton, frame.resizeButton, frame.bargainButton }) b.navigation = new Navigation { mode = Navigation.Mode.None };
         WindowControls.Bind(frame.bargainButton, ShowBargaining);
-        frame.BindStockPages(delta => Commit(() => shop.TryShowMerchantStockPage(shop.MerchantStockPage + delta)));
+        frame.BindStockPages(delta => Commit(() => shop.Get<ShopCounterTrade>().TryShowMerchantStockPage(shop.Get<ShopCounterTrade>().MerchantStockPage + delta)));
         frame.Root.gameObject.SetActive(true);
         Draw(false);
         Play(ShopSounds.PanelOpen);
@@ -107,15 +107,15 @@ public class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow
         foreach (var area in new[] { frame.content, frame.buttonHost, frame.infoHost, frame.footer }) TradeTabletWidgets.Clear(area);
         frame.bargainButton.gameObject.SetActive(host.IsRegistered(ShopWindows.Bargaining) && shop.CurrentVisit?.TryGet<Trading.IBargaining>(out var bargain) == true &&
             Array.Exists(BargainTypes, bargain.CanOffer));
-        drawnPage = shop.MerchantStockPage;
-        drawnPageCount = shop.MerchantStockPageCount;
+        drawnPage = shop.Get<ShopCounterTrade>().MerchantStockPage;
+        drawnPageCount = shop.Get<ShopCounterTrade>().MerchantStockPageCount;
         ICounterBarter activeBarter = null;
         bool hasBarter = shop.CurrentVisit != null && shop.CurrentVisit.TryGet(out activeBarter) &&
             activeBarter.Pending && !shop.CurrentVisit.TryGet<IDonationOffer>(out _);
         drawnBarterVersion = activeBarter?.Version ?? -1;
-        frame.ShowStockPages(drawnPage, drawnPageCount, shop.CanDiscussTrade && !hasBarter);
+        frame.ShowStockPages(drawnPage, drawnPageCount, shop.Get<ShopCounterTrade>().CanDiscussTrade && !hasBarter);
         frame.clientName.text = shop.CurrentCustomerName?.ResolveIn(shop.Texts, shop.Text) ?? "";
-        if (!shop.CanDiscussTrade)
+        if (!shop.Get<ShopCounterTrade>().CanDiscussTrade)
         {
             DismissConfirmation();
             frame.sectionHeader.text = "";
@@ -178,7 +178,7 @@ public class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow
             frame.Layout(true);
             return;
         }
-        var quote = new ShopTabletQuote(shop, shop.ShowingCustomerOffer(),expanded);
+        var quote = new ShopTabletQuote(shop, shop.Get<ShopCounterTrade>().ShowingCustomerOffer(),expanded);
         frame.sectionHeader.text = T(quote.Merchant ? "ui_nego_title_selling" : "ui_nego_title_buying");
         if (quote.Lot != null)
             frame.Header(quote.Lot.DiscountPercent < 0 ? shop.Texts.Bind(ShopWindows.Trade,"wholesale_markup").Format(-(long)quote.Lot.DiscountPercent) :
@@ -247,8 +247,8 @@ public class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow
         var tags = new System.Collections.Generic.List<(string, Color, Color)>();
         visit.TryGet<ICustomerInterests>(out var interests);
         Color alertInk = new Color32(219,168,115,255);
-        if (visit.RequireVariety) tags.Add((T("ui_nego_tag_variety"),new Color32(170,119,196,255),new Color32(221,237,247,255)));
-        if (buying ? visit.RefusesContraband : shop.WithholdsContraband()) tags.Add((shop.Texts.Bind(StockItem.Category("contraband"), "refusal").Value, frame.Red, alertInk));
+        if (visit.Get<VisitTrading>().RequireVariety) tags.Add((T("ui_nego_tag_variety"),new Color32(170,119,196,255),new Color32(221,237,247,255)));
+        if (buying ? visit.Get<VisitTrading>().RefusesContraband : shop.WithholdsContraband()) tags.Add((shop.Texts.Bind(StockItem.Category("contraband"), "refusal").Value, frame.Red, alertInk));
         if (visit.TryGet<ICustomerIdentity>(out var identity) && identity.IsSecurityOfficer)
             tags.Add((T("ui_nego_tag_security"), frame.Red, alertInk));
         if (buying && interests != null)

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
@@ -62,7 +63,7 @@ internal static class RoutineInspection
             var choices = new List<DialogueChoice> { new(StoryVisit.Text("sec_inspection_accept_label"), "inspect") };
             if (personality == 1)
             {
-                int price = (int)Math.Clamp(100L + 2L * shop.Day - 2 * (long)shop.Player.Reputation.ForFaction(FactionRanks.Security).Amount, 40, 400);
+                int price = (int)Math.Clamp(100L + 2L * shop.Day - 2 * (long)shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Security).Amount, 40, 400);
                 if (shop.Player.Get<IPlayerWallet>().Balance >= price) choices.Add(new DialogueChoice(StoryVisit.Text("sec_inspection_bribe_label", price), "bribed", () =>
                 {
                     shop.Player.Get<IPlayerWallet>().Add(-price);
@@ -90,10 +91,10 @@ internal static class RoutineInspection
             {
                 if (impersonating) shop.TryDismissCustomer();
                 else if (result == "grace" || result == "fine_grace") shop.Get<NetworkAccount>().TryConsumeNetworkUpgrade(Grace);
-                else if (result == "arrest" || result == "fine_arrest") shop.FinishRun("arrest");
+                else if (result == "arrest" || result == "fine_arrest") shop.Get<RunOutcome>().FinishRun("arrest");
                 else if (result == "fine")
                 {
-                    if (shop.Player.Get<IPlayerWallet>().Balance >= fine) shop.Player.Get<IPlayerWallet>().Add(-fine); else shop.FinishRun("arrest");
+                    if (shop.Player.Get<IPlayerWallet>().Balance >= fine) shop.Player.Get<IPlayerWallet>().Add(-fine); else shop.Get<RunOutcome>().FinishRun("arrest");
                 }
             });
     }
@@ -113,7 +114,7 @@ internal static class RoutineInspection
         {
             if (personality == 2 && area == ShopArea.Trash) continue;
             foreach (var root in shop.GetGrid(area).Placed)
-                if (!VisitTradeStock.Contains(shop.CurrentVisit, root.Item)) Visit(root.Item, area == ShopArea.HiddenStash && !shop.IsPosterRaised);
+                if (!VisitTradeStock.Contains(shop.CurrentVisit, root.Item)) Visit(root.Item, area == ShopArea.HiddenStash && !shop.Get<ShopStorefront>().IsPosterRaised);
         }
         void Visit(IGameItem item, bool covered)
         {
@@ -128,7 +129,7 @@ internal static class RoutineInspection
             if (item.Components.Contents != null)
                 foreach (var child in item.Components.Contents.PhysicalChildren) Visit(child, covered);
         }
-        if (found.Count != 0 && GameplayRandom.Current.Next(100) < shop.Player.Properties.Get(ShopPlayerProperties.Luck))
+        if (found.Count != 0 && GameplayRandom.Current.Next(100) < shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.Luck))
         {
             concealed = true;
             found.Clear();
@@ -153,7 +154,7 @@ internal static class RoutineInspection
         bool passed = highest <= 1 && !theft;
         long assessed = passed ? 0 : (long)Math.Min(long.MaxValue, found.Sum(entry => (decimal)shop.CurrentStockValue(entry.Item)));
         shop.RecordBusiness(BusinessStatEvent.Inspection, assessed, success: passed);
-        var standing = shop.Player.Reputation.ForFaction(FactionRanks.Security);
+        var standing = shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Security);
         if (!impersonating)
         {
             if (result != "arrest" && found.Count > 0) standing.Change(-loss);

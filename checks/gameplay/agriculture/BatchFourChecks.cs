@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
@@ -214,7 +215,7 @@ internal static class BatchFourChecks
         }
         GameRun Start(string scenario, params string[] perks) => GameRun.Create(new NewGameRequest(
             content.NewGame.GetScenario(ResourceId.Parse("ps::scenario/"+scenario)),content.NewGame.GetDifficulty(ResourceId.Parse("ps::difficulty/normal")),
-            perks.Select(p => ResourceId.Parse("ps::perk/"+p)).ToArray(),false,false),content);
+            perks.Select(p => ResourceId.Parse("ps::perk/"+p)).ToArray(),Array.Empty<ResourceId>()),content);
         using (var ranch = Start("rancher"))
         {
             var shop = ranch.Shop; ranch.Mount(runtime); shop.Mount(runtime);
@@ -255,17 +256,17 @@ internal static class BatchFourChecks
         using (var run = Start("apprentice","nicotine_addiction","narcotic_addiction","sentinel"))
         {
             run.Mount(runtime); var shop = run.Shop; shop.Mount(runtime); var player = run.Player;
-            bool Use(IGameItem it) { shop.RestoreItem(it); return shop.TryActivate(new ShopWindowTarget(ShopArea.Counter,it)); }
+            bool Use(IGameItem it) { shop.RestoreItem(it); return shop.Get<ShopItemActions>().TryActivate(new ShopWindowTarget(ShopArea.Counter,it)); }
             using var smoke = Item("packet_red_cigarette");
-            check(!smoke.Get<IPlayerItemUse>().CanUse(player) && Use(smoke) && player.Properties.Get(ShopPlayerProperties.DaysSinceNicotineUse)==-3,
+            check(!smoke.Get<IPlayerItemUse>().CanUse(player) && Use(smoke) && player.Get<PlayerProperties>().Get(ShopPlayerProperties.DaysSinceNicotineUse)==-3,
                 "cigarettes only relieve the owner's nicotine dependence");
-            check(Use(Item("pink_injector")) && player.Properties.Get(ShopPlayerProperties.DaysSinceNarcoticUse)==-1,"narcotics use their own suppression clock");
+            check(Use(Item("pink_injector")) && player.Get<PlayerProperties>().Get(ShopPlayerProperties.DaysSinceNarcoticUse)==-1,"narcotics use their own suppression clock");
             using (var restored = GameRun.Restore(run.SaveData(), content))
                 check(restored.Player.Get<ProbablyOverhaul.Nutrition.TreatableAddictions>().Count == 2,
                     "restoring attaches each addiction once to the new player");
             var expired = Item("large_purple_injector"); expired.Get<IImmunivax>().SetCondition(InjectorCondition.Expired);
-            check(Use(expired) && player.Properties.Get(ShopPlayerProperties.DaysSinceInjection)==3 &&
-                Use(Item("large_purple_injector")) && player.Properties.Get(ShopPlayerProperties.DaysSinceInjection)==0,"Sentinel uses actual injector condition");
+            check(Use(expired) && player.Get<PlayerProperties>().Get(ShopPlayerProperties.DaysSinceInjection)==3 &&
+                Use(Item("large_purple_injector")) && player.Get<PlayerProperties>().Get(ShopPlayerProperties.DaysSinceInjection)==0,"Sentinel uses actual injector condition");
             check(Use(Item("black_injector")) && Use(Item("black_injector")) && !Use(Item("black_injector")),"Synaprest removes one existing addiction per use");
             var external = new ExternalAddiction();
             var treatments = player.Get<ProbablyOverhaul.Nutrition.TreatableAddictions>();
@@ -285,14 +286,14 @@ internal static class BatchFourChecks
             bool FarmerWaiting(int day)
             {
                 shop.SetConsoleDay(day);
-                shop.SetShutterOpen(true);
+                shop.Get<ShopStorefront>().SetShutterOpen(true);
                 return shop.SaveData()["waiting"]?.Any(v => (string)v["customer"] == ResourceId.Parse("ps::customer/retired_farmer").FullId) == true;
             }
             check(FarmerWaiting(2) && !FarmerWaiting(3) && FarmerWaiting(5),"the farmer visits after purchase and on the weekly schedule");
             var queued = shop.SaveData()["waiting"].Single(v => (string)v["customer"] == ResourceId.Parse("ps::customer/retired_farmer").FullId);
             shop.Get<ShopVisitQueue>().Enqueue(ShopVisit.Read(queued,factory,shop),next:true);
             check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Id == "retired_farmer","call the scheduled farmer first");
-            while (shop.Conversation.IsActive && shop.Conversation.Advance()) { }
+            while (shop.Get<DialogueSession>().IsActive && shop.Get<DialogueSession>().Advance()) { }
             check(shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Id == "plant_analyser"),"the farmer puts the plant analyser on the counter");
             IGameItem last = null;
             for (int i=0;i<45;i++) check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(StockItem.Item("plant_dna_disk"), item => last = item),"queue merchant stock");

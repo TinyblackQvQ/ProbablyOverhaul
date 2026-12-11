@@ -21,4 +21,4 @@ aside: false
 
 | 顺序 | 流符号（代码引用） | 流 ID | `Define` 来源 | 写入器 `TWriter` | 发布结果 `TResult` | 显式前置 | 说明 |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 24 | <a id="perks"></a>`BuiltInFlows.Perks` | `ps::flow/perks` | `BuiltInFlows.cs:196`<br><small>gameplay/registration</small> | [`DefinitionWriter`](/reference/api/probablyoverhaul-content#definitionwriter-1)&lt;[`PerkDefinition`](/reference/api/probablyoverhaul-perks#perkdefinition)&gt; | [`PerkRegistry`](/reference/api/probablyoverhaul-perks#perkregistry) | — | Definitions are resolved during player creation or a perk change. |
+| 24 | <a id="perks"></a>`BuiltInFlows.Perks` | `ps::flow/perks` | `BuiltInFlows.cs:199`<br><small>gameplay/registration</small> | [`DefinitionWriter`](/reference/api/probablyoverhaul-content#definitionwriter-1)&lt;[`PerkDefinition`](/reference/api/probablyoverhaul-perks#perkdefinition)&gt; | [`PerkRegistry`](/reference/api/probablyoverhaul-perks#perkregistry) | — | Definitions are resolved during player creation or a perk change. |

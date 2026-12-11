@@ -1,3 +1,5 @@
+using ProbablyOverhaul.Dialogue;
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Content;
 using System;
 using Newtonsoft.Json.Linq;
@@ -110,7 +112,7 @@ public sealed class CounterSecuritySubject : CounterSecurityProfile, ICounterSec
     public CounterSecurityProfile Profile => this;
     public bool Accepts(CounterInteraction c)
     {
-        var willing = c.Shop.Conversation.AllowsDismiss;
+        var willing = c.Shop.Get<DialogueSession>().AllowsDismiss;
         c.Customer.TryGet<IBargaining>(out var bargaining);
         var pressure = bargaining as IVisitPressure;
         return c.Action switch
@@ -281,7 +283,7 @@ public class DefaultCounterSecurityRules : ICounterSecurityRules
     }
     private static long AdjustReward(Player player, long value)
     {
-        decimal multiplier = player.Properties.TryGet(ShopPlayerProperties.ReportRewardMultiplier, out decimal effect) ? effect : 1m;
+        decimal multiplier = player.Get<PlayerProperties>().TryGet(ShopPlayerProperties.ReportRewardMultiplier, out decimal effect) ? effect : 1m;
         if (multiplier > 1m && value >= long.MaxValue / multiplier) return long.MaxValue;
         return (long)decimal.Round(value * multiplier);
     }
@@ -307,7 +309,7 @@ public class DefaultCounterSecurityRules : ICounterSecurityRules
         void TrackChange(ResourceId id,int delta)
         {
             if (delta == 0) return;
-            c.Player.Reputation.ForFaction(id).Change(delta);
+            c.Player.Get<PlayerReputation>().ForFaction(id).Change(delta);
             foreach (var faction in factionNames)
                 if (id.Equals(faction.Id))
                 {
@@ -396,7 +398,7 @@ public sealed class CounterSecuritySession : ProbablyOverhaul.Components.ICompon
     public bool TryAct(Player player, ShopVisit customer, CounterAction action)
     {
         if (customer == null || !ReferenceEquals(ownerShop.Player,player) || !ReferenceEquals(ownerShop.CurrentVisit,customer) ||
-            !ownerShop.IsShutterOpen || ownerShop.IsOutside || ownerShop.Ending != null || !customer.TryGet<ICounterSecuritySubject>(out var subject)) return false;
+            !ownerShop.Get<ShopStorefront>().IsShutterOpen || ownerShop.Get<ShopTravel>().IsOutside || ownerShop.Get<RunOutcome>().Ending != null || !customer.TryGet<ICounterSecuritySubject>(out var subject)) return false;
         return DispatchSecurity(subject, new CounterInteraction(ownerShop,customer,action));
     }
 
@@ -456,7 +458,7 @@ public sealed class CounterSecuritySession : ProbablyOverhaul.Components.ICompon
         (bool?)ownerShop.CurrentVisit.Data["security.resolved"] != true && ownerShop.CurrentVisit.TryGet<ICounterSecuritySubject>(out var subject) &&
         subject.Accepts(new CounterInteraction(ownerShop,ownerShop.CurrentVisit,CounterAction.Draw));
     internal bool CanReportVisitor => ownerShop.CurrentVisit != null && (bool?)ownerShop.CurrentVisit.Data["security.resolved"] != true &&
-        !ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.ReportsIgnored) &&
+        !ownerShop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.ReportsIgnored) &&
         ownerShop.CurrentVisit.TryGet<ICounterSecuritySubject>(out var subject) &&
         subject.Accepts(new CounterInteraction(ownerShop,ownerShop.CurrentVisit,CounterAction.Report));
     public bool SidearmUnlocked => ownerShop.Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.SidearmUnlocked);
@@ -467,7 +469,7 @@ public sealed class CounterSecuritySession : ProbablyOverhaul.Components.ICompon
     {
         ownerShop.RequireServiceAccess();
         if (visitor == null || ownerShop.CurrentVisit != visitor || evidence == null || !VisitTradeStock.Contains(ownerShop.CurrentVisit, evidence) ||
-            !ownerShop.IsShutterOpen || ownerShop.IsOutside || ownerShop.Ending != null ||
+            !ownerShop.Get<ShopStorefront>().IsShutterOpen || ownerShop.Get<ShopTravel>().IsOutside || ownerShop.Get<RunOutcome>().Ending != null ||
             !visitor.TryGet<ICounterSecuritySubject>(out var subject)) return false;
         var interaction = new CounterInteraction(ownerShop, visitor, CounterAction.Report);
         interaction.Resolve(SecurityOutcome.IllegalGoods);
@@ -478,7 +480,7 @@ public sealed class CounterSecuritySession : ProbablyOverhaul.Components.ICompon
     {
         ownerShop.RequireServiceAccess();
         if (handlingSecurity || (bool?)c.Customer.Data["security.resolved"] == true) return false;
-        if (c.Outcome == SecurityOutcome.None && (c.Action == CounterAction.Report && ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.ReportsIgnored) ||
+        if (c.Outcome == SecurityOutcome.None && (c.Action == CounterAction.Report && ownerShop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.ReportsIgnored) ||
             c.Action == CounterAction.Draw && (!SidearmUnlocked || IsAiming) ||
             c.Action is CounterAction.Holster or CounterAction.Shoot && !IsAiming || !subject.Accepts(c))) return false;
         handlingSecurity = true;
@@ -517,7 +519,7 @@ public sealed class CounterSecuritySession : ProbablyOverhaul.Components.ICompon
             }
             if (ownerShop.CurrentVisit == visit)
             {
-                ownerShop.Conversation.Close();
+                ownerShop.Get<DialogueSession>().Close();
                 if (!ResumeArrest()) ownerShop.Depart();
             }
             if (shot) ShotStarted?.Invoke(c.Outcome);
@@ -535,7 +537,7 @@ public sealed class CounterSecuritySession : ProbablyOverhaul.Components.ICompon
             var response = !Escorting(visit) && visit.TryGet<IArrestConversation>(out var script)
                 ? script.OpenArrest(ownerShop, visit, outcome, first) : null;
             if (response == null) RequestReportEscort(visit);
-            else ownerShop.Conversation.Open(response, () => RequestReportEscort(visit));
+            else ownerShop.Get<DialogueSession>().Open(response, () => RequestReportEscort(visit));
             return true;
         }
         ownerShop.TryGet<ICounterShotDialogue>(out var common);
@@ -552,7 +554,7 @@ public sealed class CounterSecuritySession : ProbablyOverhaul.Components.ICompon
         {
             if (model == null) { completed(); return; }
             if (restoring) model.Cursor = first;
-            ownerShop.Conversation.Open(model, completed, cursor => visit.Data["arrest.line"] = cursor);
+            ownerShop.Get<DialogueSession>().Open(model, completed, cursor => visit.Data["arrest.line"] = cursor);
         }
 
         void OpenVerdict()

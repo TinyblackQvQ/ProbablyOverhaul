@@ -176,14 +176,14 @@ internal static class CharacterConclusions
 
         public void Accepted(ShopSession shop, TradeDirection direction)
         {
-            if (shop.CustomerBudget <= 0) Intercept(shop, shop.CurrentVisit);
+            if (shop.Get<ShopCounterTrade>().CustomerBudget <= 0) Intercept(shop, shop.CurrentVisit);
         }
 
         public void Resume(ShopSession shop)
         {
             var visit = shop.CurrentVisit;
-            if (shop.Conversation.IsActive || visit?.Data["eleanor.farewell"] == null) return;
-            shop.Conversation.Open(new Conversation(visit.Data["eleanor.farewell"].ToString(), key =>
+            if (shop.Get<DialogueSession>().IsActive || visit?.Data["eleanor.farewell"] == null) return;
+            shop.Get<DialogueSession>().Open(new Conversation(visit.Data["eleanor.farewell"].ToString(), key =>
             {
                 int i = int.Parse(key);
                 return new DialogueLine(Eleanor, shop.Texts.Bind(visit.Customer, "farewell_" + i),
@@ -244,7 +244,7 @@ internal static class CharacterConclusions
         {
             int choice = Flags(shop).Get<int>("serpico.documentChoice");
             var faction = choice == 1 ? FactionRanks.Revolution : choice == 3 ? FactionRanks.Security : FactionRanks.Market;
-            shop.Player.Reputation.ForFaction(faction).Change(12);
+            shop.Player.Get<PlayerReputation>().ForFaction(faction).Change(12);
         }, onEnd: (shop, _) =>
         {
             if (shop.CurrentVisit?.TryGet<ICounterBarter>(out var barter) == true && barter is ICounterBarterOffer offer)
@@ -305,7 +305,7 @@ internal static class CharacterConclusions
                 subject.Respond = c =>
                 {
                     if (c.Outcome != SecurityOutcome.WantedCapture) return;
-                    shop.Player.Reputation.ForFaction(faction).Change(-27);
+                    shop.Player.Get<PlayerReputation>().ForFaction(faction).Change(-27);
                     Flags(shop).Set("serpico.documentChoice", 4);
                 };
             }

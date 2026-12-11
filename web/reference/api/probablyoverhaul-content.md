@@ -110,6 +110,8 @@ public static class BuiltInFlows
 | `flow` | `static readonly ContentFlow<PlayerPropertyWriter, PlayerPropertyRegistry> PlayerProperties` | — |
 | `flow` | `static readonly ContentFlow<DefinitionWriter<PrintProgramDefinition>, PublishedDefinitions<PrintProgramDefinition>> PrintPrograms` | — |
 | `flow` | `static readonly ContentFlow<DefinitionWriter<RefrigeratedProductRule>, PublishedDefinitions<RefrigeratedProductRule>> RefrigeratedGoods` | — |
+| `flow` | `static readonly ContentFlow<DefinitionWriter<RunEndingDefinition>, NewGameCatalog> RunEndings` | — |
+| `flow` | `static readonly ContentFlow<DefinitionWriter<RunModeDefinition>, NewGameCatalog> RunModes` | — |
 | `flow` | `static readonly ContentFlow<DefinitionWriter<SceneDefinition>, SceneRegistry> Scenes` | — |
 | `flow` | `static readonly ContentFlow<SettingsWriter, SettingsRegistry> Settings` | — |
 | `flow` | `static readonly ContentFlow<DefinitionWriter<ShopOrderDefinition>, PublishedDefinitions<ShopOrderDefinition>> ShopOrders` | — |

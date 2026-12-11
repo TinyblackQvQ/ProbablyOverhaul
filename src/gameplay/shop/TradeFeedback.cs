@@ -665,7 +665,7 @@ public sealed class TradeFeedbackLedger : IHostStateComponent, IHostComponentLif
                 continue;
             }
             if (note.Faction.Source != null && note.ReputationDelta != 0)
-                shop.Player.Reputation.ForFaction(note.Faction).Change(note.ReputationDelta);
+                shop.Player.Get<PlayerReputation>().ForFaction(note.Faction).Change(note.ReputationDelta);
             pendingNotes.RemoveAt(i);
         }
     }
@@ -877,7 +877,7 @@ public static class TradeFeedback
                 });
                 if (!visit.Data.Value<bool>("budgetInit"))
                 {
-                    visit.Budget = Math.Max(0, visit.Data.Value<long>("budget"));
+                    visit.Get<VisitTrading>().Budget = Math.Max(0, visit.Data.Value<long>("budget"));
                     visit.Data["budgetInit"] = true;
                 }
                 var categories = new List<ItemCategoryDefinition>();
@@ -902,7 +902,7 @@ public static class TradeFeedback
                 policy ??= new TradeFeedbackPolicyDefinition(TradeFeedbackPolicyDefinition.DefaultId);
                 var ledger = new TradeFeedbackLedger(shop, policy);
                 shop.Set(ledger);
-                shop.SaleSettled += (visit, receipt) =>
+                shop.Get<ShopCounterTrade>().SaleSettled += (visit, receipt) =>
                 {
                     var buyer = ledger.RecordBuyerSale(visit);
                     policy.ImmediateSaleHandler.Value(new TradeImmediateSaleContext(shop, visit, receipt, buyer, policy, ledger));
@@ -918,7 +918,7 @@ public static class TradeFeedback
     private static void Attach(StoryEventScope scope)
     {
         var shop = scope.Scene<ShopSession>();
-        scope.On(shop.ReviewingSales, review => OnReviewingSales(shop, review));
+        scope.On(shop.Get<ShopSalesHistory>().ReviewingSales, review => OnReviewingSales(shop, review));
         scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), queue =>
         {
             if (shop.TryGet<TradeFeedbackLedger>(out var ledger)) ledger.FlushReturningVisitors(queue);
@@ -935,8 +935,8 @@ public static class TradeFeedback
         {
             if (shop.CurrentVisit is not { } visit || !visit.Customer.Equals(FeedbackCustomerId)) return;
             if (visit.Data["arrest.line"] != null || visit.Data.Value<bool>("arrest.shot")) return;
-            if (visit.TryGet<IConversation>(out var model) && !model.Finished && !shop.Conversation.IsActive)
-                shop.Conversation.Open(model, () => { if (shop.CurrentVisit == visit && model.Finished) shop.TryDismissCustomer(); });
+            if (visit.TryGet<IConversation>(out var model) && !model.Finished && !shop.Get<DialogueSession>().IsActive)
+                shop.Get<DialogueSession>().Open(model, () => { if (shop.CurrentVisit == visit && model.Finished) shop.TryDismissCustomer(); });
         }
         scope.On(shop.CustomerArrived, _ => ActivateFeedback());
         ActivateFeedback();
@@ -1340,7 +1340,7 @@ public static class TradeFeedback
                     new DialogueChoice(StoryVisit.Text("dialog_chem_feedback_choice_refuse", repLoss), "refuse_reply",
                         () =>
                         {
-                            if (factionId.Source != null) shop.Player.Reputation.ForFaction(factionId).Change(repLoss);
+                            if (factionId.Source != null) shop.Player.Get<PlayerReputation>().ForFaction(factionId).Change(repLoss);
                         })
                 };
                 return new DialogueLine(speaker,

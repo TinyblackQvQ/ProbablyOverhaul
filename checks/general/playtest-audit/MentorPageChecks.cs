@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
@@ -45,10 +46,10 @@ internal static class MentorPageChecks
 
         var runtime = new ItemRuntimeContext(events);
         run.Mount(runtime); shop.Mount(runtime);
-        shop.SetShutterOpen(true);
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
         shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(ResourceId.Parse("ps::customer/mentor_event_tip")), next: true);
         Require(shop.Get<ShopVisitQueue>().TryCallNext(), "mentor event tutorial begins");
-        for (int i = 0; i < 7; i++) Require(shop.Conversation.Advance(), "mentor event tutorial line");
+        for (int i = 0; i < 7; i++) Require(shop.Get<DialogueSession>().Advance(), "mentor event tutorial line");
         var eventPage = shop.FrontCounter.Placed.Single(p => p.Item.Definition.Id.Equals(ShopStoryContent.Paper)).Item;
         var printedEvent = eventPage.Get<HandwrittenNote>();
         Require(JToken.DeepEquals(printedEvent.SaveData(), result["events"]["components"][printedEvent.StateKey]) &&
@@ -61,8 +62,8 @@ internal static class MentorPageChecks
         shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(ResourceId.Parse("ps::customer/appraisalBoardIntro")), next: true);
         shop.Player.Get<IPlayerWallet>().SetBalance(1000);
         Require(shop.Get<ShopVisitQueue>().TryCallNext(), "board member arrives");
-        for (int i = 0; i < 7; i++) shop.Conversation.Advance();
-        Require(shop.Conversation.Choose(2) && shop.Conversation.Advance() && shop.Conversation.Advance(), "join appraisal guild");
+        for (int i = 0; i < 7; i++) shop.Get<DialogueSession>().Advance();
+        Require(shop.Get<DialogueSession>().Choose(2) && shop.Get<DialogueSession>().Advance() && shop.Get<DialogueSession>().Advance(), "join appraisal guild");
         var appraisal = shop.FrontCounter.Placed.Single(p => p.Item.Definition.Id.Equals(ShopStoryContent.Paper) && p.Item != shotgun).Item;
         Keep(appraisal);
         return result;

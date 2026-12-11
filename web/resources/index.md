@@ -49,6 +49,7 @@ var id3 = ResourceId.Parse("myfirstmod::item/wrench");
 | `perk` | 开局/玩家特性 | `BuiltInFlows.Perks` |
 | `player_property` | 玩家数值属性键 | `BuiltInFlows.PlayerProperties` |
 | `scenario` / `difficulty` | 开局剧本与难度 | `StartingScenarios` / `Difficulties` |
+| `run_mode` / `ending` | 开局模式选项与结局 | `RunModes` / `RunEndings` |
 | `customer` / `story` / `scene` | 顾客、剧情与场景 | `Customers` / `StoryEvents` / `Scenes` |
 | `market_event` / `store_service` / `outside_destination` | 市场事件、夜间服务与外出地点 | `MarketEvents` / `NightServices` / `OutsideDestinations` |
 

@@ -128,7 +128,7 @@ internal static class FridgeChecks
 
         using var scrap = factory.Create("ps::item/scrap_metal");
         long scrapValue = scrap.UnitValue;
-        check(shop.Counter.Place(scrap, 5, 0) && shop.TryDropOn(ShopArea.Counter, 5, 0, ShopArea.Storage, 1, 1) &&
+        check(shop.Counter.Place(scrap, 5, 0) && shop.Get<ShopItemActions>().TryDropOn(ShopArea.Counter, 5, 0, ShopArea.Storage, 1, 1) &&
             machine.StorageUpgrades == 1 && machine.PowerCost == 4 && layout.Region(1).Height == 3 &&
             layout.Region(2).Height == 3 && fridge.UnitValue == 100 + scrapValue && scrap.Lifecycle == ItemLifecycle.Destroyed,
             "drop upgrade expands both displayed and placeable zones and adjusts value and cost");
@@ -136,20 +136,20 @@ internal static class FridgeChecks
         int bottom = machine.Zone(RefrigeratorZone.Chill).Index(0,2);
         check(slots.TryPutItem(ration, bottom, 1), "new bottom row is a real inventory destination");
         using var parts = factory.Create("ps::item/common_electronic");
-        check(shop.Counter.Place(parts, 5, 0) && shop.TryDropOn(ShopArea.Counter, 5, 0, ShopArea.Storage, 1, 1) &&
+        check(shop.Counter.Place(parts, 5, 0) && shop.Get<ShopItemActions>().TryDropOn(ShopArea.Counter, 5, 0, ShopArea.Storage, 1, 1) &&
             machine.PowerCost == 2, "efficiency upgrade removes the extra power draw");
         var tinkerer = ResourceId.Parse("ps::perk/tinkerer");
-        check(player.Get<PlayerPerks>().TryAdd(tinkerer) && player.Properties.Get(UpgradeMaterial.RetentionPercent) == 20,
+        check(player.Get<PlayerPerks>().TryAdd(tinkerer) && player.Get<PlayerProperties>().Get(UpgradeMaterial.RetentionPercent) == 20,
             "Tinkerer grants the owning player its REV13 retention percentage");
         var guarantee = new object();
-        player.Properties.SetModifier(UpgradeMaterial.RetentionPercent, guarantee, 80);
+        player.Get<PlayerProperties>().SetModifier(UpgradeMaterial.RetentionPercent, guarantee, 80);
         using var reusable = factory.Create("ps::item/scrap_metal");
-        check(shop.Counter.Place(reusable, 5, 0) && shop.TryDropOn(ShopArea.Counter, 5, 0, ShopArea.Storage, 1, 1) &&
+        check(shop.Counter.Place(reusable, 5, 0) && shop.Get<ShopItemActions>().TryDropOn(ShopArea.Counter, 5, 0, ShopArea.Storage, 1, 1) &&
             shop.Counter.GetItem(5, 0) == reusable && machine.StorageUpgrades == 2,
             "a retained upgrade part stays in the original player's handoff cell");
-        player.Properties.RemoveModifier(UpgradeMaterial.RetentionPercent, guarantee);
-        check(player.Get<PlayerPerks>().TryRemove(tinkerer) && player.Properties.Get(UpgradeMaterial.RetentionPercent) == 0 &&
-            shop.TryDropOn(ShopArea.Counter, 5, 0, ShopArea.Storage, 1, 1) && reusable.Lifecycle == ItemLifecycle.Destroyed &&
+        player.Get<PlayerProperties>().RemoveModifier(UpgradeMaterial.RetentionPercent, guarantee);
+        check(player.Get<PlayerPerks>().TryRemove(tinkerer) && player.Get<PlayerProperties>().Get(UpgradeMaterial.RetentionPercent) == 0 &&
+            shop.Get<ShopItemActions>().TryDropOn(ShopArea.Counter, 5, 0, ShopArea.Storage, 1, 1) && reusable.Lifecycle == ItemLifecycle.Destroyed &&
             machine.StorageUpgrades == 3, "removing retention consumes that same instance on the next upgrade");
 
         using var cycle = factory.Create("ps::item/fridge");
@@ -223,17 +223,17 @@ internal static class FridgeChecks
         check(!solid.TryGet<ILiquidContainer>(out _) && fridge.TryPutItem(solid, 46), "an addon solid fits the freezer by temperature capability");
         shop.OnFixedUpdate(1);
         check(solidTemp.Temperature == 22 && fridge.TryExportItem(46, out _), "a plain solid uses the freezer rate");
-        check(shop.Player.Carry.TryEquip(CarrySlot.RightHand, solid), "equip the solid directly");
+        check(shop.Player.Get<PlayerCarryInventory>().TryEquip(CarrySlot.RightHand, solid), "equip the solid directly");
         var warmHand = new AmbientTemperature(34);
         shop.Player.Set<IEnvironmentTemperature>(warmHand);
         shop.OnFixedUpdate(1);
         check(solidTemp.Temperature == 28 && shop.Player.Remove<IEnvironmentTemperature>(warmHand), "a live holder override applies to its slot");
         shop.OnFixedUpdate(1);
-        check(solidTemp.Temperature == 27 && shop.Player.Carry.TryUnequip(CarrySlot.RightHand, out _),
+        check(solidTemp.Temperature == 27 && shop.Player.Get<PlayerCarryInventory>().TryUnequip(CarrySlot.RightHand, out _),
             "removing the override wakes the body into session ambient without moving it");
         solidTemp.SetTemperature(22);
         using var bag = factory.Create("ps::item/kids_backpack");
-        check(bag.Get<IItemGridStorage>().TryPutItem(solid, 0) && shop.Player.Carry.TryEquip(CarrySlot.Backpack, bag),
+        check(bag.Get<IItemGridStorage>().TryPutItem(solid, 0) && shop.Player.Get<PlayerCarryInventory>().TryEquip(CarrySlot.Backpack, bag),
             "a prefilled bag acquires the session environment on equipping");
         shop.EnvironmentTemperature = new AmbientTemperature(30);
         shop.OnFixedUpdate(1);
@@ -242,7 +242,7 @@ internal static class FridgeChecks
         using var other = new ShopSession(visitor, factory);
         other.EnvironmentTemperature = new AmbientTemperature(10);
         other.Mount(runtime);
-        check(shop.Player.Carry.TryUnequip(CarrySlot.Backpack, out _) && other.Storage.Place(bag, 0, 0),
+        check(shop.Player.Get<PlayerCarryInventory>().TryUnequip(CarrySlot.Backpack, out _) && other.Storage.Place(bag, 0, 0),
             "transfer the filled bag between two shops sharing the runtime");
         shop.Get<IShopNightCycle>().ProcessNight();
         check(solidTemp.Temperature == 26, "the former shop releases its overnight registration");

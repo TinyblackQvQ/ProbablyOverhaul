@@ -28,18 +28,18 @@ internal sealed class ShopTabletQuote
     {
         this.shop = shop;
         Customer = shop.CurrentVisit;
-        Merchant = merchant; Funds = shop.Player.Get<IPlayerWallet>().Balance; Budget = shop.CustomerBudget;
+        Merchant = merchant; Funds = shop.Player.Get<IPlayerWallet>().Balance; Budget = shop.Get<ShopCounterTrade>().CustomerBudget;
         Customer.TryGet<IDonationOffer>(out var donation);
         Donation = !merchant && donation != null;
-        Lot = merchant ? shop.QuoteWholesale() : null;
-        Weighed = merchant ? shop.QuoteWeighedPurchase() : null;
+        Lot = merchant ? shop.Get<ShopCounterTrade>().QuoteWholesale() : null;
+        Weighed = merchant ? shop.Get<ShopCounterTrade>().QuoteWeighedPurchase() : null;
         foreach (var placement in shop.Counter.Placed)
         {
             var item = placement.Item;
             if (VisitTradeStock.Contains(shop.CurrentVisit, item) != merchant) continue;
             bool selected = ReferenceEquals(expanded,item);
             if (selected) Details.Add(new TradePriceLine(TradeQuoteText.Basis, TradeValue.Estimate(item).Basis, false));
-            var price = shop.CounterListPrice(item, selected ? Details.Add : null);
+            var price = shop.Get<ShopCounterTrade>().CounterListPrice(item, selected ? Details.Add : null);
             if (selected) TradeValue.ExplainIntrinsic(item, Details.Add);
             Rows.Add((item,price));
             if (!price.HasValue) continue;
@@ -48,11 +48,11 @@ internal sealed class ShopTabletQuote
             if (!merchant) Sales.Add((item,price.Value));
         }
     }
-    internal bool BuyLot() => shop.TryBuyWholesale(Lot);
+    internal bool BuyLot() => shop.Get<ShopCounterTrade>().TryBuyWholesale(Lot);
     internal bool Exchange(bool lower)
     {
         if (shop.CurrentVisit != Customer) return false;
-        return Merchant ? shop.TryBuyWeighed(Weighed) : shop.TrySellWeighed(Sales, lower);
+        return Merchant ? shop.Get<ShopCounterTrade>().TryBuyWeighed(Weighed) : shop.Get<ShopCounterTrade>().TrySellWeighed(Sales, lower);
     }
 }
 
@@ -72,24 +72,24 @@ public partial class UnityShopScene
     private bool TabletVisible => Windows.IsOpen(ShopWindows.Trade);
     private void OpenTrade()
     {
-        if (shop.IsOutside && !shop.HasMerchantCounters) return;
+        if (shop.Get<ShopTravel>().IsOutside && !shop.Get<ShopTravel>().HasMerchantCounters) return;
         if (!Windows.IsRegistered(ShopWindows.Trade)) { statusPanel.ShowMessage(visuals.Ui("unavailable")); return; }
         if (Windows.Close(ShopWindows.Trade)) return;
         CloseServices(); CancelSelection(); RememberQuote(); Windows.Open(ShopWindows.Trade);
     }
     private void EnsureTradeOpen()
     {
-        if (TabletVisible || shop.IsOutside && !shop.HasMerchantCounters || !Windows.IsRegistered(ShopWindows.Trade)) return;
+        if (TabletVisible || shop.Get<ShopTravel>().IsOutside && !shop.Get<ShopTravel>().HasMerchantCounters || !Windows.IsRegistered(ShopWindows.Trade)) return;
         CloseServices(); CancelSelection(); RememberQuote(); Windows.Open(ShopWindows.Trade);
     }
     private void RememberQuote()
     {
         weighedVersion = shop.Counter.PlacementVersion; offerVersion = shop.FrontCounter.PlacementVersion;
-        tabletTrading = shop.CanDiscussTrade; tabletVisitor = shop.CurrentVisit;
+        tabletTrading = shop.Get<ShopCounterTrade>().CanDiscussTrade; tabletVisitor = shop.CurrentVisit;
         shop.Player.TryGet<ITradePriceEffects>(out var terms);
         tabletTradePenalty = terms?.PenaltyPercent ?? 0;
         tabletSaleMultiplier = terms?.SaleMultiplier ?? 1m;
-        tabletCredits = shop.Player.Get<IPlayerWallet>().Balance; tabletBudget = shop.CustomerBudget;
+        tabletCredits = shop.Player.Get<IPlayerWallet>().Balance; tabletBudget = shop.Get<ShopCounterTrade>().CustomerBudget;
         tabletBargainBonus = shop.CurrentVisit?.GetBargainBonus();
     }
     private bool PriceEffectsChanged()

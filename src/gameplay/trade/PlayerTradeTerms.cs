@@ -37,7 +37,7 @@ internal sealed class PlayerTradeTerms : ITradePriceEffects
             writer.Define(ShopPlayerProperties.TradePenaltyPercent, 0, (left, right) => checked(left + right));
             writer.Define(ShopPlayerProperties.SaleMultiplier, 1m, (left, right) => checked(left * right),
                 new Settings.SettingCodec<decimal>(Settings.SettingCodecs.Decimal.Write, Settings.SettingCodecs.Decimal.TryRead, value => value >= 0));
-            writer.OnPlayerCreated(player => player.Set<ITradePriceEffects>(new PlayerTradeTerms(player.Properties)));
+            writer.OnPlayerCreated(player => player.Set<ITradePriceEffects>(new PlayerTradeTerms(player.Get<PlayerProperties>())));
         });
         plan.OnRegister(BuiltInFlows.Customers, writer =>
             writer.Edit(writer.Shop.SupplierPlayerAdjustment).RegAfter(static (ref FunctionCall<SupplierQuote, int> call) =>

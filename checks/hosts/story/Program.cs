@@ -47,9 +47,9 @@ static class Program
             shop.Mount(runtime);
             Check(run.Day == 1 && !Offered(shop), "initial day");
             run.Player.Get<IPlayerWallet>().SetBalance(0);
-            Check(!shop.TryUsePhoneService(Permit) && run.Get<StoryProgress>().Status(PermitStory.Visit) == StoryStatus.Inactive, "failed payment");
+            Check(!shop.Get<ShopPhoneServices>().TryUsePhoneService(Permit) && run.Get<StoryProgress>().Status(PermitStory.Visit) == StoryStatus.Inactive, "failed payment");
             run.Player.Get<IPlayerWallet>().SetBalance(75);
-            Check(shop.TryUsePhoneService(Permit) && observer.Purchases == 1 && listenerErrors == 1 && run.Player.Get<IPlayerWallet>().Balance == 0,
+            Check(shop.Get<ShopPhoneServices>().TryUsePhoneService(Permit) && observer.Purchases == 1 && listenerErrors == 1 && run.Player.Get<IPlayerWallet>().Balance == 0,
                 "successful purchase reaches the other mod even after a failing listener");
             Check(run.Get<StoryProgress>().Status(PermitStory.Visit) == StoryStatus.Active && !Offered(shop), "queued for a future day");
             Check(run.Get<StoryProgress>().Status(OutsideEvent) == StoryStatus.Active && observer.OutsideMounts == 0, "deferred across scenes");
@@ -76,12 +76,12 @@ static class Program
             Check(observer.Purchases == 1 && !Offered(shop), "loading does not replay purchase");
             int generations = 0;
             using var count = shop.Events.GetEvent<GenerateShopCustomers>().Subscribe(_ => generations++);
-            shop.SetShutterOpen(true);
-            shop.SetShutterOpen(false);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(false);
             shop.EndDay();
             Check(run.Day == 2 && generations == 1 && !Offered(shop), "visitors wait for the new day's opening");
             Check(!shop.TryWelcomeCustomer(PermitStory.Inspector), "closed shop rejects arrival");
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
             Check(generations == 2 && Offered(shop), "opening composes today's invitations");
             Check(shop.TryWelcomeCustomer(Visitor) && shop.TryDismissCustomer(), "another guest can visit");
             Check(run.Get<StoryProgress>().Status(PermitStory.Visit) == StoryStatus.Active && Offered(shop), "arrival matched by customer ID");
@@ -102,7 +102,7 @@ static class Program
             var visit = shop.CurrentVisit;
             visit.Data["line"] = "participant data";
             run.Player.Get<StoryFlags>().Set("fixture.stage", DayOfWeek.Tuesday);
-            Check((int?)visit.Data["entries"] == 1 && shop.Conversation.Advance() &&
+            Check((int?)visit.Data["entries"] == 1 && shop.Get<DialogueSession>().Advance() &&
                 visit.Get<IConversation>().Cursor == "acknowledge" && (int?)visit.Data["entries"] == 2,
                 "the custom conversation must enter each line once");
             midConversation = run.SaveData();
@@ -119,14 +119,14 @@ static class Program
                 visit.Customer.Equals(PermitStory.Inspector) && visit.Get<IConversation>().Cursor == "acknowledge" &&
                 (int?)visit.Data["entries"] == 2 && (string)visit.Data["line"] == "participant data",
                 "restore the finished event and active dialogue without replaying entry effects or overwriting participant state");
-            Check(shop.Conversation.Advance() && visit.Get<IConversation>().Finished && (int?)visit.Data["entries"] == 2,
+            Check(shop.Get<DialogueSession>().Advance() && visit.Get<IConversation>().Finished && (int?)visit.Data["entries"] == 2,
                 "the restored conversation must be able to finish");
             if (shop.CurrentVisit != null) Check(shop.TryDismissCustomer(), "leave the completed conversation");
-            shop.SetShutterOpen(false);
+            shop.Get<ShopStorefront>().SetShutterOpen(false);
             shop.EndDay();
             int openings = 0;
             using var watch = shop.Events.GetEvent<GenerateShopCustomers>().Subscribe(_ => openings++);
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
             Check(openings == 1 && !Offered(shop) && !shop.TryWelcomeCustomer(PermitStory.Inspector),
                 "a completed invitation must not be regenerated when the shop reopens");
             Check(shop.TryWelcomeCustomer(Visitor), "other registered visitors must still be able to arrive");

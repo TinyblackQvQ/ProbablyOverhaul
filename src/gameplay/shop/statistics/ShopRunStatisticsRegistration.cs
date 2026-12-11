@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using System;
 using ProbablyOverhaul.Components;
@@ -9,6 +10,9 @@ namespace ProbablyOverhaul.Shop;
 internal sealed class ShopRunStatisticsRegistration : IHostComponentLifetime
 {
     private readonly ShopSession shop;
+    private readonly ShopTravel travel;
+    private readonly RunOutcome outcome;
+    private readonly ShopCounterTrade counter;
     private readonly IDisposable arrivals;
     internal static void Configure(RegistrationPlan plan) => plan.OnRegister(BuiltInFlows.Customers, writer =>
         writer.OnShopCreated(shop =>
@@ -20,20 +24,23 @@ internal sealed class ShopRunStatisticsRegistration : IHostComponentLifetime
     private ShopRunStatisticsRegistration(ShopSession shop)
     {
         this.shop = shop;
+        travel = shop.Get<ShopTravel>();
+        outcome = shop.Get<RunOutcome>();
+        counter = shop.Get<ShopCounterTrade>();
         arrivals = shop.CustomerArrived.Subscribe(arrival =>
         {
             if (!shop.TryGet<IShopRunStatistics>(out var stats)) return;
             stats.Record(BusinessStatEvent.Customer, shop.Day);
             if (arrival.Visit.TryGet<ICustomerBusinessStatistics>(out var terms)) terms.OnArrival(stats, shop.Day);
         });
-        shop.ExchangeSettled += Trade;
+        counter.ExchangeSettled += Trade;
         shop.DayClosing += EndDay;
-        shop.RunEnded += EndRun;
-        shop.DestinationChanged += Travelled;
+        outcome.RunEnded += EndRun;
+        travel.DestinationChanged += Travelled;
     }
     private void Travelled()
     {
-        if (shop.CurrentDestination is { } destination && shop.TryGet<IShopRunStatistics>(out var stats)) stats.RecordVisit(destination.Id);
+        if (travel.CurrentDestination is { } destination && shop.TryGet<IShopRunStatistics>(out var stats)) stats.RecordVisit(destination.Id);
     }
     private void EndDay(ShopSession _) => Sample(true);
     private void EndRun() => Sample(false);
@@ -63,9 +70,9 @@ internal sealed class ShopRunStatisticsRegistration : IHostComponentLifetime
     public void OnRemoved()
     {
         arrivals.Dispose();
-        shop.ExchangeSettled -= Trade;
+        counter.ExchangeSettled -= Trade;
         shop.DayClosing -= EndDay;
-        shop.RunEnded -= EndRun;
-        shop.DestinationChanged -= Travelled;
+        outcome.RunEnded -= EndRun;
+        travel.DestinationChanged -= Travelled;
     }
 }

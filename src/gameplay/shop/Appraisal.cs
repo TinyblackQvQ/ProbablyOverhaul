@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
@@ -333,7 +334,7 @@ public sealed class AppraisalClient : IAppraisalClient
         long variableFee = accepted ? (long)estimate * rate / 100 : 0;
         int delta = progress[rank][grade];
         if (!accepted) delta = Math.Min(0, delta) - (willLeave && rank > 0 ? 5 : 0);
-        delta = (int)Math.Round(delta * (delta > 0 ? shop.Difficulty?.AppraisalProgressGain ?? 1 : shop.Difficulty?.AppraisalProgressLoss ?? 1));
+        delta = (int)Math.Round(delta * (delta > 0 ? shop.Get<RunOpening>().Difficulty?.AppraisalProgressGain ?? 1 : shop.Get<RunOpening>().Difficulty?.AppraisalProgressLoss ?? 1));
         int highestAcceptGrade = 4;
         while (highestAcceptGrade > 0 && fees[rank][highestAcceptGrade] <= 0) highestAcceptGrade--;
         long minAccept = P(50);
@@ -407,7 +408,7 @@ public sealed class AppraisalClient : IAppraisalClient
 
     public void ResumeReply(ShopSession shop)
     {
-        if (owner != shop.CurrentVisit || shop.Conversation.IsActive ||
+        if (owner != shop.CurrentVisit || shop.Get<DialogueSession>().IsActive ||
             owner.Data["appraisal.replies"] is not JArray replies || replies.First is not JObject reply) return;
         var lines = (JArray)reply["lines"];
         var speaker = shop.CurrentCustomerName;
@@ -418,7 +419,7 @@ public sealed class AppraisalClient : IAppraisalClient
             return new DialogueLine(speaker,new DialogueText("Mechanic",(string)lines[line]),
                 line+1 < lines.Count ? (line+1).ToString() : null);
         }) { Cursor = (string)reply["cursor"] };
-        shop.Conversation.Open(conversation, () =>
+        shop.Get<DialogueSession>().Open(conversation, () =>
         {
             reply.Remove();
             if (replies.Count == 0) owner.Data.Remove("appraisal.replies");

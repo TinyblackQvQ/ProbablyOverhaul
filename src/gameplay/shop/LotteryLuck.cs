@@ -19,8 +19,8 @@ public sealed class LotteryLuck : IHostComponentLifetime
     internal LotteryLuck(Player player)
     {
         owner = player;
-        days = player.Properties.GetProperty(Days);
-        luck = player.Properties.GetProperty(ShopPlayerProperties.Luck);
+        days = player.Get<PlayerProperties>().GetProperty(Days);
+        luck = player.Get<PlayerProperties>().GetProperty(ShopPlayerProperties.Luck);
         days.Changed += DaysChanged;
         try
         {

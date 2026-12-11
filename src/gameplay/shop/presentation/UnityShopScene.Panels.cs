@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Presentation;
 using System;
@@ -67,7 +68,7 @@ public partial class UnityShopScene
 
         visuals.BindBed?.Invoke(() =>
         {
-            if (!shop.ClosedForDay) return;
+            if (!shop.Get<ShopStorefront>().ClosedForDay) return;
             if (Windows.IsRegistered(ShopWindows.NightServices))
             {
                 if (!Windows.IsOpen(ShopWindows.NightServices)) PlayItemEffect(ShopSounds.Bedroll);
@@ -193,7 +194,7 @@ public partial class UnityShopScene
 
         private void Show(int index, bool sound)
         {
-            if (!scene.shop.CanOpenWindow(readingTarget, readOnly) || index < 0 || index >= pageCount) return;
+            if (!scene.shop.Get<ShopItemActions>().CanOpenWindow(readingTarget, readOnly) || index < 0 || index >= pageCount) return;
             page = index;
             for (int i = pageBody.childCount - 1; i >= 0; i--)
             {
@@ -313,7 +314,7 @@ public partial class UnityShopScene
 
         private void Show(int index, bool sound)
         {
-            if (!scene.shop.CanOpenWindow(readingTarget, readOnly) || index < 0 || index >= pageCount) return;
+            if (!scene.shop.Get<ShopItemActions>().CanOpenWindow(readingTarget, readOnly) || index < 0 || index >= pageCount) return;
             page = index;
             for (int i = surface.childCount - 1; i >= 0; i--)
             {
@@ -358,7 +359,7 @@ public partial class UnityShopScene
 
     private void DrawPage(int index)
     {
-        if (readingTarget == null || !shop.CanOpenWindow(readingTarget, readingReadOnly) || index < 0 || index >= pageCount) return;
+        if (readingTarget == null || !shop.Get<ShopItemActions>().CanOpenWindow(readingTarget, readingReadOnly) || index < 0 || index >= pageCount) return;
         pageNumber = index;
         ClearDocumentPage();
         drawPage(pageSurface, index);
@@ -391,12 +392,12 @@ public partial class UnityShopScene
 
     private void UpdateShopPanels(bool keyboardConsumed)
     {
-        if (!keyboardConsumed && Input.GetKeyDown(KeyCode.Escape) && shop.Ending == null)
+        if (!keyboardConsumed && Input.GetKeyDown(KeyCode.Escape) && shop.Get<RunOutcome>().Ending == null)
         {
             if (visuals.Pause?.CloseSettings?.Invoke() == true || Windows.CloseTop()) return;
             TogglePause();
         }
-        int waiting = shop.IsShutterOpen ? shop.Get<ShopVisitQueue>().Count : -1;
+        int waiting = shop.Get<ShopStorefront>().IsShutterOpen ? shop.Get<ShopVisitQueue>().Count : -1;
         if (shownWaiting != waiting)
         {
             visuals.ShowWaiting?.Invoke(waiting < 0 ? null : waiting);
@@ -411,7 +412,7 @@ public partial class UnityShopScene
             RefreshCalendar();
         }
         UpdateDeck();
-        if (readingTarget != null && !shop.CanOpenWindow(readingTarget, readingReadOnly)) CloseDocument();
+        if (readingTarget != null && !shop.Get<ShopItemActions>().CanOpenWindow(readingTarget, readingReadOnly)) CloseDocument();
         UpdateInventories();
     }
 

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Items;
 using System;
@@ -28,8 +29,8 @@ public sealed class ShopTenancy : IHostStateComponent, IHostComponentLifetime
         if (Lease != null) Lease.Shop = null;
     }
     public ShopLease Lease { get; private set; }
-    public long PropertyPrice => (shop.Difficulty?.PropertyBasePrice ?? 12000) +
-        Math.Min(shop.Difficulty?.PropertyIncreaseCap ?? 5000, Math.Max(0L, shop.Day - 50L) * (shop.Difficulty?.PropertyDailyStep ?? 50));
+    public long PropertyPrice => (shop.Get<RunOpening>().Difficulty?.PropertyBasePrice ?? 12000) +
+        Math.Min(shop.Get<RunOpening>().Difficulty?.PropertyIncreaseCap ?? 5000, Math.Max(0L, shop.Day - 50L) * (shop.Get<RunOpening>().Difficulty?.PropertyDailyStep ?? 50));
 
     public void StartLease(ShopLease lease)
     {
@@ -55,6 +56,6 @@ public static class ShopTenancyAccess
     public static ShopLease GetLease(this ShopSession shop) => shop.TryGet<ShopTenancy>(out var tenancy) ? tenancy.Lease : null;
     public static bool OwnsPremises(this ShopSession shop) => shop.GetLease()?.Purchased == true;
     public static bool CanResumeAfterPurchase(this ShopSession shop) => shop.GetLease()?.Purchased == true &&
-        (shop.Ending is "buyout" or "ps::ending/buyout" || shop.Ending == ShopLease.Buyout.FullId || shop.Ending == ShopLease.MortgagePaid.FullId);
-    public static bool ResumeAfterPurchase(this ShopSession shop) => shop.CanResumeAfterPurchase() && shop.TryResumeEnding(shop.Ending);
+        (shop.Get<RunOutcome>().Ending is "buyout" or "ps::ending/buyout" || shop.Get<RunOutcome>().Ending == ShopLease.Buyout.FullId || shop.Get<RunOutcome>().Ending == ShopLease.MortgagePaid.FullId);
+    public static bool ResumeAfterPurchase(this ShopSession shop) => shop.CanResumeAfterPurchase() && shop.Get<RunOutcome>().TryResume(shop.Get<RunOutcome>().Ending);
 }

@@ -35,7 +35,7 @@ internal static class StockDirectoryChecks
                 new ChemicalAmount(Matter("microbe"), 40000) }));
             var tablet = Item("water_tablet");
             shop.Storage.Place(bottle, 0, 0); shop.Storage.Place(tablet, 2, 0);
-            check(shop.TryDropOn(ShopArea.Storage, 2, 0, ShopArea.Storage, 0, 0) && tablet.Lifecycle == ItemLifecycle.Destroyed,
+            check(shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 2, 0, ShopArea.Storage, 0, 0) && tablet.Lifecycle == ItemLifecycle.Destroyed,
                 "dose a bottle through the shop");
             check(tank.Contents.GetAmount(Matter("chlorine")) == 15000, "one full dose before reaction");
             ((LiquidContainer)tank).OnFixedUpdate(content.Chemistry.ReactionInterval);
@@ -122,13 +122,13 @@ internal static class StockDirectoryChecks
             var gun = Item("printed_gun"); shop.Storage.Place(gun, 0, 0);
             shop.Storage.Place(Item("rds"), 5, 0); shop.Storage.Place(Item("mag_10mm"), 7, 0);
             var ratings = gun.Components.Get<IEquipmentRatings>();
-            check(!shop.TryDropOn(ShopArea.Storage, 7, 0, ShopArea.Storage, 0, 0), "wrong magazine stays in inventory");
-            check(shop.TryDropOn(ShopArea.Storage, 5, 0, ShopArea.Storage, 0, 0) && ratings.Rating(EquipmentRating.Accuracy) == 33,
+            check(!shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 7, 0, ShopArea.Storage, 0, 0), "wrong magazine stays in inventory");
+            check(shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 5, 0, ShopArea.Storage, 0, 0) && ratings.Rating(EquipmentRating.Accuracy) == 33,
                 "fitted sight changes percentage and flat ratings");
             using var restored = content.ItemFactory.Restore(content.ItemFactory.Save(gun));
             check(restored.Components.Get<IEquipmentRatings>().Rating(EquipmentRating.Accuracy) == 33 &&
                 restored.Components.Get<IItemContents>().ContainedItems.Single().Definition.Id.Id == "rds", "equipped item save round trip");
-            check(shop.TryEject(ShopArea.Storage, 0, 0) && ratings.Rating(EquipmentRating.Accuracy) == 19, "eject restores unmodified rating");
+            check(shop.Get<ShopItemActions>().TryEject(ShopArea.Storage, 0, 0) && ratings.Rating(EquipmentRating.Accuracy) == 19, "eject restores unmodified rating");
         }
 
         foreach (var (seed, module, product, expectedArt) in new[] {

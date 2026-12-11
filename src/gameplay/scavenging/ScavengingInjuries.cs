@@ -46,7 +46,7 @@ public sealed class ScavengingInjuries : IScavengingInjuries
     private ScavengingInjuries(Player player)
     {
         owner = player;
-        Wound = player.Properties.GetProperty(Condition);
+        Wound = player.Get<PlayerProperties>().GetProperty(Condition);
     }
 
     public void Injure(int severity)

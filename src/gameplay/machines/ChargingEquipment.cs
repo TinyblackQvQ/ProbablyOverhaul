@@ -31,7 +31,7 @@ internal static class ChargingEquipment
             void Add(ResourceId id, int cost, Action<NetworkBenefitBinding> benefit, params ResourceId[] prerequisites) =>
                 w.Register(new NetworkUpgradeDefinition(id, new DialogueText("NetworkUpgrade",
                     "network_" + id.Id.ToUpperInvariant() + "_title"), cost, prerequisites: prerequisites, whileHeld: benefit,
-                    isVisible: shop => !shop.Player.Properties.GetOrDefault(LocalPower.OffGrid)));
+                    isVisible: shop => !shop.Player.Get<PlayerProperties>().GetOrDefault(LocalPower.OffGrid)));
             static void GridAccess(NetworkBenefitBinding binding, decimal tariff)
             {
                 binding.Contribute(binding.Shop.Get<ShopNightServices>().IncludedGridPower, true);

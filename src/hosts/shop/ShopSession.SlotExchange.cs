@@ -45,7 +45,7 @@ public partial class ShopSession
         finally { changing = false; }
     }
 
-    private bool Exchange(InventorySurface from, InventorySurface to, InventoryMove move)
+    internal bool Exchange(InventorySurface from, InventorySurface to, InventoryMove move)
     {
         using var possessionTransfer = ItemPossession.BeginTransfer();
         var original = move.From;
@@ -97,7 +97,7 @@ public partial class ShopSession
         }
     }
 
-    private static void RestoreAt(InventorySurface surface, SlotPlacement placement)
+    internal static void RestoreAt(InventorySurface surface, SlotPlacement placement)
     {
         var item = placement.Item;
         if (item == null || item.Lifecycle != ItemLifecycle.Alive) return;

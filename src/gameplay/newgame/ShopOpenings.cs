@@ -28,8 +28,8 @@ public static class ShopOpenings
         internal PropertyPerk(ResourceId id, PlayerPropertyKey<T> key, T value, Perks.StartingPerkOption option, Action<GameRun> start)
             : base(id, null, null, option, afterStartingItems: start)
         { this.key = key; this.value = value; }
-        protected override void OnAttach(Player owner) => owner.Properties.SetModifier(key, this, value);
-        protected override void OnDetach(Player owner) => owner.Properties.RemoveModifier(key, this);
+        protected override void OnAttach(Player owner) => owner.Get<PlayerProperties>().SetModifier(key, this, value);
+        protected override void OnDetach(Player owner) => owner.Get<PlayerProperties>().RemoveModifier(key, this);
     }
 
     private sealed class StandingPerk<T> : Perks.PerkDefinition
@@ -40,8 +40,8 @@ public static class ShopOpenings
         internal StandingPerk(ResourceId id, PlayerPropertyKey<T> key, T value, Perks.StartingPerkOption option,
             Action<Player,object,bool> additional, Action<Perks.PerkBinding> runtime = null, Action<GameRun> start = null)
             : base(id, runtime, null, option, afterStartingItems:start) { this.key=key; this.value=value; this.additional=additional; }
-        protected override void OnAttach(Player owner) { owner.Properties.SetModifier(key,this,value); additional?.Invoke(owner,this,true); }
-        protected override void OnDetach(Player owner) { owner.Properties.RemoveModifier(key,this); additional?.Invoke(owner,this,false); }
+        protected override void OnAttach(Player owner) { owner.Get<PlayerProperties>().SetModifier(key,this,value); additional?.Invoke(owner,this,true); }
+        protected override void OnDetach(Player owner) { owner.Get<PlayerProperties>().RemoveModifier(key,this); additional?.Invoke(owner,this,false); }
     }
     private sealed class SearchMobilityPerk : Perks.PerkDefinition
     {
@@ -88,14 +88,46 @@ public static class ShopOpenings
                 {
                     if (item.TryGet<ICigaretteMarkings>(out var marks)) marks.SetMarks(1, 2, 0, 0, true);
                 });
-                run.Player.Properties.Set(days, 3);
+                run.Player.Get<PlayerProperties>().Set(days, 3);
             }, player => new WithdrawalEffect(player, id, report, days, relief)) { }
     }
+    internal static void RegisterModes(RegistrationPlan plan, Func<ResourceId, string, string, string, TextRef> bind = null)
+    {
+        plan.OnRegister(BuiltInFlows.RunModes, w =>
+        {
+            TextRef Label(ResourceId id, string field, string key, string fallback) =>
+                bind?.Invoke(id, field, key, fallback) ?? w.Texts.ForSource(id.Source).Bind(id, field, fallback);
+            var skip = RunOpening.SkipIntroId;
+            w.Register(new RunModeDefinition(skip, Label(skip, "title", "new_skip_intro", "Skip introduction"),
+                Label(skip, "description", "main_skip_intro_tooltip", ""), forcedValue: setup => setup.Scenario?.ForceSkipIntro == true ? true : null,
+                firstRunConfirmation: Label(skip, "confirmation", "skip_intro_first_run_confirm", "Skip the introduction on your first run?")));
+            var endless = RunOpening.EndlessId;
+            w.Register(new RunModeDefinition(endless, Label(endless, "title", "new_endless_mode", "Endless mode"),
+                Label(endless, "description", "main_endless_mode_tooltip", "")));
+        });
+    }
+
     internal static void Configure(RegistrationPlan plan, Func<ResourceId, string, string, string, TextRef> bind)
     {
         ShopTenancy.Configure(plan);
         TextRef Label(ContentContext writer, ResourceId id, string field, string key, string fallback) =>
             bind?.Invoke(id, field, key, fallback) ?? writer.Texts.ForSource(id.Source).Bind(id, field, fallback);
+        RegisterModes(plan, bind);
+        plan.OnRegister(BuiltInFlows.RunEndings, w =>
+        {
+            void Ending(string key, string reason = null, string description = null)
+            {
+                var id = new ResourceId("ps", "ending", key);
+                w.Register(new RunEndingDefinition(id,
+                    Label(w, id, "reason", "mech_end_" + (reason ?? key) + "_reason", key),
+                    Label(w, id, "description", "mech_end_" + (description ?? key) + "_desc", "")));
+            }
+            foreach (var key in new[] { "arrest", "execution", "rent", "repo", "buyout", "hitman", "cartel_retired",
+                "sentinel", "reactor", "mob", "sec", "bombed", "vendor_permit", "aug" }) Ending(key);
+            Ending("buyout_mortgage", "buyout");
+            Ending("lou_bombed", "bombed");
+            Ending("lou_bombed_debt", "bombed", "lou_debt");
+        });
         plan.OnRegister(BuiltInFlows.PlayerProperties, w =>
         {
             w.Define(ShopPlayerProperties.ReportRewardMultiplier, 1m, (a,b) => checked(a * b),
@@ -185,15 +217,15 @@ public static class ShopOpenings
             Start("saving",1,run => run.Player.Get<IPlayerWallet>().Add(150), null,150);
             Start("bad_lease",-1,run => run.Shop.GetLease().AdjustWeeklyRent(40), null,40);
             Property(Perk("convict"), -1, ShopPlayerProperties.ReportRewardMultiplier, .75m, new[] { Perk("model_citizen") },
-                run => run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(-30), -30, 25);
+                run => run.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Security).ChangeRaw(-30), -30, 25);
             Property(Perk("model_citizen"), 1, ShopPlayerProperties.ReportRewardMultiplier, 1.5m, new[] { Perk("convict") },
-                run => run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(30), 30, 50);
+                run => run.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Security).ChangeRaw(30), 30, 50);
             Property(Perk("revolution_sympathizer"), 1, ShopReputationProperties.ExtraRevolutionRequests, true,
-                Array.Empty<ResourceId>(), run => run.Player.Reputation.ForFaction(FactionRanks.Revolution).ChangeRaw(25), 25);
+                Array.Empty<ResourceId>(), run => run.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Revolution).ChangeRaw(25), 25);
             void ChangeAll(GameRun run, int delta)
             {
                 foreach (var faction in run.Shop.Catalog.Factions)
-                    if (faction.Visible.Value(run.Shop)) run.Player.Reputation.ForFaction(faction.Id).ChangeRaw(delta);
+                    if (faction.Visible.Value(run.Shop)) run.Player.Get<PlayerReputation>().ForFaction(faction.Id).ChangeRaw(delta);
             }
             Start("well_connected",2,run => ChangeAll(run,15),"public_enemy",15);
             Start("public_enemy",-2,run => ChangeAll(run,-15),"well_connected",-15);
@@ -203,8 +235,8 @@ public static class ShopOpenings
                 w.Register(new StandingPerk<int>(id, ShopPlayerProperties.NetworkPricePercent, network,
                     Option(id, cost, new[] { Perk(exclusion) }).WithDescriptionArguments(Math.Abs(network - 100), Math.Abs(insurance - 100)), (player, source, add) =>
                     {
-                        if (add) player.Properties.SetModifier(ShopPlayerProperties.InsurancePricePercent, source, insurance);
-                        else player.Properties.RemoveModifier(ShopPlayerProperties.InsurancePricePercent, source);
+                        if (add) player.Get<PlayerProperties>().SetModifier(ShopPlayerProperties.InsurancePricePercent, source, insurance);
+                        else player.Get<PlayerProperties>().RemoveModifier(ShopPlayerProperties.InsurancePricePercent, source);
                     }));
             }
             Wild("wild_favorite", 1, "wild_bad_side", 90, 50);
@@ -223,18 +255,18 @@ public static class ShopOpenings
             w.Register(new StandingPerk<bool>(awful, ShopPlayerProperties.AllowsNegotiation, false, Option(awful,-3,Array.Empty<ResourceId>(), mindEditable: true).WithDescriptionArguments(5),
                 (player, source, add) => {
                     var reason = Trading.TradePriceReasons.PoorNegotiator;
-                    if (add) player.Properties.SetModifier(ShopPlayerProperties.TradePenaltyPercent,reason,5);
-                    else player.Properties.RemoveModifier(ShopPlayerProperties.TradePenaltyPercent,reason);
+                    if (add) player.Get<PlayerProperties>().SetModifier(ShopPlayerProperties.TradePenaltyPercent,reason,5);
+                    else player.Get<PlayerProperties>().RemoveModifier(ShopPlayerProperties.TradePenaltyPercent,reason);
                 }));
             var sycophant = Perk("sycophant");
             w.Register(new StandingPerk<int>(sycophant, ShopPlayerProperties.UpperBudgetBonus, 10,
                 Option(sycophant,1,Array.Empty<ResourceId>()).WithDescriptionArguments(15,25,10), null,
-                b => b.Own(b.Player.Reputation.ForFaction(FactionRanks.Upper).AddGainMultiplier(1.25)),
-                run => run.Player.Reputation.ForFaction(FactionRanks.Upper).ChangeRaw(15)));
+                b => b.Own(b.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Upper).AddGainMultiplier(1.25)),
+                run => run.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Upper).ChangeRaw(15)));
             var talk = Perk("blabbermouth");
             w.Register(new StandingPerk<int>(talk, ShopPlayerProperties.EvidencePercent,133,Option(talk,-2,Array.Empty<ResourceId>(), mindEditable: true).WithDescriptionArguments(33),null,b => {
-                b.Own(b.Player.Reputation.ForFaction(FactionRanks.Market).AddGainMultiplier(.5));
-                b.Own(b.Player.Reputation.ForFaction(FactionRanks.Revolution).AddGainMultiplier(.5));
+                b.Own(b.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Market).AddGainMultiplier(.5));
+                b.Own(b.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Revolution).AddGainMultiplier(.5));
             }));
             var excludesMaimed = new[] { Perk("maimed") };
             Property(Perk("proficient_scavenger"),1,Scavenging.ScavengingRisk.Attempts,2,excludesMaimed,null,2).MindEditable = true;
@@ -258,8 +290,8 @@ public static class ShopOpenings
             Property(Perk("sawyer_crew"), 1, ShopPlayerProperties.JanitorialMembership, true, Array.Empty<ResourceId>());
             Property(Perk("known_snitch"), -2, ShopPlayerProperties.PostedFugitivesVisit, false, Array.Empty<ResourceId>(), run =>
             {
-                run.Player.Reputation.ForFaction(ResourceId.Parse("ps::faction/revolution")).ChangeRaw(-10);
-                run.Player.Reputation.ForFaction(ResourceId.Parse("ps::faction/black_market")).ChangeRaw(-10);
+                run.Player.Get<PlayerReputation>().ForFaction(ResourceId.Parse("ps::faction/revolution")).ChangeRaw(-10);
+                run.Player.Get<PlayerReputation>().ForFaction(ResourceId.Parse("ps::faction/black_market")).ChangeRaw(-10);
             }, -10);
             void Dependence(string id, PlayerPropertyKey<bool> required, PlayerPropertyKey<int> days, string item, string report, PlayerPropertyKey<int> relief = null)
             {
@@ -278,16 +310,16 @@ public static class ShopOpenings
             w.Register(new TreatablePerk(gambling, WeeklyLotteryContent.EarlyAccess, Option(gambling, -1, Array.Empty<ResourceId>(), mindEditable: true), run =>
             {
                 run.Shop.AddStartingItem(WeeklyLotteryContent.Coin);
-                run.Player.Properties.Set(WeeklyLotteryContent.CoinGranted,true);
+                run.Player.Get<PlayerProperties>().Set(WeeklyLotteryContent.CoinGranted,true);
             }));
             var tapehead = Perk("tapehead");
             var tapeGrant = new object();
             w.Register(new Perks.PerkDefinition(tapehead, null, null, Option(tapehead, 1, Array.Empty<ResourceId>()),
                 beforeStartingItems: run =>
                 {
-                    run.Player.Properties.SetModifier(StandardStartingTapes, tapeGrant, false);
+                    run.Player.Get<PlayerProperties>().SetModifier(StandardStartingTapes, tapeGrant, false);
                     for (int i = 1; i <= 7; i++) run.Shop.AddStartingItem(StockItem.Item("cassette" + i), ShopArea.CassetteStorage, Shabby);
-                }, afterStartingItems: run => run.Player.Properties.RemoveModifier(StandardStartingTapes, tapeGrant)));
+                }, afterStartingItems: run => run.Player.Get<PlayerProperties>().RemoveModifier(StandardStartingTapes, tapeGrant)));
             Property(ResourceId.Parse("ps::perk/short_sleeper"), 1, ShopPlayerProperties.WaiveOutingPenalty, true, Array.Empty<ResourceId>()).MindEditable = true;
         });
         plan.OnRegister(BuiltInFlows.Difficulties, w =>
@@ -296,7 +328,7 @@ public static class ShopOpenings
                 int price, int step, int cap, decimal upgrade, int power, int insurance, int startPower, int startCleaning, int startInsurance, bool grace, int appraisalFee, decimal appraisalGain, decimal appraisalLoss, int inventor, int retired, int firstPurchaseDiscount, int permitFee, int augKill, int augEscape, decimal downShare, int weeks, int interest, int merchantDiscount, int introFavor, decimal tradeFavorRate, decimal serviceRefund)
             {
                 var id = new ResourceId("ps","difficulty",key);
-                w.Register(new DifficultyDefinition(id, b => b.Own(b.Run.Player.Reputation.BindDifficultyMultipliers(gain,loss)),
+                w.Register(new DifficultyDefinition(id, b => b.Own(b.Run.Player.Get<PlayerReputation>().BindDifficultyMultipliers(gain,loss)),
                     Label(w,id,"title","difficulty_"+key+"_title",name), Label(w,id,"description","difficulty_"+key+"_subtitle",subtitle),
                     run => {
                         run.Shop.Get<ShopTenancy>().StartLease(new ShopLease(200,7,rent));
@@ -320,7 +352,7 @@ public static class ShopOpenings
             var factory = w.Registration.ItemFactory;
             w.OnStartingRun(run =>
             {
-                if (run.SkipIntro)
+                if (run.Get<RunOpening>().SkipIntro)
                 {
                     var flags = run.Player.Get<StoryFlags>();
                     flags.Set("tutorial.afterhoursIntroduced", true);
@@ -330,10 +362,10 @@ public static class ShopOpenings
                     flags.Set("tutorial.contrabandIntroduced", true);
                     flags.Set("tutorial.visualInspectionIntroduced", true);
                     flags.Set(InspectionSupplies.InjectorsIntroduced, true);
-                    if (run.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess))
+                    if (run.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.CommissaryAccess))
                         flags.Set(Story.Content.ShopStoryContent.StampsIntroduced, true);
                 }
-                GrantStandardOpeningKit(run, factory, run.Scenario.IncludeStandardDossier, run.Scenario.IncludeStandardSupplies);
+                GrantStandardOpeningKit(run, factory, run.Get<RunOpening>().Scenario.IncludeStandardDossier, run.Get<RunOpening>().Scenario.IncludeStandardSupplies);
             });
             Scenario("apprentice", "generalist", "Apprentice", "Start with a storage bay, food and household goods.", Apprentice);
             Scenario("rancher", "rancher", "Rancher", "Raise livestock.", run => FarmConnections.StartRanch(run,factory));
@@ -346,8 +378,8 @@ public static class ShopOpenings
             {
                 run.Shop.GetLease().AdjustWeeklyRent(50);
                 run.Player.Get<IPlayerWallet>().Add(-150);
-                run.Player.Reputation.ForFaction(FactionRanks.Market).ChangeRaw(30);
-                run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(-30);
+                run.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Market).ChangeRaw(30);
+                run.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Security).ChangeRaw(-30);
                 run.Shop.AddStartingItem(StockItem.Item("smuggler_bay"), prepare: Shabby);
                 run.Shop.AddStartingItem(StockItem.Item("heavy_handmade_pistol"), prepare: it => it.Get<IEquipmentGrade>().Grade = EquipmentGrade.Fair);
                 foreach (var id in new[] { "dream_dust", "dream_dust", "heavy_pistol_ammo", "heavy_pistol_ammo", "med_keycard", "eng_keycard", "sec_keycard" })
@@ -357,8 +389,8 @@ public static class ShopOpenings
             }, true);
             Scenario("chemist", "chemist", "Chemist", "Start with chemistry equipment and cartel protection.", run =>
             {
-                run.Player.Properties.Set(ShopPlayerProperties.CartelAccess, true);
-                run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(-15);
+                run.Player.Get<PlayerProperties>().Set(ShopPlayerProperties.CartelAccess, true);
+                run.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Security).ChangeRaw(-15);
                 run.Player.Get<IPlayerWallet>().Add(-300);
                 FarmConnections.ChemistryStock(factory,(id, prepare) => run.Shop.AddStartingItem(StockItem.Item(id), prepare: prepare), true);
                 run.Shop.Get<NetworkAccount>().GrantNetworkAccess(FarmConnections.Chemist);
@@ -369,7 +401,7 @@ public static class ShopOpenings
                 run.Shop.Get<FirearmLicensing>().GrantStartingPermit();
                 run.Player.Get<IPlayerWallet>().Add(-450);
                 run.Shop.GetLease().AdjustWeeklyRent(50);
-                run.Player.Reputation.ForFaction(FactionRanks.Security).ChangeRaw(25);
+                run.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Security).ChangeRaw(25);
                 run.Shop.AddStartingItem(StockItem.Item("printer"), prepare: it =>
                 {
                     Shabby(it);
@@ -412,14 +444,14 @@ public static class ShopOpenings
         if (factory == null) throw new ArgumentNullException(nameof(factory));
         if (includeDossier)
             run.Shop.AddStartingItem(StockItem.Item("mentor_contract"), ShopArea.Dossier);
-        if (run.SkipIntro)
+        if (run.Get<RunOpening>().SkipIntro)
         {
             void Dossier(string id) => run.Shop.AddStartingItem(StockItem.Item(id), ShopArea.Dossier);
             if (includeDossier)
             {
                 Dossier("joe_card");
                 Dossier("intel_sec");
-                if (run.Player.Properties.Get(ShopPlayerProperties.PostedFugitivesVisit)) Dossier("wanted_paper");
+                if (run.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.PostedFugitivesVisit)) Dossier("wanted_paper");
             }
             if (includeSupplies)
             {
@@ -429,9 +461,9 @@ public static class ShopOpenings
                 Dossier("cigarette_guide");
                 Dossier("cigarette_color");
             }
-            if (includeSupplies && !run.Player.Properties.Get(ShopPlayerProperties.Sentinel))
+            if (includeSupplies && !run.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.Sentinel))
                 run.Shop.AddStartingItem(StockItem.Item("injector_guide"), ShopArea.Dossier);
-            if (includeSupplies && run.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess))
+            if (includeSupplies && run.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.CommissaryAccess))
             {
                 Dossier("stamp_guide");
                 Dossier("logo_checker");
@@ -440,7 +472,7 @@ public static class ShopOpenings
                 run.Shop.AddStartingItem(StockItem.Item("tutorial_book"), ShopArea.Dossier, book =>
                 {
                     var storage = book.Get<IItemStorageAccess>();
-                    bool banned = !run.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess);
+                    bool banned = !run.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.CommissaryAccess);
                     foreach (string topic in Story.Content.MentorPages.HandbookTopics)
                     {
                         if (banned && topic is "commissary" or "stamp") continue;
@@ -448,7 +480,7 @@ public static class ShopOpenings
                     }
                 });
         }
-        if (includeSupplies && run.Player.Properties.Get(StandardStartingTapes))
+        if (includeSupplies && run.Player.Get<PlayerProperties>().Get(StandardStartingTapes))
             foreach (var tape in new[] { "cassette3d", "cassette4d", "cassette5d", "cassette6d" })
                 run.Shop.AddStartingItem(StockItem.Item(tape), ShopArea.CassetteStorage);
     }
@@ -459,7 +491,7 @@ public static class ShopOpenings
         run.Shop.AddStartingItem(StockItem.Item("storage_bay"), prepare: Shabby);
         foreach (var id in new[] { "processed_meat", "processed_meat", "processed_juice", "toothpaste", "toothpaste", "toilet_paper", "toilet_paper" })
             run.Shop.AddStartingItem(StockItem.Item(id));
-        if (!run.SkipIntro) return;
+        if (!run.Get<RunOpening>().SkipIntro) return;
         run.Shop.AddStartingItem(StockItem.Item("sign_food"));
         run.Shop.AddStartingItem(StockItem.Item("sign_household"));
     }
@@ -473,7 +505,7 @@ public static class ShopOpenings
         Give("large_bottled_water", item => FillWater(item, false));
         Give("water_jug", item => FillWater(item, true));
         foreach (var id in new[] { "large_bottled_water", "bottled_water", "small_bottled_water", "water_pitcher", "water_filter" }) Give(id);
-        if (run.SkipIntro) Give("sign_water");
+        if (run.Get<RunOpening>().SkipIntro) Give("sign_water");
         Give("portable_water_purifier", item => { Shabby(item); item.Get<IPortablePurifier>().SetRemaining(75); });
         Give("bottle_printer", item =>
         {

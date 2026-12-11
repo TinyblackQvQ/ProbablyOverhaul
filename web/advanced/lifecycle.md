@@ -190,7 +190,7 @@ public abstract class ItemComponent : IItemOwnedComponent, IItemComponentLifecyc
 
 `StartingScenarios` 的 `writer.OnRunCreated(run => ...)` 对新局和恢复各执行一次。此时玩家已创建，店铺随后装配。通过 `run.Set<T>(...)` 挂载的永久 `IHostStateComponent` 与玩家和柜台共用一次物品快照。只在开局发给玩家的奖励仍走 `OnStartingRun`。剧情宿主登记每局的 `StoryProgress` 和每个玩家的 `StoryFlags`。
 
-物品定义由所属玩法登记。另一玩法可以在 Items 的后处理阶段读取该定义，再挂载使用能力。医疗提供绷带和 `IDressingMaterial`，拾荒提供玩家属性 `ScavengingInjuries.Condition`，以及医疗用品的 `IPlayerItemUse`。物品扩展在同一注册批次中通过 `writer.Items.TryGetShared<DressingUseRules>(id, out var rules)` 取得 `CanUse`、`TryUse` 两个函数槽，通过 `writer.Edit(...)` 安装前后回调或替换。玩家伤势用 `player.Properties.GetProperty(ScavengingInjuries.Condition)` 取得可修饰属性，基础值随玩家保存，临时修饰由其提供者管理。
+物品定义由所属玩法登记。另一玩法可以在 Items 的后处理阶段读取该定义，再挂载使用能力。医疗提供绷带和 `IDressingMaterial`，拾荒提供玩家属性 `ScavengingInjuries.Condition`，以及医疗用品的 `IPlayerItemUse`。物品扩展在同一注册批次中通过 `writer.Items.TryGetShared<DressingUseRules>(id, out var rules)` 取得 `CanUse`、`TryUse` 两个函数槽，通过 `writer.Edit(...)` 安装前后回调或替换。玩家伤势用 `player.Get<PlayerProperties>().GetProperty(ScavengingInjuries.Condition)` 取得可修饰属性，基础值随玩家保存，临时修饰由其提供者管理。
 
 在 Items 注册阶段声明共享敷料能力即可自动接入。按实例装配敷料时，可在定义上声明 `ps::category/wound_dressing`。在拾荒后处理完成后才新增敷料时，用 `DressingUseRules.Attach(writer, definition)` 显式接入。已有的物品使用行为优先。能力发现只在注册阶段遍历目录一次。
 

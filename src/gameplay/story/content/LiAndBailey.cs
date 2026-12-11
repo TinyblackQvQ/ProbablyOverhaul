@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -36,8 +37,8 @@ internal static partial class OccasionalVisitors
     private static int LiDelay(ShopVisit visit)
     {
         int delay = 17;
-        if (visit.Purchases != null)
-            foreach (var sale in visit.Purchases.Sales)
+        if (visit.Get<VisitTrading>().Purchases != null)
+            foreach (var sale in visit.Get<VisitTrading>().Purchases.Sales)
             {
                 delay -= sale.Item.Definition.Id.Equals(restrictedSupply) ? 7 : 4;
                 if (delay <= 2) return 2;
@@ -81,7 +82,7 @@ internal static partial class OccasionalVisitors
                 var name = w.Texts.Bind(id, "name");
                 var lines = script.Select(n => w.Texts.Bind(id, "line_" + n)).ToArray();
                 var guest = CustomerDefinition.Invited(id, id.Id, _ => { }, depart,
-                    shop => shop.Player.Properties.Get(ShopPlayerProperties.PostedFugitivesVisit) &&
+                    shop => shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.PostedFugitivesVisit) &&
                         !shop.Player.Get<StoryFlags>().Get<bool>("arrested/" + poster.FullId));
                 guest.Trade = trade;
                 CustomerReception.Configure(guest);
@@ -125,7 +126,7 @@ internal static partial class OccasionalVisitors
             });
 
             Register(LiFinale, Li, 400, null, new[] { 1, 2, 3, 4 },
-                finish: (shop, _) => { shop.Conversation.Close(); shop.TryDismissCustomer(); },
+                finish: (shop, _) => { shop.Get<DialogueSession>().Close(); shop.TryDismissCustomer(); },
                 enterLast: (shop, visit) =>
                 {
                     int gifts = visit.Data.Value<int>("gifts");
@@ -203,14 +204,14 @@ internal static partial class OccasionalVisitors
         {
             visit.Data["farewell"] = field;
             visit.Get<IConversation>().Finished = true;
-            shop.Conversation.Close();
+            shop.Get<DialogueSession>().Close();
             Resume(shop);
         }
         public void Resume(ShopSession shop)
         {
             if (visit.Data.Value<string>("farewell") is not string first) { trade.Resume(shop); return; }
-            if (shop.CurrentVisit != visit || shop.Conversation.IsActive) return;
-            shop.Conversation.Open(new Conversation(first, key =>
+            if (shop.CurrentVisit != visit || shop.Get<DialogueSession>().IsActive) return;
+            shop.Get<DialogueSession>().Open(new Conversation(first, key =>
             {
                 string next = key == "enough" ? "leave" : null;
                 return new DialogueLine(shop.CurrentCustomer.LocalizedName, shop.Texts.Bind(visit.Customer, key), next,

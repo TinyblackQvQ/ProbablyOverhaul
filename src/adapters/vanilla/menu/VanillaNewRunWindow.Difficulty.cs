@@ -55,32 +55,59 @@ internal sealed partial class VanillaNewRunWindow
             Pager(frame.prevButton, frame.prevImage, frame.nextButton, frame.nextImage, difficultyPage, 3, choices.Count, Plates);
             RefreshBorders();
         }
-        void RefreshOptions()
-        {
-            SetCheckbox(frame.skipIntro, setup.SkipIntro, !setup.Scenario.ForceSkipIntro);
-            SetCheckbox(frame.endless, setup.Endless, true);
-        }
-        Wire(frame.skipIntro, "new_skip_intro", "main_skip_intro_tooltip", () =>
-        {
-            bool wanted = !setup.SkipIntro;
-            if (setup.TrySetSkipIntro(wanted)) RefreshOptions();
-            else if (wanted && setup.FirstRun && !setup.Scenario.ForceSkipIntro)
-                Confirm("skip_intro_first_run_confirm", () => { setup.TrySetSkipIntro(true, true); RefreshOptions(); });
-        });
-        Wire(frame.endless, "new_endless_mode", "main_endless_mode_tooltip", () => { setup.Endless = !setup.Endless; RefreshOptions(); });
-        frame.skipIntro.label.ForceMeshUpdate();
-        frame.endless.label.ForceMeshUpdate();
-        float skipWidth = 44 + Mathf.Ceil(frame.skipIntro.label.preferredWidth);
-        float endlessWidth = 44 + Mathf.Ceil(frame.endless.label.preferredWidth);
-        float x = Mathf.Round((1110 - skipWidth - 64 - endlessWidth) * .5f);
-        PositionCheckbox(frame.skipIntro, x, skipWidth);
-        PositionCheckbox(frame.endless, x + skipWidth + 64, endlessWidth);
-        RefreshOptions();
+        ShowModeOptions(frame);
         Plates(difficultyPage);
         NewGameUIElements.RefreshContinueLook(frame, false);
         Focus(frame.continueButton);
     }
 
+    private void ShowModeOptions(NewGameDifficultyFrame frame)
+    {
+        var modes = Scene.Content.NewGame.Modes;
+        var rows = new[] { frame.skipIntro, frame.endless };
+        Button Arrow(Button original, float x)
+        {
+            var arrow = UnityEngine.Object.Instantiate(original, frame.optionsHost);
+            WildNetworkUI.SetRect((RectTransform)arrow.transform, x, 0, 40, 32);
+            return arrow;
+        }
+        var previous = modes.Count > rows.Length ? Arrow(frame.prevButton, 0) : null;
+        var next = previous != null ? Arrow(frame.nextButton, 1070) : null;
+        void Page(int page)
+        {
+            int count = Math.Min(rows.Length, modes.Count - page * rows.Length);
+            float widthLimit = previous != null ? 470 : 520;
+            float width = 0;
+            var widths = new float[count];
+            for (int i = 0; i < rows.Length; i++)
+            {
+                var row = rows[i];
+                row.root.gameObject.SetActive(i < count);
+                if (i >= count) continue;
+                var mode = modes[page * rows.Length + i];
+                bool enabled = setup.IsEnabled(mode.Id);
+                Wire(row, mode.Title.Value, mode.Description?.Value ?? "", () =>
+                {
+                    if (setup.TrySetMode(mode.Id, !enabled)) Page(page);
+                    else if (!enabled && setup.FirstRun && mode.FirstRunConfirmation != null)
+                        ConfirmText(mode.FirstRunConfirmation.Value, () => { setup.TrySetMode(mode.Id, true, true); Page(page); });
+                });
+                SetCheckbox(row, enabled, !mode.ForcedValue.Value(setup).HasValue);
+                row.label.ForceMeshUpdate();
+                widths[i] = Mathf.Min(widthLimit, 44 + Mathf.Ceil(row.label.preferredWidth));
+                width += widths[i];
+            }
+            float x = Mathf.Round((1110 - width - Math.Max(0, count - 1) * 64) * .5f);
+            for (int i = 0; i < count; i++)
+            {
+                PositionCheckbox(rows[i], x, widths[i]);
+                x += widths[i] + 64;
+            }
+            if (previous != null)
+                Pager(previous, (Image)previous.targetGraphic, next, (Image)next.targetGraphic, page, rows.Length, modes.Count, Page);
+        }
+        Page(0);
+    }
     private static void RuleList(NewGameDifficultyFrame frame, Transform parent, float top, IEnumerable<string> rules)
     {
         var viewport = NewGameUIElements.NewRect(parent, "Rules", 18, top, 248, 643 - top - 16);
@@ -115,9 +142,9 @@ internal sealed partial class VanillaNewRunWindow
     }
     private static void Wire(NewGameCheckbox row, string label, string tooltip, Action click)
     {
-        row.label.text = MenuText(label);
+        row.label.text = label;
         Bind(row.button, click);
-        NewGameUIElements.SetTooltip(row.button.gameObject, MenuText(tooltip));
+        NewGameUIElements.SetTooltip(row.button.gameObject, tooltip);
         Hover(row.button.gameObject, over => row.border.color = over && row.button.interactable ?
             NewGameStyle.DIFF_CHECKBOX_BORDER_HOVER : NewGameStyle.DIFF_CHECKBOX_BORDER);
     }

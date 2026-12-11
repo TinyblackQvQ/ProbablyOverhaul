@@ -1,3 +1,5 @@
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Gameplay;
@@ -81,7 +83,7 @@ internal sealed class RegularVisitors : IComponent
     };
     private string MarketGuest()
     {
-        int thiefWeight = shop.Attractiveness < 400 ? 75 : shop.Attractiveness < 650 ? 50 : 25;
+        int thiefWeight = shop.Get<ShopAttraction>().Attractiveness < 400 ? 75 : shop.Get<ShopAttraction>().Attractiveness < 650 ? 50 : 25;
         int pick = GameplayRandom.Current.Next(100 + 2 * thiefWeight);
         return pick < 50 ? "thief" : pick < 100 ? "shadyMerchant" : pick < 100 + thiefWeight ? "pettyThief" : "foodThief";
     }
@@ -100,12 +102,12 @@ internal sealed class RegularVisitors : IComponent
 
     private int GenerateFactionGuests(GenerateShopCustomers day, int count)
     {
-        var rep = shop.Player.Reputation;
+        var rep = shop.Player.Get<PlayerReputation>();
         double market = rep.ForFaction(FactionRanks.Market).Amount, upper = rep.ForFaction(FactionRanks.Upper).Amount;
         double revolution = rep.ForFaction(FactionRanks.Revolution).Amount;
         int marketChance = market switch { < 0 => 4, < 25 => 7, < 50 => 14, _ => 17 };
-        long upperChance = (upper >= 50 ? 15L : upper >= 25 ? 12L : 8L) + shop.Player.Properties.GetOrDefault(ShopReputationProperties.UpperVisitorChanceAdjustment);
-        int revolutionChance = shop.Player.Properties.GetOrDefault(ShopReputationProperties.RevolutionBuyerBoycott) ? 0 :
+        long upperChance = (upper >= 50 ? 15L : upper >= 25 ? 12L : 8L) + shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.UpperVisitorChanceAdjustment);
+        int revolutionChance = shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.RevolutionBuyerBoycott) ? 0 :
             revolution switch { >= 50 => 9, >= 25 => 6, >= 0 => 3, _ => 2 };
         int remaining = count;
         var random = GameplayRandom.Current;
@@ -124,9 +126,9 @@ internal sealed class RegularVisitors : IComponent
 
     internal int Count()
     {
-        int appeal = shop.Get<ShopNightServices>().Vandalized ? 0 : shop.Attractiveness;
+        int appeal = shop.Get<ShopNightServices>().Vandalized ? 0 : shop.Get<ShopAttraction>().Attractiveness;
         int count = (appeal >= 200 ? 1 : 0) + (appeal >= 250 ? 1 : 0) + (appeal >= 500 ? 1 : 0);
-        var request = new RegularVisitorAttendance(shop.Player, count, shop.WentOutLastNight ? 1 : 0);
+        var request = new RegularVisitorAttendance(shop.Player, count, shop.Get<ShopTravel>().WentOutLastNight ? 1 : 0);
         shop.Runtime?.Events.Publish(request);
         return (int)Math.Clamp((long)request.Count - request.OutingPenalty, 0, 6);
     }
@@ -166,7 +168,7 @@ internal sealed class RegularVisitors : IComponent
                 day.TryEnqueue(new ShopVisit(display.Customer) { Attraction = display.Item.Definition.Id });
             if (arrived) count--;
         }
-        if (shop.SkipIntro ? day.Day == 1 : day.Day <= 13) return;
+        if (shop.Get<RunOpening>().SkipIntro ? day.Day == 1 : day.Day <= 13) return;
         if (count <= 0) return;
         count = GenerateFactionGuests(day, count);
         var eligible = new List<(ResourceId Id, int Weight)>();
@@ -175,7 +177,7 @@ internal sealed class RegularVisitors : IComponent
         {
             var id = entry.Id;
             if (!day.CanDrawRegular(id)) continue;
-            int weight = shop.Attractiveness < 400 ? entry.Early : shop.Attractiveness < 650 ? entry.Middle : entry.Late;
+            int weight = shop.Get<ShopAttraction>().Attractiveness < 400 ? entry.Early : shop.Get<ShopAttraction>().Attractiveness < 650 ? entry.Middle : entry.Late;
             if (weight > 0) { eligible.Add((id, weight)); total += weight; }
         }
         while (count > 0 && total > 0)

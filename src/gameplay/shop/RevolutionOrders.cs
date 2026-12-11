@@ -1,3 +1,5 @@
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Players;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using ProbablyOverhaul.Content;
@@ -23,7 +25,7 @@ internal static class RevolutionOrders
         (new ResourceId("ps", "shop_order", id), StockItem.Item(item), quantity, credits, reputation, alias);
 
     private static bool HasAccess(ShopSession shop) => shop.Get<ShopOrderBoard>().AcceptingRequests.Value &&
-        shop.Player.Properties.GetOrDefault(ShopReputationProperties.RevolutionRequests);
+        shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.RevolutionRequests);
 
     internal static void Register(RegistrationPlan plan)
     {
@@ -58,12 +60,12 @@ internal static class RevolutionOrders
                 {
                     if ((int?)scope.State["lastDay"] == day) return;
                     scope.State["lastDay"] = day;
-                    if (!HasAccess(shop) || !shop.SkipIntro && day <= 8) return;
+                    if (!HasAccess(shop) || !shop.Get<RunOpening>().SkipIntro && day <= 8) return;
                     var rng = GameplayRandom.Current;
                     bool issue = (day % 7) switch
                     {
                         5 => rng.Next(100) < 80,
-                        1 => shop.Player.Properties.GetOrDefault(ShopReputationProperties.ExtraRevolutionRequests),
+                        1 => shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.ExtraRevolutionRequests),
                         _ => false
                     };
                     if (issue) shop.Get<ShopOrderBoard>().TryIssueOrder(requests[rng.Next(requests.Length)].Id, senders[rng.Next(senders.Length)]);

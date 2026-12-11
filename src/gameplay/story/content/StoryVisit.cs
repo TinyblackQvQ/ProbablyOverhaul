@@ -70,7 +70,7 @@ internal sealed class StoryVisit
                 visit.RestoreConversation(model);
             }
             if (model.Finished) return;
-            conversation.Binding = shop.Conversation.Open(model, () =>
+            conversation.Binding = shop.Get<DialogueSession>().Open(model, () =>
             {
                 onEnd?.Invoke(shop, scope);
                 if (ReferenceEquals(shop.CurrentVisit, visit) && shop.CurrentCustomer.Trade == null) shop.TryDismissCustomer();

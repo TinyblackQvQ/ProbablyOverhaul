@@ -24,12 +24,12 @@ public partial class ShopSession
             if (parent == null || storage == null || slot < 0) return null;
             return new ShopWindowTarget(parent,storage,slot,item);
         }
-        if (IsOutside)
+        if (Get<ShopTravel>().IsOutside)
         {
-            if (ReferenceEquals(item,Player.Carry[CarrySlot.LeftHand])) return new ShopWindowTarget(OutingPocket.LeftHand,item);
-            if (ReferenceEquals(item,Player.Carry[CarrySlot.Backpack])) return new ShopWindowTarget(OutingPocket.Backpack,item);
-            if (ReferenceEquals(item,Player.Carry[CarrySlot.RightHand])) return new ShopWindowTarget(OutingPocket.RightHand,item);
-            if (slots?.Holder == OutingGround && OutingGround != null) return new ShopWindowTarget(OutingPocket.Ground,item);
+            if (ReferenceEquals(item,Player.Get<PlayerCarryInventory>()[CarrySlot.LeftHand])) return new ShopWindowTarget(OutingPocket.LeftHand,item);
+            if (ReferenceEquals(item,Player.Get<PlayerCarryInventory>()[CarrySlot.Backpack])) return new ShopWindowTarget(OutingPocket.Backpack,item);
+            if (ReferenceEquals(item,Player.Get<PlayerCarryInventory>()[CarrySlot.RightHand])) return new ShopWindowTarget(OutingPocket.RightHand,item);
+            if (slots?.Holder == Get<ShopTravel>().OutingGround && Get<ShopTravel>().OutingGround != null) return new ShopWindowTarget(OutingPocket.Ground,item);
         }
         for (int i = 0; i < grids.Length; i++)
         {

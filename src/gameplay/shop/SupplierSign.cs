@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using ProbablyOverhaul.Agriculture;
 using ProbablyOverhaul.Gameplay;
@@ -21,14 +22,14 @@ internal sealed class SupplierSign : IDisplayVisitor, ISharableComponent
     public int Chance(ShopSession shop) => 75;
     public ResourceId SelectCustomer(ShopSession shop) => shop.Get<SupplierDisplay>().PickDailyDisplayCustomer(sign, () =>
     {
-        int lower = Math.Max(0,(int)shop.Player.Reputation.ForFaction(FactionRanks.Lower).Amount + 25);
-        int market = Math.Max(0,(int)shop.Player.Reputation.ForFaction(FactionRanks.Market).Amount);
+        int lower = Math.Max(0,(int)shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Lower).Amount + 25);
+        int market = Math.Max(0,(int)shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Market).Amount);
         return market > 0 && GameplayRandom.Current.Next(market + lower) < market ? thief : scavenger;
     });
     internal static void Stock(ShopSession shop, string kind, bool thief)
     {
         if (shop.CurrentVisit?.TryGet<ICustomerStock>(out var goods) != true) return;
-        int standing=(int)shop.Player.Reputation.ForFaction(thief ? FactionRanks.Market : FactionRanks.Lower).Amount;
+        int standing=(int)shop.Player.Get<PlayerReputation>().ForFaction(thief ? FactionRanks.Market : FactionRanks.Lower).Amount;
         bool large = thief && kind != "Food";
         int chance = (large ? 50 : 25) + Math.Max(large ? -25 : -15, standing/2);
         int chance2 = 10 + Math.Max(-5, standing/5);

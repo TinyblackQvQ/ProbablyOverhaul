@@ -147,6 +147,13 @@ public sealed class NewGameCatalog
     private readonly List<DifficultyDefinition> difficulties = new List<DifficultyDefinition>();
     public IReadOnlyList<StartingScenarioDefinition> Scenarios { get; }
     public IReadOnlyList<DifficultyDefinition> Difficulties { get; }
+    private readonly List<RunModeDefinition> modes = new();
+    private readonly Dictionary<ResourceId, RunEndingDefinition> endings = new();
+    public IReadOnlyList<RunModeDefinition> Modes { get; }
+    public IReadOnlyDictionary<ResourceId, RunEndingDefinition> Endings { get; }
+    public RunModeDefinition GetMode(ResourceId id) => Get(Modes, id);
+    internal void Register(RunModeDefinition mode) => Register(modes, mode);
+    internal void Register(RunEndingDefinition ending) => endings[ending.Id] = ending;
     public bool IsReady { get; private set; }
     public int StartingPerkLimit { get; internal set; } = NewGameSetup.BasePerkLimit;
     public int StartingPerkBudget { get; internal set; } = NewGameSetup.PointBudget;
@@ -161,6 +168,8 @@ public sealed class NewGameCatalog
 
     internal NewGameCatalog()
     {
+        Modes = modes.AsReadOnly();
+        Endings = new System.Collections.ObjectModel.ReadOnlyDictionary<ResourceId, RunEndingDefinition>(endings);
         Scenarios = scenarios.AsReadOnly();
         Difficulties = difficulties.AsReadOnly();
     }
@@ -194,6 +203,8 @@ public sealed class NewGameCatalog
 
     internal void Publish()
     {
+        foreach (var definition in modes) definition.Freeze();
+        foreach (var definition in endings.Values) definition.Freeze();
         foreach (var definition in difficulties) definition.Freeze();
         IsReady = true;
     }

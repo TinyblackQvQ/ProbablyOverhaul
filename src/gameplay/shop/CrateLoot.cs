@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Agriculture;
 using System;
 using System.Collections.Generic;
@@ -193,7 +194,7 @@ internal static class CrateLoot
 {
     private static ResourceId Key(string name) => new("ps", "loot_table", "loot_crate_" + name);
     internal static ItemLootContext Context(ShopSession shop) =>
-        new(shop.ItemFactory, GameplayRandom.Current, shop.Day, shop.SkipIntro, shop.Player.Properties.Get(ShopPlayerProperties.Luck), shop);
+        new(shop.ItemFactory, GameplayRandom.Current, shop.Day, shop.Get<RunOpening>().SkipIntro, shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.Luck), shop);
     internal static void Offer(ShopSession shop, string name, bool stolen = true)
     {
         var item = shop.Catalog.Results.Get(ShopLoot.Tables)[Key(name)].Roll(Context(shop));

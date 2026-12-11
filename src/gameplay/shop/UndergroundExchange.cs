@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -103,7 +104,7 @@ internal sealed class UndergroundExchange : IHostStateComponent, IHostComponentL
     }
     internal List<IGameItem> Settle(ShopSession session, ShopGrid trash)
     {
-        if (!Unlocked || lastNight == session.Day || session.Player.Properties.GetOrDefault(ShopReputationProperties.MarketContrabandRefused)) return null;
+        if (!Unlocked || lastNight == session.Day || session.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.MarketContrabandRefused)) return null;
         lastNight = session.Day;
         var retainedWaste = new ResourceId("ps", "category", "retained_in_trash");
         var source = new List<IGameItem>();
@@ -140,7 +141,7 @@ internal sealed class UndergroundExchange : IHostStateComponent, IHostComponentL
             for (int i = matches.Count - 1; i >= 0; i--)
                 if (matches[i].Lifecycle == ItemLifecycle.Alive) matches[i].Destroy();
             deliveries.AddRange(rewards);
-            session.Player.Reputation.ForFaction(FactionRanks.Market).Change(75d / 400 + offer.MarketReputation);
+            session.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Market).Change(75d / 400 + offer.MarketReputation);
         }
         return deliveries;
     }

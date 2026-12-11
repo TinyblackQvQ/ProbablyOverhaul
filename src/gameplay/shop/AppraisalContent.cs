@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -134,13 +135,13 @@ internal static class AppraisalContent
             },onEnd:(shop,_) => {
                 var pool=AppraisalGuild.Pool(shop);
                 if (pool.Length==0) return;
-                var ctx=new ItemLootContext(shop.ItemFactory,GameplayRandom.Current,shop.Day,shop.SkipIntro);
+                var ctx=new ItemLootContext(shop.ItemFactory,GameplayRandom.Current,shop.Day,shop.Get<RunOpening>().SkipIntro);
                 var type=random?pool[ctx.Random.Next(pool.Length)]:shop.Catalog.Results.Get(BuiltInFlows.AppraisalTypes)[HandType];
                 int count=random?ctx.Random.Next(2,5):2;
                 for(int i=0;i<count;i++)
                 {
                     var item=type.Create.Value(ctx);
-                    if(item!=null && !shop.PlaceCustomerProperty(item)) item.Destroy();
+                    if(item!=null && !shop.Get<ShopCounterTrade>().PlaceCustomerProperty(item)) item.Destroy();
                 }
             }, trade:new CustomerTrade {AllowsBargaining=false},recurring:true,
                 assemble:v=>v.Set<IAppraisalClient>(new AppraisalClient(v))).Register(plan,CustomerPortraits.Scavenger);

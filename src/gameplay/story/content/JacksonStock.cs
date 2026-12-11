@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using System;
 using System.Linq;
 using ProbablyOverhaul.Agriculture;
@@ -17,7 +18,7 @@ internal static partial class WaterMerchants
 
     private static void OfferJacksonModule(ShopSession shop, string id) =>
         ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item(id), module => module.Get<IModuleLootRoll>().Roll(GameplayRandom.Current,
-            shop.SkipIntro || shop.Day >= 21));
+            shop.Get<RunOpening>().SkipIntro || shop.Day >= 21));
 
     private static void OfferJacksonModules(ShopSession shop, string[] pool, int chance)
     {

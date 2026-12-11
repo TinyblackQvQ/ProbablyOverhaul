@@ -180,9 +180,9 @@ public partial class UnityShopScene
             foreach (var item in items)
             {
                 if (from.Storage is IItemExportPolicy policy && !policy.CanExportItem(item)) continue;
-                if (VisitTradeStock.Contains(shop.CurrentVisit, item) || to.Window != null && !shop.CanOpenWindow(to.Window, readOnly: true)) continue;
+                if (VisitTradeStock.Contains(shop.CurrentVisit, item) || to.Window != null && !shop.Get<ShopItemActions>().CanOpenWindow(to.Window, readOnly: true)) continue;
                 bool inspecting = VisitTradeStock.Contains(shop.CurrentVisit, occupant) || to.Window != null && VisitTradeStock.Contains(shop.CurrentVisit, to.Window.Root);
-                if (inspecting && shop.TryCommissionWork(occupant, item, out _) && ShopSession.MayDropOn(item, occupant)) { usable = true; break; }
+                if (inspecting && shop.Get<ShopItemActions>().TryCommissionWork(occupant, item, out _) && ShopItemActions.MayDropOn(item, occupant)) { usable = true; break; }
                 if (!inspecting && checkExchange && put.Accepted)
                 {
                     var result = ItemDropTarget.Offer(occupant, item, ItemDropPhase.Preview, out _);
@@ -191,7 +191,7 @@ public partial class UnityShopScene
                     break;
                 }
                 if (inspecting ? item.TryGet<Gameplay.IItemInspectionTool>(out var tool) && tool.CanInspect(occupant)
-                    : ShopSession.MayDropOn(item, occupant)) { slotPutHint = null; usable = true; break; }
+                    : ShopItemActions.MayDropOn(item, occupant)) { slotPutHint = null; usable = true; break; }
             }
             if (!to.Locate(occupant, out var placement)) return;
             int pos = placement.OriginIndex - to.Region.Start;

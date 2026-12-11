@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -81,20 +82,13 @@ internal sealed partial class ShopRunSummary : IWindow
 
     private (string Reason, string Description) EndingText()
     {
-        var id = shop.Ending.Contains("::") ? ResourceId.Parse(shop.Ending) : new ResourceId("ps","ending",shop.Ending);
+        var outcome = shop.Get<RunOutcome>();
+        if (outcome.Definition is { } definition)
+            return (definition.Reason.Value, definition.Description?.Value ?? "");
+        var id = outcome.Ending.Contains("::") ? ResourceId.Parse(outcome.Ending) : new ResourceId("ps", "ending", outcome.Ending);
         var text = shop.Texts.ForSource(id.Source);
         text.TryGet(id.LocalId + ":reason", out var reason);
         text.TryGet(id.LocalId + ":description", out var description);
-        if (id.Source == ResourceId.VanillaSource)
-        {
-            string reasonId = id.Id switch { "buyout_mortgage" => "buyout", "lou_bombed" or "lou_bombed_debt" => "bombed", _ => id.Id };
-            string key = "mech_end_" + reasonId + "_reason";
-            if (string.IsNullOrEmpty(reason)) reason = M(key);
-            if (reason == key) reason = null;
-            key = "mech_end_" + (id.Id == "lou_bombed_debt" ? "lou_debt" : id.Id) + "_desc";
-            if (string.IsNullOrEmpty(description)) description = M(key);
-            if (description == key) description = null;
-        }
         return (reason ?? T("ending_unknown", "Game Over"), description ?? "");
     }
 
@@ -217,7 +211,7 @@ internal sealed partial class ShopRunSummary : IWindow
 
     private void Header(SummaryLayout b)
     {
-        var scenario = shop.Catalog.Results.Get(BuiltInFlows.StartingScenarios).Scenarios.FirstOrDefault(s => s.Id.Equals(shop.StartingScenarioId));
+        var scenario = shop.Catalog.Results.Get(BuiltInFlows.StartingScenarios).Scenarios.FirstOrDefault(s => s.Id.Equals(shop.Get<RunOpening>().StartingScenarioId));
         b.BeginRow(24,TextAnchor.MiddleLeft);
         Sprite icon = scenario?.Icon is ResourceId graphic ? visuals.Assets.GetSprite(graphic) :
             scenario?.Id.Source == ResourceId.VanillaSource ? b.Art("icons_" + scenario.Id.Id) : null;
@@ -235,7 +229,7 @@ internal sealed partial class ShopRunSummary : IWindow
         Label(b,scenario?.Title?.Value ?? scenario?.Id.Id ?? "",52,White,heading:true,wrap:false);
         Label(b,EndingText().Reason,24,Cream,bold:true,wrap:false);
         b.End();
-        if (shop.Difficulty is {} difficulty)
+        if (shop.Get<RunOpening>().Difficulty is {} difficulty)
         {
             b.BeginPanel(300,96,TextAnchor.MiddleCenter,8,8);
             var title = Label(b,difficulty.Title?.Value ?? difficulty.Id.Id,32,White,heading:true,wrap:false);

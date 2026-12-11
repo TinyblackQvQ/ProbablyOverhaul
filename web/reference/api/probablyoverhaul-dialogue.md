@@ -75,7 +75,7 @@ public sealed class DialogueLine
 Executes the supplied conversation. Only the active UI binding is local to the executor.
 
 ```csharp
-public sealed class DialogueSession
+public sealed class DialogueSession : IComponent
 ```
 <small>类型：class · 源码：<code>src/hosts/dialogue/DialogueSession.cs</code></small>
 

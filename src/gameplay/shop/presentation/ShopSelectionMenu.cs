@@ -30,15 +30,15 @@ public partial class UnityShopScene
                 locations.Add(item,new ShopWindowTarget(window.Target,window.Storage,positionInWindow.MainIndex,item));
             else return false;
         }
-        bool Present(IGameItem item) => shop.CanInteractWith(locations[item]);
+        bool Present(IGameItem item) => shop.Get<ShopItemActions>().CanInteractWith(locations[item]);
         bool Allowed() => Array.TrueForAll(items,Present);
         if (!Allowed()) return false;
         var actions = new List<ItemContextAction>();
         DialogueText Label(string field) => shop.Texts.Bind(ItemActionText.Menu, field);
         var heldTools = shop.AccessibleHeldItems().Where(i => i.TryGet<INameWriterTool>(out _) ||
             i.TryGet<ILabelWriterTool>(out _) || i.TryGet<IMeasuredLabelTool>(out _)).ToArray();
-        bool CanWrite<T>(IGameItem item) where T : class,IItemTargetTool => shop.UseHeldWriter<T>(heldTools,locations[item],false);
-        bool Write<T>(IGameItem item) where T : class,IItemTargetTool => shop.UseHeldWriter<T>(heldTools,locations[item],true);
+        bool CanWrite<T>(IGameItem item) where T : class,IItemTargetTool => shop.Get<ShopItemActions>().UseHeldWriter<T>(heldTools,locations[item],false);
+        bool Write<T>(IGameItem item) where T : class,IItemTargetTool => shop.Get<ShopItemActions>().UseHeldWriter<T>(heldTools,locations[item],true);
         if (Array.TrueForAll(items,CanWrite<INameWriterTool>))
             actions.Add(new ItemContextAction(Label("batch_rename"), () => Windows.Mount(new ItemNameWindow(items,CanWrite<INameWriterTool>,Write<INameWriterTool>)),
                 () => Array.TrueForAll(items,CanWrite<INameWriterTool>)));
@@ -48,9 +48,9 @@ public partial class UnityShopScene
                 () => Array.TrueForAll(items,CanWrite<ILabelWriterTool>)));
         bool Match(IGameItem item,bool apply)
         {
-            if (!Present(item) || !shop.CanUseHeldItem(item)) return false;
+            if (!Present(item) || !shop.Get<ShopItemActions>().CanUseHeldItem(item)) return false;
             foreach (var held in heldTools)
-                if (held.TryGet<IMeasuredLabelTool>(out var meter) && shop.CanUseHeldItem(held) && meter.CanCorrectLabel(item,shop))
+                if (held.TryGet<IMeasuredLabelTool>(out var meter) && shop.Get<ShopItemActions>().CanUseHeldItem(held) && meter.CanCorrectLabel(item,shop))
                     return !apply || meter.CorrectLabel(item,shop);
             return false;
         }

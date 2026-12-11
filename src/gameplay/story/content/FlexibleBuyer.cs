@@ -49,7 +49,7 @@ internal static class FlexibleBuyer
             shop.CurrentVisit.Set<ICustomerInterests>(interests[Array.IndexOf(kinds, chosen)]);
             shop.CurrentVisit.Data["emptyStock"] = totals.Count == 0;
             if (GameplayRandom.Current.Next(100) < 66)
-                shop.CurrentVisit.RequireVariety = inventory.Where(i => Eligible(i) && i.Categories.Contains(chosen))
+                shop.CurrentVisit.Get<VisitTrading>().RequireVariety = inventory.Where(i => Eligible(i) && i.Categories.Contains(chosen))
                     .Select(i => i.Definition.Id).Distinct().Take(4).Count() == 4;
         }
 

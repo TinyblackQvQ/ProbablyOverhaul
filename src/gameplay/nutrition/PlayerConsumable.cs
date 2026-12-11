@@ -18,11 +18,11 @@ public abstract class PlayerConsumable : ItemComponent, IPlayerItemUse
 public class DrinkWine : PlayerConsumable
 {
     protected override bool Available(Player player) =>
-        player.Properties.Get(ShopPlayerProperties.AlcoholDependence) && Owner.Get<Machines.IWineBottle>().AlcoholStrength > 0;
+        player.Get<PlayerProperties>().Get(ShopPlayerProperties.AlcoholDependence) && Owner.Get<Machines.IWineBottle>().AlcoholStrength > 0;
     protected override bool Consume(Player player)
     {
         if (!Owner.Get<IDrinkableAlcohol>().TryDrink(out int level)) return false;
-        player.Properties.Set(ShopPlayerProperties.DaysSinceAlcoholUse, -level);
+        player.Get<PlayerProperties>().Set(ShopPlayerProperties.DaysSinceAlcoholUse, -level);
         return true;
     }
 }
@@ -31,10 +31,10 @@ public class UseNicotine : PlayerConsumable
 {
     private readonly int reliefDays;
     public UseNicotine(int reliefDays = 3) => this.reliefDays = reliefDays;
-    protected override bool Available(Player player) => player.Properties.Get(ShopPlayerProperties.NicotineDependence);
+    protected override bool Available(Player player) => player.Get<PlayerProperties>().Get(ShopPlayerProperties.NicotineDependence);
     protected override bool Consume(Player player)
     {
-        player.Properties.Set(ShopPlayerProperties.DaysSinceNicotineUse, -reliefDays);
+        player.Get<PlayerProperties>().Set(ShopPlayerProperties.DaysSinceNicotineUse, -reliefDays);
         Owner.Destroy();
         return true;
     }

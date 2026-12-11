@@ -67,7 +67,7 @@ internal static class FacilityTransfers
             {
                 var source = from.Window == null ? new ShopWindowTarget(from.Area,placement.Item) :
                     new ShopWindowTarget(from.Window,from.Storage,placement.MainIndex,placement.Item);
-                if (shop.DropOn(source,targetWindow) == Gameplay.ItemDropResult.Accept) applied++;
+                if (shop.Get<ShopItemActions>().DropOn(source,targetWindow) == Gameplay.ItemDropResult.Accept) applied++;
             }
             return applied;
         }

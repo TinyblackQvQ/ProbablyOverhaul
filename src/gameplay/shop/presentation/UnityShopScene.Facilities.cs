@@ -31,12 +31,12 @@ public partial class UnityShopScene
         foreach (var binding in visuals.Facilities)
         {
             var face = new FacilityFace { Id=binding.Key,Draw=binding.Value.Draw };
-            face.Refresh=()=>face.Draw(face.Item!=null && !shop.IsOutside ? visuals.SpriteFor(face.Item) : null);
+            face.Refresh=()=>face.Draw(face.Item!=null && !shop.Get<ShopTravel>().IsOutside ? visuals.SpriteFor(face.Item) : null);
             binding.Value.Bind(() =>
             {
                 var itemTarget = face.Item != null ? new ShopWindowTarget(ShopArea.Facilities, face.Item) : null;
                 if (TryUseQuickToolControl(binding.Key.FullId, itemTarget)) return;
-                if (face.Item != null && !shop.IsOutside) OpenItemWindow(ShopArea.Facilities, face.Item);
+                if (face.Item != null && !shop.Get<ShopTravel>().IsOutside) OpenItemWindow(ShopArea.Facilities, face.Item);
             });
             if (binding.Value.Target != null && binding.Value.Target.GetComponent<ShopFixtureDrop>() == null)
                 binding.Value.Target.AddComponent<ShopFixtureDrop>().Facility = binding.Key;
@@ -45,7 +45,7 @@ public partial class UnityShopScene
                 var hint = binding.Value.Target.AddComponent<ShopFixtureHint>();
                 hint.Prompt = FixturePrompt.Caption;
                 hint.CustomControlId = binding.Key;
-                hint.Caption = () => face.Item != null && !shop.IsOutside ? face.Item.DisplayName : null;
+                hint.Caption = () => face.Item != null && !shop.Get<ShopTravel>().IsOutside ? face.Item.DisplayName : null;
                 hint.Hover = HoverFixture;
                 customHints.Add(hint);
             }
@@ -76,7 +76,7 @@ public partial class UnityShopScene
         {
             if (rect == null) return;
             surrounding?.Invoke(face.Item != null);
-            bool visible = face.Item != null && !shop.IsOutside;
+            bool visible = face.Item != null && !shop.Get<ShopTravel>().IsOutside;
             if (rect.gameObject.activeSelf != visible) rect.gameObject.SetActive(visible);
             if (face.Item == null) return;
             var sprite = visuals.SpriteFor(face.Item);
@@ -88,7 +88,7 @@ public partial class UnityShopScene
             var itemTarget = face.Item != null ? new ShopWindowTarget(ShopArea.Facilities, face.Item) : null;
             if (TryUseQuickToolControl(id.FullId, itemTarget)) return;
             if (quickTool != null && face.Item != null)
-                shop.DropOn(quickTool, itemTarget);
+                shop.Get<ShopItemActions>().DropOn(quickTool, itemTarget);
         });
         button.transition = Selectable.Transition.None;
         ShopHoverOutline.Bind(button,spriteHighlight);
@@ -98,8 +98,8 @@ public partial class UnityShopScene
     private void RefreshFacilities()
     {
         var view=GetView(ShopArea.Facilities);
-        if (view==null || facilityLayoutVersion==view.Grid.PlacementVersion && facilityOutside==shop.IsOutside) return;
-        facilityLayoutVersion=view.Grid.PlacementVersion; facilityOutside=shop.IsOutside;
+        if (view==null || facilityLayoutVersion==view.Grid.PlacementVersion && facilityOutside==shop.Get<ShopTravel>().IsOutside) return;
+        facilityLayoutVersion=view.Grid.PlacementVersion; facilityOutside=shop.Get<ShopTravel>().IsOutside;
         shop.TryGet<ShopFacilities>(out var facilities);
         foreach (var face in facilityFaces.Values)
         {
@@ -116,7 +116,7 @@ public partial class UnityShopScene
             if (!facilityFaces.ContainsKey(place.Item.Definition.Id))
                 independent.Add(place.Item);
         view.Root.gameObject.SetActive(false);
-        if (independent.Count > 0 && !shop.IsOutside)
+        if (independent.Count > 0 && !shop.Get<ShopTravel>().IsOutside)
             BuildFacilityDock(view, independent);
     }
 
@@ -185,10 +185,10 @@ public partial class UnityShopScene
 
             var button = WindowUI.Button(slot, cellBg, () =>
             {
-                if (shop.IsOutside || facility.Lifecycle != ItemLifecycle.Alive) return;
+                if (shop.Get<ShopTravel>().IsOutside || facility.Lifecycle != ItemLifecycle.Alive) return;
                 var itemTarget = new ShopWindowTarget(ShopArea.Facilities, facility);
                 if (TryUseQuickToolControl(facility.Definition.Id.FullId, itemTarget)) return;
-                if (quickTool != null) { shop.DropOn(quickTool, itemTarget); return; }
+                if (quickTool != null) { shop.Get<ShopItemActions>().DropOn(quickTool, itemTarget); return; }
                 OpenItemWindow(ShopArea.Facilities, facility);
             });
             button.transition = Selectable.Transition.None;

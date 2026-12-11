@@ -11,8 +11,8 @@ public sealed class RegularVisitorAttendance
     internal RegularVisitorAttendance(Player player, int count, int outingPenalty)
     {
         Player = player;
-        player.Properties.TryGet(ShopPlayerProperties.VisitorAdjustment, out int adjustment);
-        player.Properties.TryGet(ShopPlayerProperties.WaiveOutingPenalty, out bool waived);
+        player.Get<PlayerProperties>().TryGet(ShopPlayerProperties.VisitorAdjustment, out int adjustment);
+        player.Get<PlayerProperties>().TryGet(ShopPlayerProperties.WaiveOutingPenalty, out bool waived);
         Count = (int)System.Math.Clamp((long)count + adjustment, int.MinValue, int.MaxValue);
         OutingPenalty = waived ? 0 : outingPenalty;
     }

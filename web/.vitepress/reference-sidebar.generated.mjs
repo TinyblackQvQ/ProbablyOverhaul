@@ -17,7 +17,7 @@ export const referenceSidebar = [
         "collapsed": true,
         "items": [
           {
-            "text": "开局与难度 (2)",
+            "text": "开局与难度 (4)",
             "link": "/reference/flows/run/newgame"
           },
           {
@@ -151,7 +151,7 @@ export const referenceSidebar = [
         "link": "/reference/hosts/"
       },
       {
-        "text": "GameRun (1)",
+        "text": "GameRun (3)",
         "link": "/reference/hosts/game-run"
       },
       {
@@ -159,11 +159,11 @@ export const referenceSidebar = [
         "link": "/reference/hosts/player"
       },
       {
-        "text": "ShopSession (36)",
+        "text": "ShopSession (49)",
         "link": "/reference/hosts/shop-session"
       },
       {
-        "text": "ShopVisit (36)",
+        "text": "ShopVisit (37)",
         "link": "/reference/hosts/shop-visit"
       },
       {
@@ -271,7 +271,7 @@ export const referenceSidebar = [
         "link": "/reference/api/probablyoverhaul-medical"
       },
       {
-        "text": "NewGame (23)",
+        "text": "NewGame (27)",
         "link": "/reference/api/probablyoverhaul-newgame"
       },
       {
@@ -315,7 +315,7 @@ export const referenceSidebar = [
         "link": "/reference/api/probablyoverhaul-settings"
       },
       {
-        "text": "Shop (315)",
+        "text": "Shop (325)",
         "link": "/reference/api/probablyoverhaul-shop"
       },
       {

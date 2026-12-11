@@ -109,8 +109,8 @@ internal sealed partial class InputScenarios : MonoBehaviour
             yield return AppraisalTypes();
             fixture.SetDay(2);
             Scene.Session.Player.Get<IPlayerWallet>().SetBalance(100000);
-            Check(Scene.Session.TryTravelTo(Id("outside_destination/dr_jackson")), "enter Jackson for the capture");
-            Check(Scene.Session.CanDiscussTrade,"the wall tablet is available directly on arrival");
+            Check(Scene.Session.Get<ShopTravel>().TryTravelTo(Id("outside_destination/dr_jackson")), "enter Jackson for the capture");
+            Check(Scene.Session.Get<ShopCounterTrade>().CanDiscussTrade,"the wall tablet is available directly on arrival");
             yield return CaptureJackson(Scene.Session);
             yield break;
         }
@@ -166,17 +166,17 @@ internal sealed partial class InputScenarios : MonoBehaviour
     private IEnumerator Ground()
     {
         var shop=Scene.Session;
-        if(!shop.IsShutterOpen)shop.SetShutterOpen(true);
-        while(!shop.CanCloseShutter && shop.Get<ShopVisitQueue>().TryCallNext())
+        if(!shop.Get<ShopStorefront>().IsShutterOpen)shop.Get<ShopStorefront>().SetShutterOpen(true);
+        while(!shop.Get<ShopStorefront>().CanCloseShutter && shop.Get<ShopVisitQueue>().TryCallNext())
         {
-            for(int i=0;i<25 && shop.Conversation.IsActive;i++) shop.Conversation.Advance();
+            for(int i=0;i<25 && shop.Get<DialogueSession>().IsActive;i++) shop.Get<DialogueSession>().Advance();
             if(!shop.TryDismissCustomer())break;
         }
-        shop.SetShutterOpen(false);
+        shop.Get<ShopStorefront>().SetShutterOpen(false);
         yield return WednesdayTransitCard();
-        Check(shop.TryTravelTo(Id("outside_destination/dumping_ground")),"enter dumping ground");
+        Check(shop.Get<ShopTravel>().TryTravelTo(Id("outside_destination/dumping_ground")),"enter dumping ground");
         var a=Item("water_test_strip"); var b=Item("water_test_strip");
-        var grid=shop.OutingGround;
+        var grid=shop.Get<ShopTravel>().OutingGround;
         Check(grid.Place(a,1,0) && grid.Place(b,2,0),"place two separate items with free cells before and after them");
         yield return null; yield return null;
         var hit=Scene.TravelLayer.GetComponentsInChildren<OutingGridInput>().Single(o=>o.Pocket==OutingPocket.Ground);
@@ -194,7 +194,7 @@ internal sealed partial class InputScenarios : MonoBehaviour
         Check(grid.GetItem(1,1)==a && grid.GetItem(2,1)==b,"dragging one of the selected items moves both on the ground");
         yield return GroundPointerChecks();
         yield return GroundContainerChecks(a,b);
-        Check(shop.TryReturnFromOutside(true),"return from scavenging");
+        Check(shop.Get<ShopTravel>().TryReturnFromOutside(true),"return from scavenging");
         fixture.SetDay(2);
         yield return null;
     }
@@ -202,12 +202,12 @@ internal sealed partial class InputScenarios : MonoBehaviour
     {
         var shop=Scene.Session;
         shop.Player.Get<IPlayerWallet>().SetBalance(100000);
-        Check(shop.TryTravelTo(Id("outside_destination/dr_jackson")),"enter Jackson's independent counters");
-        Check(shop.CanDiscussTrade,"Jackson is open for trade on arrival");
+        Check(shop.Get<ShopTravel>().TryTravelTo(Id("outside_destination/dr_jackson")),"enter Jackson's independent counters");
+        Check(shop.Get<ShopCounterTrade>().CanDiscussTrade,"Jackson is open for trade on arrival");
         yield return CaptureJackson(shop);
-        for(int n=0;n<128 && shop.MerchantStockPageCount<2;n++)
+        for(int n=0;n<128 && shop.Get<ShopCounterTrade>().MerchantStockPageCount<2;n++)
             Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(Item("animal_cage")),"offer a stock fixture");
-        Check(shop.MerchantStockPageCount>=2,"stock overflows the first page");
+        Check(shop.Get<ShopCounterTrade>().MerchantStockPageCount>=2,"stock overflows the first page");
         yield return null; yield return null;
         var layer=Scene.TravelLayer;
         var area=layer.Find("Merchant counters") as RectTransform;
@@ -230,19 +230,19 @@ internal sealed partial class InputScenarios : MonoBehaviour
         Check(!prev.interactable && next.interactable,"first page disables previous and enables next");
         yield return Screenshot("paging");
         yield return pointer.Click(next);
-        Check(shop.MerchantStockPage==2 && prev.interactable,"next page responds to mouse");
+        Check(shop.Get<ShopCounterTrade>().MerchantStockPage==2 && prev.interactable,"next page responds to mouse");
         int originalWidth=Screen.width;
         Screen.SetResolution(originalWidth==1024 ? 1280 : 1024, originalWidth==1024 ? 720 : 768,false);
         while(Screen.width==originalWidth) yield return null;
         yield return null; CheckViewport(); VerifyJacksonControls(shop,area); yield return Screenshot("paging-resized");
         yield return pointer.Click(prev);
-        Check(shop.MerchantStockPage==1,"previous page returns to one");
+        Check(shop.Get<ShopCounterTrade>().MerchantStockPage==1,"previous page returns to one");
         var offer=shop.FrontCounter.Placed.First(p=>shop.Counter.FindInput(p.Item)>=0 && shop.HomeGrid(ShopArea.Counter).FindInput(p.Item)>=0);
         int index=shop.Counter.FindInput(offer.Item);
         Check(shop.TryMove(ShopArea.FrontCounter,offer.MainIndex%shop.FrontCounter.Width,offer.MainIndex/shop.FrontCounter.Width,
                  ShopArea.Counter,index%shop.Counter.Width,index/shop.Counter.Width),"weigh one real item");
         yield return null; yield return null;
-        var quote=shop.QuoteWeighedPurchase();
+        var quote=shop.Get<ShopCounterTrade>().QuoteWeighedPurchase();
         Check(quote!=null && quote.Count==1,"weighed purchase has one item");
         long balance=shop.Player.Get<IPlayerWallet>().Balance;
         var actions=Scene.WindowRoot.GetComponentsInChildren<Button>().Where(b=>b.transform.parent.name=="Actions" && b.interactable).ToList();

@@ -1,3 +1,5 @@
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Components;
 using System;
 using System.Collections.Generic;
@@ -30,8 +32,8 @@ public sealed class ShopCalendar : IHostStateComponent
         foreach (var entry in market.Entries)
             if (!entry.Announced && entry.Start > ownerShop.Day && entry.Definition.Operation?.CanDisclose.Value(ownerShop.Player) == true)
                 disclosedOperations[entry.Definition.Id] = entry.Start;
-        int rumorChance = ownerShop.Player.Properties.GetOrDefault(ShopReputationProperties.MarketRumorChance);
-        if ((ownerShop.Day > 5 || ownerShop.SkipIntro) && rumorChance > 0 && Gameplay.GameplayRandom.Current.Next(100) < rumorChance)
+        int rumorChance = ownerShop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.MarketRumorChance);
+        if ((ownerShop.Day > 5 || ownerShop.Get<RunOpening>().SkipIntro) && rumorChance > 0 && Gameplay.GameplayRandom.Current.Next(100) < rumorChance)
             market.ScheduleRumor(ownerShop.Catalog);
     }
     internal IReadOnlyList<string> LocalNotes(int day) =>

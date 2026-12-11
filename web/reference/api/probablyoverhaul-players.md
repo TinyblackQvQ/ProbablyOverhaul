@@ -63,13 +63,10 @@ public sealed class Player : StatefulComponentHost
 | 分类 | 签名 | 说明 |
 | :--- | :--- | :--- |
 | `static prop` | `static ResourceId DefaultOwnerId { get; }` | — |
-| `prop` | `PlayerCarryInventory Carry { get; }` | — |
 | `prop` | `ItemPossession HeldItems { get; }` | Active holdings across personal and shop inventories, including nested items and equipment. |
 | `prop` | `ShopGrid Inventory { get; private set; }` | Personal storage. Viewing another shop leaves this holder attached to its player. |
 | `prop` | `bool IsMounted { get; }` | — |
 | `prop` | `ResourceId OwnerId { get; }` | Persistent identity used when this player acquires an item. |
-| `prop` | `PlayerProperties Properties { get; }` | — |
-| `prop` | `PlayerReputation Reputation { get; }` | — |
 | `prop` | `ItemRuntimeContext Runtime { get; private set; }` | — |
 | `event` | `Action<Player> DayAdvanced` | — |
 | `static` | `static Player CreateNew(PerkRegistry catalog, IEnumerable<ResourceId> startingPerks = null)` | — |

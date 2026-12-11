@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Dialogue;
@@ -24,7 +25,7 @@ internal static class OdinContact
             shop => shop.Player.Get<StoryFlags>().Get("odin.budget", 350), acceptsRetailMarkup: true,
             bidAdjustmentPercent: (_, item) => item.HeldRestriction() switch { 1 => -17, 2 => -35, 3 => -50, 4 => -75, _ => 0 });
         new StoryVisit("odin/requested_visit", "wanted4Normal", "Odin",
-            (shop, _) => shop.Player.Properties.Get(ShopPlayerProperties.PostedFugitivesVisit) &&
+            (shop, _) => shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.PostedFugitivesVisit) &&
                 shop.Player.Get<StoryFlags>().Get<int>("odin.visitDay") == shop.Day && !shop.Player.Get<StoryFlags>().Get<bool>("odin.unavailable"),
             StoryVisit.Lines("name_odin", "dialog_wanted4normal_", 3), trade: terms, recurring: true, dismissable: true, assemble: visit => WantedEncounters.Odin(visit,350))
             .Register(plan, CustomerPortraits.Fixed("wanted4"));
@@ -43,7 +44,7 @@ internal static class OdinContact
             new ResourceId("ps","story","odin/budget"), ShopSession.StoreScene, scope =>
             {
                 var shop = scope.Scene<ShopSession>();
-                scope.On(shop.TradeCompleted, trade =>
+                scope.On(shop.Get<ShopCounterTrade>().TradeCompleted, trade =>
                 {
                     if (trade.Visit.Customer.Id != "wanted4Normal" || trade.Direction != TradeDirection.PlayerSells) return;
                     var flags = shop.Player.Get<StoryFlags>();
@@ -59,7 +60,7 @@ internal static class OdinContact
             shop.CurrentVisit?.Customer.Id is "wanted4" or "wanted4Normal") return null;
         var name = StoryVisit.Name("name_odin");
         DialogueText T(string key, params object[] args) => new("PhoneDialogue", key, args);
-        bool blacklisted = shop.Player.Properties.GetOrDefault(ShopReputationProperties.RevolutionBuyerBoycott);
+        bool blacklisted = shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.RevolutionBuyerBoycott);
         string first = blacklisted ? "black1" : shop.GetMarketEvents()?.IsActive(MarketContent.Crackdown) == true ? "crack1" : "offer";
         return new Conversation(first, key => key switch
         {

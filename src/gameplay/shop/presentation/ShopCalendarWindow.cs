@@ -165,7 +165,7 @@ public class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWindow, IWi
         art.calendarButton.image.color = tab == 0 ? art.selectedColor : art.normalColor;
         art.nightlyReportButton.image.color = tab == 1 ? art.selectedColor : art.normalColor;
         art.statusButton.image.color = tab == 2 ? art.selectedColor : art.normalColor;
-        if (tab == 1) { SetAttractiveness(shop.Attractiveness, shop.TryGet<Machines.ProjectorDisplay>(out var display) ? display.Bonus : 0, shop.TrashPenalty); ShowLog(); }
+        if (tab == 1) { SetAttractiveness(shop.Get<ShopAttraction>().Attractiveness, shop.TryGet<Machines.ProjectorDisplay>(out var display) ? display.Bonus : 0, shop.Get<ShopAttraction>().TrashPenalty); ShowLog(); }
         if (tab == 2) { UpdateStatus(); ShowPerks(); }
     }
 
@@ -254,10 +254,10 @@ public class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWindow, IWi
         SetText(art.currentCreditTMP, funds);
         SetText(art.totalWealthTMP, wealth);
         bool showCredit = shop.Player.Get<Story.StoryFlags>().Get<bool>(Story.Content.ShopStoryContent.StampsIntroduced) &&
-            shop.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess);
+            shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.CommissaryAccess);
         art.redeemedTokenTMP.gameObject.SetActive(showCredit);
         art.redeemedTokenTitle.SetActive(showCredit);
-        if (showCredit) SetText(art.redeemedTokenTMP, shop.Texts.Bind(CalendarId,"tokens").Format(shop.Player.Properties.Get(CommissaryStock.Credit)));
+        if (showCredit) SetText(art.redeemedTokenTMP, shop.Texts.Bind(CalendarId,"tokens").Format(shop.Player.Get<PlayerProperties>().Get(CommissaryStock.Credit)));
     }
 
     public void Refresh()
@@ -294,7 +294,7 @@ public class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWindow, IWi
             long day = start+index;
             if (lease is { Purchased:false } && day >= lease.DueDay && (day-lease.DueDay)%7 == 0)
                 Place(new CalendarEntry { Start=day, End=day, Title=(lease.IsMortgaged ? shop.Texts.Bind(CalendarId,"mortgage").Value : Text("event_rent_due")), Color=innate });
-            if (day % 7 == 1 && shop.Player.Properties.GetOrDefault(ShopPlayerProperties.CartelAccess))
+            if (day % 7 == 1 && shop.Player.Get<PlayerProperties>().GetOrDefault(ShopPlayerProperties.CartelAccess))
                 Place(new CalendarEntry { Start=day, End=day, Title=shop.Texts.Bind(CalendarId,"cartel").Value, Color=innate });
             foreach (var note in shop.Get<ShopCalendar>().LocalNotes((int)day))
                 Place(new CalendarEntry { Start=day, End=day, Title=note, Color=ordinary });
@@ -327,7 +327,7 @@ public partial class UnityShopScene
     private static readonly string[] week = { "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday" };
     private void DrawWall(long credits)
     {
-        if (shop.IsOutside) return;
+        if (shop.Get<ShopTravel>().IsOutside) return;
         if (powerShade != null) powerShade.SetActive(!shop.Get<ShopNightServices>().PowerOn);
         string Text(string key, params object[] args) => string.Format(shop.Text("Mechanic", key), args);
         int until = Math.Max(0, (shop.GetLease()?.DueDay ?? 0) - shop.Day);

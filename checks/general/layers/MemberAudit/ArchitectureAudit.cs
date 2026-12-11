@@ -5,16 +5,18 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 internal sealed class ArchitectureAudit
 {
     internal const string Upward = "PO-LAYER";
+    internal const string HostForwarder = "PO-HOST-FORWARDER";
     internal const string Derived = "PO-DERIVED";
     internal const string Provider = "PO-PROVIDER";
     private readonly CSharpCompilation compilation;
-    private readonly INamedTypeSymbol marketAccess, component, registration, flows, resource;
+    private readonly INamedTypeSymbol statefulHost, marketAccess, component, registration, flows, resource;
     private readonly HashSet<ISymbol> calendarPorts = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<SyntaxTree, int> layers;
 
     internal ArchitectureAudit(CSharpCompilation compilation)
     {
         this.compilation = compilation;
+        statefulHost = compilation.GetTypeByMetadataName("ProbablyOverhaul.Components.StatefulComponentHost");
         foreach (var name in new[] {"ProbablyOverhaul.NewGame.IRunWorldCalendar", "ProbablyOverhaul.Shop.IMarketPrices",
             "ProbablyOverhaul.Shop.IMarketEventCalendar", "ProbablyOverhaul.Shop.IOutingEventCalendar", "ProbablyOverhaul.Shop.IWeeklyLotteryCalendar"})
             if (compilation.GetTypeByMetadataName(name) is {} port) calendarPorts.Add(port);
@@ -38,6 +40,8 @@ internal sealed class ArchitectureAudit
         var model = compilation.GetSemanticModel(tree);
         foreach (var node in tree.GetRoot().DescendantNodes())
         {
+            if (layer == 2 && node is PropertyDeclarationSyntax property && ForwardsHostComponent(property, model))
+                Report(property, HostForwarder, "query the capability on the host directly");
             if (node is ArgumentSyntax id && IsBuiltInPerk(id, model) && !InRegistration(id, model, "Perks"))
                 Report(id, Provider, "built-in perk identity belongs in the perk registration callback");
             if (layer < 3 && node is SimpleNameSyntax name)
@@ -98,6 +102,20 @@ internal sealed class ArchitectureAudit
         }
         void Report(SyntaxNode node, string rule, string message) =>
             errors.Add($"{tree.FilePath}:{node.GetLocation().GetLineSpan().StartLinePosition.Line + 1} {rule} {message}");
+    }
+
+    private bool ForwardsHostComponent(PropertyDeclarationSyntax property, SemanticModel model)
+    {
+        if (statefulHost == null || model.GetDeclaredSymbol(property) is not { DeclaredAccessibility: Accessibility.Public } symbol ||
+            !AncestorOf(statefulHost, symbol.ContainingType)) return false;
+        var getter = property.AccessorList?.Accessors.FirstOrDefault(a => a.IsKind(SyntaxKind.GetAccessorDeclaration));
+        var value = property.ExpressionBody?.Expression ?? getter?.ExpressionBody?.Expression ??
+            (getter?.Body?.Statements.Count == 1 && getter.Body.Statements[0] is ReturnStatementSyntax statement ? statement.Expression : null);
+        if (value is not InvocationExpressionSyntax lookup || lookup.Expression is MemberAccessExpressionSyntax { Expression: not ThisExpressionSyntax } ||
+            model.GetSymbolInfo(lookup).Symbol is not IMethodSymbol { Name: "Get", TypeArguments.Length: 1, Parameters.Length: 0 } method)
+            return false;
+        return Same(method.TypeArguments[0], symbol.Type) &&
+            (Same(method.ContainingType, statefulHost) || AncestorOf(method.ContainingType, statefulHost));
     }
 
     private static bool ReadsPerkList(SimpleNameSyntax access, SemanticModel model, INamedTypeSymbol player)

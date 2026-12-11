@@ -15,7 +15,7 @@ public static class RunSave
     {
         if (run == null) throw new ArgumentNullException(nameof(run));
         var snapshot = run.SaveData();
-        library.Save(slot, snapshot, (int)snapshot["day"], PlayerWallet.ReadSavedBalance((JObject)snapshot["player"]), run.Scenario.Id, version, locale, keep,
+        library.Save(slot, snapshot, (int)snapshot["day"], PlayerWallet.ReadSavedBalance((JObject)snapshot["player"]), run.Get<RunOpening>().Scenario.Id, version, locale, keep,
             frameworkVersion, mods);
     }
 }

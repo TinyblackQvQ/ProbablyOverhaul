@@ -20,8 +20,8 @@ aside: false
 ```mermaid
 flowchart LR
   n_item_loot_tables["ShopLoot.Tables (外部)"]
-  n_outing_events["#42 BuiltInFlows.OutingEvents"]
-  n_outside_destinations["#50 BuiltInFlows.OutsideDestinations"]
+  n_outing_events["#44 BuiltInFlows.OutingEvents"]
+  n_outside_destinations["#52 BuiltInFlows.OutsideDestinations"]
   n_item_loot_tables -.-> n_outside_destinations
   n_outing_events --> n_outside_destinations
 ```
@@ -30,5 +30,5 @@ flowchart LR
 
 | 顺序 | 流符号（代码引用） | 流 ID | `Define` 来源 | 写入器 `TWriter` | 发布结果 `TResult` | 显式前置 | 说明 |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 42 | <a id="outing_events"></a>`BuiltInFlows.OutingEvents` | `ps::flow/outing_events` | `BuiltInFlows.cs:223`<br><small>gameplay/registration</small> | [`DefinitionWriter`](/reference/api/probablyoverhaul-content#definitionwriter-1)&lt;[`OutingEventDefinition`](/reference/api/probablyoverhaul-shop#outingeventdefinition)&gt; | `IReadOnlyDictionary`&lt;[`ResourceId`](/reference/api/probablyoverhaul-resources#resourceid), [`OutingEventDefinition`](/reference/api/probablyoverhaul-shop#outingeventdefinition)&gt; | — | Register or replace definitions in a single named catalogue. |
-| 50 | <a id="outside_destinations"></a>`BuiltInFlows.OutsideDestinations` | `ps::flow/outside_destinations` | `BuiltInFlows.cs:232`<br><small>gameplay/registration</small> | [`DefinitionWriter`](/reference/api/probablyoverhaul-content#definitionwriter-1)&lt;[`OutsideDestinationDefinition`](/reference/api/probablyoverhaul-shop#outsidedestinationdefinition)&gt; | `IReadOnlyList`&lt;[`OutsideDestinationDefinition`](/reference/api/probablyoverhaul-shop#outsidedestinationdefinition)&gt; | [`ShopLoot.Tables`](/reference/flows/foundation/#item_loot_tables) | Register or replace definitions in a single named catalogue. |
+| 44 | <a id="outing_events"></a>`BuiltInFlows.OutingEvents` | `ps::flow/outing_events` | `BuiltInFlows.cs:228`<br><small>gameplay/registration</small> | [`DefinitionWriter`](/reference/api/probablyoverhaul-content#definitionwriter-1)&lt;[`OutingEventDefinition`](/reference/api/probablyoverhaul-shop#outingeventdefinition)&gt; | `IReadOnlyDictionary`&lt;[`ResourceId`](/reference/api/probablyoverhaul-resources#resourceid), [`OutingEventDefinition`](/reference/api/probablyoverhaul-shop#outingeventdefinition)&gt; | — | Register or replace definitions in a single named catalogue. |
+| 52 | <a id="outside_destinations"></a>`BuiltInFlows.OutsideDestinations` | `ps::flow/outside_destinations` | `BuiltInFlows.cs:237`<br><small>gameplay/registration</small> | [`DefinitionWriter`](/reference/api/probablyoverhaul-content#definitionwriter-1)&lt;[`OutsideDestinationDefinition`](/reference/api/probablyoverhaul-shop#outsidedestinationdefinition)&gt; | `IReadOnlyList`&lt;[`OutsideDestinationDefinition`](/reference/api/probablyoverhaul-shop#outsidedestinationdefinition)&gt; | [`ShopLoot.Tables`](/reference/flows/foundation/#item_loot_tables) | Register or replace definitions in a single named catalogue. |

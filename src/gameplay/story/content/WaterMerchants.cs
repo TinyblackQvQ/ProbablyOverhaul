@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Agriculture;
 using System;
@@ -95,8 +96,8 @@ internal static partial class WaterMerchants
         CustomerTrade JacksonTrade(bool away) => new CustomerTrade((_,item)=> item.Categories.Contains(StockItem.Category("material")) || item.Definition.Id.Equals(StockItem.Item("system_module_corrupt")) ||
             item.Definition.Id.Equals(StockItem.Item("system_module_ruined")) ? Trading.TradeValue.Of(item) : (long?)null,
             shop => 50 + 2L*shop.Day + (shop.Offers(static access => access.JacksonExpanded.Value) ? 100 : 0) +
-                (shop.Offers(static access => access.JacksonAdvanced.Value) ? 200 : 0), budgetConversionPercent:100, supplierMarkupPercent: s => (s.Difficulty?.InventorMarkup ?? 15) -
-                    s.Player.Properties.GetOrDefault(ShopReputationProperties.InventorMarkupDiscount) +
+                (shop.Offers(static access => access.JacksonAdvanced.Value) ? 200 : 0), budgetConversionPercent:100, supplierMarkupPercent: s => (s.Get<RunOpening>().Difficulty?.InventorMarkup ?? 15) -
+                    s.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.InventorMarkupDiscount) +
                     (away ? (int)OutingEvents.Modifier(s, OutingEvents.Jackson, OutingEvents.Price) : 0)) { AllowsBargaining = false };
         void NormalStock(ShopSession shop, bool away)
         {
@@ -155,7 +156,7 @@ internal static partial class WaterMerchants
                 if (shop.Day >= threshold && Roll(20)) goods.TryOffer(StockItem.Item("module_bay_expansion_kit"));
             if (Roll(second ? 75 : first ? 45 : 15)) goods.TryOffer(StorageBayExpansion.Kit);
             Stock(magnifier); Stock(labeler); Stock(blueLabeler); Stock(ingotBook);
-            if (shop.Day >= 14 || shop.SkipIntro) Stock(toolbox);
+            if (shop.Day >= 14 || shop.Get<RunOpening>().SkipIntro) Stock(toolbox);
             if (shop.Day > 14 && Roll(40)) Stock(coordinator);
             if (shop.Day >= 21) Machines.HeavyEquipment.OfferPair(shop);
             if (Roll(4)) goods.TryOffer(StockItem.Item("module_extractor_advanced"));
@@ -170,9 +171,9 @@ internal static partial class WaterMerchants
             if (shop.Get<EquipmentSupplierAccess>().Application(1).Value) Stock(firearmSign);
             if (shop.Get<EquipmentSupplierAccess>().Application(3).Value) Stock(heavySign);
             Stock(catalog.Get(StockItem.Item("black_lamp")));
-            if (Roll(15 + (int)shop.Player.Reputation.ForFaction(FactionRanks.Market).Amount / 2)) goods.TryOffer(StockItem.Item("black_lamp"));
+            if (Roll(15 + (int)shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Market).Amount / 2)) goods.TryOffer(StockItem.Item("black_lamp"));
             Stock(catalog.Get(StockItem.Item("cigarette_guide"))); Stock(catalog.Get(StockItem.Item("cigarette_color")));
-            if (shop.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess))
+            if (shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.CommissaryAccess))
             { Stock(catalog.Get(StockItem.Item("stamp_guide"))); Stock(catalog.Get(StockItem.Item("logo_checker"))); }
             if (story.Get<bool>(InspectionSupplies.InjectorsIntroduced)) Stock(catalog.Get(StockItem.Item("injector_guide")));
             foreach (bool upgraded in new[] { false, true })
@@ -208,7 +209,7 @@ internal static partial class WaterMerchants
             {
                 shop.Player.Get<StoryFlags>().Set(ShopStoryContent.JacksonIntroduced, true);
                 OfferFurnace(shop, nearCenter: true);
-            }, trade: new CustomerTrade(supplierMarkupPercent: shop => -(shop.Difficulty?.FirstPurchaseDiscountPercent ?? 75))
+            }, trade: new CustomerTrade(supplierMarkupPercent: shop => -(shop.Get<RunOpening>().Difficulty?.FirstPurchaseDiscountPercent ?? 75))
                 { AllowsBargaining = false, SupplierMarkupLabel = Trading.TradePriceReasons.FirstPurchase },
             assemble: visit => visit.Set<ITradeConversation>(new FurnacePurchase(visit, furnace))).Register(plan, CustomerPortraits.Fixed("inventor"));
 
@@ -237,7 +238,7 @@ internal static partial class WaterMerchants
             shop.Player.HeldItems.Count(bay) switch { 0 => shop.Day >= first, 1 => shop.Day >= second, 2 => shop.Day >= third, _ => false };
         new StoryVisit("supplier/inventor_storage", "inventorStorage", "Dr. Jackson", (shop, scope) =>
         {
-            if (shop.Day % 7 == 5 || shop.Player.Properties.GetOrDefault(ShopReputationProperties.SupplierBoycott) ||
+            if (shop.Day % 7 == 5 || shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.SupplierBoycott) ||
                 shop.Day < ((long?)scope.State["nextVisit"] ?? 0) || shop.Player.Get<IPlayerWallet>().Balance < 850) return false;
             if (!BayAvailable(shop, largeStorage, 12, 40, 70) &&
                 (shop.Player.Get<IPlayerWallet>().Balance < 1200 || !BayAvailable(shop, extendedBay, 30, 55, 85))) return false;
@@ -248,7 +249,7 @@ internal static partial class WaterMerchants
             if (line != 3) return;
             if (BayAvailable(shop, largeStorage, 12, 40, 70)) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(largeStorage.Id);
             if (BayAvailable(shop, extendedBay, 30, 55, 85)) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(extendedBay.Id);
-        }), trade: new CustomerTrade(supplierMarkupPercent: shop => -shop.Player.Properties.GetOrDefault(ShopReputationProperties.InventorMarkupDiscount))
+        }), trade: new CustomerTrade(supplierMarkupPercent: shop => -shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.InventorMarkupDiscount))
             { AllowsBargaining = false },
             dismissable: true, recurring: true).Register(plan, CustomerPortraits.Fixed("inventor"));
 
@@ -298,9 +299,9 @@ internal static partial class WaterMerchants
 
         public void Resume(ShopSession shop)
         {
-            if (shop.CurrentVisit != visit || shop.Conversation.IsActive || visit.Data[lineKey] == null) return;
+            if (shop.CurrentVisit != visit || shop.Get<DialogueSession>().IsActive || visit.Data[lineKey] == null) return;
             var speaker = StoryVisit.Name("name_dr._jackson");
-            shop.Conversation.Open(new Conversation(visit.Data[lineKey].ToString(), key =>
+            shop.Get<DialogueSession>().Open(new Conversation(visit.Data[lineKey].ToString(), key =>
             {
                 int line = int.Parse(key, System.Globalization.CultureInfo.InvariantCulture);
                 return new DialogueLine(speaker, StoryVisit.Text("dialog_inventor_accept_" + key),

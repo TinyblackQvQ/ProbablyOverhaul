@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -90,8 +91,8 @@ internal static class CalendarExtensionChecks
         Check(shop.Catalog.EnterDestination.Value(shop, destination), "Fresh route must be open.");
         shop.GetOutingEvents().StartOutingEvent(closure, 2);
         Check(!shop.Catalog.EnterDestination.Value(shop, destination), "External closure did not block this destination.");
-        shop.Player.Properties.Set(ShopPlayerProperties.NewspaperDelivery, true);
-        shop.SetShutterOpen(true);
+        shop.Player.Get<PlayerProperties>().Set(ShopPlayerProperties.NewspaperDelivery, true);
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
         Check(shop.OwnedItems().Any(item => item.TryGet<NewspaperEdition>(out var paper) &&
             paper.Articles.Contains((bulletin.Title.Value, bulletin.Description.Value))), "Newspaper did not print the provider's current bulletin.");
 
@@ -106,11 +107,11 @@ internal static class CalendarExtensionChecks
         Check(appraisal.TryPreviewEstimate(offered, 31, out var quote) && quote.TotalPayout == 13 &&
             appraisal.TrySubmitEstimate(offered, 31) && !appraisal.TryPreviewEstimate(unlisted, 31, out _),
             "Appraisal preview, submission and custody must use the current client.");
-        Check(shop.TryGetCustomerAsk(offered, out var startingAsk), "Missing initial counter price.");
+        Check(shop.Get<ShopCounterTrade>().TryGetCustomerAsk(offered, out var startingAsk), "Missing initial counter price.");
         calendar.Rate = 37;
-        Check(shop.TryGetCustomerAsk(offered, out var increased) && increased == startingAsk + 37, "Counter quote ignored world prices.");
+        Check(shop.Get<ShopCounterTrade>().TryGetCustomerAsk(offered, out var increased) && increased == startingAsk + 37, "Counter quote ignored world prices.");
         calendar.Rate = -12;
-        Check(shop.TryGetCustomerAsk(offered, out var decreased) && decreased == startingAsk - 12, "Counter cached a previous world price.");
+        Check(shop.Get<ShopCounterTrade>().TryGetCustomerAsk(offered, out var decreased) && decreased == startingAsk - 12, "Counter cached a previous world price.");
         shop.TryDismissCustomer();
         var save = run.SaveData();
         using var restored = GameRun.Restore(save, registration);

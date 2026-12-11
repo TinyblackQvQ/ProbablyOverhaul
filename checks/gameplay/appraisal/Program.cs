@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
@@ -17,8 +18,8 @@ internal static class Program
     private static void Require(bool valid,string message) { if (!valid) throw new Exception(message); }
     private static void Finish(ShopSession shop)
     {
-        for (int i=0;i<32 && shop.Conversation.IsActive;i++) Require(shop.Conversation.Advance(),"conversation stopped");
-        Require(!shop.Conversation.IsActive,"conversation did not finish");
+        for (int i=0;i<32 && shop.Get<DialogueSession>().IsActive;i++) Require(shop.Get<DialogueSession>().Advance(),"conversation stopped");
+        Require(!shop.Get<DialogueSession>().IsActive,"conversation did not finish");
     }
     private static readonly ResourceId Customer = ResourceId.Parse("example::customer/appraisal");
     private static void Call(ShopSession shop, ResourceId customer)
@@ -29,13 +30,13 @@ internal static class Program
     }
     private static void JoinGuild(ShopSession shop)
     {
-        for (int guard = 0; guard < 64 && shop.Conversation.Current is { } line; guard++)
+        for (int guard = 0; guard < 64 && shop.Get<DialogueSession>().Current is { } line; guard++)
         {
-            if (line.Choices.Count == 0) { Require(shop.Conversation.Advance(), "advance invitation"); continue; }
+            if (line.Choices.Count == 0) { Require(shop.Get<DialogueSession>().Advance(), "advance invitation"); continue; }
             for (int i = 0; i < line.Choices.Count; i++)
                 if (line.Choices[i].Next == "join" && line.Choices[i].Available)
                 {
-                    Require(shop.Conversation.Choose(i), "select guild membership");
+                    Require(shop.Get<DialogueSession>().Choose(i), "select guild membership");
                     Finish(shop);
                     return;
                 }
@@ -61,7 +62,7 @@ internal static class Program
                 var visitor = CustomerDefinition.Invited(Customer, "Appraisal client", shop =>
                 {
                     for (int i = 0; i < 2; i++)
-                        Require(shop.PlaceCustomerProperty(shop.ItemFactory.Create(Id("item/hand"))), "place a commission");
+                        Require(shop.Get<ShopCounterTrade>().PlaceCustomerProperty(shop.ItemFactory.Create(Id("item/hand"))), "place a commission");
                 });
                 visitor.Trade = new CustomerTrade { AllowsBargaining = false };
                 visitor.Extend(visit => visit.Set<IAppraisalClient>(new AppraisalClient(visit)));
@@ -131,10 +132,10 @@ internal static class Program
         Require(panelWin.ReadOnly, "ItemWindowContent.ReadOnly is assignable on the base contract");
         guide.Destroy();
         glass.Destroy();
-        shop.Player.Properties.Set(ShopPlayerProperties.AppraisalEnrollmentCost, 29);
-        long fee = 29 * shop.Difficulty.AppraisalFeeMultiplier;
+        shop.Player.Get<PlayerProperties>().Set(ShopPlayerProperties.AppraisalEnrollmentCost, 29);
+        long fee = 29 * shop.Get<RunOpening>().Difficulty.AppraisalFeeMultiplier;
         shop.Player.Get<IPlayerWallet>().SetBalance(fee + 10);
-        shop.SetShutterOpen(true);
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
         Call(shop, Id("customer/appraisalBoardIntro"));
         JoinGuild(shop);
         Require(shop.Player.Get<IPlayerWallet>().Balance == 10 && shop.OwnedItems().Any(it => it.TryGet<IAppraisalCertificate>(out _)),
@@ -157,7 +158,7 @@ internal static class Program
         Require(paid==before+first.TotalPayout && !shop.Get<ShopAppraisal>().TrySubmitEstimate(hands[0],1),"no duplicate fee");
         using var resumed=GameRun.Restore(run.SaveData(),content);
         resumed.Mount(runtime); resumed.Shop.Mount(runtime);
-        Require(resumed.Shop.Conversation.IsActive,"resume actual acceptance response");
+        Require(resumed.Shop.Get<DialogueSession>().IsActive,"resume actual acceptance response");
         var remaining=VisitTradeStock.Items(resumed.Shop.CurrentVisit).Single();
         var resumedAppraiser = resumed.Shop.Get<ShopAppraisal>();
         Require(resumed.Player.Get<IPlayerWallet>().Balance == paid && resumedAppraiser.TryPreviewEstimate(remaining, 0, out var refused) &&
@@ -169,7 +170,7 @@ internal static class Program
         Require(resumedAppraiser.TryPreviewEstimate(remaining, estimate, out var second) && second.Accepted &&
             second.TotalPayout > 0 && resumedAppraiser.TrySubmitEstimate(remaining, estimate) &&
             resumed.Player.Get<IPlayerWallet>().Balance == paid + second.TotalPayout, "accept re-estimate and pay the quoted fee");
-        Require(remaining.Lifecycle==ItemLifecycle.Destroyed && resumed.Shop.Conversation.IsActive &&
+        Require(remaining.Lifecycle==ItemLifecycle.Destroyed && resumed.Shop.Get<DialogueSession>().IsActive &&
             resumed.Shop.FrontCounter.Placed.Count(p=>p.Item.Definition.Id.Id=="slip" && p.Item.Get<ISlipText>().Body.Length>0)==2,
             "the accepted object is removed and its slip is issued before the response finishes");
         Finish(resumed.Shop);

@@ -13,7 +13,7 @@ public sealed class HarvestLedger : IAnimalHarvestLedger
 {
     public static PlayerPropertyKey<long> Total { get; } = new("ps::player_property/husbandry/animals_butchered");
     public IWritableBaseProperty<long> Count { get; }
-    private HarvestLedger(Player player) => Count = player.Properties.GetProperty(Total);
+    private HarvestLedger(Player player) => Count = player.Get<PlayerProperties>().GetProperty(Total);
 
     internal static void Register(RegistrationPlan plan) => plan.OnRegister(PlayerPropertyRegistration.Flow, writer =>
     {

@@ -23,17 +23,17 @@ internal static class ChemicalSupplies
         { this.warning = warning; this.contents = contents; }
         public DialogueText ActionName { get; } = ItemActionText.Unpack;
         public bool CanUse(Player player) => Owner?.Lifecycle == ItemLifecycle.Alive &&
-            player.HeldItems.Contains(Owner) && SalvageContent.ShopHolder(Owner) is { Session: { } shop } grid && shop.CanUseHeldItem(Owner, grid);
+            player.HeldItems.Contains(Owner) && SalvageContent.ShopHolder(Owner) is { Session: { } shop } grid && shop.Get<ShopItemActions>().CanUseHeldItem(Owner, grid);
         public bool TryUse(Player player)
         {
             var source = Owner;
             if (source?.Lifecycle != ItemLifecycle.Alive || !player.HeldItems.Contains(source) ||
-                SalvageContent.ShopHolder(source) is not { Session: { } shop } grid || !shop.CanUseHeldItem(source, grid)) return false;
+                SalvageContent.ShopHolder(source) is not { Session: { } shop } grid || !shop.Get<ShopItemActions>().CanUseHeldItem(source, grid)) return false;
             var holder = source.ImmediateHolder();
             bool Unpack()
             {
                 if (source.Lifecycle != ItemLifecycle.Alive || !player.HeldItems.Contains(source) ||
-                    !ReferenceEquals(holder, source.ImmediateHolder()) || !shop.CanUseHeldItem(source, grid)) return false;
+                    !ReferenceEquals(holder, source.ImmediateHolder()) || !shop.Get<ShopItemActions>().CanUseHeldItem(source, grid)) return false;
 
                 var batch = new List<IGameItem>(contents.Length);
                 try
@@ -73,7 +73,7 @@ internal static class ChemicalSupplies
                 if (errors != null) throw new AggregateException("Chemical supply placement reported errors.", errors);
                 return true;
             }
-            return shop.Offers(static access => access.Reagents.Value) ? Unpack() : shop.RequestConfirmation(warning, Unpack);
+            return shop.Offers(static access => access.Reagents.Value) ? Unpack() : shop.Get<ShopConfirmations>().RequestConfirmation(warning, Unpack);
         }
     }
 

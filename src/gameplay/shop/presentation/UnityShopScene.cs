@@ -1,3 +1,5 @@
+using ProbablyOverhaul.Dialogue;
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Presentation;
 using System;
@@ -201,13 +203,13 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
         MountFixtures(layout);
         MountFacilities(layout);
         counterConversation = new ShopCounterConversation(root, visuals, shop, spriteHighlight,
-            () => PerformVisitAction(shop.Conversation.Advance), index => PerformVisitAction(() => shop.Conversation.Choose(index)),
+            () => PerformVisitAction(shop.Get<DialogueSession>().Advance), index => PerformVisitAction(() => shop.Get<DialogueSession>().Choose(index)),
             OpenTrade, Audio);
         shop.Get<CounterSecuritySession>().ShotStarted += OnShotStarted;
         shop.Player.Get<Story.StoryFlags>().Changed += OnStoryFlagChanged;
         BindServices();
-        shop.DealAccepted += PlayTradeSound;
-        shop.TradeTabletRequested += EnsureTradeOpen;
+        shop.Get<ShopCounterTrade>().DealAccepted += PlayTradeSound;
+        shop.Get<ShopCounterTrade>().TradeTabletRequested += EnsureTradeOpen;
         UpdateShutter(false);
 
         actions = WindowUI.Column(root, "Shop actions", 220, 170);
@@ -230,16 +232,16 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
         });
         statusPanel.Mount(visuals.DrawNotification, visuals.NotificationDuration, console.Log);
         shop.Feedback += OnFeedback;
-        shop.ConfirmationChanged += RefreshActionConfirmation;
+        shop.Get<ShopConfirmations>().ConfirmationChanged += RefreshActionConfirmation;
         RefreshActionConfirmation();
         Canvas.ForceUpdateCanvases();
         layout.Align();
-        EventSystem.current.SetSelectedGameObject(shop.IsOutside ? null : storage.Cells[0, 0].gameObject);
+        EventSystem.current.SetSelectedGameObject(shop.Get<ShopTravel>().IsOutside ? null : storage.Cells[0, 0].gameObject);
         foreach (var view in views) RefreshItems(view);
         RefreshSidearm();
-        shop.RunEnded += ShowEnding;
+        shop.Get<RunOutcome>().RunEnded += ShowEnding;
         // Scene extensions install or replace window factories after Mount returns.
-        if (shop.Ending != null) deferredUi.Add(ShowEnding);
+        if (shop.Get<RunOutcome>().Ending != null) deferredUi.Add(ShowEnding);
         languageRoot = shop.Texts.MountRoot(this);
         SceneMounted?.Invoke(this);
     }
@@ -247,13 +249,13 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
     private void UpdatePointerAndCounter()
     {
         if (Windows.IsOpen(ShopWindows.RunSummary)) return;
-        bool keyboardConsumed = !shop.IsOutside && !console.Visible && shop.PendingConfirmation == null &&
+        bool keyboardConsumed = !shop.Get<ShopTravel>().IsOutside && !console.Visible && shop.Get<ShopConfirmations>().PendingConfirmation == null &&
             !Windows.IsOpen(ShopWindows.Pause) && HandleWindowKeyboard();
         if (bellKeyDown || Input.anyKeyDown)
-            UpdateBellKey(!keyboardConsumed && !shop.IsOutside && !console.Visible && shop.PendingConfirmation == null && !Windows.IsOpen(ShopWindows.Pause));
-        if (shop.PendingConfirmation is { } request)
+            UpdateBellKey(!keyboardConsumed && !shop.Get<ShopTravel>().IsOutside && !console.Visible && shop.Get<ShopConfirmations>().PendingConfirmation == null && !Windows.IsOpen(ShopWindows.Pause));
+        if (shop.Get<ShopConfirmations>().PendingConfirmation is { } request)
         {
-            if (Input.GetKeyDown(KeyCode.Escape)) shop.AnswerConfirmation(request, false);
+            if (Input.GetKeyDown(KeyCode.Escape)) shop.Get<ShopConfirmations>().AnswerConfirmation(request, false);
             return;
         }
         if (!keyboardConsumed && (Input.GetKeyDown(KeyCode.BackQuote) || console.Visible && Input.GetKeyDown(KeyCode.Escape)))
@@ -291,7 +293,7 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
         }
         if (!keyboardConsumed && Input.GetKeyDown(KeyCode.F5)) Save();
         if (selectedInventory != null && dragInventory == null && bandCompletedFrame != Time.frameCount && Input.GetMouseButtonUp(0)) ClearInventorySelection();
-        if (!keyboardConsumed && Input.GetKeyDown(KeyCode.Escape) && (WindowUI.TryDismissDropdown() || shop.CancelPicking() || ClearQuickTool())) return;
+        if (!keyboardConsumed && Input.GetKeyDown(KeyCode.Escape) && (WindowUI.TryDismissDropdown() || shop.Get<ShopItemActions>().CancelPicking() || ClearQuickTool())) return;
         windowInput.Update(Windows);
         UpdateShopPanels(keyboardConsumed);
         if (Windows.IsOpen(ShopWindows.Pause)) return;
@@ -308,18 +310,18 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
                 ShowOrganization(grid,grid.Grid,Input.mousePosition,() => shop.CanOrganize(area));
             }
         }
-        if (!keyboardConsumed && Input.anyKeyDown && !shop.Conversation.IsActive && !Input.GetMouseButtonDown(0) &&
+        if (!keyboardConsumed && Input.anyKeyDown && !shop.Get<DialogueSession>().IsActive && !Input.GetMouseButtonDown(0) &&
             !IsTextInputFocused() && Windows.Top is not ShopPhoneWindow)
             for (int i=0; i<9; i++)
                 if (Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i)))
                 {
-                    var tool = shop.QuickTool(i);
+                    var tool = shop.Get<ShopItemActions>().QuickTool(i);
                     if (tool == null || ReferenceEquals(tool.Item, quickTool?.Item)) ClearQuickTool();
                     else SetQuickTool(tool, sticky: true);
                     break;
                 }
-        if (TabletVisible && (tabletTrading != shop.CanDiscussTrade || tabletVisitor != shop.CurrentVisit || weighedVersion != shop.Counter.PlacementVersion || offerVersion != shop.FrontCounter.PlacementVersion ||
-            tabletCredits != shop.Player.Get<IPlayerWallet>().Balance || tabletBudget != shop.CustomerBudget || tabletBargainBonus != shop.CurrentVisit?.GetBargainBonus() ||
+        if (TabletVisible && (tabletTrading != shop.Get<ShopCounterTrade>().CanDiscussTrade || tabletVisitor != shop.CurrentVisit || weighedVersion != shop.Counter.PlacementVersion || offerVersion != shop.FrontCounter.PlacementVersion ||
+            tabletCredits != shop.Player.Get<IPlayerWallet>().Balance || tabletBudget != shop.Get<ShopCounterTrade>().CustomerBudget || tabletBargainBonus != shop.CurrentVisit?.GetBargainBonus() ||
             PriceEffectsChanged())) RefreshTablet();
         if (moving && dragPointer != null) UpdateDragOrientation();
         else if (dragInventory != null && !innerBand) UpdateInnerOrientation();
@@ -543,27 +545,27 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
 
     private void ToggleShutter()
     {
-        if (shop.IsOutside) return;
-        if (shop.IsShutterOpen && !shop.CanCloseShutter || shop.ClosedForDay) return;
-        if (shop.IsShutterOpen && shop.Get<ShopVisitQueue>().Count > 0 && Windows.IsRegistered(ShopWindows.ShutterConfirmation))
+        if (shop.Get<ShopTravel>().IsOutside) return;
+        if (shop.Get<ShopStorefront>().IsShutterOpen && !shop.Get<ShopStorefront>().CanCloseShutter || shop.Get<ShopStorefront>().ClosedForDay) return;
+        if (shop.Get<ShopStorefront>().IsShutterOpen && shop.Get<ShopVisitQueue>().Count > 0 && Windows.IsRegistered(ShopWindows.ShutterConfirmation))
         {
             Windows.Open(ShopWindows.ShutterConfirmation);
             return;
         }
-        ApplyShutter(!shop.IsShutterOpen);
+        ApplyShutter(!shop.Get<ShopStorefront>().IsShutterOpen);
     }
 
     internal void ApplyShutter(bool open)
     {
-        if (shop.IsOutside || shop.IsShutterOpen == open) return;
-        shop.SetShutterOpen(open);
-        if (shop.IsShutterOpen != open) return;
+        if (shop.Get<ShopTravel>().IsOutside || shop.Get<ShopStorefront>().IsShutterOpen == open) return;
+        shop.Get<ShopStorefront>().SetShutterOpen(open);
+        if (shop.Get<ShopStorefront>().IsShutterOpen != open) return;
         CancelSelection(); UpdateShutter(true);
     }
 
     private void UpdateShutter(bool animate)
     {
-        bool open = shop.IsShutterOpen;
+        bool open = shop.Get<ShopStorefront>().IsShutterOpen;
         frontCounterInput.interactable = open;
         frontCounterInput.blocksRaycasts = open;
         frontCounterInput.gameObject.SetActive(open || (animate && shutter != null));
@@ -689,7 +691,7 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
         if (id == null || id == Story.Content.ShopStoryContent.SidearmUnlocked) RefreshSidearm();
     }
 
-    private void RefreshSidearm() => visuals.ShowSidearm?.Invoke(shop.Get<CounterSecuritySession>().SidearmUnlocked && !shop.IsOutside);
+    private void RefreshSidearm() => visuals.ShowSidearm?.Invoke(shop.Get<CounterSecuritySession>().SidearmUnlocked && !shop.Get<ShopTravel>().IsOutside);
 
     void ILanguageRoot.OnLanguageChanged(LanguageChange change)
     {
@@ -725,7 +727,7 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
     {
         SceneUnmounting?.Invoke(this);
         UnbindStorageRoots();
-        shop.RunEnded -= ShowEnding;
+        shop.Get<RunOutcome>().RunEnded -= ShowEnding;
         if (root == null) { deferredUi.Clear(); runtime = null; return; }
         shop.Get<CounterSecuritySession>().ShotStarted -= OnShotStarted;
         if (counterMode != CounterViewMode.Shop) SetCounterView(CounterViewMode.Shop);
@@ -737,8 +739,8 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
         ReleaseControlHold();
         if (visuals.ControlSkin != null) visuals.ControlSkin.ClickSound = null;
         ReleaseLayoutPreview(); inventorySettings=null;
-        shop.AnswerConfirmation(shop.PendingConfirmation, false);
-        shop.ConfirmationChanged -= RefreshActionConfirmation;
+        shop.Get<ShopConfirmations>().AnswerConfirmation(shop.Get<ShopConfirmations>().PendingConfirmation, false);
+        shop.Get<ShopConfirmations>().ConfirmationChanged -= RefreshActionConfirmation;
         languageRoot?.Dispose();
         languageRoot = null;
         shop.Feedback -= OnFeedback;
@@ -769,11 +771,11 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
         stopTapeStorageFeedback?.Invoke(); stopTapeStorageFeedback = null;
         deck?.Stop(); deck = null; deckSuspended = false;
         shopSounds?.Dispose(); shopSounds = null;
-        shop.DealAccepted -= PlayTradeSound;
-        shop.TradeTabletRequested -= EnsureTradeOpen;
+        shop.Get<ShopCounterTrade>().DealAccepted -= PlayTradeSound;
+        shop.Get<ShopCounterTrade>().TradeTabletRequested -= EnsureTradeOpen;
         UnbindFacilities();
         shop.Get<ShopOrderBoard>().OrdersChanged -= RefreshOrderMail;
-        shop.NetworkServicesRequested -= OpenNetwork;
+        shop.Get<ShopServiceAccess>().NetworkServicesRequested -= OpenNetwork;
         root.gameObject.SetActive(false);
         counterConversation?.Unmount();
         counterConversation = null;

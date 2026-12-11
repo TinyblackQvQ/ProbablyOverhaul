@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using System;
 using System.Globalization;
@@ -17,7 +18,7 @@ internal static class GeorgioLoan
     internal static void RegisterOffer(RegistrationPlan plan)
     {
         new StoryVisit("georgio/loan", "georgioLoan", "Georgio", (shop, s) =>
-            !shop.Endless && shop.Day == CharacterCalendar.Start(s, "georgio") + 37, Loan, dismissable: true).Register(plan, CustomerPortraits.Fixed("george"), GeorgioVisits.TrackVisit);
+            !shop.Get<RunOpening>().Endless && shop.Day == CharacterCalendar.Start(s, "georgio") + 37, Loan, dismissable: true).Register(plan, CustomerPortraits.Fixed("george"), GeorgioVisits.TrackVisit);
     }
 
     internal static void RegisterRepayment(RegistrationPlan plan)
@@ -25,7 +26,7 @@ internal static class GeorgioLoan
         new StoryVisit("georgio/repayment", "georgioLoanPayback", "Georgio", (shop, s) =>
         {
             var loan = shop.Player.Get<StoryFlags>();
-            if (shop.Endless || !(loan.Get<long?>("georgio.outstanding") > 0)) return false;
+            if (shop.Get<RunOpening>().Endless || !(loan.Get<long?>("georgio.outstanding") > 0)) return false;
             long elapsed = shop.Day - loan.Get<long>("georgio.lentDay");
             return elapsed > 5 && shop.GetLease()?.Due(shop.Day) == true && shop.Player.Get<IPlayerWallet>().Balance < shop.GetLease().AmountDue ||
                 elapsed > 25 && shop.Day % 7 != 0;

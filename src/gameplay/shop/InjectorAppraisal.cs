@@ -121,12 +121,12 @@ internal sealed class Immunivax : ItemAppraisal, IImmunivax, IImmunivaxDetails, 
         claim = (InjectorCondition)index; MarkDataChanged(); return true;
     }
     public DialogueText ActionName => ItemActionText.Use;
-    public bool CanUse(Player player) => player.HeldItems.Contains(Owner) && player.Properties.Get(ShopPlayerProperties.Sentinel);
+    public bool CanUse(Player player) => player.HeldItems.Contains(Owner) && player.Get<PlayerProperties>().Get(ShopPlayerProperties.Sentinel);
     public bool TryUse(Player player)
     {
         if (!CanUse(player)) return false;
         if (Condition != InjectorCondition.Unusable)
-            player.Properties.Set(ShopPlayerProperties.DaysSinceInjection, Condition switch
+            player.Get<PlayerProperties>().Set(ShopPlayerProperties.DaysSinceInjection, Condition switch
             { InjectorCondition.Genuine => 0, InjectorCondition.Expired => 3, _ => GameplayRandom.Current.Next(3,6) });
         Owner.Destroy(); return true;
     }

@@ -239,7 +239,7 @@ internal static partial class LouVisits
                     {
                         if (Day(s, "suspicion") >= 0) return;
                         Stamp(s, "suspicion");
-                        s.Player.Reputation.ForFaction(FactionRanks.Security).Change(-12);
+                        s.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Security).Change(-12);
                     } : null, 750);
             default: throw new ArgumentException("Unknown Lou visit: " + key);
         }

@@ -234,7 +234,7 @@ internal sealed class StorageCoordinatorWindow : IWindow, IWindowFocus, IPositio
         if (!wasPicking)
         {
             picking = preset;
-            pickHandle = scene.Session.PickItems(owner,Pick,() =>
+            pickHandle = scene.Session.Get<ShopItemActions>().PickItems(owner,Pick,() =>
             {
                 pickHandle = null;
                 if (picking == null) return;

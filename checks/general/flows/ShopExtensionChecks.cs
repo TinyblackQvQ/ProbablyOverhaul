@@ -190,11 +190,11 @@ internal static class ShopExtensionChecks
         var shop = run.Shop;
         shop.Mount(runtime);
         CheckPurifierFeedback(registration, shop);
-        shop.SetShutterOpen(true);
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
         var board = shop.Get<ShopOrderBoard>();
         Check(board.TryIssueOrder(id, requester) && board.Orders.Last().Requester.Value == "Vendor", "Issued sender is missing.");
         using var offeredStack = registration.ItemFactory.Create(Id("item/scratcher_stack"));
-        int offeredLuck = run.Player.Properties.Get(ShopPlayerProperties.Luck) + 7;
+        int offeredLuck = run.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.Luck) + 7;
         ((IScratchTicketStack)offeredStack.Get<IPlayerItemUse>()).SetSpawnLuck(offeredLuck);
         var stack = registration.ItemFactory.Restore(registration.ItemFactory.Save(offeredStack));
         shop.RestoreItem(stack);
@@ -207,12 +207,12 @@ internal static class ShopExtensionChecks
         var introduced = new ShopVisit(Id("customer/wanted_intro"));
         shop.Get<ShopVisitQueue>().Enqueue(introduced, next:true);
         Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == introduced, "Wanted intro did not arrive.");
-        for (int i = 0; i < 25 && shop.Conversation.IsActive; i++) shop.Conversation.Advance();
-        Check(shop.CurrentVisit == introduced && !shop.Conversation.IsActive, "Story dismissed an introduced merchant with final trade terms.");
+        for (int i = 0; i < 25 && shop.Get<DialogueSession>().IsActive; i++) shop.Get<DialogueSession>().Advance();
+        Check(shop.CurrentVisit == introduced && !shop.Get<DialogueSession>().IsActive, "Story dismissed an introduced merchant with final trade terms.");
         run.Player.Get<StoryFlags>().Set("tutorial.bargainingIntroduced",true);
         Check(shop.ActiveTrade.TryBargain(introduced,BargainOffer.Discount,25) &&
             introduced.Data["bargain"]?.Value<int>("Discount") == 0, "A guaranteed rejection still granted the proposed discount.");
-        for (int i = 0; i < 8 && shop.Conversation.IsActive; i++) shop.Conversation.Advance();
+        for (int i = 0; i < 8 && shop.Get<DialogueSession>().IsActive; i++) shop.Get<DialogueSession>().Advance();
         Check(shop.TryDismissCustomer(), "Could not dismiss the test merchant.");
 
         run.Player.Get<IPlayerWallet>().Add(1000);
@@ -221,9 +221,9 @@ internal static class ShopExtensionChecks
             var seller = new ShopVisit(Id("customer/" + name));
             shop.Get<ShopVisitQueue>().Enqueue(seller, next:true);
             Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == seller, "Could not call Eleanor's merchant.");
-            for (int i = 0; i < 32 && shop.Conversation.IsActive && !shop.CanDiscussTrade; i++)
+            for (int i = 0; i < 32 && shop.Get<DialogueSession>().IsActive && !shop.Get<ShopCounterTrade>().CanDiscussTrade; i++)
             {
-                if (!shop.Conversation.Advance()) shop.Conversation.Choose(0);
+                if (!shop.Get<DialogueSession>().Advance()) shop.Get<DialogueSession>().Choose(0);
             }
             // The receipt is the input to this story. Give the controlled sale room on both counters.
             foreach (var stock in VisitTradeStock.Items(shop.CurrentVisit).ToArray()) stock.Destroy();
@@ -236,9 +236,9 @@ internal static class ShopExtensionChecks
                 shop.TryMove(ShopArea.FrontCounter, placement.MainIndex % shop.FrontCounter.Width,
                     placement.MainIndex / shop.FrontCounter.Width, ShopArea.Counter, counterX, 0),
                 "Could not weigh the specific item offered for this receipt.");
-            Check(shop.TryQuoteTrade(goods, out var direction, out var price) && direction == TradeDirection.PlayerBuys,
-                $"Eleanor's item had no purchase quote. Trading {shop.IsShutterOpen}, trade {shop.CanDiscussTrade}, dialogue {shop.Conversation.IsActive}.");
-            Check(shop.TryTradeAt(goods, direction, price), $"Missing real purchase receipt for {price} credits.");
+            Check(shop.Get<ShopCounterTrade>().TryQuoteTrade(goods, out var direction, out var price) && direction == TradeDirection.PlayerBuys,
+                $"Eleanor's item had no purchase quote. Trading {shop.Get<ShopStorefront>().IsShutterOpen}, trade {shop.Get<ShopCounterTrade>().CanDiscussTrade}, dialogue {shop.Get<DialogueSession>().IsActive}.");
+            Check(shop.Get<ShopCounterTrade>().TryTradeAt(goods, direction, price), $"Missing real purchase receipt for {price} credits.");
             goods.Destroy();
             Check(shop.TryDismissCustomer(), "Eleanor did not leave after the purchase.");
         }
@@ -251,8 +251,8 @@ internal static class ShopExtensionChecks
         shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(Id("customer/appraisalBoardPromotion"),
             new JObject { ["story"] = Id("story/appraisal/promotion").FullId }), next:true);
         Check(shop.Get<ShopVisitQueue>().TryCallNext(), "Appraisal promotion visit did not arrive.");
-        for (int i = 0; i < 16 && shop.Conversation.IsActive; i++)
-            if (!shop.Conversation.Advance()) Check(shop.Conversation.Choose(0), "Appraisal promotion fee was unavailable.");
+        for (int i = 0; i < 16 && shop.Get<DialogueSession>().IsActive; i++)
+            if (!shop.Get<DialogueSession>().Advance()) Check(shop.Get<DialogueSession>().Choose(0), "Appraisal promotion fee was unavailable.");
         Check(certificate.Lifecycle == ItemLifecycle.Destroyed && shop.GetGrid(ShopArea.DisplayCase).Placed.Any(p =>
             p.Item.Definition.Id.Equals(Id("item/cert2"))), "Appraisal promotion did not replace the externally implemented certificate in its original area.");
 
@@ -269,7 +269,7 @@ internal static class ShopExtensionChecks
         restored.Mount(runtime); restored.Shop.Mount(runtime);
         var restoredVisit = restored.Shop.CurrentVisit;
         var restoredPay = restoredVisit.Get<IEquipmentOrder>().BasePayment;
-        var adjusted = (long)decimal.Round(57 * (100m + restored.Shop.RetailMarkupPercent) / 100m);
+        var adjusted = (long)decimal.Round(57 * (100m + restored.Shop.Get<RunOpening>().RetailMarkupPercent) / 100m);
         Check((int?)restoredVisit.Data["probablystolen::component/equipment_order"]?["terms"]?["pay"] == 57 && restoredPay == adjusted,
             $"Previously issued commission lost its saved terms. Expected {adjusted}, got {restoredPay}.");
         restoredVisit.Set<IEquipmentOrder>(new Commission());
@@ -293,7 +293,7 @@ internal static class ShopExtensionChecks
             if (!shop.Counter.PlaceInFirstSpace(cleanBottle)) throw new InvalidOperationException("Place clean bottle failed.");
             var purifierTarget = new ShopWindowTarget(ShopArea.Storage, purifier);
             var cleanTarget = new ShopWindowTarget(ShopArea.Counter, cleanBottle);
-            if (shop.TryUseOn(purifierTarget, cleanTarget))
+            if (shop.Get<ShopItemActions>().TryUseOn(purifierTarget, cleanTarget))
                 throw new InvalidOperationException("PortablePurifier should still return false on already-clean water.");
             if (feedback != 1)
                 throw new InvalidOperationException("A rejected clean bottle should publish one feedback event.");
@@ -303,7 +303,7 @@ internal static class ShopExtensionChecks
             purifier.Get<IPortablePurifier>().SetRemaining(1);
             if (!shop.Counter.PlaceInFirstSpace(dirtyBottle)) throw new InvalidOperationException("Place dirty jug failed.");
             feedback = 0;
-            if (shop.TryUseOn(purifierTarget, new ShopWindowTarget(ShopArea.Counter, dirtyBottle)))
+            if (shop.Get<ShopItemActions>().TryUseOn(purifierTarget, new ShopWindowTarget(ShopArea.Counter, dirtyBottle)))
                 throw new InvalidOperationException("PortablePurifier should fail when charge is insufficient.");
             if (feedback != 1)
                 throw new InvalidOperationException("A rejected dirty bottle should publish one feedback event.");

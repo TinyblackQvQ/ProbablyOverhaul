@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
@@ -71,12 +72,12 @@ internal static class LandlordVisit
             "grace3" => Line("grace_3", "grace4"), "grace4" => Line("grace_4", "grace5"), "grace5" => Line("grace_5"),
             "lose" => new DialogueLine("PLAYER", StoryVisit.Text("dialog_landlord_player_nopay"), "lose1"),
             "lose1" => Line("no_grace_1", "lose2"),
-            "lose2" => new DialogueLine(Name, StoryVisit.Text("dialog_landlord_no_grace_2"), leave: () => shop.FinishRun("rent")),
+            "lose2" => new DialogueLine(Name, StoryVisit.Text("dialog_landlord_no_grace_2"), leave: () => shop.Get<RunOutcome>().FinishRun("rent")),
             "buy" => new DialogueLine("PLAYER", StoryVisit.Text("dialog_landlord_player_buyout", price), "buy1"),
             "buy1" => Line("buyout_1", "buy2"), "buy2" => Line("buyout_2", "buy3"),
             "buy3" => new DialogueLine(Name, StoryVisit.Text("dialog_landlord_buyout_3"), "buy4")
                 { Enter = () => shop.GiveCounterItem(ResourceId.Parse("ps::item/deed"), ShopArea.FrontCounter, nearCenter: true) },
-            "buy4" => new DialogueLine(Name, StoryVisit.Text("dialog_landlord_buyout_4"), leave: () => shop.FinishRun("buyout")),
+            "buy4" => new DialogueLine(Name, StoryVisit.Text("dialog_landlord_buyout_4"), leave: () => shop.Get<RunOutcome>().FinishRun("buyout")),
             _ => throw new InvalidOperationException("Unknown landlord dialogue line " + key)
         };
     }

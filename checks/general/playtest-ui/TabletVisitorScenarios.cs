@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 using System.Collections;
 using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Unity;
@@ -11,7 +12,7 @@ internal sealed partial class InputScenarios
     private IEnumerator TabletVisitorNames()
     {
         var shop = Scene.Session;
-        shop.SetShutterOpen(true);
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
         var visit = new ShopVisit(Id("customer/ll_gun_buyer"));
         shop.Get<ShopVisitQueue>().Enqueue(visit, next: true);
         Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == visit, "admit the lower-level workshop customer");
@@ -19,7 +20,7 @@ internal sealed partial class InputScenarios
         var label = tablet.Surface.Find("Customer").GetComponent<TMP_Text>();
         const string nativeKey = "name_lower_level_citizen";
         string Name() => LocHelper.GetLocalizedClientName(nativeKey);
-        Check(!shop.CanDiscussTrade && label.text == Name(), "non-tradable greeting shows the REV13 client name");
+        Check(!shop.Get<ShopCounterTrade>().CanDiscussTrade && label.text == Name(), "non-tradable greeting shows the REV13 client name");
 
         var saved = LocHelper.GetCurrentLocaleCode();
         string next = saved == "fr" ? "en" : "fr";
@@ -33,13 +34,13 @@ internal sealed partial class InputScenarios
         Check(translated && label.text == Name(), "open tablet updates its TMP header on both locale switches");
 
         var order = visit.Get<ICounterCommission>();
-        for (int i = 0; i < 6 && shop.Conversation.IsActive; i++) shop.Conversation.Advance();
+        for (int i = 0; i < 6 && shop.Get<DialogueSession>().IsActive; i++) shop.Get<DialogueSession>().Advance();
         yield return new WaitForEndOfFrame();
-        Check(shop.CanDiscussTrade && order.Pending && label.text == Name(), "pending commission shows the REV13 client name");
+        Check(shop.Get<ShopCounterTrade>().CanDiscussTrade && order.Pending && label.text == Name(), "pending commission shows the REV13 client name");
         shop.TryDismissCustomer();
-        for (int i = 0; i < 6 && shop.Conversation.IsActive; i++) shop.Conversation.Advance();
+        for (int i = 0; i < 6 && shop.Get<DialogueSession>().IsActive; i++) shop.Get<DialogueSession>().Advance();
         yield return new WaitForEndOfFrame();
-        Check(shop.CanDiscussTrade && !order.Pending && label.text == Name(), "regular trade shows the REV13 client name");
+        Check(shop.Get<ShopCounterTrade>().CanDiscussTrade && !order.Pending && label.text == Name(), "regular trade shows the REV13 client name");
         Scene.Windows.Close(ShopWindows.Trade);
         yield return EquipAtCounter();
         Check(shop.CurrentVisit == null, "holstering dismisses the workshop customer after their commission was declined");

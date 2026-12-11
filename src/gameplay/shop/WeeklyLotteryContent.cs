@@ -28,7 +28,7 @@ internal static class WeeklyLotteryContent
     internal static readonly PlayerPropertyKey<decimal> ScratcherWinnings = new("ps::player_property/scratcher_winnings");
     internal static readonly PlayerPropertyKey<bool> CoinGranted = new("ps::player_property/lottery_coin_granted");
 
-    internal static bool Unlocked(ShopSession shop) => shop.Day > 14 || shop.Player.Properties.GetOrDefault(EarlyAccess);
+    internal static bool Unlocked(ShopSession shop) => shop.Day > 14 || shop.Player.Get<PlayerProperties>().GetOrDefault(EarlyAccess);
     internal static void Register(RegistrationPlan plan, Unity.Visuals.ISpriteLayerSource sprites = null)
     {
         TextRef sellerName=null;
@@ -101,13 +101,13 @@ internal static class WeeklyLotteryContent
                 });
                 scope.On(shop.ShutterOpened,_=>
                 {
-                    if (player.Properties.Get(Scratchers)<10 || player.Properties.Get(CoinGranted)) return;
+                    if (player.Get<PlayerProperties>().Get(Scratchers)<10 || player.Get<PlayerProperties>().Get(CoinGranted)) return;
                     shop.RestoreItem(shop.ItemFactory.Create(Coin),ShopArea.FrontCounter);
-                    player.Properties.Set(CoinGranted,true);
+                    player.Get<PlayerProperties>().Set(CoinGranted,true);
                 });
                 scope.On(shop.Events.GetEvent<ShopStockOffer>(), offer =>
                 {
-                    if (!player.Properties.GetOrDefault(EarlyAccess)) return;
+                    if (!player.Get<PlayerProperties>().GetOrDefault(EarlyAccess)) return;
                     var id = offer.Item.Definition.Id;
                     bool ticket = id.Equals(Ticket);
                     if (!ticket && !id.Equals(Scratcher) && !id.Equals(ScratcherStack)) return;
@@ -118,7 +118,7 @@ internal static class WeeklyLotteryContent
                     if ((count == 0 || GameplayRandom.Current.Next(100) < impulse[count].Chance) && offer.TryPurchase(price))
                         offer.Visit.Data[key] = count + 1;
                 });
-                scope.On(shop.TradeCompleted,trade =>
+                scope.On(shop.Get<ShopCounterTrade>().TradeCompleted,trade =>
                 {
                     if (trade.Direction==TradeDirection.PlayerBuys && trade.Visit.Customer.Equals(Seller) && trade.Item.Definition.Id.Equals(Ticket))
                         Offer(shop);
@@ -135,7 +135,7 @@ internal static class WeeklyLotteryContent
                 if ((bool?)scope.State["introduced"]!=true) shop.GiveCounterItem(StockItem.Item("lottery_info"),ShopArea.FrontCounter);
                 scope.State["introduced"]=true;
                 for (int i=0;i<10;i++) Offer(shop);
-                for (int i=0;i<5;i++) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("scratcher"),s=>s.Get<IScratchTicket>().Generate(GameplayRandom.Current,shop.Player.Properties.Get(ShopPlayerProperties.Luck)));
+                for (int i=0;i<5;i++) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("scratcher"),s=>s.Get<IScratchTicket>().Generate(GameplayRandom.Current,shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.Luck)));
             },trade:new CustomerTrade((_,item)=>item.TryGet<ILotteryTicket>(out var t) && t.Result!=0 && item.UnitValue>1 ? item.UnitValue : null),
             dismissable:true,recurring:true).Register(plan,CustomerPortraits.Scavenger);
     }
@@ -143,7 +143,7 @@ internal static class WeeklyLotteryContent
     {
         if (shop.WorldCalendar is IWeeklyLotteryCalendar { Lottery: { } lottery })
             ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Ticket,25,item=>lottery.Issue(item.Get<ILotteryTicket>(),
-                shop.Player.Properties.Get(ShopPlayerProperties.Luck),GameplayRandom.Current));
+                shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.Luck),GameplayRandom.Current));
     }
 
     private sealed class WorldStore : IHostComponentLifetime
@@ -172,7 +172,7 @@ internal static class WeeklyLotteryContent
             var tickets = new IGameItem[5];
             try
             {
-                int luck = spawnLuck ?? player.Properties.Get(ShopPlayerProperties.Luck);
+                int luck = spawnLuck ?? player.Get<PlayerProperties>().Get(ShopPlayerProperties.Luck);
                 for (int i = 0; i < tickets.Length; i++)
                 {
                     tickets[i] = factory.Create(Scratcher);
@@ -208,9 +208,9 @@ internal static class WeeklyLotteryContent
         {
     var item = context.Item;
             if (item.Components.Possession?.Owner is not Player p) return;
-            output.Add(new ItemInfoEntry(started.Format(p.Properties.Get(Scratchers))));
-            int count=p.Properties.Get(FinishedScratchers);
-            if (count>0) output.Add(new ItemInfoEntry(average.Format((p.Properties.Get(ScratcherWinnings)/count).ToString("0.#"))));
+            output.Add(new ItemInfoEntry(started.Format(p.Get<PlayerProperties>().Get(Scratchers))));
+            int count=p.Get<PlayerProperties>().Get(FinishedScratchers);
+            if (count>0) output.Add(new ItemInfoEntry(average.Format((p.Get<PlayerProperties>().Get(ScratcherWinnings)/count).ToString("0.#"))));
         }
     }
 }

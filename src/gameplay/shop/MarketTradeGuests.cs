@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using System;
 using System.Linq;
 using ProbablyOverhaul.Chemistry;
@@ -58,7 +59,7 @@ internal static class MarketTradeGuests
                 def.Extend(portrait);
                 def.Extend((shop, visit) =>
                 {
-                    if (key == "merchant") visit.Data["purchaseDiscount"] = shop.Difficulty?.MerchantPurchaseDiscount ?? 15;
+                    if (key == "merchant") visit.Data["purchaseDiscount"] = shop.Get<RunOpening>().Difficulty?.MerchantPurchaseDiscount ?? 15;
                     visit.Set<ICustomerInterests>(interests);
                     visit.Set<ITradeConversation>(new TradeReplies(visit, speaker, stock != null || surplus, wanted.Length != 0));
                     var strong = (bool?)visit.Data["severe"] == true;
@@ -95,7 +96,7 @@ internal static class MarketTradeGuests
                     {
                         int i = int.Parse(cursor);
                         bool last = i == fields.Length - 1;
-                        long? argument = key == "merchant" && i == 3 ? (int)visit.Data["purchaseDiscount"] : visit.Budget;
+                        long? argument = key == "merchant" && i == 3 ? (int)visit.Data["purchaseDiscount"] : visit.Get<VisitTrading>().Budget;
                         return new DialogueLine(speaker, fields[i] == null ? string.Empty : w.Texts.Bind(id, fields[i]).Format(argument),
                             last ? null : (i + 1).ToString(), last && surplus ? () => SurplusStock(shop, key, strong) : last && stock != null ? () => stock(shop) : null);
                     }, true));

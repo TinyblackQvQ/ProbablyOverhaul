@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using System;
 using System.Globalization;
@@ -23,7 +24,7 @@ internal static class SerpicoVisits
     internal static void Register(RegistrationPlan plan)
     {
         new StoryVisit("serpico/letter", "georgioSerpicoLetter", "Georgio",
-            (shop, s) => !shop.Endless && !shop.Player.Get<StoryFlags>().Get<bool>("serpico.reported") &&
+            (shop, s) => !shop.Get<RunOpening>().Endless && !shop.Player.Get<StoryFlags>().Get<bool>("serpico.reported") &&
                 shop.Day == (long)CharacterCalendar.Start(s, "serpico") + 8,
             Letter, ReceiveLetter, dismissable: true).Register(plan, CustomerPortraits.Fixed("george"), GeorgioVisits.TrackVisit);
         new StoryVisit("serpico/officer_return", "serpicoOfficerReturn", "Security Officer",
@@ -35,7 +36,7 @@ internal static class SerpicoVisits
     private static bool AfterFood(ShopSession shop, StoryEventScope scope, int offset)
     {
         var state = shop.Player.Get<StoryFlags>();
-        return !shop.Endless && !state.Get<bool>("serpico.reported") && state.Get<bool>("serpico.letterDelivered") &&
+        return !shop.Get<RunOpening>().Endless && !state.Get<bool>("serpico.reported") && state.Get<bool>("serpico.letterDelivered") &&
             state.Get<int>("serpico.foodKcal") >= 2000 &&
             shop.Day == (long)CharacterCalendar.Start(scope, "serpico") + 11 + state.Get<int>("serpico.extraNights") + offset;
     }
@@ -43,7 +44,7 @@ internal static class SerpicoVisits
     private static void ReceiveLetter(ShopSession shop, StoryEventScope scope)
     {
         var state = shop.Player.Get<StoryFlags>();
-        shop.CurrentVisit.Data["cannotTravel"] = shop.Player.TryGet<Scavenging.IScavengingInjuries>(out var injuries) && injuries.Wound.Value.Severity > 5 || !shop.Player.Properties.Get(ShopPlayerProperties.CanScavenge);
+        shop.CurrentVisit.Data["cannotTravel"] = shop.Player.TryGet<Scavenging.IScavengingInjuries>(out var injuries) && injuries.Wound.Value.Severity > 5 || !shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.CanScavenge);
         if (state.Get<bool>("serpico.letterDelivered")) return;
         state.Set("serpico.letterDelivered", true);
         shop.GiveCounterItem(ShopStoryContent.PaperNote, ShopArea.FrontCounter, item =>
@@ -77,7 +78,7 @@ internal static class SerpicoVisits
             "unable2" => new DialogueLine(Georgio, StoryVisit.Text(food + "unable_2"), "ask"),
             "ask" => new DialogueLine(Georgio, StoryVisit.Text(food + (unable ? "unable_3" : "offer_2"), 150), choices: new[] {
                 new DialogueChoice(Price(), "pay", allowed: () => shop.Player.Get<IPlayerWallet>().Balance >= 150),
-                new DialogueChoice(Favor(), "favor", allowed: () => shop.Player.Reputation.ForFaction(LowerLevel).Amount >= 40),
+                new DialogueChoice(Favor(), "favor", allowed: () => shop.Player.Get<PlayerReputation>().ForFaction(LowerLevel).Amount >= 40),
                 new DialogueChoice(Decline(), "decline")
             }),
             "pay" => new DialogueLine("PLAYER", Price(), "accept1"),
@@ -100,7 +101,7 @@ internal static class SerpicoVisits
         {
             DialogueChoice Choice(int index) => new(Label(routes[index]), routes[index],
                 () => state.Set("serpico.documentChoice", index + 1),
-                () => index != 2 || shop.Player.Reputation.ForFaction(Security).Amount >= 50);
+                () => index != 2 || shop.Player.Get<PlayerReputation>().ForFaction(Security).Amount >= 50);
             return new DialogueLine(Serpico, StoryVisit.Text("dialog_serpico7_ask"), choices: new[] { Choice(0), Choice(1), Choice(2) });
         }
         foreach (var route in routes)

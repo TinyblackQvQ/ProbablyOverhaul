@@ -158,7 +158,7 @@ public sealed class VisitTradeStock : IHostStateComponent, IHostComponentLifetim
             }
             if (!shop.FrontCounter.RemoveStock(item)) shop.Counter.RemoveStock(item);
             Release(item);
-            shop.ReturnPlayerContents(item);
+            shop.Get<ShopCounterTrade>().ReturnPlayerContents(item);
             item.Destroy();
         }
         shop.FrontCounter.ResetStockPages();

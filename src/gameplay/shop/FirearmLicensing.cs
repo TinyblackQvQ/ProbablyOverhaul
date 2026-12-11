@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Components;
 using System;
 using ProbablyOverhaul.Content;
@@ -116,7 +117,7 @@ internal sealed class FirearmLicensing : Components.IComponent
             var shopkeeper = CounterMerchants.Visitor(w, new ResourceId("ps", "customer", "lower_level_gunsmith"), "Lower-level gunsmith",
                 CustomerPortraits.Citizen, 2, static shop => shop.Get<FirearmLicensing>().LowerMarketStock(), new CustomerTrade());
             shopkeeper.Extend(v => v.Set<IWholesaleOffer>(new WholesaleOffer(20)));
-            CounterMerchants.Visitor(w, seller, "Retired gunsmith", CustomerPortraits.Citizen, 1, static shop => shop.Get<FirearmLicensing>().Stock(), new CustomerTrade(supplierMarkupPercent: shop => shop.Difficulty?.RetiredSupplierMarkup ?? 15));
+            CounterMerchants.Visitor(w, seller, "Retired gunsmith", CustomerPortraits.Citizen, 1, static shop => shop.Get<FirearmLicensing>().Stock(), new CustomerTrade(supplierMarkupPercent: shop => shop.Get<RunOpening>().Difficulty?.RetiredSupplierMarkup ?? 15));
             var visit = CounterMerchants.Visitor(w, officer, "Security officer", CustomerPortraits.Security, 4, static shop => shop.Get<FirearmLicensing>().Revoke(), dismissable: false,
                 nextLine: (shop, line) => line == 2 && !(shop.Get<CounterSecuritySession>().SidearmUnlocked && !shop.Get<FirearmLicensing>().AugThreatActive() && shop.Get<FirearmLicensing>().ShouldRevoke(1)) ? 4 : line + 1);
             visit.RequiresVisitBeforeClosing = true;
@@ -137,7 +138,7 @@ internal sealed class FirearmLicensing : Components.IComponent
                 {
                     for (int i = 1; i <= applications.Length; i++)
                         if (licensing.ShouldRevoke(i)) { queue.TryEnqueue(new ShopVisit(officer)); break; }
-                    if (queue.Day == 2 && shop.SkipIntro && shop.StartingScenarioId?.Equals(EquipmentSuppliers.Opening) == true)
+                    if (queue.Day == 2 && shop.Get<RunOpening>().SkipIntro && shop.Get<RunOpening>().StartingScenarioId?.Equals(EquipmentSuppliers.Opening) == true)
                         queue.TryEnqueue(new ShopVisit(EquipmentSuppliers.Lower));
                     if (shop.Get<NetworkAccount>().PurchasedYesterday(Gunsmith) || queue.Day % 7 == 4 && shop.Get<EquipmentSupplierAccess>().Workshop.Value) queue.TryEnqueue(new ShopVisit(seller));
                 });
@@ -168,7 +169,7 @@ internal sealed class FirearmLicensing : Components.IComponent
     private void Issue()
     {
         var permits = shop.Player.Get<ITradePermits>();
-        var standing = shop.Player.Reputation.ForFaction(FactionRanks.Security).Amount;
+        var standing = shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Security).Amount;
         for (int i = 0; i < applications.Length; i++)
         {
             int level = i + 1;
@@ -182,7 +183,7 @@ internal sealed class FirearmLicensing : Components.IComponent
     }
 
     private bool ShouldRevoke(int level) => shop.Player.Get<ITradePermits>().Has(guns, level)
-        && shop.Player.Reputation.ForFaction(FactionRanks.Security).Amount < revokeBelow[level - 1];
+        && shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Security).Amount < revokeBelow[level - 1];
 
     private void Revoke()
     {

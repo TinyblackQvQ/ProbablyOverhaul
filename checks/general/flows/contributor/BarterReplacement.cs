@@ -82,7 +82,7 @@ public sealed class BarterReplacement : ContentMod
             return true;
         }
 
-        public bool TryAccept() => CanAccept && shop.TryAcceptCounterBarter();
+        public bool TryAccept() => CanAccept && shop.Get<ShopCounterTrade>().TryAcceptCounterBarter();
         public void Cancel() => goods.Withdraw();
     }
 }

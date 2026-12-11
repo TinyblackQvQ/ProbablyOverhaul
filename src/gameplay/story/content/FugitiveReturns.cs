@@ -1,3 +1,5 @@
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
 using ProbablyOverhaul.Content;
@@ -90,7 +92,7 @@ internal static partial class OccasionalVisitors
                     visit.Set<IConversation>(new Conversation("1",cursor=>
                     {
                         int n=int.Parse(cursor);
-                        object arg = key=="sawyerButcherOffer" ? n==1 ? (object)shop.Texts.Bind(Butcher,"name").Value : 500 : visit.Budget;
+                        object arg = key=="sawyerButcherOffer" ? n==1 ? (object)shop.Texts.Bind(Butcher,"name").Value : 500 : visit.Get<VisitTrading>().Budget;
                         return new DialogueLine(name,spoken[n-1].Format(arg),n<lines ? (n+1).ToString() : null,n<lines ? null : () =>
                         {
                             if (key=="wanted2_return" && !visit.Data.Value<bool>("stockDelivered"))
@@ -111,7 +113,7 @@ internal static partial class OccasionalVisitors
                             }
                             if (key is "sawyerButcherOffer" or "wanted8_vandal")
                             {
-                                shop.Conversation.Close();
+                                shop.Get<DialogueSession>().Close();
                                 shop.TryDismissCustomer();
                             }
                         });
@@ -133,7 +135,7 @@ internal static partial class OccasionalVisitors
         var id=visit.Customer;
         if (key=="wanted9")
         {
-            bool tell=shop.Difficulty?.ImpostorTell!=false && shop.Player.Properties.GetOrDefault(ShopReputationProperties.InspectionExemption);
+            bool tell=shop.Get<RunOpening>().Difficulty?.ImpostorTell!=false && shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.InspectionExemption);
             visit.Set<IConversation>(new Conversation(tell ? "tell1" : "1",cursor=>
             {
                 if (cursor.StartsWith("tell",StringComparison.Ordinal))
@@ -164,8 +166,8 @@ internal static partial class OccasionalVisitors
                 if (key=="wanted2") flags.Set("butcher.warned",true);
                 if (key=="wanted7") flags.Set("juan.pleaded",true);
                 int count=key is "wanted6" or "wanted7" ? 2 : 3;
-                shop.Conversation.Close();
-                shop.Conversation.Open(new Conversation("1",cursor =>
+                shop.Get<DialogueSession>().Close();
+                shop.Get<DialogueSession>().Open(new Conversation("1",cursor =>
                 {
                     int n=int.Parse(cursor);
                     return new DialogueLine(shop.CurrentCustomer.LocalizedName,shop.Texts.Bind(id,"warning_"+n),n<count?(n+1).ToString():null);
@@ -223,8 +225,8 @@ internal static partial class OccasionalVisitors
         {
             if (!visit.Data.Value<bool>("warned") || visit.Data.Value<bool>("thanked")) return false;
             visit.Data["thanked"] = true;
-            shop.Conversation.Close();
-            shop.Conversation.Open(new Conversation("thanks", _ => new DialogueLine(shop.CurrentCustomer.LocalizedName,
+            shop.Get<DialogueSession>().Close();
+            shop.Get<DialogueSession>().Open(new Conversation("thanks", _ => new DialogueLine(shop.CurrentCustomer.LocalizedName,
                 shop.Texts.Bind(visit.Customer, "thanks"))), () => { if (shop.CurrentVisit == visit) shop.TryDismissCustomer(); });
             return true;
         }

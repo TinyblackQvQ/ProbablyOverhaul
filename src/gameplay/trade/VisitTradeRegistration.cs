@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using System;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Dialogue;
@@ -41,13 +42,13 @@ internal static class VisitTradeRegistration
         AssembleStock(shop, visit);
         var trade = assembly.Customer.Trade;
         if (trade == null) return;
-        if (assembly.Fresh) visit.InitializeBudget(assembly.Customer.StartingBudget.Value(shop), trade.RequireVariety);
+        if (assembly.Fresh) visit.Get<VisitTrading>().InitializeBudget(assembly.Customer.StartingBudget.Value(shop), trade.RequireVariety);
         shop.Catalog.Results.Get(BuiltInFlows.BargainingRules).TryGet(BargainingRulesDefinition.DefaultId, out var rules);
         var bargaining = new CustomerBargaining(shop, visit, trade, rules);
         visit.Set<IBargaining>(bargaining);
         visit.Set<IBargainForecast>(bargaining);
         visit.Set<IVisitPressure>(bargaining);
-        var buyer = new CustomerTradeAbility(visit, shop.Day, assembly.Customer, shop.RetailMarkupPercent, shop.GetMarketPrices());
+        var buyer = new CustomerTradeAbility(visit, shop.Day, assembly.Customer, shop.Get<RunOpening>().RetailMarkupPercent, shop.GetMarketPrices());
         visit.Set<ITradeAbility>(buyer);
         if (trade.AcceptsDonations) visit.Set<IDonationOffer>(buyer);
     }
@@ -66,10 +67,10 @@ internal static class VisitTradeRegistration
         {
             int chance = assembly.Customer.RefuseContrabandChance.Value(assembly.Shop) ??
                 (visit.TryGet<ICustomerIdentity>(out var identity) && identity.IsSecurityOfficer ? 100 : 0);
-            visit.RefusesContraband |= chance >= 100 || chance > 0 && GameplayRandom.Current.Next(100) < chance;
+            visit.Get<VisitTrading>().RefusesContraband |= chance >= 100 || chance > 0 && GameplayRandom.Current.Next(100) < chance;
         }
-        if (visit.Budget is long basis)
-            visit.Budget = assembly.Shop.Catalog.CustomerBudgetAdjustment.Value(
+        if (visit.Get<VisitTrading>().Budget is long basis)
+            visit.Get<VisitTrading>().Budget = assembly.Shop.Catalog.CustomerBudgetAdjustment.Value(
                 new CustomerBudgetContext(assembly.Shop, visit, basis));
     }
 
@@ -81,11 +82,11 @@ internal static class VisitTradeRegistration
         public void OnCounterItem(ShopSession shop, ShopVisit visit, IGameItem item)
         {
             inner?.OnCounterItem(shop, visit, item);
-            if (!shop.Counter.Contains(item) || VisitTradeStock.Contains(shop.CurrentVisit, item) || shop.Conversation.IsActive ||
+            if (!shop.Counter.Contains(item) || VisitTradeStock.Contains(shop.CurrentVisit, item) || shop.Get<DialogueSession>().IsActive ||
                 ReferenceEquals(lastReacted, item) || !CustomerTradeAbility.RefusesLuxuryItem(visit, item)) return;
             lastReacted = item;
             var speaker = shop.CurrentCustomerName;
-            shop.Conversation.Open(new Conversation("0",
+            shop.Get<DialogueSession>().Open(new Conversation("0",
                 _ => new DialogueLine(speaker, noLuxuryLine) { AllowsTrade = true }, allowsDismiss: true));
         }
     }

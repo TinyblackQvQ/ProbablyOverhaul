@@ -82,7 +82,7 @@ internal sealed class ShopBargainingWindow : IShopTradeWindow
             label.text = sign + percent + "%"; label.color = skin.Paper;
             var button = WindowUI.Button(face,() =>
             {
-                if (Shop.CurrentVisit == visitor && Shop.CanDiscussTrade &&
+                if (Shop.CurrentVisit == visitor && Shop.Get<ShopCounterTrade>().CanDiscussTrade &&
                     Shop.ActiveTrade?.TryBargain(visitor,kind,percent) == true) scene.RefreshTablet();
             });
             var hover = rect.gameObject.AddComponent<ShopControlHover>();
@@ -108,7 +108,7 @@ internal sealed class ShopBargainingWindow : IShopTradeWindow
             if (visible) row.anchoredPosition = new Vector2(12,-82 * index++);
         }
         groups.sizeDelta = new Vector2(groups.sizeDelta.x,Mathf.Max(399,index*82-8));
-        foreach (var entry in buttons) entry.Button.interactable = Shop.CanDiscussTrade && terms.CanOffer(entry.Offer);
+        foreach (var entry in buttons) entry.Button.interactable = Shop.Get<ShopCounterTrade>().CanDiscussTrade && terms.CanOffer(entry.Offer);
         Hover(hovered,hoveredRate);
     }
     private void Hover(BargainOffer? offer,int percent)

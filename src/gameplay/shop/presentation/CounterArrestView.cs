@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Players;
 using System;
 using DG.Tweening;
@@ -108,7 +109,7 @@ public class CounterArrestView : IDisposable
         if (!arrived && (lead.AtCounter || !first))
         {
             arrived = true;
-            if ((string)arrested.Data["arrest.line"] == "alarm") shop.Conversation.Advance();
+            if ((string)arrested.Data["arrest.line"] == "alarm") shop.Get<DialogueSession>().Advance();
         }
     }
     public void Dispose() { motion?.Kill(); if (glass) glass.position = open; }

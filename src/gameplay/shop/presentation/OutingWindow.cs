@@ -38,11 +38,11 @@ internal sealed class OutingWindow : IOutingConfirmationWindow, Runtime.IUpdatab
     private RectInt selectedBounds;
     private bool selecting;
     private InventorySurface Grid(OutingGridInput input) =>
-        Shop.TryOutingSurface(input.Pocket,out var surface) ? surface : default;
+        Shop.Get<ShopTravel>().TryOutingSurface(input.Pocket,out var surface) ? surface : default;
     internal bool DropFrom(InventorySurface from, ISet<IGameItem> items, ShopFormation orientation, Vector2Int origin,
         OutingGridInput target, PointerEventData pointer)
     {
-        if (!Shop.TryOutingSurface(target.Pocket,out var surface) || !target.CellAt(pointer.position,pointer.enterEventCamera,out var cell)) return false;
+        if (!Shop.Get<ShopTravel>().TryOutingSurface(target.Pocket,out var surface) || !target.CellAt(pointer.position,pointer.enterEventCamera,out var cell)) return false;
         var offset = scene.TravelPlacementOffset(target, cell, origin, pointer);
         return Shop.TryPlaceSelection(from,surface,items,orientation,offset.x,offset.y);
     }
@@ -58,7 +58,7 @@ internal sealed class OutingWindow : IOutingConfirmationWindow, Runtime.IUpdatab
     internal OutingWindow(UnityShopScene scene) { this.scene = scene; }
     public void Mount(WindowHost host)
     {
-        if (!Shop.IsOutside) throw new InvalidOperationException("Open the outing inventory at a destination.");
+        if (!Shop.Get<ShopTravel>().IsOutside) throw new InvalidOperationException("Open the outing inventory at a destination.");
         root = WindowUI.Stretch(scene.TravelLayer,"Outing inventory");
         dragLayer = WindowUI.Stretch(scene.TravelLayer,"Dragged outing items");
         var ghostGroup = dragLayer.gameObject.AddComponent<CanvasGroup>();
@@ -66,13 +66,13 @@ internal sealed class OutingWindow : IOutingConfirmationWindow, Runtime.IUpdatab
         ghostGroup.alpha = Art.DragOpacity;
         dragLayer.gameObject.SetActive(false);
         DrawInventory();
-        var destination = Shop.CurrentDestination;
+        var destination = Shop.Get<ShopTravel>().CurrentDestination;
         if (destination?.Activity != null && !(destination.ActivityWindow is { } key && host.IsRegistered(key)))
             MountDefaultActions();
     }
     private void MountDefaultActions()
     {
-        var activity = Shop.CurrentDestination.Activity;
+        var activity = Shop.Get<ShopTravel>().CurrentDestination.Activity;
         var content = WindowUI.Box(root,"Destination activity",0,0,180,0);
         int y = 0;
         foreach (var entry in activity.Describe(Shop))
@@ -83,14 +83,14 @@ internal sealed class OutingWindow : IOutingConfirmationWindow, Runtime.IUpdatab
         var button = WindowUI.Box(content,"Action",0,y,180,20);
         var control = WindowUI.Button(WindowUI.Image(button,Art.ButtonNormal,Color.white),() =>
         {
-            if (!Shop.TryDoOutingActivity()) return;
+            if (!Shop.Get<ShopTravel>().TryDoOutingActivity()) return;
             Remove((RectTransform)content.parent); MountDefaultActions();
         });
         control.interactable = activity.Available(Shop);
         var caption = WindowUI.Label(WindowUI.Stretch(button,"Caption"),Art.Font,11,TextAlignmentOptions.Center);
         caption.text = activity.ActionName.Resolve(Shop.Text); caption.color = Art.ButtonTextColor; caption.raycastTarget = false;
         content.sizeDelta = new Vector2(180,y+20);
-        var frame = new ShopFloatingWindow(root,content,Art,Shop.CurrentDestination.Title?.Resolve(Shop.Text) ?? Shop.CurrentDestination.Name,null,fixedWindow:true);
+        var frame = new ShopFloatingWindow(root,content,Art,Shop.Get<ShopTravel>().CurrentDestination.Title?.Resolve(Shop.Text) ?? Shop.Get<ShopTravel>().CurrentDestination.Name,null,fixedWindow:true);
         frame.Root.anchorMin = frame.Root.anchorMax = frame.Root.pivot = Vector2.one;
         frame.Root.anchoredPosition = Vector2.zero; frame.Root.gameObject.SetActive(true);
     }
@@ -119,11 +119,11 @@ internal sealed class OutingWindow : IOutingConfirmationWindow, Runtime.IUpdatab
             if (rotated) lastTarget = null;
             if (rotated || dragOffset != previous) Drag(pointer, false);
         }
-        var carry = Shop.Player.Carry;
-        if (!Shop.IsOutside) { scene.Windows.Close(this); return; }
-        if ((groundVersion != (Shop.OutingGround?.PlacementVersion ?? 0) ||
+        var carry = Shop.Player.Get<PlayerCarryInventory>();
+        if (!Shop.Get<ShopTravel>().IsOutside) { scene.Windows.Close(this); return; }
+        if ((groundVersion != (Shop.Get<ShopTravel>().OutingGround?.PlacementVersion ?? 0) ||
             equippedBag != carry[CarrySlot.Backpack] || leftHand != carry[CarrySlot.LeftHand] ||
-            rightHand != carry[CarrySlot.RightHand] || !ReferenceEquals(bag,Shop.OutingBag) || bagVersion != (bag?.Revision ?? 0))) DrawInventory();
+            rightHand != carry[CarrySlot.RightHand] || !ReferenceEquals(bag,Shop.Get<ShopTravel>().OutingBag) || bagVersion != (bag?.Revision ?? 0))) DrawInventory();
     }
     internal void DrawInventory()
     {
@@ -131,10 +131,10 @@ internal sealed class OutingWindow : IOutingConfirmationWindow, Runtime.IUpdatab
         ClearSelection();
         foreach (var face in icons.Values) layers.Show(face,null);
         icons.Clear(); Remove(inventory);
-        var ground = Shop.OutingGround;
-        var carry = Shop.Player.Carry;
+        var ground = Shop.Get<ShopTravel>().OutingGround;
+        var carry = Shop.Player.Get<PlayerCarryInventory>();
         equippedBag = carry[CarrySlot.Backpack]; leftHand = carry[CarrySlot.LeftHand]; rightHand = carry[CarrySlot.RightHand];
-        bag = Shop.OutingBag;
+        bag = Shop.Get<ShopTravel>().OutingBag;
         groundVersion = ground?.PlacementVersion ?? 0; bagVersion = bag?.Revision ?? 0;
         var body = WindowUI.Box(root,"Travel equipment",0,0,0,0);
         var row = new ShopMachinePanelRow(body,Art);
@@ -371,8 +371,8 @@ internal sealed class OutingWindow : IOutingConfirmationWindow, Runtime.IUpdatab
             try
             {
                 if (onContainer && Target(source,dragged) is { } origin && ContainerTarget() is { } receiver)
-                    moved = Shop.DropOn(origin,receiver) == Gameplay.ItemDropResult.Accept;
-                else if (target != null && Shop.TryOutingSurface(target.Pocket,out var to))
+                    moved = Shop.Get<ShopItemActions>().DropOn(origin,receiver) == Gameplay.ItemDropResult.Accept;
+                else if (target != null && Shop.Get<ShopTravel>().TryOutingSurface(target.Pocket,out var to))
                     moved = Shop.TryPlaceSelection(sourceSurface,to,selection,formation,delta.x,delta.y);
                 else if (otherWindow)
                     moved = Shop.TryPlaceSelection(sourceSurface,external,selection,formation,externalOffset.x,externalOffset.y);
@@ -400,8 +400,8 @@ internal sealed class OutingWindow : IOutingConfirmationWindow, Runtime.IUpdatab
             lastCell = delta;
         }
         int used = 0;
-        bool canInsert = repaint && onContainer && ContainerTarget() is { } container && Shop.CanOpenWindow(container) &&
-            ShopSession.MayDropOn(dragged,overItem);
+        bool canInsert = repaint && onContainer && ContainerTarget() is { } container && Shop.Get<ShopItemActions>().CanOpenWindow(container) &&
+            ShopItemActions.MayDropOn(dragged,overItem);
         foreach (var selected in selection)
         {
             var shape = selected.Shape;
@@ -449,7 +449,7 @@ internal sealed class OutingWindow : IOutingConfirmationWindow, Runtime.IUpdatab
                     if ((uint)tx >= target.Width || (uint)ty >= target.Height || target.IsGrid && !pos.Grid.Contains(sx,sy,pos.Rotation)) continue;
                     var other = At(target,new Vector2Int(tx,ty));
                     bool valid = onContainer ? canInsert :
-                        target.IsGrid ? other == null || selection.Contains(other) : selection.Count == 1 && Shop.CanMoveOutingItem(selected,target.Pocket);
+                        target.IsGrid ? other == null || selection.Contains(other) : selection.Count == 1 && Shop.Get<ShopTravel>().CanMoveOutingItem(selected,target.Pocket);
                     if (used == previewCells.Count)
                         previewCells.Add(WindowUI.Image(WindowUI.Box(preview, "Cell", 0, 0, Cell, Cell), null, Color.white));
                     var face = previewCells[used++];
@@ -484,7 +484,7 @@ internal sealed class OutingWindow : IOutingConfirmationWindow, Runtime.IUpdatab
     {
         if (confirmation) return;
         CancelDrag();
-        string warning = Shop.CurrentDestination.LeaveWarning?.ResolveIn(Shop.Texts, Shop.Text) ?? Shop.Text("Mechanic","afterhour_items_lost_warning");
+        string warning = Shop.Get<ShopTravel>().CurrentDestination.LeaveWarning?.ResolveIn(Shop.Texts, Shop.Text) ?? Shop.Text("Mechanic","afterhour_items_lost_warning");
         if (Art.ConfirmationPanel != null)
         {
             confirmation = ShopConfirmationOverlay.Open(scene.TravelLayer, Art, warning,

@@ -43,11 +43,11 @@ internal static class StockWineChecks
         check(shop.Storage.Place(bottle,0,0) && shop.Storage.Place(berries,2,0) && shop.Storage.Place(yeast,4,0) &&
             shop.Storage.Place(waterBottle,6,0) && waterBottle.Get<ILiquidContainer>().SetAmount(water,750000), "prepare stock on the shop grid");
         check(window.Layout.Region(0).Width == 6 && window.Layout.Region(0).Height == 2 && window.KeepOpen() &&
-            shop.TryDropOn(ShopArea.Storage,2,0,ShopArea.Storage,0,0,0) &&
-            shop.TryDropOn(ShopArea.Storage,4,0,ShopArea.Storage,0,0,2) &&
-            shop.TryDropOn(ShopArea.Storage,6,0,ShopArea.Storage,0,0), "fill the window cells and pour the water");
+            shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage,2,0,ShopArea.Storage,0,0,0) &&
+            shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage,4,0,ShopArea.Storage,0,0,2) &&
+            shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage,6,0,ShopArea.Storage,0,0), "fill the window cells and pour the water");
         var target = new ShopWindowTarget(ShopArea.Storage, bottle);
-        check(shop.TryExecutePanelCommand(target, window.Commands, 0) && shop.Storage.Contains(yeast) && shop.Counter.IsEmpty &&
+        check(shop.Get<ShopItemActions>().TryExecutePanelCommand(target, window.Commands, 0) && shop.Storage.Contains(yeast) && shop.Counter.IsEmpty &&
             !window.KeepOpen() && ItemWindows.Build(bottle) == null, "start closes the window and returns the same yeast beside the bottle");
         var readout = new ShopItemInfoRows();
         readout.Read(bottle, ItemInfoView.Details);
@@ -56,7 +56,7 @@ internal static class StockWineChecks
             !bottle.Get<ILiquidContainer>().SetAmount(water,1), "fermenting stage has a countdown, artwork, and sealed inlet");
         var fill = waterBottle.Get<ILiquidContainer>();
         fill.SetAmount(water,1);
-        check(!shop.TryDropOn(ShopArea.Storage,6,0,ShopArea.Storage,0,0) && fill.Contents.Volume == 1, "sealed wine refuses a pour");
+        check(!shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage,6,0,ShopArea.Storage,0,0) && fill.Contents.Volume == 1, "sealed wine refuses a pour");
         wine.AdvanceNight();
         wine.AdvanceNight();
         var rack = Stock("wine_rack");
@@ -81,10 +81,10 @@ internal static class StockWineChecks
         check(fake.DisplayName == "finished-counterfeit" && fake.Get<IContraband>().Level == 2 &&
             fake.Get<IItemSpriteVariant>().Art.Id.Id.EndsWith("/bottle2") && art.Last.EndsWith("/wine_label_red") &&
             !machine.TryPutItem(fake,WineRackDefinition.Bottles.Start), "counterfeit label, restriction and rack admission");
-        check(!shop.TryDropOn(ShopArea.Storage,0,0,ShopArea.Storage,6,0) && wine.Stage == WineStage.Finished &&
+        check(!shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage,0,0,ShopArea.Storage,6,0) && wine.Stage == WineStage.Finished &&
             bottle.Get<ILiquidContainer>().Contents.Volume == 750000 && fill.Contents.Volume == 1, "one microlitre short rejects the whole bottle");
         fill.SetAmount(water,0);
-        check(shop.TryDropOn(ShopArea.Storage,0,0,ShopArea.Storage,6,0) && fill.Contents.Volume == 750000 &&
+        check(shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage,0,0,ShopArea.Storage,6,0) && fill.Contents.Volume == 750000 &&
             wine.Stage == WineStage.Preparing && bottle.UnitValue == 15 && bottle.DisplayName == "empty-bottle" &&
             ItemWindows.Build(bottle) != null, "pour all the wine and reuse the bottle");
         check(fake.Get<IItemTargetTool>().TryUseOn(bottle) && fake.Get<IContraband>().Level == 0 && fake.UnitValue == 15,
@@ -141,7 +141,7 @@ internal static class StockWineChecks
             check(wine.TryPutIngredient(factory.Create(WineRecipes.Berry),0,0) && wine.TryPutIngredient(yeast,2,0) &&
                 bottle.Get<ILiquidContainer>().SetAmount(water,750000), "refill nested bottle");
             var window = (ItemInventoryWindow)ItemWindows.Build(bottle);
-            check(shop.TryExecutePanelCommand(bottleTarget,window.Commands,0), "brew inside the bag");
+            check(shop.Get<ShopItemActions>().TryExecutePanelCommand(bottleTarget,window.Commands,0), "brew inside the bag");
             wine.AdvanceNight(); wine.AdvanceNight();
             using var receiver = factory.Create("ps::item/bottled_water");
             check(LiquidTransfer.Pour(bottle,receiver)==750000,"empty the bottle in place");

@@ -85,14 +85,14 @@ public class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus, ILangua
     { this.assets = assets; this.parent = parent; this.shop = shop; this.go = go; }
     public void Mount(WindowHost host)
     {
-        if (!shop.CanOpenTransit) { host.Close(this); return; }
+        if (!shop.Get<ShopTravel>().CanOpenTransit) { host.Close(this); return; }
         effects = ((UnityShopScene)host.Scene).Audio.Channel<Audio.EffectsChannel>();
         frame = assets.Instantiate(parent);
         WindowInput.Bind(frame.transform, this);
         WindowControls.Bind(frame.closeButton, () => { effects.Play(ShopSounds.PanelBack); host.Close(this); });
         WindowControls.Bind(frame.travelButton, () =>
         {
-            if (selected == null || !shop.CanTravelTo(selected)) return;
+            if (selected == null || !shop.Get<ShopTravel>().CanTravelTo(selected)) return;
             effects.Play(ShopSounds.PanelBack);
             var destination = selected;
             var chosen = backpack;
@@ -146,7 +146,7 @@ public class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus, ILangua
                 int w = Mathf.CeilToInt(art.rect.width * scale), h = Mathf.CeilToInt(art.rect.height * scale);
                 ImageAt(plate.transform, "Destination", (296 - w) / 2f, (168 - h) / 2f, w, h, art, Color.white).type = Image.Type.Simple;
             }
-            bool enabled = shop.CanTravelTo(route);
+            bool enabled = shop.Get<ShopTravel>().CanTravelTo(route);
             if (!enabled) Label(card.transform, 12, 240, 296, 25, 18, frame.fontNotoRegular).text = shop.Text("UI", "ui_transit_unavailable");
             if (shop.GetOutingEvents() != null)
             {
@@ -194,9 +194,9 @@ public class ShopTransitWindow : ITravelDestinationWindow, IWindowFocus, ILangua
     private void Select()
     {
         foreach (var entry in outlines)
-            entry.Image.sprite = !shop.CanTravelTo(entry.Route) ? frame.cardOutlineUnavailable :
+            entry.Image.sprite = !shop.Get<ShopTravel>().CanTravelTo(entry.Route) ? frame.cardOutlineUnavailable :
                 entry.Route == selected ? frame.cardOutlineSelected : frame.cardOutlineNormal;
-        frame.travelButton.interactable = selected != null && shop.CanTravelTo(selected);
+        frame.travelButton.interactable = selected != null && shop.Get<ShopTravel>().CanTravelTo(selected);
         frame.travelGroup.alpha = frame.travelButton.interactable ? 1 : .4f;
     }
     private RectTransform At(Transform parent, string name, float x, float y, float w, float h)

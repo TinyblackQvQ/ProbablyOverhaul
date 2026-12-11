@@ -1,3 +1,5 @@
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -165,7 +167,7 @@ internal static class IssuedDocuments
                 var shop = scope.Scene<ShopSession>();
                 scope.On(shop.ShutterOpened,morning =>
                 {
-                    if ((!shop.SkipIntro && morning.Day < 8) || shop.GetMarketEvents() == null || !shop.Player.Properties.Get(ShopPlayerProperties.NewspaperDelivery)) return;
+                    if ((!shop.Get<RunOpening>().SkipIntro && morning.Day < 8) || shop.GetMarketEvents() == null || !shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.NewspaperDelivery)) return;
                     var articles = shop.GetMarketEvents().Entries.Where(e => e.Start <= morning.Day && e.End >= morning.Day && e.Definition.PublishInNewspaper)
                         .Select(e => ((e.Definition.NewsTitle ?? e.Definition.Title).Value,
                             e.Description(newspaper:true) ?? "")).ToArray();

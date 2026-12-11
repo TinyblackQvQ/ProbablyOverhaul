@@ -89,7 +89,7 @@ internal static class ContainerChecks
             grade.SetLabel(8000, false);
             independent.Get<ILiquidContainer>().SetAmount(water, 1000);
             check(shop.Storage.Place(drain,0,0) && shop.Storage.Place(independent,0,2) &&
-                shop.TryDropOn(ShopArea.Storage,0,2,ShopArea.Storage,0,0) &&
+                shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage,0,2,ShopArea.Storage,0,0) &&
                 grade.DisplayPurity == 7123 && independent.Get<ILiquidContainer>().Contents.Volume == 0,
                 "The working shop drain resets the independent label when it empties the bottle.");
         }
@@ -97,11 +97,11 @@ internal static class ContainerChecks
         shop.Storage.Place(cartridge, 2, 0);
         shop.Storage.Place(pitcher, 4, 0);
         shop.Mount(new ItemRuntimeContext(events));
-        check(!socket.CanInstall(uv) && shop.TryDropOn(ShopArea.Storage, 2, 0, ShopArea.Storage, 4, 0) &&
+        check(!socket.CanInstall(uv) && shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 2, 0, ShopArea.Storage, 4, 0) &&
             socket.Installed == cartridge && cartridge.IsMounted && shop.Storage.GetItem(2, 0) == null, "Install an owned inlet cartridge through a shop drop.");
         check(LiquidTransfer.Pour(sealedBottle, pitcher) == 0 && filterState.SaveData().Value<int>("durability") == 400 &&
             sealedLiquid.Contents.Volume == 11_000, "A sealed source preserves cartridge wear.");
-        check(shop.TryDropOn(ShopArea.Storage, 0, 0, ShopArea.Storage, 4, 0), "A shop drop pours into the pitcher.");
+        check(shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 0, 0, ShopArea.Storage, 4, 0), "A shop drop pours into the pitcher.");
         var filtered = pitcher.Components.Get<ILiquidContainer>().Contents;
         check(source.Contents.Volume == 0 && bottle.Categories.Contains(household) && filtered.GetAmount(water) == 240_000 &&
             filtered.GetAmount(grit) == 256 && filtered.Volume == 240_256 && filterState.SaveData().Value<int>("durability") == 240,
@@ -122,7 +122,7 @@ internal static class ContainerChecks
         int pitcherVersion = pitcher.Components.InformationVersion;
         wear.SetRemaining(239);
         check(pitcher.Components.InformationVersion > pitcherVersion, "wear invalidates the pitcher immediately");
-        check(shop.TryEject(ShopArea.Storage,4,0) && socket.Installed == null && shop.Storage.Contains(cartridge) && cartridge.IsMounted,
+        check(shop.Get<ShopItemActions>().TryEject(ShopArea.Storage,4,0) && socket.Installed == null && shop.Storage.Contains(cartridge) && cartridge.IsMounted,
             "Eject returns the same cartridge to the grid.");
         pitcherVersion = pitcher.Components.InformationVersion;
         wear.SetRemaining(238);
@@ -134,10 +134,10 @@ internal static class ContainerChecks
         source.SetContents(new GameLiquid(catalog, 20, new[] { new ChemicalAmount(water,500000), new ChemicalAmount(grit,200000), new ChemicalAmount(microbe,50000) }));
         int treatments = 0;
         source.Changed += _ => treatments++;
-        check(shop.TryDropOn(ShopArea.Storage,7,5,ShopArea.Storage,0,0) && treatments == 1 && source.Contents.Volume == 750000 &&
+        check(shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage,7,5,ShopArea.Storage,0,0) && treatments == 1 && source.Contents.Volume == 750000 &&
             source.Contents.GetAmount(water) == 550000 && source.Contents.GetAmount(grit) == 200000 && source.Contents.GetAmount(microbe) == 0,
             "one UV treatment preserves volume and other substances");
-        check(shop.TryDropOn(ShopArea.Storage,7,5,ShopArea.Storage,0,0) && treatments == 1, "UV on a clean sample has no extra writes");
+        check(shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage,7,5,ShopArea.Storage,0,0) && treatments == 1, "UV on a clean sample has no extra writes");
         using var root = factory.Create(PurifierRules.PurifierId);
         var machine = root.Get<IPurifierMachine>();
         var art = root.Get<IItemSpriteVariant>();

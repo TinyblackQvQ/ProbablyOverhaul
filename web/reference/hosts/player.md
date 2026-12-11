@@ -12,7 +12,7 @@ aside: false
 
 ```csharp
 var stamina = player.Get<IMyPlayerTracker>();
-int baseMoney = player.Properties.Get(myPropertyKey);
+int baseMoney = player.Get<PlayerProperties>().Get(myPropertyKey);
 ```
 
 完整挂载步骤见 [6. 宿主服务与事件协作](/guide/getting-started/events-and-hosts)。
@@ -24,19 +24,19 @@ int baseMoney = player.Properties.Get(myPropertyKey);
 | 查询契约 | 实现类型 | 挂载来源（模块 · 文件） | 说明 |
 | :--- | :--- | :--- | :--- |
 | [`IAnimalHarvestLedger`](/reference/api/probablyoverhaul-agriculture#ianimalharvestledger) | `HarvestLedger` | gameplay/agriculture/husbandry · `HarvestLedger.cs:22` | — |
-| [`IPlayerWallet`](/reference/api/probablyoverhaul-players#iplayerwallet) | `PlayerWallet` | gameplay/registration · `BuiltInFlows.cs:191` | Credit account for this player. Its nonnegative balance is saved with the player. |
+| [`IPlayerWallet`](/reference/api/probablyoverhaul-players#iplayerwallet) | `PlayerWallet` | gameplay/registration · `BuiltInFlows.cs:194` | Credit account for this player. Its nonnegative balance is saved with the player. |
 | [`IScavengingInjuries`](/reference/api/probablyoverhaul-scavenging#iscavenginginjuries) | `ScavengingInjuries` | gameplay/scavenging · `ScavengingInjuries.cs:81` | — |
 | [`ITradeAbility`](/reference/api/probablyoverhaul-trading#itradeability) | `PlayerTrade` | gameplay/trade · `PlayerTrade.cs:9` | — |
-| [`ITradePermits`](/reference/api/probablyoverhaul-shop#itradepermits) | `TradePermits` | gameplay/shop · `FirearmLicensing.cs:90` | Licences held by this player for trading a category at a specific restriction level. |
+| [`ITradePermits`](/reference/api/probablyoverhaul-shop#itradepermits) | `TradePermits` | gameplay/shop · `FirearmLicensing.cs:91` | Licences held by this player for trading a category at a specific restriction level. |
 | [`ITradePriceEffects`](/reference/api/probablyoverhaul-shop#itradepriceeffects) | `PlayerTradeTerms` | gameplay/trade · `PlayerTradeTerms.cs:40` | — |
 | [`LotteryLuck`](/reference/api/probablyoverhaul-shop#lotteryluck) | `LotteryLuck` | gameplay/shop · `WeeklyLotteryContent.cs:51` | Player-lifetime lottery effects. Possession counts all coins, including those in the shop. |
 | [`PlayerCarryInventory`](/reference/api/probablyoverhaul-players#playercarryinventory) | `PlayerCarryInventory` | gameplay/registration · `PlayerPropertyRegistration.cs:16` | Equipment held by this player across scene changes. Each position holds one live item. |
 | [`PlayerOuting`](/reference/api/probablyoverhaul-players#playerouting) | `PlayerOuting` | gameplay/registration · `PlayerPropertyRegistration.cs:41` | The route taken by one player and the business day of their last departure. |
-| [`PlayerPerks`](/reference/api/probablyoverhaul-players#playerperks) | `PlayerPerks` | hosts/player · `Player.cs:57` | Selected perks, their ownership effects, and their subscriptions during a player mount. |
-| [`PlayerProperties`](/reference/api/probablyoverhaul-players#playerproperties) | `PlayerProperties` | hosts/player · `Player.cs:45` | Per-player base values and derived effects. Reads use prebound keys and cached effective values. |
+| [`PlayerPerks`](/reference/api/probablyoverhaul-players#playerperks) | `PlayerPerks` | hosts/player · `Player.cs:54` | Selected perks, their ownership effects, and their subscriptions during a player mount. |
+| [`PlayerProperties`](/reference/api/probablyoverhaul-players#playerproperties) | `PlayerProperties` | hosts/player · `Player.cs:42` | Per-player base values and derived effects. Reads use prebound keys and cached effective values. |
 | [`PlayerReputation`](/reference/api/probablyoverhaul-players#playerreputation) | `PlayerReputation` | gameplay/registration · `PlayerPropertyRegistration.cs:29` | — |
 | [`ScavengingRisk`](/reference/api/probablyoverhaul-scavenging#scavengingrisk) | `ScavengingRisk` | gameplay/scavenging · `ScavengingContent.cs:52` | Per-player search rules. The personal limit is evaluated before destination bonuses and before spent attempts. |
-| [`ShopCatalog`](/reference/api/probablyoverhaul-shop#shopcatalog) | `ShopCatalog` | gameplay/registration · `ShopRegistration.cs:40` | Published definitions shared by shop sessions in the same content registration. |
+| [`ShopCatalog`](/reference/api/probablyoverhaul-shop#shopcatalog) | `ShopCatalog` | gameplay/registration · `ShopRegistration.cs:57` | Published definitions shared by shop sessions in the same content registration. |
 | [`StoryFlags`](/reference/api/probablyoverhaul-story#storyflags) | `StoryFlags` | gameplay/registration · `StoryRegistration.cs:15` | Saved player flags. Any contributor can read or write the same key. |
 | [`TreatableAddictions`](/reference/api/probablyoverhaul-nutrition#treatableaddictions) | `TreatableAddictions` | gameplay/nutrition · `TreatableAddictions.cs:46` | Derived from the effects attached to this player. Each source registers on attachment and unregisters on detachment, including when its treatment succeeds. |
 

@@ -2,7 +2,7 @@
 
 # 公开 API 参考
 
-共收录 **`1397`** 个公开类型，分布于 **`32`** 个命名空间。
+共收录 **`1411`** 个公开类型，分布于 **`32`** 个命名空间。
 
 | 命名空间 | 接口 | 类 | 结构 | 枚举 | 委托 | 合计 |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -20,7 +20,7 @@
 | [`ProbablyOverhaul.Machines`](/reference/api/probablyoverhaul-machines) | 46 | 59 | 12 | 8 | 0 | 125 |
 | [`ProbablyOverhaul.Manufacturing`](/reference/api/probablyoverhaul-manufacturing) | 23 | 49 | 19 | 8 | 0 | 99 |
 | [`ProbablyOverhaul.Medical`](/reference/api/probablyoverhaul-medical) | 1 | 1 | 0 | 0 | 0 | 2 |
-| [`ProbablyOverhaul.NewGame`](/reference/api/probablyoverhaul-newgame) | 1 | 20 | 0 | 2 | 0 | 23 |
+| [`ProbablyOverhaul.NewGame`](/reference/api/probablyoverhaul-newgame) | 1 | 24 | 0 | 2 | 0 | 27 |
 | [`ProbablyOverhaul.Nutrition`](/reference/api/probablyoverhaul-nutrition) | 7 | 7 | 0 | 2 | 0 | 16 |
 | [`ProbablyOverhaul.Perks`](/reference/api/probablyoverhaul-perks) | 0 | 4 | 0 | 1 | 0 | 5 |
 | [`ProbablyOverhaul.Players`](/reference/api/probablyoverhaul-players) | 1 | 16 | 0 | 1 | 0 | 18 |
@@ -31,7 +31,7 @@
 | [`ProbablyOverhaul.Scavenging`](/reference/api/probablyoverhaul-scavenging) | 2 | 6 | 3 | 0 | 0 | 11 |
 | [`ProbablyOverhaul.Scenes`](/reference/api/probablyoverhaul-scenes) | 5 | 5 | 1 | 0 | 0 | 11 |
 | [`ProbablyOverhaul.Settings`](/reference/api/probablyoverhaul-settings) | 1 | 13 | 0 | 0 | 1 | 15 |
-| [`ProbablyOverhaul.Shop`](/reference/api/probablyoverhaul-shop) | 103 | 153 | 39 | 15 | 5 | 315 |
+| [`ProbablyOverhaul.Shop`](/reference/api/probablyoverhaul-shop) | 103 | 163 | 39 | 15 | 5 | 325 |
 | [`ProbablyOverhaul.Story`](/reference/api/probablyoverhaul-story) | 1 | 8 | 1 | 1 | 0 | 11 |
 | [`ProbablyOverhaul.Story.Content`](/reference/api/probablyoverhaul-story-content) | 1 | 6 | 2 | 0 | 0 | 9 |
 | [`ProbablyOverhaul.Trading`](/reference/api/probablyoverhaul-trading) | 13 | 8 | 7 | 1 | 0 | 29 |

@@ -21,9 +21,9 @@ internal sealed class WithdrawalEffect : IDisposable, IAddictionNightReport
         this.player = player;
         this.perk = perk;
         this.report = report;
-        this.days = player.Properties.GetProperty(days);
-        this.relief = relief == null ? null : player.Properties.GetProperty(relief);
-        penalty = player.Properties.GetProperty(ShopPlayerProperties.TradePenaltyPercent);
+        this.days = player.Get<PlayerProperties>().GetProperty(days);
+        this.relief = relief == null ? null : player.Get<PlayerProperties>().GetProperty(relief);
+        penalty = player.Get<PlayerProperties>().GetProperty(ShopPlayerProperties.TradePenaltyPercent);
         this.days.Changed += ClockChanged;
         if (this.relief != null) this.relief.Changed += ClockChanged;
         player.DayAdvanced += Advance;

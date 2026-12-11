@@ -1,3 +1,5 @@
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Players;
 using System;
 using System.Globalization;
 using System.Linq;
@@ -34,7 +36,7 @@ internal static class ShopStoryContent
             ResourceId.Parse("ps::story/shop/dialogue_recorder"), ShopSession.StoreScene, scope =>
             {
                 var shop = scope.Scene<ShopSession>();
-                scope.Track(shop.DialogueHistory.Listen(shop));
+                scope.Track(shop.Get<ShopDialogueHistory>().Listen(shop));
             }, initiallyActive: true)));
         plan.OnRegister(BuiltInFlows.StoryCalendar, CharacterCalendar.RegisterVanilla);
         plan.OnRegister(BuiltInFlows.CustomerProfiles, CustomerReception.RegisterVanilla);
@@ -47,10 +49,10 @@ internal static class ShopStoryContent
             ResourceId.Parse("ps::story/mentor/skip_intro"), ShopSession.StoreScene, scope =>
             {
                 var shop = scope.Scene<ShopSession>();
-                if (shop.SkipIntro)
+                if (shop.Get<RunOpening>().SkipIntro)
                 {
-                    shop.IntroduceService(Insurance);
-                    shop.IntroduceService(Janitorial);
+                    shop.Get<ShopServiceAccess>().IntroduceService(Insurance);
+                    shop.Get<ShopServiceAccess>().IntroduceService(Janitorial);
                     shop.Player.Get<StoryFlags>().Set("tutorial.bargainingIntroduced", true);
                 }
                 scope.Finish();
@@ -60,7 +62,7 @@ internal static class ShopStoryContent
             ResourceId.Parse("ps::story/mentor/morning_deliveries"), ShopSession.StoreScene, scope =>
             {
                 var shop = scope.Scene<ShopSession>();
-                if (shop.SkipIntro || shop.Day > 13) { scope.Finish(); return; }
+                if (shop.Get<RunOpening>().SkipIntro || shop.Day > 13) { scope.Finish(); return; }
                 scope.On(shop.ShutterOpened, morning =>
                 {
                     switch (morning.Day)
@@ -99,7 +101,7 @@ internal static class ShopStoryContent
                 step == 3 ? () =>
                 {
                     void Give(string sign) => shop.GiveCounterItem(Gameplay.StockItem.Item(sign),ShopArea.FrontCounter);
-                    switch (shop.StartingScenarioId?.Id)
+                    switch (shop.Get<RunOpening>().StartingScenarioId?.Id)
                     {
                         case "water_merchant": Give("sign_water"); break;
                         default: Give("sign_food"); Give("sign_household"); break;
@@ -112,8 +114,8 @@ internal static class ShopStoryContent
         new StoryVisit("wild/network", "wild2", "Joe Wild", null,
             StoryVisit.Lines("name_joe_wild","dialog_network_intro_",8),
             onEnd: (shop, _) => {
-                shop.Get<NetworkAccount>().AddNetworkFavor(shop.Difficulty?.NetworkIntroFavor ?? 200);
-                shop.OpenNetworkServices();
+                shop.Get<NetworkAccount>().AddNetworkFavor(shop.Get<RunOpening>().Difficulty?.NetworkIntroFavor ?? 200);
+                shop.Get<ShopServiceAccess>().OpenNetworkServices();
             }).Register(plan,CustomerPortraits.Fixed("joe"));
         new StoryVisit("mentor/opening", "mentor", "Mentor", null, MentorOpening).Register(plan, CustomerPortraits.Fixed("mentor"));
         new StoryVisit("mentor/event_tip", "mentor_event_tip", "Mentor", null,
@@ -126,7 +128,7 @@ internal static class ShopStoryContent
             }).Register(plan, CustomerPortraits.Fixed("mentor"));
         new StoryVisit("wild/insurance", "insuranceIntroduction", "Joe Wild", null,
             StoryVisit.Lines("name_joe_wild", "dialog_insurance_", 11),
-            onEnd: (shop, _) => shop.IntroduceService(Insurance)).Register(plan, CustomerPortraits.Fixed("joe"));
+            onEnd: (shop, _) => shop.Get<ShopServiceAccess>().IntroduceService(Insurance)).Register(plan, CustomerPortraits.Fixed("joe"));
         new StoryVisit("mentor/bargaining", "mentor_bargain", "Mentor", null,
             StoryVisit.Lines("name_the_mentor", "dialog_mentor_bargain_", 8, (line, shop, _) =>
             {
@@ -159,14 +161,14 @@ internal static class ShopStoryContent
             }).Register(plan, CustomerPortraits.Fixed("sawyer"));
         }
         ExchangeIntroduction("exchange_introduction", "janitorUEIntroductionFence", 9, 3, (shop, _) =>
-            shop.Day == 1 && (shop.SkipIntro
-                ? shop.StartingScenarioId?.Equals(new ResourceId("ps", "scenario", "fence")) == true || shop.Player.Properties.Get(ShopPlayerProperties.JanitorialMembership)
-                : shop.Player.Properties.Get(ShopPlayerProperties.JanitorialMembership) && !shop.Get<UndergroundExchange>().Unlocked &&
+            shop.Day == 1 && (shop.Get<RunOpening>().SkipIntro
+                ? shop.Get<RunOpening>().StartingScenarioId?.Equals(new ResourceId("ps", "scenario", "fence")) == true || shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.JanitorialMembership)
+                : shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.JanitorialMembership) && !shop.Get<UndergroundExchange>().Unlocked &&
                     !shop.Player.Get<StoryFlags>().Get<bool>("sawyer.dead")));
         ExchangeIntroduction("exchange", "janitorUEIntroduction", 11, 8, (shop, _) => shop.Day == 25 &&
             !shop.Get<UndergroundExchange>().Unlocked && !shop.Player.Get<StoryFlags>().Get<bool>("sawyer.dead"));
         new StoryVisit("sawyer/janitorial", "janitorIntroduction", "Sawyer", null, StoryVisit.Lines("name_sawyer", "dialog_janitor_intro_", 10),
-            onEnd: (shop, _) => shop.IntroduceService(Janitorial)).Register(plan, CustomerPortraits.Fixed("sawyer"));
+            onEnd: (shop, _) => shop.Get<ShopServiceAccess>().IntroduceService(Janitorial)).Register(plan, CustomerPortraits.Fixed("sawyer"));
         new StoryVisit("mentor/outro", "mentor_outro", "Mentor", null,
             StoryVisit.Lines("name_the_mentor", "dialog_mentor_outro_", 7),
             onEnd: (shop, _) => shop.Player.Get<StoryFlags>().Set("tutorial.completed", true)).Register(plan, CustomerPortraits.Fixed("mentor"));
@@ -194,7 +196,7 @@ internal static class ShopStoryContent
         EleanorBail.Register(plan);
         CharacterVisits.AfterBail(plan);
         new StoryVisit("serpico/officer_warning", "serpico5", "Security Officer", (shop, s) =>
-            !shop.Endless && shop.Day == CharacterCalendar.Start(s, "serpico") + 5,
+            !shop.Get<RunOpening>().Endless && shop.Day == CharacterCalendar.Start(s, "serpico") + 5,
             StoryVisit.Lines("name_security_officer", "dialog_serpico5_", 8)).Register(plan, CustomerPortraits.Security);
         SerpicoVisits.Register(plan);
         CharacterVisits.Late(plan);

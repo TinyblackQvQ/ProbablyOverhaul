@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
@@ -17,7 +18,7 @@ internal static class MortgageVisits
         var text = shop.Texts.Bind(contact, field);
         return arguments.Length == 0 ? (DialogueText)text : text.Format(arguments);
     }
-    private static long Down(ShopSession s) => ShopLease.DownPayment(s.Get<ShopTenancy>().PropertyPrice, s.Difficulty.MortgageDownShare);
+    private static long Down(ShopSession s) => ShopLease.DownPayment(s.Get<ShopTenancy>().PropertyPrice, s.Get<RunOpening>().Difficulty.MortgageDownShare);
     internal static void Register(RegistrationPlan plan)
     {
         var portrait = CustomerPortraits.Fixed("shadyMerchant");
@@ -37,7 +38,7 @@ internal static class MortgageVisits
     }
     private static DialogueLine Offer(ShopSession s, StoryEventScope _, string key)
     {
-        var f = s.Player.Get<StoryFlags>(); long down = Down(s); var d = s.Difficulty;
+        var f = s.Player.Get<StoryFlags>(); long down = Down(s); var d = s.Get<RunOpening>().Difficulty;
         if (int.TryParse(key, out int n))
         {
             var args = n switch
@@ -83,8 +84,8 @@ internal static class MortgageVisits
         var line = new DialogueLine(T(s, "name"), T(s, key), n < count ? prefix + (n + 1) : null, leave: key switch
         {
             "repo2" => () => s.Get<ShopNightServices>().RepossessCollateral(),
-            "last5" => () => s.FinishRun(ShopLease.MortgagePaid),
-            "loss5" => () => s.FinishRun(ShopLease.Repossessed),
+            "last5" => () => s.Get<RunOutcome>().FinishRun(ShopLease.MortgagePaid),
+            "loss5" => () => s.Get<RunOutcome>().FinishRun(ShopLease.Repossessed),
             _ => null
         });
         if (key == "regular1" || key == "last1") line.Enter = () => { if (!lease.TryPay(s.Player, s.Day)) throw new InvalidOperationException("Mortgage payment failed."); };

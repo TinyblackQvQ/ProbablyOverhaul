@@ -1071,11 +1071,11 @@ internal static class InteractionFlowChecks
         run.Mount(runtime);
         var shop = run.Shop;
         shop.Mount(runtime);
-        shop.SetShutterOpen(true);
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
         shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(ResourceId.Parse("ps::customer/thief")), next: true);
         if (!shop.Get<ShopVisitQueue>().TryCallNext())
             throw new InvalidOperationException("Failed to call test seller visit.");
-        for (int i = 0; i < 8 && shop.Conversation.IsActive; i++) shop.Conversation.Advance();
+        for (int i = 0; i < 8 && shop.Get<DialogueSession>().IsActive; i++) shop.Get<DialogueSession>().Advance();
 
         var storage = shop.GetGrid(ShopArea.Storage);
         IGameItem customerGoods = null;
@@ -1095,47 +1095,47 @@ internal static class InteractionFlowChecks
         var comp = wand.Get<IEquippable>() as CustomEquippableTool ?? throw new InvalidOperationException("Missing CustomEquippableTool.");
 
         // 1. Hot-path availability + hover/drag preview without mutating state
-        if (!shop.CanSelectTool(wandTarget))
+        if (!shop.Get<ShopItemActions>().CanSelectTool(wandTarget))
             throw new InvalidOperationException("IEquippable must be selectable as a quick tool.");
-        if (!shop.PreviewTool(wandTarget, ToolTarget.ForItem(owned), out var validPreview, ownedTarget) ||
+        if (!shop.Get<ShopItemActions>().PreviewTool(wandTarget, ToolTarget.ForItem(owned), out var validPreview, ownedTarget) ||
             !validPreview.Allowed || validPreview.Tooltip.IsEmpty || !validPreview.OpensWindow || comp.Uses != 0)
             throw new InvalidOperationException("Equippable item preview failed or mutated state.");
 
         // 2. Customer stock read-only protection
-        if (shop.PreviewTool(wandTarget, ToolTarget.ForItem(customerGoods, readOnly: true), out var roPreview, customerTarget) ||
-            roPreview.Allowed || roPreview.Tooltip.IsEmpty || shop.TryUseOn(wandTarget, customerTarget))
+        if (shop.Get<ShopItemActions>().PreviewTool(wandTarget, ToolTarget.ForItem(customerGoods, readOnly: true), out var roPreview, customerTarget) ||
+            roPreview.Allowed || roPreview.Tooltip.IsEmpty || shop.Get<ShopItemActions>().TryUseOn(wandTarget, customerTarget))
             throw new InvalidOperationException("Read-only customer target must be denied while preserving custom preview text.");
 
         // 3. Empty space and scene control targeting
         bool emptyOpens = false;
-        if (!shop.PreviewTool(wandTarget, ToolTarget.Empty, out var emptyPreview) || !emptyPreview.OpensWindow ||
-            !shop.TryUseTool(wandTarget, ToolTarget.Empty, out emptyOpens) || !emptyOpens ||
+        if (!shop.Get<ShopItemActions>().PreviewTool(wandTarget, ToolTarget.Empty, out var emptyPreview) || !emptyPreview.OpensWindow ||
+            !shop.Get<ShopItemActions>().TryUseTool(wandTarget, ToolTarget.Empty, out emptyOpens) || !emptyOpens ||
             comp.LastUsedTarget.Kind != ToolTargetKind.Empty)
             throw new InvalidOperationException("Equippable failed empty-space preview or execution.");
         var controlTarget = ToolTarget.ForControl("shop::area/Counter");
-        if (!shop.PreviewTool(wandTarget, controlTarget, out var ctrlPreview) || !ctrlPreview.Allowed ||
-            !shop.TryUseTool(wandTarget, controlTarget, out _) || comp.LastUsedTarget != controlTarget)
+        if (!shop.Get<ShopItemActions>().PreviewTool(wandTarget, controlTarget, out var ctrlPreview) || !ctrlPreview.Allowed ||
+            !shop.Get<ShopItemActions>().TryUseTool(wandTarget, controlTarget, out _) || comp.LastUsedTarget != controlTarget)
             throw new InvalidOperationException("Equippable failed scene-control preview or execution.");
-        if (!shop.TryUseOn(wandTarget, ownedTarget, out bool ownedOpens) || !ownedOpens || comp.Uses != 3)
+        if (!shop.Get<ShopItemActions>().TryUseOn(wandTarget, ownedTarget, out bool ownedOpens) || !ownedOpens || comp.Uses != 3)
             throw new InvalidOperationException("Equippable execution on owned item failed.");
 
         // 4. Version-gated lazy preview cache & Tooltip row composition
-        var previewCache = new ShopSession.ToolPreviewCache();
+        var previewCache = new ShopItemActions.ToolPreviewCache();
         int beforeCacheCalls = comp.Previews;
-        var cachedOwned = shop.ReadToolPreview(previewCache, wandTarget, ToolTarget.ForItem(owned), ownedTarget);
+        var cachedOwned = shop.Get<ShopItemActions>().ReadToolPreview(previewCache, wandTarget, ToolTarget.ForItem(owned), ownedTarget);
         int rev1 = previewCache.Revision;
         if (!cachedOwned.Allowed || comp.Previews != beforeCacheCalls + 1)
             throw new InvalidOperationException("Initial lazy preview read did not compute once.");
         // Repeated reads with unchanged InformationVersion reuse cache without recomputing PreviewTarget
-        _ = shop.ReadToolPreview(previewCache, wandTarget, ToolTarget.ForItem(owned), ownedTarget);
-        _ = shop.ReadToolPreview(previewCache, wandTarget, ToolTarget.ForItem(owned), ownedTarget);
+        _ = shop.Get<ShopItemActions>().ReadToolPreview(previewCache, wandTarget, ToolTarget.ForItem(owned), ownedTarget);
+        _ = shop.Get<ShopItemActions>().ReadToolPreview(previewCache, wandTarget, ToolTarget.ForItem(owned), ownedTarget);
         if (comp.Previews != beforeCacheCalls + 1 || previewCache.Revision != rev1)
             throw new InvalidOperationException("ToolPreviewCache recomputed without dirty version change.");
         // External mutation only dirties the version; recompute happens lazily on the next Read
         owned.Components.NotifyInformationChanged();
         if (comp.Previews != beforeCacheCalls + 1)
             throw new InvalidOperationException("NotifyInformationChanged must only mark dirty, not eagerly recompute.");
-        _ = shop.ReadToolPreview(previewCache, wandTarget, ToolTarget.ForItem(owned), ownedTarget);
+        _ = shop.Get<ShopItemActions>().ReadToolPreview(previewCache, wandTarget, ToolTarget.ForItem(owned), ownedTarget);
         if (comp.Previews != beforeCacheCalls + 2 || previewCache.Revision != rev1 + 1)
             throw new InvalidOperationException("Lazy read after dirty version did not refresh cache.");
 
@@ -1157,9 +1157,9 @@ internal static class InteractionFlowChecks
             log.Count != 1)
             throw new InvalidOperationException("Raw input Block failed to stop propagation.");
         log.Clear();
-        if (shop.DispatchItemInteraction(wandTarget, new ItemInteractionEvent(wand, ItemInteractionKind.DoubleClick)) != ItemInteractionResult.Pass ||
-            shop.DispatchItemInteraction(wandTarget, new ItemInteractionEvent(wand, ItemInteractionKind.LongPress)) != ItemInteractionResult.Handled ||
-            shop.DispatchItemInteraction(wandTarget, new ItemInteractionEvent(wand, ItemInteractionKind.RightClick)) != ItemInteractionResult.Handled)
+        if (shop.Get<ShopItemActions>().DispatchItemInteraction(wandTarget, new ItemInteractionEvent(wand, ItemInteractionKind.DoubleClick)) != ItemInteractionResult.Pass ||
+            shop.Get<ShopItemActions>().DispatchItemInteraction(wandTarget, new ItemInteractionEvent(wand, ItemInteractionKind.LongPress)) != ItemInteractionResult.Handled ||
+            shop.Get<ShopItemActions>().DispatchItemInteraction(wandTarget, new ItemInteractionEvent(wand, ItemInteractionKind.RightClick)) != ItemInteractionResult.Handled)
             throw new InvalidOperationException("Semantic interaction dispatch mismatch.");
 
         // 6. Extensible context-menu slot without adding hardcoded menu interfaces
@@ -1333,7 +1333,7 @@ partial class Program
         run.Mount(runtime);
         var shop = run.Shop;
         shop.Mount(runtime);
-        shop.SetShutterOpen(true);
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
 
         var visuals = new ProbablyOverhaul.Unity.ShopViewResources(null, 1, null, null, null, null, null, null, null, default, null, null, null, default)
         {
@@ -1408,7 +1408,7 @@ partial class Program
         shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(buyerId), next: true);
         if (!shop.Get<ShopVisitQueue>().TryCallNext())
             throw new InvalidOperationException("Failed to call trade customer for quote check.");
-        shop.TryExplainCounterPrice(gadget, out var dir, out var quotedPrice, priceLines.Add);
+        shop.Get<ShopCounterTrade>().TryExplainCounterPrice(gadget, out var dir, out var quotedPrice, priceLines.Add);
         if (dir != TradeDirection.PlayerSells || !quotedPrice.HasValue || priceLines.Count == 0)
             throw new InvalidOperationException("Public ShopSession.TryExplainCounterPrice failed to emit read-only quote lines.");
 
@@ -1416,7 +1416,7 @@ partial class Program
         shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(ResourceId.Parse("ps::customer/scavAppraisal")), next: true);
         if (!shop.Get<ShopVisitQueue>().TryCallNext())
             throw new InvalidOperationException("Failed to call appraisal visitor.");
-        for (int i = 0; i < 8 && shop.Conversation.IsActive; i++) shop.Conversation.Advance();
+        for (int i = 0; i < 8 && shop.Get<DialogueSession>().IsActive; i++) shop.Get<DialogueSession>().Advance();
         IGameItem commission = null;
         foreach (var item in VisitTradeStock.Items(shop.CurrentVisit)) { commission = item; break; }
         if (commission == null || !commission.TryGet<IAppraisalValue>(out var appraisalVal))
@@ -2139,10 +2139,10 @@ partial class Program
                 throw new InvalidOperationException("Open StoryCalendar or StoryEventDefinition.MountHandler check failed.");
 
             // 3. CustomerProfiles + CustomerBudgetAdjustment + BargainingRules + CounterSecurityPolicies
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
             shop.Player.Get<StoryFlags>().Set("tutorial.bargainingIntroduced", true);
             shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(customCustomerId), next: true);
-            if (!shop.Get<ShopVisitQueue>().TryCallNext() || shop.CurrentVisit == null || budgetHooks == 0 || shop.CurrentVisit.Budget < 200)
+            if (!shop.Get<ShopVisitQueue>().TryCallNext() || shop.CurrentVisit == null || budgetHooks == 0 || shop.CurrentVisit.Get<VisitTrading>().Budget < 200)
                 throw new InvalidOperationException("CustomerBudgetAdjustment or custom CustomerReception profile failed.");
             var visit = shop.CurrentVisit;
             if (visit.Get<ICounterSecuritySubject>().Profile.ReportFactionChange != -12)
@@ -2150,7 +2150,7 @@ partial class Program
 
             if (!shop.ActiveTrade.TryBargain(visit, BargainOffer.Markup, 25) || bargainOddsHooks == 0)
                 throw new InvalidOperationException("BargainingRulesDefinition.OddsHandler check failed.");
-            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            while (shop.Get<DialogueSession>().IsActive) shop.Get<DialogueSession>().Advance();
 
             var evidence = shop.Get<CounterSecuritySession>().SecurityRulesFor(visit).EvaluateEvidence(shop, visit);
             if (securityEvaluateHooks == 0 || !evidence.Illegal || evidence.Reward < 75)
@@ -2158,7 +2158,7 @@ partial class Program
 
             if (!shop.Get<CounterSecuritySession>().TryAct(shop.Player, visit, CounterAction.Report))
                 throw new InvalidOperationException("Failed to trigger counter security report.");
-            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            while (shop.Get<DialogueSession>().IsActive) shop.Get<DialogueSession>().Advance();
             if (securitySettleHooks != 1)
                 throw new InvalidOperationException("CounterSecurityPolicyDefinition.SettleHandler check failed.");
 
@@ -2166,16 +2166,16 @@ partial class Program
             shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("officerLunVisit")), next: true);
             if (!shop.Get<ShopVisitQueue>().TryCallNext() || profileAssembleHooks != 1)
                 throw new InvalidOperationException("CustomerReceptionProfileDefinition.AssembleHandler check failed.");
-            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            while (shop.Get<DialogueSession>().IsActive) shop.Get<DialogueSession>().Advance();
             shop.TryDismissCustomer();
 
             // 5. AppraisalPolicies
             shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("scavAppraisal")), next: true);
             if (!shop.Get<ShopVisitQueue>().TryCallNext() || shop.CurrentVisit == null)
                 throw new InvalidOperationException("Failed to admit scavAppraisal for AppraisalPolicy check.");
-            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            while (shop.Get<DialogueSession>().IsActive) shop.Get<DialogueSession>().Advance();
             using var hand = reg.ItemFactory.Create(StockItem.Item("hand"));
-            if (!shop.PlaceCustomerProperty(hand))
+            if (!shop.Get<ShopCounterTrade>().PlaceCustomerProperty(hand))
                 throw new InvalidOperationException("Failed to place hand on counter for AppraisalPolicy check.");
             int trueVal = hand.Get<IAppraisalValue>().TrueValue;
             if (!shop.CurrentVisit.Get<IAppraisalClient>().Submit(shop, hand, trueVal) ||
@@ -2223,7 +2223,7 @@ partial class Program
         shop.Mount(runtime);
         try
         {
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
 
             // 1a. Selling at budget 0 grants faction reputation and completes trade.
             // Also verify hospitalAdmin (IsPersonalUse == false) still reports chem crime on lethal/mislabeled chem but does NOT generate a handnote/return visit,
@@ -2231,19 +2231,19 @@ partial class Program
             shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("hospitalAdmin")), next: true);
             if (!shop.Get<ShopVisitQueue>().TryCallNext() || shop.CurrentVisit == null)
                 throw new InvalidOperationException("Failed to call hospitalAdmin.");
-            while (shop.Conversation.IsActive) shop.Conversation.Advance();
-            shop.CurrentVisit.Budget = 0;
-            double upperRepBefore = shop.Player.Reputation.ForFaction(FactionRanks.Upper).Amount;
+            while (shop.Get<DialogueSession>().IsActive) shop.Get<DialogueSession>().Advance();
+            shop.CurrentVisit.Get<VisitTrading>().Budget = 0;
+            double upperRepBefore = shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Upper).Amount;
             using var freePill = reg.ItemFactory.Create(StockItem.Item("caffeine_pill"));
             if (!shop.Counter.PlaceInFirstSpace(freePill) ||
                 !shop.ActiveTrade.TryTrade(shop.CurrentVisit, freePill, null, true) ||
-                shop.Player.Reputation.ForFaction(FactionRanks.Upper).Amount <= upperRepBefore)
+                shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Upper).Amount <= upperRepBefore)
                 throw new InvalidOperationException("Budget == 0 sale failed or granted no reputation.");
 
             using var brokenVax = reg.ItemFactory.Create(StockItem.Item("large_purple_injector"));
             brokenVax.Get<IImmunivax>().SetCondition(InjectorCondition.Unusable);
             brokenVax.Get<IEditableItemLabel>().TrySelect("genuine");
-            shop.CurrentVisit.Budget = 1000;
+            shop.CurrentVisit.Get<VisitTrading>().Budget = 1000;
             if (!shop.Counter.PlaceInFirstSpace(brokenVax) ||
                 !shop.ActiveTrade.TryTrade(shop.CurrentVisit, brokenVax, null, true))
                 throw new InvalidOperationException("Failed to sell unusable Immunivax.");
@@ -2253,7 +2253,7 @@ partial class Program
             shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("corporateBuyer")), next: true);
             if (!shop.Get<ShopVisitQueue>().TryCallNext() || shop.CurrentVisit == null)
                 throw new InvalidOperationException("Failed to call corporateBuyer.");
-            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            while (shop.Get<DialogueSession>().IsActive) shop.Get<DialogueSession>().Advance();
             using var ghostBottle = reg.ItemFactory.Create(StockItem.Item("bottled_water"));
             var ghostContainer = ghostBottle.Get<ILiquidContainer>();
             var waterChem = ghostContainer.Contents.Catalog.Get(new ResourceId("ps", "chemical", "water"));
@@ -2272,8 +2272,8 @@ partial class Program
             shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("generic_water_buyer")), next: true);
             if (!shop.Get<ShopVisitQueue>().TryCallNext() || shop.CurrentVisit == null)
                 throw new InvalidOperationException("Failed to call generic_water_buyer for lethal drink test.");
-            while (shop.Conversation.IsActive) shop.Conversation.Advance();
-            shop.CurrentVisit.Budget = 1000;
+            while (shop.Get<DialogueSession>().IsActive) shop.Get<DialogueSession>().Advance();
+            shop.CurrentVisit.Get<VisitTrading>().Budget = 1000;
             using var lethalBottle = reg.ItemFactory.Create(StockItem.Item("bottled_water"));
             var lethalContainer = lethalBottle.Get<ILiquidContainer>();
             var zyanide = lethalContainer.Contents.Catalog.Get(new ResourceId("ps", "chemical", "zyanide"));
@@ -2289,29 +2289,29 @@ partial class Program
 
             void NextBusinessDay()
             {
-                for (int i = 0; i < 96 && !shop.CanCloseShutter && !shop.ClosedForDay; i++)
+                for (int i = 0; i < 96 && !shop.Get<ShopStorefront>().CanCloseShutter && !shop.Get<ShopStorefront>().ClosedForDay; i++)
                 {
                     if (shop.CurrentVisit == null) { if (!shop.Get<ShopVisitQueue>().TryCallNext()) break; }
                     else if (!shop.TryDismissCustomer())
                     {
-                        if (!shop.Conversation.IsActive) break;
-                        if (shop.Conversation.Current.Choices.Count > 0) shop.Conversation.Choose(0);
-                        else shop.Conversation.Advance();
+                        if (!shop.Get<DialogueSession>().IsActive) break;
+                        if (shop.Get<DialogueSession>().Current.Choices.Count > 0) shop.Get<DialogueSession>().Choose(0);
+                        else shop.Get<DialogueSession>().Advance();
                     }
                 }
-                shop.SetShutterOpen(false);
+                shop.Get<ShopStorefront>().SetShutterOpen(false);
                 shop.EndDay();
-                shop.SetShutterOpen(true);
+                shop.Get<ShopStorefront>().SetShutterOpen(true);
             }
 
-            double lowerBeforeReview = shop.Player.Reputation.ForFaction(FactionRanks.Lower).Amount;
+            double lowerBeforeReview = shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Lower).Amount;
             long crimeBeforeReview = shop.Get<ShopInvestigation>().Outstanding;
             NextBusinessDay();
 
             int noteCount = shop.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Equals(ShopStoryContent.PaperNote));
-            if (noteCount != 2 || shop.Player.Reputation.ForFaction(FactionRanks.Lower).Amount > lowerBeforeReview - 15 ||
+            if (noteCount != 2 || shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Lower).Amount > lowerBeforeReview - 15 ||
                 shop.Get<ShopInvestigation>().Outstanding <= crimeBeforeReview)
-                throw new InvalidOperationException($"Expected 2 handnotes (lethal + ghostwater), >= 15 rep drop, and Endangerment crime; notes={noteCount}, repDelta={shop.Player.Reputation.ForFaction(FactionRanks.Lower).Amount - lowerBeforeReview}, crimeDelta={shop.Get<ShopInvestigation>().Outstanding - crimeBeforeReview}.");
+                throw new InvalidOperationException($"Expected 2 handnotes (lethal + ghostwater), >= 15 rep drop, and Endangerment crime; notes={noteCount}, repDelta={shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Lower).Amount - lowerBeforeReview}, crimeDelta={shop.Get<ShopInvestigation>().Outstanding - crimeBeforeReview}.");
             foreach (var placed in shop.FrontCounter.Placed.ToArray())
                 if (placed.Item.Definition.Id.Equals(ShopStoryContent.PaperNote)) placed.Item.Destroy();
 
@@ -2320,8 +2320,8 @@ partial class Program
             shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("spacerMedical")), next: true);
             if (!shop.Get<ShopVisitQueue>().TryCallNext() || shop.CurrentVisit == null)
                 throw new InvalidOperationException("Failed to call spacerMedical for mislabel refund test.");
-            while (shop.Conversation.IsActive) shop.Conversation.Advance();
-            shop.CurrentVisit.Budget = 1000;
+            while (shop.Get<DialogueSession>().IsActive) shop.Get<DialogueSession>().Advance();
+            shop.CurrentVisit.Get<VisitTrading>().Budget = 1000;
             using var mislabeledPill = reg.ItemFactory.Create(StockItem.Item("caffeine_pill"));
             mislabeledPill.Get<IEditableItemLabel>().TrySelect("lab_pure");
             if (!shop.Counter.PlaceInFirstSpace(mislabeledPill) ||
@@ -2336,13 +2336,13 @@ partial class Program
                 if (!shop.Get<ShopVisitQueue>().TryCallNext())
                     throw new InvalidOperationException("Returning chemical_feedback visitor was not inserted into customer queue.");
             }
-            while (shop.Conversation.IsActive && shop.Conversation.Current.Choices.Count == 0)
-                shop.Conversation.Advance();
-            if (!shop.Conversation.IsActive || shop.Conversation.Current.Choices.Count < 2)
+            while (shop.Get<DialogueSession>().IsActive && shop.Get<DialogueSession>().Current.Choices.Count == 0)
+                shop.Get<DialogueSession>().Advance();
+            if (!shop.Get<DialogueSession>().IsActive || shop.Get<DialogueSession>().Current.Choices.Count < 2)
                 throw new InvalidOperationException("Returning refund visitor did not present accept/refuse choices.");
             long cashBeforeRefund = shop.Player.Get<IPlayerWallet>().Balance;
-            shop.Conversation.Choose(0);
-            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            shop.Get<DialogueSession>().Choose(0);
+            while (shop.Get<DialogueSession>().IsActive) shop.Get<DialogueSession>().Advance();
             if (shop.Player.Get<IPlayerWallet>().Balance >= cashBeforeRefund)
                 throw new InvalidOperationException("Accepting refund did not deduct customer refund credits.");
 
@@ -2350,8 +2350,8 @@ partial class Program
             shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("waterSpace2")), next: true);
             if (!shop.Get<ShopVisitQueue>().TryCallNext() || shop.CurrentVisit == null)
                 throw new InvalidOperationException("Failed to call waterSpace2 for returning buyer test.");
-            while (shop.Conversation.IsActive) shop.Conversation.Advance();
-            shop.CurrentVisit.Budget = 1000;
+            while (shop.Get<DialogueSession>().IsActive) shop.Get<DialogueSession>().Advance();
+            shop.CurrentVisit.Get<VisitTrading>().Budget = 1000;
             using var euphoricBottle = reg.ItemFactory.Create(StockItem.Item("bottled_water"));
             var eContainer = euphoricBottle.Get<ILiquidContainer>();
             var eExtract = eContainer.Contents.Catalog.Get(new ResourceId("ps", "chemical", "dream_cap_extract"));
@@ -2372,16 +2372,16 @@ partial class Program
                 if (!shop.Get<ShopVisitQueue>().TryCallNext())
                     throw new InvalidOperationException("Returning euphoric chemical_returning_buyer was not inserted into customer queue.");
             }
-            while (shop.Conversation.IsActive) shop.Conversation.Advance();
-            if (!shop.CustomerBudget.HasValue || shop.CustomerBudget.Value < 50)
+            while (shop.Get<DialogueSession>().IsActive) shop.Get<DialogueSession>().Advance();
+            if (!shop.Get<ShopCounterTrade>().CustomerBudget.HasValue || shop.Get<ShopCounterTrade>().CustomerBudget.Value < 50)
                 throw new InvalidOperationException("Returning euphoric buyer has no valid budget.");
             // H9: chemical_returning_buyer must award faction reputation on purchase.
-            double repBeforeReturningBuy = shop.Player.Reputation.ForFaction(FactionRanks.Lower).Amount;
+            double repBeforeReturningBuy = shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Lower).Amount;
             using var returnBuy = reg.ItemFactory.Create(StockItem.Item("bottled_water"));
             if (!shop.Counter.PlaceInFirstSpace(returnBuy) ||
                 !shop.ActiveTrade.TryTrade(shop.CurrentVisit, returnBuy, null, true))
                 throw new InvalidOperationException("Returning euphoric buyer refused to purchase bottled_water.");
-            if (shop.Player.Reputation.ForFaction(FactionRanks.Lower).Amount <= repBeforeReturningBuy)
+            if (shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Lower).Amount <= repBeforeReturningBuy)
                 throw new InvalidOperationException("Returning euphoric buyer did not award faction reputation (H9).");
             shop.TryDismissCustomer();
 
@@ -2647,7 +2647,7 @@ partial class Program
                 w.Register(new OutsideDestinationDefinition(outingDestId, "Multi Outing", _ => outingsEntered++));
                 w.Edit(w.Shop.OpenTransit).RegAfter((ref FunctionCall<ShopSession, bool> call) =>
                 {
-                    if (call.Arguments.OutingRestNightsLeft == 0) call.Result = true;
+                    if (call.Arguments.Get<ShopTravel>().OutingRestNightsLeft == 0) call.Result = true;
                 });
             });
             plan.OnRegister(BuiltInFlows.CustomerTooltipBlocks, w =>
@@ -2918,7 +2918,7 @@ partial class Program
                         throw new InvalidOperationException("GenerateShopCustomers.TryRemoveAt failed.");
                 }
             });
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
             if (!shop.Get<ShopVisitQueue>().TryCallNext() || !shop.CurrentVisit.Customer.Equals(replaceVisitorId))
                 throw new InvalidOperationException("Replaced customer did not arrive.");
             var cInfo = ProbablyOverhaul.Presentation.CustomerTooltipBlocks.Build(shop, shop.CurrentVisit,
@@ -2926,24 +2926,24 @@ partial class Program
             if (cInfo.IsEmpty)
                 throw new InvalidOperationException("CustomerTooltipBlocks.Build produced empty info.");
             shop.TryDismissCustomer();
-            for (int i = 0; i < 64 && !shop.CanCloseShutter && !shop.ClosedForDay; i++)
+            for (int i = 0; i < 64 && !shop.Get<ShopStorefront>().CanCloseShutter && !shop.Get<ShopStorefront>().ClosedForDay; i++)
             {
                 if (shop.CurrentVisit == null) { if (!shop.Get<ShopVisitQueue>().TryCallNext()) break; }
                 else if (!shop.TryDismissCustomer())
                 {
-                    if (!shop.Conversation.IsActive) break;
-                    if (shop.Conversation.Current.Choices.Count > 0) shop.Conversation.Choose(0);
-                    else shop.Conversation.Advance();
+                    if (!shop.Get<DialogueSession>().IsActive) break;
+                    if (shop.Get<DialogueSession>().Current.Choices.Count > 0) shop.Get<DialogueSession>().Choose(0);
+                    else shop.Get<DialogueSession>().Advance();
                 }
             }
-            shop.SetShutterOpen(false);
+            shop.Get<ShopStorefront>().SetShutterOpen(false);
 
             // Multiple outings same night via OpenTransit override (while respecting tutorial/injury gates)
             shop.Player.Get<StoryFlags>().Set("tutorial.afterhoursIntroduced", true);
-            if (!shop.ClosedForDay || !shop.TryTravelTo(outingDestId) || !shop.TryReturnFromOutside() ||
-                shop.LastOutingDay != shop.Day ||
-                !shop.TryTravelTo(outingDestId) || !shop.TryReturnFromOutside() || outingsEntered != 2)
-                throw new InvalidOperationException($"OpenTransit override did not allow multiple outings on the same night: closed={shop.ClosedForDay}, canTransit={shop.CanOpenTransit}, entered={outingsEntered}.");
+            if (!shop.Get<ShopStorefront>().ClosedForDay || !shop.Get<ShopTravel>().TryTravelTo(outingDestId) || !shop.Get<ShopTravel>().TryReturnFromOutside() ||
+                shop.Get<ShopTravel>().LastOutingDay != shop.Day ||
+                !shop.Get<ShopTravel>().TryTravelTo(outingDestId) || !shop.Get<ShopTravel>().TryReturnFromOutside() || outingsEntered != 2)
+                throw new InvalidOperationException($"OpenTransit override did not allow multiple outings on the same night: closed={shop.Get<ShopStorefront>().ClosedForDay}, canTransit={shop.Get<ShopTravel>().CanOpenTransit}, entered={outingsEntered}.");
 
             // Public CanUseOn / TryUseOn + owned WaterTank material upgrade beyond 50 L
             var tankItem = factory.Create(StockItem.Item("water_tank"));
@@ -2959,7 +2959,7 @@ partial class Program
             var flask = factory.Create(finishBottleId);
             flask.Get<ILiquidContainer>().SetContents(new GameLiquid(chemicals, 20, new[] { new ChemicalAmount(waterChem, 10_000) }));
             if (!shop.Counter.PlaceInFirstSpace(scanner) || !shop.Counter.PlaceInFirstSpace(flask) ||
-                !shop.CanUseOn(scanner, flask) || !shop.TryUseOn(scanner, flask))
+                !shop.Get<ShopItemActions>().CanUseOn(scanner, flask) || !shop.Get<ShopItemActions>().TryUseOn(scanner, flask))
                 throw new InvalidOperationException("Public ShopSession.CanUseOn/TryUseOn(IGameItem, IGameItem) failed.");
 
             // EventBus universal input event dispatch (keyboard, middle mouse button, scroll)

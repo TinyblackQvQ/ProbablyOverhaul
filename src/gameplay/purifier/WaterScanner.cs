@@ -28,7 +28,7 @@ public abstract class WaterInspectionTool : ItemComponent
         return true;
     }
     public virtual bool CanConfront(IGameItem item,ShopSession shop) =>
-        Mismatched(item) && VisitTradeStock.Contains(shop.CurrentVisit, item) && shop.CanDiscussTrade && !shop.Conversation.IsActive;
+        Mismatched(item) && VisitTradeStock.Contains(shop.CurrentVisit, item) && shop.Get<ShopCounterTrade>().CanDiscussTrade && !shop.Get<DialogueSession>().IsActive;
     public virtual bool Confront(IGameItem item,ShopSession shop)
     {
         if (!CanConfront(item,shop)) return false;
@@ -38,7 +38,7 @@ public abstract class WaterInspectionTool : ItemComponent
         string reason = higher ? "higher" : WaterTestStrip.Band(actual) switch { 4=>"rust",5=>"gutter",3=>"ghost",2=>"base",_=>"incorrect" };
         var visit = shop.CurrentVisit;
         var speaker = shop.CurrentCustomerName;
-        shop.Conversation.Open(new Conversation("player",key => key == "player"
+        shop.Get<DialogueSession>().Open(new Conversation("player",key => key == "player"
             ? new DialogueLine(null,new DialogueText("Mechanic","water_"+reason+"_player"),"customer") { Position = DialogueSpeakerPosition.Player }
             : new DialogueLine(speaker,new DialogueText("Mechanic","water_"+(reason=="base"?"ghost":reason)+"_client"))));
         label.SetLabel(actual,true);

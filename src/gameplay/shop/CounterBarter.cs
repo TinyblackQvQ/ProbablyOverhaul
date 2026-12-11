@@ -138,13 +138,13 @@ public sealed class CounterBarter : ICounterBarterOffer, ICounterItemObserver, I
         if (!Active || committing || shop.CurrentVisit != visit || bundles.Count == 0 || Completed) return false;
         if (Introduced) return true;
         if (!ShowSet(0)) return false;
-        if (IsFreeReward) shop.RequestTradeTablet();
+        if (IsFreeReward) shop.Get<ShopCounterTrade>().RequestTradeTablet();
         return true;
     }
 
     public bool TryCycleOffer(int offset)
     {
-        if (!Active || committing || !Pending || bundles.Count <= 1 || shop.CurrentVisit != visit || !shop.TradingCounterOpen || !shop.CanDiscussTrade)
+        if (!Active || committing || !Pending || bundles.Count <= 1 || shop.CurrentVisit != visit || !shop.Get<ShopTravel>().TradingCounterOpen || !shop.Get<ShopCounterTrade>().CanDiscussTrade)
             return false;
         int next = NormalizeIndex((long)OfferIndex + offset, bundles.Count);
         return ShowSet(next);
@@ -154,7 +154,7 @@ public sealed class CounterBarter : ICounterBarterOffer, ICounterItemObserver, I
     {
         if (!Active || committing || shop.CurrentVisit != visit) return false;
         committing = true;
-        try { return shop.TrySettleCounterBarter(SelectPayments); }
+        try { return shop.Get<ShopCounterTrade>().TrySettleCounterBarter(SelectPayments); }
         finally { committing = false; }
     }
 
@@ -175,7 +175,7 @@ public sealed class CounterBarter : ICounterBarterOffer, ICounterItemObserver, I
         }
         if (item == null || activeVisit != visit || !activeShop.Counter.Contains(item) || VisitTradeStock.Contains(activeShop.CurrentVisit, item))
             return;
-        activeShop.RequestTradeTablet();
+        activeShop.Get<ShopCounterTrade>().RequestTradeTablet();
         if (IsFreeReward) return;
         var reply = CanAccept ? (acceptedReaction ?? DefaultAcceptReaction) : (rejectedReaction ?? DefaultRejectReaction);
         if (reply == null) return;
@@ -184,15 +184,15 @@ public sealed class CounterBarter : ICounterBarterOffer, ICounterItemObserver, I
             reactionPlaying.Dispose();
             reactionPlaying = null;
         }
-        if (activeShop.Conversation.IsActive) return;
+        if (activeShop.Get<DialogueSession>().IsActive) return;
         var model = new Conversation("0", _ => new DialogueLine(speaker, reply) { AllowsTrade = true }, allowsDismiss: true);
-        reactionPlaying = activeShop.Conversation.Open(model, () => reactionPlaying = null);
+        reactionPlaying = activeShop.Get<DialogueSession>().Open(model, () => reactionPlaying = null);
     }
 
     /// <summary>Withdraw any pending customer barter offer and silence further barter handling on this visit.</summary>
     public void Cancel()
     {
-        if (!Active || committing || shop.BarterSettling) return;
+        if (!Active || committing || shop.Get<ShopCounterTrade>().BarterSettling) return;
         reactionPlaying?.Dispose();
         reactionPlaying = null;
         completionPlaying?.Dispose();
@@ -220,8 +220,8 @@ public sealed class CounterBarter : ICounterBarterOffer, ICounterItemObserver, I
         }
         reactionPlaying?.Dispose();
         reactionPlaying = null;
-        if (activeShop.Conversation.IsActive && activeShop.Conversation.Current?.AllowsTrade == true)
-            activeShop.Conversation.Close();
+        if (activeShop.Get<DialogueSession>().IsActive && activeShop.Get<DialogueSession>().Current?.AllowsTrade == true)
+            activeShop.Get<DialogueSession>().Close();
         completionPlaying?.Dispose();
         completionPlaying = null;
         PrepareCompletionReply();
@@ -236,7 +236,7 @@ public sealed class CounterBarter : ICounterBarterOffer, ICounterItemObserver, I
             innerConversation?.Resume(activeShop);
             return;
         }
-        if (activeShop.CurrentVisit != visit || activeShop.Conversation.IsActive) return;
+        if (activeShop.CurrentVisit != visit || activeShop.Get<DialogueSession>().IsActive) return;
         PrepareCompletionReply();
         if (State["reply.index"] is not JToken token || token.Type != JTokenType.Integer)
         {
@@ -261,7 +261,7 @@ public sealed class CounterBarter : ICounterBarterOffer, ICounterItemObserver, I
                 else State["reply.index"] = index + 1;
             }) { AllowsTrade = true };
         }, allowsDismiss: true);
-        completionPlaying = activeShop.Conversation.Open(model, () =>
+        completionPlaying = activeShop.Get<DialogueSession>().Open(model, () =>
         {
             completionPlaying = null;
             State.Remove("reply.index");

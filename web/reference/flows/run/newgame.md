@@ -20,13 +20,19 @@ aside: false
 ```mermaid
 flowchart LR
   n_starting_scenarios["#25 BuiltInFlows.StartingScenarios"]
-  n_difficulties["#26 BuiltInFlows.Difficulties"]
-  n_starting_scenarios --> n_difficulties
+  n_run_modes["#26 BuiltInFlows.RunModes"]
+  n_run_endings["#27 BuiltInFlows.RunEndings"]
+  n_difficulties["#28 BuiltInFlows.Difficulties"]
+  n_starting_scenarios --> n_run_modes
+  n_run_modes --> n_run_endings
+  n_run_endings --> n_difficulties
 ```
 
-## 注册流列表（2）
+## 注册流列表（4）
 
 | 顺序 | 流符号（代码引用） | 流 ID | `Define` 来源 | 写入器 `TWriter` | 发布结果 `TResult` | 显式前置 | 说明 |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 25 | <a id="starting_scenarios"></a>`BuiltInFlows.StartingScenarios` | `ps::flow/starting_scenarios` | `BuiltInFlows.cs:203`<br><small>gameplay/registration</small> | [`DefinitionWriter`](/reference/api/probablyoverhaul-content#definitionwriter-1)&lt;[`StartingScenarioDefinition`](/reference/api/probablyoverhaul-newgame#startingscenariodefinition)&gt; | [`NewGameCatalog`](/reference/api/probablyoverhaul-newgame#newgamecatalog) | — | Register or replace definitions in a single named catalogue. |
-| 26 | <a id="difficulties"></a>`BuiltInFlows.Difficulties` | `ps::flow/difficulties` | `BuiltInFlows.cs:204`<br><small>gameplay/registration</small> | [`DefinitionWriter`](/reference/api/probablyoverhaul-content#definitionwriter-1)&lt;[`DifficultyDefinition`](/reference/api/probablyoverhaul-newgame#difficultydefinition)&gt; | [`NewGameCatalog`](/reference/api/probablyoverhaul-newgame#newgamecatalog) | — | Effects selected for the entire run and installed at runtime mount. |
+| 25 | <a id="starting_scenarios"></a>`BuiltInFlows.StartingScenarios` | `ps::flow/starting_scenarios` | `BuiltInFlows.cs:206`<br><small>gameplay/registration</small> | [`DefinitionWriter`](/reference/api/probablyoverhaul-content#definitionwriter-1)&lt;[`StartingScenarioDefinition`](/reference/api/probablyoverhaul-newgame#startingscenariodefinition)&gt; | [`NewGameCatalog`](/reference/api/probablyoverhaul-newgame#newgamecatalog) | — | Register or replace definitions in a single named catalogue. |
+| 26 | <a id="run_modes"></a>`BuiltInFlows.RunModes` | `ps::flow/run_modes` | `BuiltInFlows.cs:207`<br><small>gameplay/registration</small> | [`DefinitionWriter`](/reference/api/probablyoverhaul-content#definitionwriter-1)&lt;[`RunModeDefinition`](/reference/api/probablyoverhaul-newgame#runmodedefinition)&gt; | [`NewGameCatalog`](/reference/api/probablyoverhaul-newgame#newgamecatalog) | — | A boolean choice offered when creating a run. A forced value takes priority over the draft. |
+| 27 | <a id="run_endings"></a>`BuiltInFlows.RunEndings` | `ps::flow/run_endings` | `BuiltInFlows.cs:208`<br><small>gameplay/registration</small> | [`DefinitionWriter`](/reference/api/probablyoverhaul-content#definitionwriter-1)&lt;[`RunEndingDefinition`](/reference/api/probablyoverhaul-newgame#runendingdefinition)&gt; | [`NewGameCatalog`](/reference/api/probablyoverhaul-newgame#newgamecatalog) | — | Register or replace definitions in a single named catalogue. |
+| 28 | <a id="difficulties"></a>`BuiltInFlows.Difficulties` | `ps::flow/difficulties` | `BuiltInFlows.cs:209`<br><small>gameplay/registration</small> | [`DefinitionWriter`](/reference/api/probablyoverhaul-content#definitionwriter-1)&lt;[`DifficultyDefinition`](/reference/api/probablyoverhaul-newgame#difficultydefinition)&gt; | [`NewGameCatalog`](/reference/api/probablyoverhaul-newgame#newgamecatalog) | — | Effects selected for the entire run and installed at runtime mount. |

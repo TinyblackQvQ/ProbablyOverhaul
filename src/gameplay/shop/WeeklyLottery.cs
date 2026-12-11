@@ -94,7 +94,7 @@ public sealed class WeeklyLottery : IWorldLottery
                 if (item.TryGet<ILotteryTicket>(out var ticket) && ticket.Edition == Edition && seen.Add(item))
                 {
                     tickets.Add(ticket);
-                    luck = Math.Max(luck,Math.Max(ticket.IssueLuck,shop.Player.Properties.Get(ShopPlayerProperties.Luck)));
+                    luck = Math.Max(luck,Math.Max(ticket.IssueLuck,shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.Luck)));
                 }
         }
         var random = GameplayRandom.Current;
@@ -226,7 +226,7 @@ internal sealed class LiquidLuckDrink : ItemComponent,IPlayerItemUse
     private readonly IItemFactory factory;
     internal LiquidLuckDrink(IItemFactory factory) => this.factory=factory;
     public DialogueText ActionName => ItemActionText.Consume;
-    public bool CanUse(Player p) => p.HeldItems.Contains(Owner) && p.Properties.GetProperty(LotteryLuck.Days).BaseValue <= int.MaxValue-3;
+    public bool CanUse(Player p) => p.HeldItems.Contains(Owner) && p.Get<PlayerProperties>().GetProperty(LotteryLuck.Days).BaseValue <= int.MaxValue-3;
     public bool TryUse(Player p)
     {
         if (!CanUse(p)) return false;
@@ -241,7 +241,7 @@ internal sealed class LiquidLuckDrink : ItemComponent,IPlayerItemUse
                 shop.RestoreItem(bottle);
             }
             Owner.Destroy();
-            var days = p.Properties.GetProperty(LotteryLuck.Days);
+            var days = p.Get<PlayerProperties>().GetProperty(LotteryLuck.Days);
             days.SetBase(checked(days.BaseValue + 3));
             return true;
         }

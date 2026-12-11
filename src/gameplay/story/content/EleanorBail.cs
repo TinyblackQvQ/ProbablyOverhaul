@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using System;
 using Newtonsoft.Json.Linq;
@@ -21,7 +22,7 @@ internal static class EleanorBail
         new StoryVisit("eleanor/bail", "eleanorBailOfficer", "Security Officer", (shop, s) =>
         {
             var state = shop.Player.Get<StoryFlags>();
-            if (shop.Endless || state.Get<bool>("eleanor.dead") || !state.Get<bool>("eleanor.arrested") || state.Get<int>("eleanor.bailChoice") != 0)
+            if (shop.Get<RunOpening>().Endless || state.Get<bool>("eleanor.dead") || !state.Get<bool>("eleanor.arrested") || state.Get<int>("eleanor.bailChoice") != 0)
                 return false;
             if ((state.Get<int?>("eleanor.arrestDay") ?? -1) < 0)
             {
@@ -34,7 +35,7 @@ internal static class EleanorBail
         {
             var state = shop.Player.Get<StoryFlags>();
             int choice = state.Get<int>("eleanor.bailChoice");
-            return !shop.Endless && !state.Get<bool>("eleanor.dead") && (choice == 1 || choice == 2) &&
+            return !shop.Get<RunOpening>().Endless && !state.Get<bool>("eleanor.dead") && (choice == 1 || choice == 2) &&
                 (state.Get<int?>("eleanor.freedDay") ?? -1) < 0 && shop.Day > state.Get<int>("eleanor.bailDay");
         }, StoryVisit.Lines("name_eleanor", "dialog_eleanor_freed_", 4), onArrival: (shop, s) =>
         {
@@ -68,7 +69,7 @@ internal static class EleanorBail
             "2" => new DialogueLine(Officer, StoryVisit.Text("dialog_eleanor_bail_2"), "3"),
             "3" => new DialogueLine(Officer, StoryVisit.Text("dialog_eleanor_bail_3", 500), choices: new[] {
                 new DialogueChoice(Label(0), "pay", () => Choose(0), () => shop.Player.Get<IPlayerWallet>().Balance >= 500),
-                new DialogueChoice(Label(1), "vouch", () => Choose(1), () => shop.Player.Reputation.ForFaction(Security).Amount >= 40),
+                new DialogueChoice(Label(1), "vouch", () => Choose(1), () => shop.Player.Get<PlayerReputation>().ForFaction(Security).Amount >= 40),
                 new DialogueChoice(Label(2), "decline", () => Choose(2))
             }),
             "pay" => new DialogueLine("PLAYER", Label(0), "paid"),

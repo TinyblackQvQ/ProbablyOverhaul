@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Audio;
@@ -135,14 +136,14 @@ public class ShopDocumentWindow : IWindow, IWindowFocus, Presentation.IPositione
         var target = strip.TestedContainer;
         if (target != bottle || (target?.Components.InformationVersion ?? 0) != bottleVersion ||
             owned != shop.Player.HeldItems.Contains(target) || customerStock != VisitTradeStock.Contains(shop.CurrentVisit, target) ||
-            mayDiscuss != (shop.CanDiscussTrade && !shop.Conversation.IsActive)) RefreshLabel();
+            mayDiscuss != (shop.Get<ShopCounterTrade>().CanDiscussTrade && !shop.Get<DialogueSession>().IsActive)) RefreshLabel();
     }
     private void RefreshLabel()
     {
         bottle = strip.TestedContainer;
         owned = shop.Player.HeldItems.Contains(bottle);
         customerStock = VisitTradeStock.Contains(shop.CurrentVisit, bottle);
-        mayDiscuss = shop.CanDiscussTrade && !shop.Conversation.IsActive;
+        mayDiscuss = shop.Get<ShopCounterTrade>().CanDiscussTrade && !shop.Get<DialogueSession>().IsActive;
         bottleVersion = bottle?.Components.InformationVersion ?? 0;
         view.Label.text = bottle?.TryGet<IWaterQualityLabel>(out var label) == true ?
             shop.Text("Mechanic", "mech_tooltip_labeled") + "\n" + Grade(WaterTestStrip.Band(label.DisplayPurity)) : "";

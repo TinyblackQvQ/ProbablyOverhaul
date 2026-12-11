@@ -129,7 +129,7 @@ internal sealed class SecurityAlarm : Workstation, IMachinePowerDraw, IEarlyItem
         var notified = new HashSet<ResourceId>();
         foreach (var p in Slots.Contents)
             if (modules.ContainsIndex(p.MainIndex) && p.Item.TryGet<IAlarmTransmitter>(out var transmitter) && notified.Add(transmitter.Faction))
-                shop.Player.Reputation.ForFaction(transmitter.Faction).Change(1);
+                shop.Player.Get<PlayerReputation>().ForFaction(transmitter.Faction).Change(1);
     }
     public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output) => output.Add(new ItemInfoEntry(chance.Format(ReadSettings().Chance)));
     internal static void Register(ItemWriter w)

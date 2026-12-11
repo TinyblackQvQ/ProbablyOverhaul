@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
@@ -31,7 +32,7 @@ internal static class ShopInteractions
         shop.Mount(runtime);
         string[] opening = null;
         using (shop.Events.GetEvent<GenerateShopCustomers>().Subscribe(day => opening = day.PendingVisits.Select(v => v.Customer.Id).ToArray()))
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
         Check(opening != null && opening.SequenceEqual(new[] {"mentor","food_scav_story","spacerFoodStory","spacerFoodStory2","wanted_intro"}),
             "unmodified apprentice tutorial day-one queue: "+string.Join(", ",opening ?? Array.Empty<string>()));
         foreach (var (guest,min,max) in new[] { ("spacerFoodStory",61L,69L), ("spacerFoodStory2",75L,100L) })
@@ -51,12 +52,12 @@ internal static class ShopInteractions
         foreach (int expected in new[] {2,3,1})
         {
             Check(art.Art.Id.Id.EndsWith("_alt_"+expected),"installed lamp artwork "+expected);
-            Check(shop.TryActivate(ShopArea.DisplayCase,0,0),"select next showcase signal");
+            Check(shop.Get<ShopItemActions>().TryActivate(ShopArea.DisplayCase,0,0),"select next showcase signal");
         }
         Check(paints == 4 && display.Export(lamp) && paints == 5 && art.Art.Id.Id.EndsWith("/black_lamp"),"visible lamps publish each mode change and turn off when removed");
         Check(shop.Counter.PlaceInFirstSpace(lamp),"place lamp on counter");
         var lampTarget = new ShopWindowTarget(ShopArea.Counter,lamp);
-        Check(shop.TryActivate(lampTarget) && paints == 5 && art.Art.Id.Id.EndsWith("/black_lamp"),"switching the signal outside the showcase leaves the visible lamp off");
+        Check(shop.Get<ShopItemActions>().TryActivate(lampTarget) && paints == 5 && art.Art.Id.Id.EndsWith("/black_lamp"),"switching the signal outside the showcase leaves the visible lamp off");
         Check(shop.Counter.Export(lamp) && display.Place(lamp,0,0) && paints == 6 && art.Art.Id.Id.EndsWith("_alt_3"),"returning a lamp displays the selected signal");
         VerifyOccupiedCage(shop,content.ItemFactory);
 
@@ -78,10 +79,10 @@ internal static class ShopInteractions
         var informant = new ShopVisit(ResourceId.Parse("ps::customer/shadyCustomerInformation"));
         shop.Get<ShopVisitQueue>().Enqueue(informant, next:true);
         Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == informant, "informant arrives");
-        Check(shop.Conversation.Advance() && shop.Conversation.Advance(), "informant reaches the offer");
+        Check(shop.Get<DialogueSession>().Advance() && shop.Get<DialogueSession>().Advance(), "informant reaches the offer");
         long creditsBeforeDecline = shop.Player.Get<IPlayerWallet>().Balance;
         var papersBeforeDecline = shop.Counter.ContainedItems.ToArray();
-        Check(shop.Conversation.Choose(1) && shop.CurrentVisit == null && !shop.Conversation.IsActive &&
+        Check(shop.Get<DialogueSession>().Choose(1) && shop.CurrentVisit == null && !shop.Get<DialogueSession>().IsActive &&
             shop.Player.Get<IPlayerWallet>().Balance == creditsBeforeDecline && papersBeforeDecline.SequenceEqual(shop.Counter.ContainedItems),
             "declining the tip ends the visit immediately without a sale, receipt or closing sales line");
         VerifySeller(shop,content.ItemFactory);
@@ -100,7 +101,7 @@ internal static class ShopInteractions
         var call = new ProbablyOverhaul.Dialogue.DialogueSession();
         int openings = 0;
         void Open() { openings++; call.Close(); }
-        shop.NetworkServicesRequested += Open;
+        shop.Get<ShopServiceAccess>().NetworkServicesRequested += Open;
         try
         {
             call.Open(contact.Dial(shop));
@@ -113,7 +114,7 @@ internal static class ShopInteractions
             call.Open(contact.Dial(shop, quickDial: true));
             Check(call.Choose(0) && openings == 2 && !call.IsActive, "quick dial can reopen Wild's services");
         }
-        finally { shop.NetworkServicesRequested -= Open; }
+        finally { shop.Get<ShopServiceAccess>().NetworkServicesRequested -= Open; }
     }
 
     private sealed class MissOffers : Random
@@ -145,31 +146,31 @@ internal static class ShopInteractions
             try
             {
                 random.SetValue(null,new PickSupplier(i));
-                shop.SetShutterOpen(true);
+                shop.Get<ShopStorefront>().SetShutterOpen(true);
             }
             finally { random.SetValue(null,previous); }
-            Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Id == "scavGeneral" && shop.CustomerBudget == null,"skip intro opens with a wholesale-only scavenger");
+            Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Id == "scavGeneral" && shop.Get<ShopCounterTrade>().CustomerBudget == null,"skip intro opens with a wholesale-only scavenger");
             FinishDialogue(shop);
-            Check(shop.QuoteWholesale() is { Count: > 0, DiscountPercent: >= 15 and <= 25 },"scavenger offers a discounted lot");
+            Check(shop.Get<ShopCounterTrade>().QuoteWholesale() is { Count: > 0, DiscountPercent: >= 15 and <= 25 },"scavenger offers a discounted lot");
             Check(shop.TryDismissCustomer() && shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Id == suppliers[i],"first-day supplier draw "+suppliers[i]);
-            var budget = shop.CustomerBudget;
+            var budget = shop.Get<ShopCounterTrade>().CustomerBudget;
             Check(i switch { 0 => budget is >= 65 and <= 75, 1 => budget == null, 2 => budget == 75, _ => budget is >= 80 and <= 150 },
                 "supplier initial funds "+suppliers[i]+": "+budget);
             FinishDialogue(shop);
-            var quote = shop.QuoteWholesale();
+            var quote = shop.Get<ShopCounterTrade>().QuoteWholesale();
             Check(quote is { Count: > 0 } && (i is 0 or 2 ? quote.DiscountPercent is >= 15 and <= 25 : quote.DiscountPercent == 15),"supplier stock and wholesale terms");
             if (i == 2)
             {
                 run.Player.Get<IPlayerWallet>().SetBalance(quote.Price);
                 long converted = quote.Lines.Sum(line => line.Price * 125 / 100);
-                Check(shop.TryBuyWholesale(quote) && shop.CustomerBudget == 75 + converted,"actual chemist proceeds increase budget at 125 percent");
+                Check(shop.Get<ShopCounterTrade>().TryBuyWholesale(quote) && shop.Get<ShopCounterTrade>().CustomerBudget == 75 + converted,"actual chemist proceeds increase budget at 125 percent");
             }
         }
     }
     private static void FinishDialogue(ShopSession shop)
     {
-        for (int i=0;i<16 && shop.Conversation.IsActive;i++) shop.Conversation.Advance();
-        Check(!shop.Conversation.IsActive,"customer finished introducing stock");
+        for (int i=0;i<16 && shop.Get<DialogueSession>().IsActive;i++) shop.Get<DialogueSession>().Advance();
+        Check(!shop.Get<DialogueSession>().IsActive,"customer finished introducing stock");
     }
     private static void VerifyOccupiedCage(ShopSession shop, IItemFactory factory)
     {
@@ -202,9 +203,9 @@ internal static class ShopInteractions
             Check(shop.Counter.PlaceInFirstSpace(ingot),"place selectable ingot");
             var source=new ShopWindowTarget(ShopArea.Counter,ingot);
             bool available=level<5;
-            Check(shop.CanSelectTool(source) && shop.CanUseOn(source,target)==available, "select ingot and preview occupied cage at " + level);
+            Check(shop.Get<ShopItemActions>().CanSelectTool(source) && shop.Get<ShopItemActions>().CanUseOn(source,target)==available, "select ingot and preview occupied cage at " + level);
             int revision=view.Layout.Revision;
-            Check(shop.TryUseOn(source,target)==available, "use selected ingot on occupied cage at " + level);
+            Check(shop.Get<ShopItemActions>().TryUseOn(source,target)==available, "use selected ingot on occupied cage at " + level);
             var grid=view.Layout.Region(2);
             int height=3+Math.Min(5,level+1);
             Check(grid.Width==10 && grid.Height==height && drawnHeight==height && (view.Layout.Revision!=revision)==available,
@@ -220,7 +221,7 @@ internal static class ShopInteractions
         using var scrap=factory.Create(StockItem.Item("scrap_metal"));
         Check(shop.Counter.PlaceInFirstSpace(scrap),"place selectable scrap");
         var repair=new ShopWindowTarget(ShopArea.Counter,scrap);
-        Check(shop.CanSelectTool(repair) && shop.CanUseOn(repair,target) && shop.TryUseOn(repair,target) &&
+        Check(shop.Get<ShopItemActions>().CanSelectTool(repair) && shop.Get<ShopItemActions>().CanUseOn(repair,target) && shop.Get<ShopItemActions>().TryUseOn(repair,target) &&
             condition.Health==condition.MaxHealth && reopened.Layout.Region(2).Height==8,"selected scrap repairs without adding a row");
         Console.WriteLine("Occupied cage: 30 to 80 cells through selected ingots, 40 real rats. Showcase: all lamp mode and transfer repaints.");
     }
@@ -259,9 +260,9 @@ internal static class ShopInteractions
                     Check(available == (n<limit),"upgrade rule availability "+id+" / "+part+" / "+n);
                 }
                 shop.Counter.TryGetPlacement(material,out var from);
-                bool preview = ShopSession.MayDropOn(material,machine);
+                bool preview = ShopItemActions.MayDropOn(material,machine);
                 int before=clicks;
-                bool applied = shop.TryDropOn(ShopArea.Counter,from.MainIndex%shop.Counter.Width,from.MainIndex/shop.Counter.Width,ShopArea.Counter,x,y);
+                bool applied = shop.Get<ShopItemActions>().TryDropOn(ShopArea.Counter,from.MainIndex%shop.Counter.Width,from.MainIndex/shop.Counter.Width,ShopArea.Counter,x,y);
                 bool consumed = material.Lifecycle == ItemLifecycle.Destroyed;
                 Check(clicks-before == (n<limit?1:0),"successful upgrade plays one ratchet "+id+" / "+n);
                 Check(n<limit ? preview && applied && consumed :
@@ -282,7 +283,7 @@ internal static class ShopInteractions
         try
         {
             random.SetValue(null,new MissOffers());
-            for (int i=0;i<8 && shop.Conversation.IsActive;i++) shop.Conversation.Advance();
+            for (int i=0;i<8 && shop.Get<DialogueSession>().IsActive;i++) shop.Get<DialogueSession>().Advance();
         }
         finally { random.SetValue(null,previous); }
         var offers = VisitTradeStock.Items(shop.CurrentVisit).ToArray();
@@ -309,11 +310,11 @@ internal static class ShopInteractions
         var outer = new ShopWindowTarget(ShopArea.FrontCounter,box);
         var strip = box.Storage.GetSlot(0).Item;
         var inner = new ShopWindowTarget(outer,box.Storage,0,strip);
-        Check(strip != null && shop.CanOpenWindow(outer,true) && !shop.CanOpenWindow(outer) &&
-            shop.CanInteractWith(inner,true) && !shop.CanInteractWith(inner),"inspect customer container and contents without write permission");
+        Check(strip != null && shop.Get<ShopItemActions>().CanOpenWindow(outer,true) && !shop.Get<ShopItemActions>().CanOpenWindow(outer) &&
+            shop.Get<ShopItemActions>().CanInteractWith(inner,true) && !shop.Get<ShopItemActions>().CanInteractWith(inner),"inspect customer container and contents without write permission");
         using var crate = factory.Create(StockItem.Item("eng_box"));
         Check(shop.Counter.PlaceInFirstSpace(crate),"place locked crate on own counter");
-        Check(!shop.CanOpenWindow(new ShopWindowTarget(ShopArea.Counter,crate),true),"locked crate cannot be inspected");
+        Check(!shop.Get<ShopItemActions>().CanOpenWindow(new ShopWindowTarget(ShopArea.Counter,crate),true),"locked crate cannot be inspected");
     }
 
     private static void Check(bool valid,string name)

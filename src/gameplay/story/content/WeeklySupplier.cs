@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using System;
 using System.Globalization;
 using ProbablyOverhaul.Agriculture;
@@ -18,7 +19,7 @@ internal static class WeeklySupplier
 
         void RegisterVisit(string id, string name, string lines, int count, Predicate<int> due)
         {
-            var trade = new CustomerTrade(supplierMarkupPercent: shop => 50 * (shop.Difficulty?.SupplierMarkupMultiplier ?? 1));
+            var trade = new CustomerTrade(supplierMarkupPercent: shop => 50 * (shop.Get<RunOpening>().Difficulty?.SupplierMarkupMultiplier ?? 1));
             new StoryVisit("supply_runner/" + id, id, "Supplier", (shop, _) => due(shop.Day),
                 StoryVisit.Lines(name, lines, count), onEnd: (shop, _) => OfferStock(shop),
                 trade: trade, dismissable: true, recurring: true).Register(plan, CustomerPortraits.Fixed("merchant"));

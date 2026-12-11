@@ -20,12 +20,12 @@ using var shop = new ShopSession(owner, content.ItemFactory, content.Shop);
 using var other = new ShopSession(otherOwner, content.ItemFactory, content.Shop);
 
 Require(fixture.Created == 2 && !ReferenceEquals(shop.Get<Ledger>(), other.Get<Ledger>()), "shop component per owner");
-shop.SetShutterOpen(true);
+shop.Get<ShopStorefront>().SetShutterOpen(true);
 Require(shop.TryWelcomeCustomer(Services.Customer) && shop.CurrentVisit.Get<ICustomerStock>().TryOffer(Services.Item), "external merchant offers stock");
-Require(shop.TryGetCustomerAsk(VisitTradeStock.Items(shop.CurrentVisit).Single(), out var price) && price == 120, "quote goes through the registered adjustment");
+Require(shop.Get<ShopCounterTrade>().TryGetCustomerAsk(VisitTradeStock.Items(shop.CurrentVisit).Single(), out var price) && price == 120, "quote goes through the registered adjustment");
 Require(shop.TryDismissCustomer(), "merchant departure");
-shop.SetShutterOpen(false);
-Require(shop.TryTravelTo(Services.Destination) && shop.TryReturnFromOutside(), "standalone destination round trip");
+shop.Get<ShopStorefront>().SetShutterOpen(false);
+Require(shop.Get<ShopTravel>().TryTravelTo(Services.Destination) && shop.Get<ShopTravel>().TryReturnFromOutside(), "standalone destination round trip");
 Require(shop.Get<Ledger>().Visits == 11 && other.Get<Ledger>().Visits == 0, "main handler and after hook affect only the visiting shop");
 var snapshot = shop.SaveData();
 Require((int?)snapshot["components"]?["fixture::component/ledger"]?["visits"] == 11, "external ledger owns its snapshot section");

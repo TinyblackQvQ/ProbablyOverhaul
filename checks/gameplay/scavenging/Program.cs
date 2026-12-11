@@ -21,22 +21,22 @@ foreach (bool installInjuries in new[] { false, true })
     Check(item.Get<IDressingMaterial>().Healing == 1);
     if (!installInjuries)
     {
-        Check(!item.TryGet<IPlayerItemUse>(out _) && !player.Properties.TryGet(ScavengingInjuries.Condition, out _));
+        Check(!item.TryGet<IPlayerItemUse>(out _) && !player.Get<PlayerProperties>().TryGet(ScavengingInjuries.Condition, out _));
         continue;
     }
     var use = item.Get<IPlayerItemUse>();
     player.Get<IScavengingInjuries>().Injure(7);
-    var wound = player.Properties.GetProperty(ScavengingInjuries.Condition);
+    var wound = player.Get<PlayerProperties>().GetProperty(ScavengingInjuries.Condition);
     Check(wound.Value.Fresh);
     wound.SetModifier(observer, new WoundCondition(7, false, true));
     Check(!use.CanUse(player) && !use.TryUse(player) && item.Lifecycle == ItemLifecycle.Alive && wound.BaseValue.Severity == 7);
     wound.SetModifier(observer, new WoundCondition(2, true));
     Check(!use.CanUse(player) && !use.TryUse(player) && item.Lifecycle == ItemLifecycle.Alive);
     using var restored = Player.Restore(content.Perks, player.SaveData());
-    Check(restored.Properties.GetOrDefault(ScavengingInjuries.Condition).Severity == 7 && restored.Properties.GetOrDefault(ScavengingInjuries.Condition).Fresh);
-    Check(restored.Get<IScavengingInjuries>().TryTreat(0) && !restored.Properties.GetOrDefault(ScavengingInjuries.Condition).Fresh);
+    Check(restored.Get<PlayerProperties>().GetOrDefault(ScavengingInjuries.Condition).Severity == 7 && restored.Get<PlayerProperties>().GetOrDefault(ScavengingInjuries.Condition).Fresh);
+    Check(restored.Get<IScavengingInjuries>().TryTreat(0) && !restored.Get<PlayerProperties>().GetOrDefault(ScavengingInjuries.Condition).Fresh);
     using var recovered = Player.Restore(content.Perks, restored.SaveData());
-    var savedWound = recovered.Properties.GetOrDefault(ScavengingInjuries.Condition);
+    var savedWound = recovered.Get<PlayerProperties>().GetOrDefault(ScavengingInjuries.Condition);
     Check(savedWound.Severity == 7 && savedWound.Stable && !savedWound.Fresh);
     wound.RemoveModifier(observer);
     observer.Blocked = true;
@@ -44,7 +44,7 @@ foreach (bool installInjuries in new[] { false, true })
     observer.Blocked = false;
     Check(use.TryUse(player) && observer.Uses == 1 && item.Lifecycle == ItemLifecycle.Destroyed);
     Check(!use.CanUse(player) && !use.TryUse(player));
-    Check(wound.Value.Stable && wound.Value.Severity == 6 && other.Properties.GetOrDefault(ScavengingInjuries.Condition).Severity == 0);
+    Check(wound.Value.Stable && wound.Value.Severity == 6 && other.Get<PlayerProperties>().GetOrDefault(ScavengingInjuries.Condition).Severity == 0);
     foreach (var id in new[] { "shared", "late", "instance", "custom" })
     {
         using var dressing = content.ItemFactory.Create(ResourceId.Parse("observer::item/" + id));

@@ -20,7 +20,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
         original.Mount(runtime);
         var shop = original.Shop;
         shop.Mount(runtime);
-        shop.SetShutterOpen(true);
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
         shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(ResourceId.Parse("ps::customer/normalFoodBarter")), next: true);
         Check(shop.Get<ShopVisitQueue>().TryCallNext(), "start visit with independent custody");
         var barter = shop.CurrentVisit.Get<ICounterBarter>();
@@ -32,7 +32,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
         var loose = content.ItemFactory.Create(blood);
         loose.CustomName = "player's loose blood bag";
         shop.RestoreItem(loose, ShopArea.FrontCounter);
-        Check(shop.PlaceCustomerProperty(frontCustody), "place unrelated stock before introduction");
+        Check(shop.Get<ShopCounterTrade>().PlaceCustomerProperty(frontCustody), "place unrelated stock before introduction");
         shop.RestoreItem(backCustody, ShopArea.Counter);
         Check(shop.CurrentVisit.Get<VisitTradeStock>().TryTakeCustody(backCustody), "take custody of another instance of the same definition");
         AdvanceAll(shop);
@@ -141,7 +141,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
             var payment = content.ItemFactory.Create(ResourceId.Parse("ps::item/processed_meat"));
             restored.RestoreItem(payment, ShopArea.Counter);
             int observed = 0;
-            restored.SaleSettled += (buyer, receipt) =>
+            restored.Get<ShopCounterTrade>().SaleSettled += (buyer, receipt) =>
             {
                 observed++;
                 Check(ReferenceEquals(buyer, visit) && ReferenceEquals(receipt.Item, payment) &&
@@ -176,7 +176,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
         player.Get<StoryFlags>().Set("tutorial.afterhoursIntroduced", true);
         using var shop = new ShopSession(player, content.ItemFactory, content.Shop);
         shop.Mount(CreateRuntime());
-        Check(shop.TryTravelTo(BarterDepot) && shop.HasMerchantCounters, "enter outside merchant with trading counters");
+        Check(shop.Get<ShopTravel>().TryTravelTo(BarterDepot) && shop.Get<ShopTravel>().HasMerchantCounters, "enter outside merchant with trading counters");
         AdvanceAll(shop);
         var visit = shop.CurrentVisit;
         var bundle = new CounterBarterBundle((s, items) => items.Add(s.ItemFactory.Create(SyntheticCellId)));
@@ -195,7 +195,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
             "the new centered bundle can occupy the same physical space as the former one");
         var delivery = new TestBarterDelivery(true);
         shop.Set<ICounterBarterDelivery>(delivery);
-        Check(barter.TryAccept() && delivery.Considered.Single() == second && shop.OutingGround.Contains(second) &&
+        Check(barter.TryAccept() && delivery.Considered.Single() == second && shop.Get<ShopTravel>().OutingGround.Contains(second) &&
             !shop.Counter.Contains(second) && !shop.Storage.Contains(second), "outside merchant delivers the exact reward to outing ground");
     }
 
@@ -225,7 +225,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
         var withdrawalGoods = CounterBarterGoods.For(withdrawalShop, withdrawalShop.CurrentVisit);
         withdrawalShop.RestoreItem(content.ItemFactory.Create(terminalPayment.Definition.Id), ShopArea.Counter);
         var removed = withdrawalGoods.Items[0];
-        Check(active.CanAccept && withdrawalShop.TryWithdrawCustomerProperty(removed) &&
+        Check(active.CanAccept && withdrawalShop.Get<ShopCounterTrade>().TryWithdrawCustomerProperty(removed) &&
             removed.Lifecycle == ItemLifecycle.Destroyed && !active.CanAccept && !active.TryAccept(),
             "withdrawing a displayed title directly invalidates both the quote and its transaction");
     }

@@ -1,3 +1,5 @@
+using ProbablyOverhaul.Dialogue;
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Presentation;
 using System;
 using System.Linq;
@@ -23,7 +25,7 @@ public partial class UnityShopScene
         visuals.BindComputer?.Invoke(OpenTrade);
         visuals.BindOrdersComputer?.Invoke(() =>
         {
-            if (shop.IsOutside || !Windows.IsRegistered(ShopWindows.Orders)) return;
+            if (shop.Get<ShopTravel>().IsOutside || !Windows.IsRegistered(ShopWindows.Orders)) return;
             ToggleWindow(ShopWindows.Orders);
             shop.Get<ShopOrderBoard>().ReadOrderBoard();
         });
@@ -37,8 +39,8 @@ public partial class UnityShopScene
             Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.Dismiss);
             if (shop.CurrentVisit == null || !CanAdvanceVisit()) return;
             if (PerformVisitAction(shop.TryDismissCustomer)) CloseServices();
-        }, () => shop.CurrentVisit != null && shop.Conversation.AllowsDismiss && !visuals.InstantDismiss(), .4f));
-        shop.NetworkServicesRequested += OpenNetwork;
+        }, () => shop.CurrentVisit != null && shop.Get<DialogueSession>().AllowsDismiss && !visuals.InstantDismiss(), .4f));
+        shop.Get<ShopServiceAccess>().NetworkServicesRequested += OpenNetwork;
         if (visuals.AlarmControl) RegisterControl(visuals.AlarmControl, new SceneControl(() =>
         {
             Audio.Channel<Audio.EffectsChannel>().Play(ShopSounds.SecurityButton);
@@ -83,7 +85,7 @@ public partial class UnityShopScene
 
     private void RingBell()
     {
-        if (shop.IsOutside || !shop.IsShutterOpen || !CanAdvanceVisit()) return;
+        if (shop.Get<ShopTravel>().IsOutside || !shop.Get<ShopStorefront>().IsShutterOpen || !CanAdvanceVisit()) return;
         bool replacing = shop.CurrentVisit != null;
         if (replacing && !PerformVisitAction(shop.TryDismissCustomer)) return;
         if (shop.Get<ShopVisitQueue>().Count > 0)
@@ -93,7 +95,7 @@ public partial class UnityShopScene
 
     private void OpenServices()
     {
-        if (shop.IsOutside) return;
+        if (shop.Get<ShopTravel>().IsOutside) return;
         Windows.Close(ShopWindows.Trade);
         servicePage = 0;
         CancelSelection();
@@ -115,7 +117,7 @@ public partial class UnityShopScene
 
     private void RefreshServices()
     {
-        if (shop.IsOutside || shop.CurrentVisit != null)
+        if (shop.Get<ShopTravel>().IsOutside || shop.CurrentVisit != null)
         {
             CloseServices();
             return;
@@ -130,7 +132,7 @@ public partial class UnityShopScene
         serviceRows.GetComponent<VerticalLayoutGroup>().spacing = 4;
         int count = shop.Get<ShopVisitQueue>().CustomerChoices.Count;
         if (shop.Get<ShopVisitQueue>().Count > 0)
-            AddServiceAction(visuals.Ui("call"), () => PerformVisitAction(shop.Get<ShopVisitQueue>().TryCallNext), shop.IsShutterOpen);
+            AddServiceAction(visuals.Ui("call"), () => PerformVisitAction(shop.Get<ShopVisitQueue>().TryCallNext), shop.Get<ShopStorefront>().IsShutterOpen);
         else if (count == 0)
             WindowUI.Text(serviceRows, visuals.Font, visuals.Ui("empty"), 13, 34);
         int end = Math.Min(count, (servicePage + 1) * ServicesPerPage);
@@ -150,7 +152,7 @@ public partial class UnityShopScene
             if (view.DrawnPlacementVersion != view.Grid.PlacementVersion) RefreshItems(view);
         if (serviceWindow != null && serviceWindow.Root.gameObject.activeSelf)
             RefreshServices();
-        if (shop.Ending != null) ShowEnding();
+        if (shop.Get<RunOutcome>().Ending != null) ShowEnding();
         return completed;
     }
 

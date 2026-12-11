@@ -20,8 +20,8 @@ internal sealed class PlayerPropertyChecks : ContentMod
     private sealed class Markup : PerkDefinition
     {
         public Markup() : base(MarkupId) { }
-        protected override void OnAttach(Player player) => player.Properties.SetModifier(ShopPlayerProperties.SaleMultiplier, this, 1.25m);
-        protected override void OnDetach(Player player) => player.Properties.RemoveModifier(ShopPlayerProperties.SaleMultiplier, this);
+        protected override void OnAttach(Player player) => player.Get<PlayerProperties>().SetModifier(ShopPlayerProperties.SaleMultiplier, this, 1.25m);
+        protected override void OnDetach(Player player) => player.Get<PlayerProperties>().RemoveModifier(ShopPlayerProperties.SaleMultiplier, this);
     }
     private interface IScore : IComponent { int Score { get; } }
     private sealed class ScoreState : IScore, IHostStateComponent, IHostComponentLifetime
@@ -90,7 +90,7 @@ internal sealed class PlayerPropertyChecks : ContentMod
         var alcohol = ResourceId.Parse("ps::perk/alcohol_addiction");
         var narcotic = ResourceId.Parse("ps::perk/narcotic_addiction");
         var prices = player.Get<ITradePriceEffects>();
-        var properties = player.Properties;
+        var properties = player.Get<PlayerProperties>();
         var drink = properties.GetProperty(ShopPlayerProperties.DaysSinceAlcoholUse);
         var relief = properties.GetProperty(ShopPlayerProperties.DaysSinceNarcoticRelief);
         var days = properties.GetProperty(LotteryLuck.Days);
@@ -126,17 +126,17 @@ internal sealed class PlayerPropertyChecks : ContentMod
         properties.Set(LotteryLuck.Days, 2);
         Check(luck.Value == 80, "Coins and the potion combine once each outside the store.");
         ItemPossession.Transfer(a, other.HeldItems);
-        Check(luck.Value == 80 && other.Properties.Get(ShopPlayerProperties.Luck) == 5, "Two players track their own coins.");
+        Check(luck.Value == 80 && other.Get<PlayerProperties>().Get(ShopPlayerProperties.Luck) == 5, "Two players track their own coins.");
         ItemPossession.Transfer(b, null);
         days.SetModifier(prices, 1);
         var lottery = player.Get<LotteryLuck>();
         Check(!lottery.AdvanceNight() && days.BaseValue == 1 && days.Value == 2 && luck.Value == 75, "Only stored days count down.");
         using var loaded = Player.Restore(content.Perks, player.SaveData());
-        Check(loaded.Properties.Get(LotteryLuck.Days) == 1 && loaded.Properties.Get(ShopPlayerProperties.Luck) == 75 &&
+        Check(loaded.Get<PlayerProperties>().Get(LotteryLuck.Days) == 1 && loaded.Get<PlayerProperties>().Get(ShopPlayerProperties.Luck) == 75 &&
             loaded.Get<ITradePriceEffects>().PenaltyPercent == 8, "Restore rebuilds active effects from base values and perks.");
         Check(!lottery.AdvanceNight() && days.BaseValue == 0 && luck.Value == 75, "A temporary day keeps the potion effect active.");
         days.RemoveModifier(prices);
-        Check(luck.Value == 0 && loaded.Get<LotteryLuck>().AdvanceNight() && loaded.Properties.Get(ShopPlayerProperties.Luck) == 0,
+        Check(luck.Value == 0 && loaded.Get<LotteryLuck>().AdvanceNight() && loaded.Get<PlayerProperties>().Get(ShopPlayerProperties.Luck) == 0,
             "Direct expiration and the last paid day release only the owner's potion effect.");
     }
 
@@ -160,11 +160,11 @@ internal sealed class PlayerPropertyChecks : ContentMod
         Check(content.PlayerProperties.TryResolve<bool>(License.Id, out var license) && ReferenceEquals(license, License));
         Check(!content.PlayerProperties.TryResolve<int>(License.Id, out _));
         Check(Quote(first) == 150 && Quote(second) == 120);
-        first.Properties.Set(ShopPlayerProperties.SaleMultiplier, 2m);
-        first.Properties.Set(license, true);
-        first.Properties.SetModifier(license, item, true);
-        first.Properties.Set(license, false);
-        Check(first.Properties.Get(license) && !second.Properties.Get(license));
+        first.Get<PlayerProperties>().Set(ShopPlayerProperties.SaleMultiplier, 2m);
+        first.Get<PlayerProperties>().Set(license, true);
+        first.Get<PlayerProperties>().SetModifier(license, item, true);
+        first.Get<PlayerProperties>().Set(license, false);
+        Check(first.Get<PlayerProperties>().Get(license) && !second.Get<PlayerProperties>().Get(license));
         var basis = new ScoreState { Score = 8 };
         first.Set<IScore>(basis);
         first.Set(basis);
@@ -192,7 +192,7 @@ internal sealed class PlayerPropertyChecks : ContentMod
             using var otherShop = new ShopSession(restoredOwner, content.ItemFactory, content.Shop);
             otherShop.ReadData(shop.SaveData());
             Check(JToken.DeepEquals(otherShop.SaveData()["waiting"], shop.SaveData()["waiting"]));
-            otherShop.SetShutterOpen(true);
+            otherShop.Get<ShopStorefront>().SetShutterOpen(true);
             Check(otherShop.Get<ShopVisitQueue>().TryCallNext());
             var resumed = (ScoreState)otherShop.CurrentVisit.Get<IScore>();
             Check(resumed.Score == 37 && resumed.Reads == 1 && otherShop.TryDismissCustomer() && resumed.Releases == 1);
@@ -203,12 +203,12 @@ internal sealed class PlayerPropertyChecks : ContentMod
         snapshot["components"]["probablystolen::component/properties"]["missingmod::player_property/original"] = 34;
         IWritableBaseProperty<decimal> bound = null;
         using var restored = Player.Restore(content.Perks, JObject.Parse(snapshot.ToString()), assemble: player =>
-            bound = player.Properties.GetProperty(ShopPlayerProperties.SaleMultiplier));
-        Check(ReferenceEquals(bound, restored.Properties.GetProperty(ShopPlayerProperties.SaleMultiplier)) &&
+            bound = player.Get<PlayerProperties>().GetProperty(ShopPlayerProperties.SaleMultiplier));
+        Check(ReferenceEquals(bound, restored.Get<PlayerProperties>().GetProperty(ShopPlayerProperties.SaleMultiplier)) &&
             bound.BaseValue == 2m && bound.Value == 2.5m);
-        Check(!restored.Properties.Get(license) && Quote(restored) == 300 && Quote(first) == 300);
-        var standing = restored.Reputation.ForFaction(ResourceId.Parse("test::faction/neighbours"));
-        var reputationState = (ProbablyOverhaul.Components.IHostStateComponent)restored.Reputation;
+        Check(!restored.Get<PlayerProperties>().Get(license) && Quote(restored) == 300 && Quote(first) == 300);
+        var standing = restored.Get<PlayerReputation>().ForFaction(ResourceId.Parse("test::faction/neighbours"));
+        var reputationState = (ProbablyOverhaul.Components.IHostStateComponent)restored.Get<PlayerReputation>();
         standing.ChangeRaw(15);
         var reputationSnapshot = reputationState.SaveState(null);
         standing.ChangeRaw(-6);
@@ -220,11 +220,11 @@ internal sealed class PlayerPropertyChecks : ContentMod
         Check(restored.SaveData()["components"]["probablystolen::component/properties"].Value<int>("missingmod::player_property/original") == 34);
         Check(first.Get<PlayerPerks>().TryRemove(MarkupId) && Quote(first) == 240 && Quote(restored) == 300);
         Check(second.Get<PlayerPerks>().TryAdd(MarkupId) && Quote(second) == 150);
-        first.Properties.RemoveModifier(license, item);
-        Check(!first.Properties.Get(license));
+        first.Get<PlayerProperties>().RemoveModifier(license, item);
+        Check(!first.Get<PlayerProperties>().Get(license));
         const decimal precise = 1.0000000000000000000000000001m;
-        first.Properties.Set(ShopPlayerProperties.SaleMultiplier, precise);
+        first.Get<PlayerProperties>().Set(ShopPlayerProperties.SaleMultiplier, precise);
         using var exact = Player.Restore(content.Perks, JObject.Parse(first.SaveData().ToString()));
-        Check(exact.Properties.Get(ShopPlayerProperties.SaleMultiplier) == precise);
+        Check(exact.Get<PlayerProperties>().Get(ShopPlayerProperties.SaleMultiplier) == precise);
     }
 }

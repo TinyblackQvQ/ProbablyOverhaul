@@ -2,7 +2,7 @@
 
 # `ProbablyOverhaul.Shop`
 
-本命名空间共 **315** 个公开类型。
+本命名空间共 **325** 个公开类型。
 
 ## `IAlarmTransmitter` {#ialarmtransmitter}
 
@@ -2875,7 +2875,7 @@ public sealed class NightServiceDefinition : FunctionDefinition
 ```csharp
 public abstract class OutingActivity
 ```
-<small>类型：abstract class · 源码：<code>src/hosts/shop/ShopSession.Outing.cs</code></small>
+<small>类型：abstract class · 源码：<code>src/hosts/shop/ShopTravel.Inventory.cs</code></small>
 
 | 分类 | 签名 | 说明 |
 | :--- | :--- | :--- |
@@ -3057,6 +3057,21 @@ public static class ShopArtwork
 | `static` | `static ResourceId DestinationPreview(ResourceId destinationId)` | — |
 | `static` | `static ResourceId DocumentPage(ResourceId pageSet, int pageIndex = -1, string locale = null)` | — |
 
+## `ShopAttraction` {#shopattraction}
+
+```csharp
+public sealed class ShopAttraction : IComponent
+```
+<small>类型：class · 源码：<code>src/hosts/shop/ShopAttraction.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `modifiable` | `IModifiableProperty<int> AttractionAdjustment { get; }` | Per-source adjustments applied after the shop's trash penalty. |
+| `modifiable` | `IWritableBaseProperty<int> AttractionBase { get; }` | External additive contributions apply to this store's base draw before the trash penalty. |
+| `prop` | `int Attractiveness { get; }` | — |
+| `prop` | `int GarbageLevel { get; internal set; }` | — |
+| `prop` | `int TrashPenalty { get; }` | — |
+
 ## `ShopCalendar` {#shopcalendar}
 
 ```csharp
@@ -3139,12 +3154,65 @@ public class ShopConfirmation
 | :--- | :--- | :--- |
 | `prop` | `DialogueText Message { get; }` | — |
 
+## `ShopConfirmations` {#shopconfirmations}
+
+```csharp
+public sealed class ShopConfirmations : IComponent
+```
+<small>类型：class · 源码：<code>src/hosts/shop/ShopConfirmation.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `prop` | `ShopConfirmation PendingConfirmation { get; private set; }` | — |
+| `event` | `Action ConfirmationChanged` | — |
+| `method` | `bool AnswerConfirmation(ShopConfirmation request, bool accept)` | — |
+| `method` | `bool RequestConfirmation(DialogueText message, Func<bool> execute)` | — |
+
+## `ShopCounterTrade` {#shopcountertrade}
+
+```csharp
+public sealed class ShopCounterTrade : IComponent
+```
+<small>类型：class · 源码：<code>src/hosts/shop/MerchantStockPages.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `prop` | `bool CanDiscussTrade { get; }` | — |
+| `prop` | `long? CustomerBudget { get; }` | — |
+| `prop` | `int MerchantStockPage { get; }` | One-based page of the current merchant's front counter, at home or at a destination. |
+| `prop` | `int MerchantStockPageCount { get; }` | — |
+| `prop` | `IEventSource<ShopTradeCompleted> TradeCompleted { get; }` | — |
+| `event` | `Action<ShopVisit, TradeDirection> DealAccepted` | — |
+| `event` | `Action<TradeReceipt> ExchangeSettled` | — |
+| `event` | `Action<ShopVisit, TradeReceipt> SaleSettled` | — |
+| `event` | `Action<TradeSession> TradeOpened` | — |
+| `event` | `Action TradeTabletRequested` | Raised when a counter interaction (such as a free reward choice or placing a barter item) should open the trade tablet if closed. |
+| `method` | `void ClearCustomerOffers()` | Withdraw the displayed barter bundle for the current visit. |
+| `method` | `bool PlaceCommissionWorkpiece(IGameItem item)` | — |
+| `method` | `bool PlaceCustomerProperty(IGameItem item)` | — |
+| `method` | `bool PlaceCustomerProperty(IGameItem item, bool nearCenter)` | — |
+| `method` | `WholesaleQuote QuoteWeighedPurchase()` | — |
+| `method` | `WholesaleQuote QuoteWholesale()` | — |
+| `method` | `void RequestTradeTablet()` | — |
+| `method` | `bool TryAcceptBarterPayment(IGameItem item, long appraisedValue)` | Transfer a player-supplied barter payment off the weighing counter and record it for next-day feedback and crime checks. |
+| `method` | `bool TryAcceptCounterBarter(IReadOnlyList<IGameItem> payments = null, bool moveToCounter = true)` | Trade distinct counter payments for exactly the current visit's displayed barter goods. Their Completed state and both parties' ownership are final before possession and trade notifications. |
+| `method` | `bool TryBuyWeighed(WholesaleQuote quote)` | — |
+| `method` | `bool TryBuyWholesale(WholesaleQuote quote)` | — |
+| `method` | `bool TryExplainCounterPrice(IGameItem item, out TradeDirection direction, out long? price, Action<TradePriceLine> explain = null)` | Read-only quote and itemized pricing breakdown for one counter item without modifying trade state. |
+| `method` | `bool TryQuoteTrade(IGameItem item, out TradeDirection direction, out long price, bool acceptRemainingBudget = false)` | Quote one physical item on the weighing counter; re-evaluate at commit. Under-budget sales require an explicit lower offer. |
+| `method` | `bool TryReleaseCommissionWorkpiece(out IGameItem item)` | — |
+| `method` | `bool TrySettleCounterBarter(Func<IReadOnlyList<IGameItem>> selectPayments, bool moveToCounter = true)` | Evaluate the visitor's payment conditions inside the same guarded transaction. Return null to decline, an empty list for a free reward, or the distinct payment instances to exchange. |
+| `method` | `bool TryShowMerchantStockPage(int page)` | — |
+| `method` | `bool TryTrade(IGameItem item, bool acceptRemainingBudget = false)` | — |
+| `method` | `bool TryTradeAt(IGameItem item, TradeDirection direction, long price, bool acceptRemainingBudget = false)` | — |
+| `method` | `bool TryWithdrawCustomerProperty(IGameItem item, bool destroy = true)` | Withdraw one explicitly identified unpriced visitor item. With destroy false the caller receives the same live, detached item. Nested player property stays with the player in either case. |
+
 ## `ShopDialogueHistory` {#shopdialoguehistory}
 
 Lines recorded during this shop day in playback order, shared by all views of the recorder.
 
 ```csharp
-public class ShopDialogueHistory
+public class ShopDialogueHistory : IComponent
 ```
 <small>类型：class · 源码：<code>src/hosts/shop/ShopDialogueHistory.cs</code></small>
 
@@ -3267,6 +3335,36 @@ public sealed class ShopInvestigation : IHostStateComponent
 | `method` | `void RecordBribe(long paid)` | — |
 | `method` | `void ReduceCrime(int percent, long flat)` | Reduce each outstanding crime by its truncated percentage and then by a fixed amount. |
 | `method` | `int ReduceEvidence(int amount)` | Reduce investigation progress by at most the given amount. |
+
+## `ShopItemActions` {#shopitemactions}
+
+```csharp
+public sealed class ShopItemActions : IHostComponentLifetime
+```
+<small>类型：class · 源码：<code>src/hosts/shop/ShopItemActions.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `method` | `bool CanInteractWith(ShopWindowTarget window, bool readOnly = false)` | — |
+| `method` | `bool CanOpenWindow(ShopWindowTarget window, bool readOnly = false)` | — |
+| `method` | `bool CanSelectTool(ShopWindowTarget source)` | — |
+| `method` | `bool CanUseHeldItem(IGameItem item)` | — |
+| `method` | `bool CanUseOn(IGameItem source, IGameItem target)` | — |
+| `method` | `bool CanUseOn(ShopWindowTarget source, ShopWindowTarget target)` | — |
+| `method` | `ItemDropResult DropOn(ShopArea source, int fromX, int fromY, ShopArea destination, int toX, int toY, int? intoSlot = null)` | Reject ends the gesture. Pass lets the caller attempt ordinary grid placement. |
+| `method` | `bool HasExport(ShopWindowTarget target)` | — |
+| `method` | `IDisposable PickItems(IGameItem source, Action<IGameItem> select, Action ended = null)` | Claim item clicks until the window closes or the player cancels. Dispose the returned handle on close. |
+| `method` | `ShopWindowTarget ResolveTarget(IGameItem item)` | — |
+| `method` | `bool TryActivate(ShopWindowTarget target)` | — |
+| `method` | `bool TryActivate(ShopArea area, int x, int y)` | — |
+| `method` | `bool TryDropOn(ShopArea source, int fromX, int fromY, ShopArea destination, int toX, int toY, int? intoSlot = null)` | — |
+| `method` | `bool TryEject(ShopArea area, int hostX, int hostY)` | Return installed equipment to the first fitting free cell in the holder's shop grid. |
+| `method` | `bool TryExecuteCommand(ShopArea area, int x, int y, int index)` | — |
+| `method` | `bool TryExecutePanelCommand(ShopWindowTarget window, IItemCommands commands, int index)` | — |
+| `method` | `bool TryUnload(ShopWindowTarget target)` | — |
+| `method` | `bool TryUseOn(IGameItem source, IGameItem target)` | — |
+| `method` | `bool TryUseOn(ShopWindowTarget source, ShopWindowTarget target)` | — |
+| `method` | `bool TryUseOn(ShopWindowTarget source, ShopWindowTarget target, out bool opensWindow)` | — |
 
 ## `ShopLease` {#shoplease}
 
@@ -3461,6 +3559,19 @@ public sealed class ShopOrderDefinition : FunctionDefinition
 | `prop` | `TextRef Requester { get; set; }` | — |
 | `prop` | `IReadOnlyDictionary<ResourceId, TextRef> Requesters { get; set; }` | Optional named senders, keyed by stable identifiers within this definition. |
 | `prop` | `TextRef Title { get; }` | — |
+
+## `ShopPhoneServices` {#shopphoneservices}
+
+```csharp
+public sealed class ShopPhoneServices : IComponent
+```
+<small>类型：class · 源码：<code>src/hosts/shop/ShopPhoneServices.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `method` | `bool CanUsePhoneService(PhoneServiceDefinition entry)` | — |
+| `method` | `bool HasPhoneUpgrade(ResourceId id)` | — |
+| `method` | `bool TryUsePhoneService(ResourceId id)` | — |
 
 ## `ShopPlayerProperties` {#shopplayerproperties}
 
@@ -3708,6 +3819,32 @@ public sealed class ShopRunStatisticsSnapshot
 | `prop` | `long WrongfulReports { get; set; }` | — |
 | `method` | `int Visits(ResourceId destination)` | — |
 
+## `ShopSalesHistory` {#shopsaleshistory}
+
+```csharp
+public sealed class ShopSalesHistory : IComponent
+```
+<small>类型：class · 源码：<code>src/hosts/shop/ShopSales.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `prop` | `IEventSource<ShopSalesReview> ReviewingSales { get; }` | — |
+
+## `ShopServiceAccess` {#shopserviceaccess}
+
+```csharp
+public sealed class ShopServiceAccess : IComponent
+```
+<small>类型：class · 源码：<code>src/hosts/shop/ShopServiceAccess.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `event` | `Action NetworkServicesRequested` | — |
+| `method` | `void IntroduceService(ResourceId service)` | — |
+| `method` | `bool IsServiceIntroduced(ResourceId service)` | — |
+| `method` | `bool IsServiceUnlocked(ResourceId service)` | — |
+| `method` | `void SetServiceUnlocked(ResourceId service, bool value)` | — |
+
 ## `ShopSession` {#shopsession}
 
 Coordinates player storage and the holders belonging to the shop.
@@ -3715,183 +3852,71 @@ Coordinates player storage and the holders belonging to the shop.
 ```csharp
 public class ShopSession : StatefulComponentHost, IFixedUpdatable
 ```
-<small>类型：class · 源码：<code>src/hosts/shop/DestinationMerchant.cs</code></small>
+<small>类型：class · 源码：<code>src/hosts/shop/InventoryPlacement.cs</code></small>
 
 | 分类 | 签名 | 说明 |
 | :--- | :--- | :--- |
 | `ctor` | `ShopSession(Player player, IItemFactory factory, int storageWidth = 24, int storageHeight = 10, int counterWidth = 18, int counterHeight = 4, ItemCategoryDefinition dossierItems = null)` | — |
 | `ctor` | `ShopSession(Player player, IItemFactory factory, ShopCatalog catalog, int storageWidth = 24, int storageHeight = 10, int counterWidth = 18, int counterHeight = 4, ItemCategoryDefinition dossierItems = null)` | — |
 | `static field` | `static readonly ResourceId StoreScene` | — |
-| `prop` | `TradeSession ActiveTrade { get; private set; }` | — |
-| `modifiable` | `IModifiableProperty<int> AttractionAdjustment { get; }` | Per-source adjustments applied after the shop's trash penalty. |
-| `modifiable` | `IWritableBaseProperty<int> AttractionBase { get; }` | External additive contributions apply to this store's base draw before the trash penalty. |
-| `prop` | `int Attractiveness { get; }` | — |
-| `prop` | `bool CanCloseShutter { get; }` | — |
-| `prop` | `bool CanDiscussTrade { get; }` | — |
+| `prop` | `TradeSession ActiveTrade { get; internal set; }` | — |
 | `prop` | `bool CanEndDay { get; }` | — |
-| `prop` | `bool CanOpenTransit { get; }` | — |
 | `prop` | `ShopCatalog Catalog { get; }` | — |
-| `prop` | `bool ClosedForDay { get; private set; }` | — |
-| `prop` | `DialogueSession Conversation { get; }` | — |
 | `prop` | `ShopGrid Counter { get; }` | — |
 | `prop` | `CustomerDefinition CurrentCustomer { get; }` | — |
 | `prop` | `DialogueText CurrentCustomerName { get; }` | — |
-| `prop` | `OutsideDestinationDefinition CurrentDestination { get; }` | — |
 | `prop` | `ShopVisit CurrentVisit { get; private set; }` | — |
 | `prop` | `IEventSource<ShopCustomerArrived> CustomerArrived { get; }` | — |
-| `prop` | `long? CustomerBudget { get; }` | — |
 | `prop` | `IEventSource<ShopCustomerDeparted> CustomerDeparted { get; }` | — |
 | `prop` | `int Day { get; }` | — |
-| `prop` | `ShopDialogueHistory DialogueHistory { get; }` | — |
-| `prop` | `string Ending { get; }` | — |
-| `prop` | `bool EndingPending { get; }` | — |
-| `prop` | `bool Endless { get; }` | — |
 | `prop` | `IEnvironmentTemperature EnvironmentTemperature { get; set; }` | — |
 | `prop` | `IEventBus Events { get; }` | — |
 | `prop` | `bool FollowStorageLayout { get; set; }` | — |
 | `prop` | `ShopGrid FrontCounter { get; }` | — |
-| `prop` | `int GarbageLevel { get; internal set; }` | — |
 | `prop` | `bool HasDayCycle { get; }` | — |
-| `prop` | `bool HasMerchantCounters { get; }` | — |
 | `prop` | `IInventoryPlacementPolicy InventoryPlacement { get; set; }` | — |
-| `prop` | `bool IsOutside { get; }` | — |
-| `prop` | `bool IsPosterRaised { get; private set; }` | — |
 | `prop` | `bool IsSettlingDay { get; private set; }` | — |
-| `prop` | `bool IsShutterOpen { get; private set; }` | — |
 | `prop` | `IItemFactory ItemFactory { get; }` | — |
-| `prop` | `int LastOutingDay { get; }` | — |
-| `prop` | `int MerchantStockPage { get; }` | One-based page of the current merchant's front counter, at home or at a destination. |
-| `prop` | `int MerchantStockPageCount { get; }` | — |
 | `prop` | `IEventSource<ShopNightCompleted> NightCompleted { get; }` | — |
 | `prop` | `IEventSource<ShopNightSettling> NightSettling { get; }` | — |
-| `prop` | `ShopGrid OutingGround { get; }` | — |
-| `prop` | `int OutingRestNightsLeft { get; }` | — |
-| `prop` | `ShopConfirmation PendingConfirmation { get; private set; }` | — |
 | `prop` | `Player Player { get; }` | — |
-| `prop` | `int RetailMarkupPercent { get; }` | — |
-| `prop` | `IEventSource<ShopSalesReview> ReviewingSales { get; }` | — |
 | `prop` | `ItemRuntimeContext Runtime { get; }` | — |
 | `prop` | `IEventSource<PhoneServicePurchased> ServicePurchased { get; }` | — |
 | `prop` | `IEventSource<ShopShutterOpened> ShutterOpened { get; }` | — |
-| `prop` | `bool SkipIntro { get; }` | — |
-| `prop` | `IReadOnlyList<ResourceId> StartingPerks { get; }` | — |
-| `prop` | `ResourceId? StartingScenarioId { get; }` | — |
 | `prop` | `ShopGrid Storage { get; }` | — |
 | `prop` | `StoryEventHost StoryEvents { get; private set; }` | — |
-| `prop` | `IEventSource<ShopTradeCompleted> TradeCompleted { get; }` | — |
-| `prop` | `int TrashPenalty { get; }` | — |
 | `prop` | `IRunWorldCalendar WorldCalendar { get; }` | — |
-| `event` | `Action ConfirmationChanged` | — |
-| `event` | `Action<ShopSession> DayClosing` | — |
-| `event` | `Action<ShopVisit, TradeDirection> DealAccepted` | — |
-| `event` | `Action DestinationChanged` | — |
-| `event` | `Action<TradeReceipt> ExchangeSettled` | — |
+| `event` | `Action<ShopSession> DayClosing` | Commit observers run synchronously on the session thread, in registration order. |
 | `event` | `Action<double> FixedStep` | — |
-| `event` | `Action NetworkServicesRequested` | — |
 | `event` | `Action<ShopSession> NightEnding` | — |
 | `event` | `Action<ShopSession> NightItemsCompleted` | — |
 | `event` | `Action<ShopSession> NightStarting` | — |
 | `event` | `Action<ShopSession> ResumingTradeDialogue` | — |
-| `event` | `Action RunEnded` | — |
-| `event` | `Action<ShopVisit, TradeReceipt> SaleSettled` | — |
-| `event` | `Action<ShopSession> ShutterClosing` | Commit observers run synchronously on the session thread, in registration order. |
 | `event` | `Action SnapshotRestored` | Refresh derived state once the shop has restored its counters, visit, services and shutter. |
-| `event` | `Action<TradeSession> TradeOpened` | — |
-| `event` | `Action TradeTabletRequested` | Raised when a counter interaction (such as a free reward choice or placing a barter item) should open the trade tablet if closed. |
 | `event` | `Action<ShopSession> VisitLeaving` | — |
 | `static` | `static ShopSession ForRun(GameRun run, IRunContent content, ResourceId scene, int storageWidth = 0, int storageHeight = 10, int counterWidth = 18, int counterHeight = 4, ItemCategoryDefinition dossierItems = null, Action<Exception> reportListenerError = null)` | — |
 | `method` | `IReadOnlyList<IGameItem> AccessibleHeldItems()` | One snapshot for a player command. Visits accessible shop containers once, including nested contents. Use Player.HeldItems counts and notifications for per-frame ownership checks. |
 | `method` | `void AddPlacementRule(Func<ShopPlacementRequest, bool> rule)` | Rules run in registration order before player moves; return false to leave both holders undisturbed. |
 | `method` | `void AddStartingItem(ResourceId id, ShopArea destination = Storage, Action<IGameItem> prepare = null)` | Places a new, optionally prepared item in its first fitting cell before opening the shop. |
-| `method` | `bool AnswerConfirmation(ShopConfirmation request, bool accept)` | — |
-| `method` | `void BeginTimedEnding(ResourceId ending, double seconds, ResourceId startSound, ResourceId finishSound)` | — |
 | `method` | `bool CanAccess(ShopArea area)` | — |
-| `method` | `bool CanInteractWith(ShopWindowTarget window, bool readOnly = false)` | — |
-| `method` | `bool CanMoveOutingItem(IGameItem item, OutingPocket to, int x = 0, int y = 0)` | — |
-| `method` | `bool CanOpenWindow(ShopWindowTarget window, bool readOnly = false)` | — |
-| `method` | `bool CanSelectTool(ShopWindowTarget source)` | — |
-| `method` | `bool CanTravelTo(OutsideDestinationDefinition entry)` | — |
-| `method` | `bool CanUseHeldItem(IGameItem item)` | — |
-| `method` | `bool CanUseOn(IGameItem source, IGameItem target)` | — |
-| `method` | `bool CanUseOn(ShopWindowTarget source, ShopWindowTarget target)` | — |
-| `method` | `bool CanUsePhoneService(PhoneServiceDefinition entry)` | — |
 | `method` | `bool CanWelcomeCustomer(CustomerDefinition entry)` | — |
-| `method` | `void ClearCustomerOffers()` | Withdraw the displayed barter bundle for the current visit. |
-| `method` | `void ClearOutingCooldown()` | — |
 | `method` | `override void Dispose()` | — |
-| `method` | `ItemDropResult DropOn(ShopArea source, int fromX, int fromY, ShopArea destination, int toX, int toY, int? intoSlot = null)` | Reject ends the gesture. Pass lets the caller attempt ordinary grid placement. |
-| `method` | `bool DropOnOutingGround(IGameItem unheldItem)` | — |
 | `method` | `void EndDay()` | Run overnight work and enter the next morning. Opening the shutter generates that day's visitors. |
-| `method` | `void FinishRun(ResourceId ending)` | — |
 | `method` | `ShopGrid GetGrid(ShopArea area)` | — |
 | `method` | `ShopGrid GetGrid(ShopArea area, Player inventoryOwner)` | Resolve a personal inventory for this view. All fixture areas belong to the viewed shop. |
-| `method` | `IReadOnlyList<IGameItem> GetTravelBackpacks()` | — |
 | `method` | `bool GiveCounterItem(ResourceId id, ShopArea counter, Action<IGameItem> prepare = null, bool nearCenter = false)` | — |
-| `method` | `bool HasExport(ShopWindowTarget target)` | — |
-| `method` | `bool HasPhoneUpgrade(ResourceId id)` | — |
-| `method` | `void IntroduceService(ResourceId service)` | — |
 | `method` | `void InvalidatePlacementPolicy()` | Call after changing external placement preferences without replacing the policy. |
-| `method` | `bool IsServiceIntroduced(ResourceId service)` | — |
-| `method` | `bool IsServiceUnlocked(ResourceId service)` | — |
 | `method` | `void Mount(ItemRuntimeContext context)` | — |
 | `method` | `void OnFixedUpdate(double elapsedSeconds)` | — |
-| `method` | `IEnumerable<IGameItem> OutingItems()` | Enumerate accessible equipment, nested contents and ground at this destination on demand. |
-| `method` | `IDisposable PickItems(IGameItem source, Action<IGameItem> select, Action ended = null)` | Claim item clicks until the window closes or the player cancels. Dispose the returned handle on close. |
-| `method` | `bool PlaceCommissionWorkpiece(IGameItem item)` | — |
-| `method` | `bool PlaceCustomerProperty(IGameItem item)` | — |
-| `method` | `bool PlaceCustomerProperty(IGameItem item, bool nearCenter)` | — |
-| `method` | `WholesaleQuote QuoteWeighedPurchase()` | — |
-| `method` | `WholesaleQuote QuoteWholesale()` | — |
 | `method` | `void ReadData(JObject data)` | — |
 | `method` | `bool RemovePlacementRule(Func<ShopPlacementRequest, bool> rule)` | — |
-| `method` | `bool RequestConfirmation(DialogueText message, Func<bool> execute)` | — |
-| `method` | `void RequestTradeTablet()` | — |
-| `method` | `ShopWindowTarget ResolveTarget(IGameItem item)` | — |
 | `method` | `void RestoreItem(IGameItem item, ShopArea target = Counter)` | Accept a detached live instance. A full target owns it until a fitting cell is free. Repeating the return to the same target is harmless. May be called from a shop item action. |
 | `method` | `void RestoreItems(IReadOnlyList<IGameItem> items, ShopArea target = Counter)` | Return each instance in order, including after a placement observer reports a failure. |
-| `method` | `void ReturnToShop(IGameItem item)` | Place a detached returning item on the home counter, in storage, then in the display. If all are full, storage retains it until space opens. |
 | `method` | `JObject SaveData()` | — |
-| `method` | `void SetLastOutingDay(int day)` | — |
-| `method` | `void SetPosterRaised(bool raised)` | — |
-| `method` | `void SetServiceUnlocked(ResourceId service, bool value)` | — |
-| `method` | `void SetShutterOpen(bool open)` | — |
-| `method` | `bool TryAcceptBarterPayment(IGameItem item, long appraisedValue)` | Transfer a player-supplied barter payment off the weighing counter and record it for next-day feedback and crime checks. |
-| `method` | `bool TryAcceptCounterBarter(IReadOnlyList<IGameItem> payments = null, bool moveToCounter = true)` | Trade distinct counter payments for exactly the current visit's displayed barter goods. Their Completed state and both parties' ownership are final before possession and trade notifications. |
-| `method` | `bool TryActivate(ShopWindowTarget target)` | — |
-| `method` | `bool TryActivate(ShopArea area, int x, int y)` | — |
-| `method` | `bool TryBuyWeighed(WholesaleQuote quote)` | — |
-| `method` | `bool TryBuyWholesale(WholesaleQuote quote)` | — |
-| `method` | `bool TryCollectGroundItem(IGameItem item)` | — |
 | `method` | `bool TryDismissCustomer()` | — |
-| `method` | `bool TryDoOutingActivity()` | — |
-| `method` | `bool TryDropCarriedItem(IGameItem item)` | — |
-| `method` | `bool TryDropOn(ShopArea source, int fromX, int fromY, ShopArea destination, int toX, int toY, int? intoSlot = null)` | — |
-| `method` | `bool TryEject(ShopArea area, int hostX, int hostY)` | Return installed equipment to the first fitting free cell in the holder's shop grid. |
-| `method` | `bool TryExecuteCommand(ShopArea area, int x, int y, int index)` | — |
-| `method` | `bool TryExecutePanelCommand(ShopWindowTarget window, IItemCommands commands, int index)` | — |
-| `method` | `bool TryExplainCounterPrice(IGameItem item, out TradeDirection direction, out long? price, Action<TradePriceLine> explain = null)` | Read-only quote and itemized pricing breakdown for one counter item without modifying trade state. |
 | `method` | `bool TryMove(ShopArea source, int fromX, int fromY, ShopArea destination, int toX, int toY)` | — |
-| `method` | `bool TryMoveOutingItem(IGameItem item, OutingPocket to, int x = 0, int y = 0)` | — |
-| `method` | `bool TryQuoteTrade(IGameItem item, out TradeDirection direction, out long price, bool acceptRemainingBudget = false)` | Quote one physical item on the weighing counter; re-evaluate at commit. Under-budget sales require an explicit lower offer. |
-| `method` | `bool TryReleaseCommissionWorkpiece(out IGameItem item)` | — |
-| `method` | `bool TryResumeEnding(string expectedEnding)` | — |
-| `method` | `bool TryRetrieveCarrySlot(CarrySlot slot, ShopArea target, int x, int y)` | Place an equipped item on a visiting merchant's active trade counter. |
-| `method` | `bool TryReturnFromOutside()` | — |
-| `method` | `bool TryReturnFromOutside(bool abandonGroundItems)` | — |
-| `method` | `bool TrySettleCounterBarter(Func<IReadOnlyList<IGameItem>> selectPayments, bool moveToCounter = true)` | Evaluate the visitor's payment conditions inside the same guarded transaction. Return null to decline, an empty list for a free reward, or the distinct payment instances to exchange. |
-| `method` | `bool TryShowMerchantStockPage(int page)` | — |
 | `method` | `bool TryStow(ShopArea source, int x, int y, ShopArea destination)` | — |
-| `method` | `bool TryTrade(IGameItem item, bool acceptRemainingBudget = false)` | — |
-| `method` | `bool TryTradeAt(IGameItem item, TradeDirection direction, long price, bool acceptRemainingBudget = false)` | — |
-| `method` | `bool TryTravelTo(ResourceId id)` | — |
-| `method` | `bool TryTravelTo(ResourceId id, IGameItem backpack)` | — |
-| `method` | `bool TryUnload(ShopWindowTarget target)` | — |
-| `method` | `bool TryUseOn(IGameItem source, IGameItem target)` | — |
-| `method` | `bool TryUseOn(ShopWindowTarget source, ShopWindowTarget target)` | — |
-| `method` | `bool TryUseOn(ShopWindowTarget source, ShopWindowTarget target, out bool opensWindow)` | — |
-| `method` | `bool TryUsePhoneService(ResourceId id)` | — |
 | `method` | `bool TryWelcomeCustomer(ResourceId id)` | — |
-| `method` | `bool TryWithdrawCustomerProperty(IGameItem item, bool destroy = true)` | Withdraw one explicitly identified unpriced visitor item. With destroy false the caller receives the same live, detached item. Nested player property stays with the player in either case. |
 
 ## `ShopSpriteReference` {#shopspritereference}
 
@@ -3923,6 +3948,23 @@ public sealed class ShopStockOffer
 | `prop` | `ShopVisit Visit { get; }` | — |
 | `method` | `bool TryPurchase(long agreedPrice)` | — |
 
+## `ShopStorefront` {#shopstorefront}
+
+```csharp
+public sealed class ShopStorefront : IComponent
+```
+<small>类型：class · 源码：<code>src/hosts/shop/ShopStorefront.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `prop` | `bool CanCloseShutter { get; }` | — |
+| `prop` | `bool ClosedForDay { get; private set; }` | — |
+| `prop` | `bool IsPosterRaised { get; private set; }` | — |
+| `prop` | `bool IsShutterOpen { get; private set; }` | — |
+| `event` | `Action<ShopSession> ShutterClosing` | — |
+| `method` | `void SetPosterRaised(bool raised)` | — |
+| `method` | `void SetShutterOpen(bool open)` | — |
+
 ## `ShopTenancy` {#shoptenancy}
 
 ```csharp
@@ -3950,6 +3992,41 @@ public static class ShopTenancyAccess
 | `static` | `static bool OwnsPremises(ShopSession shop)` | — |
 | `static` | `static bool ResumeAfterPurchase(ShopSession shop)` | — |
 
+## `ShopTravel` {#shoptravel}
+
+```csharp
+public sealed class ShopTravel : IComponent
+```
+<small>类型：class · 源码：<code>src/hosts/shop/DestinationMerchant.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `prop` | `bool CanOpenTransit { get; }` | — |
+| `prop` | `OutsideDestinationDefinition CurrentDestination { get; }` | — |
+| `prop` | `bool HasMerchantCounters { get; }` | — |
+| `prop` | `bool IsOutside { get; }` | — |
+| `prop` | `int LastOutingDay { get; private set; }` | — |
+| `prop` | `ShopGrid OutingGround { get; }` | — |
+| `prop` | `int OutingRestNightsLeft { get; }` | — |
+| `event` | `Action DestinationChanged` | — |
+| `method` | `bool CanMoveOutingItem(IGameItem item, OutingPocket to, int x = 0, int y = 0)` | — |
+| `method` | `bool CanTravelTo(OutsideDestinationDefinition entry)` | — |
+| `method` | `void ClearOutingCooldown()` | — |
+| `method` | `bool DropOnOutingGround(IGameItem unheldItem)` | — |
+| `method` | `IReadOnlyList<IGameItem> GetTravelBackpacks()` | — |
+| `method` | `IEnumerable<IGameItem> OutingItems()` | Enumerate accessible equipment, nested contents and ground at this destination on demand. |
+| `method` | `void ReturnToShop(IGameItem item)` | Place a detached returning item on the home counter, in storage, then in the display. If all are full, storage retains it until space opens. |
+| `method` | `void SetLastOutingDay(int day)` | — |
+| `method` | `bool TryCollectGroundItem(IGameItem item)` | — |
+| `method` | `bool TryDoOutingActivity()` | — |
+| `method` | `bool TryDropCarriedItem(IGameItem item)` | — |
+| `method` | `bool TryMoveOutingItem(IGameItem item, OutingPocket to, int x = 0, int y = 0)` | — |
+| `method` | `bool TryRetrieveCarrySlot(CarrySlot slot, ShopArea target, int x, int y)` | Place an equipped item on a visiting merchant's active trade counter. |
+| `method` | `bool TryReturnFromOutside()` | — |
+| `method` | `bool TryReturnFromOutside(bool abandonGroundItems)` | — |
+| `method` | `bool TryTravelTo(ResourceId id)` | — |
+| `method` | `bool TryTravelTo(ResourceId id, IGameItem backpack)` | — |
+
 ## `ShopVisit` {#shopvisit}
 
 One occurrence of a customer. Its serialized data travels from the queue to the counter.
@@ -3963,14 +4040,10 @@ public class ShopVisit : StatefulComponentHost
 | :--- | :--- | :--- |
 | `ctor` | `ShopVisit(ResourceId customer, JObject data = null)` | — |
 | `prop` | `ResourceId? Attraction { get; set; }` | The content which attracted this occurrence, such as a showcase category or a market event. |
-| `prop` | `long? Budget { get; internal set; }` | — |
 | `prop` | `ResourceId Customer { get; }` | — |
 | `prop` | `JObject Data { get; }` | — |
 | `prop` | `DialogueText DisplayName { get; set; }` | A visit can present a different identity from the registered customer. |
 | `prop` | `ResourceId OwnerId { get; }` | Persistent identity of the customer represented by this visit. |
-| `prop` | `CustomerPurchases Purchases { get; private set; }` | — |
-| `prop` | `bool RefusesContraband { get; set; }` | — |
-| `prop` | `bool RequireVariety { get; set; }` | — |
 
 ## `ShopVisitQueue` {#shopvisitqueue}
 
@@ -4346,6 +4419,23 @@ public sealed class VisitTradeStock : IHostStateComponent, IHostComponentLifetim
 | `method` | `bool TryReleaseCustody(IGameItem item)` | Release a displayed item from the visit without a sale. |
 | `method` | `bool TryTakeCustody(IGameItem item)` | Take custody of a displayed item without assigning a price or changing its owner. |
 | `method` | `void WithdrawAll()` | Withdraw outstanding listings at this visit's counters. Unsold player property stays in place. |
+
+## `VisitTrading` {#visittrading}
+
+Funds, buying rules and purchased goods belonging to a single visit.
+
+```csharp
+public sealed class VisitTrading : IComponent, IHostComponentLifetime
+```
+<small>类型：class · 源码：<code>src/hosts/trade/VisitTrading.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `prop` | `long? Budget { get; set; }` | — |
+| `prop` | `CustomerPurchases Purchases { get; private set; }` | — |
+| `prop` | `bool RefusesContraband { get; set; }` | — |
+| `prop` | `bool RequireVariety { get; set; }` | — |
+| `method` | `bool HasBoughtKind(ResourceId id)` | — |
 
 ## `WantedBulletin` {#wantedbulletin}
 
@@ -5233,7 +5323,7 @@ public enum NightPhase
 ```csharp
 public enum OutingPocket
 ```
-<small>类型：enum · 源码：<code>src/hosts/shop/ShopSession.Outing.cs</code></small>
+<small>类型：enum · 源码：<code>src/hosts/shop/ShopTravel.Inventory.cs</code></small>
 
 | 枚举值 | 数值 | 说明 |
 | :--- | ---: | :--- |

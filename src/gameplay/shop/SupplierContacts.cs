@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Components;
@@ -68,7 +69,7 @@ internal static class SupplierContacts
             plan.OnRegister(BuiltInFlows.PhoneContacts, w => w.Register(new PhoneContactDefinition(contactId, phone, (shop, quickDial) =>
             {
                 var flags = shop.Player.Get<StoryFlags>();
-                if (!Terms(shop).Available.Value || shop.Player.Properties.GetOrDefault(ShopReputationProperties.SupplierBoycott) || flags.Get<bool>(prefix + "blocked")) return null;
+                if (!Terms(shop).Available.Value || shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.SupplierBoycott) || flags.Get<bool>(prefix + "blocked")) return null;
                 int wait = flags.Get<int>(prefix + "ready") - shop.Day;
                 if (wait > 0) return new Conversation("wait", _ => new DialogueLine(name, Phone(id switch
                     { "brewer" => "red_imp_out2", "miner" => "caulson_cooldown3", _ => speaker + "_cooldown2" }, wait)));
@@ -155,7 +156,7 @@ internal static class SupplierContacts
                             shop.Get<ShopNightServices>().AddNightReportLine(dividend, supplierTitle);
                         }
                     });
-                    scope.On(shop.TradeCompleted, trade =>
+                    scope.On(shop.Get<ShopCounterTrade>().TradeCompleted, trade =>
                     {
                         if (trade.Visit.Customer.Id == visitor && trade.Direction == TradeDirection.PlayerBuys)
                             flags.Set(spent, checked(flags.Get<long>(spent) + trade.Price));

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
@@ -78,7 +79,7 @@ internal static class AppraisalGuild
                 var shop = scope.Scene<ShopSession>();
                 scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), day =>
                 {
-                    if (shop.SkipIntro && day.Day == 5) day.Enqueue(new ShopVisit(OpeningSchedule.Customer("appraisalBoardIntro")));
+                    if (shop.Get<RunOpening>().SkipIntro && day.Day == 5) day.Enqueue(new ShopVisit(OpeningSchedule.Customer("appraisalBoardIntro")));
                 });
             },initiallyActive:true)));
     }
@@ -89,7 +90,7 @@ internal static class AppraisalGuild
         var visit=shop.CurrentVisit;
         visit.Data["appraisal.offeredRank"] ??= Math.Min(3,AppraisalClient.Rank(shop)+1);
         int rank=(int)visit.Data["appraisal.offeredRank"];
-        long price=(long)Math.Round(shop.Player.Properties.Get(ShopPlayerProperties.AppraisalEnrollmentCost)*(shop.Difficulty?.AppraisalFeeMultiplier ?? 1)*(1m+rank*.25m));
+        long price=(long)Math.Round(shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.AppraisalEnrollmentCost)*(shop.Get<RunOpening>().Difficulty?.AppraisalFeeMultiplier ?? 1)*(1m+rank*.25m));
         var types=shop.Catalog.Results.Get(BuiltInFlows.AppraisalTypes).Values.Where(t=>t.UnlockRank==rank).ToArray();
         var speaker=StoryVisit.Name("name_appraiser_board_member");
         DialogueText T(string key,params object[] args)=>StoryVisit.Text("dialog_"+key,args);
@@ -136,7 +137,7 @@ internal static class AppraisalGuild
     private static DialogueLine Invite(ShopSession shop,bool returning,string key)
     {
         var flags = shop.Player.Get<StoryFlags>();
-        int fee = shop.Player.Properties.Get(ShopPlayerProperties.AppraisalEnrollmentCost) * (shop.Difficulty?.AppraisalFeeMultiplier ?? 1);
+        int fee = shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.AppraisalEnrollmentCost) * (shop.Get<RunOpening>().Difficulty?.AppraisalFeeMultiplier ?? 1);
         var name = StoryVisit.Name("name_appraiser_board_member");
         DialogueText Text(string suffix,params object[] args) => StoryVisit.Text("dialog_appraisal_board"+suffix,args);
         if (int.TryParse(key,out int i))

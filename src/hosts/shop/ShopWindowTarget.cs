@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
@@ -34,7 +35,7 @@ public class ShopWindowTarget
     public OutingPocket? Pocket { get; }
     private readonly ShopGrid boundHome;
     internal bool IsBoundHome => boundHome != null;
-    internal ShopGrid RootGrid(ShopSession shop) => boundHome ?? (Pocket == OutingPocket.Ground ? shop.OutingGround : Pocket.HasValue ? null : shop.GetGrid(Area));
+    internal ShopGrid RootGrid(ShopSession shop) => boundHome ?? (Pocket == OutingPocket.Ground ? shop.Get<ShopTravel>().OutingGround : Pocket.HasValue ? null : shop.GetGrid(Area));
     internal bool HasOwnedPath(ShopSession shop)
     {
         for (var node = this; node != null; node = node.parent)
@@ -78,11 +79,11 @@ public class ShopWindowTarget
 
     internal bool IsPresent(ShopSession shop)
     {
-        if (Root?.Lifecycle != ItemLifecycle.Alive || Pocket.HasValue && !shop.IsOutside) return false;
+        if (Root?.Lifecycle != ItemLifecycle.Alive || Pocket.HasValue && !shop.Get<ShopTravel>().IsOutside) return false;
         if (Pocket.HasValue && Pocket != OutingPocket.Ground)
         {
-            var slot = ShopSession.Hand(Pocket.Value);
-            if (!ReferenceEquals(shop.Player.Carry[slot],Root)) return false;
+            var slot = ShopTravel.Hand(Pocket.Value);
+            if (!ReferenceEquals(shop.Player.Get<PlayerCarryInventory>()[slot],Root)) return false;
         }
         else if (RootGrid(shop)?.Contains(Root) != true) return false;
         for (var node = this; node != null; node = node.parent)
@@ -121,8 +122,8 @@ public class ShopWindowTarget
         bool placed = false;
         try
         {
-            if (!shop.CanInteractWith(this)) return false;
-            if (container == null) return placed = Pocket.HasValue ? shop.DropOnOutingGround(item) : shop.Accepts(item, Area) && grid.PlaceInFirstSpace(item);
+            if (!shop.Get<ShopItemActions>().CanInteractWith(this)) return false;
+            if (container == null) return placed = Pocket.HasValue ? shop.Get<ShopTravel>().DropOnOutingGround(item) : shop.Accepts(item, Area) && grid.PlaceInFirstSpace(item);
             destination = container.FindInput(item);
             return placed = destination >= 0 && InventorySurface.PutWithoutReplacement(container, item, destination);
         }
@@ -145,7 +146,7 @@ public class ShopWindowTarget
     {
         if (parent == null && Pocket.HasValue)
         {
-            if (!shop.TryOutingSurface(Pocket.Value, out surface)) { placement = default; return false; }
+            if (!shop.Get<ShopTravel>().TryOutingSurface(Pocket.Value, out surface)) { placement = default; return false; }
         }
         else if (parent == null) surface = new InventorySurface(shop, Area);
         else if (parent.Item.TryGet<IItemInventoryPanel>(out var layout) && layout.TryGetPlacement(Item, out placement))

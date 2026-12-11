@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Shop;
 using System;
 using ProbablyOverhaul.Presentation;
 using ProbablyOverhaul.Resources;
@@ -46,22 +47,22 @@ public partial class UnityShopScene
             UnityEngine.Object.Destroy(actionConfirmation.gameObject);
             actionConfirmation = null;
         }
-        if (shop.PendingConfirmation is not { } request) return;
+        if (shop.Get<ShopConfirmations>().PendingConfirmation is not { } request) return;
         if (visuals.ConfirmationPanel == null)
         {
-            shop.AnswerConfirmation(request, false);
+            shop.Get<ShopConfirmations>().AnswerConfirmation(request, false);
             return;
         }
         actionConfirmation = ShopConfirmationOverlay.Open(root, visuals, request.Message.Resolve(shop.Text),
             shop.Texts.Bind(ConfirmationLabels, "yes").Value, shop.Texts.Bind(ConfirmationLabels, "no").Value,
             () =>
             {
-                if (!shop.AnswerConfirmation(request, true)) return;
+                if (!shop.Get<ShopConfirmations>().AnswerConfirmation(request, true)) return;
                 foreach (var view in views)
                     if (view != null && view.DrawnPlacementVersion != view.Grid.PlacementVersion) RefreshItems(view);
                 RefreshSidearm();
                 UpdateInventories();
             },
-            () => shop.AnswerConfirmation(request, false));
+            () => shop.Get<ShopConfirmations>().AnswerConfirmation(request, false));
     }
 }

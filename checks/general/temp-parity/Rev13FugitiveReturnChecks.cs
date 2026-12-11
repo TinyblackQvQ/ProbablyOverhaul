@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Players;
 // TEMP-PARITY: StoreClientListWanted, StoreClientData and the normal trading tablet.
 using System;
@@ -28,16 +29,16 @@ internal static partial class Rev13ReviewChecks
         }
         void Say(ShopSession shop, string line)
         {
-            Check(shop.Conversation.Current?.Text.Key.EndsWith(":" + line, StringComparison.Ordinal) == true, "Expected line " + line);
-            Check(shop.Conversation.Advance(), "Advance " + line);
+            Check(shop.Get<DialogueSession>().Current?.Text.Key.EndsWith(":" + line, StringComparison.Ordinal) == true, "Expected line " + line);
+            Check(shop.Get<DialogueSession>().Advance(), "Advance " + line);
         }
         void Dismiss(ShopSession shop)
         {
             for (int i = 0; shop.CurrentVisit != null && i < 60; i++)
                 if (!shop.TryDismissCustomer())
                 {
-                    var choices = shop.Conversation.Current?.Choices;
-                    Check(choices?.Count > 0 ? shop.Conversation.Choose(choices.Count - 1) : shop.Conversation.Advance(), "Conclude visit");
+                    var choices = shop.Get<DialogueSession>().Current?.Choices;
+                    Check(choices?.Count > 0 ? shop.Get<DialogueSession>().Choose(choices.Count - 1) : shop.Get<DialogueSession>().Advance(), "Conclude visit");
                 }
             Check(shop.CurrentVisit == null, "Returned to idle counter");
         }
@@ -51,7 +52,7 @@ internal static partial class Rev13ReviewChecks
             var customer = Id("customer/" + target);
             int count = 0;
             using var observation = shop.Events.GetEvent<GenerateShopCustomers>().Subscribe(q => count = q.PendingVisits.Count(v => v.Customer.Equals(customer)));
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
             Check(count == (expected ? 1 : 0), target + " scheduled occurrences on day " + day + " = " + count);
             if (!expected) return;
             while (shop.Get<ShopVisitQueue>().TryCallNext())
@@ -89,7 +90,7 @@ internal static partial class Rev13ReviewChecks
         Mount(run);
         var shop = run.Shop;
         run.Player.Get<IPlayerWallet>().SetBalance(10_000);
-        shop.SetShutterOpen(true);
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
         InjectFirstVisit(shop, "wanted6");
         Check(!shop.TryDismissCustomer(), "First farewell interrupts dismissal");
         Say(shop, "thanks");
@@ -129,7 +130,7 @@ internal static partial class Rev13ReviewChecks
         var market = bailey.Shop;
         bailey.Player.Get<IPlayerWallet>().SetBalance(10_000);
         Check(market.GetLease().TryPay(bailey.Player, 51), "Settle rent before Bailey arrives");
-        market.SetShutterOpen(true);
+        market.Get<ShopStorefront>().SetShutterOpen(true);
         InjectFirstVisit(market, "wanted1");
         Dismiss(market);
         OpenOn(bailey, 64, "wanted1_return", false);
@@ -140,9 +141,9 @@ internal static partial class Rev13ReviewChecks
         Check(stock.Single(i => i.Definition.Id.Equals(Id("item/glock_receiver"))).Get<IEquipmentGrade>().Grade == EquipmentGrade.Fair &&
             Count("stun_baton") == 1 && Count("sec_keycard") == 1 && Count("sec_box") + Count("evidence_box") == 1 &&
             Count("stun_gun") == 1 && Count("heavy_pistol_ammo") is >= 3 and <= 6 &&
-            market.QuoteWholesale()?.DiscountPercent == 33, "Day 65 Bailey stock and wholesale terms");
+            market.Get<ShopCounterTrade>().QuoteWholesale()?.DiscountPercent == 33, "Day 65 Bailey stock and wholesale terms");
         Check(market.Get<CounterSecuritySession>().TryAct(bailey.Player, market.CurrentVisit, CounterAction.Report), "Report returning Bailey");
-        for (int n = 0; market.CurrentVisit != null && n < 100; n++) Check(market.Conversation.Advance(), "Complete Bailey arrest");
+        for (int n = 0; market.CurrentVisit != null && n < 100; n++) Check(market.Get<DialogueSession>().Advance(), "Complete Bailey arrest");
         Check(market.CurrentVisit == null, "Arrest settled");
         OpenOn(bailey, 79, "wanted1_return", false);
         Console.WriteLine("Li donation, retry, finale, snapshot gifts and Bailey fortnightly stock/capture passed.");

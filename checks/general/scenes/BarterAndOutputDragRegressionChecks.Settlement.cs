@@ -16,7 +16,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
         run.Mount(runtime);
         var shop = run.Shop;
         shop.Mount(runtime);
-        shop.SetShutterOpen(true);
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
         shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(ResourceId.Parse("ps::customer/normalFoodBarter")), next: true);
         Check(shop.Get<ShopVisitQueue>().TryCallNext(), "call barter customer for settlement checks");
         AdvanceAll(shop);
@@ -51,7 +51,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
         try { barter.TryAccept(); throw new Exception("Second export failure was suppressed."); }
         catch (AggregateException e) when (e.Flatten().InnerExceptions.Contains(exportError)) { }
         finally { shop.Counter.LayoutChanged -= FailSecondExport; }
-        Check(barter.Pending && completions == 0 && visit.Purchases?.Sales.Count is null or 0 &&
+        Check(barter.Pending && completions == 0 && visit.Get<VisitTrading>().Purchases?.Sales.Count is null or 0 &&
             payments.All(item => run.Player.OwnerId.Equals(item.OwnerId)) && reward.OwnerId == null &&
             payments.Select(item => shop.Counter.Position(item).OriginIndex).SequenceEqual(origins) &&
             VisitTradeStock.Contains(shop.CurrentVisit, reward), "failure during export restores both exact positions and leaves the offer pending");
@@ -62,15 +62,15 @@ internal static partial class BarterAndOutputDragRegressionChecks
         var notified = new List<IGameItem>();
         var changedItems = new List<IGameItem>();
         int changed = 0, accepted = 0;
-        shop.SaleSettled += (_, _) => throw saleError;
-        shop.SaleSettled += (buyer, receipt) =>
+        shop.Get<ShopCounterTrade>().SaleSettled += (_, _) => throw saleError;
+        shop.Get<ShopCounterTrade>().SaleSettled += (buyer, receipt) =>
         {
             notified.Add(receipt.Item);
-            Check(ReferenceEquals(buyer, visit) && !barter.Pending && visit.Purchases.Sales.Count == 2 &&
+            Check(ReferenceEquals(buyer, visit) && !barter.Pending && visit.Get<VisitTrading>().Purchases.Sales.Count == 2 &&
                 payments.All(item => visit.OwnerId.Equals(item.OwnerId)) && run.Player.OwnerId.Equals(reward.OwnerId) &&
                 run.Player.HeldItems.Contains(reward) && !VisitTradeStock.Contains(shop.CurrentVisit, reward),
                 "each receipt sees both payments, player reward and terminal barter state");
-            Check(!barter.TryAccept() && !shop.TryAcceptCounterBarter() && !shop.TryDismissCustomer(),
+            Check(!barter.TryAccept() && !shop.Get<ShopCounterTrade>().TryAcceptCounterBarter() && !shop.TryDismissCustomer(),
                 "receipt listeners cannot duplicate an acceptance or dismiss the original visitor mid-batch");
         };
         session.ItemChanged += (actor, item) =>
@@ -81,8 +81,8 @@ internal static partial class BarterAndOutputDragRegressionChecks
         {
             if (ReferenceEquals(actor, visit)) changedItems.Add(item);
         };
-        shop.DealAccepted += (_, _) => throw finishError;
-        shop.DealAccepted += (customer, _) =>
+        shop.Get<ShopCounterTrade>().DealAccepted += (_, _) => throw finishError;
+        shop.Get<ShopCounterTrade>().DealAccepted += (customer, _) =>
         {
             accepted++;
             Check(ReferenceEquals(customer, visit) && shop.TryDismissCustomer(), "completed deal permits dismissal");

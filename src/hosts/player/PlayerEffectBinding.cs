@@ -68,7 +68,7 @@ public class PlayerEffectBinding : RuntimeEffectBinding
     public void Modify<T>(PlayerPropertyKey<T> key, T value)
     {
         RequireOpen();
-        Own(new Modifier<T>(Player.Properties.GetProperty(key), value));
+        Own(new Modifier<T>(Player.Get<PlayerProperties>().GetProperty(key), value));
     }
 
     private sealed class Modifier<T> : IDisposable

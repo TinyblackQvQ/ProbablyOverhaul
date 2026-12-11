@@ -40,32 +40,37 @@ internal static partial class LouVisits
     private static bool Jump(ShopSession s, ShopVisit v, string line, bool flushLeave = false)
     {
         if (s.CurrentVisit != v || !v.TryGet<IConversation>(out var model)) return false;
-        if (s.Conversation.TryContinueAt(model, line, flushLeave)) return true;
-        s.Conversation.Close();
+        if (s.Get<DialogueSession>().TryContinueAt(model, line, flushLeave)) return true;
+        s.Get<DialogueSession>().Close();
         model.Cursor = line;
         model.Finished = false;
-        s.Conversation.Open(model, () => s.TryDismissCustomer());
+        s.Get<DialogueSession>().Open(model, () => s.TryDismissCustomer());
         // Resume skips entry effects. This cursor was selected by a new player action.
-        s.Conversation.Current.Enter?.Invoke();
+        s.Get<DialogueSession>().Current.Enter?.Invoke();
         return true;
     }
 
     private sealed class LouShopEvents : IDisposable
     {
         private readonly ShopSession shop;
+        private readonly ShopTravel travel;
+        private readonly ShopCounterTrade counter;
         private readonly IDisposable arrival, departure;
         private ShopVisit watching;
+        private ShopGrid frontGrid, counterGrid;
         private double remaining;
         internal LouShopEvents(ShopSession shop)
         {
             this.shop = shop;
+            travel = shop.Get<ShopTravel>();
+            counter = shop.Get<ShopCounterTrade>();
             arrival = shop.CustomerArrived.Subscribe(_ => Watch());
             departure = shop.CustomerDeparted.Subscribe(_ => Stop());
-            shop.DestinationChanged += Travel;
-            shop.DealAccepted += Deal;
+            travel.DestinationChanged += Travel;
+            counter.DealAccepted += Deal;
             Watch();
         }
-        private void Travel() { if (shop.IsOutside) CollectLocker(shop); }
+        private void Travel() { if (travel.IsOutside) CollectLocker(shop); }
         private void Deal(ShopVisit v, TradeDirection direction)
         {
             if (direction != TradeDirection.PlayerSells || !v.TryGet<LouEncounter>(out _) || !v.TryGet<IDonationOffer>(out _) || !v.Data.Value<bool>("collecting")) return;
@@ -83,8 +88,10 @@ internal static partial class LouVisits
             var v = shop.CurrentVisit;
             if (v == null || Day(shop, "reveal") >= 0 || !v.TryGet<LouEncounter>(out _)) return;
             watching = v;
-            shop.FrontCounter.LayoutChanged += Check;
-            shop.Counter.LayoutChanged += Check;
+            frontGrid = shop.FrontCounter;
+            counterGrid = shop.Counter;
+            frontGrid.LayoutChanged += Check;
+            counterGrid.LayoutChanged += Check;
             Check();
         }
         private bool Exposed() => shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(LouItems.Transmitter)) ||
@@ -108,17 +115,17 @@ internal static partial class LouVisits
             if (v.TryGet<ICounterBarter>(out var pendingBarter) && pendingBarter is ICounterBarterOffer offer) offer.Cancel();
             v.DisplayName = shop.Texts.Bind(LouName, "name");
             EnableDonations(v);
-            v.RequireVariety = false;
-            v.RefusesContraband = false;
-            v.Budget = null;
+            v.Get<VisitTrading>().RequireVariety = false;
+            v.Get<VisitTrading>().RefusesContraband = false;
+            v.Get<VisitTrading>().Budget = null;
             foreach (var item in shop.OwnedItems().Where(i => i.Definition.Id.Equals(LouItems.Transmitter))) item.Destroy();
             Jump(shop, v, "reveal1", flushLeave: true);
         }
         private void Stop()
         {
             if (watching == null) return;
-            shop.FrontCounter.LayoutChanged -= Check;
-            shop.Counter.LayoutChanged -= Check;
+            frontGrid.LayoutChanged -= Check;
+            counterGrid.LayoutChanged -= Check;
             if (remaining > 0) shop.FixedStep -= Tick;
             remaining = 0;
             watching = null;
@@ -128,8 +135,8 @@ internal static partial class LouVisits
             Stop();
             arrival.Dispose();
             departure.Dispose();
-            shop.DestinationChanged -= Travel;
-            shop.DealAccepted -= Deal;
+            travel.DestinationChanged -= Travel;
+            counter.DealAccepted -= Deal;
         }
     }
 

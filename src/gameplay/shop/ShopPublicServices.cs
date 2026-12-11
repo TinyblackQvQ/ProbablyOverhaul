@@ -37,7 +37,7 @@ internal static class ShopPublicServices
                     id == "black_market" ? (binding, standing) => binding.Own(standing.AddLossMultiplier(2)) : null);
                 faction.Ranks = FactionRanks.For(w, id, w.Texts.ForSource(w.Source));
                 w.Register(faction);
-                if (id == "cartel") w.ReplaceMain(faction.Visible, shop => shop.Player.Properties.TryGet(ShopPlayerProperties.CartelAccess, out bool access) && access);
+                if (id == "cartel") w.ReplaceMain(faction.Visible, shop => shop.Player.Get<PlayerProperties>().TryGet(ShopPlayerProperties.CartelAccess, out bool access) && access);
             }
             Faction("lower_level", "645355"); Faction("upper_level", "743d70"); Faction("security", "853737");
             Faction("black_market", "44464c"); Faction("revolution", "413f2d"); Faction("cartel", "44464c");
@@ -59,7 +59,7 @@ internal static class ShopPublicServices
                     "1" => new DialogueLine(name, greeting, "2"),
                     "2" => new DialogueLine(name, prompt, null, null,
                         new DialogueChoice(browse, "services"), new DialogueChoice(endCall, "end")),
-                    "services" => new DialogueLine(name, services) { Enter = shop.OpenNetworkServices },
+                    "services" => new DialogueLine(name, services) { Enter = shop.Get<ShopServiceAccess>().OpenNetworkServices },
                     _ => new DialogueLine(name, goodbye)
                 }), directoryCooldown: _ => 0) { DirectoryName = name });
         });
@@ -86,9 +86,9 @@ internal static class ShopPublicServices
                 AllowsHazardousWaste = true, Title = w.Texts.Bind(OutingEvents.Dump, "title"), StageArtwork = "dumping_ground",
                 ActivityWindow = Unity.ShopWindows.Scavenging, Ambience = new ResourceId("ps", "sound", "shop/ambient/dumping_ground")
             });
-            Route("commissary", shop => shop.Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.StampsIntroduced) && shop.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess), window: Unity.ShopWindows.Commissary);
+            Route("commissary", shop => shop.Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.StampsIntroduced) && shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.CommissaryAccess), window: Unity.ShopWindows.Commissary);
             Route("dr_jackson", shop => shop.Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.JacksonIntroduced) &&
-                !shop.Player.Properties.GetOrDefault(ShopReputationProperties.SupplierBoycott), merchant: new DestinationMerchant(WaterMerchants.OutingMerchant, 14, 21),
+                !shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.SupplierBoycott), merchant: new DestinationMerchant(WaterMerchants.OutingMerchant, 14, 21),
                 warning: w.Texts.Bind(OutingEvents.Jackson, "leave_warning"));
         });
     }

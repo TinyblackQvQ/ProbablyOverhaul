@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Linq;
 using ProbablyOverhaul.Content;
@@ -81,40 +82,40 @@ internal static class MarketContent
             Add("louAdmiralAssassinated", 1, 8, 0, true).DrawRandomly = false;
             Add("louWarehouseShootout", 1, 8, 0, true).DrawRandomly = false;
             Add("ll_riot", 1, 10, 8, false, ("food", 30), ("weapon", 50), ("ammunition", 50)).DefineOperation(writer, FactionRanks.Lower, (a, day) => a.Unrest >= 85, a => a.Change(unrest: -40, revolution: 10),
-                    player => player.Properties.GetOrDefault(ShopReputationProperties.LowerMarketIntelligence));
+                    player => player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.LowerMarketIntelligence));
             Add("ll_worker_strike", 3, 10, 5, false, ("water", 40), ("water_ration", 40), ("food", 40)).DefineOperation(writer, FactionRanks.Lower, (a, day) => a.Unrest >= 50, a => a.Change(unrest: 20, revolution: 5),
-                    player => player.Properties.GetOrDefault(ShopReputationProperties.LowerMarketIntelligence));
+                    player => player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.LowerMarketIntelligence));
             Add("bm_gang_war", 3, 10, 10, false, ("medical", 50)).DefineOperation(writer, FactionRanks.Market, (a, day) => day > 9 && a.Market >= 85, a => a.Change(unrest: 20, upper: 15, market: -50),
-                    player => player.Properties.GetOrDefault(ShopReputationProperties.BlackMarketIntelligence));
+                    player => player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.BlackMarketIntelligence));
             Add("bm_illegal_weapon_shipment", 2, 10, 8, false, ("weapon", -35), ("ammunition", -35)).DefineOperation(writer, FactionRanks.Market, (a, day) => day > 9, a => a.Change(unrest: 10, market: 20),
-                    player => player.Properties.GetOrDefault(ShopReputationProperties.BlackMarketIntelligence));
+                    player => player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.BlackMarketIntelligence));
             Add("sec_increase_patrols", 4, 10, 6, false).DefineOperation(writer, FactionRanks.Security, (a, day) => day > 5 && a.Security >= 20 && (a.Revolution >= 33 || a.Unrest >= 33 || a.Market >= 33), a => a.Change(unrest: -40, market: -15, security: -20, revolution: -15),
-                    player => player.Properties.GetOrDefault(ShopReputationProperties.SecurityMarketIntelligence));
+                    player => player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.SecurityMarketIntelligence));
             var crackdown = Add("crackdown", 2, 10, 3, false);
             crackdown.ClosesTransit = true;
             writer.ReplaceMain(crackdown.GenerateVisitors, (_,day) => RoutineInspection.Schedule(day));
             crackdown.DefineOperation(writer, FactionRanks.Security, (a, day) => day > 5 && a.Security >= 20 && a.Market >= 40, a => a.Change(unrest: -20, market: -40, security: -20),
-                    player => player.Properties.GetOrDefault(ShopReputationProperties.SecurityMarketIntelligence));
+                    player => player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.SecurityMarketIntelligence));
             Add("sec_raid_black_market", 2, 10, 5, false, ("narcotic", 50), ("weapon", 40), ("ammunition", 40)).DefineOperation(writer, FactionRanks.Security, (a, day) => day > 5 && a.Security >= 15 && a.Market >= 40, a => a.Change(unrest: -10, market: -40, security: -15),
-                    player => player.Properties.GetOrDefault(ShopReputationProperties.SecurityMarketIntelligence));
+                    player => player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.SecurityMarketIntelligence));
             Add("sec_raid_revolution", 1, 10, 8, false).DefineOperation(writer, FactionRanks.Security, (a, day) => day > 5 && a.Security >= 15 && a.Revolution >= 40, a => a.Change(security: -20, revolution: -40),
-                    player => player.Properties.GetOrDefault(ShopReputationProperties.SecurityMarketIntelligence));
+                    player => player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.SecurityMarketIntelligence));
             Add("sec_martial_law", 3, 10, 10, false).DefineOperation(writer, FactionRanks.Security, (a, day) => day > 5 && a.Security >= 50 && (a.Revolution >= 65 || a.Unrest >= 65 || a.Market >= 65), a => a.Change(unrest: -50, market: -50, security: -50, revolution: -50),
-                    player => player.Properties.GetOrDefault(ShopReputationProperties.SecurityMarketIntelligence));
+                    player => player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.SecurityMarketIntelligence));
             Add("sec_budget_increase", 1, 10, 10, false).DefineOperation(writer, FactionRanks.Security, (a, day) => day > 5 && a.Security <= 5, a => a.Change(security: 50),
-                    player => player.Properties.GetOrDefault(ShopReputationProperties.SecurityMarketIntelligence));
+                    player => player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.SecurityMarketIntelligence));
             Add("ul_medical_aid", 2, 10, 5, false, ("medical", -25), ("food", -10)).DefineOperation(writer, FactionRanks.Upper, (a, day) => a.Upper >= 50 && a.Unrest >= 50, a => a.Change(unrest: -20, upper: -25, revolution: -10),
-                    player => player.Properties.GetOrDefault(ShopReputationProperties.UpperMarketIntelligence));
+                    player => player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.UpperMarketIntelligence));
             Add("ul_household_relief", 2, 10, 0, false, ("household_good", -40)).DefineOperation(writer, FactionRanks.Upper, (a, day) => a.Upper >= 50 && a.Unrest <= 35, a => a.Change(unrest: -15, upper: -20),
-                    player => player.Properties.GetOrDefault(ShopReputationProperties.UpperMarketIntelligence));
+                    player => player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.UpperMarketIntelligence));
             Add("rev_mobilization_secret", 3, 10, 2, false, ("weapon", 25), ("ammunition", 25)).DefineOperation(writer, FactionRanks.Revolution, (a, day) => day > 7 && a.Revolution <= 25, a => a.Change(revolution: 15),
-                    player => player.Properties.GetOrDefault(ShopReputationProperties.RevolutionMarketIntelligence));
+                    player => player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.RevolutionMarketIntelligence));
             Add("rev_mobilization", 2, 10, 12, false, ("weapon", 40), ("ammunition", 40), ("medical", 40), ("armor", 40)).DefineOperation(writer, FactionRanks.Revolution, (a, day) => day > 7 && a.Revolution >= 50, a => a.Change(revolution: 40),
-                    player => player.Properties.GetOrDefault(ShopReputationProperties.RevolutionMarketIntelligence));
+                    player => player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.RevolutionMarketIntelligence));
             Add("rev_raid_upper_level", 1, 10, 5, false, ("household_good", -30)).DefineOperation(writer, FactionRanks.Revolution, (a, day) => day > 7 && a.Revolution >= 15, a => a.Change(upper: -50, revolution: 15),
-                    player => player.Properties.GetOrDefault(ShopReputationProperties.RevolutionMarketIntelligence));
+                    player => player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.RevolutionMarketIntelligence));
             Add("raid_security", 1, 10, 5, false, ("medical", 75)).DefineOperation(writer, FactionRanks.Revolution, (a, day) => day > 7 && a.Revolution >= 25, a => a.Change(unrest: 15, security: -35, revolution: -25),
-                    player => player.Properties.GetOrDefault(ShopReputationProperties.RevolutionMarketIntelligence));
+                    player => player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.RevolutionMarketIntelligence));
             var meteor = Add("meteor_shower", 3, 7, 0, false, ("material", 50));
             meteor.DrawRandomly = false;
             writer.ReplaceMain(meteor.GenerateVisitors, Single("foreman"));

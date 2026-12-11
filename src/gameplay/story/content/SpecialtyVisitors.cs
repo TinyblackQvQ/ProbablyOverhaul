@@ -1,3 +1,5 @@
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Players;
 using System;
 using System.Globalization;
 using ProbablyOverhaul.Content;
@@ -159,13 +161,13 @@ internal static class SpecialtyVisitors
         {
             int? first = shop.Player.Get<StoryFlags>().Get<int?>("scalper.firstDay");
             int days = first.HasValue ? Math.Max(0, shop.Day - first.Value) : 0;
-            int baseRate = shop.Difficulty?.ScalperMarkupBase ?? 15;
-            float perDay = shop.Difficulty?.ScalperMarkupPerDay ?? 1f;
+            int baseRate = shop.Get<RunOpening>().Difficulty?.ScalperMarkupBase ?? 15;
+            float perDay = shop.Get<RunOpening>().Difficulty?.ScalperMarkupPerDay ?? 1f;
             return baseRate + (int)Math.Floor(perDay * days);
         });
 
         new StoryVisit("customer/scalper", "scalper", "Scalper",
-            (shop, _) => shop.Player.Properties.Get(ShopPlayerProperties.Sentinel) && shop.Day > 0 && shop.Day % 7 == 6,
+            (shop, _) => shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.Sentinel) && shop.Day > 0 && shop.Day % 7 == 6,
             (shop, _, key) =>
             {
                 var flags = shop.Player.Get<StoryFlags>();
@@ -229,10 +231,10 @@ internal static class SpecialtyVisitors
         internal FoodiePlacedObserver(CustomerInterests interests) => this.interests = interests;
         public void OnCounterItem(ShopSession shop, ShopVisit visit, IGameItem item)
         {
-            if (!shop.Counter.Contains(item) || VisitTradeStock.Contains(shop.CurrentVisit, item) || shop.Conversation.IsActive ||
+            if (!shop.Counter.Contains(item) || VisitTradeStock.Contains(shop.CurrentVisit, item) || shop.Get<DialogueSession>().IsActive ||
                 ReferenceEquals(lastReacted, item) || !interests.Accepts(item)) return;
             lastReacted = item;
-            shop.Conversation.Open(new Conversation("0", _ => new DialogueLine(
+            shop.Get<DialogueSession>().Open(new Conversation("0", _ => new DialogueLine(
                 StoryVisit.Name("name_foodie_tourist"),
                 StoryVisit.Text("dialog_foodie_item_placed")) { AllowsTrade = true }, allowsDismiss: true));
         }
@@ -250,15 +252,15 @@ internal static class SpecialtyVisitors
         {
             if ((bool?)visit.Data["case.sceneDone"] == true || IsUnderSecurityEncounter(visit)) return false;
             visit.Data["case.scene"] ??= "1";
-            if (shop.Conversation.IsActive && shop.Conversation.Current.AllowsTrade)
-                shop.Conversation.Close();
+            if (shop.Get<DialogueSession>().IsActive && shop.Get<DialogueSession>().Current.AllowsTrade)
+                shop.Get<DialogueSession>().Close();
             Resume(shop);
             return true;
         }
 
         public void Accepted(ShopSession shop, TradeDirection direction)
         {
-            if (shop.CustomerBudget <= 0)
+            if (shop.Get<ShopCounterTrade>().CustomerBudget <= 0)
             {
                 Intercept(shop, shop.CurrentVisit);
                 return;
@@ -269,7 +271,7 @@ internal static class SpecialtyVisitors
         public void Resume(ShopSession shop)
         {
             var visit = shop.CurrentVisit;
-            if (visit == null || shop.Conversation.IsActive || IsUnderSecurityEncounter(visit)) return;
+            if (visit == null || shop.Get<DialogueSession>().IsActive || IsUnderSecurityEncounter(visit)) return;
             if (visit.Data["case.scene"] == null)
             {
                 ordinary?.Resume(shop);
@@ -281,7 +283,7 @@ internal static class SpecialtyVisitors
                 security.Profile.Arrestable = false;
             }
             var speaker = StoryVisit.Name("name_case_enjoyer");
-            shop.Conversation.Open(new Conversation(visit.Data["case.scene"].ToString(), key =>
+            shop.Get<DialogueSession>().Open(new Conversation(visit.Data["case.scene"].ToString(), key =>
             {
                 int i = int.Parse(key, CultureInfo.InvariantCulture);
                 string next = i < 4 ? (i + 1).ToString(CultureInfo.InvariantCulture) : null;

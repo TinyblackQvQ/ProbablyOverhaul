@@ -12,14 +12,17 @@ public class ShopConfirmation
     { Message = message; Execute = execute; }
 }
 
-public partial class ShopSession
+public sealed class ShopConfirmations : Components.IComponent
 {
+    private readonly ShopSession shop;
+    internal ShopConfirmations(ShopSession shop) => this.shop = shop;
+
     public ShopConfirmation PendingConfirmation { get; private set; }
     public event Action ConfirmationChanged;
 
     public bool RequestConfirmation(DialogueText message, Func<bool> execute)
     {
-        RequireSessionThread();
+        shop.RequireSessionThread();
         if (message == null) throw new ArgumentNullException(nameof(message));
         if (execute == null) throw new ArgumentNullException(nameof(execute));
         if (PendingConfirmation != null) return false;
@@ -30,7 +33,7 @@ public partial class ShopSession
 
     public bool AnswerConfirmation(ShopConfirmation request, bool accept)
     {
-        RequireSessionThread();
+        shop.RequireSessionThread();
         if (request == null || !ReferenceEquals(request, PendingConfirmation)) return false;
         PendingConfirmation = null;
         ConfirmationChanged?.Invoke();

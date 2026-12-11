@@ -45,7 +45,7 @@ internal sealed class AugBuyerDialogue
         int group=tier switch {1=>0,2=>budgetTell?1:2,3=>budgetTell?4:3,_=>5};
         var lines=groups[group][(int)(data["script"] ??= GameplayRandom.Current.Next(groups[group].Length))];
         int budgetLine = (int)(data["budgetLine"] ??= GameplayRandom.Current.Next(3)+(budgetTell?3:0));
-        long openingBudget = (long)(data["openingBudget"] ??= visit.Budget ?? 0);
+        long openingBudget = (long)(data["openingBudget"] ??= visit.Get<VisitTrading>().Budget ?? 0);
         int length = lines.Length+(tier!=4 && showBudget?1:0);
         visit.Set<IConversation>(new Conversation("0",cursor =>
         {

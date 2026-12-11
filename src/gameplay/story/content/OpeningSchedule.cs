@@ -1,3 +1,5 @@
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Players;
 using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -43,17 +45,17 @@ internal static class OpeningSchedule
                 {
                     var day = opening.Queue;
                     showcase.Generate(shop, day);
-                    if (shop.SkipIntro && day.Day == 1)
+                    if (shop.Get<RunOpening>().SkipIntro && day.Day == 1)
                     {
                         day.Enqueue(new ShopVisit(Customer("scavGeneral")));
                         var suppliers = OpeningSuppliers.Pool;
                         day.Enqueue(new ShopVisit(Customer(suppliers[Gameplay.GameplayRandom.Current.Next(suppliers.Length)])));
                     }
-                    if (shop.SkipIntro && day.Day == 2 && Allowed("wanted4", shop, scope)) day.Enqueue(new ShopVisit(Customer("wanted4")));
+                    if (shop.Get<RunOpening>().SkipIntro && day.Day == 2 && Allowed("wanted4", shop, scope)) day.Enqueue(new ShopVisit(Customer("wanted4")));
                 });
                 scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), day =>
                 {
-                    if (!shop.SkipIntro && day.Day <= visits.Length)
+                    if (!shop.Get<RunOpening>().SkipIntro && day.Day <= visits.Length)
                         foreach (var guest in visits[day.Day - 1])
                         {
                             var id = guest.Id;
@@ -61,7 +63,7 @@ internal static class OpeningSchedule
                             day.Enqueue(new ShopVisit(id, id.Id == "lowerLevelChemist" ? new JObject { ["carryContraband"] = true } : null));
                         }
                     if (day.Day >= 12 && day.Day % 7 == 5 && !day.Contains(Inventor) &&
-                        !shop.Player.Properties.GetOrDefault(ShopReputationProperties.SupplierBoycott))
+                        !shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.SupplierBoycott))
                         day.TryEnqueue(new ShopVisit(Inventor));
                     // HandleContentUnlockClient contributes independently of the tutorial.
                     if (buyer != null && (day.Day % 7 == 6 || day.Day >= 50 && day.Day % 7 == 3))
@@ -76,13 +78,13 @@ internal static class OpeningSchedule
         switch (id)
         {
             case "inventor":
-                return !shop.Player.Properties.GetOrDefault(ShopReputationProperties.SupplierBoycott);
+                return !shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.SupplierBoycott);
             case "wanted_intro":
             case "wanted3":
             case "wanted4":
-                return shop.Player.Properties.Get(ShopPlayerProperties.PostedFugitivesVisit);
+                return shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.PostedFugitivesVisit);
             case "janitorIntroduction":
-                return !shop.Player.Properties.Get(ShopPlayerProperties.JanitorialMembership) && shop.Player.Get<StoryFlags>().Get<bool>("sawyer.dead") == false;
+                return !shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.JanitorialMembership) && shop.Player.Get<StoryFlags>().Get<bool>("sawyer.dead") == false;
             case "scavAppraisal":
                 return shop.Player.Get<StoryFlags>().Get<bool>("appraisal.member");
             default: return true;

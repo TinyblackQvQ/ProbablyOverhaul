@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Presentation;
 using ProbablyOverhaul.Shop;
@@ -24,14 +25,14 @@ public partial class UnityShopScene
     private void OpenCustomerViewport()
     {
         var visit = shop.CurrentVisit;
-        if (counterMode == CounterViewMode.Shop && !shop.IsOutside && shop.IsShutterOpen && visit != null &&
+        if (counterMode == CounterViewMode.Shop && !shop.Get<ShopTravel>().IsOutside && shop.Get<ShopStorefront>().IsShutterOpen && visit != null &&
             !shop.Get<CounterSecuritySession>().IsAiming && visit.Data["arrest.line"] == null && visuals.Arrest?.Busy != true)
             inspectedVisit = visit;
     }
 
     private CounterViewMode RequestedCounterView()
     {
-        if (!shop.IsOutside && shop.Ending == null && shop.IsShutterOpen)
+        if (!shop.Get<ShopTravel>().IsOutside && shop.Get<RunOutcome>().Ending == null && shop.Get<ShopStorefront>().IsShutterOpen)
         {
             if (shop.Get<CounterSecuritySession>().IsAiming)
             {
@@ -52,7 +53,7 @@ public partial class UnityShopScene
     {
         if (pendingAutoCallDay is int callDay)
         {
-            bool counterEmpty = shop.Day == callDay && shop.CurrentVisit == null && shop.IsShutterOpen && !shop.IsOutside && shop.Ending == null;
+            bool counterEmpty = shop.Day == callDay && shop.CurrentVisit == null && shop.Get<ShopStorefront>().IsShutterOpen && !shop.Get<ShopTravel>().IsOutside && shop.Get<RunOutcome>().Ending == null;
             if (!counterEmpty) pendingAutoCallDay = null;
             else if (pendingAutoCallDelay < 0f)
             {

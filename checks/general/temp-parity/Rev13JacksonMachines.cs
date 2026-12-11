@@ -35,7 +35,7 @@ internal static partial class Rev13ReviewChecks
                 foreach (string key in new[] { "mirage_projector", "storage_coordinator" })
                     Check(shop.Counter.PlaceInFirstSpace(content.ItemFactory.Create(Id("item/" + key))),
                         "Jackson fixture could not place the owned " + key);
-            shop.SetShutterOpen(true);
+            shop.Get<ShopStorefront>().SetShutterOpen(true);
             var visit = new ShopVisit(Id("customer/inventor"));
             shop.Get<ShopVisitQueue>().Enqueue(visit, next: true);
             var previous = random.GetValue(null);

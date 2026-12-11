@@ -214,7 +214,7 @@ internal sealed class NarcoticUse : ItemComponent, IPlayerItemUse
     internal NarcoticUse(Chemistry.Chemical active = null,int cover = 1, bool relief = false) { this.active = active; this.cover = cover; this.relief = relief; }
     public DialogueText ActionName => ItemActionText.Use;
     public bool CanUse(Player player) => player.HeldItems.Contains(Owner) &&
-        player.Properties.TryGet(ShopPlayerProperties.NarcoticDependence,out bool dependent) && dependent;
+        player.Get<PlayerProperties>().TryGet(ShopPlayerProperties.NarcoticDependence,out bool dependent) && dependent;
     public bool TryUse(Player player)
     {
         if (!CanUse(player)) return false;
@@ -229,7 +229,7 @@ internal sealed class NarcoticUse : ItemComponent, IPlayerItemUse
         {
             int bonus = purity switch { null => 0, >= 99 => 3, >= 90 => 2, >= 80 => 1, >= 60 => 0, >= 45 => -1, _ => -2 };
             var key = relief ? ShopPlayerProperties.DaysSinceNarcoticRelief : ShopPlayerProperties.DaysSinceNarcoticUse;
-            var clock = player.Properties.GetProperty(key);
+            var clock = player.Get<PlayerProperties>().GetProperty(key);
             clock.SetBase(Math.Min(clock.BaseValue, -(cover + bonus)));
         }
         Owner.Destroy();

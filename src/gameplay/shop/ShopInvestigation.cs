@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Components;
 using System;
 using System.Collections.Generic;
@@ -67,7 +68,7 @@ public sealed class ShopInvestigation : IHostStateComponent
     {
         if (crime.Kind != "crime") throw new ArgumentException("Expected a crime ID.", nameof(crime));
         if (value <= 0) return;
-        int percent = player.Properties.TryGet(ShopPlayerProperties.EvidencePercent, out int rate) ? rate : 100;
+        int percent = player.Get<PlayerProperties>().TryGet(ShopPlayerProperties.EvidencePercent, out int rate) ? rate : 100;
         crimes.TryGetValue(crime, out long previous);
         decimal change = decimal.Round(value * (decimal)percent / 100);
         crimes[crime] = (long)Math.Clamp(previous + change, 0, long.MaxValue);
@@ -80,7 +81,7 @@ public sealed class ShopInvestigation : IHostStateComponent
         if (faction.Equals(FactionRanks.Cartel)) return;
         long Adjust(long value) => faction.Equals(FactionRanks.Market) ? value / 2 : faction.Equals(FactionRanks.Revolution) ? value / 3 :
             faction.Equals(FactionRanks.Lower) ? (long)(value * Math.Clamp(100m -
-                player.Properties.GetOrDefault(ShopReputationProperties.LowerTradeEvidenceDiscount), 0m, 100m) / 100) : value;
+                player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.LowerTradeEvidenceDiscount), 0m, 100m) / 100) : value;
         void Sold(IGameItem item, long value)
         {
             if (item.TryGet<IStolenGoods>(out var stolen) && stolen.IsStolen)
@@ -103,7 +104,7 @@ public sealed class ShopInvestigation : IHostStateComponent
             foreach (var kind in new List<ResourceId>(crimes.Keys))
                 if (crimes[kind] <= 20) crimes.Remove(kind); else crimes[kind] -= 20;
         int gain = Outstanding switch { < 100 => 0, < 300 => 2, < 850 => 6, < 1200 => 9, < 1500 => 12, < 2500 => 20, _ => 33 };
-        var properties = shop.Player.Properties;
+        var properties = shop.Player.Get<PlayerProperties>();
         decimal retained = Math.Clamp(100m - properties.GetOrDefault(ShopReputationProperties.InvestigationDiscount), 0m, 100m);
         decimal adjusted = decimal.Truncate(gain * retained / 100);
         adjusted = decimal.Round(adjusted * (100m + properties.GetOrDefault(ShopReputationProperties.InvestigationPriorityBonus)) / 100);
@@ -151,14 +152,14 @@ public sealed class ShopInvestigation : IHostStateComponent
         foreach (var pair in crimes)
             if (pair.Key.Equals(Fencing) || pair.Key.Equals(Drugs) || pair.Key.Equals(Arms) || pair.Key.Equals(Cards) || pair.Key.Equals(Contraband))
                 trafficking += pair.Value;
-        if (trafficking < 50 || shop.Player.Properties.GetOrDefault(ShopReputationProperties.InspectionExemption)) return;
+        if (trafficking < 50 || shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.InspectionExemption)) return;
         var (min, max) = trafficking switch
         {
             >= 750 => (1, 2), >= 600 => (2, 2), >= 450 => (2, 3),
             >= 300 => (3, 3), >= 150 => (3, 4), _ => (3, 5)
         };
-        bool thorough = shop.Player.Properties.GetOrDefault(ShopReputationProperties.ThoroughInspections);
-        if (shop.Player.Properties.GetOrDefault(ShopReputationProperties.ExtendedInspectionInterval)) { min += 2; max += 4; }
+        bool thorough = shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.ThoroughInspections);
+        if (shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.ExtendedInspectionInterval)) { min += 2; max += 4; }
         if (thorough) { min = Math.Max(1, min - 1); max = Math.Max(2, max - 1); }
         if (inspectionCountdown > 0)
         {
@@ -226,7 +227,7 @@ public sealed class ShopInvestigation : IHostStateComponent
             w.OnShopCreated(shop =>
             {
                 shop.NightEnding += s => s.Get<ShopInvestigation>().Advance(s);
-                shop.SaleSettled += (visit, receipt) =>
+                shop.Get<ShopCounterTrade>().SaleSettled += (visit, receipt) =>
                 {
                     if (shop.CurrentCustomer?.Trade?.RecordsSaleEvidence != false)
                         shop.Get<ShopInvestigation>().RecordSale(shop, visit, receipt);
@@ -236,7 +237,7 @@ public sealed class ShopInvestigation : IHostStateComponent
         RoutineInspection.Register(plan);
         void Ending(string id, string speaker, string lines, int length, string result, Action<ShopVisit> portrait) =>
             new StoryVisit("security/" + id, id, speaker, null, StoryVisit.Lines(speaker, lines, length),
-                onEnd: (shop, _) => shop.FinishRun(result), recurring: true).Register(plan, portrait);
+                onEnd: (shop, _) => shop.Get<RunOutcome>().FinishRun(result), recurring: true).Register(plan, portrait);
         Ending("morningMobLeader", "name_mob_leader", "dialog_morning_mob_", 4, "mob", CustomerPortraits.Citizen);
         Ending("morningSecLeader", "name_security_officer", "dialog_morning_sec_", 3, "sec", CustomerPortraits.Security);
         Ending("morningULHitman", "name_hitman", "dialog_morning_hitman_", 1, "hitman", CustomerPortraits.Mercenary);
@@ -256,13 +257,13 @@ public sealed class ShopInvestigation : IHostStateComponent
                 new DialogueChoice(StoryVisit.Text(prefix + "choice_refuse"), "refuse", allowed: () => shop.Player.Get<IPlayerWallet>().Balance < amount) });
             if (key == "paid") return new DialogueLine(officer, StoryVisit.Text(prefix + "pay_1"), leave: () =>
             {
-                shop.Player.Get<IPlayerWallet>().Add(-amount); shop.Player.Reputation.ForFaction(FactionRanks.Security).Change(-10);
+                shop.Player.Get<IPlayerWallet>().Add(-amount); shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Security).Change(-10);
                 ledger.crimes.Clear(); ledger.Evidence = 0;
             });
             if (key == "refuse") return new DialogueLine(officer, StoryVisit.Text(prefix + "refuse_1"), "refused");
-            if (key == "refused") return new DialogueLine(officer, StoryVisit.Text(prefix + "refuse_2"), leave: () => shop.FinishRun("arrest"));
+            if (key == "refused") return new DialogueLine(officer, StoryVisit.Text(prefix + "refuse_2"), leave: () => shop.Get<RunOutcome>().FinishRun("arrest"));
             if (key == "sentence" && arrest) return new DialogueLine(officer, StoryVisit.Text(prefix + "1"), "last");
-            return new DialogueLine(officer, StoryVisit.Text(prefix + (arrest ? "2" : "1")), leave: () => shop.FinishRun(arrest ? "arrest" : "execution"));
+            return new DialogueLine(officer, StoryVisit.Text(prefix + (arrest ? "2" : "1")), leave: () => shop.Get<RunOutcome>().FinishRun(arrest ? "arrest" : "execution"));
         }, recurring: true).Register(plan, CustomerPortraits.Security);
     }
 }

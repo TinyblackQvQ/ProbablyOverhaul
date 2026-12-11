@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
@@ -26,7 +27,7 @@ internal static partial class LouVisits
         int day = Day(shop, stage);
         return day >= 0 && shop.Day - day >= delay;
     }
-    internal static int Demand(ShopSession shop) => shop.Difficulty?.LouDemandValue ?? 750;
+    internal static int Demand(ShopSession shop) => shop.Get<RunOpening>().Difficulty?.LouDemandValue ?? 750;
     internal static bool LockerOutstanding(ShopSession shop) => Day(shop, "locker") >= 0 && Day(shop, "captured") < 0 &&
         Day(shop, "paid") < 0 && Day(shop, "short") < 0;
     private static bool GamesStopped(ShopSession shop) => Day(shop, "shot") >= 0 || Day(shop, "captured") >= 0 || Day(shop, "reveal") >= 0;
@@ -41,7 +42,7 @@ internal static partial class LouVisits
                 var shop = scope.Scene<ShopSession>();
                 scope.On(shop.Events.GetEvent<GenerateShopCustomers>(), queue => Morning(shop, queue));
                 scope.On(shop.NightCompleted, _ => Night(shop));
-                scope.On(shop.TradeCompleted, t =>
+                scope.On(shop.Get<ShopCounterTrade>().TradeCompleted, t =>
                 {
                     if (t.Direction != TradeDirection.PlayerSells) return;
                     var v = t.Visit;
@@ -64,9 +65,9 @@ internal static partial class LouVisits
 
     internal static void BeginEnding(ShopSession shop, string ending)
     {
-        if (shop.EndingPending || shop.Ending != null) return;
+        if (shop.Get<RunOutcome>().EndingPending || shop.Get<RunOutcome>().Ending != null) return;
         shop.GiveCounterItem(StockItem.Item("c4_set"), ShopArea.FrontCounter, nearCenter: ending != "bombed");
-        shop.BeginTimedEnding(new ResourceId("ps", "ending", ending), 4.5,
+        shop.Get<RunOutcome>().BeginTimedEnding(new ResourceId("ps", "ending", ending), 4.5,
             new ResourceId("ps", "sound", "countdown"), new ResourceId("ps", "sound", "explosionDebris"));
     }
 

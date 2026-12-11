@@ -111,7 +111,7 @@ internal static partial class Program
         var at = shop.FrontCounter.Position(crate).OriginIndex;
         int x = at % shop.FrontCounter.Width, y = at / shop.FrontCounter.Width;
         Check(shop.TryMove(ShopArea.FrontCounter, x, y, ShopArea.Counter, 0, 0), "weigh consigned crate");
-        bool Drop(int sourceX) => shop.TryDropOn(ShopArea.Storage, sourceX, 0, ShopArea.Counter, 0, 0);
+        bool Drop(int sourceX) => shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, sourceX, 0, ShopArea.Counter, 0, 0);
         var slots = crate.Get<ILockableStorage>();
         var held = shop.Player.HeldItems;
         IGameItem goods;
@@ -122,12 +122,12 @@ internal static partial class Program
             "a sealed crate retains its registered capabilities and distinguishes inventory access from physical membership");
         Check(slots.IsLocked && ItemWindows.Build(crate) == null &&
             held.Count(CrateLockType.Medical.SealedCrates) == 0 && !Drop(2), "visitor retains title before purchase");
-        Check(shop.TryTradeAt(crate, TradeDirection.PlayerBuys, 0) && held.Count(CrateLockType.Medical.SealedCrates) == 1, "buying a sealed crate updates the player's lock count");
+        Check(shop.Get<ShopCounterTrade>().TryTradeAt(crate, TradeDirection.PlayerBuys, 0) && held.Count(CrateLockType.Medical.SealedCrates) == 1, "buying a sealed crate updates the player's lock count");
         goods = shop.OwnedItems().Single(i => i.Definition.Id.Equals(Id("item/bandage_item")) && !shop.OwnedItems(true).Contains(i));
         Check(shop.Get<ShopOrderBoard>().TryIssueOrder(PackedBandageOrder), "issue an order for the packed bandage");
         var order = shop.Get<ShopOrderBoard>().Orders.Single(o => o.Definition.Id.Equals(PackedBandageOrder));
         Check(!shop.Get<ShopOrderBoard>().CanDeliverOrder(order) && !shop.Get<ShopOrderBoard>().TryDeliverOrder(order), "the order cannot consume sealed stock");
-        Check(shop.DropOn(ShopArea.Storage, 0, 0, ShopArea.Counter, 0, 0) == ItemDropResult.Reject && shop.Storage.Contains(wrong) && slots.IsLocked && TradeValue.Of(crate) == 200 &&
+        Check(shop.Get<ShopItemActions>().DropOn(ShopArea.Storage, 0, 0, ShopArea.Counter, 0, 0) == ItemDropResult.Reject && shop.Storage.Contains(wrong) && slots.IsLocked && TradeValue.Of(crate) == 200 &&
             slots.GetSlot(0) == null && slots.NextExport() == -1 && !slots.TryExportItem(0, out _) &&
             slots.FindInput(wrong) == -1 && !slots.TryPutItem(wrong, 3) && !shop.OwnedItems(accessibleOnly: true).Contains(goods),
             "wrong card, quick transfer and order selection leave the seal and packed goods untouched");
@@ -135,7 +135,7 @@ internal static partial class Program
         using (var restored = factory.Restore(factory.Save(crate)))
             Check(ReferenceEquals(restored.Storage, restored.Get<ILockableStorage>()) && restored.Get<ILockableStorage>().IsLocked &&
                 !restored.Get<ITradeContents>().ContainedItems.Any() && restored.Get<IItemContents>().PhysicalChildren.Count() == 1, "sealed crate restores packed contents privately");
-        Check(ShopSession.MayDropOn(pass, crate) && Drop(2) && pass.Lifecycle == ItemLifecycle.Destroyed &&
+        Check(ShopItemActions.MayDropOn(pass, crate) && Drop(2) && pass.Lifecycle == ItemLifecycle.Destroyed &&
             !slots.IsLocked && held.Count(CrateLockType.Medical.SealedCrates) == 0 && slots.GetSlot(0).Item == goods &&
             crate.UnitValue == 15 && TradeValue.Of(crate) == 15 + goods.UnitValue &&
             ItemWindows.Build(crate) is ItemInventoryWindow && shop.OwnedItems(accessibleOnly: true).Contains(goods),
@@ -147,7 +147,7 @@ internal static partial class Program
         var security = factory.Create(Id("item/sec_box"));
         var command = factory.Create(Id("item/cmd_keycard"));
         Check(shop.Storage.Place(security, 4, 0) && shop.Storage.Place(command, 10, 0) &&
-            shop.TryDropOn(ShopArea.Storage,10,0,ShopArea.Storage,4,0) && command.Lifecycle == ItemLifecycle.Destroyed &&
+            shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage,10,0,ShopArea.Storage,4,0) && command.Lifecycle == ItemLifecycle.Destroyed &&
             security.Get<IContraband>().Level == 0 && security.Get<IItemSpriteVariant>().Art.Id.Id.EndsWith("sec_box_u"),
             "command card opens security crate and updates contraband and art");
         var bag = factory.Create(Id("item/fanny_pack"));
@@ -155,13 +155,13 @@ internal static partial class Program
         var dispatch = bag.Get<IItemGridStorage>();
         Check(shop.Storage.Place(bag, 4, 5) && shop.Storage.Place(engineering, 9, 5) && shop.Storage.Export(wrong) &&
             dispatch.TryPutItem(wrong, 0), "put engineering card in a carried container");
-        Check(shop.DropOn(new ShopWindowTarget(new ShopWindowTarget(ShopArea.Storage, bag), dispatch, 0, wrong),
+        Check(shop.Get<ShopItemActions>().DropOn(new ShopWindowTarget(new ShopWindowTarget(ShopArea.Storage, bag), dispatch, 0, wrong),
             new ShopWindowTarget(ShopArea.Storage, engineering)) == ItemDropResult.Accept && wrong.Lifecycle == ItemLifecycle.Destroyed &&
             dispatch.NextExport() < 0 && engineering.Storage != null &&
             !engineering.Categories.Contains(Id("category/supply_crate")), "the engineering card opens the engineering crate through a nested card drop");
         using var spare = factory.Create(Id("item/med_keycard"));
         Check(shop.Storage.Place(spare, 0, 0) && crate.Get<IItemDropTarget>().OnDropItem.Invoke(spare, ItemDropPhase.Use) == ItemDropResult.Pass && spare.Lifecycle == ItemLifecycle.Alive &&
-            shop.TryEject(ShopArea.Counter,0,0), "open seal does not spend another card and contents can be removed");
+            shop.Get<ShopItemActions>().TryEject(ShopArea.Counter,0,0), "open seal does not spend another card and contents can be removed");
         Check(shop.Get<ShopOrderBoard>().TryDeliverOrder(order) && order.Delivered && goods.Lifecycle == ItemLifecycle.Destroyed,
             "deliver the original goods after opening the crate");
         var locker = factory.Create(TestCase);
@@ -189,7 +189,7 @@ internal static partial class Program
         Check(!externalContents.ContainedItems.Any() && held.Contains(sample) && sample.Get<IItemTemperature>().Temperature > 0,
             "sealed mod stock receives ownership and ambient heat through the ordinary contents binding");
         Check(locker.Storage is ILockableStorage { IsLocked: true } &&
-            shop.TryDropOn(ShopArea.Storage,1,7,ShopArea.Storage,0,7) && locker.Storage is TestSupplyLocker &&
+            shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage,1,7,ShopArea.Storage,0,7) && locker.Storage is TestSupplyLocker &&
             reusableKey.Lifecycle == ItemLifecycle.Alive,
             "an external storage receives the original drop itself and decides to keep its reusable key");
 
@@ -207,12 +207,12 @@ internal static partial class Program
             !loose.Get<ILockableStorage>().IsLocked && looseKey.Lifecycle == ItemLifecycle.Destroyed,
             "standalone interaction has no shop possession dependency");
         dispatchTarget.Subscribe(Listen);
-        Check(shop.TryDropOn(ShopArea.Storage, 0, 0, ShopArea.Storage, 0, 7) && calls == 1 &&
+        Check(shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 0, 0, ShopArea.Storage, 0, 7) && calls == 1 &&
             shop.Storage.Contains(spare), "a second listener can handle a drop after unlock");
         dispatchTarget.Unsubscribe(Listen);
         Check(shop.Storage.Export(spare) && dispatch.TryPutItem(spare, 0), "move the same card into the source bag");
         var nestedCard = new ShopWindowTarget(new ShopWindowTarget(ShopArea.Storage, bag), dispatch, 0, spare);
-        Check(shop.DropOn(nestedCard, new ShopWindowTarget(ShopArea.Storage, locker)) == ItemDropResult.Accept && calls == 1 &&
+        Check(shop.Get<ShopItemActions>().DropOn(nestedCard, new ShopWindowTarget(ShopArea.Storage, locker)) == ItemDropResult.Accept && calls == 1 &&
             dispatch.NextExport() < 0 &&
             locker.Storage.GetSlot(0)?.Item == spare, "after unsubscribing ordinary placement handles the same drop");
     }

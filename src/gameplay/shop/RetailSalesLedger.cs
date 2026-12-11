@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Components;
@@ -39,7 +40,7 @@ internal sealed class RetailSalesLedger : IHostStateComponent,IHostComponentLife
     {
         if (count==0) return;
         shop.Get<ShopInvestigation>().Record(shop.Player,Fraud,fraud); shop.Get<ShopInvestigation>().Record(shop.Player,Endangerment,harm);
-        var ll=shop.Player.Reputation.ForFaction(FactionRanks.Lower); var ul=shop.Player.Reputation.ForFaction(FactionRanks.Upper);
+        var ll=shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Lower); var ul=shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Upper);
         double l=Math.Max(0,ll.Amount),u=Math.Max(0,ul.Amount);
         decimal ratio=l+u>0?(decimal)(u/(l+u)):.5m;
         decimal llLoss=goods*(1-ratio)+lower,ulLoss=goods*ratio+upper;

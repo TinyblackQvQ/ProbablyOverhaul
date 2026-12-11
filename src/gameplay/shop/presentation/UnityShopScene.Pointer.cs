@@ -403,7 +403,7 @@ public partial class UnityShopScene
     internal bool SetQuickTool(ShopWindowTarget target, bool sticky)
     {
         ClearQuickTool();
-        if (!shop.CanSelectTool(target)) return false;
+        if (!shop.Get<ShopItemActions>().CanSelectTool(target)) return false;
         quickTool = target;
         quickToolSticky = sticky;
         var selectionSound = target.Item.TryGet<Gameplay.IItemInteractionSounds>(out var sounds) ? sounds.Select : null;
@@ -507,7 +507,7 @@ public partial class UnityShopScene
         var item = view.Grid.GetItem(cell.x, cell.y);
         if (item == null) { ClearLongPress(); return; }
         var target = new ShopWindowTarget(area, item);
-        if (shop.DispatchItemInput(target, new Gameplay.ItemInputEvent(item, Gameplay.ItemInputKind.PointerDown,
+        if (shop.Get<ShopItemActions>().DispatchItemInput(target, new Gameplay.ItemInputEvent(item, Gameplay.ItemInputKind.PointerDown,
             pointerButton: 0, screenX: pointer.pressPosition.x, screenY: pointer.pressPosition.y,
             shift: ModifierShift, control: ModifierCtrl, alt: ModifierAlt,
             target: Gameplay.ToolTarget.ForItem(item, VisitTradeStock.Contains(shop.CurrentVisit, item)))) == Gameplay.ItemInputResult.Block)
@@ -543,7 +543,7 @@ public partial class UnityShopScene
             var target = new ShopWindowTarget(area, item);
             if (DispatchPointerInteraction(target, Gameplay.ItemInteractionKind.DragBegin,
                 Gameplay.ToolTarget.ForItem(item, VisitTradeStock.Contains(shop.CurrentVisit, item)), 0, 1, pointer.pressPosition,
-                !shop.CanInteractWith(target)) != Gameplay.ItemInteractionResult.Pass) return;
+                !shop.Get<ShopItemActions>().CanInteractWith(target)) != Gameplay.ItemInteractionResult.Pass) return;
             if (area != groupArea || !group.Contains(item))
             {
                 ClearGroup();
@@ -559,7 +559,7 @@ public partial class UnityShopScene
 
     internal bool PickShopItem(ShopWindowTarget hit)
     {
-        if (hit != null && shop.PickClicked(hit)) return true;
+        if (hit != null && shop.Get<ShopItemActions>().PickClicked(hit)) return true;
         var toolTarget = quickTool;
         if (toolTarget == null) return false;
         bool sticky = quickToolSticky;
@@ -575,9 +575,9 @@ public partial class UnityShopScene
         if (self && !toolTarget.Item.TryGet<Gameplay.IPlayerItemUse>(out _) &&
             !toolTarget.Item.TryGet<Machines.IManualMachineAction>(out _)) return true;
         bool opensWindow = false;
-        bool used = self ? shop.TryActivate(toolTarget)
-            : hit != null ? shop.TryUseOn(toolTarget, hit, out opensWindow)
-            : shop.TryUseTool(toolTarget, Gameplay.ToolTarget.Empty, out opensWindow);
+        bool used = self ? shop.Get<ShopItemActions>().TryActivate(toolTarget)
+            : hit != null ? shop.Get<ShopItemActions>().TryUseOn(toolTarget, hit, out opensWindow)
+            : shop.Get<ShopItemActions>().TryUseTool(toolTarget, Gameplay.ToolTarget.Empty, out opensWindow);
         FinishQuickToolUse(toolTarget, sticky, used, !self && (opensWindow || OpensToolView(toolTarget.Item)));
         return true;
     }
@@ -595,7 +595,7 @@ public partial class UnityShopScene
             FinishQuickToolUse(toolTarget, sticky, handled, handled && OpensToolView(toolTarget.Item));
             return true;
         }
-        bool used = shop.TryUseTool(toolTarget, controlTarget, out bool opensWindow);
+        bool used = shop.Get<ShopItemActions>().TryUseTool(toolTarget, controlTarget, out bool opensWindow);
         if (!used && !toolTarget.Item.TryGet<Gameplay.IEquippable>(out _) && fallbackItem != null)
             return PickShopItem(fallbackItem);
         FinishQuickToolUse(toolTarget, sticky, used, opensWindow || OpensToolView(toolTarget.Item));
@@ -610,7 +610,7 @@ public partial class UnityShopScene
 
     private void FinishQuickToolUse(ShopWindowTarget toolTarget, bool sticky, bool used, bool openToolWindow)
     {
-        if (!sticky || !shop.CanSelectTool(toolTarget)) ClearQuickTool();
+        if (!sticky || !shop.Get<ShopItemActions>().CanSelectTool(toolTarget)) ClearQuickTool();
         else if (used) InvalidateToolTargets();
         if (used)
         {
@@ -631,7 +631,7 @@ public partial class UnityShopScene
         var item = target.Item;
         if (DispatchPointerInteraction(target, Gameplay.ItemInteractionKind.DoubleClick,
             Gameplay.ToolTarget.ForItem(item, VisitTradeStock.Contains(shop.CurrentVisit, target.Root)),
-            0, 2, screenPoint ?? Input.mousePosition, !shop.CanInteractWith(target)) != Gameplay.ItemInteractionResult.Pass) return;
+            0, 2, screenPoint ?? Input.mousePosition, !shop.Get<ShopItemActions>().CanInteractWith(target)) != Gameplay.ItemInteractionResult.Pass) return;
         if (item.TryGet<IItemWindow>(out var window) && window is ITargetToolWindow && SetQuickTool(target, sticky: false)) return;
         if (ToggleItemWindow(target, anchor, screenPoint)) return;
         if ((item.TryGet<Gameplay.IItemTargetTool>(out _) || item.TryGet<Gameplay.IEquippable>(out _)) &&
@@ -640,7 +640,7 @@ public partial class UnityShopScene
             SetQuickTool(target, sticky: false);
             return;
         }
-        if (shop.TryActivate(target))
+        if (shop.Get<ShopItemActions>().TryActivate(target))
         {
             RefreshItems(GetView(target.Area));
             UpdateInventories();
@@ -677,7 +677,7 @@ public partial class UnityShopScene
         }
         if (clicked != null && DispatchPointerInteraction(new ShopWindowTarget(area, clicked),
             Gameplay.ItemInteractionKind.Click, Gameplay.ToolTarget.ForItem(clicked, VisitTradeStock.Contains(shop.CurrentVisit, clicked)),
-            0, pointer.clickCount, pointer.position, !shop.CanInteractWith(new ShopWindowTarget(area, clicked))) != Gameplay.ItemInteractionResult.Pass)
+            0, pointer.clickCount, pointer.position, !shop.Get<ShopItemActions>().CanInteractWith(new ShopWindowTarget(area, clicked))) != Gameplay.ItemInteractionResult.Pass)
             return;
         EventSystem.current.SetSelectedGameObject(view.Cells[cell.x, cell.y].gameObject, pointer);
         ClearGroup();
@@ -812,7 +812,7 @@ public partial class UnityShopScene
                 else if (group.Count == 1 && old.Grid.GetItem(grab.x, grab.y) is IGameItem item && group.Contains(item))
                 {
                     int origin = old.Grid.Position(item).OriginIndex;
-                    var interaction = shop.DropOn(groupArea, grab.x, grab.y, destination, drop.Value.Cell.x, drop.Value.Cell.y);
+                    var interaction = shop.Get<ShopItemActions>().DropOn(groupArea, grab.x, grab.y, destination, drop.Value.Cell.x, drop.Value.Cell.y);
                     bool used = interaction == Gameplay.ItemDropResult.Accept;
                     placed = used;
                     if (interaction == Gameplay.ItemDropResult.Pass)
@@ -842,7 +842,7 @@ public partial class UnityShopScene
             UpdateInventories();
         }
         else if (dropSlot is { } slot &&
-            slot.Index >= 0 && shop.CanOpenWindow(slot.Target))
+            slot.Index >= 0 && shop.Get<ShopItemActions>().CanOpenWindow(slot.Target))
         {
             if (slot.Item == null) PlaceInventorySelection(pointer);
             else if (!TryExchangeAtPointer(pointer))
@@ -851,7 +851,7 @@ public partial class UnityShopScene
                 foreach (var item in group)
                 {
                     var source = new ShopWindowTarget(groupArea, item);
-                    if (shop.DropOn(source, target) == Gameplay.ItemDropResult.Accept && item.Lifecycle == ItemLifecycle.Alive && OpensToolView(item)) PresentInspection(source);
+                    if (shop.Get<ShopItemActions>().DropOn(source, target) == Gameplay.ItemDropResult.Accept && item.Lifecycle == ItemLifecycle.Alive && OpensToolView(item)) PresentInspection(source);
                 }
             }
             RefreshItems(old);
@@ -864,7 +864,7 @@ public partial class UnityShopScene
             {
                 if (group.Count == 1 && old.Grid.GetItem(grab.x, grab.y) is IGameItem singleItem &&
                     singleItem.TryGet<Gameplay.IEquippable>(out _) &&
-                    shop.TryUseTool(new ShopWindowTarget(groupArea, singleItem), Gameplay.ToolTarget.ForControl(fixture.ControlKey), out bool opensWindow))
+                    shop.Get<ShopItemActions>().TryUseTool(new ShopWindowTarget(groupArea, singleItem), Gameplay.ToolTarget.ForControl(fixture.ControlKey), out bool opensWindow))
                 {
                     if (opensWindow && singleItem.Lifecycle == ItemLifecycle.Alive)
                         PresentInspection(new ShopWindowTarget(groupArea, singleItem));

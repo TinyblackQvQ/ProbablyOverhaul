@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Presentation;
 using ProbablyOverhaul.Scenes;
@@ -31,7 +32,7 @@ internal sealed class ScavengingWindow : IWindow, Runtime.IUpdatable
         panel.gameObject.AddComponent<ShopPaperDrag>();
         Button Bind(string slot,System.Action action) =>
             WindowUI.Button(artwork.Slot(parts,slot).GetComponent<Image>(),action);
-        search = Bind("search",() => { scene.Session.TryDoOutingActivity(); Refresh(); });
+        search = Bind("search",() => { scene.Session.Get<ShopTravel>().TryDoOutingActivity(); Refresh(); });
         Bind("return",scene.RequestReturn);
         rules = scene.Session.Player.Get<Scavenging.ScavengingRisk>();
         rules.Changed += Dirty;
@@ -49,7 +50,7 @@ internal sealed class ScavengingWindow : IWindow, Runtime.IUpdatable
     {
         dirty = false;
         languageRevision = scene.Session.Texts.Revision;
-        var activity = scene.Session.CurrentDestination.Activity;
+        var activity = scene.Session.Get<ShopTravel>().CurrentDestination.Activity;
         using var lines = activity.Describe(scene.Session).GetEnumerator();
         foreach (string key in new[] { "attempts","minor","major" })
             artwork.Slot(parts,key).GetComponent<TMP_Text>().text = lines.MoveNext() ? lines.Current.Resolve(scene.Session.Text) : "";

@@ -77,7 +77,7 @@ internal sealed class ChemicalScanner : WaterInspectionTool, IMeasuredLabelTool,
     internal bool Correct(IGameItem target,ShopSession shop) => CanCorrect(target,shop) &&
         (target.TryGet<IFinishedChemical>(out var product) ? product.MatchLabel() : Match(target,shop));
     internal bool CanChallenge(IGameItem target,ShopSession shop) => target.TryGet<IFinishedChemical>(out var product)
-        ? VisitTradeStock.Contains(shop.CurrentVisit, target) && shop.CanDiscussTrade && !shop.Conversation.IsActive && !product.PurityExposed && product.LabelGrade != product.ActualGrade
+        ? VisitTradeStock.Contains(shop.CurrentVisit, target) && shop.Get<ShopCounterTrade>().CanDiscussTrade && !shop.Get<DialogueSession>().IsActive && !product.PurityExposed && product.LabelGrade != product.ActualGrade
         : CanConfront(target,shop);
     internal bool Challenge(IGameItem target,ShopSession shop)
     {
@@ -88,7 +88,7 @@ internal sealed class ChemicalScanner : WaterInspectionTool, IMeasuredLabelTool,
         { 6 => "starch", 5 => "junk", 4 => "cut", 3 => "street", 2 => "near_pharma", 1 => "pharma", _ => "incorrect" };
         var visit = shop.CurrentVisit;
         var speaker = shop.CurrentCustomerName;
-        shop.Conversation.Open(new Conversation("player",key => key == "player"
+        shop.Get<DialogueSession>().Open(new Conversation("player",key => key == "player"
             ? new DialogueLine(null,Text[reason+"_player"],"customer") { Position = DialogueSpeakerPosition.Player }
             : new DialogueLine(speaker,Text[reason+"_customer"])));
         product.MatchLabel();

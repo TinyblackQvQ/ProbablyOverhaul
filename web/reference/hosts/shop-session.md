@@ -23,7 +23,7 @@ if (shop.TryGet<ISupplyLedger>(out var ledger))
 
 完整挂载步骤见 [6. 宿主服务与事件协作](/guide/getting-started/events-and-hosts)。
 
-## 默认挂载的公开契约 · 36
+## 默认挂载的公开契约 · 49
 
 <TableFilter placeholder="搜索契约、实现类型或所属模块...">
 
@@ -32,37 +32,50 @@ if (shop.TryGet<ISupplyLedger>(out var ledger))
 | [`AlarmWatch`](/reference/api/probablyoverhaul-shop#alarmwatch) | `AlarmWatch` | gameplay/shop · `SecurityAlarm.cs:167` | — |
 | [`ChargingRules`](/reference/api/probablyoverhaul-machines#chargingrules) | `ChargingRules` | gameplay/machines · `ChargingEquipment.cs:49` | Charging amounts belong to each shop. Network benefits are derived from its entitlements. |
 | [`CommissaryInventory`](/reference/api/probablyoverhaul-shop#commissaryinventory) | `CommissaryInventory` | gameplay/shop · `CommissaryStock.cs:48` | — |
-| [`CounterSecuritySession`](/reference/api/probablyoverhaul-shop#countersecuritysession) | `CounterSecuritySession` | gameplay/shop · `CounterSecurity.cs:407` | — |
+| [`CounterSecuritySession`](/reference/api/probablyoverhaul-shop#countersecuritysession) | `CounterSecuritySession` | gameplay/shop · `CounterSecurity.cs:409` | — |
+| [`DialogueSession`](/reference/api/probablyoverhaul-dialogue#dialoguesession) | `DialogueSession` | gameplay/registration · `ShopRegistration.cs:21` | Executes the supplied conversation. Only the active UI binding is local to the executor. |
 | [`DisplaySignals`](/reference/api/probablyoverhaul-shop#displaysignals) | `DisplaySignals` | gameplay/shop · `BlackLamp.cs:30` | — |
-| [`EquipmentSupplierAccess`](/reference/api/probablyoverhaul-shop#equipmentsupplieraccess) | `EquipmentSupplierAccess` | gameplay/shop · `FirearmLicensing.cs:98` | — |
+| [`EquipmentSupplierAccess`](/reference/api/probablyoverhaul-shop#equipmentsupplieraccess) | `EquipmentSupplierAccess` | gameplay/shop · `FirearmLicensing.cs:99` | — |
 | [`IAnimalRoamingArea`](/reference/api/probablyoverhaul-agriculture#ianimalroamingarea) | `ShopAnimalAreas` | gameplay/agriculture · `HusbandryContent.cs:25` | — |
 | [`ICounterBarterDelivery`](/reference/api/probablyoverhaul-shop#icounterbarterdelivery) | `VanillaBarterDelivery` | adapters/vanilla · `InstalledGameContent.cs:39` | Shop policy for moving newly purchased front-counter barter items to the player's inventory. |
-| [`ICounterSecurityRules`](/reference/api/probablyoverhaul-shop#icountersecurityrules) | `DefaultCounterSecurityRules` | gameplay/shop · `CounterSecurity.cs:233` | Shop-wide evidence and settlement. A visitor may bind its own rules for that visit. |
+| [`ICounterSecurityRules`](/reference/api/probablyoverhaul-shop#icountersecurityrules) | `DefaultCounterSecurityRules` | gameplay/shop · `CounterSecurity.cs:235` | Shop-wide evidence and settlement. A visitor may bind its own rules for that visit. |
 | [`ICounterShotDialogue`](/reference/api/probablyoverhaul-shop#icountershotdialogue) | `CounterShotDialogue` | gameplay/shop · `ShopPublicServices.cs:22` | Common officer arrival and verdict for a shop. Return null for a stage without dialogue. A visitor's IShotConversation takes precedence for its verdict. The session persists the active line. |
-| [`IShopElectricityAccount`](/reference/api/probablyoverhaul-shop#ishopelectricityaccount) | `ConverterBill` | gameplay/shop · `NightServices.cs:310` | The shop's electricity account, shared by all metered sources held by its player. |
-| [`IShopNightCycle`](/reference/api/probablyoverhaul-shop#ishopnightcycle) | `ShopNightCycle` | gameplay/registration · `ShopRegistration.cs:36` | Coordinates overnight item processing for one shop. |
-| [`IShopRunStatistics`](/reference/api/probablyoverhaul-shop#ishoprunstatistics) | `ShopRunStatistics` | gameplay/shop · `ShopRunStatisticsRegistration.cs:16` | One shop's operating history. Content providers record completed business at its source. |
-| [`IShopSeizureRules`](/reference/api/probablyoverhaul-shop#ishopseizurerules) | `StockSeizureRules` | gameplay/shop · `NightServices.cs:309` | Shop policy for burglary and repossession. A protected branch is never searched. The shop enforces physical access before consulting this policy. |
-| [`NetworkAccount`](/reference/api/probablyoverhaul-shop#networkaccount) | `NetworkAccount` | gameplay/shop · `NetworkUpgrade.cs:184` | — |
-| [`ProjectorDisplay`](/reference/api/probablyoverhaul-machines#projectordisplay) | `ProjectorDisplay` | gameplay/machines · `HeavyEquipment.cs:50` | The display bonus earned by the last powered projector for this shop day. |
+| [`IShopElectricityAccount`](/reference/api/probablyoverhaul-shop#ishopelectricityaccount) | `ConverterBill` | gameplay/shop · `NightServices.cs:311` | The shop's electricity account, shared by all metered sources held by its player. |
+| [`IShopNightCycle`](/reference/api/probablyoverhaul-shop#ishopnightcycle) | `ShopNightCycle` | gameplay/registration · `ShopRegistration.cs:53` | Coordinates overnight item processing for one shop. |
+| [`IShopRunStatistics`](/reference/api/probablyoverhaul-shop#ishoprunstatistics) | `ShopRunStatistics` | gameplay/shop · `ShopRunStatisticsRegistration.cs:20` | One shop's operating history. Content providers record completed business at its source. |
+| [`IShopSeizureRules`](/reference/api/probablyoverhaul-shop#ishopseizurerules) | `StockSeizureRules` | gameplay/shop · `NightServices.cs:310` | Shop policy for burglary and repossession. A protected branch is never searched. The shop enforces physical access before consulting this policy. |
+| [`NetworkAccount`](/reference/api/probablyoverhaul-shop#networkaccount) | `NetworkAccount` | gameplay/shop · `NetworkUpgrade.cs:187` | — |
+| [`ProjectorDisplay`](/reference/api/probablyoverhaul-machines#projectordisplay) | `ProjectorDisplay` | gameplay/machines · `HeavyEquipment.cs:51` | The display bonus earned by the last powered projector for this shop day. |
+| [`RunOpening`](/reference/api/probablyoverhaul-newgame#runopening) | `RunOpening` | hosts/shop · `ShopSession.cs:86` | — |
+| [`RunOutcome`](/reference/api/probablyoverhaul-newgame#runoutcome) | `RunOutcome` | hosts/shop · `ShopSession.cs:85` | The ending reached by this run and any countdown still in progress. |
 | [`ScavengingConditions`](/reference/api/probablyoverhaul-scavenging#scavengingconditions) | `ScavengingConditions` | gameplay/scavenging · `ScavengingContent.cs:14` | Site-specific bonuses for this shop, including forecasts before departure. |
-| [`ShopAppraisal`](/reference/api/probablyoverhaul-shop#shopappraisal) | `ShopAppraisal` | gameplay/shop · `AppraisalGuild.cs:43` | — |
-| [`ShopCalendar`](/reference/api/probablyoverhaul-shop#shopcalendar) | `ShopCalendar` | gameplay/shop · `ShopCalendar.cs:19` | — |
+| [`ShopAppraisal`](/reference/api/probablyoverhaul-shop#shopappraisal) | `ShopAppraisal` | gameplay/shop · `AppraisalGuild.cs:44` | — |
+| [`ShopAttraction`](/reference/api/probablyoverhaul-shop#shopattraction) | `ShopAttraction` | gameplay/registration · `ShopRegistration.cs:31` | — |
+| [`ShopCalendar`](/reference/api/probablyoverhaul-shop#shopcalendar) | `ShopCalendar` | gameplay/shop · `ShopCalendar.cs:21` | — |
 | [`ShopCassettePlayer`](/reference/api/probablyoverhaul-shop#shopcassetteplayer) | `ShopCassettePlayer` | gameplay/shop · `ShopCassettePlayer.cs:21` | Playback belongs to the shop's cassette deck. A mounted audio presenter plays the requested track. |
-| [`ShopDocuments`](/reference/api/probablyoverhaul-shop#shopdocuments) | `ShopDocuments` | gameplay/shop · `IssuedDocuments.cs:137` | — |
+| [`ShopConfirmations`](/reference/api/probablyoverhaul-shop#shopconfirmations) | `ShopConfirmations` | gameplay/registration · `ShopRegistration.cs:25` | — |
+| [`ShopCounterTrade`](/reference/api/probablyoverhaul-shop#shopcountertrade) | `ShopCounterTrade` | gameplay/registration · `ShopRegistration.cs:27` | — |
+| [`ShopDialogueHistory`](/reference/api/probablyoverhaul-shop#shopdialoguehistory) | `ShopDialogueHistory` | gameplay/registration · `ShopRegistration.cs:22` | Lines recorded during this shop day in playback order, shared by all views of the recorder. |
+| [`ShopDocuments`](/reference/api/probablyoverhaul-shop#shopdocuments) | `ShopDocuments` | gameplay/shop · `IssuedDocuments.cs:139` | — |
 | [`ShopFacilities`](/reference/api/probablyoverhaul-shop#shopfacilities) | `ShopFacilities` | gameplay/shop · `RetailFacilityContent.cs:117` | An installed facility is a shop-owned physical item with the same storage and window contracts as other items. |
-| [`ShopInvestigation`](/reference/api/probablyoverhaul-shop#shopinvestigation) | `ShopInvestigation` | gameplay/shop · `ShopInvestigation.cs:225` | Evidence from shop transactions. Each incident contributes to one crime's outstanding value. |
-| [`ShopMarketDay`](/reference/api/probablyoverhaul-shop#shopmarketday) | `ShopMarketDay` | gameplay/shop · `WorldMarketCalendar.cs:40` | Tracks delivery of a shared world's daily market to this particular shop. |
-| [`ShopNightPhases`](/reference/api/probablyoverhaul-shop#shopnightphases) | `ShopNightPhases` | gameplay/registration · `ShopRegistration.cs:35` | Runs the registered item phases and thermal simulation in one shop's execution scope. |
-| [`ShopNightServices`](/reference/api/probablyoverhaul-shop#shopnightservices) | `ShopNightServices` | gameplay/shop · `NightServices.cs:266` | — |
+| [`ShopInvestigation`](/reference/api/probablyoverhaul-shop#shopinvestigation) | `ShopInvestigation` | gameplay/shop · `ShopInvestigation.cs:226` | Evidence from shop transactions. Each incident contributes to one crime's outstanding value. |
+| [`ShopItemActions`](/reference/api/probablyoverhaul-shop#shopitemactions) | `ShopItemActions` | gameplay/registration · `ShopRegistration.cs:24` | — |
+| [`ShopMarketDay`](/reference/api/probablyoverhaul-shop#shopmarketday) | `ShopMarketDay` | gameplay/shop · `WorldMarketCalendar.cs:41` | Tracks delivery of a shared world's daily market to this particular shop. |
+| [`ShopNightPhases`](/reference/api/probablyoverhaul-shop#shopnightphases) | `ShopNightPhases` | gameplay/registration · `ShopRegistration.cs:52` | Runs the registered item phases and thermal simulation in one shop's execution scope. |
+| [`ShopNightServices`](/reference/api/probablyoverhaul-shop#shopnightservices) | `ShopNightServices` | gameplay/shop · `NightServices.cs:267` | — |
 | [`ShopOrderBoard`](/reference/api/probablyoverhaul-shop#shoporderboard) | `ShopOrderBoard` | gameplay/shop · `ShopOrders.cs:95` | — |
+| [`ShopPhoneServices`](/reference/api/probablyoverhaul-shop#shopphoneservices) | `ShopPhoneServices` | gameplay/registration · `ShopRegistration.cs:32` | — |
 | [`ShopPromotion`](/reference/api/probablyoverhaul-shop#shoppromotion) | `ShopPromotion` | gameplay/shop · `ShopImprovements.cs:23` | — |
-| [`ShopTenancy`](/reference/api/probablyoverhaul-shop#shoptenancy) | `ShopTenancy` | gameplay/shop · `ShopTenancy.cs:45` | — |
-| [`ShopVisitQueue`](/reference/api/probablyoverhaul-shop#shopvisitqueue) | `ShopVisitQueue` | gameplay/registration · `ShopRegistration.cs:17` | Waiting visits, invitations and daily admission history for one shop. |
+| [`ShopSalesHistory`](/reference/api/probablyoverhaul-shop#shopsaleshistory) | `ShopSalesHistory` | gameplay/registration · `ShopRegistration.cs:29` | — |
+| [`ShopServiceAccess`](/reference/api/probablyoverhaul-shop#shopserviceaccess) | `ShopServiceAccess` | gameplay/registration · `ShopRegistration.cs:30` | — |
+| [`ShopStorefront`](/reference/api/probablyoverhaul-shop#shopstorefront) | `ShopStorefront` | gameplay/registration · `ShopRegistration.cs:26` | — |
+| [`ShopTenancy`](/reference/api/probablyoverhaul-shop#shoptenancy) | `ShopTenancy` | gameplay/shop · `ShopTenancy.cs:46` | — |
+| [`ShopTravel`](/reference/api/probablyoverhaul-shop#shoptravel) | `ShopTravel` | gameplay/registration · `ShopRegistration.cs:28` | — |
+| [`ShopVisitQueue`](/reference/api/probablyoverhaul-shop#shopvisitqueue) | `ShopVisitQueue` | gameplay/registration · `ShopRegistration.cs:23` | Waiting visits, invitations and daily admission history for one shop. |
 | [`ShopWaterSupply`](/reference/api/probablyoverhaul-chemistry#shopwatersupply) | `ShopWaterSupply` | gameplay/chemistry · `ShopWaterSupply.cs:54` | — |
-| [`StorefrontSecurity`](/reference/api/probablyoverhaul-shop#storefrontsecurity) | `StorefrontSecurity` | gameplay/shop · `StorefrontNight.cs:24` | — |
+| [`StorefrontSecurity`](/reference/api/probablyoverhaul-shop#storefrontsecurity) | `StorefrontSecurity` | gameplay/shop · `StorefrontNight.cs:25` | — |
 | [`SupplierAccess`](/reference/api/probablyoverhaul-agriculture#supplieraccess) | `SupplierAccess` | gameplay/agriculture · `FarmConnections.cs:53` | Merchandise and services accessible to this shop. Suppliers may grant these independently of a network purchase. |
-| [`SupplierContracts`](/reference/api/probablyoverhaul-shop#suppliercontracts) | `SupplierContracts` | gameplay/shop · `SupplierContacts.cs:36` | — |
+| [`SupplierContracts`](/reference/api/probablyoverhaul-shop#suppliercontracts) | `SupplierContracts` | gameplay/shop · `SupplierContacts.cs:37` | — |
 | [`SupplierDisplay`](/reference/api/probablyoverhaul-shop#supplierdisplay) | `SupplierDisplay` | gameplay/shop · `EquipmentSuppliers.cs:110` | — |
 | [`TradeFeedbackLedger`](/reference/api/probablyoverhaul-shop#tradefeedbackledger) | `TradeFeedbackLedger` | gameplay/shop · `TradeFeedback.cs:904` | Persists buyer snapshots, accumulated fraud/harm counters, queued notes, and returning visitors across days. |
 

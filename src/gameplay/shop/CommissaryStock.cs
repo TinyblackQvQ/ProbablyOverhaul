@@ -55,20 +55,20 @@ public sealed class CommissaryInventory : IHostStateComponent
     internal int ProvisionRevision { get; private set; }
     private readonly Dictionary<ResourceId,int> provisions = new();
     public int CommissaryQuantity(CommissaryProduct p) => provisions.TryGetValue(p.Id, out int n) ? n : 0;
-    public bool CanBuyProvision(CommissaryProduct p) => ownerShop.CurrentDestination?.Id.Equals(OutingEvents.Commissary) == true &&
+    public bool CanBuyProvision(CommissaryProduct p) => ownerShop.Get<ShopTravel>().CurrentDestination?.Id.Equals(OutingEvents.Commissary) == true &&
         p != null && ownerShop.Catalog.Results.Get(BuiltInFlows.CommissaryProducts).TryGetValue(p.Id, out var registered) && registered == p &&
-        CommissaryQuantity(p) > 0 && ownerShop.Player.Properties.Get(CommissaryStock.Credit) >= p.Price;
+        CommissaryQuantity(p) > 0 && ownerShop.Player.Get<PlayerProperties>().Get(CommissaryStock.Credit) >= p.Price;
     public bool TryBuyProvision(CommissaryProduct p)
     {
         ownerShop.RequireServiceAccess();
         if (!CanBuyProvision(p)) return false;
         using var transfer = ItemPossession.BeginTransfer();
-        var credit = ownerShop.Player.Properties.GetProperty(CommissaryStock.Credit);
+        var credit = ownerShop.Player.Get<PlayerProperties>().GetProperty(CommissaryStock.Credit);
         int balance = credit.Value - p.Price;
         var item = ownerShop.ItemFactory.Create(p.Item);
         try
         {
-            if (!ownerShop.DropOnOutingGround(item)) return false;
+            if (!ownerShop.Get<ShopTravel>().DropOnOutingGround(item)) return false;
             provisions[p.Id]--;
             ProvisionRevision++;
             item.TransferOwnership(ownerShop.Player.OwnerId);
@@ -118,13 +118,13 @@ public sealed class CommissaryInventory : IHostStateComponent
     internal List<IGameItem> RedemptionItems()
     {
         var result = ownerShop.OwnedItems(accessibleOnly:true);
-        result.AddRange(ownerShop.OutingItems());
+        result.AddRange(ownerShop.Get<ShopTravel>().OutingItems());
         return result;
     }
     public void RedeemCommissaryStamps()
     {
         ownerShop.RequireServiceAccess();
-        if (ownerShop.CurrentDestination?.Id.Equals(OutingEvents.Commissary) != true) return;
+        if (ownerShop.Get<ShopTravel>().CurrentDestination?.Id.Equals(OutingEvents.Commissary) != true) return;
         foreach (var item in RedemptionItems())
             if (item.TryGet<ICommissaryStamp>(out var stamp)) stamp.TryUse(ownerShop.Player);
     }

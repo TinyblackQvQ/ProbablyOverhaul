@@ -109,8 +109,8 @@ internal sealed class NetworkWindow : ShopInformationSheet
         foreach (var service in Shop.Catalog.PhoneServices)
         {
             entries[service.Id] = new Entry { Name=service.LocalizedName?.Resolve(Shop.Text) ?? service.Name,
-                Description=() => service.Description, Price=() => service.Cost, Purchased=() => Shop.HasPhoneUpgrade(service.Id),
-                CanBuy=() => Shop.CanUsePhoneService(service),Buy=() => Shop.TryUsePhoneService(service.Id) };
+                Description=() => service.Description, Price=() => service.Cost, Purchased=() => Shop.Get<ShopPhoneServices>().HasPhoneUpgrade(service.Id),
+                CanBuy=() => Shop.Get<ShopPhoneServices>().CanUsePhoneService(service),Buy=() => Shop.Get<ShopPhoneServices>().TryUsePhoneService(service.Id) };
             Place(service.Id,service.Group ?? Text("title"));
         }
         scroll = Skin.BindScroll(Parts,Slot("grid"));

@@ -62,7 +62,7 @@ public class ShopReputationWindow : IWindow, IWindowFocus
         foreach (var faction in shop.Catalog.Factions)
         {
             if (!faction.Visible.Value(shop)) continue;
-            var standing = shop.Player.Reputation.ForFaction(faction.Id);
+            var standing = shop.Player.Get<PlayerReputation>().ForFaction(faction.Id);
             var row = art.Row();
             rows.Add(row.gameObject);
             row.reputationTitle.text = faction.Name.Resolve(shop.Text);

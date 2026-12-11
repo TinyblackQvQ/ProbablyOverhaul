@@ -63,7 +63,7 @@ public sealed class ScavengingDestination : OutsideDestinationDefinition, IScave
 
     internal ScavengingDestination(IItemLootTable loot, IItemRegistry items, I18n.TextCatalog texts)
         : base(OutingEvents.Dump, "dumping_ground", static _ => { }, DumpingGroundActivity.RecordDeliveries,
-            discovered: static shop => shop.Player.Properties.Get(ShopPlayerProperties.CanScavenge),
+            discovered: static shop => shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.CanScavenge),
             carriedItemsReturned: DumpingGroundActivity.Leave)
     {
         Preview = DefineFunction<Func<ShopSession, SearchPreview>>(DescribeSearch, nameof(Preview));
@@ -75,10 +75,10 @@ public sealed class ScavengingDestination : OutsideDestinationDefinition, IScave
     {
         var player = shop.Player;
         var rules = player.Get<ScavengingRisk>();
-        int personal = rules.AdjustLimit.Value(shop.Day, player.Properties.Get(ScavengingRisk.Attempts));
+        int personal = rules.AdjustLimit.Value(shop.Day, player.Get<PlayerProperties>().Get(ScavengingRisk.Attempts));
         long used = (long?)player.Get<PlayerOuting>().VisitData["searches"] ?? 0;
-        int done = player.Properties.Get(ScavengingRisk.Searches);
-        bool allowed = player.Properties.Get(ShopPlayerProperties.CanScavenge) && rules.CanSearch.Value(personal);
+        int done = player.Get<PlayerProperties>().Get(ScavengingRisk.Searches);
+        bool allowed = player.Get<PlayerProperties>().Get(ShopPlayerProperties.CanScavenge) && rules.CanSearch.Value(personal);
         var site = shop.Get<ScavengingConditions>();
         long available = allowed ? (long)personal + site.ExtraAttempts.Value - used : 0;
         bool canInjure = player.TryGet<IScavengingInjuries>(out var injuries);

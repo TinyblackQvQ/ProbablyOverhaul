@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Agriculture;
 using System;
@@ -19,7 +20,7 @@ internal static class CartelVisits
     private static StoryFlags Flags(ShopSession shop) => shop.Player.Get<StoryFlags>();
     private static int Target(ShopSession shop) => Flags(shop).Get("cartel.quantity", 10);
     private static int Purity(ShopSession shop) => Flags(shop).Get("cartel.purity", 40);
-    private static bool Active(ShopSession shop) => shop.Player.Properties.Get(ShopPlayerProperties.CartelAccess);
+    private static bool Active(ShopSession shop) => shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.CartelAccess);
     private static void Materials(ShopSession shop, int count = 3)
     {
         for (int i = 0; i < count; i++) shop.GiveCounterItem(StockItem.Item("dream_cap"), ShopArea.FrontCounter);
@@ -36,7 +37,7 @@ internal static class CartelVisits
             return new DialogueLine(Handler, text, n == 12 ? null : (n + 1).ToString(), n == 7 ? () => Materials(shop) : null);
         }, onEnd: (s, _) =>
         {
-            if (s.IsServiceIntroduced(ShopStoryContent.Insurance)) s.SetServiceUnlocked(ShopStoryContent.Insurance, false);
+            if (s.Get<ShopServiceAccess>().IsServiceIntroduced(ShopStoryContent.Insurance)) s.Get<ShopServiceAccess>().SetServiceUnlocked(ShopStoryContent.Insurance, false);
         }, priority: true).Register(plan, face);
         new StoryVisit("cartel/officer", "cartelSec", "Security Officer", (s, _) => Active(s) && s.Day == 2, (s, _, key) =>
         {
@@ -49,10 +50,10 @@ internal static class CartelVisits
                 leave: key == "report" ? () => s.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningSchedule.Customer("cartelSecSnitched")), true) : null);
         }).Register(plan, CustomerPortraits.Security);
         new StoryVisit("cartel/report", "cartelSecSnitched", "Cartel Handler", null, StoryVisit.Lines("name_cartel_handler", "dialog_cartel_snitched_", 9,
-            (n, s, _) => { if (n == 2) s.Player.Reputation.ForFaction(FactionRanks.Cartel).Change(-20); })).Register(plan, face);
+            (n, s, _) => { if (n == 2) s.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Cartel).Change(-20); })).Register(plan, face);
         new StoryVisit("cartel/checkin", "cartelHandlerCheckin", "Cartel Handler", (s, _) => Active(s) && s.Day % 7 == 4, (s, _, key) =>
         {
-            bool reliable = s.Player.Properties.GetOrDefault(ShopReputationProperties.DiscountedCartelMaterials);
+            bool reliable = s.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.DiscountedCartelMaterials);
             int cost = reliable ? -6 : -12;
             if (key == "4") return new DialogueLine(Handler, StoryVisit.Text("dialog_cartel_checkin_4"), choices: new[] {
                 new DialogueChoice(StoryVisit.Text("dialog_cartel_checkin_choice_ingredient", cost), "materials"),
@@ -63,7 +64,7 @@ internal static class CartelVisits
                 int line = key == "materials" ? 1 : key == "materials_2" ? 2 : 3;
                 bool last = line == (reliable ? 2 : 3);
                 return new DialogueLine(Handler, s.Texts.Bind(s.CurrentVisit.Customer, (reliable ? "reliable_" : "unreliable_") + line),
-                    last ? null : "materials_" + (line + 1), last ? () => { Materials(s); s.Player.Reputation.ForFaction(FactionRanks.Cartel).Change(cost); } : null);
+                    last ? null : "materials_" + (line + 1), last ? () => { Materials(s); s.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Cartel).Change(cost); } : null);
             }
             int n = int.Parse(key);
             return new DialogueLine(Handler, StoryVisit.Text("dialog_cartel_checkin_" + key, n == 2 ? Target(s) : Purity(s)), (n + 1).ToString());
@@ -140,14 +141,14 @@ internal static class CartelVisits
             }) });
         int count = (int?)visit["count"] ?? 0;
         double quality = (double?)visit["quality"] ?? 0;
-        var reputation = shop.Player.Reputation.ForFaction(FactionRanks.Cartel);
+        var reputation = shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Cartel);
         DialogueLine Say(string field, string next = null, Action leave = null, params object[] args)
         {
             var text = shop.Texts.Bind(shop.CurrentVisit.Customer, field);
             return new DialogueLine(Handler, args.Length == 0 ? (DialogueText)text : text.Format(args), next, leave);
         }
         int stage = flags.Get<int>("cartel.exitStage");
-        bool exit = shop.Player.Properties.GetOrDefault(ShopReputationProperties.CartelExitNegotiation) && reputation.Amount >= 100 + 25 * stage;
+        bool exit = shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.CartelExitNegotiation) && reputation.Amount >= 100 + 25 * stage;
         bool final = exit && stage >= 4;
         if (key == "receipt")
         {
@@ -156,7 +157,7 @@ internal static class CartelVisits
             return Say(count == target ? "met" : "exceeded", "purity_intro", () => reputation.Change(count));
         }
         if (key == "no_dust_2") return Say(key, "no_dust_3");
-        if (key == "no_dust_3" || key == "scam_3") return Say(key, leave: () => shop.FinishRun("cartel_retired"));
+        if (key == "no_dust_3" || key == "scam_3") return Say(key, leave: () => shop.Get<RunOutcome>().FinishRun("cartel_retired"));
         if (key == "short_2") return Say(key, "short_3", null, target);
         if (key == "short_3") return Say(key, "purity_intro", () => reputation.Change(-4 * (target - count)));
         if (key == "purity_intro") return Say(key, "purity_pause");
@@ -174,7 +175,7 @@ internal static class CartelVisits
         if (key == "pay" || key == "terms") return Say("pay", final ? "exit_1" : "bye", () =>
         {
             if (!final) { flags.Set("cartel.quantity", target + 5); flags.Set("cartel.purity", Math.Min(70, purity + 5)); }
-            shop.Player.Get<IPlayerWallet>().Add(150 + (long)shop.Player.Properties.GetOrDefault(ShopReputationProperties.CartelStipendPerStanding) * (int)reputation.Amount);
+            shop.Player.Get<IPlayerWallet>().Add(150 + (long)shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.CartelStipendPerStanding) * (int)reputation.Amount);
             if (count >= target && quality > purity - 5) shop.GiveCounterItem(StockItem.Item("chem_module"), ShopArea.FrontCounter);
             Materials(shop);
         });
@@ -186,7 +187,7 @@ internal static class CartelVisits
                 n == end ? null : "exit_" + (n + 1), n != end ? null : () =>
             {
                 flags.Set("cartel.exitStage", stage + 1);
-                if (final) { shop.Player.Properties.Set(ShopPlayerProperties.CartelAccess, false); shop.IntroduceService(ShopStoryContent.Insurance); }
+                if (final) { shop.Player.Get<PlayerProperties>().Set(ShopPlayerProperties.CartelAccess, false); shop.Get<ShopServiceAccess>().IntroduceService(ShopStoryContent.Insurance); }
             });
         }
         throw new InvalidOperationException("Unknown cartel settlement dialogue line: " + key);

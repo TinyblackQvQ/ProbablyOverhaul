@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Shop;
 using System.Collections;
 using System.Linq;
@@ -61,7 +62,7 @@ internal sealed partial class InputScenarios
         yield return pointer.Move(pointer.Screen(rect,rect.rect.center));
         var outline = Scene.ViewRoot.GetComponentsInChildren<UnityEngine.UI.Image>().Single(i => i.name == "Hovered sprite outline");
         Check(outline.sprite == drain.GetComponent<UnityEngine.UI.Image>().sprite && !outline.raycastTarget,"drain hover outlines its installed sprite");
-        shop.SetShutterOpen(true);
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
         var visitor = new ShopVisit(Id("customer/pharmacist"));
         shop.Get<ShopVisitQueue>().Enqueue(visitor,next:true);
         Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == visitor,"admit test visitor");
@@ -143,7 +144,7 @@ internal sealed partial class InputScenarios
         Check(Scene.ViewResources.Dialogue.secBubble.gameObject.activeInHierarchy && !Scene.ViewResources.Actor.enabled &&
             Scene.ViewResources.ArrestArtwork.Lead.enabled && !Scene.ViewResources.ArrestArtwork.Partner.enabled &&
             native.StoreGlass.gameObject.transform.position == glassPosition &&
-            shop.Conversation.Current?.Position == ProbablyOverhaul.Dialogue.DialogueSpeakerPosition.Security,
+            shop.Get<DialogueSession>().Current?.Position == ProbablyOverhaul.Dialogue.DialogueSpeakerPosition.Security,
             "only the shooting investigator arrives and speaks, with the counter glass open");
     }
 }

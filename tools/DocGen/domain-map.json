@@ -368,6 +368,8 @@
     "difficulty_sections": "run/newgame",
     "difficulty_settings": "run/newgame",
     "difficulties": "run/newgame",
+    "run_modes": "run/newgame",
+    "run_endings": "run/newgame",
     "player_properties": "run/player",
     "factions": "run/player",
     "perks": "run/perks",

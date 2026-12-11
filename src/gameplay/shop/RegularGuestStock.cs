@@ -1,3 +1,5 @@
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Agriculture;
 using System;
 using System.Collections.Generic;
@@ -38,7 +40,7 @@ internal static class RegularGuestStock
     {
         var flags = s.Player.Get<StoryFlags>();
         var stock = new List<Action>(3);
-        if (flags.Get<bool>(ShopStoryContent.StampsIntroduced) && s.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess))
+        if (flags.Get<bool>(ShopStoryContent.StampsIntroduced) && s.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.CommissaryAccess))
             stock.Add(() => InspectionSupplies.OfferStamp(s));
         if (flags.Get<bool>("tutorial.visualInspectionIntroduced"))
             stock.Add(() => ICustomerStock.Find(s.CurrentVisit)?.TryOffer(StockItem.Item("packet_red_cigarette"), it => OpeningVisitors.RandomPacket(it.Get<ICigaretteMarkings>(), true)));
@@ -70,7 +72,7 @@ internal static class RegularGuestStock
             if (GameplayRandom.Current.NextDouble() >= .1428) continue;
             foreach (string id in group) ICustomerStock.Find(s.CurrentVisit)?.TryOffer(StockItem.Item(id), it =>
             {
-                if (it.TryGet<IModuleLootRoll>(out var module)) module.Roll(GameplayRandom.Current, s.SkipIntro || s.Day >= 21);
+                if (it.TryGet<IModuleLootRoll>(out var module)) module.Roll(GameplayRandom.Current, s.Get<RunOpening>().SkipIntro || s.Day >= 21);
             });
             return;
         }

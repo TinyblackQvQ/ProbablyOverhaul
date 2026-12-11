@@ -22,8 +22,8 @@ static class ShopServiceChecks
         player.Get<StoryFlags>().Set("tutorial.afterhoursIntroduced", true);
         using var shop = new ShopSession(player, content.ItemFactory, content.Shop);
         Check(!shop.TryWelcomeCustomer(fixture.Customer), "only admit customers when open");
-        shop.SetShutterOpen(true);
-        Check(shop.TryWelcomeCustomer(fixture.Customer) && fixture.Arrivals == 1 && !shop.TryTravelTo(fixture.Destination), "welcome a registered customer");
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
+        Check(shop.TryWelcomeCustomer(fixture.Customer) && fixture.Arrivals == 1 && !shop.Get<ShopTravel>().TryTravelTo(fixture.Destination), "welcome a registered customer");
         var lines = new System.Collections.Generic.List<string>();
         var bill = content.Results.Get(BuiltInFlows.NightServices)[0];
         bill.DescribeBill.Value(shop, true, (_, amount) => lines.Add(amount));
@@ -33,13 +33,13 @@ static class ShopServiceChecks
         Check(buyer.Funds == 73 && buyer.Bid(player, testSupply, null) == 28, "external budget and bid edits reach the live visit");
         testSupply.Destroy();
         Check(shop.TryDismissCustomer() && fixture.Departures == 1, "dismiss that customer");
-        Check(!shop.TryUsePhoneService(fixture.Service) && shop.TryUsePhoneService(fixture.Upgrade) && player.Get<IPlayerWallet>().Balance == 500,
+        Check(!shop.Get<ShopPhoneServices>().TryUsePhoneService(fixture.Service) && shop.Get<ShopPhoneServices>().TryUsePhoneService(fixture.Upgrade) && player.Get<IPlayerWallet>().Balance == 500,
             "charge for the required upgrade before offering its service");
-        Check(!shop.TryUsePhoneService(fixture.Upgrade) && shop.TryUsePhoneService(fixture.Service) && player.Get<IPlayerWallet>().Balance == 490,
+        Check(!shop.Get<ShopPhoneServices>().TryUsePhoneService(fixture.Upgrade) && shop.Get<ShopPhoneServices>().TryUsePhoneService(fixture.Service) && player.Get<IPlayerWallet>().Balance == 490,
             "enforce one-time upgrades and repeatable paid options");
-        try { shop.TryUsePhoneService(fixture.Failed); throw new InvalidOperationException("Expected the registered failure."); }
+        try { shop.Get<ShopPhoneServices>().TryUsePhoneService(fixture.Failed); throw new InvalidOperationException("Expected the registered failure."); }
         catch (ApplicationException) { }
-        Check(player.Get<IPlayerWallet>().Balance == 490 && !shop.HasPhoneUpgrade(fixture.Failed), "refund and clear entitlement after a failed upgrade");
+        Check(player.Get<IPlayerWallet>().Balance == 490 && !shop.Get<ShopPhoneServices>().HasPhoneUpgrade(fixture.Failed), "refund and clear entitlement after a failed upgrade");
         try { shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(fixture.FailedReward); throw new InvalidOperationException("Expected reward preparation to fail."); }
         catch (ApplicationException) { }
         Check(fixture.Prepared.Lifecycle == ItemLifecycle.Destroyed && player.Get<IPlayerWallet>().Balance == 490 && !shop.Get<NetworkAccount>().HasNetworkUpgrade(fixture.FailedReward),
@@ -48,17 +48,17 @@ static class ShopServiceChecks
             shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(fixture.Package) && player.Get<IPlayerWallet>().Balance == 464 && !shop.Get<NetworkAccount>().TryPurchaseNetworkUpgrade(fixture.Package) &&
             extension.Applied == 1 && player.HeldItems.Count(content.Items.Get(fixture.Supply)) == 3,"external network definitions grant their own items once through the shop");
         Check(shop.Get<Discount>().Percent.Value == 12, "base and extension both contribute to the same property");
-        shop.SetShutterOpen(false);
-        Check(shop.TryTravelTo(fixture.Destination) && shop.IsOutside && fixture.Visits == 1 && !shop.TryUsePhoneService(fixture.Service),
+        shop.Get<ShopStorefront>().SetShutterOpen(false);
+        Check(shop.Get<ShopTravel>().TryTravelTo(fixture.Destination) && shop.Get<ShopTravel>().IsOutside && fixture.Visits == 1 && !shop.Get<ShopPhoneServices>().TryUsePhoneService(fixture.Service),
             "enter the registered destination and leave shop services behind");
 
         using var secondPlayer = Player.CreateNew(content.Perks);
         secondPlayer.Get<StoryFlags>().Set("tutorial.afterhoursIntroduced", true);
         using var secondShop = new ShopSession(secondPlayer, content.ItemFactory, content.Shop);
-        Check(secondShop.TryTravelTo(fixture.Destination), "start the same route as a different player");
+        Check(secondShop.Get<ShopTravel>().TryTravelTo(fixture.Destination), "start the same route as a different player");
         var runtime = new ProbablyOverhaul.Runtime.ItemRuntimeContext(bus);
-        using var firstScene = new ProbablyOverhaul.Scenes.SceneHost(content.Scenes, runtime, shop.PrepareDestinationScene);
-        using var secondScene = new ProbablyOverhaul.Scenes.SceneHost(content.Scenes, runtime, secondShop.PrepareDestinationScene);
+        using var firstScene = new ProbablyOverhaul.Scenes.SceneHost(content.Scenes, runtime, shop.Get<ShopTravel>().PrepareDestinationScene);
+        using var secondScene = new ProbablyOverhaul.Scenes.SceneHost(content.Scenes, runtime, secondShop.Get<ShopTravel>().PrepareDestinationScene);
         var scene = content.Scenes.Get(fixture.Scene);
         firstScene.Open(scene);
         secondScene.Open(scene);
@@ -67,7 +67,7 @@ static class ShopServiceChecks
         using var restoredPlayer = Player.Restore(content.Perks, player.SaveData(), content.ItemFactory);
         using var restored = new ShopSession(restoredPlayer, content.ItemFactory, content.Shop);
         restored.ReadData(shop.SaveData());
-        Check(restoredPlayer.Get<IPlayerWallet>().Balance == 464 && restored.Get<NetworkAccount>().HasNetworkUpgrade(fixture.Package) && restored.HasPhoneUpgrade(fixture.Upgrade) && restored.CurrentDestination?.Id.Equals(fixture.Destination) == true &&
+        Check(restoredPlayer.Get<IPlayerWallet>().Balance == 464 && restored.Get<NetworkAccount>().HasNetworkUpgrade(fixture.Package) && restored.Get<ShopPhoneServices>().HasPhoneUpgrade(fixture.Upgrade) && restored.Get<ShopTravel>().CurrentDestination?.Id.Equals(fixture.Destination) == true &&
             fixture.Visits == 2, "restore the purchase and route without replaying callbacks");
         var restoredRate = restored.Get<Discount>().Percent;
         Check(restoredRate.Value == 12 && extension.Applied == 1 && secondShop.Get<Discount>().Percent.Value == 0,
@@ -84,7 +84,7 @@ static class ShopServiceChecks
             restoredRate.Value == 12 && extension.Applied == 1, "failed restore reinstates the previous entitlement without repeating rewards");
         Check(restoredRate.Value == 12 && restored.Get<NetworkAccount>().TryConsumeNetworkUpgrade(fixture.Package) &&
             restoredRate.Value == 0 && shop.Get<Discount>().Percent.Value == 12, "consumption releases both contributors on this shop only");
-        Check(restored.TryReturnFromOutside() && !restored.IsOutside && fixture.Returns == 1, "return through the registered route");
+        Check(restored.Get<ShopTravel>().TryReturnFromOutside() && !restored.Get<ShopTravel>().IsOutside && fixture.Returns == 1, "return through the registered route");
         Console.WriteLine("SHOP SERVICES PASS external registrations, prerequisites, charge, refund, visitors, outside and restore.");
     }
 

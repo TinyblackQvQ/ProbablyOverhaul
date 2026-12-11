@@ -2,7 +2,7 @@
 
 # `ProbablyOverhaul.NewGame`
 
-本命名空间共 **23** 个公开类型。
+本命名空间共 **27** 个公开类型。
 
 ## `IRunWorldCalendar` {#irunworldcalendar}
 
@@ -84,14 +84,8 @@ public sealed class GameRun : StatefulComponentHost
 | :--- | :--- | :--- |
 | `prop` | `IRunWorldCalendar Calendar { get; }` | — |
 | `prop` | `int Day { get; private set; }` | — |
-| `prop` | `DifficultyDefinition Difficulty { get; }` | — |
-| `prop` | `string Ending { get; private set; }` | — |
-| `prop` | `bool Endless { get; }` | — |
 | `prop` | `Player Player { get; }` | — |
-| `prop` | `StartingScenarioDefinition Scenario { get; }` | — |
 | `prop` | `ShopSession Shop { get; private set; }` | — |
-| `prop` | `bool SkipIntro { get; }` | — |
-| `prop` | `IReadOnlyList<ResourceId> StartingPerks { get; private set; }` | — |
 | `event` | `Action CheckingClose` | Validate that this run can close before any scene or player is torn down. |
 | `event` | `Action<GameRun> DayReady` | Fires for this store after its calendar is ready, including after a restore into a shared world. |
 | `static` | `static GameRun Create(NewGameRequest request, IRunContent content, Func<GameRun, ShopSession> createShop = null)` | — |
@@ -102,7 +96,6 @@ public sealed class GameRun : StatefulComponentHost
 | `method` | `override void Dispose()` | — |
 | `method` | `void Mount(ItemRuntimeContext runtime)` | — |
 | `method` | `JObject SaveData()` | — |
-| `method` | `bool TryResume(string expectedEnding)` | Clear only the ending the caller has finished handling. |
 | `method` | `void Unmount()` | — |
 
 ## `NewGameCatalog` {#newgamecatalog}
@@ -115,11 +108,14 @@ public sealed class NewGameCatalog
 | 分类 | 签名 | 说明 |
 | :--- | :--- | :--- |
 | `prop` | `IReadOnlyList<DifficultyDefinition> Difficulties { get; }` | — |
+| `prop` | `IReadOnlyDictionary<ResourceId, RunEndingDefinition> Endings { get; }` | — |
 | `prop` | `bool IsReady { get; private set; }` | — |
+| `prop` | `IReadOnlyList<RunModeDefinition> Modes { get; }` | — |
 | `prop` | `IReadOnlyList<StartingScenarioDefinition> Scenarios { get; }` | — |
 | `prop` | `int StartingPerkBudget { get; internal set; }` | — |
 | `prop` | `int StartingPerkLimit { get; internal set; }` | — |
 | `method` | `DifficultyDefinition GetDifficulty(ResourceId id)` | — |
+| `method` | `RunModeDefinition GetMode(ResourceId id)` | — |
 | `method` | `StartingScenarioDefinition GetScenario(ResourceId id)` | — |
 
 ## `NewGameRequest` {#newgamerequest}
@@ -133,6 +129,7 @@ public sealed class NewGameRequest
 | :--- | :--- | :--- |
 | `prop` | `DifficultyDefinition Difficulty { get; }` | — |
 | `prop` | `bool Endless { get; }` | — |
+| `prop` | `RunOpening Opening { get; }` | — |
 | `prop` | `IReadOnlyList<ResourceId> Perks { get; }` | — |
 | `prop` | `StartingScenarioDefinition Scenario { get; }` | — |
 | `prop` | `bool SkipIntro { get; }` | — |
@@ -161,9 +158,11 @@ public sealed class NewGameSetup
 | `prop` | `long UsedPoints { get; private set; }` | — |
 | `method` | `bool CanTogglePerk(PerkDefinition definition)` | — |
 | `method` | `NewGameRequest CreateRequest()` | — |
+| `method` | `bool IsEnabled(ResourceId id)` | — |
 | `method` | `bool IsSelected(ResourceId id)` | — |
 | `method` | `void SelectDifficulty(ResourceId id)` | — |
 | `method` | `bool TrySelectScenario(ResourceId id, bool firstRunConfirmed = false)` | — |
+| `method` | `bool TrySetMode(ResourceId id, bool value, bool firstRunConfirmed = false)` | — |
 | `method` | `bool TrySetSkipIntro(bool skip, bool firstRunConfirmed = false)` | — |
 | `method` | `bool TryTogglePerk(ResourceId id)` | — |
 
@@ -188,6 +187,77 @@ public sealed class RunEffectBinding : RuntimeEffectBinding
 | 分类 | 签名 | 说明 |
 | :--- | :--- | :--- |
 | `prop` | `GameRun Run { get; }` | — |
+
+## `RunEndingDefinition` {#runendingdefinition}
+
+```csharp
+public sealed class RunEndingDefinition : FunctionDefinition
+```
+<small>类型：class · 源码：<code>src/hosts/run/RunOutcome.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `ctor` | `RunEndingDefinition(ResourceId id, TextRef reason, TextRef description = null, Action<GameRun> reached = null)` | — |
+| `prop` | `TextRef Description { get; }` | — |
+| `slot` | `HandlerSlot<Action<GameRun>> Reached { get; }` | — |
+| `prop` | `TextRef Reason { get; }` | — |
+
+## `RunModeDefinition` {#runmodedefinition}
+
+A boolean choice offered when creating a run. A forced value takes priority over the draft.
+
+```csharp
+public sealed class RunModeDefinition : FunctionDefinition
+```
+<small>类型：class · 源码：<code>src/hosts/run/RunOpening.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `ctor` | `RunModeDefinition(ResourceId id, TextRef title, TextRef description = null, bool defaultValue = false, Func<NewGameSetup, bool?> forcedValue = null, TextRef firstRunConfirmation = null)` | — |
+| `prop` | `bool DefaultValue { get; }` | — |
+| `prop` | `TextRef Description { get; }` | — |
+| `prop` | `TextRef FirstRunConfirmation { get; }` | — |
+| `slot` | `HandlerSlot<Func<NewGameSetup, bool?>> ForcedValue { get; }` | — |
+| `prop` | `TextRef Title { get; }` | — |
+
+## `RunOpening` {#runopening}
+
+```csharp
+public sealed class RunOpening : IComponent
+```
+<small>类型：class · 源码：<code>src/hosts/run/RunOpening.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `static prop` | `static ResourceId EndlessId { get; }` | — |
+| `static prop` | `static ResourceId SkipIntroId { get; }` | — |
+| `prop` | `DifficultyDefinition Difficulty { get; }` | — |
+| `prop` | `bool Endless { get; }` | — |
+| `prop` | `int RetailMarkupPercent { get; }` | — |
+| `prop` | `StartingScenarioDefinition Scenario { get; }` | — |
+| `prop` | `bool SkipIntro { get; }` | — |
+| `prop` | `IReadOnlyList<ResourceId> StartingPerks { get; }` | — |
+| `prop` | `ResourceId? StartingScenarioId { get; }` | — |
+| `method` | `bool IsEnabled(ResourceId mode)` | — |
+
+## `RunOutcome` {#runoutcome}
+
+The ending reached by this run and any countdown still in progress.
+
+```csharp
+public sealed class RunOutcome : IComponent
+```
+<small>类型：class · 源码：<code>src/hosts/run/RunOutcome.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `prop` | `RunEndingDefinition Definition { get; private set; }` | — |
+| `prop` | `string Ending { get; private set; }` | — |
+| `prop` | `bool EndingPending { get; }` | — |
+| `event` | `Action RunEnded` | — |
+| `method` | `void BeginTimedEnding(ResourceId ending, double seconds, ResourceId startSound, ResourceId finishSound)` | — |
+| `method` | `void FinishRun(ResourceId ending)` | — |
+| `method` | `bool TryResume(string expectedEnding)` | — |
 
 ## `RunSave` {#runsave}
 

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 using System;
 using System.Linq;
 using Orchard;
@@ -56,23 +57,23 @@ internal static class BarterExtensionChecks
         using (var part = registration.ItemFactory.Create(BarterReplacement.Marker))
         {
             if (!addedBox.Storage.TryPutItem(part, 0) || !ReferenceEquals(part.Runtime, runtime) || !run.Player.HeldItems.Contains(part) ||
-                shop.ResolveTarget(part)?.Root != addedBox || ((IItemSlotTransfer)shop.Counter).TryPutItem(part, 0))
+                shop.Get<ShopItemActions>().ResolveTarget(part)?.Root != addedBox || ((IItemSlotTransfer)shop.Counter).TryPutItem(part, 0))
                 throw new Exception("The shop must locate the external box's real child and refuse a duplicate deposit.");
             if (!addedBox.Storage.TryExportItem(0, out var taken) || !ReferenceEquals(taken, part) || taken.Runtime != null ||
                 !((IItemSlotTransfer)shop.Counter).TryPutItem(taken, 0))
                 throw new Exception("The actual counter must accept the same item after withdrawal.");
         }
-        shop.SetShutterOpen(true);
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
         shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(BarterReplacement.Visitor), next: true);
         if (!shop.Get<ShopVisitQueue>().TryCallNext()) throw new Exception("Barter customer did not arrive.");
         var active = shop.CurrentVisit.Get<ICounterBarter>();
         if (replaceGoods == (active is BarterReplacement.Offer))
             throw new Exception("Only the requested component should be replaced.");
         var unrelated = registration.ItemFactory.Create(BarterReplacement.Marker);
-        if (!shop.PlaceCustomerProperty(unrelated) || shop.TryAcceptCounterBarter())
+        if (!shop.Get<ShopCounterTrade>().PlaceCustomerProperty(unrelated) || shop.Get<ShopCounterTrade>().TryAcceptCounterBarter())
             throw new Exception("Ordinary custody was accepted as an unintroduced external offer.");
-        for (int line = 0; shop.Conversation.IsActive; line++)
-            if (line >= 8 || !shop.Conversation.Advance())
+        for (int line = 0; shop.Get<DialogueSession>().IsActive; line++)
+            if (line >= 8 || !shop.Get<DialogueSession>().Advance())
                 throw new Exception("Could not complete barter introduction.");
         if (replaceGoods)
         {
@@ -101,11 +102,11 @@ internal static class BarterExtensionChecks
             restoredShop.RestoreItem(payment, ShopArea.Counter);
             var restoredOffer = restoredShop.CurrentVisit.Get<ICounterBarter>();
             bool receiptSawCommit = false;
-            restoredShop.SaleSettled += (_, _) => receiptSawCommit = restoredGoods.Settlement.Completed && !restoredOffer.Pending &&
+            restoredShop.Get<ShopCounterTrade>().SaleSettled += (_, _) => receiptSawCommit = restoredGoods.Settlement.Completed && !restoredOffer.Pending &&
                 selected.All(restored.Player.HeldItems.Contains);
             bool? nested = null;
-            externalGoods.BeforeRead = () => nested = restoredShop.TryAcceptCounterBarter();
-            if (!restoredShop.TryAcceptCounterBarter(new[] { payment }) || nested != false ||
+            externalGoods.BeforeRead = () => nested = restoredShop.Get<ShopCounterTrade>().TryAcceptCounterBarter();
+            if (!restoredShop.Get<ShopCounterTrade>().TryAcceptCounterBarter(new[] { payment }) || nested != false ||
                 !receiptSawCommit || !VisitTradeStock.Items(restoredShop.CurrentVisit).Any(item =>
                 item.Definition.Id.Equals(BarterReplacement.Marker)))
                 throw new Exception("Settlement did not use the external holder's exact items and completion state.");
@@ -132,14 +133,14 @@ internal static class BarterExtensionChecks
             !VisitTradeStock.Contains(shop.CurrentVisit, offer.Reward) || VisitTradeStock.Items(shop.CurrentVisit).Count() != 2)
             throw new Exception("The actual story introduction must call the external barter lifecycle exactly once.");
         int observed = 0;
-        shop.DealAccepted += (_, _) =>
+        shop.Get<ShopCounterTrade>().DealAccepted += (_, _) =>
         {
             observed++;
             if (offer.Pending || !run.Player.HeldItems.Contains(offer.Reward) || !VisitTradeStock.Contains(shop.CurrentVisit, unrelated))
                 throw new Exception("External offer completion and reward ownership must precede notifications.");
         };
         if (!offer.TryAccept() || observed != 1 || contributor.CollectCalls != 1 ||
-            !shop.Storage.Contains(offer.Reward) || offer.TryAccept() || shop.TryAcceptCounterBarter())
+            !shop.Storage.Contains(offer.Reward) || offer.TryAccept() || shop.Get<ShopCounterTrade>().TryAcceptCounterBarter())
             throw new Exception("The registered external offer must settle exactly its own goods, once.");
     }
 }

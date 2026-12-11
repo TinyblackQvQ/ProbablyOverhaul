@@ -24,13 +24,10 @@ public sealed class Player : StatefulComponentHost
     public ItemPossession HeldItems { get; }
     /// <summary>Personal storage. Viewing another shop leaves this holder attached to its player.</summary>
     public ShopGrid Inventory { get; private set; }
-    public PlayerCarryInventory Carry => Get<PlayerCarryInventory>();
     public event Action<Player> DayAdvanced;
     internal void AdvanceDay() => DayAdvanced?.Invoke(this);
 
     private bool changing, faulted, disposed, disposingComponents;
-    public PlayerProperties Properties => Get<PlayerProperties>();
-    public PlayerReputation Reputation => Get<PlayerReputation>();
     public ItemRuntimeContext Runtime { get; private set; }
     public bool IsMounted => Runtime != null && !changing && !faulted;
 

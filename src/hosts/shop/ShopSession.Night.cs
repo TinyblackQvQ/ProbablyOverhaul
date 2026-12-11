@@ -1,3 +1,5 @@
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Players;
 using System.Collections.Generic;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
@@ -12,7 +14,7 @@ public partial class ShopSession
     {
         RequireSessionThread();
         var items = new List<IGameItem>();
-        if (Ending != null) return items.AsReadOnly();
+        if (Get<RunOutcome>().Ending != null) return items.AsReadOnly();
         var visited = new HashSet<IGameItem>(ItemReferenceComparer.Instance);
         void Add(IGameItem item)
         {
@@ -22,7 +24,7 @@ public partial class ShopSession
             if (item.Storage is ILockableStorage { IsLocked: true } || item.Components.Contents == null) return;
             foreach (var child in item.Components.Contents.ContainedItems) Add(child);
         }
-        if (IsOutside) foreach (var slot in ReturnSlots) Add(Player.Carry[slot]);
+        if (Get<ShopTravel>().IsOutside) foreach (var slot in ShopTravel.ReturnSlots) Add(Player.Get<PlayerCarryInventory>()[slot]);
         for (int i = 0; i < grids.Length; i++)
         {
             var area = (ShopArea)i;

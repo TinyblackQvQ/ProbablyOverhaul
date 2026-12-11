@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -118,7 +119,7 @@ internal static class ExchangeGoods
         else if (Roll(5)) { if (high) r.Give("kitchen_cleaver"); r.Give("kitchen_knife"); }
         else if (Roll(8)) r.Give("common_medical",high?2:1);
         else if (Roll(2)) { r.Give("birth_control_pill",2); if (high) r.Give("pack_condom"); }
-        else if (r.Shop.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess) && Roll(10)) r.Give("food_stamp",init: it=>it.Get<ICommissaryStamp>().Issue(80,true));
+        else if (r.Shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.CommissaryAccess) && Roll(10)) r.Give("food_stamp",init: it=>it.Get<ICommissaryStamp>().Issue(80,true));
         else if (Roll(4) && high) r.Credit(100);
         else if (Roll(10)) r.Give("blood_bag",high?2:1);
         else r.Give("processed_meat",high?3:1);

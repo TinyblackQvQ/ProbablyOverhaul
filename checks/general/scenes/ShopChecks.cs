@@ -56,7 +56,7 @@ static class ShopChecks
             var item = shop.Counter.GetItem(2, 1);
             Check(item?.IsMounted == true && item.Definition.Id.Equals(Item) &&
                 ReferenceEquals(item, shop.Counter.GetItem(3, 1)) && shop.Storage.GetItem(0, 0) == null, "restore one item and its footprint");
-            Check(!shop.IsShutterOpen && shop.FrontCounter.IsEmpty, "restore the previous Run Check format with a closed empty front counter");
+            Check(!shop.Get<ShopStorefront>().IsShutterOpen && shop.FrontCounter.IsEmpty, "restore the previous Run Check format with a closed empty front counter");
         }
 
         var counter = (JObject)snapshot["counter"];
@@ -100,14 +100,14 @@ static class ShopChecks
         Check(shop.TryMove(ShopArea.Storage, 0, 0, ShopArea.Dossier, 0, 0), "dossier accepts its registered category");
         shop.AddStartingItem(Item);
         Check(shop.TryMove(ShopArea.Storage, 0, 0, ShopArea.Trash, 0, 0), "trash holds a retrievable item");
-        shop.SetPosterRaised(true);
+        shop.Get<ShopStorefront>().SetPosterRaised(true);
         Check(shop.TryMove(ShopArea.DisplayCase, 0, 0, ShopArea.HiddenStash, 0, 0), "raised poster exposes its two-by-two grid");
-        shop.SetPosterRaised(false);
+        shop.Get<ShopStorefront>().SetPosterRaised(false);
         shop.Mount(runtime);
         using var restoredPlayer = Player.CreateNew(content.Perks);
         using var restored = new ShopSession(restoredPlayer, content.ItemFactory, dossierItems: category);
         restored.ReadData(shop.SaveData());
-        Check(!restored.IsPosterRaised && restored.GetGrid(ShopArea.HiddenStash).GetItem(0, 0) != null &&
+        Check(!restored.Get<ShopStorefront>().IsPosterRaised && restored.GetGrid(ShopArea.HiddenStash).GetItem(0, 0) != null &&
             restored.GetGrid(ShopArea.Dossier).GetItem(0, 0)?.Definition.Id.Equals(Document) == true &&
             restored.TryMove(ShopArea.Trash, 0, 0, ShopArea.Storage, 0, 0), "restore all fixed holders and take back placed trash");
     }
@@ -124,7 +124,7 @@ static class ShopChecks
         var second = shop.Storage.GetItem(2, 0);
         var group = new HashSet<IGameItem>(ItemReferenceComparer.Instance) { first, second };
         Check(!shop.TryMoveGroup(ShopArea.Storage, ShopArea.FrontCounter, group, 0, 0), "guard the closed front counter");
-        shop.SetShutterOpen(true);
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
         Check(!shop.TryMoveGroup(ShopArea.Storage, ShopArea.FrontCounter, group, 15, 0) &&
             ReferenceEquals(shop.Storage.GetItem(0, 0), first) && ReferenceEquals(shop.Storage.GetItem(2, 0), second),
             "reject a group that only partially fits");
@@ -134,13 +134,13 @@ static class ShopChecks
         Check(shop.TryMoveGroup(ShopArea.Storage, ShopArea.FrontCounter, group, 1, 1) &&
             ReferenceEquals(shop.FrontCounter.GetItem(2, 1), first) && ReferenceEquals(shop.FrontCounter.GetItem(4, 1), second),
             "transfer both items with their original spacing");
-        shop.SetShutterOpen(false);
+        shop.Get<ShopStorefront>().SetShutterOpen(false);
         using var restoredPlayer = Player.CreateNew(content.Perks);
         using var restored = new ShopSession(restoredPlayer, content.ItemFactory);
         restored.ReadData(shop.SaveData());
-        Check(!restored.IsShutterOpen && restored.FrontCounter.GetItem(2, 1) != null && restored.FrontCounter.GetItem(4, 1) != null,
+        Check(!restored.Get<ShopStorefront>().IsShutterOpen && restored.FrontCounter.GetItem(2, 1) != null && restored.FrontCounter.GetItem(4, 1) != null,
             "restore occupied front counter behind the closed shutter");
-        restored.SetShutterOpen(true);
+        restored.Get<ShopStorefront>().SetShutterOpen(true);
         restored.ReturnCounterStock();
         Check(restored.FrontCounter.IsEmpty && restored.Counter.GetItem(0, 0) != null && restored.Counter.GetItem(2, 0) != null,
             "return front-counter stock to the inner counter first");
@@ -189,7 +189,7 @@ static class ShopChecks
         var second = new InventorySurface(shop, target, panel, storage, 1);
         var selected = new HashSet<IGameItem> { tall };
         Check(!shop.TryPlaceSelection(source, first, selected, default, -1, 0) &&
-            !shop.TryDropOn(ShopArea.Storage, 1, 0, ShopArea.Storage, 0, 0, 0) &&
+            !shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 1, 0, ShopArea.Storage, 0, 0, 0) &&
             second.FindPackInput(tall) < 0 && shop.PackSelection(source, second, selected) == 0 &&
             ReferenceEquals(shop.Storage.GetItem(1, 0), tall), "oversize item stays at its source for direct, precise and automatic insertion");
         selected.Clear(); selected.Add(small);

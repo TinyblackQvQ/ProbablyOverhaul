@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Players;
 using System.Collections;
 using System.Reflection;
@@ -21,7 +22,7 @@ internal sealed partial class InputScenarios
         var wanted = new ShopVisit(Id("customer/lunCriminel"));
         shop.Get<ShopVisitQueue>().Enqueue(wanted, next:true);
         Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == wanted, "admit the secretly wanted visitor");
-        shop.Conversation.Close();
+        shop.Get<DialogueSession>().Close();
         long balance = shop.Player.Get<IPlayerWallet>().Balance;
         Check(shop.Get<CounterSecuritySession>().TryAct(shop.Player,wanted,CounterAction.Report), "report the visitor");
         float deadline = Time.time + duration + 5;
@@ -30,7 +31,7 @@ internal sealed partial class InputScenarios
             shop.Player.Get<IPlayerWallet>().Balance == balance, "both report officers enter before the reward");
         var approach = Field(lead, "tween");
         Vector3 counter = lead.transform.position;
-        for (int i = 0; i < 15 && shop.Conversation.IsActive; ++i) shop.Conversation.Advance();
+        for (int i = 0; i < 15 && shop.Get<DialogueSession>().IsActive; ++i) shop.Get<DialogueSession>().Advance();
         yield return new WaitForEndOfFrame();
         Check(visuals.Arrest.Escorting && ReferenceEquals(approach, Field(lead, "tween")) &&
             (bool)Field(approach,"isBackwards"), "officer reverses the running entrance tween");

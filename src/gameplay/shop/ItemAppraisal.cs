@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -423,7 +424,7 @@ public abstract class ItemAppraisal : ItemComponent, IItemAppraisal, IInspection
     public IReadOnlyList<ItemAppraisalOption> Options => ClaimedState == "genuine" ? InspectionItems :
         ClaimedState != null && CanAffirm ? affirm : Array.Empty<ItemAppraisalOption>();
     public bool MayChallenge(ShopSession shop) => !Confronted && Options.Count != 0 && shop != null &&
-        shop.TradingCounterOpen && shop.CanDiscussTrade && VisitTradeStock.Contains(shop.CurrentVisit, Owner);
+        shop.Get<ShopTravel>().TradingCounterOpen && shop.Get<ShopCounterTrade>().CanDiscussTrade && VisitTradeStock.Contains(shop.CurrentVisit, Owner);
 
     protected virtual string CorrectChallengeLine => "ins_cig_confront_correct";
     protected virtual string DiscountLine => "ins_cig_confront_lower_price";
@@ -458,8 +459,8 @@ public abstract class ItemAppraisal : ItemComponent, IItemAppraisal, IInspection
         bool dispute = !ReferenceEquals(option, genuine);
         bool correct = dispute ? HasProblem(option) : ActualState == "genuine";
         var response = CreateResponse(shop, dispute, correct, Apply);
-        if (shop.Conversation.IsActive) shop.Conversation.Close();
-        shop.Conversation.Open(response);
+        if (shop.Get<DialogueSession>().IsActive) shop.Get<DialogueSession>().Close();
+        shop.Get<DialogueSession>().Open(response);
         return correct ? AppraisalResult.Confirmed : dispute ? AppraisalResult.Rejected : AppraisalResult.Denied;
 
         void Apply()
@@ -473,7 +474,7 @@ public abstract class ItemAppraisal : ItemComponent, IItemAppraisal, IInspection
             }
             if (dispute == correct) return;
             var standing = visit.TryGet<ICustomerFaction>(out var affiliation) ? affiliation.GetStanding(shop.Player) :
-                shop.Player.Reputation.ForFaction(FactionRanks.Lower);
+                shop.Player.Get<PlayerReputation>().ForFaction(FactionRanks.Lower);
             standing?.Change(correct ? 2 : -2);
         }
     }

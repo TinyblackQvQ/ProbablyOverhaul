@@ -12,7 +12,7 @@ internal sealed class NativeItemTextFields
 {
     internal static string OpeningTable(string kind,string key) => key == "contents" || kind == "tooltip" ? null : kind switch
     {
-        "module_affix" or "label" or "machine" => "Mechanic", "difficulty" => "MainMenu",
+        "module_affix" or "label" or "machine" or "ending" => "Mechanic", "difficulty" or "run_mode" => "MainMenu",
         "item" => "Item", "mentor_note" => "UI", _ => "NewGame"
     };
     private sealed class Binding

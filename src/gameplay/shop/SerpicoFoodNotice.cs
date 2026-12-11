@@ -11,6 +11,7 @@ namespace ProbablyOverhaul.Shop;
 internal sealed class SerpicoFoodNotice : IDisposable
 {
     private readonly ShopSession shop;
+    private readonly ShopTravel travel;
     private readonly DialogueText message;
     private readonly List<ItemComponents> watched = new();
     private readonly Action changed;
@@ -21,20 +22,21 @@ internal sealed class SerpicoFoodNotice : IDisposable
     internal SerpicoFoodNotice(ShopSession shop, DialogueText message)
     {
         this.shop = shop;
+        travel = shop.Get<ShopTravel>();
         this.message = message;
         changed = Changed;
         observe = Observe;
-        shop.DestinationChanged += SetDestination;
+        travel.DestinationChanged += SetDestination;
         SetDestination();
     }
 
     private void SetDestination()
     {
         StopWatching();
-        if (shop.CurrentDestination?.Id.Equals(OutingEvents.Dump) != true ||
+        if (travel.CurrentDestination?.Id.Equals(OutingEvents.Dump) != true ||
             !DumpingGroundActivity.FoodWindowOpen(shop, shop.Player.Get<StoryFlags>()) ||
             (bool?)shop.Player.Get<PlayerOuting>().VisitData["serpicoFoodNotified"] == true) return;
-        ground = shop.OutingGround;
+        ground = travel.OutingGround;
         ground.LayoutChanged += changed;
         Changed();
     }
@@ -75,7 +77,7 @@ internal sealed class SerpicoFoodNotice : IDisposable
 
     public void Dispose()
     {
-        shop.DestinationChanged -= SetDestination;
+        travel.DestinationChanged -= SetDestination;
         StopWatching();
     }
 }

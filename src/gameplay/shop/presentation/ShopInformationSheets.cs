@@ -139,7 +139,7 @@ internal sealed class ShopRecorderWindow : ShopInformationSheet
     protected override void Populate()
     {
         scroll = Skin.BindScroll(Parts,Slot("content"));
-        Scene.Session.DialogueHistory.Changed += UpdateEntries;
+        Scene.Session.Get<ShopDialogueHistory>().Changed += UpdateEntries;
         Render(true);
         Scene.Audio.Channel<Audio.EffectsChannel>().Play(OpenSound);
     }
@@ -152,7 +152,7 @@ internal sealed class ShopRecorderWindow : ShopInformationSheet
         var padding = Scene.ViewResources.RecorderPadding;
         float left = padding?.left ?? 0, right = padding?.right ?? 0;
         float y = padding?.top ?? 0, spacing = Scene.ViewResources.RecorderRowSpacing;
-        foreach (string entry in Scene.Session.DialogueHistory.Entries)
+        foreach (string entry in Scene.Session.Get<ShopDialogueHistory>().Entries)
         {
             RectTransform row;
             float height;
@@ -183,7 +183,7 @@ internal sealed class ShopRecorderWindow : ShopInformationSheet
     }
     public override void Unmount()
     {
-        Scene.Session.DialogueHistory.Changed -= UpdateEntries;
+        Scene.Session.Get<ShopDialogueHistory>().Changed -= UpdateEntries;
         Scene.Audio.Channel<Audio.EffectsChannel>().Play(CloseSound);
         base.Unmount();
     }

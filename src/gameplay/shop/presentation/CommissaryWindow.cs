@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Content;
 using System;
 using System.Collections.Generic;
@@ -50,7 +51,7 @@ internal sealed class CommissaryWindow : IWindow, Runtime.IUpdatable
         }
         Button("Redeem", 0, y, 155, shop.Texts.Bind(ShopWindows.Commissary,"redeem_stamps").Value, () => { shop.Get<CommissaryInventory>().RedeemCommissaryStamps(); Refresh(); });
         Button("Return", 165, y, 155, shop.Text("UI", "afterhour_return_action"), scene.RequestReturn);
-        frame = new ShopFloatingWindow(scene.TravelLayer, body, art, shop.CurrentDestination.Title.Resolve(shop.Text), null, fixedWindow:true).Root;
+        frame = new ShopFloatingWindow(scene.TravelLayer, body, art, shop.Get<ShopTravel>().CurrentDestination.Title.Resolve(shop.Text), null, fixedWindow:true).Root;
         frame.anchorMin = frame.anchorMax = frame.pivot = Vector2.one;
         frame.anchoredPosition = Vector2.zero; frame.gameObject.SetActive(true);
         WindowInput.Bind(frame, this);
@@ -60,7 +61,7 @@ internal sealed class CommissaryWindow : IWindow, Runtime.IUpdatable
     private void Refresh()
     {
         var shop = scene.Session;
-        shownBalance = shop.Player.Properties.Get(CommissaryStock.Credit);
+        shownBalance = shop.Player.Get<PlayerProperties>().Get(CommissaryStock.Credit);
         shownRevision = shop.Get<CommissaryInventory>().ProvisionRevision;
         balance.text = new Dialogue.DialogueText("Mechanic", "mech_commissary_token", shownBalance).Resolve(shop.Text);
         foreach (var row in rows)
@@ -72,7 +73,7 @@ internal sealed class CommissaryWindow : IWindow, Runtime.IUpdatable
     public void OnUpdate(double seconds)
     {
         var shop = scene.Session;
-        if (shownRevision != shop.Get<CommissaryInventory>().ProvisionRevision || shownBalance != shop.Player.Properties.Get(CommissaryStock.Credit)) Refresh();
+        if (shownRevision != shop.Get<CommissaryInventory>().ProvisionRevision || shownBalance != shop.Player.Get<PlayerProperties>().Get(CommissaryStock.Credit)) Refresh();
     }
     public void Unmount()
     {

@@ -21,9 +21,6 @@ public class ShopVisit : StatefulComponentHost
     public JObject Data { get; }
     /// <summary>A visit can present a different identity from the registered customer.</summary>
     public DialogueText DisplayName { get; set; }
-    public long? Budget { get; internal set; }
-    public bool RequireVariety { get; set; }
-    public bool RefusesContraband { get; set; }
     private JObject savedConversation;
     private JObject pendingComponents;
     internal void RestoreConversation(IConversation model)
@@ -36,24 +33,11 @@ public class ShopVisit : StatefulComponentHost
         }
     }
     internal bool Admitted { get; set; }
-    internal HashSet<ResourceId> BoughtKinds;
-    public CustomerPurchases Purchases { get; private set; }
-    internal void Receive(IGameItem item, long paid, int day)
-    {
-        (Purchases ??= new CustomerPurchases(Customer, day)).Receive(item, paid);
-    }
-    private bool budgetInitialized, assembled;
-    internal void InitializeBudget(long? startingBudget, bool requireVariety)
-    {
-        if (startingBudget < 0) throw new ArgumentOutOfRangeException(nameof(startingBudget));
-        Budget = startingBudget;
-        RequireVariety = requireVariety;
-        budgetInitialized = true;
-    }
+    private bool assembled;
     internal void Prepare(ShopSession shop, CustomerDefinition customer)
     {
         if (assembled) return;
-        var assembly = new VisitAssembly(shop, this, customer, !budgetInitialized);
+        var assembly = new VisitAssembly(shop, this, customer, !Get<VisitTrading>().Initialized);
         shop.Catalog.PreparingVisit?.Invoke(assembly);
         customer.Assemble.Value(shop, this);
         shop.Catalog.PreparedVisit?.Invoke(assembly);
@@ -69,6 +53,7 @@ public class ShopVisit : StatefulComponentHost
     {
         if (customer.Kind != "customer") throw new ArgumentException("Expected a customer ID.", nameof(customer));
         Customer = customer;
+        SetScoped(new VisitTrading(customer));
         OwnerId = new ResourceId(customer.Source, "owner", "customer/" + customer.Id);
         Data = data == null ? new JObject() : (JObject)data.DeepClone();
     }
@@ -88,29 +73,17 @@ public class ShopVisit : StatefulComponentHost
             foreach (var pending in pendingComponents.Properties())
                 if (!sections.ContainsKey(pending.Name)) sections.Add(pending.Name, pending.Value.DeepClone());
         }
-        if (budgetInitialized) result["budget"] = Budget.HasValue ? new JValue(Budget.Value) : JValue.CreateNull();
-        if (Purchases?.Sales.Count > 0) result["purchases"] = Purchases.Save(factory);
-        if (RequireVariety) result["variety"] = true;
-        if (RefusesContraband) result["refuses_contraband"] = true;
-        if (BoughtKinds != null)
-        {
-            var kinds = new JArray();
-            foreach (var id in BoughtKinds) kinds.Add(id.FullId);
-            result["boughtKinds"] = kinds;
-        }
+        Get<VisitTrading>().Write(result, factory);
         return result;
     }
     internal static ShopVisit Read(JToken value, IItemFactory factory, ShopSession shop)
     {
         if (value is not JObject obj || obj["customer"]?.Type != JTokenType.String || obj["data"] is not JObject state)
             throw new ArgumentException("Invalid shop visit data.");
-        var budget = obj["budget"];
-        if (budget != null && budget.Type != JTokenType.Null && (budget.Type != JTokenType.Integer || (long)budget < 0))
-            throw new ArgumentException("Invalid customer budget.");
-        var visit = new ShopVisit(ResourceId.Parse((string)obj["customer"]), state) { Budget = (long?)budget, budgetInitialized = budget != null };
+        var visit = new ShopVisit(ResourceId.Parse((string)obj["customer"]), state);
         try
         {
-            visit.RefusesContraband = obj.Value<bool>("refuses_contraband");
+            visit.Get<VisitTrading>().Read(obj, factory);
             if (obj["attraction"] is JValue origin) visit.Attraction = ResourceId.Parse(origin.Value<string>());
             if (obj["components"] is { } components)
             {
@@ -127,20 +100,11 @@ public class ShopVisit : StatefulComponentHost
             }
             if (obj["conversation"] != null)
                 visit.savedConversation = obj["conversation"] is JObject saved ? (JObject)saved.DeepClone() : throw new ArgumentException("Invalid conversation data.");
-            visit.RequireVariety = obj.Value<bool>("variety");
-            if (obj["boughtKinds"] != null)
-            {
-                if (obj["boughtKinds"] is not JArray ids) throw new ArgumentException("Invalid customer purchase history.");
-                visit.BoughtKinds = new HashSet<ResourceId>();
-                foreach (var id in ids) visit.BoughtKinds.Add(ResourceId.Parse((string)id));
-            }
-            if (obj["purchases"] != null) visit.Purchases = CustomerPurchases.Read(obj["purchases"], factory, visit.Customer);
             return visit;
         }
         catch
         {
-            try { visit.Purchases?.Release(); }
-            finally { visit.Dispose(); }
+            visit.Dispose();
             throw;
         }
     }
@@ -149,10 +113,7 @@ public class ShopVisit : StatefulComponentHost
 public partial class ShopSession
 {
     public static readonly ResourceId StoreScene = ResourceId.Parse("ps::scene/store");
-    public DialogueSession Conversation { get; } = new();
     public ShopVisit CurrentVisit { get; private set; }
-    public bool SkipIntro => run?.SkipIntro ?? false;
-    public bool Endless => run?.Endless ?? false;
 
     internal void StartVisit(ShopVisit visit, CustomerDefinition entry)
     {
@@ -161,10 +122,10 @@ public partial class ShopSession
         {
             visit.Admitted = true;
             visit.Prepare(this, entry);
-            BeginTrade(visit);
+            Get<ShopCounterTrade>().BeginTrade(visit);
             InvokeService(entry.Arrive.Value);
         }
-        catch { CloseTrade(); Conversation.Close(); VisitTradeStock.Find(CurrentVisit)?.WithdrawAll(); CurrentVisit = null; throw; }
+        catch { Get<ShopCounterTrade>().CloseTrade(); Get<DialogueSession>().Close(); VisitTradeStock.Find(CurrentVisit)?.WithdrawAll(); CurrentVisit = null; throw; }
     }
 
     internal void NotifyArrival(ShopVisit visit)
@@ -172,22 +133,22 @@ public partial class ShopSession
         shopEvents.Publish(new ShopCustomerArrived(visit));
         if (CurrentVisit == visit) OpenCustomerConversation();
     }
-    private void OpenCustomerConversation()
+    internal void OpenCustomerConversation()
     {
         if (Catalog.ResumeVisit.Value(this)) return;
-        if (!Conversation.IsActive && CurrentVisit?.TryGet<IConversation>(out var model) == true && !model.Finished)
-            Conversation.Open(model);
+        if (!Get<DialogueSession>().IsActive && CurrentVisit?.TryGet<IConversation>(out var model) == true && !model.Finished)
+            Get<DialogueSession>().Open(model);
         ResumeTradeDialogue();
     }
 
     public event Action<ShopSession> ResumingTradeDialogue;
 
-    private void ResumeTradeDialogue()
+    internal void ResumeTradeDialogue()
     {
-        if (!Conversation.IsActive) ResumingTradeDialogue?.Invoke(this);
-        if (!Conversation.IsActive && CurrentVisit?.TryGet<ICustomerSaleInspection>(out var inspection) == true) inspection.Resume(this,CurrentVisit);
-        if (!Conversation.IsActive && CurrentVisit?.TryGet<IBargaining>(out var terms) == true && terms is IBargainDialogue bargain) bargain.Resume();
-        if (!Conversation.IsActive && CurrentVisit?.TryGet<ITradeConversation>(out var replies) == true) replies.Resume(this);
+        if (!Get<DialogueSession>().IsActive) ResumingTradeDialogue?.Invoke(this);
+        if (!Get<DialogueSession>().IsActive && CurrentVisit?.TryGet<ICustomerSaleInspection>(out var inspection) == true) inspection.Resume(this,CurrentVisit);
+        if (!Get<DialogueSession>().IsActive && CurrentVisit?.TryGet<IBargaining>(out var terms) == true && terms is IBargainDialogue bargain) bargain.Resume();
+        if (!Get<DialogueSession>().IsActive && CurrentVisit?.TryGet<ITradeConversation>(out var replies) == true) replies.Resume(this);
     }
 
     private void WriteVisits(JObject data, IItemFactory factory)
@@ -203,7 +164,6 @@ public partial class ShopSession
         if (current != null) current.Admitted = true;
         var previous = CurrentVisit;
         CurrentVisit = current;
-        try { previous?.Purchases?.Release(); }
-        finally { previous?.Dispose(); }
+        previous?.Dispose();
     }
 }

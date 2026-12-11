@@ -31,7 +31,7 @@ public sealed class OrchardBarterGoods : ICounterBarterGoods
     public void Bind(ShopSession shop) => this.shop = shop;
 
     public IGameItem TakeBack(IGameItem item) =>
-        Items.Contains(item) && shop.TryWithdrawCustomerProperty(item, destroy: false) ? item : null;
+        Items.Contains(item) && shop.Get<ShopCounterTrade>().TryWithdrawCustomerProperty(item, destroy: false) ? item : null;
 
     public bool TryShow(IReadOnlyList<IGameItem> items, bool nearCenter = false)
     {
@@ -39,7 +39,7 @@ public sealed class OrchardBarterGoods : ICounterBarterGoods
         Settlement = new CounterBarterSettlement();
         foreach (var item in items)
         {
-            if (!shop.PlaceCustomerProperty(item, nearCenter))
+            if (!shop.Get<ShopCounterTrade>().PlaceCustomerProperty(item, nearCenter))
             {
                 Withdraw();
                 return false;
@@ -57,7 +57,7 @@ public sealed class OrchardBarterGoods : ICounterBarterGoods
         Version++;
         if (Settlement.Completed) return;
         foreach (var item in former)
-            if (item != null) shop.TryWithdrawCustomerProperty(item);
+            if (item != null) shop.Get<ShopCounterTrade>().TryWithdrawCustomerProperty(item);
     }
 
     public void Relinquish(IGameItem item)

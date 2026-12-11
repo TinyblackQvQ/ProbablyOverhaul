@@ -210,11 +210,11 @@ internal static class SalvageContent
             Owner.Destroy(); return true;
         }
         public DialogueText ActionName => ItemActionText.Consume;
-        public bool CanUse(Player player) => player.HeldItems.Contains(Owner) && player.Properties.Get(ShopPlayerProperties.AlcoholDependence);
+        public bool CanUse(Player player) => player.HeldItems.Contains(Owner) && player.Get<PlayerProperties>().Get(ShopPlayerProperties.AlcoholDependence);
         public bool TryUse(Player player)
         {
             if (!CanUse(player) || !TryDrink(out var level)) return false;
-            player.Properties.Set(ShopPlayerProperties.DaysSinceAlcoholUse, -level);
+            player.Get<PlayerProperties>().Set(ShopPlayerProperties.DaysSinceAlcoholUse, -level);
             return true;
         }
     }

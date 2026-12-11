@@ -51,9 +51,9 @@ using (var shop = new ShopSession(player, factory))
     const ShopArea area = ShopArea.Storage;
     var bottle = Item("small_bottled_water");
     Check(shop.Storage.Place(blender, 0, 0) && shop.Storage.Place(bottle, 4, 0) && shop.Storage.Place(bean, 6, 0), "stock shop");
-    Check(shop.TryDropOn(area, 4, 0, area, 0, 0) && shop.TryDropOn(area, 6, 0, area, 0, 0), "load blender by dropping items");
-    Check(shop.TryActivate(area, 0, 0) && bean.Lifecycle == ItemLifecycle.Destroyed && !shop.TryActivate(area, 0, 0), "manual blend exactly once");
-    Check(shop.TryEject(area, 0, 0), "take blended bottle");
+    Check(shop.Get<ShopItemActions>().TryDropOn(area, 4, 0, area, 0, 0) && shop.Get<ShopItemActions>().TryDropOn(area, 6, 0, area, 0, 0), "load blender by dropping items");
+    Check(shop.Get<ShopItemActions>().TryActivate(area, 0, 0) && bean.Lifecycle == ItemLifecycle.Destroyed && !shop.Get<ShopItemActions>().TryActivate(area, 0, 0), "manual blend exactly once");
+    Check(shop.Get<ShopItemActions>().TryEject(area, 0, 0), "take blended bottle");
     var liquid = bottle.Components.Get<ILiquidContainer>();
     Check(liquid.Contents.GetAmount(Substance("caffeine")) == 5200, "unmodified blender retains 65 percent");
     var heated = new LiquidReaction(content.Chemicals); heated.Load(liquid.Contents); heated.Temperature = 85;
@@ -62,8 +62,8 @@ using (var shop = new ShopSession(player, factory))
     var purifier = Item("water_purifier"); var battery = Item("energy_credit");
     Check(shop.Counter.Place(purifier, 0, 0) && shop.Counter.Place(battery, 5, 0), "place stock water purifier");
     var bottleCell = shop.Storage.Position(bottle).MainIndex;
-    Check(shop.TryDropOn(area, bottleCell % shop.Storage.Width, bottleCell / shop.Storage.Width, ShopArea.Counter, 0, 0) &&
-        shop.TryDropOn(ShopArea.Counter, 5, 0, ShopArea.Counter, 0, 0), "put blended sample and power into purifier");
+    Check(shop.Get<ShopItemActions>().TryDropOn(area, bottleCell % shop.Storage.Width, bottleCell / shop.Storage.Width, ShopArea.Counter, 0, 0) &&
+        shop.Get<ShopItemActions>().TryDropOn(ShopArea.Counter, 5, 0, ShopArea.Counter, 0, 0), "put blended sample and power into purifier");
     int mush = liquid.Contents.GetAmount(Substance("coffee_mush")), clean = liquid.Contents.GetAmount(Substance("water"));
     shop.Get<ShopNightPhases>().RunPhase(NightPhase.Normal);
     Check(liquid.Contents.GetAmount(Substance("coffee_mush")) < mush && liquid.Contents.GetAmount(Substance("water")) > clean,
@@ -161,16 +161,16 @@ using (var original = Item("printer"))
     using var player = Player.CreateNew(content.Perks);
     using var shop = new ShopSession(player, factory);
     Check(shop.Storage.Place(frame, 0, 0) && shop.Storage.Place(part, 5, 0) &&
-        shop.TryDropOn(ShopArea.Storage, 5, 0, ShopArea.Storage, 0, 0), "assemble through shop interaction");
+        shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 5, 0, ShopArea.Storage, 0, 0), "assemble through shop interaction");
     var gun = shop.Storage.GetItem(0, 0);
     Check(part.Lifecycle == ItemLifecycle.Destroyed && frame.Lifecycle == ItemLifecycle.Destroyed &&
         gun.Components.Get<IEquipmentGrade>().Grade == EquipmentGrade.New &&
         gun.Components.Get<IEquipmentRatings>().Rating(EquipmentRating.Firepower) == 31, "frame quality carried to equipment");
     var spare = Item("gun_part");
-    Check(shop.Storage.Place(spare, 6, 0) && !shop.TryDropOn(ShopArea.Storage, 6, 0, ShopArea.Storage, 0, 0) &&
+    Check(shop.Storage.Place(spare, 6, 0) && !shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 6, 0, ShopArea.Storage, 0, 0) &&
         spare.Lifecycle == ItemLifecycle.Alive, "new equipment leaves spare untouched");
     gun.Components.Get<IEquipmentGrade>().Grade = EquipmentGrade.Fair;
-    Check(shop.TryDropOn(ShopArea.Storage, 6, 0, ShopArea.Storage, 0, 0) &&
+    Check(shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 6, 0, ShopArea.Storage, 0, 0) &&
         gun.Components.Get<IEquipmentGrade>().Grade == EquipmentGrade.Good && spare.Lifecycle == ItemLifecycle.Destroyed, "successful stock repair");
 }
 
@@ -186,15 +186,15 @@ using (var shop = new ShopSession(player, factory))
     Check(slots.TryExportItem(slots.NextExport(), out var blade) && blade.Components.Get<IEquipmentGrade>().Grade <= EquipmentGrade.Fair, "unmodified print grade");
     var rat = Item("rat"); rat.Components.Get<Rat>().State.Weight = 410;
     Check(shop.Storage.Place(blade, 0, 0) && shop.Storage.Place(rat, 5, 0), "stock and tool placed");
-    Check(shop.TryDropOn(ShopArea.Storage, 0, 0, ShopArea.Storage, 5, 0) && rat.Components.Get<IHarvestableStock>().Dead &&
+    Check(shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 0, 0, ShopArea.Storage, 5, 0) && rat.Components.Get<IHarvestableStock>().Dead &&
         rat.Lifecycle == ItemLifecycle.Alive, "first use leaves carcass");
-    Check(shop.TryDropOn(ShopArea.Storage, 0, 0, ShopArea.Storage, 5, 0) && rat.Lifecycle == ItemLifecycle.Destroyed &&
+    Check(shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 0, 0, ShopArea.Storage, 5, 0) && rat.Lifecycle == ItemLifecycle.Destroyed &&
         shop.Storage.Placed.Any(p => p.Item.Definition.Id.Id == "raw_meat"), "second use yields meat");
     var fish = Item("tilapia"); var stock = fish.Get<FishStock>().State;
     stock.Grown = 600; stock.Eaten = 600;
-    Check(shop.Counter.Place(fish, 0, 0) && shop.TryDropOn(ShopArea.Storage, 0, 0, ShopArea.Counter, 0, 0) &&
+    Check(shop.Counter.Place(fish, 0, 0) && shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 0, 0, ShopArea.Counter, 0, 0) &&
         fish.Components.Get<IHarvestableStock>().Dead, "same blade leaves fish carcass");
-    Check(shop.TryDropOn(ShopArea.Storage, 0, 0, ShopArea.Counter, 0, 0) && fish.Lifecycle == ItemLifecycle.Destroyed &&
+    Check(shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 0, 0, ShopArea.Counter, 0, 0) && fish.Lifecycle == ItemLifecycle.Destroyed &&
         shop.Counter.Placed.Any(p => p.Item.Components.TryGet<IHarvestProduct>(out _)), "second use fillets fish");
 }
 using (var farm = Item("hydroponic"))
@@ -254,12 +254,12 @@ using (var shop = new ShopSession(player, factory))
     var cage = Item("animal_cage"); var rat = Item("rat");
     Check(shop.Storage.Place(feeder, 0, 0) && shop.Storage.Place(feed, 4, 0) && shop.Storage.Place(ras, 8, 0) &&
         shop.Counter.Place(cage, 0, 0) && shop.Counter.Place(rat, 6, 0), "stock husbandry workstations");
-    Check(shop.TryDropOn(ShopArea.Storage, 4, 0, ShopArea.Storage, 0, 0) &&
-        shop.TryActivate(ShopArea.Storage, 0, 0) && feeder.Components.Get<LivestockFeedDispenser>().Total > 0, "load and run feeder from shop");
-    Check(shop.TryDropOn(ShopArea.Storage, 0, 0, ShopArea.Storage, 8, 0), "install loaded feeder into RAS");
-    Check(!shop.TryDropOn(ShopArea.Counter, 6, 0, ShopArea.Storage, 8, 0) &&
-        shop.TryDropOn(ShopArea.Counter, 6, 0, ShopArea.Counter, 0, 0) &&
-        shop.TryEject(ShopArea.Counter, 0, 0), "cage and RAS retain distinct intake rules");
+    Check(shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 4, 0, ShopArea.Storage, 0, 0) &&
+        shop.Get<ShopItemActions>().TryActivate(ShopArea.Storage, 0, 0) && feeder.Components.Get<LivestockFeedDispenser>().Total > 0, "load and run feeder from shop");
+    Check(shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 0, 0, ShopArea.Storage, 8, 0), "install loaded feeder into RAS");
+    Check(!shop.Get<ShopItemActions>().TryDropOn(ShopArea.Counter, 6, 0, ShopArea.Storage, 8, 0) &&
+        shop.Get<ShopItemActions>().TryDropOn(ShopArea.Counter, 6, 0, ShopArea.Counter, 0, 0) &&
+        shop.Get<ShopItemActions>().TryEject(ShopArea.Counter, 0, 0), "cage and RAS retain distinct intake rules");
 }
 using (var blender = Item("blender"))
 using (var first = Item("chem_module"))
@@ -329,25 +329,25 @@ using (var shop = new ShopSession(player, factory))
     const ShopArea area = ShopArea.Storage;
     Check(shop.Storage.Place(gun, 0, 0) && shop.Storage.Place(blocker, 4, 0) && shop.Storage.Place(mod, 0, 4),
         "place a blocker in the proposed extended footprint");
-    Check(!shop.TryDropOn(area, 0, 4, area, 0, 0) && gun.Shape.Grid.Width == 4 && shop.Storage.GetItem(0, 4) == mod &&
+    Check(!shop.Get<ShopItemActions>().TryDropOn(area, 0, 4, area, 0, 0) && gun.Shape.Grid.Width == 4 && shop.Storage.GetItem(0, 4) == mod &&
         gun.Get<IEquipmentRatings>().Suppression == SuppressionLevel.None, "blocked socket installation leaves both items in place");
     blocker.Destroy();
-    Check(shop.TryDropOn(area, 0, 4, area, 0, 0) && gun.Shape.Grid.Width == 6 && shop.Storage.GetItem(5, 0) == gun &&
+    Check(shop.Get<ShopItemActions>().TryDropOn(area, 0, 4, area, 0, 0) && gun.Shape.Grid.Width == 6 && shop.Storage.GetItem(5, 0) == gun &&
         gun.Get<IEquipmentRatings>().Suppression == SuppressionLevel.Regular, "shop installation reserves new cells and updates suppression");
     var mag = Item("mag_22_ext");
-    Check(shop.Storage.Place(mag, 7, 0) && shop.TryDropOn(area, 7, 0, area, 0, 0) &&
+    Check(shop.Storage.Place(mag, 7, 0) && shop.Get<ShopItemActions>().TryDropOn(area, 7, 0, area, 0, 0) &&
         shop.Storage.GetItem(0, 3) == gun && shop.Storage.GetItem(1, 3) == null, "magazine and barrel footprints compose");
     using var copy = factory.Restore(factory.Save(gun));
     Check(copy.Shape.Grid.Width == 6 && copy.Shape.Grid.Height == 4 && copy.Get<IEquipmentRatings>().Suppression == SuppressionLevel.Regular,
         "factory rebuilds the equipped footprint from installed parts");
-    Check(shop.TryEject(area, 0, 0) && shop.Storage.GetItem(0, 3) != gun &&
+    Check(shop.Get<ShopItemActions>().TryEject(area, 0, 0) && shop.Storage.GetItem(0, 3) != gun &&
         gun.Shape.Grid.Width == 6 && gun.Shape.Grid.Height == 3, "removing the magazine frees only its own extension");
     mod.Destroy();
     Check(gun.Shape.Grid.Width == 4 && shop.Storage.GetItem(5, 0) == null &&
         gun.Get<IEquipmentRatings>().Suppression == SuppressionLevel.None, "destroying an installed part releases its footprint");
     mag.Destroy();
     var improvised = Item("silencer_makeshift");
-    Check(shop.Storage.Place(improvised, 6, 4) && shop.TryDropOn(area, 6, 4, area, 0, 0) && gun.Shape.Grid.Width == 7 &&
+    Check(shop.Storage.Place(improvised, 6, 4) && shop.Get<ShopItemActions>().TryDropOn(area, 6, 4, area, 0, 0) && gun.Shape.Grid.Width == 7 &&
         gun.Get<IEquipmentRatings>().Suppression == SuppressionLevel.Makeshift, "makeshift variant exposes its distinct suppression level and footprint");
 }
 using (var player = Player.CreateNew(content.Perks))
@@ -359,7 +359,7 @@ using (var shop = new ShopSession(player, factory))
     var magazine = Item("mag_10mm_ext");
     Check(shop.Storage.Place(box, 0, 0) && trays.TryPutItem(gun, 0) && trays.TryPutItem(magazine, 7), "put equipment and magazine in the same case");
     var root = new ShopWindowTarget(ShopArea.Storage, box);
-    Check(shop.DropOn(new ShopWindowTarget(root, trays, 7, magazine), new ShopWindowTarget(root, trays, 0, gun)) == ItemDropResult.Accept &&
+    Check(shop.Get<ShopItemActions>().DropOn(new ShopWindowTarget(root, trays, 7, magazine), new ShopWindowTarget(root, trays, 0, gun)) == ItemDropResult.Accept &&
         gun.Shape.Grid.Height == 4 && trays.GetSlot(24) is ModuleOccupy && trays.GetSlot(7).IsEmpty,
         "nested installation exports through the case and reserves the additional row");
 }
@@ -454,15 +454,15 @@ using (var shop = new ShopSession(player,factory))
     for (int i = 0; i < 9; i++)
     {
         using var expansion = Item("common_electronic");
-        Check(shop.Storage.Place(expansion,6,0) && ShopSession.MayDropOn(expansion,bottlePrinter) &&
-            shop.TryDropOn(ShopArea.Storage,6,0,ShopArea.Storage,0,0) &&
+        Check(shop.Storage.Place(expansion,6,0) && ShopItemActions.MayDropOn(expansion,bottlePrinter) &&
+            shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage,6,0,ShopArea.Storage,0,0) &&
             expansion.Lifecycle == ItemLifecycle.Destroyed && printer.Upgrades == i+1, "expand through the shop and release material slot");
         if (i == 2) Check(Read(bottlePrinter).Contains("中瓶耗电 6") && Read(bottlePrinter).Contains("扩容 0/6"), "second expansion threshold");
     }
     Check(Read(bottlePrinter).Contains("大瓶耗电 11") && !Read(bottlePrinter).Contains("扩容"), "fully upgraded printer hints");
     using var extra = Item("common_electronic");
-    Check(shop.Storage.Place(extra,6,0) && !ShopSession.MayDropOn(extra,bottlePrinter) &&
-        !shop.TryDropOn(ShopArea.Storage,6,0,ShopArea.Storage,0,0) && ReferenceEquals(shop.Storage.GetItem(6,0),extra),
+    Check(shop.Storage.Place(extra,6,0) && !ShopItemActions.MayDropOn(extra,bottlePrinter) &&
+        !shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage,6,0,ShopArea.Storage,0,0) && ReferenceEquals(shop.Storage.GetItem(6,0),extra),
         "full bottle printer rejects another material and leaves it available");
     content.Texts.SetLocale("en");
 }

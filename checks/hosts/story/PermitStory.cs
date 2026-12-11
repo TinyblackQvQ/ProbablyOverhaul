@@ -55,7 +55,7 @@ internal static class PermitStory
                 scope.Finish();
             }
 
-            if (shop.HasPhoneUpgrade(permit)) Purchased();
+            if (shop.Get<ShopPhoneServices>().HasPhoneUpgrade(permit)) Purchased();
             else scope.On(shop.ServicePurchased, purchase => { if (purchase.Service.Equals(permit)) Purchased(); });
         }
     }

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using System.Collections.Generic;
 using System;
 using Newtonsoft.Json.Linq;
@@ -153,7 +154,7 @@ internal sealed class LocalReactor : ItemComponent, IReactorIntegrity, INightPow
             wasteProgress -= 160;
             HeavyEquipment.ReturnProduct(Owner, shop, shop.ItemFactory.Create(waste));
         }
-        if (health == 0) shop.FinishRun(ending);
+        if (health == 0) shop.Get<RunOutcome>().FinishRun(ending);
         else
         {
             if (health <= 25) shop.Get<ShopNightServices>().AddNightReportLine(text[4]);

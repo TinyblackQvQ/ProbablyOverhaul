@@ -27,7 +27,7 @@ static class Program
         Rev13MarketChecks.Run(content);
         run.Mount(runtime);
         run.Shop.Mount(runtime);
-        run.Shop.SetShutterOpen(true);
+        run.Shop.Get<ShopStorefront>().SetShutterOpen(true);
         if (!run.Shop.Get<ShopVisitQueue>().TryCallNext() || run.Shop.CurrentVisit?.Customer.Equals(ResourceId.Parse("ps::customer/cartelIntro")) != true)
             throw new InvalidOperationException("REV13 chemist day-one visitor differs.");
     }

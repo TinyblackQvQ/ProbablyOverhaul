@@ -42,7 +42,7 @@ internal sealed partial class InputScenarios
     private IEnumerator GroundPointerChecks()
     {
         var shop = Scene.Session;
-        var ground = shop.OutingGround;
+        var ground = shop.Get<ShopTravel>().OutingGround;
         var item = Item("crypto_module_sec");
         Check(ground.Place(item, 0, 0), "place a two-cell item for the ground pointer check");
         yield return null; yield return null;
@@ -98,7 +98,7 @@ internal sealed partial class InputScenarios
     {
         var shop=Scene.Session;
         var bag=Item("fanny_pack");
-        Check(shop.DropOnOutingGround(bag) && shop.TryMoveOutingItem(bag,OutingPocket.LeftHand),"collect a newly found bag");
+        Check(shop.Get<ShopTravel>().DropOnOutingGround(bag) && shop.Get<ShopTravel>().TryMoveOutingItem(bag,OutingPocket.LeftHand),"collect a newly found bag");
         yield return null; yield return null;
         OutingGridInput Pocket(OutingPocket id)=>Scene.TravelLayer.GetComponentsInChildren<OutingGridInput>().Single(input=>input.Pocket==id);
         var hand=Pocket(OutingPocket.LeftHand);
@@ -109,7 +109,7 @@ internal sealed partial class InputScenarios
         root.anchoredPosition=new Vector2(24,-24);
         Vector2 OnGround(OutingGridInput ground,IGameItem item)
         {
-            var cell=shop.OutingGround.Position(item).MainIndex;
+            var cell=shop.Get<ShopTravel>().OutingGround.Position(item).MainIndex;
             var r=ground.Rect.rect;
             return pointer.Screen(ground.Rect,new Vector2(r.xMin+(cell%ground.Width+.5f)*r.width/ground.Width,
                 r.yMax-(cell/ground.Width+.5f)*r.height/ground.Height));
@@ -120,12 +120,12 @@ internal sealed partial class InputScenarios
         pointer.RequireHit(slot,at);
         yield return pointer.Drag(ground,OnGround(ground,first),at);
         yield return null;
-        Check(slot.Item==first && bag.Storage.GetSlot(4).Item==first && !shop.OutingGround.Contains(first),
+        Check(slot.Item==first && bag.Storage.GetSlot(4).Item==first && !shop.Get<ShopTravel>().OutingGround.Contains(first),
             "drag from scavenging ground into the newly opened bag updates its selected cell");
         ground=Pocket(OutingPocket.Ground); hand=Pocket(OutingPocket.LeftHand);
         yield return pointer.Drag(ground,OnGround(ground,second),pointer.Screen(hand.Rect,hand.Rect.rect.center));
         yield return null;
-        Check(((IItemGridStorage)bag.Storage).TryGetPlacement(second,out _) && !shop.OutingGround.Contains(second),
+        Check(((IItemGridStorage)bag.Storage).TryGetPlacement(second,out _) && !shop.Get<ShopTravel>().OutingGround.Contains(second),
             "the occupied hand socket accepts a drop into its bag without replacing the bag");
         Scene.DoubleClickItem(new ShopWindowTarget(OutingPocket.LeftHand,bag),null);
     }

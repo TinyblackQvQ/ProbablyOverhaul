@@ -166,7 +166,7 @@ public sealed class ShopOrderBoard : IHostStateComponent
         if (!ownerShop.Player.IsMounted) return false;
         var goods = Delivery(order);
         if (goods == null || ownerShop.Player.Get<IPlayerWallet>().Balance > long.MaxValue - order.Credits) return false;
-        var standing = ownerShop.Player.Reputation.ForFaction(order.Definition.Faction);
+        var standing = ownerShop.Player.Get<PlayerReputation>().ForFaction(order.Definition.Faction);
         int completed = checked(DeliveryCount(order.Definition.Id)+1);
         ownerShop.InvokeService(_ =>
         {

@@ -14,7 +14,24 @@ public static class ShopRegistration
         {
             catalog.VisitQueuePosition = writer.DeclareFunction<Func<ShopVisit, int, int, int>>(
                 static (_, _, requested) => requested, nameof(catalog.VisitQueuePosition));
-            catalog.BeforeAssembly(shop => shop.SetScoped(new ShopVisitQueue(shop)));
+            catalog.BeforeAssembly(shop =>
+            {
+                var conversation = new Dialogue.DialogueSession();
+                conversation.Completed += shop.ResumeTradeDialogue;
+                shop.SetScoped(conversation);
+                shop.SetScoped(new ShopDialogueHistory());
+                shop.SetScoped(new ShopVisitQueue(shop));
+                shop.SetScoped(new ShopItemActions(shop));
+                shop.SetScoped(new ShopConfirmations(shop));
+                shop.SetScoped(new ShopStorefront(shop));
+                shop.SetScoped(new ShopCounterTrade(shop));
+                shop.SetScoped(new ShopTravel(shop));
+                shop.SetScoped(new ShopSalesHistory(shop));
+                shop.SetScoped(new ShopServiceAccess(shop));
+                shop.SetScoped(new ShopAttraction());
+                shop.SetScoped(new ShopPhoneServices(shop));
+                shop.Get<ShopTravel>().Attach();
+            });
             catalog.CollectBarterReward = writer.DeclareFunction<Func<ShopSession, Items.IGameItem, bool>>(
                 static (shop, item) => shop.TryGet<ICounterBarterDelivery>(out var delivery) && delivery.MoveToInventory(shop, item),
                 nameof(catalog.CollectBarterReward));
@@ -35,14 +52,14 @@ public static class ShopRegistration
                 shop.Set(new ShopNightPhases(shop));
                 shop.Set<IShopNightCycle>(new ShopNightCycle(shop));
             });
-            catalog.TryRouteOverflow = writer.DeclareFunction<Func<ShopGrid, Items.IGameItem, bool>>(static (_, _) => false, nameof(catalog.TryRouteOverflow));
+            catalog.TryRouteOverflow = writer.DeclareFunction<Func<ShopGrid, Items.IGameItem, bool>>(RouteOverflow, nameof(catalog.TryRouteOverflow));
         });
         plan.OnRegister(BuiltInFlows.PlayerProperties, writer => writer.OnPlayerCreated(player => player.Set(catalog)));
         plan.OnRegister(BuiltInFlows.OutsideDestinations, writer =>
         {
             catalog.GroundAdmission = writer.DeclareFunction<Func<ShopSession, Items.IGameItem, bool>>(static (_, _) => true, nameof(catalog.GroundAdmission));
             catalog.OpenTransit = writer.DeclareFunction<Func<ShopSession, bool>>(
-                static shop => shop.OutingRestNightsLeft == 0 && (!shop.HasDayCycle || shop.LastOutingDay != shop.Day),
+                static shop => shop.Get<ShopTravel>().OutingRestNightsLeft == 0 && (!shop.HasDayCycle || shop.Get<ShopTravel>().LastOutingDay != shop.Day),
                 nameof(catalog.OpenTransit));
             catalog.EnterDestination = writer.DeclareFunction<Func<ShopSession, OutsideDestinationDefinition, bool>>(
                 static (_, _) => true, nameof(catalog.EnterDestination));
@@ -87,4 +104,18 @@ public static class ShopRegistration
         writer.RequireActive();
         writer.Shop.PreparedVisit += assemble ?? throw new ArgumentNullException(nameof(assemble));
     }
+
+    private static bool RouteOverflow(ShopGrid origin, Items.IGameItem item)
+    {
+        var shop = origin.Session;
+        var travel = shop.Get<ShopTravel>();
+        if (origin == travel.AwayCounter || origin == travel.AwayStock) return origin.PlaceInFirstSpace(item);
+        foreach (var area in ProductionOverflowOrder)
+        {
+            var grid = shop.HomeGrid(area);
+            if (shop.Accepts(item, area) && grid.PlaceInFirstSpace(item)) return true;
+        }
+        return false;
+    }
+    private static readonly ShopArea[] ProductionOverflowOrder = { ShopArea.Counter, ShopArea.Storage, ShopArea.DisplayCase, ShopArea.FrontCounter };
 }

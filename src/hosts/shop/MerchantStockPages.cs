@@ -4,22 +4,22 @@ using ProbablyOverhaul.Items;
 
 namespace ProbablyOverhaul.Shop;
 
-public partial class ShopSession
+public sealed partial class ShopCounterTrade
 {
     /// <summary>One-based page of the current merchant's front counter, at home or at a destination.</summary>
-    public int MerchantStockPage => FrontCounter.StockPage;
-    public int MerchantStockPageCount => FrontCounter.StockPageCount;
+    public int MerchantStockPage => shop.FrontCounter.StockPage;
+    public int MerchantStockPageCount => shop.FrontCounter.StockPageCount;
 
     public bool TryShowMerchantStockPage(int page)
     {
-        RequireServiceAccess();
-        var counter = FrontCounter;
-        if (!TradingCounterOpen || !CanDiscussTrade || page < 1 || page > counter.StockPageCount) return false;
+        shop.RequireServiceAccess();
+        var counter = shop.FrontCounter;
+        if (!shop.Get<ShopTravel>().TradingCounterOpen || !CanDiscussTrade || page < 1 || page > counter.StockPageCount) return false;
         if (page == counter.StockPage) return true;
         using var transfer = ItemPossession.BeginTransfer();
-        changing = true;
+        shop.ChangingInventory = true;
         try { counter.ShowStockPage(page); }
-        finally { changing = false; }
+        finally { shop.ChangingInventory = false; }
         return true;
     }
 

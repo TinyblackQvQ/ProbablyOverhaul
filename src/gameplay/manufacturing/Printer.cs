@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Shop;
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
@@ -159,7 +160,7 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
         {
             if (!player.HeldItems.Contains(item) || !Active || remainingWork <= 0) return;
             if (player.Inventory?.Session is { } shop)
-                shop.RequestConfirmation(Dialogue.ItemActionText.PrinterCancelConfirm, Cancel);
+                shop.Get<ShopConfirmations>().RequestConfirmation(Dialogue.ItemActionText.PrinterCancelConfirm, Cancel);
             else
                 Cancel();
         }, () => player.HeldItems.Contains(item) && Active && remainingWork > 0));

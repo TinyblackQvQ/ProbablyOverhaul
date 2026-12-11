@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Players;
 using System;
 using ProbablyOverhaul.Trading;
 using ProbablyOverhaul.Content;
@@ -12,8 +13,8 @@ public interface IContraband : IItemComponent { int Level { get; } }
 public static class TradeRestrictions
 {
     internal static bool WithholdsContraband(this ShopSession shop) => shop.CurrentVisit?.TryGet<ICustomerFaction>(out var faction) == true &&
-        (faction.Faction.Equals(FactionRanks.Lower) && shop.Player.Properties.GetOrDefault(ShopReputationProperties.LowerContrabandRefused) ||
-         faction.Faction.Equals(FactionRanks.Market) && shop.Player.Properties.GetOrDefault(ShopReputationProperties.MarketContrabandRefused));
+        (faction.Faction.Equals(FactionRanks.Lower) && shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.LowerContrabandRefused) ||
+         faction.Faction.Equals(FactionRanks.Market) && shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.MarketContrabandRefused));
 
     internal static void Register(RegistrationPlan plan) => plan.OnRegister(BuiltInFlows.Customers, writer =>
     {

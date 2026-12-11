@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using System;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
@@ -90,7 +91,7 @@ internal sealed class ShowcaseVisitors
                     break;
                 }
         if (observed) RoutineInspection.Schedule(morning,fromShowcase:true);
-        if (shop.Attractiveness < 100 || morning.Day == 1 && !shop.SkipIntro) return;
+        if (shop.Get<ShopAttraction>().Attractiveness < 100 || morning.Day == 1 && !shop.Get<RunOpening>().SkipIntro) return;
         foreach (var (leading, stockValue) in RankedCategories(shop, shop.Get<ShopNightServices>().Vandalized ? 1 : 1 + (shop.TryGet<ShopPromotion>(out var promotion) ? promotion.ExtraShowcaseCategories.Value : 0) + (shop.Get<StorefrontSecurity>().HasShopperReferral(morning.Day)?1:0)))
             AddVisitor(shop, morning, leading, stockValue);
     }
@@ -100,7 +101,7 @@ internal sealed class ShowcaseVisitors
         if (leading.Id.Source != ResourceId.VanillaSource) return;
         string kind = leading.Id.Id;
         bool high = morning.Day >= 14 && stockValue >= (kind == "household_good" ? 300 : 350);
-        bool medium = stockValue >= 145 || shop.Attractiveness >= 400;
+        bool medium = stockValue >= 145 || shop.Get<ShopAttraction>().Attractiveness >= 400;
         string customer = kind switch
         {
             "water" => WaterVisitor(shop, morning.Day, stockValue),
@@ -161,7 +162,7 @@ internal sealed class ShowcaseVisitors
             if (values[i] > values[best] || values[i] == values[best] && order[i] < order[best]) best = i;
         if (values[best] == 0) best = -1;
         if (day >= 14 && (value >= 350 || best == 0)) return "waterStockpiler";
-        return value >= 145 || best is 0 or 1 || shop.Attractiveness >= 400 ? "waterSpace2" : Pick(water);
+        return value >= 145 || best is 0 or 1 || shop.Get<ShopAttraction>().Attractiveness >= 400 ? "waterSpace2" : Pick(water);
     }
     private static string Pick(string[] pool) => pool[GameplayRandom.Current.Next(pool.Length)];
 }

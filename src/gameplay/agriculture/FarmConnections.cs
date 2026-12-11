@@ -169,7 +169,7 @@ internal static class FarmConnections
             new StoryVisit("supplier/"+id,id,title,(shop,_) => available(shop.Get<SupplierAccess>()) &&
                 (nextDay && shop.Get<NetworkAccount>().PurchasedYesterday(upgrade) || shop.Day > 0 && shop.Day%7 == weekday),
                 (shop,_,_) => new DialogueLine(StoryVisit.Name("name_"+id),StoryVisit.Text("dialog_retired_generic_1"),null,() => stock(shop)),
-                trade:new CustomerTrade(supplierMarkupPercent: s => s.Difficulty?.RetiredSupplierMarkup ?? 15),dismissable:true,recurring:true,
+                trade:new CustomerTrade(supplierMarkupPercent: s => s.Get<RunOpening>().Difficulty?.RetiredSupplierMarkup ?? 15),dismissable:true,recurring:true,
                 assemble:visit => visit.Set<IWholesaleOffer>(new WholesaleOffer(15)))
                 .Register(plan,id is "retired_rancher" or "retired_winemaker" ? CustomerPortraits.Farmer : id == "retired_water_merchant" ? CustomerPortraits.Citizen : CustomerPortraits.Fixed(id));
         }
@@ -177,7 +177,7 @@ internal static class FarmConnections
         {
             if (line != 2) return;
             bool stolenIntroduced = shop.Player.Get<ProbablyOverhaul.Story.StoryFlags>().Get<bool>("tutorial.stolenIntroduced");
-            double reputation = shop.Player.Reputation.ForFaction(new ResourceId("ps","faction","black_market")).Amount;
+            double reputation = shop.Player.Get<PlayerReputation>().ForFaction(new ResourceId("ps","faction","black_market")).Amount;
             double multiplier = reputation >= 100 ? 2.5 : reputation >= 80 ? 1.75 : reputation >= 60 ? 1.5 : reputation >= 40 ? 1.25 : 1;
             void OfferStolen(string id,int chance)
             {
@@ -185,7 +185,7 @@ internal static class FarmConnections
                     ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item(id),it => {
                         if (stolenIntroduced) it.Get<IStolenGoods>().SetStolen(true);
                         if (it.TryGet<IPlayerItemUse>(out var use) && use is IScratchTicketStack stack)
-                            stack.SetSpawnLuck(shop.Player.Properties.Get(ShopPlayerProperties.Luck));
+                            stack.SetSpawnLuck(shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.Luck));
                     });
             }
             OfferStolen("bottled_water_premium",5); OfferStolen("skincare_cream",5);
@@ -195,7 +195,7 @@ internal static class FarmConnections
             OfferStolen("system_module_performance",12); OfferStolen("system_module_efficiancy",12); OfferStolen("system_module_quality",12);
             OfferStolen("system_module_overclock",8); OfferStolen("system_module_eco",8); OfferStolen("system_module_fineness",8);
             OfferStolen("portable_water_purifier",12); OfferStolen("water_filter_adv",12); OfferStolen("large_purple_injector",20);
-            if (shop.Player.Properties.GetOrDefault(ShopReputationProperties.GuaranteedThiefCrate) || GameplayRandom.Current.NextDouble() * 100 < 30 * multiplier)
+            if (shop.Player.Get<PlayerProperties>().GetOrDefault(ShopReputationProperties.GuaranteedThiefCrate) || GameplayRandom.Current.NextDouble() * 100 < 30 * multiplier)
             {
                 int roll = GameplayRandom.Current.Next(101);
                 CrateLoot.Offer(shop, roll switch { <= 20 => "evidence", <= 40 => "medical", <= 60 => "engineering", <= 75 => "security", _ => "service" }, stolenIntroduced);

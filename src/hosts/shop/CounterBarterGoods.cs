@@ -64,7 +64,7 @@ public sealed class CounterBarterGoods : ICounterBarterGoods, IReadOnlyList<IGam
     {
         if (items == null) throw new ArgumentNullException(nameof(items));
         shop.RequireSessionThread();
-        if (updating || shop.BarterSettling || !Active || items.Count == 0) return false;
+        if (updating || shop.Get<ShopCounterTrade>().BarterSettling || !Active || items.Count == 0) return false;
         shop.RequireAccess();
         using var transfer = ItemPossession.BeginTransfer();
         updating = true;
@@ -92,16 +92,16 @@ public sealed class CounterBarterGoods : ICounterBarterGoods, IReadOnlyList<IGam
                     foreach (var link in previous)
                     {
                         var old = link?.Target;
-                        if (!shop.IsBarterGood(old)) continue;
+                        if (!shop.Get<ShopCounterTrade>().IsBarterGood(old)) continue;
                         var grid = shop.FrontCounter.Owns(old) ? shop.FrontCounter : shop.Counter;
                         if (!grid.TryGetPlacement(old, out var position)) continue;
                         parked.Add((grid, old, position.OriginIndex));
-                        if (!shop.ParkBarterGood(grid, old)) return false;
+                        if (!shop.Get<ShopCounterTrade>().ParkBarterGood(grid, old)) return false;
                     }
                 while (staged < next.Count)
                 {
                     var item = next[staged++].Target;
-                    if (!shop.PlaceCustomerProperty(item, nearCenter, notify: false)) return false;
+                    if (!shop.Get<ShopCounterTrade>().PlaceCustomerProperty(item, nearCenter, notify: false)) return false;
                 }
                 if (!Active) return false;
                 displayed = next;
@@ -118,11 +118,11 @@ public sealed class CounterBarterGoods : ICounterBarterGoods, IReadOnlyList<IGam
                 {
                     List<Exception> errors = null;
                     for (int i = staged - 1; i >= 0; --i)
-                        try { shop.RemoveBarterGood(next[i].Target, destroy: false); }
+                        try { shop.Get<ShopCounterTrade>().RemoveBarterGood(next[i].Target, destroy: false); }
                         catch (Exception error) { (errors ??= new()).Add(error); }
                     foreach (var old in parked)
                         if (!old.Item.IsHeld() && VisitTradeStock.Contains(shop.CurrentVisit, old.Item))
-                            try { shop.RestoreParkedBarterGood(old.Grid, old.Item, old.Origin); }
+                            try { shop.Get<ShopCounterTrade>().RestoreParkedBarterGood(old.Grid, old.Item, old.Origin); }
                             catch (Exception error) { (errors ??= new()).Add(error); }
                     if (errors != null)
                     {
@@ -145,7 +145,7 @@ public sealed class CounterBarterGoods : ICounterBarterGoods, IReadOnlyList<IGam
     public void Withdraw()
     {
         shop.RequireSessionThread();
-        if (updating || shop.BarterSettling || shop.CurrentVisit != visit || Count == 0) return;
+        if (updating || shop.Get<ShopCounterTrade>().BarterSettling || shop.CurrentVisit != visit || Count == 0) return;
         shop.RequireAccess();
         using var transfer = ItemPossession.BeginTransfer();
         updating = true;
@@ -171,7 +171,7 @@ public sealed class CounterBarterGoods : ICounterBarterGoods, IReadOnlyList<IGam
     {
         List<Exception> errors = null;
         foreach (var link in bundle)
-            try { shop.RemoveBarterGood(link?.Target, destroy: true); }
+            try { shop.Get<ShopCounterTrade>().RemoveBarterGood(link?.Target, destroy: true); }
             catch (Exception error) { (errors ??= new()).Add(error); }
         if (errors != null) throw new AggregateException("Barter withdrawal failed.", errors);
     }

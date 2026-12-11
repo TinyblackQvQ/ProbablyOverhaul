@@ -27,27 +27,27 @@ public class WholesaleQuote
     { Session = session; DiscountPercent = discount; WeighedOnly = weighedOnly; }
 }
 
-public partial class ShopSession
+public sealed partial class ShopCounterTrade
 {
     public WholesaleQuote QuoteWholesale() => QuoteGoods(false);
     public WholesaleQuote QuoteWeighedPurchase() => QuoteGoods(true);
 
     private WholesaleQuote QuoteGoods(bool weighedOnly)
     {
-        RequireServiceAccess();
-        if (!CanDiscussTrade || !TradingCounterOpen) return null;
+        shop.RequireServiceAccess();
+        if (!CanDiscussTrade || !shop.Get<ShopTravel>().TradingCounterOpen) return null;
         int discount = 0;
         if (!weighedOnly)
         {
-            if (!CurrentVisit.TryGet<IWholesaleOffer>(out var terms)) return null;
+            if (!shop.CurrentVisit.TryGet<IWholesaleOffer>(out var terms)) return null;
             discount = terms.DiscountPercent;
         }
         if (discount > 100) return null;
-        var quote = new WholesaleQuote(ActiveTrade, discount, weighedOnly);
+        var quote = new WholesaleQuote(shop.ActiveTrade, discount, weighedOnly);
         decimal subtotal = 0;
-        foreach (var entry in CurrentVisit.Get<VisitTradeStock>().Entries)
+        foreach (var entry in shop.CurrentVisit.Get<VisitTradeStock>().Entries)
         {
-            if (!entry.Value.Basis.HasValue || weighedOnly && !Counter.Contains(entry.Key)) continue;
+            if (!entry.Value.Basis.HasValue || weighedOnly && !shop.Counter.Contains(entry.Key)) continue;
             TryGetCustomerAsk(entry.Key, out var adjusted);
             subtotal += adjusted.Value;
             decimal total = subtotal - decimal.Truncate(subtotal * discount / 100);
@@ -65,34 +65,34 @@ public partial class ShopSession
     private bool TryBuyQuotedGoods(WholesaleQuote quote)
     {
         using var possessionTransfer = ItemPossession.BeginTransfer();
-        RequireServiceAccess();
-        if (quote == null || !ReferenceEquals(ActiveTrade, quote.Session) || !StillOffered()) return false;
+        shop.RequireServiceAccess();
+        if (quote == null || !ReferenceEquals(shop.ActiveTrade, quote.Session) || !StillOffered()) return false;
         var receipts = new TradeReceipt[quote.Count];
         for (int i = 0; i < receipts.Length; i++)
         {
             var line = quote.Lines[i];
-            receipts[i] = new TradeReceipt(Player, CurrentVisit, line.Item, line.Price);
+            receipts[i] = new TradeReceipt(shop.Player, shop.CurrentVisit, line.Item, line.Price);
         }
-        return FinishDeal(CurrentVisit, TradeDirection.PlayerBuys, ActiveTrade.TryBuyLot(receipts, () =>
+        return FinishDeal(shop.CurrentVisit, TradeDirection.PlayerBuys, shop.ActiveTrade.TryBuyLot(receipts, () =>
         {
             if (!StillOffered()) return false;
-            var stock = CurrentVisit.Get<VisitTradeStock>();
+            var stock = shop.CurrentVisit.Get<VisitTradeStock>();
             foreach (var line in quote.Lines) stock.Release(line.Item);
             // The first receipt observer can inspect every item in the committed lot.
-            foreach (var line in quote.Lines) line.Item.TransferOwnership(Player.OwnerId);
+            foreach (var line in quote.Lines) line.Item.TransferOwnership(shop.Player.OwnerId);
             return true;
         }));
 
         bool StillOffered()
         {
-            if (!CanDiscussTrade || !TradingCounterOpen) return false;
-            if (!quote.WeighedOnly && (!CurrentVisit.TryGet<IWholesaleOffer>(out var terms) || terms.DiscountPercent != quote.DiscountPercent)) return false;
+            if (!CanDiscussTrade || !shop.Get<ShopTravel>().TradingCounterOpen) return false;
+            if (!quote.WeighedOnly && (!shop.CurrentVisit.TryGet<IWholesaleOffer>(out var terms) || terms.DiscountPercent != quote.DiscountPercent)) return false;
             int count = 0;
-            foreach (var offer in CurrentVisit.Get<VisitTradeStock>().Entries)
-                if (offer.Value.Basis.HasValue && (!quote.WeighedOnly || Counter.Contains(offer.Key))) count++;
+            foreach (var offer in shop.CurrentVisit.Get<VisitTradeStock>().Entries)
+                if (offer.Value.Basis.HasValue && (!quote.WeighedOnly || shop.Counter.Contains(offer.Key))) count++;
             if (count != quote.Count) return false;
             foreach (var line in quote.Lines)
-                if (!TryGetCustomerAsk(line.Item, out var price) || price != line.Ask || quote.WeighedOnly && !Counter.Contains(line.Item)) return false;
+                if (!TryGetCustomerAsk(line.Item, out var price) || price != line.Ask || quote.WeighedOnly && !shop.Counter.Contains(line.Item)) return false;
             return true;
         }
     }

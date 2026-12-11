@@ -1,3 +1,5 @@
+using ProbablyOverhaul.NewGame;
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Agriculture;
 using System;
 using ProbablyOverhaul.Content;
@@ -116,7 +118,7 @@ internal static class OpeningVisitors
         for (int i = 0; i < 4; i++)
         {
             if (GameplayRandom.Current.Next(100) >= (i == 3 ? 25 : 15)) continue;
-            var food = packedFood.Roll(new ItemLootContext(factory, GameplayRandom.Current, shop.Day, shop.SkipIntro, shop.Player.Properties.Get(ShopPlayerProperties.Luck)));
+            var food = packedFood.Roll(new ItemLootContext(factory, GameplayRandom.Current, shop.Day, shop.Get<RunOpening>().SkipIntro, shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.Luck)));
             if (food == null) continue;
             try { any |= goods.TryOffer(food); }
             finally { if (food.Lifecycle == ItemLifecycle.Alive && !food.IsHeld()) food.Destroy(); }

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 using System;
 using System.Linq;
 using System.Collections.Generic;
@@ -88,20 +89,20 @@ internal static class StorageCoordinatorChecks
                 rows[0].Items[1].Item?.Get<IItemContentTabs>().Selected(0)==1 && rows[0].Items[1].Tabs.Single()==1 &&
                 rows[0].Items[0].Tabs.SequenceEqual(new[]{1}) && rows[1].Items[0].Tabs.Single()==0, "snapshot links resolve to restored instances and keep distinct selections");
         }
-        shop.SetShutterOpen(true);
-        while (!shop.CanCloseShutter && shop.Get<ShopVisitQueue>().TryCallNext())
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
+        while (!shop.Get<ShopStorefront>().CanCloseShutter && shop.Get<ShopVisitQueue>().TryCallNext())
         {
-            for (int i=0;i<25 && shop.Conversation.IsActive;i++) shop.Conversation.Advance();
+            for (int i=0;i<25 && shop.Get<DialogueSession>().IsActive;i++) shop.Get<DialogueSession>().Advance();
             if (!shop.TryDismissCustomer()) break;
         }
-        shop.SetShutterOpen(false);
-        Check(shop.Storage.Export(a) && run.Player.Carry.TryEquip(CarrySlot.LeftHand,a) &&
-            shop.TryTravelTo(ResourceId.Parse("ps::outside_destination/dumping_ground")),"carry device on outing");
+        shop.Get<ShopStorefront>().SetShutterOpen(false);
+        Check(shop.Storage.Export(a) && run.Player.Get<PlayerCarryInventory>().TryEquip(CarrySlot.LeftHand,a) &&
+            shop.Get<ShopTravel>().TryTravelTo(ResourceId.Parse("ps::outside_destination/dumping_ground")),"carry device on outing");
         Check(shop.FirstStorageCoordinator(roots)==device,"device in closed shop bay cannot shadow device in hand outside");
         var linked = shop.StorageWindowTarget(preset.Items[0]);
-        Check(linked != null && shop.CanOpenWindow(linked) && !shop.CanOpenWindow(new ShopWindowTarget(ShopArea.Counter,cage)),
+        Check(linked != null && shop.Get<ShopItemActions>().CanOpenWindow(linked) && !shop.Get<ShopItemActions>().CanOpenWindow(new ShopWindowTarget(ShopArea.Counter,cage)),
             "only bound window opens on home counter while outside");
-        Check(shop.HomeGrid(ShopArea.Counter).Export(cage) && !shop.CanOpenWindow(linked),"moving the linked machine invalidates its open window");
+        Check(shop.HomeGrid(ShopArea.Counter).Export(cage) && !shop.Get<ShopItemActions>().CanOpenWindow(linked),"moving the linked machine invalidates its open window");
         cage.Destroy();
         Console.WriteLine("Storage coordinator passed: area and depth order, backpack admission, shared keys, document links and remote window permissions.");
     }

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Content;
 using System;
 using System.Collections.Generic;
@@ -31,7 +32,7 @@ public sealed partial class WorldMarketCalendar : NewGame.IRunWorldCalendar, IMa
     string NewGame.IRunWorldCalendar.SnapshotKey => "market";
     JObject NewGame.IRunWorldCalendar.Save() => Save();
     void NewGame.IRunWorldCalendar.Restore(JObject data, int day) => Restore(data, day, catalog);
-    void NewGame.IRunWorldCalendar.BeginDay(NewGame.GameRun run) => BeginDay(run.Day, run.SkipIntro, run.Shop);
+    void NewGame.IRunWorldCalendar.BeginDay(NewGame.GameRun run) => BeginDay(run.Day, run.Get<RunOpening>().SkipIntro, run.Shop);
 
     internal static void RegisterWorld(Content.RegistrationPlan plan) =>
         plan.OnRegister(Content.BuiltInFlows.StartingScenarios, w =>

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using System;
 using System.Collections;
 using System.Linq;
@@ -26,7 +27,7 @@ internal sealed partial class InputScenarios
             var replacement = new ExternalEndingWindow();
             var windows = Scene.Windows;
             windows.Register(ShopWindows.RunSummary, () => replacement);
-            shop.FinishRun(Id("ending/rent"));
+            shop.Get<RunOutcome>().FinishRun(Id("ending/rent"));
             Check(windows.TryGetOpen(ShopWindows.RunSummary, out var current) && current == replacement &&
                 replacement.Owner == windows && !GameObject.Find("PO Ending"),
                 "a registered independent window receives the shop's real ending");
@@ -35,7 +36,7 @@ internal sealed partial class InputScenarios
             yield break;
         }
         var stats = shop.Get<IShopRunStatistics>();
-        shop.FinishRun(Id("ending/rent"));
+        shop.Get<RunOutcome>().FinishRun(Id("ending/rent"));
         var intro = GameObject.Find("PO Ending");
         Check(intro != null,"registered ending opens the game's reason card");
         stats.RecordSale(shop.Day,"Sample","Customer",4273,0);

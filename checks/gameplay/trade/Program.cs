@@ -50,9 +50,9 @@ using (var offered = content.ItemFactory.Create(TradeTools.Stock))
 }
 using var shop = new ShopSession(owner, content.ItemFactory, content.Shop, counterWidth: 1, counterHeight: 1);
 var phoneWallet = owner.Get<IPlayerWallet>();
-try { shop.TryUsePhoneService(TradeTools.Phone); throw new Exception("Expected the failed service."); }
+try { shop.Get<ShopPhoneServices>().TryUsePhoneService(TradeTools.Phone); throw new Exception("Expected the failed service."); }
 catch (ApplicationException) { }
-if (phoneWallet.Balance != 600 || owner.Get<IPlayerWallet>().Balance != 29 || shop.HasPhoneUpgrade(TradeTools.Phone))
+if (phoneWallet.Balance != 600 || owner.Get<IPlayerWallet>().Balance != 29 || shop.Get<ShopPhoneServices>().HasPhoneUpgrade(TradeTools.Phone))
     throw new Exception("A failed service must restore the charged account and release its one-time upgrade.");
 owner.Set<IPlayerWallet>(phoneWallet);
 var visit = new ShopVisit(TradeTools.Merchant);
@@ -72,13 +72,13 @@ using (var queuePlayer = Player.CreateNew(content))
 using (var queueShop = new ShopSession(queuePlayer, content.ItemFactory, content.Shop, counterWidth: 1, counterHeight: 1))
 {
     queueShop.ReadData(queueSnapshot);
-    queueShop.SetShutterOpen(true);
+    queueShop.Get<ShopStorefront>().SetShutterOpen(true);
     var queue = queueShop.Get<ShopVisitQueue>();
     if (queue.Count != 2 || !queue.TryCallNext() || (bool?)queueShop.CurrentVisit.Data["first"] != true ||
         !queueShop.TryDismissCustomer() || !queue.TryCallNext() || queueShop.CurrentVisit.Data["first"] != null)
         throw new Exception("The queue must persist the registered ordering and admit each occurrence once.");
 }
-shop.SetShutterOpen(true);
+shop.Get<ShopStorefront>().SetShutterOpen(true);
 if (!shop.Get<ShopVisitQueue>().TryCallNext() || !shop.TryDismissCustomer())
     throw new Exception("Could not release the priority visitor.");
 var snapshot = shop.SaveData();
@@ -89,7 +89,7 @@ var waiting = restored.SaveData()["waiting"]?[0]?["components"];
 if ((int?)waiting?["probablystolen::component/perfume_influence"]?["strength"] != 2 ||
     (int?)waiting?["probablystolen::component/bargain_analysis"]?["bonus"] != 0)
     throw new Exception("Resaving before admission lost an optional visit component.");
-restored.SetShutterOpen(true);
+restored.Get<ShopStorefront>().SetShutterOpen(true);
 if (!restored.Get<ShopVisitQueue>().TryCallNext() || !restored.CurrentVisit.Get<ICustomerStock>().TryOffer(TradeTools.Stock,
         item => item.TransferOwnership(restored.CurrentVisit.OwnerId)))
     throw new Exception("The saved merchant could not offer its stock.");
@@ -97,7 +97,7 @@ var current = restored.CurrentVisit;
 var goods = VisitTradeStock.Items(restored.CurrentVisit).Single();
 if (current.GetBargainBonus() != 0 || current.TryApplyBargainAnalysis(8) ||
     current.Get<PerfumeInfluence>().Strength != 2 ||
-    !restored.TryGetCustomerAsk(goods, out var price) || price != 75)
+    !restored.Get<ShopCounterTrade>().TryGetCustomerAsk(goods, out var price) || price != 75)
     throw new Exception("Reload lost a queued visit effect or applied the supplier discount twice.");
 var trade = restored.ActiveTrade;
 var ledger = current.Get<VisitTradeStock>();
@@ -122,7 +122,7 @@ using (current.Override<ICustomerStock>(alternate))
 {
     if (!ReferenceEquals(trade.Second, current) || !ReferenceEquals(trade.Second.Get<VisitTradeStock>(), ledger) ||
         originalOffers.TryOffer(consigned) || !current.Get<ICustomerStock>().TryOffer(consigned) ||
-        !ReferenceEquals(restored.ActiveTrade, trade) || restored.MerchantStockPageCount != 2 ||
+        !ReferenceEquals(restored.ActiveTrade, trade) || restored.Get<ShopCounterTrade>().MerchantStockPageCount != 2 ||
         ledger.Entries[goods].Basis != 100 || ledger.Entries[consigned].Basis != 37 ||
         !current.OwnerId.Equals(goods.OwnerId) || !other.OwnerId.Equals(consigned.OwnerId))
         throw new Exception("Changing the offering policy lost a trade party, an asking price or an item's title.");
@@ -149,7 +149,7 @@ using (var reloaded = new ShopSession(reader, content.ItemFactory, content.Shop,
         !savedVisit.OwnerId.Equals(first.OwnerId) || !reader.OwnerId.Equals(second.OwnerId))
         throw new Exception("Saving with an active override must preserve both physical listings, prices and titles.");
     reloaded.Mount(new ItemRuntimeContext(bus));
-    if (!ReferenceEquals(reloaded.ActiveTrade?.Second, savedVisit) || !reloaded.TryShowMerchantStockPage(2) || !ReferenceEquals(second, reloaded.FrontCounter.GetItem(0, 0)))
+    if (!ReferenceEquals(reloaded.ActiveTrade?.Second, savedVisit) || !reloaded.Get<ShopCounterTrade>().TryShowMerchantStockPage(2) || !ReferenceEquals(second, reloaded.FrontCounter.GetItem(0, 0)))
         throw new Exception("The restored second page must show the same instance as the visit ledger.");
     if (!reloaded.TryDismissCustomer() || !reloaded.TryWelcomeCustomer(TradeTools.Merchant))
         throw new Exception("Could not open the second occurrence of the same customer.");

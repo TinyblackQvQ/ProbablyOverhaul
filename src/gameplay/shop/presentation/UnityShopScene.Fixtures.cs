@@ -28,15 +28,15 @@ public partial class UnityShopScene
     private void TogglePoster()
     {
         CancelSelection();
-        shop.SetPosterRaised(!shop.IsPosterRaised);
+        shop.Get<ShopStorefront>().SetPosterRaised(!shop.Get<ShopStorefront>().IsPosterRaised);
         ShowPoster(true);
     }
 
     private void ShowPoster(bool animate)
     {
-        GetView(ShopArea.HiddenStash).Root.gameObject.SetActive(shop.IsPosterRaised);
-        visuals.ShowPoster?.Invoke(shop.IsPosterRaised, animate);
-        if (animate) Audio.Channel<Audio.EffectsChannel>().Play(shop.IsPosterRaised ? ShopDocumentWindow.Drop : ShopDocumentWindow.Pickup);
+        GetView(ShopArea.HiddenStash).Root.gameObject.SetActive(shop.Get<ShopStorefront>().IsPosterRaised);
+        visuals.ShowPoster?.Invoke(shop.Get<ShopStorefront>().IsPosterRaised, animate);
+        if (animate) Audio.Channel<Audio.EffectsChannel>().Play(shop.Get<ShopStorefront>().IsPosterRaised ? ShopDocumentWindow.Drop : ShopDocumentWindow.Pickup);
     }
 
     private GridView AddFixture(ShopArea area, string name, string label, Sprite[] sprites)

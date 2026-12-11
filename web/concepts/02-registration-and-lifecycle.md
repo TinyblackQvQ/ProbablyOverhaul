@@ -40,7 +40,7 @@ flowchart TD
     S1["1-4 基础配置与资产: Settings → TextEffects → Assets → Audio"]
     S2["5-8 分类、化学与制造定义: Categories → Chemicals → ModuleAffixes → FinishingRecipe"]
     S3["9 物品与基因: PlantGenes / AnimalGenes → Items → ShopLoot"]
-    S4["10-15 配方与开局: ChemicalRecipes → WineRecipes → PlayerProperties → Perks → StartingScenarios → Difficulties"]
+    S4["10-15 配方与开局: ChemicalRecipes → WineRecipes → PlayerProperties → Perks → StartingScenarios → RunModes → RunEndings → Difficulties"]
     S5["16-17 世界与经营目录: Factions / Customers / MarketEvents / NightServices / OutsideDestinations 等"]
     S6["18-19 剧情与场景: StoryEvents → Scenes"]
     S1 --> S2 --> S3 --> S4 --> S5 --> S6
@@ -60,7 +60,7 @@ flowchart TD
 12. `PlayerProperties`（`PlayerPropertyWriter` → `PlayerPropertyRegistry`）
 13. `Perks`（`DefinitionWriter<PerkDefinition>` → `PerkRegistry`）
 14. `StartingScenarios`（`DefinitionWriter<StartingScenarioDefinition>` → `NewGameCatalog`）
-15. `Difficulties`（`DefinitionWriter<DifficultyDefinition>` → `NewGameCatalog`）
+15. `RunModes`、`RunEndings`、`Difficulties`（`DefinitionWriter<DifficultyDefinition>` → `NewGameCatalog`）
 16. `Factions` → `PhoneContacts` → `WantedNotices` → `InspectionGraphics` → `AppraisalTypes`
 17. `Customers` → `ShopOrders` → `OutingEvents` → `CommissaryProducts` → `VendingGoods` → `FountainSales` → `MarketEvents` → `UndergroundExchangeOffer.Definitions` → `NightServices` → `NetworkUpgrades` → `PhoneServices` → `OutsideDestinations`
 18. `StoryEvents`（`DefinitionWriter<StoryEventDefinition>` → `StoryCatalog`）

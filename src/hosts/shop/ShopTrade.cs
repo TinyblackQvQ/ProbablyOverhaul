@@ -1,3 +1,5 @@
+using ProbablyOverhaul.Dialogue;
+using ProbablyOverhaul.NewGame;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -112,19 +114,28 @@ public readonly struct ShopTradeCompleted
 
 public partial class ShopSession
 {
+    public TradeSession ActiveTrade { get; internal set; }
+    internal static bool IsTradeArea(ShopArea area) => area == ShopArea.Counter || area == ShopArea.FrontCounter;
+}
+
+public sealed partial class ShopCounterTrade : Components.IComponent
+{
+    private readonly ShopSession shop;
+    internal ShopCounterTrade(ShopSession shop) => this.shop = shop;
+
     public bool PlaceCommissionWorkpiece(IGameItem item)
     {
-        if (CurrentVisit?.TryGet<ICounterCommission>(out _) != true || VisitTradeStock.Find(CurrentVisit)?.CommissionWorkpiece != null || !PlaceCustomerProperty(item)) return false;
-        CurrentVisit.Get<VisitTradeStock>().SetTerms(item, default, commission: true);
+        if (shop.CurrentVisit?.TryGet<ICounterCommission>(out _) != true || VisitTradeStock.Find(shop.CurrentVisit)?.CommissionWorkpiece != null || !PlaceCustomerProperty(item)) return false;
+        shop.CurrentVisit.Get<VisitTradeStock>().SetTerms(item, default, commission: true);
         return true;
     }
     public bool TryReleaseCommissionWorkpiece(out IGameItem item)
     {
-        RequireAccess();
-        item = VisitTradeStock.Find(CurrentVisit)?.CommissionWorkpiece;
+        shop.RequireAccess();
+        item = VisitTradeStock.Find(shop.CurrentVisit)?.CommissionWorkpiece;
         if (item == null) return false;
-        if (!FrontCounter.RemoveStock(item) && !Counter.RemoveStock(item)) { item = null; return false; }
-        VisitTradeStock.Find(CurrentVisit)?.Release(item);
+        if (!shop.FrontCounter.RemoveStock(item) && !shop.Counter.RemoveStock(item)) { item = null; return false; }
+        VisitTradeStock.Find(shop.CurrentVisit)?.Release(item);
         return true;
     }
     public event Action<ShopVisit, TradeDirection> DealAccepted;
@@ -133,7 +144,7 @@ public partial class ShopSession
     {
         if (accepted)
         {
-            if (CurrentVisit == visit && visit.TryGet<ITradeConversation>(out var conversation)) conversation.Accepted(this, direction);
+            if (shop.CurrentVisit == visit && visit.TryGet<ITradeConversation>(out var conversation)) conversation.Accepted(shop, direction);
             DealAccepted?.Invoke(visit, direction);
         }
         return accepted;
@@ -141,24 +152,23 @@ public partial class ShopSession
 
     internal bool TrySellWeighed(IReadOnlyList<(IGameItem Item, long Price)> lines, bool lower)
     {
-        RequireServiceAccess();
-        var visit = CurrentVisit;
+        shop.RequireServiceAccess();
+        var visit = shop.CurrentVisit;
         bool accepted = false;
-        for (int i = lines.Count - 1; i >= 0 && visit == CurrentVisit; i--)
+        for (int i = lines.Count - 1; i >= 0 && visit == shop.CurrentVisit; i--)
         {
             var line = lines[i];
             long expected = lower && CustomerBudget.HasValue ? Math.Min(line.Price, CustomerBudget.Value) : line.Price;
             accepted |= GetOffer(line.Item, out var direction, out var buyer, out var ask) && direction == TradeDirection.PlayerSells &&
-                ActiveTrade?.TryTrade(buyer, line.Item, ask, lower, expected) == true;
+                shop.ActiveTrade?.TryTrade(buyer, line.Item, ask, lower, expected) == true;
         }
         return FinishDeal(visit, TradeDirection.PlayerSells, accepted);
     }
-    public TradeSession ActiveTrade { get; private set; }
     public event Action<TradeSession> TradeOpened;
     /// <summary>Raised when a counter interaction (such as a free reward choice or placing a barter item) should open the trade tablet if closed.</summary>
     public event Action TradeTabletRequested;
     public void RequestTradeTablet() => TradeTabletRequested?.Invoke();
-    private bool committingTrade => settlingCounterBarter || ActiveTrade?.Busy == true;
+    internal bool CommittingTrade => settlingCounterBarter || shop.ActiveTrade?.Busy == true;
 
     public bool PlaceCustomerProperty(IGameItem item) => PlaceCustomerProperty(item, false);
 
@@ -168,24 +178,24 @@ public partial class ShopSession
     internal bool PlaceCustomerProperty(IGameItem item, bool nearCenter, bool notify)
     {
         using var possessionTransfer = ItemPossession.BeginTransfer();
-        RequireAccess();
-        if (CurrentVisit == null || item?.Lifecycle != ItemLifecycle.Alive || item.IsMounted ||
-            item.Components.InventoryHolder != null || item.Components.Possession != null || VisitTradeStock.Contains(CurrentVisit, item)) return false;
-        bool prior = changing;
+        shop.RequireAccess();
+        if (shop.CurrentVisit == null || item?.Lifecycle != ItemLifecycle.Alive || item.IsMounted ||
+            item.Components.InventoryHolder != null || item.Components.Possession != null || VisitTradeStock.Contains(shop.CurrentVisit, item)) return false;
+        bool prior = shop.ChangingInventory;
         try
         {
-            if (!notify) changing = true;
-            if (!Accepts(item, ShopArea.FrontCounter)) return false;
-            var stock = CurrentVisit.Get<VisitTradeStock>();
-            changing = true;
+            if (!notify) shop.ChangingInventory = true;
+            if (!shop.Accepts(item, ShopArea.FrontCounter)) return false;
+            var stock = shop.CurrentVisit.Get<VisitTradeStock>();
+            shop.ChangingInventory = true;
             if (!stock.TryReceive(item, default, () =>
             {
-                if (!nearCenter || !PlaceDetached(FrontCounter, item, nearCenter: true))
-                    FrontCounter.RestoreDetached(item);
+                if (!nearCenter || !ShopSession.PlaceDetached(shop.FrontCounter, item, nearCenter: true))
+                    shop.FrontCounter.RestoreDetached(item);
             })) return false;
         }
-        finally { changing = prior; }
-        if (notify) ActiveTrade?.UpdateItem(CurrentVisit, item);
+        finally { shop.ChangingInventory = prior; }
+        if (notify) shop.ActiveTrade?.UpdateItem(shop.CurrentVisit, item);
         return true;
     }
     public event Action<ShopVisit, TradeReceipt> SaleSettled;
@@ -194,41 +204,41 @@ public partial class ShopSession
 
     internal bool ShowingCustomerOffer()
     {
-        if (CurrentCustomer?.Trade?.BuysItems != true) return true;
-        if (VisitTradeStock.Find(CurrentVisit)?.HasPricedGoods != true) return false;
-        bool wholesale = CurrentVisit.TryGet<IWholesaleOffer>(out _);
-        bool Accepted(IGameItem item) => !wholesale || CurrentVisit.Get<ITradeAbility>().Bid(Player, item, null).HasValue;
-        if (focusedGoods != null && Counter.Contains(focusedGoods))
+        if (shop.CurrentCustomer?.Trade?.BuysItems != true) return true;
+        if (VisitTradeStock.Find(shop.CurrentVisit)?.HasPricedGoods != true) return false;
+        bool wholesale = shop.CurrentVisit.TryGet<IWholesaleOffer>(out _);
+        bool Accepted(IGameItem item) => !wholesale || shop.CurrentVisit.Get<ITradeAbility>().Bid(shop.Player, item, null).HasValue;
+        if (focusedGoods != null && shop.Counter.Contains(focusedGoods))
         {
-            if (VisitTradeStock.Contains(CurrentVisit, focusedGoods)) return true;
+            if (VisitTradeStock.Contains(shop.CurrentVisit, focusedGoods)) return true;
             if (Accepted(focusedGoods)) return false;
         }
         bool offered = false;
-        foreach (var placed in Counter.Placed)
+        foreach (var placed in shop.Counter.Placed)
         {
-            if (VisitTradeStock.Contains(CurrentVisit, placed.Item)) offered = true;
+            if (VisitTradeStock.Contains(shop.CurrentVisit, placed.Item)) offered = true;
             else if (Accepted(placed.Item)) return false;
         }
         return offered || wholesale;
     }
 
-    private void BeginTrade(ShopVisit visit)
+    internal void BeginTrade(ShopVisit visit)
     {
-        if (ActiveTrade != null || !visit.TryGet<ITradeAbility>(out _)) return;
+        if (shop.ActiveTrade != null || !visit.TryGet<ITradeAbility>(out _)) return;
         visit.TryGet<ICustomerSaleInspection>(out var inspection);
-        bool Inspect(IGameItem item) => inspection != null && item?.Lifecycle == ItemLifecycle.Alive && Counter.Contains(item) && !VisitTradeStock.Contains(CurrentVisit, item) &&
-            visit.Get<ITradeAbility>().Bid(Player,item,null).HasValue && inspection.Inspect(this,visit,item);
-        var session = new TradeSession(Player, visit, DeliverTrade,
+        bool Inspect(IGameItem item) => inspection != null && item?.Lifecycle == ItemLifecycle.Alive && shop.Counter.Contains(item) && !VisitTradeStock.Contains(shop.CurrentVisit, item) &&
+            visit.Get<ITradeAbility>().Bid(shop.Player,item,null).HasValue && inspection.Inspect(shop,visit,item);
+        var session = new TradeSession(shop.Player, visit, DeliverTrade,
             inspection == null ? null : (buyer,item) => !ReferenceEquals(buyer,visit) || !Inspect(item));
         session.Completed += receipt =>
         {
-            receipt.Item.TransferOwnership(ReferenceEquals(Player, receipt.Buyer) ? Player.OwnerId : visit.OwnerId);
+            receipt.Item.TransferOwnership(ReferenceEquals(shop.Player, receipt.Buyer) ? shop.Player.OwnerId : visit.OwnerId);
             ExchangeSettled?.Invoke(receipt);
-            if (ReferenceEquals(Player, receipt.Buyer) && receipt.Item.TryGet<IItemAcquisition>(out var acquired)) acquired.RecordPurchase(receipt.Price);
-            bool playerSold = ReferenceEquals(Player, receipt.Seller);
+            if (ReferenceEquals(shop.Player, receipt.Buyer) && receipt.Item.TryGet<IItemAcquisition>(out var acquired)) acquired.RecordPurchase(receipt.Price);
+            bool playerSold = ReferenceEquals(shop.Player, receipt.Seller);
             try
             {
-                if (visit.TryGet<ITradeReputation>(out var reputation)) reputation.OnCompleted(Player, receipt);
+                if (visit.TryGet<ITradeReputation>(out var reputation)) reputation.OnCompleted(shop.Player, receipt);
                 if (playerSold) SaleSettled?.Invoke(visit, receipt);
             }
             finally
@@ -236,46 +246,46 @@ public partial class ShopSession
                 if (playerSold && visit.TryGet<IServiceSaleMaterials>(out _))
                     ItemContents.VisitDescendants(receipt.Item, part =>
                     {
-                        if (!Player.HeldItems.Contains(part)) return false;
+                        if (!shop.Player.HeldItems.Contains(part)) return false;
                         ItemPossession.Transfer(part,null);
                         return true;
                     });
             }
-            shopEvents.Publish(new ShopTradeCompleted(visit, receipt.Item,
-                ReferenceEquals(Player, receipt.Buyer) ? TradeDirection.PlayerBuys : TradeDirection.PlayerSells, receipt.Price));
+            shop.shopEvents.Publish(new ShopTradeCompleted(visit, receipt.Item,
+                ReferenceEquals(shop.Player, receipt.Buyer) ? TradeDirection.PlayerBuys : TradeDirection.PlayerSells, receipt.Price));
         };
         session.ItemChanged += (actor, item) =>
         {
-            if (!ReferenceEquals(actor, Player)) return;
+            if (!ReferenceEquals(actor, shop.Player)) return;
             focusedGoods = item;
-            if (item != null && (Counter.Contains(item) || FrontCounter.Contains(item)))
+            if (item != null && (shop.Counter.Contains(item) || shop.FrontCounter.Contains(item)))
             {
                 Inspect(item);
                 if (visit.TryGet<ICounterItemObserver>(out var observer))
-                    observer.OnCounterItem(this, visit, item);
+                    observer.OnCounterItem(shop, visit, item);
             }
         };
-        ActiveTrade = session;
+        shop.ActiveTrade = session;
         TradeOpened?.Invoke(session);
     }
 
-    private void CloseTrade()
+    internal void CloseTrade()
     {
-        var session = ActiveTrade;
-        ActiveTrade = null;
+        var session = shop.ActiveTrade;
+        shop.ActiveTrade = null;
         focusedGoods = null;
         session?.Close();
     }
 
-    public IEventSource<ShopTradeCompleted> TradeCompleted => shopEvents.GetSource<ShopTradeCompleted>();
-    public long? CustomerBudget => CurrentVisit?.TryGet<ITradeAbility>(out var ability) == true ? ability.Funds : null;
+    public IEventSource<ShopTradeCompleted> TradeCompleted => shop.shopEvents.GetSource<ShopTradeCompleted>();
+    public long? CustomerBudget => shop.CurrentVisit?.TryGet<ITradeAbility>(out var ability) == true ? ability.Funds : null;
     public bool CanDiscussTrade => !settlingCounterBarter && VisitAllowsTrade;
-    private bool VisitAllowsTrade => Ending == null && ActiveTrade is { IsClosed: false } && Catalog.VisitInteractive.Value(this) &&
-        (!Conversation.IsActive || Conversation.Current.AllowsTrade);
+    private bool VisitAllowsTrade => shop.Get<RunOutcome>().Ending == null && shop.ActiveTrade is { IsClosed: false } && shop.Catalog.VisitInteractive.Value(shop) &&
+        (!shop.Get<DialogueSession>().IsActive || shop.Get<DialogueSession>().Current.AllowsTrade);
     internal bool TryGetCustomerAsk(IGameItem item, out long? ask, Action<TradePriceLine> explain = null)
     {
         ask = null;
-        if (VisitTradeStock.Find(CurrentVisit)?.Entries.TryGetValue(item, out var listed) != true) return false;
+        if (VisitTradeStock.Find(shop.CurrentVisit)?.Entries.TryGetValue(item, out var listed) != true) return false;
         ask = listed.Basis;
         if (ask.HasValue)
         {
@@ -283,9 +293,9 @@ public partial class ShopSession
             decimal market = 0;
             if (listed.Market)
             {
-                market = Catalog.SupplierMarketAdjustment.Value(new SupplierQuote(this, item, explain));
-                var terms = CurrentCustomer?.Trade;
-                int supplier = CurrentCustomer?.SupplierMarkupPercent.Value(this) ?? 0;
+                market = shop.Catalog.SupplierMarketAdjustment.Value(new SupplierQuote(shop, item, explain));
+                var terms = shop.CurrentCustomer?.Trade;
+                int supplier = shop.CurrentCustomer?.SupplierMarkupPercent.Value(shop) ?? 0;
                 TradeQuoteText.Percent(explain, terms?.SupplierMarkupLabel ?? (supplier > 0 ? TradeQuoteText.Supplier : TradeQuoteText.Discount), supplier);
                 market += supplier;
             }
@@ -295,8 +305,8 @@ public partial class ShopSession
                 var label = listed.Reason is { } reason ? new Dialogue.DialogueText(reason, "name", null) : TradeQuoteText.Discount;
                 TradeQuoteText.Percent(explain, label, listed.Adjustment);
             }
-            int penalty = Catalog.SupplierPlayerAdjustment.Value(new SupplierQuote(this, item, explain));
-            decimal factor = CurrentVisit.TryGet<IBargaining>(out var bargaining) ? bargaining.PriceFactor(TradeDirection.PlayerBuys, explain) : 1m;
+            int penalty = shop.Catalog.SupplierPlayerAdjustment.Value(new SupplierQuote(shop, item, explain));
+            decimal factor = shop.CurrentVisit.TryGet<IBargaining>(out var bargaining) ? bargaining.PriceFactor(TradeDirection.PlayerBuys, explain) : 1m;
             ask = (long)Math.Clamp(decimal.Round(ask.Value * Math.Max(0, (100m + penalty + market) / 100m) * factor),0,long.MaxValue);
         }
         return true;
@@ -308,46 +318,46 @@ public partial class ShopSession
     public bool TryAcceptBarterPayment(IGameItem item, long appraisedValue)
     {
         using var possessionTransfer = ItemPossession.BeginTransfer();
-        RequireAccess();
-        var visit = CurrentVisit;
-        if (settlingCounterBarter || visit == null || item == null || item.Lifecycle != ItemLifecycle.Alive || VisitTradeStock.Contains(CurrentVisit, item) ||
-            !Counter.Contains(item) || appraisedValue < 0) return false;
-        var position = Counter.Position(item);
-        changing = true;
+        shop.RequireAccess();
+        var visit = shop.CurrentVisit;
+        if (settlingCounterBarter || visit == null || item == null || item.Lifecycle != ItemLifecycle.Alive || VisitTradeStock.Contains(shop.CurrentVisit, item) ||
+            !shop.Counter.Contains(item) || appraisedValue < 0) return false;
+        var position = shop.Counter.Position(item);
+        shop.ChangingInventory = true;
         bool exported;
-        try { exported = Counter.Export(item); }
+        try { exported = shop.Counter.Export(item); }
         catch
         {
-            if (item.Lifecycle == ItemLifecycle.Alive && !Counter.Contains(item))
-                Counter.KeepPending(item, position.OriginIndex % Counter.Width, position.OriginIndex / Counter.Width);
+            if (item.Lifecycle == ItemLifecycle.Alive && !shop.Counter.Contains(item))
+                shop.Counter.KeepPending(item, position.OriginIndex % shop.Counter.Width, position.OriginIndex / shop.Counter.Width);
             throw;
         }
-        finally { changing = false; }
+        finally { shop.ChangingInventory = false; }
         if (!exported) return false;
         ItemPossession.Transfer(item, null);
-        visit.Receive(item, appraisedValue, Day);
+        visit.Get<VisitTrading>().Receive(item, appraisedValue, shop.Day);
         item.TransferOwnership(visit.OwnerId);
-        var receipt = new TradeReceipt(visit, Player, item, appraisedValue, appraisedValue);
+        var receipt = new TradeReceipt(visit, shop.Player, item, appraisedValue, appraisedValue);
         SaleSettled?.Invoke(visit, receipt);
-        ActiveTrade?.UpdateItem(visit, item);
+        shop.ActiveTrade?.UpdateItem(visit, item);
         return true;
     }
 
     /// <summary>Withdraw the displayed barter bundle for the current visit.</summary>
     public void ClearCustomerOffers()
     {
-        RequireAccess();
-        if (CurrentVisit?.TryGet<ICounterBarterGoods>(out _) == true) CounterBarterGoods.For(this, CurrentVisit).Withdraw();
+        shop.RequireAccess();
+        if (shop.CurrentVisit?.TryGet<ICounterBarterGoods>(out _) == true) CounterBarterGoods.For(shop, shop.CurrentVisit).Withdraw();
     }
 
-    internal bool IsBarterGood(IGameItem item) => VisitTradeStock.Contains(CurrentVisit, item) && !VisitTradeStock.IsPriced(CurrentVisit, item) &&
-        !ReferenceEquals(VisitTradeStock.Find(CurrentVisit)?.CommissionWorkpiece, item) && (FrontCounter.Owns(item) || Counter.Owns(item));
+    internal bool IsBarterGood(IGameItem item) => VisitTradeStock.Contains(shop.CurrentVisit, item) && !VisitTradeStock.IsPriced(shop.CurrentVisit, item) &&
+        !ReferenceEquals(VisitTradeStock.Find(shop.CurrentVisit)?.CommissionWorkpiece, item) && (shop.FrontCounter.Owns(item) || shop.Counter.Owns(item));
 
     /// <summary>Withdraw one explicitly identified unpriced visitor item. With destroy false the caller receives
     /// the same live, detached item. Nested player property stays with the player in either case.</summary>
     public bool TryWithdrawCustomerProperty(IGameItem item, bool destroy = true)
     {
-        RequireAccess();
+        shop.RequireAccess();
         if (settlingCounterBarter || !IsBarterGood(item)) return false;
         using var transfer = ItemPossession.BeginTransfer();
         settlingCounterBarter = true;
@@ -357,7 +367,7 @@ public partial class ShopSession
 
     private bool WithdrawCustomerProperty(IGameItem item, bool destroy)
     {
-        var grid = FrontCounter.Owns(item) ? FrontCounter : Counter;
+        var grid = shop.FrontCounter.Owns(item) ? shop.FrontCounter : shop.Counter;
         bool placed = grid.TryGetPlacement(item, out var position);
         try
         {
@@ -377,10 +387,10 @@ public partial class ShopSession
             }
             throw;
         }
-        VisitTradeStock.Find(CurrentVisit)?.Release(item);
+        VisitTradeStock.Find(shop.CurrentVisit)?.Release(item);
         try
         {
-            if (CurrentVisit?.TryGet<ICounterBarterGoods>(out var goods) == true) goods.Relinquish(item);
+            if (shop.CurrentVisit?.TryGet<ICounterBarterGoods>(out var goods) == true) goods.Relinquish(item);
         }
         finally { if (destroy) item.Destroy(); }
         return true;
@@ -388,34 +398,34 @@ public partial class ShopSession
 
     internal bool ParkBarterGood(ShopGrid grid, IGameItem item)
     {
-        changing = true;
+        shop.ChangingInventory = true;
         try { return grid.RemoveStock(item); }
-        finally { changing = false; }
+        finally { shop.ChangingInventory = false; }
     }
 
     internal void RestoreParkedBarterGood(ShopGrid grid, IGameItem item, int origin)
     {
-        changing = true;
+        shop.ChangingInventory = true;
         try { RestoreBarterItem(grid, item, origin); }
-        finally { changing = false; }
+        finally { shop.ChangingInventory = false; }
     }
 
     internal void RemoveBarterGood(IGameItem item, bool destroy)
     {
-        if (!VisitTradeStock.Contains(CurrentVisit, item) || VisitTradeStock.IsPriced(CurrentVisit, item) || ReferenceEquals(VisitTradeStock.Find(CurrentVisit)?.CommissionWorkpiece, item)) return;
-        if (item.IsHeld() && !FrontCounter.Owns(item) && !Counter.Owns(item)) return;
-        changing = true;
+        if (!VisitTradeStock.Contains(shop.CurrentVisit, item) || VisitTradeStock.IsPriced(shop.CurrentVisit, item) || ReferenceEquals(VisitTradeStock.Find(shop.CurrentVisit)?.CommissionWorkpiece, item)) return;
+        if (item.IsHeld() && !shop.FrontCounter.Owns(item) && !shop.Counter.Owns(item)) return;
+        shop.ChangingInventory = true;
         try
         {
-            if (!FrontCounter.RemoveStock(item)) Counter.RemoveStock(item);
+            if (!shop.FrontCounter.RemoveStock(item)) shop.Counter.RemoveStock(item);
         }
         finally
         {
-            changing = false;
+            shop.ChangingInventory = false;
             // A layout listener may throw after the grid has already detached the instance.
-            if (!FrontCounter.Owns(item) && !Counter.Owns(item))
+            if (!shop.FrontCounter.Owns(item) && !shop.Counter.Owns(item))
             {
-                VisitTradeStock.Find(CurrentVisit)?.Release(item);
+                VisitTradeStock.Find(shop.CurrentVisit)?.Release(item);
                 if (destroy)
                 {
                     ReturnPlayerContents(item);
@@ -428,10 +438,10 @@ public partial class ShopSession
     /// <summary>Quote one physical item on the weighing counter; re-evaluate at commit. Under-budget sales require an explicit lower offer.</summary>
     public bool TryQuoteTrade(IGameItem item, out TradeDirection direction, out long price, bool acceptRemainingBudget = false)
     {
-        RequireAccess();
+        shop.RequireAccess();
         price = 0;
         if (!GetOffer(item, out direction, out var buyer, out var ask) ||
-            ActiveTrade is not { } session || !session.TryQuote(buyer, item, ask, acceptRemainingBudget, out var trade)) return false;
+            shop.ActiveTrade is not { } session || !session.TryQuote(buyer, item, ask, acceptRemainingBudget, out var trade)) return false;
         price = trade.Price;
         return true;
     }
@@ -439,10 +449,10 @@ public partial class ShopSession
     /// <summary>Read-only quote and itemized pricing breakdown for one counter item without modifying trade state.</summary>
     public bool TryExplainCounterPrice(IGameItem item, out TradeDirection direction, out long? price, Action<TradePriceLine> explain = null)
     {
-        RequireAccess();
+        shop.RequireAccess();
         price = null;
         if (!GetOffer(item, out direction, out var buyer, out var ask, explain)) return false;
-        if (ActiveTrade is { } session && session.TryQuote(buyer, item, ask, true, out var trade, explain))
+        if (shop.ActiveTrade is { } session && session.TryQuote(buyer, item, ask, true, out var trade, explain))
         {
             price = trade.QuotedPrice;
             return true;
@@ -458,19 +468,18 @@ public partial class ShopSession
     internal long? CounterListPrice(IGameItem item, Action<TradePriceLine> explain) =>
         TryExplainCounterPrice(item, out _, out var price, explain) ? price : null;
 
-    private static bool IsTradeArea(ShopArea area) => area == ShopArea.Counter || area == ShopArea.FrontCounter;
 
     private bool GetOffer(IGameItem item, out TradeDirection direction, out IComponentHost buyer, out long? ask, Action<TradePriceLine> explain = null)
     {
         direction = TradeDirection.PlayerSells;
-        buyer = CurrentVisit;
+        buyer = shop.CurrentVisit;
         ask = null;
-        if (item == null || !TradingCounterOpen || !CanDiscussTrade) return false;
-        if (ReferenceEquals(item, VisitTradeStock.Find(CurrentVisit)?.CommissionWorkpiece)) return Counter.Contains(item) || FrontCounter.Contains(item);
-        if (!Counter.Contains(item)) return false;
+        if (item == null || !shop.Get<ShopTravel>().TradingCounterOpen || !CanDiscussTrade) return false;
+        if (ReferenceEquals(item, VisitTradeStock.Find(shop.CurrentVisit)?.CommissionWorkpiece)) return shop.Counter.Contains(item) || shop.FrontCounter.Contains(item);
+        if (!shop.Counter.Contains(item)) return false;
         if (!TryGetCustomerAsk(item, out ask,explain)) return true;
         direction = TradeDirection.PlayerBuys;
-        buyer = Player;
+        buyer = shop.Player;
         return ask.HasValue;
     }
 
@@ -483,38 +492,38 @@ public partial class ShopSession
     private bool CommitTrade(IGameItem item, bool acceptRemainingBudget, TradeDirection? expectedDirection, long? expectedPrice)
     {
         using var possessionTransfer = ItemPossession.BeginTransfer();
-        RequireServiceAccess();
+        shop.RequireServiceAccess();
         if (!GetOffer(item, out var direction, out var buyer, out var ask) || expectedDirection.HasValue && expectedDirection != direction) return false;
-        return FinishDeal(CurrentVisit, direction, ActiveTrade?.TryTrade(buyer, item, ask, acceptRemainingBudget, expectedPrice) == true);
+        return FinishDeal(shop.CurrentVisit, direction, shop.ActiveTrade?.TryTrade(buyer, item, ask, acceptRemainingBudget, expectedPrice) == true);
     }
 
     private bool DeliverTrade(TradeReceipt trade)
     {
-        RequireAccess();
+        shop.RequireAccess();
         var item = trade.Item;
         if (!GetOffer(item, out var direction, out var buyer, out var ask) ||
             !ReferenceEquals(buyer, trade.Buyer)) return false;
-        if (direction == TradeDirection.PlayerBuys) return ask == trade.Price && VisitTradeStock.Find(CurrentVisit)?.Release(item) == true;
-        if (ReferenceEquals(item, VisitTradeStock.Find(CurrentVisit)?.CommissionWorkpiece)) return TryReleaseCommissionWorkpiece(out _);
-        var position = Counter.Position(item);
-        changing = true;
-        try { return Counter.Export(item); }
+        if (direction == TradeDirection.PlayerBuys) return ask == trade.Price && VisitTradeStock.Find(shop.CurrentVisit)?.Release(item) == true;
+        if (ReferenceEquals(item, VisitTradeStock.Find(shop.CurrentVisit)?.CommissionWorkpiece)) return TryReleaseCommissionWorkpiece(out _);
+        var position = shop.Counter.Position(item);
+        shop.ChangingInventory = true;
+        try { return shop.Counter.Export(item); }
         catch
         {
-            if (item.Lifecycle == ItemLifecycle.Alive && !Counter.Contains(item))
-                Counter.KeepPending(item, position.OriginIndex % Counter.Width, position.OriginIndex / Counter.Width);
+            if (item.Lifecycle == ItemLifecycle.Alive && !shop.Counter.Contains(item))
+                shop.Counter.KeepPending(item, position.OriginIndex % shop.Counter.Width, position.OriginIndex / shop.Counter.Width);
             throw;
         }
-        finally { changing = false; }
+        finally { shop.ChangingInventory = false; }
     }
 
-    private void ReleaseVisitorGoods()
+    internal void ReleaseVisitorGoods()
     {
         // The holder may own offer state beyond the items physically displayed on the counters.
-        if (!changing && CurrentVisit?.TryGet<ICounterBarterGoods>(out _) == true)
-            CounterBarterGoods.For(this, CurrentVisit).Withdraw();
-        VisitTradeStock.Find(CurrentVisit)?.WithdrawAll();
-        KeepVisitorPurchases();
+        if (!shop.ChangingInventory && shop.CurrentVisit?.TryGet<ICounterBarterGoods>(out _) == true)
+            CounterBarterGoods.For(shop, shop.CurrentVisit).Withdraw();
+        VisitTradeStock.Find(shop.CurrentVisit)?.WithdrawAll();
+        shop.Get<ShopSalesHistory>().KeepVisitorPurchases();
     }
 
     internal void ReturnPlayerContents(IGameItem root)
@@ -524,7 +533,7 @@ public partial class ShopSession
         {
             // A personal part can be off-index inside visitor stock. Untitled parts may
             // also be on loan from the player's active inventory during servicing.
-            if (part.OwnerId is { } title ? !title.Equals(Player.OwnerId) : !Player.HeldItems.Contains(part)) return false;
+            if (part.OwnerId is { } title ? !title.Equals(shop.Player.OwnerId) : !shop.Player.HeldItems.Contains(part)) return false;
             if (part.ImmediateHolder() is Gameplay.IItemSockets or Gameplay.IItemSocket or IItemSlotTransfer)
                 (retained ??= new()).Add(part);
             return true;
@@ -538,16 +547,16 @@ public partial class ShopSession
             {
                 foreach (var socket in sockets.Sockets)
                     if (ReferenceEquals(socket.Installed, part) && socket.TryRemove(out var removed))
-                    { RestoreItem(removed); break; }
+                    { shop.RestoreItem(removed); break; }
             }
             else if (holder is Gameplay.IItemSocket socket && ReferenceEquals(socket.Installed,part))
             {
-                if (socket.TryRemove(out var removed)) RestoreItem(removed);
+                if (socket.TryRemove(out var removed)) shop.RestoreItem(removed);
             }
             else if (holder is IItemSlotTransfer transfer)
             {
                 int slot = part.HolderIndex();
-                if (slot >= 0 && transfer.TryExportItem(slot, out var removed)) RestoreItem(removed);
+                if (slot >= 0 && transfer.TryExportItem(slot, out var removed)) shop.RestoreItem(removed);
             }
         }
     }

@@ -64,7 +64,7 @@ internal sealed class OpeningTradeChecks : ContentMod
         using var original = GameRun.Create(setup.CreateRequest(),content);
         original.Mount(runtime); original.Shop.Mount(runtime);
         var shop = original.Shop;
-        shop.SetShutterOpen(true);
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
         shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(Merchant),next:true);
         Check(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit.Customer.Equals(Merchant), "call the configured supplier");
         var history = shop.Get<IShopRunStatistics>().Snapshot();
@@ -78,29 +78,29 @@ internal sealed class OpeningTradeChecks : ContentMod
             restored.Mount(runtime); restored.Shop.Mount(runtime);
             var market = restored.Shop;
             var stock = market.FrontCounter.Placed.Where(p => VisitTradeStock.Contains(market.CurrentVisit, p.Item)).ToArray();
-            var quote = market.QuoteWholesale();
+            var quote = market.Get<ShopCounterTrade>().QuoteWholesale();
             Check(quote.Count == prices.Length && stock.Length == quote.Count, "restore all consigned goods");
             long funds = quote.Price - 1;
             restored.Player.Get<IPlayerWallet>().SetBalance(funds);
             int purchases = 0;
             using var listener = restored.Player.Get<ITradeAbility>().Purchased.Subscribe(_ => purchases++);
-            Check(!market.TryBuyWholesale(quote) && restored.Player.Get<IPlayerWallet>().Balance == funds && purchases == 0 &&
+            Check(!market.Get<ShopCounterTrade>().TryBuyWholesale(quote) && restored.Player.Get<IPlayerWallet>().Balance == funds && purchases == 0 &&
                 stock.All(p => VisitTradeStock.Contains(market.CurrentVisit, p.Item)), "unaffordable lot preserves funds and title");
             var unit = stock.First();
             Check(market.TryMove(ShopArea.FrontCounter, unit.OriginIndex % market.FrontCounter.Width,
-                unit.OriginIndex / market.FrontCounter.Width, ShopArea.Counter, 0, 0) && market.TryTrade(unit.Item), "purchase one consigned unit");
+                unit.OriginIndex / market.FrontCounter.Width, ShopArea.Counter, 0, 0) && market.Get<ShopCounterTrade>().TryTrade(unit.Item), "purchase one consigned unit");
             long after = restored.Player.Get<IPlayerWallet>().Balance;
             var book = market.Get<IShopRunStatistics>();
             Check(book.Snapshot().CustomersServed == 1 && book.Snapshot().StockSpent == funds - after,
                 "restored visit and rejected lot do not add a visit or phantom expense");
 
-            Check(!market.TryBuyWholesale(quote) && market.QuoteWholesale().Count == prices.Length - 1 &&
+            Check(!market.Get<ShopCounterTrade>().TryBuyWholesale(quote) && market.Get<ShopCounterTrade>().QuoteWholesale().Count == prices.Length - 1 &&
                 restored.Player.Get<IPlayerWallet>().Balance == after && purchases == 1, "selling one unit invalidates the old lot quote without a second charge");
         }
-        var entire = shop.QuoteWholesale();
+        var entire = shop.Get<ShopCounterTrade>().QuoteWholesale();
         var items = VisitTradeStock.Items(shop.CurrentVisit).ToArray();
         original.Player.Get<IPlayerWallet>().SetBalance(entire.Price);
-        Check(shop.TryBuyWholesale(entire) && !shop.TryBuyWholesale(entire) && original.Player.Get<IPlayerWallet>().Balance == 0 &&
+        Check(shop.Get<ShopCounterTrade>().TryBuyWholesale(entire) && !shop.Get<ShopCounterTrade>().TryBuyWholesale(entire) && original.Player.Get<IPlayerWallet>().Balance == 0 &&
             items.All(original.Player.HeldItems.Contains), "one exact-balance payment transfers every original item once");
         Check(shop.Get<IShopRunStatistics>().Snapshot().StockSpent == entire.Price, "record the settled total of a multi-line cash purchase");
 

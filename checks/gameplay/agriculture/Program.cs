@@ -87,9 +87,9 @@ using (var shop = new ShopSession(player, factory))
     var trap = Item("mouse_trap");
     Check(shop.Storage.Place(tool, 0, 0) && shop.Storage.Place(seed, 3, 0) && shop.Storage.Place(trap, 4, 0),
         "stock the analyser, a seed and the three-cell trap");
-    Check(shop.TryDropOn(ShopArea.Storage, 0, 0, ShopArea.Storage, 3, 0) && ItemWindows.Build(tool) is ItemHostedWindow,
+    Check(shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 0, 0, ShopArea.Storage, 3, 0) && ItemWindows.Build(tool) is ItemHostedWindow,
         "dropping the analyser on a seed supplies its inspection window");
-    Check(!tool.Get<IItemInspectionTool>().CanInspect(trap) && !shop.TryDropOn(ShopArea.Storage, 0, 0, ShopArea.Storage, 4, 0),
+    Check(!tool.Get<IItemInspectionTool>().CanInspect(trap) && !shop.Get<ShopItemActions>().TryDropOn(ShopArea.Storage, 0, 0, ShopArea.Storage, 4, 0),
         "the analyser declines a container without a seed reading");
 }
 using (var animal = Item("rat"))
@@ -186,7 +186,7 @@ using (var shop = new ShopSession(player, factory))
     var independent = new HeldItemEffect();
     independent.SetActive(first, true);
     Check(index.Count(independent) == 1, "a mod-defined effect coexists with scanner state");
-    Check(compartment.TryExportItem(0, out var exported) && second.Carry.TryEquip(CarrySlot.RightHand, exported), "transfer nested item to another player");
+    Check(compartment.TryExportItem(0, out var exported) && second.Get<PlayerCarryInventory>().TryEquip(CarrySlot.RightHand, exported), "transfer nested item to another player");
     Check(!actions.Single().Available() && !index.Contains(first) && second.HeldItems.Count(independent) == 1 && index.Count(independent) == 0,
         "previous owner's open action and contributed effect follow real title");
     var loadedRobot = Item("vacuum_robot");
@@ -258,7 +258,7 @@ using (var shop = new ShopSession(player, factory))
     var retained = farm.Get<IUnplacedItemContents>().UnplacedItems.Single();
     Check(player.HeldItems.Contains(retained) && player.HeldItems.Count(GeneScanner.Readout) == 1,
         "an owned machine's unplaced item contributes while waiting for space");
-    Check(!player.Carry.TryEquip(CarrySlot.LeftHand, retained), "a reference to a waiting child cannot equip it twice");
+    Check(!player.Get<PlayerCarryInventory>().TryEquip(CarrySlot.LeftHand, retained), "a reference to a waiting child cannot equip it twice");
     Check(farm.Get<IHydroponicMachine>().TryTakeUnplacedItem(0, out var released) && released == retained &&
         player.HeldItems.Count(GeneScanner.Readout) == 0, "releasing a waiting item withdraws its contribution");
     released.Destroy(); sample.Destroy();

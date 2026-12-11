@@ -42,12 +42,12 @@ internal sealed class HopperRoutes : IHostStateComponent, IHostComponentLifetime
     }
     internal void Schedule(Hopper port)
     {
-        if (!running && !shop.IsOutside && port.PendingTransfer is { List: null } node) pending.AddLast(node);
+        if (!running && !shop.Get<ShopTravel>().IsOutside && port.PendingTransfer is { List: null } node) pending.AddLast(node);
     }
     internal void FlushPending()
     {
         if (running || pending.Count == 0) return;
-        if (shop.IsOutside) { pending.Clear(); return; }
+        if (shop.Get<ShopTravel>().IsOutside) { pending.Clear(); return; }
         running = true;
         try
         {
@@ -62,7 +62,7 @@ internal sealed class HopperRoutes : IHostStateComponent, IHostComponentLifetime
     }
     internal void RunWindow(int window)
     {
-        if (running || shop.IsOutside || intakes.Count == 0) return;
+        if (running || shop.Get<ShopTravel>().IsOutside || intakes.Count == 0) return;
         var work = intakes.FindAll(i => (i.Order - 1) / 5 + 1 == window);
         work.Sort(Compare);
         Run(work);
@@ -74,7 +74,7 @@ internal sealed class HopperRoutes : IHostStateComponent, IHostComponentLifetime
     }
     private int Run(IEnumerable<Hopper> ports)
     {
-        if (running || shop.IsOutside) return 0;
+        if (running || shop.Get<ShopTravel>().IsOutside) return 0;
         running = true;
         int moved = 0;
         try
@@ -92,7 +92,7 @@ internal sealed class HopperRoutes : IHostStateComponent, IHostComponentLifetime
     }
     internal bool TryOverflow(InventoryRegion origin, IGameItem product)
     {
-        if (running || shop.IsOutside || intakes.Count == 0 || product?.Lifecycle != ItemLifecycle.Alive || product.IsHeld()) return false;
+        if (running || shop.Get<ShopTravel>().IsOutside || intakes.Count == 0 || product?.Lifecycle != ItemLifecycle.Alive || product.IsHeld()) return false;
         var work = intakes.FindAll(i => origin.Contains(i.Owner) && shop.Player.HeldItems.Contains(i.Owner) && i.Passes(product));
         work.Sort(Compare);
         running = true;

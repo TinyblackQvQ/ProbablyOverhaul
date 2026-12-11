@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Players;
 using System;
 using System.Collections.Generic;
@@ -47,7 +48,7 @@ internal static class BusinessPermit
                 int stage=(int)(data["stage"] ??= Math.Min(2,flags.Get<int>(visits)));
                 var security=visit.Get<ICounterSecuritySubject>().Profile;
                 security.NonShootable=true;
-                int price=shop.Difficulty?.BusinessPermitFee ?? 1500;
+                int price=shop.Get<RunOpening>().Difficulty?.BusinessPermitFee ?? 1500;
                 var speaker=text["name"];
                 DialogueLine Line(string key)
                 {
@@ -97,11 +98,11 @@ internal static class BusinessPermit
             {
                 if (shop.CurrentVisit is not { } visit || !visit.Customer.Equals(clerk)) return;
                 var model=visit.Get<IConversation>();
-                if (!model.Finished && !shop.Conversation.IsActive) shop.Conversation.Open(model,()=>shop.TryDismissCustomer());
+                if (!model.Finished && !shop.Get<DialogueSession>().IsActive) shop.Get<DialogueSession>().Open(model,()=>shop.TryDismissCustomer());
             }
             scope.On(shop.CustomerArrived,_=>Activate());
             Activate();
-            scope.On(shop.TradeCompleted,trade=>
+            scope.On(shop.Get<ShopCounterTrade>().TradeCompleted,trade=>
             {
                 if (!trade.Visit.Customer.Equals(clerk) || trade.Direction!=TradeDirection.PlayerSells ||
                     (bool?)trade.Visit.Data["accepting"]!=true) return;
@@ -110,7 +111,7 @@ internal static class BusinessPermit
                 int left=(int)Math.Max(0,flags.Get<int>(bribe)-value);
                 flags.Set(bribe,left);
                 if (left==0) trade.Visit.Data["accepting"]=false;
-                shop.Conversation.TryContinueAt(trade.Visit.Get<IConversation>(),left==0?"satisfied_1":"progress");
+                shop.Get<DialogueSession>().TryContinueAt(trade.Visit.Get<IConversation>(),left==0?"satisfied_1":"progress");
             });
         },initiallyActive:true)));
     }

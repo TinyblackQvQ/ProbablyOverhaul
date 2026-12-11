@@ -123,7 +123,7 @@ public partial class UnityShopScene
         if (slot.Item == null)
         {
             if (slot.Index >= 0 && InventoryOrganization.CanOrganize(inventory.Storage, inventory.Layout, slot.Section))
-                ShowOrganization(inventory.Storage,inventory.Layout.Region(slot.Section),position,() => shop.CanOpenWindow(slot.Target),
+                ShowOrganization(inventory.Storage,inventory.Layout.Region(slot.Section),position,() => shop.Get<ShopItemActions>().CanOpenWindow(slot.Target),
                     inventory.Layout,slot.Section);
             return;
         }
@@ -179,30 +179,30 @@ public partial class UnityShopScene
     internal void ShowItemMenu(ShopWindowTarget target, Vector2 position, RectTransform anchor)
     {
         Windows.Close(ShopWindows.ItemMenu);
-        if (!shop.CanInteractWith(target, readOnly: true)) return;
+        if (!shop.Get<ShopItemActions>().CanInteractWith(target, readOnly: true)) return;
         var item = target.Item;
-        if (shop.DispatchItemInteraction(target, new Gameplay.ItemInteractionEvent(
+        if (shop.Get<ShopItemActions>().DispatchItemInteraction(target, new Gameplay.ItemInteractionEvent(
             item, Gameplay.ItemInteractionKind.RightClick, Gameplay.ToolTarget.ForItem(item, VisitTradeStock.Contains(shop.CurrentVisit, target.Root)),
             pointerButton: 1, clickCount: 1, screenX: position.x, screenY: position.y,
-            isReadOnly: !shop.CanInteractWith(target))) != Gameplay.ItemInteractionResult.Pass) return;
+            isReadOnly: !shop.Get<ShopItemActions>().CanInteractWith(target))) != Gameplay.ItemInteractionResult.Pass) return;
         if (ShowBatchMenu(target,position)) return;
         var actions = new List<ItemContextAction>();
-        bool Allowed() => shop.CanInteractWith(target);
+        bool Allowed() => shop.Get<ShopItemActions>().CanInteractWith(target);
         DialogueText Label(string action) => shop.Texts.Bind(ItemActionText.Menu, action);
-        if (Allowed() && shop.CanUseHeldItem(item))
+        if (Allowed() && shop.Get<ShopItemActions>().CanUseHeldItem(item))
             actions.Add(new ItemContextAction(Label(InventoryOrganization.IsPinned(item) ? "unpin" : "pin"),
                 () => InventoryOrganization.SetPinned(shop,item,!InventoryOrganization.IsPinned(item)),Allowed));
-        if (item.Storage is IRearrangeableGrid contents && shop.CanOpenWindow(target))
+        if (item.Storage is IRearrangeableGrid contents && shop.Get<ShopItemActions>().CanOpenWindow(target))
             actions.Add(new ItemContextAction(Label("sort_container"), () => ShowOrganization(contents,
-                item.TryGet<IItemInventoryPanel>(out var layout) ? layout.Region(0) : contents.Grid, position, () => shop.CanOpenWindow(target)),Allowed));
+                item.TryGet<IItemInventoryPanel>(out var layout) ? layout.Region(0) : contents.Grid, position, () => shop.Get<ShopItemActions>().CanOpenWindow(target)),Allowed));
         bool isDocument = item.TryGet<ReadableDocument>(out _);
         bool hasWindow = item.Storage != null || ItemWindows.CanOpen(item);
         if (hasWindow && !isDocument && item.Storage == null && !Allowed())
             isDocument = ItemWindows.Build(item) is ItemHostedWindow { ReadOnly: true } or ItemDocumentWindow or ItemPageWindow;
         if (isDocument && item.Storage == null && hasWindow)
-            actions.Add(new ItemContextAction(Label("read"), () => PresentItemWindow(target, anchor), () => shop.CanOpenWindow(target, readOnly: true)));
+            actions.Add(new ItemContextAction(Label("read"), () => PresentItemWindow(target, anchor), () => shop.Get<ShopItemActions>().CanOpenWindow(target, readOnly: true)));
         else if (hasWindow)
-            actions.Add(new ItemContextAction(Label("open"), () => PresentItemWindow(target, anchor), () => shop.CanOpenWindow(target, readOnly: item.Storage != null)));
+            actions.Add(new ItemContextAction(Label("open"), () => PresentItemWindow(target, anchor), () => shop.Get<ShopItemActions>().CanOpenWindow(target, readOnly: item.Storage != null)));
         else if (item.TryGet<Gameplay.IItemCommands>(out var commands))
             for (int i = 0; i < commands.Count; i++)
             {
@@ -210,18 +210,18 @@ public partial class UnityShopScene
                 string key = commands.LabelKey(index);
                 DialogueText title = key == null ? (DialogueText)commands.Label(index) :
                     new DialogueText("Mechanic", key) { Fallback = commands.Label(index) };
-                actions.Add(new ItemContextAction(title, () => shop.TryExecutePanelCommand(target, commands, index),
+                actions.Add(new ItemContextAction(title, () => shop.Get<ShopItemActions>().TryExecutePanelCommand(target, commands, index),
                     () => Allowed() && index < commands.Count && commands.CanExecute(index)));
             }
         if (item.TryGet<Gameplay.IItemTargetTool>(out _) || item.TryGet<Gameplay.IEquippable>(out _) || item.TryGet<Gameplay.IItemInspectionTool>(out _))
         {
-            actions.Add(new ItemContextAction(Label("use"), () => SetQuickTool(target, sticky: false), () => shop.CanSelectTool(target)));
-            actions.Add(new ItemContextAction(Label("equip"), () => SetQuickTool(target, sticky: true), () => shop.CanSelectTool(target)));
+            actions.Add(new ItemContextAction(Label("use"), () => SetQuickTool(target, sticky: false), () => shop.Get<ShopItemActions>().CanSelectTool(target)));
+            actions.Add(new ItemContextAction(Label("equip"), () => SetQuickTool(target, sticky: true), () => shop.Get<ShopItemActions>().CanSelectTool(target)));
         }
         if (item.TryGet<Gameplay.IPlayerItemUse>(out var use) || item.TryGet<Machines.IManualMachineAction>(out _))
-            actions.Add(new ItemContextAction(use?.ActionName ?? Label("activate"), () => shop.TryActivate(target), () => Allowed() && use?.CanUse(shop.Player) != false));
+            actions.Add(new ItemContextAction(use?.ActionName ?? Label("activate"), () => shop.Get<ShopItemActions>().TryActivate(target), () => Allowed() && use?.CanUse(shop.Player) != false));
         if (item.Storage != null || item.TryGet<Gameplay.IItemSocket>(out _) || item.TryGet<Gameplay.IItemSockets>(out _))
-            actions.Add(new ItemContextAction(Label("unload"), () => shop.Unload(target), () => Allowed() && shop.HasExport(target)));
+            actions.Add(new ItemContextAction(Label("unload"), () => shop.Get<ShopItemActions>().Unload(target), () => Allowed() && shop.Get<ShopItemActions>().HasExport(target)));
         if (Allowed())
         {
             int index = actions.Count;
@@ -233,7 +233,7 @@ public partial class UnityShopScene
                 actions[index] = new ItemContextAction(action.Title,action.Execute,() => Allowed() && action.Available?.Invoke() != false);
             }
         }
-        ShowItemActions(item,position,actions,() => shop.CanInteractWith(target,readOnly: true),target.Pocket.HasValue ? null : target.Area);
+        ShowItemActions(item,position,actions,() => shop.Get<ShopItemActions>().CanInteractWith(target,readOnly: true),target.Pocket.HasValue ? null : target.Area);
     }
 
     private void ShowItemActions(IGameItem item, Vector2 position, List<ItemContextAction> actions, Func<bool> allowed, ShopArea? edited)

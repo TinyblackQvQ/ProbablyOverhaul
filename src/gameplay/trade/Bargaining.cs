@@ -104,8 +104,8 @@ public class CustomerBargaining : IBargaining, IBargainForecast, IVisitPressure,
     public virtual bool CanOffer(BargainOffer offer)
     {
         bool allowed = false;
-        if (!(shop.Player.Properties.TryGet(ShopPlayerProperties.AllowsNegotiation, out bool propAllowed) && !propAllowed) &&
-            !shop.IsOutside && shop.CurrentVisit == visit && shop.CanDiscussTrade &&
+        if (!(shop.Player.Get<PlayerProperties>().TryGet(ShopPlayerProperties.AllowsNegotiation, out bool propAllowed) && !propAllowed) &&
+            !shop.Get<ShopTravel>().IsOutside && shop.CurrentVisit == visit && shop.Get<ShopCounterTrade>().CanDiscussTrade &&
             shop.CurrentCustomer.BargainingEligibility.Value(visit, terms) &&
             shop.Player.Get<StoryFlags>().Get<bool>("tutorial.bargainingIntroduced"))
         {
@@ -224,7 +224,7 @@ public class CustomerBargaining : IBargaining, IBargainForecast, IVisitPressure,
         if (falseClaim && leave) Line("leave");
         if (leave || falseClaim || !accepted && pressure) Line("talk_bad");
         Data["lines"] = lines; Data["leave"] = leave;
-        shop.Conversation.Close();
+        shop.Get<DialogueSession>().Close();
         Resume();
         return true;
     }
@@ -234,7 +234,7 @@ public class CustomerBargaining : IBargaining, IBargainForecast, IVisitPressure,
         var speaker = shop.CurrentCustomerName;
         var model = new Conversation("line", _ => new DialogueLine(speaker,new DialogueText("Dialogue",(string)lines[0]),
             lines.Count > 1 ? "line" : null, () => lines.RemoveAt(0)) { AllowsTrade = (bool?)Data["leave"] != true });
-        shop.Conversation.Open(model, () =>
+        shop.Get<DialogueSession>().Open(model, () =>
         {
             if ((bool?)Data["leave"] == true && shop.CurrentVisit == visit) shop.TryDismissCustomer();
         });

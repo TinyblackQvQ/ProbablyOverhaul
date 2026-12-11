@@ -81,7 +81,7 @@ internal static class OptionalCalendarChecks
             {
                 w.Register(closure);
                 w.Register(find);
-                w.Edit(find.Applies).Replace(shop => shop.IsShutterOpen && shop.Player.Get<IPlayerWallet>().Balance == 113);
+                w.Edit(find.Applies).Replace(shop => shop.Get<ShopStorefront>().IsShutterOpen && shop.Player.Get<IPlayerWallet>().Balance == 113);
                 w.Edit(closure.Applies).Replace(shop => shop.Player.Get<IPlayerWallet>().Balance == 113);
             });
             plan.OnPostRegister(BuiltInFlows.StartingScenarios, w =>
@@ -117,7 +117,7 @@ internal static class OptionalCalendarChecks
         var runtime = new ItemRuntimeContext(bus);
         first.Mount(runtime);
         first.Shop.Mount(runtime);
-        first.Shop.SetShutterOpen(true);
+        first.Shop.Get<ShopStorefront>().SetShutterOpen(true);
         first.Shop.GetOutingEvents().StartOutingEvent(closure);
         Check(first.Shop.Get<ScavengingConditions>().ExtraAttempts.Value == attempts,
             "Open shop applies the current route bonus.");
@@ -125,7 +125,7 @@ internal static class OptionalCalendarChecks
             first.Shop.Catalog.OpenTransit.Value(first.Shop) && !first.Shop.Catalog.EnterDestination.Value(first.Shop, destination),
             "Outing-only world closes the affected route without a general transit closure.");
         using var own = GameRun.Restore(first.SaveData(), content);
-        Check(own.Shop.IsShutterOpen && own.Shop.GetOutingEvents().ActiveOutings(own.Shop, find.Destination).Contains(find) &&
+        Check(own.Shop.Get<ShopStorefront>().IsShutterOpen && own.Shop.GetOutingEvents().ActiveOutings(own.Shop, find.Destination).Contains(find) &&
             own.Shop.Get<ScavengingConditions>().ExtraAttempts.Value == attempts,
             "Restoring the shop derives scavenging conditions from its saved shutter state.");
         Check(!own.Shop.Catalog.EnterDestination.Value(own.Shop, destination) && !openings.ContainsKey(own.Shop),
@@ -139,7 +139,7 @@ internal static class OptionalCalendarChecks
             "Restoring an older second shop delivers its day once, keeps the shared world, and evaluates each visitor independently.");
         second.Mount(runtime);
         second.Shop.Mount(runtime);
-        second.Shop.SetShutterOpen(true);
+        second.Shop.Get<ShopStorefront>().SetShutterOpen(true);
         first.Player.Get<IPlayerWallet>().SetBalance(29);
         second.Player.Get<IPlayerWallet>().SetBalance(113);
         second.Shop.GetOutingEvents().NotifyOutingConditionsChanged();

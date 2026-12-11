@@ -68,7 +68,7 @@ internal sealed partial class Hopper
                 if (v)
                 {
                     selecting=true;
-                    pick = shop.PickItems(Owner, hit => { if (CanFilter(hit)) UseFilter(hit); }, () => { selecting=false; MarkDataChanged(); });
+                    pick = shop.Get<ShopItemActions>().PickItems(Owner, hit => { if (CanFilter(hit)) UseFilter(hit); }, () => { selecting=false; MarkDataChanged(); });
                 }
                 MarkDataChanged();
             }));

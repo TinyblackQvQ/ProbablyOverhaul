@@ -32,10 +32,10 @@ internal sealed class TradeReplies : ITradeConversation
         playing = null;
         var data = visit.Data;
         data.Remove("deal.next");
-        bool done = seller != buyer && (seller ? !(VisitTradeStock.Find(shop.CurrentVisit)?.HasPricedGoods == true) : shop.CustomerBudget <= 0);
+        bool done = seller != buyer && (seller ? !(VisitTradeStock.Find(shop.CurrentVisit)?.HasPricedGoods == true) : shop.Get<ShopCounterTrade>().CustomerBudget <= 0);
         string next = done ? (doneLine ?? (basicDialogue ? "dialog_deal_done_" + GameplayRandom.Current.Next(1, 15) : "dialog_util_all_done_1")) : seller && buyer ? null :
             direction == TradeDirection.PlayerBuys ? "dialog_util_after_buy" :
-            shop.CustomerBudget < 10 ? "dialog_util_after_sell_done" : "dialog_util_after_sell";
+            shop.Get<ShopCounterTrade>().CustomerBudget < 10 ? "dialog_util_after_sell_done" : "dialog_util_after_sell";
         if (done && customDoneLines > 0) next = "complete_1";
         data["deal.done"] = done;
         if (data["deal.accepted"] == null && (basicDialogue || acceptLine != null || customDoneLines > 0))
@@ -57,7 +57,7 @@ internal sealed class TradeReplies : ITradeConversation
     public void Resume(ShopSession shop)
     {
         var data = visit.Data;
-        if (shop.CurrentVisit != visit || shop.Conversation.IsActive || (string)data["deal.line"] is not string first) return;
+        if (shop.CurrentVisit != visit || shop.Get<DialogueSession>().IsActive || (string)data["deal.line"] is not string first) return;
         var model = new Conversation(first, key =>
         {
             string next = key == "dialog_util_all_done_1" ? "dialog_util_all_done_2" : (string)data["deal.next"];
@@ -73,7 +73,7 @@ internal sealed class TradeReplies : ITradeConversation
                 if (next == null) data.Remove("deal.line"); else data["deal.line"] = next;
             }) { AllowsTrade = true };
         }, allowsDismiss: true);
-        playing = shop.Conversation.Open(model, () =>
+        playing = shop.Get<DialogueSession>().Open(model, () =>
         {
             playing = null;
             if (shop.CurrentVisit == visit && (bool?)data["deal.done"] == true) shop.TryDismissCustomer();

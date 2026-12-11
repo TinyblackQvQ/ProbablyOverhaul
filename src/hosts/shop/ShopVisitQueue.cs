@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -67,7 +68,7 @@ public sealed class ShopVisitQueue : IComponent
     public bool TryCallNext()
     {
         shop.RequireServiceAccess();
-        if (shop.Ending != null || shop.EndingPending || shop.CurrentVisit != null || shop.IsOutside || !shop.IsShutterOpen) return false;
+        if (shop.Get<RunOutcome>().Ending != null || shop.Get<RunOutcome>().EndingPending || shop.CurrentVisit != null || shop.Get<ShopTravel>().IsOutside || !shop.Get<ShopStorefront>().IsShutterOpen) return false;
         while (waiting.First != null)
         {
             var visit = waiting.First.Value;
@@ -105,7 +106,7 @@ public sealed class ShopVisitQueue : IComponent
             if (entry.Value > shop.Day) stagedRegularDays.Add(entry.Key, entry.Value);
         try
         {
-            shop.ReviewPreviousSales();
+            shop.Get<ShopSalesHistory>().ReviewPreviousSales();
             shop.Events.Publish(new OpeningShopCustomers(request));
             GeneratingMarketVisitors?.Invoke(shop, request);
             shop.Events.Publish(request);

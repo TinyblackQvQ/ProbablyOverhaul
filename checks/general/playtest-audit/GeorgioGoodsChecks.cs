@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Dialogue;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -22,7 +23,7 @@ internal static class GeorgioGoodsChecks
         run.Mount(runtime);
         var shop = run.Shop;
         shop.Mount(runtime);
-        shop.SetShutterOpen(true);
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
         var rows = new ShopItemInfoRows();
         void Require(bool ok, string message)
         {
@@ -38,8 +39,8 @@ internal static class GeorgioGoodsChecks
             Require(shop.Get<ShopVisitQueue>().TryCallNext() && shop.CurrentVisit == visit, visitor + " arrived");
             for (int line = 1; line <= 5; line++)
             {
-                Require(!VisitTradeStock.Items(shop.CurrentVisit).Any() && shop.Conversation.IsActive, visitor + " before line " + line);
-                shop.Conversation.Advance();
+                Require(!VisitTradeStock.Items(shop.CurrentVisit).Any() && shop.Get<DialogueSession>().IsActive, visitor + " before line " + line);
+                shop.Get<DialogueSession>().Advance();
             }
             var offers = VisitTradeStock.Items(shop.CurrentVisit).ToArray();
             var id = StockItem.Item(stock);

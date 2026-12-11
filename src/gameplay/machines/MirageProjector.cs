@@ -17,7 +17,7 @@ public sealed class ProjectorDisplay : IHostStateComponent, IHostComponentLifeti
 {
     private readonly IModifiableProperty<int> attraction;
     public int Bonus { get; private set; }
-    public ProjectorDisplay(ShopSession shop) => attraction = shop.AttractionAdjustment;
+    public ProjectorDisplay(ShopSession shop) => attraction = shop.Get<ShopAttraction>().AttractionAdjustment;
 
     public void SetBonus(int value)
     {

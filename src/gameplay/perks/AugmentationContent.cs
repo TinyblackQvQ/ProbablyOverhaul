@@ -35,12 +35,12 @@ internal static class AugmentationContent
         plan.OnRegister(BuiltInFlows.NetworkUpgrades,w => w.Register(new NetworkUpgradeDefinition(referral,
             w.Texts.ForSource(w.Source).Bind(referral,"title","Hypertech smuggler referral"),2500, applyToShop: shop =>
               {
-                  shop.IntroduceService(service);
+                  shop.Get<ShopServiceAccess>().IntroduceService(service);
                   SetDelivery(shop);
               }, isVisible: ShopTenancyAccess.OwnsPremises)));
         plan.OnRegister(BuiltInFlows.NightServices,w => w.Register(new NightServiceDefinition(service,
             w.Texts.ForSource(w.Source).Bind(service,"name","Hypertech smuggler"),_=>500,(shop,paid) =>
-            { if (paid) SetDelivery(shop); }, shop => shop.IsServiceUnlocked(service) &&
+            { if (paid) SetDelivery(shop); }, shop => shop.Get<ShopServiceAccess>().IsServiceUnlocked(service) &&
                 shop.Day >= shop.Player.Get<StoryFlags>().Get<int>(available))));
         plan.OnRegister(BuiltInFlows.Customers,w =>
         {
@@ -56,7 +56,7 @@ internal static class AugmentationContent
                 visit.Set<IConversation>(new Conversation("greeting",key => key=="greeting"
                     ? new DialogueLine(name,greeting,"offer") : new DialogueLine(name,offer,leave:() => Stock(shop)),true));
                 if (visit.TryGet<ICounterSecuritySubject>(out var behavior) && behavior.Profile is { } security)
-                    security.InterceptReport = c => { if (shop.IsServiceUnlocked(service)) shop.SetServiceUnlocked(service,false); return false; };
+                    security.InterceptReport = c => { if (shop.Get<ShopServiceAccess>().IsServiceUnlocked(service)) shop.Get<ShopServiceAccess>().SetServiceUnlocked(service,false); return false; };
             });
             w.Register(visitor);
         });
@@ -68,7 +68,7 @@ internal static class AugmentationContent
             {
                 var flags = shop.Player.Get<StoryFlags>();
                 int delivery = flags.Get<int>(due);
-                if (delivery <= 0 || day.Day < delivery || !shop.IsServiceUnlocked(service)) return;
+                if (delivery <= 0 || day.Day < delivery || !shop.Get<ShopServiceAccess>().IsServiceUnlocked(service)) return;
                 if (day.TryEnqueue(new ShopVisit(smuggler))) flags.Set(due,0);
             });
         }, initiallyActive: true)));

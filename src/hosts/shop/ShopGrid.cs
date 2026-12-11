@@ -18,7 +18,7 @@ public interface IShopFixture : IItemComponent
 public partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShapePolicy, IEquipmentWorkPolicy, IItemOverflowDestination, IItemPossessionSource, IInventoryTemperatureRoot
 {
     internal Gameplay.InventoryRegion InventoryRegion => new(slots, grid);
-    bool IItemOverflowDestination.TryPlaceOverflow(IGameItem item) => Session?.TryPlaceProductionOverflow(this, item) == true;
+    bool IItemOverflowDestination.TryPlaceOverflow(IGameItem item) => Session?.Catalog.TryRouteOverflow.Value(this, item) == true;
     internal ShopSession Session { get; set; }
     /// <summary>Traveller visiting this ground grid. Ground contents have no owner until collected.</summary>
     public Players.Player OutingTraveller { get; private set; }
@@ -200,7 +200,7 @@ public partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShap
     }
     bool IItemExportPolicy.CanExportItem(IGameItem item) => CanLift(item) && !VisitTradeStock.Contains(Session?.CurrentVisit, item);
     bool IEquipmentWorkPolicy.AllowsEquipmentWork(IGameItem heldItem, IGameItem equipment, IGameItem supply, IGameItem removing) =>
-        !VisitTradeStock.Contains(Session?.CurrentVisit, heldItem) || ReferenceEquals(heldItem, equipment) && Session.TryCommissionWork(equipment, supply, out _) &&
+        !VisitTradeStock.Contains(Session?.CurrentVisit, heldItem) || ReferenceEquals(heldItem, equipment) && Session.Get<ShopItemActions>().TryCommissionWork(equipment, supply, out _) &&
         (removing == null || Session.Player.HeldItems.Contains(removing));
     bool IItemShapePolicy.CanChangeItemShape(IGameItem item) => CanLift(item);
     ISlotBase IItemSlotTransfer.GetSlot(int index) => slots.GetSlot(index);

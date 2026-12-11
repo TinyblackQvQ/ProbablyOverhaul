@@ -8,24 +8,8 @@ namespace ProbablyOverhaul.Shop;
 
 public partial class ShopSession
 {
-    private readonly Dictionary<ResourceId, bool> introducedServices = new();
     internal Func<string, string, string> Localize { get; set; }
     internal string Text(string table, string key) => Localize?.Invoke(table, key) ?? key;
-
-    public void IntroduceService(ResourceId service)
-    {
-        RequireAccess();
-        if (service.Kind != "store_service") throw new ArgumentException("Expected a store service.");
-        introducedServices[service] = true;
-    }
-    public bool IsServiceIntroduced(ResourceId service) => introducedServices.ContainsKey(service);
-    public bool IsServiceUnlocked(ResourceId service) => introducedServices.TryGetValue(service, out var enabled) && enabled;
-    public void SetServiceUnlocked(ResourceId service, bool value)
-    {
-        RequireAccess();
-        if (!IsServiceIntroduced(service)) throw new InvalidOperationException("Introduce the service first.");
-        introducedServices[service] = value;
-    }
 
     /// <summary>Accept a detached live instance. A full target owns it until a fitting cell is free.
     /// Repeating the return to the same target is harmless. May be called from a shop item action.</summary>
@@ -94,24 +78,5 @@ public partial class ShopSession
                 }
         }
         return grid.PlaceInFirstSpace(item);
-    }
-    private void WriteIntroductions(JObject data)
-    {
-        if (introducedServices.Count == 0) return;
-        var state = new JObject();
-        foreach (var entry in introducedServices) state[entry.Key.FullId] = entry.Value;
-        data["introducedServices"] = state;
-    }
-    private void ReadIntroductions(JObject data)
-    {
-        introducedServices.Clear();
-        if (data["introducedServices"] == null) return;
-        if (data["introducedServices"] is not JObject state) throw new ArgumentException("Invalid store services.");
-        foreach (var entry in state.Properties())
-        {
-            var id = ResourceId.Parse(entry.Name);
-            if (id.Kind != "store_service" || entry.Value.Type != JTokenType.Boolean) throw new ArgumentException("Invalid store service.");
-            introducedServices.Add(id, (bool)entry.Value);
-        }
     }
 }

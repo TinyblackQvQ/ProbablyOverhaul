@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
@@ -138,10 +139,10 @@ internal sealed class FoodStamp : ItemAppraisal, ICommissaryStamp, IFoodStampDet
     {
         if (!CanUse(player)) return false;
         if (ActualState != "genuine") { Reveal(); return true; }
-        int balance = player.Properties.Get(CommissaryStock.Credit);
+        int balance = player.Get<PlayerProperties>().Get(CommissaryStock.Credit);
         if (balance > int.MaxValue - FaceValue) return false;
         int value = FaceValue; Owner.Destroy();
-        player.Properties.Set(CommissaryStock.Credit, balance + value);
+        player.Get<PlayerProperties>().Set(CommissaryStock.Credit, balance + value);
         return true;
     }
     protected override void ComposeBaseLayers(IInspectionLayerWriter layers)
@@ -228,16 +229,16 @@ internal static class InspectionSupplies
                 if (shop.Day>=50 && rng.Next(100)<50) Offer();
                 void Offer() => OfferStamp(shop);
             }, trade:new CustomerTrade(), dismissable:true, recurring:true).Register(plan,CustomerPortraits.Scavenger,
-                available: shop => shop.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess));
+                available: shop => shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.CommissaryAccess));
         plan.OnRegister(BuiltInFlows.StoryEvents, w => w.Register(StoryEventDefinition.Listen(
             ResourceId.Parse("ps::story/inspection/guides"),ShopSession.StoreScene,scope =>
             {
                 var shop=scope.Scene<ShopSession>();
-                if (shop.SkipIntro) return;
+                if (shop.Get<RunOpening>().SkipIntro) return;
                 scope.On(shop.ShutterOpened, opened =>
                 {
                     var flags=shop.Player.Get<StoryFlags>();
-                    if (opened.Day == 11 && !flags.Get<bool>(ShopStoryContent.StampsIntroduced) && shop.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess))
+                    if (opened.Day == 11 && !flags.Get<bool>(ShopStoryContent.StampsIntroduced) && shop.Player.Get<PlayerProperties>().Get(ShopPlayerProperties.CommissaryAccess))
                     {
                         ShopStoryContent.GiveMentorPage(shop,"stamp"); ShopStoryContent.GiveMentorPage(shop,"commissary");
                         shop.RestoreItem(shop.ItemFactory.Create(StockItem.Item("stamp_guide")), ShopArea.FrontCounter);

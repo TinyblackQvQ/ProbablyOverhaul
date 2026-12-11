@@ -18,9 +18,9 @@ internal static class StorageCoordinatorSelection
         foreach (var device in devices.Mounted)
         {
             var location = shop.StorageWindowTarget(device.Owner);
-            if (location == null || !shop.CanOpenWindow(location) || shop.IsOutside != location.Pocket.HasValue) continue;
+            if (location == null || !shop.Get<ShopItemActions>().CanOpenWindow(location) || shop.Get<ShopTravel>().IsOutside != location.Pocket.HasValue) continue;
             int index = 0;
-            if (!shop.IsOutside)
+            if (!shop.Get<ShopTravel>().IsOutside)
             {
                 while (index < visibleRoots.Count && visibleRoots[index] != location.Area) index++;
                 if (index == visibleRoots.Count) continue;
@@ -35,11 +35,11 @@ internal static class StorageCoordinatorSelection
         // More than one device in the first eligible window. The original walks its inventory
         // breadth first, so a loose device precedes a device inside a closed container.
         var queue = new Queue<IGameItem>();
-        if (shop.IsOutside)
+        if (shop.Get<ShopTravel>().IsOutside)
         {
-            if (shop.OutingGround != null) foreach (var item in shop.OutingGround.ContainedItems) queue.Enqueue(item);
+            if (shop.Get<ShopTravel>().OutingGround != null) foreach (var item in shop.Get<ShopTravel>().OutingGround.ContainedItems) queue.Enqueue(item);
             foreach (var slot in new[] { CarrySlot.LeftHand, CarrySlot.Backpack, CarrySlot.RightHand })
-                if (shop.Player.Carry[slot] is { } item) queue.Enqueue(item);
+                if (shop.Player.Get<PlayerCarryInventory>()[slot] is { } item) queue.Enqueue(item);
         }
         else foreach (var item in shop.GetGrid(visibleRoots[best]).ContainedItems) queue.Enqueue(item);
         while (queue.Count != 0)

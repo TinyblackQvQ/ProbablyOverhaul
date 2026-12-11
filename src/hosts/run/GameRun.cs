@@ -16,26 +16,11 @@ public sealed class GameRun : Components.StatefulComponentHost
 {
     private const int SnapshotVersion = 3;
 
-    public StartingScenarioDefinition Scenario { get; }
-    public DifficultyDefinition Difficulty { get; }
-    public IReadOnlyList<ResourceId> StartingPerks { get; private set; } = Array.Empty<ResourceId>();
-    public bool SkipIntro { get; }
-    public bool Endless { get; }
     public Player Player { get; }
     public ShopSession Shop { get; private set; }
     private RunEffectBinding effects;
     private bool binding;
     public int Day { get; private set; } = 1;
-    public string Ending { get; private set; }
-    internal void Finish(string ending) => Ending ??= ending ?? throw new ArgumentNullException(nameof(ending));
-    /// <summary>Clear only the ending the caller has finished handling.</summary>
-    public bool TryResume(string expectedEnding)
-    {
-        Player.RequireAccess();
-        if (expectedEnding == null || Ending != expectedEnding) return false;
-        Ending = null;
-        return true;
-    }
     public IRunWorldCalendar Calendar { get; }
     /// <summary>Fires for this store after its calendar is ready, including after a restore into a shared world.</summary>
     public event Action<GameRun> DayReady;
@@ -59,14 +44,12 @@ public sealed class GameRun : Components.StatefulComponentHost
         BeginDay();
     }
 
-    private GameRun(StartingScenarioDefinition scenario, DifficultyDefinition difficulty, bool skipIntro, bool endless, Player player, IRunWorldCalendar calendar)
+    private GameRun(RunOpening opening, Player player, IRunWorldCalendar calendar, NewGameCatalog catalog)
     {
         Calendar = calendar;
-        Scenario = scenario;
-        Difficulty = difficulty;
-        SkipIntro = skipIntro;
-        Endless = endless;
         Player = player;
+        SetScoped(opening);
+        SetScoped(new RunOutcome(this, catalog));
     }
 
     public static GameRun Create(NewGameRequest request, IRunContent content, Func<GameRun, ShopSession> createShop = null)
@@ -88,8 +71,7 @@ public sealed class GameRun : Components.StatefulComponentHost
         if (sharedCalendar != null && sharedCalendar.Day != 1) throw new ArgumentException("A new store starts on day one.", nameof(sharedCalendar));
         var calendar = sharedCalendar ?? content.NewGame.CreateCalendar?.Invoke();
         var player = Player.Assemble(content.Perks, ownerId, request.Perks, scenario.AssemblePlayer.Value);
-        var run = new GameRun(scenario, difficulty, request.SkipIntro, request.Endless, player, calendar)
-        { StartingPerks = Array.AsReadOnly(request.Perks.ToArray()) };
+        var run = new GameRun(request.Opening, player, calendar, content.NewGame);
         try
         {
             content.NewGame.Assemble(run);
@@ -150,20 +132,13 @@ public sealed class GameRun : Components.StatefulComponentHost
         if (sharedCalendar != null && sharedCalendar.Day != (data.Value<int?>("day") ?? 1))
             throw new ArgumentException("Store and world must be on the same day.", nameof(sharedCalendar));
         var world = sharedCalendar ?? catalog.CreateCalendar?.Invoke();
+        var opening = RunOpening.Read(scenario, difficulty, data);
         var restoredPlayer = Player.Restore(content.Perks, player, content.ItemFactory, scenario.AssemblePlayer.Value, snapshot);
-        var run = new GameRun(scenario, difficulty, data.Value<bool>("skipIntro"), data.Value<bool>("endless"), restoredPlayer, world)
-        { Day = data.Value<int?>("day") ?? 1, Ending = data.Value<string>("ending") };
+        var run = new GameRun(opening, restoredPlayer, world, catalog)
+        { Day = data.Value<int?>("day") ?? 1 };
         try
         {
-            if (data["startingPerks"] is JArray initial)
-            {
-                var selected = initial.Select(t => t.Type == JTokenType.String ? ResourceId.Parse((string)t) :
-                    throw new ArgumentException("Invalid starting perk ID in run snapshot.")).ToArray();
-                if (selected.Any(id => id.Kind != "perk") || selected.Distinct().Count() != selected.Length)
-                    throw new ArgumentException("Invalid starting perk list in run snapshot.");
-                run.StartingPerks = Array.AsReadOnly(selected);
-            }
-            else if (data["startingPerks"] != null) throw new ArgumentException("Invalid starting perk list in run snapshot.");
+            run.Get<RunOutcome>().SetEnding(data.Value<string>("ending"));
             if (sharedCalendar == null && run.Calendar is { } calendar) calendar.Restore((JObject)data[calendar.SnapshotKey], run.Day);
             catalog.Assemble(run);
             run.ReadComponentState(data["components"], snapshot);
@@ -190,7 +165,7 @@ public sealed class GameRun : Components.StatefulComponentHost
         {
             Player.Mount(runtime);
             effects = new RunEffectBinding(this, runtime);
-            try { Difficulty.BindEffects.Value(effects); }
+            try { Get<RunOpening>().Difficulty.BindEffects.Value(effects); }
             finally { effects.Seal(); }
         }
         catch { ReleaseEffects(); throw; }
@@ -227,16 +202,14 @@ public sealed class GameRun : Components.StatefulComponentHost
         var data = new JObject
         {
             ["version"] = SnapshotVersion,
-            ["scenario"] = Scenario.Id.FullId,
-            ["difficulty"] = Difficulty.Id.FullId,
-            ["skipIntro"] = SkipIntro,
-            ["endless"] = Endless,
+            ["scenario"] = Get<RunOpening>().Scenario.Id.FullId,
+            ["difficulty"] = Get<RunOpening>().Difficulty.Id.FullId,
             ["day"] = Day,
-            ["ending"] = Ending
+            ["ending"] = Get<RunOutcome>().Ending
         };
         if (Calendar != null) data.Add(Calendar.SnapshotKey, Calendar.Save());
         WriteComponentState(data, snapshot);
-        data["startingPerks"] = new JArray(StartingPerks.Select(id => id.FullId));
+        Get<RunOpening>().Write(data);
         data["player"] = Player.SaveData(snapshot);
         data["shop"] = Shop.SaveData(snapshot);
         return data;

@@ -1,3 +1,4 @@
+using ProbablyOverhaul.NewGame;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
@@ -83,11 +84,11 @@ public partial class UnityShopScene
 
     private void UpdateToolTargets()
     {
-        var scope = (shop.CurrentVisit, shop.IsShutterOpen, shop.IsPosterRaised, shop.IsOutside, shop.Ending != null);
+        var scope = (shop.CurrentVisit, shop.Get<ShopStorefront>().IsShutterOpen, shop.Get<ShopStorefront>().IsPosterRaised, shop.Get<ShopTravel>().IsOutside, shop.Get<RunOutcome>().Ending != null);
         if (!shop.Player.HeldItems.Contains(quickTool.Item)) { ClearQuickTool(); return; }
         if (Interlocked.Exchange(ref toolTargetsDirty, 0) != 0 || scope != toolScope)
         {
-            if (!shop.CanSelectTool(quickTool)) { ClearQuickTool(); return; }
+            if (!shop.Get<ShopItemActions>().CanSelectTool(quickTool)) { ClearQuickTool(); return; }
             toolScope = scope;
             RefreshToolTargets();
         }
@@ -122,7 +123,7 @@ public partial class UnityShopScene
         bool moved = !ReferenceEquals(hovered, hoverCandidate);
         if (!moved && now < nextHover) return;
         nextHover = now + HoverInterval;
-        if (!shop.CanSelectTool(quickTool)) { ClearQuickTool(); return; }
+        if (!shop.Get<ShopItemActions>().CanSelectTool(quickTool)) { ClearQuickTool(); return; }
         var last = hoverCandidate;
         hoverCandidate = hovered;
         if (moved && last != null) DrawCandidate(last);
@@ -180,7 +181,7 @@ public partial class UnityShopScene
 
     private void CheckCandidate(ToolCandidate candidate)
     {
-        candidate.Allowed = shop.CanUseOn(quickTool, candidate.Target);
+        candidate.Allowed = shop.Get<ShopItemActions>().CanUseOn(quickTool, candidate.Target);
         DrawCandidate(candidate);
     }
 
@@ -216,7 +217,7 @@ public partial class UnityShopScene
         Volatile.Write(ref toolTargetsDirty, 0);
     }
 
-    private readonly ShopSession.ToolPreviewCache toolPreviewCache = new();
+    private readonly ShopItemActions.ToolPreviewCache toolPreviewCache = new();
     private readonly List<RaycastResult> occlusionHits = new();
     private IGameItem lastHoverInteractionItem;
     private ShopWindowTarget longPressTarget;
@@ -231,7 +232,7 @@ public partial class UnityShopScene
 
     internal bool IsPointerOccludedByUi(Vector2 screenPoint)
     {
-        if (console?.Visible == true || shop.PendingConfirmation != null ||
+        if (console?.Visible == true || shop.Get<ShopConfirmations>().PendingConfirmation != null ||
             Windows.IsOpen(ShopWindows.Pause) || Windows.IsOpen(ShopWindows.ItemMenu) || Windows.IsOpen(ShopWindows.RunSummary))
             return true;
         if (EventSystem.current == null) return false;
@@ -258,7 +259,7 @@ public partial class UnityShopScene
         float scrollDelta = 0)
     {
         if (quickTool == null) return ItemInputResult.Pass;
-        return shop.DispatchItemInput(quickTool, new ItemInputEvent(
+        return shop.Get<ShopItemActions>().DispatchItemInput(quickTool, new ItemInputEvent(
             quickTool.Item, kind, keyCode, keyName, '\0', -1, scrollDelta,
             Input.mousePosition.x, Input.mousePosition.y,
             ModifierShift, ModifierCtrl, ModifierAlt,
@@ -286,7 +287,7 @@ public partial class UnityShopScene
         bool readOnly = false)
     {
         if (itemTarget?.Item?.Lifecycle != ItemLifecycle.Alive) return ItemInteractionResult.Pass;
-        return shop.DispatchItemInteraction(itemTarget, new ItemInteractionEvent(
+        return shop.Get<ShopItemActions>().DispatchItemInteraction(itemTarget, new ItemInteractionEvent(
             itemTarget.Item, kind, target, button, clickCount, screenPoint.x, screenPoint.y,
             readOnly, ModifierShift, ModifierCtrl, ModifierAlt));
     }
@@ -315,7 +316,7 @@ public partial class UnityShopScene
             return;
         }
         if (Time.unscaledTime - longPressStarted < LongPressSeconds) return;
-        var readOnly = !shop.CanInteractWith(longPressTarget);
+        var readOnly = !shop.Get<ShopItemActions>().CanInteractWith(longPressTarget);
         var res = DispatchPointerInteraction(longPressTarget, ItemInteractionKind.LongPress,
             ToolTarget.ForItem(longPressTarget.Item, readOnly), 0, 1, Input.mousePosition, readOnly);
         longPressConsumed = res != ItemInteractionResult.Pass;
@@ -332,7 +333,7 @@ public partial class UnityShopScene
     private (ItemInfo Tooltip, int Version) ResolveQuickToolPreview(ToolTarget target, ShopWindowTarget itemTarget = null)
     {
         if (quickTool == null) return default;
-        var preview = shop.ReadToolPreview(toolPreviewCache, quickTool, target, itemTarget);
+        var preview = shop.Get<ShopItemActions>().ReadToolPreview(toolPreviewCache, quickTool, target, itemTarget);
         return (preview.Tooltip, preview.Tooltip.IsEmpty ? 0 : toolPreviewCache.Revision);
     }
 
@@ -384,7 +385,7 @@ public partial class UnityShopScene
             target = ToolTarget.ForControl(hint.ControlKey);
         }
 
-        var preview = shop.ReadToolPreview(toolPreviewCache, sourceTarget, target, itemTarget);
+        var preview = shop.Get<ShopItemActions>().ReadToolPreview(toolPreviewCache, sourceTarget, target, itemTarget);
         dragTooltip = preview.Tooltip;
         extraVersion = toolPreviewCache.Revision;
         return !dragTooltip.IsEmpty;
