@@ -74,4 +74,14 @@
 /web/.vitepress/dist/
 /web/.vitepress/*.timestamp-*.mjs
 
+!/tools/
+/tools/**/*
+!/tools/**/
+!/tools/DocGen/*.cs
+!/tools/DocGen/*.csproj
+!/tools/DocGen/*.json
+!/tools/DocGen/README.md
+/tools/**/bin/
+/tools/**/obj/
+
 /DESIGN.md
