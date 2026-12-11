@@ -221,6 +221,13 @@ internal static partial class WaterMerchants
             });
             seller.LocalizedName = StoryVisit.Name("name_dr._jackson");
             seller.Trade = JacksonTrade(true);
+            var equipment = new[] { StockItem.Category("machine"), StockItem.Category("module"), StockItem.Category("node") };
+            var accounts = new CustomerBusinessStatistics(onPurchase: (ledger, day, receipt) =>
+            {
+                ledger.Record(BusinessStatEvent.JacksonPurchase, day, receipt.Price);
+                if (Array.Exists(equipment, receipt.Item.Categories.Contains)) ledger.Record(BusinessStatEvent.JacksonEquipment, day);
+            });
+            seller.Extend(visit => visit.Set<ICustomerBusinessStatistics>(accounts));
             seller.Extend(CustomerPortraits.Fixed("inventor"));
             w.Register(seller);
         });

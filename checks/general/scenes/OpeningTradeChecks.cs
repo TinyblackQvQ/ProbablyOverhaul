@@ -66,6 +66,8 @@ internal sealed class OpeningTradeChecks : ContentMod
         shop.SetShutterOpen(true);
         shop.QueueCustomer(new ShopVisit(Merchant),next:true);
         Check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Equals(Merchant), "call the configured supplier");
+        var history = shop.Get<IShopRunStatistics>().Snapshot();
+        Check(history.CustomersServed == 1, "record the one actual arrival");
         int[] prices = { 11, 19, 23 };
         foreach (int price in prices) Check(shop.OfferCounterItem(Stock,price), "offer the test lot");
         var snapshot = original.SaveData();
@@ -87,6 +89,10 @@ internal sealed class OpeningTradeChecks : ContentMod
             Check(market.TryMove(ShopArea.FrontCounter, unit.OriginIndex % market.FrontCounter.Width,
                 unit.OriginIndex / market.FrontCounter.Width, ShopArea.Counter, 0, 0) && market.TryTrade(unit.Item), "purchase one consigned unit");
             long after = restored.Player.Credits;
+            var book = market.Get<IShopRunStatistics>();
+            Check(book.Snapshot().CustomersServed == 1 && book.Snapshot().StockSpent == funds - after,
+                "restored visit and rejected lot do not add a visit or phantom expense");
+
             Check(!market.TryBuyWholesale(quote) && market.QuoteWholesale().Count == prices.Length - 1 &&
                 restored.Player.Credits == after && purchases == 1, "selling one unit invalidates the old lot quote without a second charge");
         }
@@ -95,5 +101,7 @@ internal sealed class OpeningTradeChecks : ContentMod
         original.Player.SetCredits(entire.Price);
         Check(shop.TryBuyWholesale(entire) && !shop.TryBuyWholesale(entire) && original.Player.Credits == 0 &&
             items.All(original.Player.HeldItems.Contains), "one exact-balance payment transfers every original item once");
+        Check(shop.Get<IShopRunStatistics>().Snapshot().StockSpent == entire.Price, "record the settled total of a multi-line cash purchase");
+
     }
 }

@@ -24,7 +24,7 @@ internal static class SerpicoVisits
         new StoryVisit("serpico/letter", "georgioSerpicoLetter", "Georgio",
             (shop, s) => !shop.Endless && !shop.Player.Get<StoryFlags>().Get<bool>("serpico.reported") &&
                 shop.Day == (long)CharacterCalendar.Start(s, "serpico") + 8,
-            Letter, ReceiveLetter, dismissable: true).Register(plan, CustomerPortraits.Fixed("george"));
+            Letter, ReceiveLetter, dismissable: true).Register(plan, CustomerPortraits.Fixed("george"), GeorgioVisits.TrackVisit);
         new StoryVisit("serpico/officer_return", "serpicoOfficerReturn", "Security Officer",
             (shop, s) => AfterFood(shop, s, 1), (shop, s, key) => Numbered(Officer, "dialog_serpico_officer_return_", key, 4,
                 args: key == "3" ? new object[] { 600 } : Array.Empty<object>())).Register(plan, CustomerPortraits.Security);

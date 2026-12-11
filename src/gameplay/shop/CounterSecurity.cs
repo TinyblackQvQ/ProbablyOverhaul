@@ -347,6 +347,7 @@ public class DefaultCounterSecurityRules : ICounterSecurityRules
                 TrackChange(securityFaction,-8);
                 if (c.Player.Credits >= 100) c.Player.AddCredits(-50);
                 flags.Set("security.wrongfulReports",flags.Get<int>("security.wrongfulReports")+1);
+                c.Shop.RecordBusiness(BusinessStatEvent.WrongfulReport);
                 break;
             case SecurityOutcome.Aug when c.Action == CounterAction.Shoot:
                 c.Player.AddCredits(Math.Clamp(100 + c.Shop.Day - flags.Get(ShopStoryContent.AugIntroducedDay,c.Shop.Day),100,250));

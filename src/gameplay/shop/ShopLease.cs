@@ -9,6 +9,7 @@ public sealed class ShopLease
 {
     internal static readonly Resources.ResourceId MortgagePaid = new("ps", "ending", "buyout_mortgage");
     internal static readonly Resources.ResourceId Repossessed = new("ps", "ending", "repo");
+    internal ShopSession Shop { get; set; }
     public long WeeklyRent { get; private set; }
     public long Arrears { get; private set; }
     public long AmountDue => IsMortgaged ? MortgagePayment : checked(WeeklyRent + Arrears);
@@ -30,6 +31,7 @@ public sealed class ShopLease
         int due=day > int.MaxValue-7 ? throw new ArgumentOutOfRangeException(nameof(day)) : day+7;
         buyer.AddCredits(-down);
         MortgagePayment=payment; WeeksRemaining=weeks; Arrears=0; DueDay=due;
+        if (Shop != null && Shop.TryGet<IShopRunStatistics>(out var stats)) stats.RecordMortgage(day, price, down, payment, weeks);
         return true;
     }
     internal void DeferMortgage(int day) => DueDay = checked(day+7);
@@ -58,12 +60,15 @@ public sealed class ShopLease
             int due=checked(day+7);
             player.AddCredits(-amount); DueDay=due;
             if (--WeeksRemaining == 0) Purchased=true;
+            Record(BusinessStatEvent.MortgagePayment, day, amount, player.Credits);
+            if (Purchased) Record(BusinessStatEvent.MortgagePaidOff, day);
             return true;
         }
         var next = NextPeriod(day);
         player.AddCredits(-amount);
         (WeeklyRent, DueDay) = next;
         Arrears = 0;
+        Record(BusinessStatEvent.RentPaid, day, amount, player.Credits);
         return true;
     }
     public bool Defer(int day)
@@ -74,6 +79,7 @@ public sealed class ShopLease
         _ = checked(debt + next.Rent);
         (WeeklyRent, DueDay) = next;
         Arrears = debt;
+        Record(BusinessStatEvent.RentMissed, day);
         return true;
     }
     private (long Rent, int Day) NextPeriod(int day)
@@ -89,8 +95,14 @@ public sealed class ShopLease
         if (!Due(day) || buyer.Credits < price || price < 0) return false;
         buyer.AddCredits(-price);
         Purchased = true;
+        Record(BusinessStatEvent.StorePurchase, day, price);
         return true;
     }
+    private void Record(BusinessStatEvent operation, int day, long amount = 0, long balance = 0)
+    {
+        if (Shop != null && Shop.TryGet<IShopRunStatistics>(out var stats)) stats.Record(operation, day, amount, balance);
+    }
+
     internal JObject Save() => new() { ["weekly"] = WeeklyRent, ["arrears"] = Arrears, ["dueDay"] = DueDay,
         ["mortgageWeeks"] = WeeksRemaining, ["mortgagePayment"] = MortgagePayment, ["increase"] = IncreaseMultiplier, ["purchased"] = Purchased };
     internal static ShopLease Restore(JObject data)

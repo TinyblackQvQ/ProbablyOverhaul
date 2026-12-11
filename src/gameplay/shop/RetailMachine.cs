@@ -213,7 +213,7 @@ internal sealed class RetailMachine : Workstation, IMachinePowerDraw, IRetailFac
                     shop.Get<RetailSalesLedger>().RecordMislabel(value,e.Item.TryGet<IImmunivax>(out _));
                 if(e.Item.TryGet<IStolenGoods>(out var stolen) && stolen.IsStolen)
                     shop.Get<ShopInvestigation>().Record(shop.Player,RetailSalesLedger.Fencing,value);
-                Cash+=value; e.Item.Destroy();
+                Cash+=value; shop.RecordBusiness(BusinessStatEvent.VendingSale, value); e.Item.Destroy();
             }
             MarkDataChanged(); return true;
         }
@@ -246,6 +246,7 @@ internal sealed class RetailMachine : Workstation, IMachinePowerDraw, IRetailFac
                     label.SetLabel(offer.DeclaredPurity,false);
                     long portion=Price(shop,Math.Max(0,TradeValue.Of(serving)-serving.Definition.DefaultUnitValue),true);
                     Cash=portion>long.MaxValue-Cash?long.MaxValue:Cash+portion;
+                    shop.RecordBusiness(BusinessStatEvent.FountainSale, portion);
                     int claimed=WaterTestStrip.Band(offer.DeclaredPurity);
                     if (band>claimed) shop.Get<RetailSalesLedger>().RecordWater(portion,claimed,band);
                 }

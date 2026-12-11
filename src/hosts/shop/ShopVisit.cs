@@ -220,7 +220,7 @@ public partial class ShopSession
 
     private void NotifyArrival(ShopVisit visit)
     {
-        shopEvents.Publish(new ShopCustomerArrived(visit.Customer));
+        shopEvents.Publish(new ShopCustomerArrived(visit));
         if (CurrentVisit == visit) OpenCustomerConversation();
     }
     private void OpenCustomerConversation()
