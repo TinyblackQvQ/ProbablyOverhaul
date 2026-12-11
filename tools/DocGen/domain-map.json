@@ -28,8 +28,8 @@
             "新增独立开局剧本与起始物品装配回调（`StartingScenarios`）。",
             "添加预设难度或在自定义难度界面注册可调选项（`Difficulties` 及相关设置流）。"
           ],
-          "guideTitle": "玩家属性、Perk、开局与难度指南",
-          "guideLink": "/player-shop/player-and-perks"
+          "guideTitle": "教程：开局剧本",
+          "guideLink": "/guide/player-shop/scenarios"
         },
         {
           "id": "player",
@@ -40,8 +40,8 @@
             "在 `Player` 上新增需要持久化且支持其他模组叠加修正的属性键（`PlayerProperties`）。",
             "新增独立派系及其声望等级表（`Factions`）。"
           ],
-          "guideTitle": "玩家属性、Perk、开局与难度指南",
-          "guideLink": "/player-shop/player-and-perks"
+          "guideTitle": "教程：玩家属性",
+          "guideLink": "/guide/player-shop/player-properties"
         },
         {
           "id": "perks",
@@ -52,8 +52,8 @@
             "注册可在开局或局内获取的新特性（`Perks`）。",
             "为既有专精、夜食等特性追加额外候选、豁免条件或热量提供器。"
           ],
-          "guideTitle": "玩家属性、Perk、开局与难度指南",
-          "guideLink": "/player-shop/player-and-perks"
+          "guideTitle": "教程：特性",
+          "guideLink": "/guide/player-shop/perks"
         }
       ]
     },
@@ -72,7 +72,11 @@
             "搭配 `IGameItem` 的温度与消耗契约制作新的饮品、酒类或保鲜设备。"
           ]
         },
-        { "id": "medical", "title": "医疗", "summary": "医疗与包扎用品通过物品组件装配，无独立注册流。" }
+        {
+          "id": "medical",
+          "title": "医疗",
+          "summary": "医疗与包扎用品通过物品组件装配，无独立注册流。"
+        }
       ]
     },
     {
@@ -99,7 +103,12 @@
           ],
           "guideTitle": "净水教程：物质孔径与过滤器",
           "guideLink": "/guide/chemistry/purifier/particle-size",
-          "crossLinks": [ { "text": "化学与液体底座", "link": "/reference/flows/chemistry/" } ]
+          "crossLinks": [
+            {
+              "text": "化学与液体底座",
+              "link": "/reference/flows/chemistry/"
+            }
+          ]
         }
       ]
     },
@@ -117,8 +126,8 @@
             "为水培作物新增可遗传性状、产量或化学注入基因（`PlantGenes`）。",
             "为鱼类或饲养动物新增生长、繁殖或外观基因（`AnimalGenes`）。"
           ],
-          "guideTitle": "植物基因与水培指南",
-          "guideLink": "/gameplay/agriculture/plants"
+          "guideTitle": "教程：植物基因",
+          "guideLink": "/guide/agriculture/plant-genes"
         },
         {
           "id": "hydroponics",
@@ -129,9 +138,14 @@
             "新增可种植的水培作物、生长周期与成熟收获产出（`HydroponicCrops`）。",
             "配合 `IHydroponicModule` 扩展收获前的基因性状或违禁分类处理。"
           ],
-          "guideTitle": "植物基因与水培指南",
-          "guideLink": "/gameplay/agriculture/plants",
-          "crossLinks": [ { "text": "植物基因（PlantGenes）", "link": "/reference/flows/agriculture/genetics#plant_genes" } ]
+          "guideTitle": "教程：水培作物",
+          "guideLink": "/guide/agriculture/crops",
+          "crossLinks": [
+            {
+              "text": "植物基因（PlantGenes）",
+              "link": "/reference/flows/agriculture/genetics#plant_genes"
+            }
+          ]
         },
         {
           "id": "aquaculture",
@@ -142,9 +156,18 @@
             "新增可养殖鱼类物种、体格阶段与宰杀产出（`FishSpecies`）。",
             "扩展 RAS 水体净化配方或处理剂规则（`RasRemediations`）。"
           ],
-          "guideTitle": "动物基因、RAS 与养殖指南",
-          "guideLink": "/gameplay/agriculture/animals",
-          "crossLinks": [ { "text": "动物基因（AnimalGenes）", "link": "/reference/flows/agriculture/genetics#animal_genes" }, { "text": "化学与液体底座", "link": "/reference/flows/chemistry/" } ]
+          "guideTitle": "教程：鱼种与鱼苗",
+          "guideLink": "/guide/livestock/aquaculture/species",
+          "crossLinks": [
+            {
+              "text": "动物基因（AnimalGenes）",
+              "link": "/reference/flows/agriculture/genetics#animal_genes"
+            },
+            {
+              "text": "化学与液体底座",
+              "link": "/reference/flows/chemistry/"
+            }
+          ]
         },
         {
           "id": "husbandry",
@@ -154,9 +177,14 @@
           "whenToUse": [
             "扩展围栏内动物在店铺活动区间的移动或迁移判定（`EnclosureMovement`）。"
           ],
-          "guideTitle": "动物基因、RAS 与养殖指南",
-          "guideLink": "/gameplay/agriculture/animals",
-          "crossLinks": [ { "text": "动物基因（AnimalGenes）", "link": "/reference/flows/agriculture/genetics#animal_genes" } ]
+          "guideTitle": "教程：围栏与移动规则",
+          "guideLink": "/guide/livestock/enclosures",
+          "crossLinks": [
+            {
+              "text": "动物基因（AnimalGenes）",
+              "link": "/reference/flows/agriculture/genetics#animal_genes"
+            }
+          ]
         },
         {
           "id": "wine",
@@ -166,9 +194,14 @@
           "whenToUse": [
             "新增浆果发酵配方、酿造参数与成品酒定义（`WineRecipes`）。"
           ],
-          "guideTitle": "酿酒系统指南",
-          "guideLink": "/gameplay/wine",
-          "crossLinks": [ { "text": "化学与液体底座", "link": "/reference/flows/chemistry/" } ]
+          "guideTitle": "教程：酒液与原料",
+          "guideLink": "/guide/agriculture/wine/ingredients",
+          "crossLinks": [
+            {
+              "text": "化学与液体底座",
+              "link": "/reference/flows/chemistry/"
+            }
+          ]
         }
       ]
     },
@@ -186,8 +219,8 @@
             "新增机器模块词条（`ModuleAffixes.Definitions`）或自定义属性读数器（`ModuleStatReader.Definitions`）。",
             "为自定义机器注册内置说明书条目（`MachineManuals`）与窗口分区渲染器（`MachineSectionTypes`）。"
           ],
-          "guideTitle": "机器通用能力与模组指南",
-          "guideLink": "/gameplay/machines"
+          "guideTitle": "教程：工作台与槽位框架",
+          "guideLink": "/guide/machines/workstations"
         },
         {
           "id": "manufacturing",
@@ -198,20 +231,24 @@
             "为 3D 打印机追加新的可打印蓝图（`PrintPrograms`）或芯片行为策略。",
             "添加制瓶机配方（`BottlePrinterRecipes`）或新增门禁卡等级/程序（`KeycardPrograms`）。"
           ],
-          "guideTitle": "制造系统、熔炉与 3D 打印机指南",
-          "guideLink": "/gameplay/manufacturing/index"
+          "guideTitle": "教程：金属材料与纯度",
+          "guideLink": "/guide/manufacturing/metals"
         },
         {
           "id": "salvage",
           "title": "残骸拆解",
           "summary": "废旧机器分级与内部拆解布局。",
-          "overview": "残骸物品在内部网格中生成待拆解的面板、防篡改装置与可回收零件；拆解分级与布局流决定不同稀有度残骸的生成模板与零件排布。"
+          "overview": "残骸物品在内部网格中生成待拆解的面板、防篡改装置与可回收零件；拆解分级与布局流决定不同稀有度残骸的生成模板与零件排布。",
+          "guideTitle": "教程：废旧机器打捞",
+          "guideLink": "/guide/manufacturing/recycling/salvage"
         },
         {
           "id": "recycling",
           "title": "回收与压缩",
           "summary": "压缩工具材料类型、回收机配方与回收返料规则。",
-          "overview": "材料压缩工具按登记的材料类型归并碎料，回收机则优先匹配显式回收配方，再回退到通用返料规则拆分金属或基础部件。"
+          "overview": "材料压缩工具按登记的材料类型归并碎料，回收机则优先匹配显式回收配方，再回退到通用返料规则拆分金属或基础部件。",
+          "guideTitle": "教程：回收机",
+          "guideLink": "/guide/manufacturing/recycling/recycler"
         }
       ]
     },
@@ -224,40 +261,61 @@
         "为新型可改装武器或装备定义槽位几何布局（`EquipmentSockets.Layouts`）。",
         "为挂件配置叠加渲染锚点（`EquipmentArtwork.Placements`）。"
       ],
-      "guideTitle": "枪械系统指南",
-      "guideLink": "/gameplay/firearms",
+      "guideTitle": "教程：枪械插槽与外观定位",
+      "guideLink": "/guide/manufacturing/firearms/sockets",
       "subdomains": [
         {
           "id": "attachments",
           "title": "配件与口径",
           "summary": "枪械配件口径规则与改装视觉点位贡献。",
-          "overview": "定义枪械与弹药/配件之间的口径兼容规则，以及由外部数据或代码补充的改装叠加视觉点位。"
+          "overview": "定义枪械与弹药/配件之间的口径兼容规则，以及由外部数据或代码补充的改装叠加视觉点位。",
+          "guideTitle": "教程：配件打印与装配编辑器",
+          "guideLink": "/guide/manufacturing/printing/gun-mods"
         },
-        { "id": "editor", "title": "改装视觉编辑器", "summary": "枪械改装点位编辑器，无独立注册流。" },
+        {
+          "id": "editor",
+          "title": "改装视觉编辑器",
+          "summary": "枪械改装点位编辑器，无独立注册流。",
+          "guideTitle": "教程：配件打印与装配编辑器",
+          "guideLink": "/guide/manufacturing/printing/gun-mods"
+        },
         {
           "id": "disassembly",
           "title": "枪械拆解",
           "summary": "枪械拆解产出与配方。",
-          "overview": "声明整枪拆解后返回的零件清单、数量与附加条件。"
+          "overview": "声明整枪拆解后返回的零件清单、数量与附加条件。",
+          "guideTitle": "教程：枪械拆解",
+          "guideLink": "/guide/manufacturing/firearms/disassembly"
         },
         {
           "id": "reloading",
           "title": "弹药复装",
           "summary": "弹药复装与黑火药配方。",
-          "overview": "管理复装台与火药制备所需的弹壳、底火、装药配方及成品弹药输出。"
+          "overview": "管理复装台与火药制备所需的弹壳、底火、装药配方及成品弹药输出。",
+          "guideTitle": "教程：弹药复装",
+          "guideLink": "/guide/manufacturing/firearms/reloading"
         },
         {
           "id": "armor",
           "title": "护甲",
           "summary": "护甲物品与防护耐久定义。",
-          "overview": "定义护甲防护等级、最大耐久及损耗系数，供装备栏与结算逻辑查询。"
+          "overview": "定义护甲防护等级、最大耐久及损耗系数，供装备栏与结算逻辑查询。",
+          "guideTitle": "教程：防弹护甲与插板",
+          "guideLink": "/guide/manufacturing/firearms/armor"
         },
         {
           "id": "orders",
           "title": "枪械委托",
           "summary": "枪械专属委托阵营、奖励芯片、大宗货物与登记枪械。",
           "overview": "面向枪械许可证体系的专属委托板：由阵营、奖励芯片、大宗货物与登记枪械目录共同驱动刷单与发奖。",
-          "crossLinks": [ { "text": "通用订单与供货", "link": "/reference/flows/commerce/orders" } ]
+          "crossLinks": [
+            {
+              "text": "通用订单与供货",
+              "link": "/reference/flows/commerce/orders"
+            }
+          ],
+          "guideTitle": "教程：枪械订单与许可芯片",
+          "guideLink": "/guide/manufacturing/firearms/orders-and-permits"
         }
       ]
     },
@@ -275,8 +333,8 @@
             "新增夜间可购买或自动结算的服务项（`NightServices`）。",
             "向售货机、小卖部、饮水机添加商品，或定制柜台安保与通缉令规则。"
           ],
-          "guideTitle": "夜间服务与店铺指南",
-          "guideLink": "/player-shop/night-services"
+          "guideTitle": "教程：店铺会话与区域",
+          "guideLink": "/guide/player-shop/shop-session"
         },
         {
           "id": "trade",
@@ -287,8 +345,8 @@
             "注册新厂商（`Manufacturers`）或影响每日行情的随机市场事件（`MarketEvents`）。",
             "扩展议价规则、售后反馈策略、柜台易货库存或地下交易报价。"
           ],
-          "guideTitle": "交易、议价、鉴定与治安指南",
-          "guideLink": "/gameplay/trade"
+          "guideTitle": "教程：物品交易与定价",
+          "guideLink": "/guide/trade/pricing"
         },
         {
           "id": "appraisal",
@@ -299,8 +357,8 @@
             "为可检查物品注册自定义放大镜图层配置（`InspectionGraphics`）。",
             "新增鉴定类别、估值档案或公会收费与声望策略。"
           ],
-          "guideTitle": "交易、议价、鉴定与治安指南",
-          "guideLink": "/gameplay/trade"
+          "guideTitle": "教程：物品鉴定",
+          "guideLink": "/guide/trade/appraisal"
         },
         {
           "id": "orders",
@@ -311,10 +369,14 @@
             "在网络终端新增可购买的店铺升级（`NetworkUpgrades`）。",
             "添加常规订单、装备委托、电话联系人或挂载自定义电话服务（`PhoneServices`）。"
           ],
-          "guideTitle": "店铺、市场与随身物品指南",
-          "guideLink": "/player-shop/shop-and-market"
+          "guideTitle": "教程：店铺会话与区域",
+          "guideLink": "/guide/player-shop/shop-session"
         },
-        { "id": "presentation", "title": "店铺表现层", "summary": "场景界面、弹窗与交互表现，无独立注册流。" }
+        {
+          "id": "presentation",
+          "title": "店铺表现层",
+          "summary": "场景界面、弹窗与交互表现，无独立注册流。"
+        }
       ]
     },
     {
@@ -331,8 +393,8 @@
             "新增可探索的外出目的地与到达/离开回调（`OutsideDestinations`）。",
             "添加外出事件（`OutingEvents`）或调整隐藏储物箱策略。"
           ],
-          "guideTitle": "外出与地点事件指南",
-          "guideLink": "/player-shop/outings"
+          "guideTitle": "教程：外出地点",
+          "guideLink": "/guide/player-shop/destinations"
         },
         {
           "id": "story",
@@ -343,8 +405,8 @@
             "注册新顾客角色、对话画像与出现权重。",
             "编排按日期或标记触发的剧情事件与日程安排（`StoryEvents`、`StoryCalendar`）。"
           ],
-          "guideTitle": "剧情与日程指南",
-          "guideLink": "/player-shop/story-and-schedule"
+          "guideTitle": "教程：顾客定义与来访",
+          "guideLink": "/guide/player-shop/customers"
         }
       ]
     }
@@ -363,7 +425,6 @@
     "customer_tooltip_blocks": "foundation",
     "control_tooltip_blocks": "foundation",
     "tooltip_presenters": "foundation",
-
     "starting_scenarios": "run/newgame",
     "difficulty_sections": "run/newgame",
     "difficulty_settings": "run/newgame",
@@ -374,15 +435,12 @@
     "specialist_groups": "run/perks",
     "night_eating_calorie_rules": "run/perks",
     "night_eating_policies": "run/perks",
-
     "refrigerated_goods": "survival/nutrition",
-
     "chemicals": "chemistry",
     "chemical_recipes": "chemistry",
     "chemical_finishing": "chemistry",
     "shop_water_sources": "chemistry",
     "water_treatments": "chemistry/purifier",
-
     "plant_genes": "agriculture/genetics",
     "animal_genes": "agriculture/genetics",
     "hydroponic_crops": "agriculture/hydroponics",
@@ -390,7 +448,6 @@
     "ras_remediations": "agriculture/aquaculture",
     "enclosure_movement": "agriculture/husbandry",
     "wine_recipes": "agriculture/wine",
-
     "machine_manuals": "industry/machines",
     "machine_section_types": "industry/machines",
     "module_affixes": "industry/machines",
@@ -407,7 +464,6 @@
     "material_compactor_kinds": "industry/recycling",
     "recycle_recipes": "industry/recycling",
     "recycle_recovery_rules": "industry/recycling",
-
     "equipment_socket_layouts": "firearms",
     "equipment_artwork_placements": "firearms",
     "gun_mod_calibers": "firearms/attachments",
@@ -419,7 +475,6 @@
     "gun_order_reward_chips": "firearms/orders",
     "gun_order_bulk_goods": "firearms/orders",
     "gun_order_registered_guns": "firearms/orders",
-
     "night_services": "commerce/shop",
     "counter_security_policies": "commerce/shop",
     "wanted_notices": "commerce/shop",
@@ -446,7 +501,6 @@
     "permit_guaranteed_chips": "commerce/orders",
     "phone_contacts": "commerce/orders",
     "phone_services": "commerce/orders",
-
     "outside_destinations": "world/scavenging",
     "outing_events": "world/scavenging",
     "hidden_stash_policies": "world/scavenging",
@@ -457,37 +511,133 @@
     "story_calendar": "world/story"
   },
   "pathFallbacks": [
-    { "prefix": "src/gameplay/agriculture/genetics/", "target": "agriculture/genetics" },
-    { "prefix": "src/gameplay/agriculture/hydroponics/", "target": "agriculture/hydroponics" },
-    { "prefix": "src/gameplay/agriculture/aquaculture/", "target": "agriculture/aquaculture" },
-    { "prefix": "src/gameplay/agriculture/husbandry/", "target": "agriculture/husbandry" },
-    { "prefix": "src/gameplay/agriculture/wine/", "target": "agriculture/wine" },
-    { "prefix": "src/gameplay/agriculture/", "target": "agriculture" },
-    { "prefix": "src/gameplay/wine/", "target": "agriculture/wine" },
-    { "prefix": "src/gameplay/chemistry/purifier/", "target": "chemistry/purifier" },
-    { "prefix": "src/gameplay/purifier/", "target": "chemistry/purifier" },
-    { "prefix": "src/gameplay/chemistry/", "target": "chemistry" },
-    { "prefix": "src/gameplay/nutrition/", "target": "survival/nutrition" },
-    { "prefix": "src/gameplay/medical/", "target": "survival/medical" },
-    { "prefix": "src/gameplay/survival/", "target": "survival/nutrition" },
-    { "prefix": "src/gameplay/machines/", "target": "industry/machines" },
-    { "prefix": "src/gameplay/processing/", "target": "industry/machines" },
-    { "prefix": "src/gameplay/upgrades/", "target": "industry/machines" },
-    { "prefix": "src/gameplay/industry/", "target": "industry/machines" },
-    { "prefix": "src/gameplay/firearms/", "target": "firearms" },
-    { "prefix": "src/gameplay/manufacturing/editor/", "target": "firearms/editor" },
-    { "prefix": "src/gameplay/manufacturing/", "target": "industry/manufacturing" },
-    { "prefix": "src/gameplay/reloading/", "target": "firearms/reloading" },
-    { "prefix": "src/gameplay/salvage/", "target": "industry/salvage" },
-    { "prefix": "src/gameplay/recycling/", "target": "industry/recycling" },
-    { "prefix": "src/gameplay/newgame/", "target": "run/newgame" },
-    { "prefix": "src/gameplay/perks/", "target": "run/perks" },
-    { "prefix": "src/gameplay/trade/", "target": "commerce/trade" },
-    { "prefix": "src/gameplay/commerce/", "target": "commerce/shop" },
-    { "prefix": "src/gameplay/shop/", "target": "commerce/shop" },
-    { "prefix": "src/gameplay/scavenging/", "target": "world/scavenging" },
-    { "prefix": "src/gameplay/outing/", "target": "world/scavenging" },
-    { "prefix": "src/gameplay/story/", "target": "world/story" },
-    { "prefix": "src/gameplay/world/", "target": "world/story" }
+    {
+      "prefix": "src/gameplay/agriculture/genetics/",
+      "target": "agriculture/genetics"
+    },
+    {
+      "prefix": "src/gameplay/agriculture/hydroponics/",
+      "target": "agriculture/hydroponics"
+    },
+    {
+      "prefix": "src/gameplay/agriculture/aquaculture/",
+      "target": "agriculture/aquaculture"
+    },
+    {
+      "prefix": "src/gameplay/agriculture/husbandry/",
+      "target": "agriculture/husbandry"
+    },
+    {
+      "prefix": "src/gameplay/agriculture/wine/",
+      "target": "agriculture/wine"
+    },
+    {
+      "prefix": "src/gameplay/agriculture/",
+      "target": "agriculture"
+    },
+    {
+      "prefix": "src/gameplay/wine/",
+      "target": "agriculture/wine"
+    },
+    {
+      "prefix": "src/gameplay/chemistry/purifier/",
+      "target": "chemistry/purifier"
+    },
+    {
+      "prefix": "src/gameplay/purifier/",
+      "target": "chemistry/purifier"
+    },
+    {
+      "prefix": "src/gameplay/chemistry/",
+      "target": "chemistry"
+    },
+    {
+      "prefix": "src/gameplay/nutrition/",
+      "target": "survival/nutrition"
+    },
+    {
+      "prefix": "src/gameplay/medical/",
+      "target": "survival/medical"
+    },
+    {
+      "prefix": "src/gameplay/survival/",
+      "target": "survival/nutrition"
+    },
+    {
+      "prefix": "src/gameplay/machines/",
+      "target": "industry/machines"
+    },
+    {
+      "prefix": "src/gameplay/processing/",
+      "target": "industry/machines"
+    },
+    {
+      "prefix": "src/gameplay/upgrades/",
+      "target": "industry/machines"
+    },
+    {
+      "prefix": "src/gameplay/industry/",
+      "target": "industry/machines"
+    },
+    {
+      "prefix": "src/gameplay/firearms/",
+      "target": "firearms"
+    },
+    {
+      "prefix": "src/gameplay/manufacturing/editor/",
+      "target": "firearms/editor"
+    },
+    {
+      "prefix": "src/gameplay/manufacturing/",
+      "target": "industry/manufacturing"
+    },
+    {
+      "prefix": "src/gameplay/reloading/",
+      "target": "firearms/reloading"
+    },
+    {
+      "prefix": "src/gameplay/salvage/",
+      "target": "industry/salvage"
+    },
+    {
+      "prefix": "src/gameplay/recycling/",
+      "target": "industry/recycling"
+    },
+    {
+      "prefix": "src/gameplay/newgame/",
+      "target": "run/newgame"
+    },
+    {
+      "prefix": "src/gameplay/perks/",
+      "target": "run/perks"
+    },
+    {
+      "prefix": "src/gameplay/trade/",
+      "target": "commerce/trade"
+    },
+    {
+      "prefix": "src/gameplay/commerce/",
+      "target": "commerce/shop"
+    },
+    {
+      "prefix": "src/gameplay/shop/",
+      "target": "commerce/shop"
+    },
+    {
+      "prefix": "src/gameplay/scavenging/",
+      "target": "world/scavenging"
+    },
+    {
+      "prefix": "src/gameplay/outing/",
+      "target": "world/scavenging"
+    },
+    {
+      "prefix": "src/gameplay/story/",
+      "target": "world/story"
+    },
+    {
+      "prefix": "src/gameplay/world/",
+      "target": "world/story"
+    }
   ]
 }

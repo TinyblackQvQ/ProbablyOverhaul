@@ -14,7 +14,7 @@ aside: false
 - 为挂件配置叠加渲染锚点（`EquipmentArtwork.Placements`）。
 
 ::: tip 设计说明与使用示例
-深入原理与代码示例请参考 [枪械系统指南](/gameplay/firearms)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+深入原理与代码示例请参考 [教程：枪械插槽与外观定位](/guide/manufacturing/firearms/sockets)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
 :::
 
 ```mermaid

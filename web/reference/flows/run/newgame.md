@@ -14,7 +14,7 @@ aside: false
 - 添加预设难度或在自定义难度界面注册可调选项（`Difficulties` 及相关设置流）。
 
 ::: tip 设计说明与使用示例
-深入原理与代码示例请参考 [玩家属性、Perk、开局与难度指南](/player-shop/player-and-perks)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+深入原理与代码示例请参考 [教程：开局剧本](/guide/player-shop/scenarios)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
 :::
 
 ```mermaid

@@ -14,7 +14,7 @@ aside: false
 - 新增鉴定类别、估值档案或公会收费与声望策略。
 
 ::: tip 设计说明与使用示例
-深入原理与代码示例请参考 [交易、议价、鉴定与治安指南](/gameplay/trade)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+深入原理与代码示例请参考 [教程：物品鉴定](/guide/trade/appraisal)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
 :::
 
 ```mermaid

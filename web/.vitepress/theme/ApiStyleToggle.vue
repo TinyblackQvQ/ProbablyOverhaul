@@ -20,7 +20,7 @@ onMounted(hydrateApiStyle)
       <span
         class="po-tip po-style-switcher__help"
         tabindex="0"
-        data-tip="手动注册在 ContentMod 中集中调用 plan.OnRegister；特性生成通过 [ContentEntry] 分散声明并在编译期生成绑定代码。两种方式可在同一模组混用。"
+        data-tip="注册式在 ContentMod 中集中调用 plan.OnRegister；生成式通过 [ContentEntry] 分散声明并在编译期生成绑定代码。两种方式可在同一模组混用。"
       >区别</span>
     </div>
     <div class="po-style-switcher__track">
@@ -31,7 +31,7 @@ onMounted(hydrateApiStyle)
         :aria-pressed="apiStyle === 'manual'"
         @click="setApiStyle('manual')"
       >
-        手动注册
+        注册式
       </button>
       <button
         type="button"
@@ -40,7 +40,7 @@ onMounted(hydrateApiStyle)
         :aria-pressed="apiStyle === 'entry'"
         @click="setApiStyle('entry')"
       >
-        特性生成
+        生成式
       </button>
     </div>
   </div>

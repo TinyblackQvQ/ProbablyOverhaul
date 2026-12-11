@@ -14,7 +14,7 @@ aside: false
 - 添加常规订单、装备委托、电话联系人或挂载自定义电话服务（`PhoneServices`）。
 
 ::: tip 设计说明与使用示例
-深入原理与代码示例请参考 [店铺、市场与随身物品指南](/player-shop/shop-and-market)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+深入原理与代码示例请参考 [教程：店铺会话与区域](/guide/player-shop/shop-session)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
 :::
 
 ```mermaid

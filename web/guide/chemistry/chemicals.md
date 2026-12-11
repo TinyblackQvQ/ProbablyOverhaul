@@ -59,7 +59,7 @@
 
 <<< @/../examples/SupplyPackEntryStyle/HerbalSapEntry.cs
 
-`ChemicalEntries` 是绑定到 `BuiltInFlows.Chemicals` 的自定义适配器，完整实现见 [特性生成注册](/guide/recipes/content-entries)。
+`ChemicalEntries` 是绑定到 `BuiltInFlows.Chemicals` 的自定义适配器，完整实现见 [生成式注册](/guide/recipes/content-entries)。
 
 </template>
 </CodeMode>

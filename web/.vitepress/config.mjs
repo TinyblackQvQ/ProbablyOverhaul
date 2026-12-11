@@ -119,7 +119,7 @@ export default withMermaid(defineConfig({
           collapsed: false,
           items: [
             { text: '架构与生命周期速览', link: '/guide/architecture' },
-            { text: '特性生成注册', link: '/guide/recipes/content-entries' },
+            { text: '生成式注册', link: '/guide/recipes/content-entries' },
             { text: '扩展与修改原版物品', link: '/guide/recipes/items-and-patching' },
             { text: '各玩法系统扩展地图', link: '/guide/recipes/extending-gameplay' }
           ]
@@ -128,11 +128,13 @@ export default withMermaid(defineConfig({
           text: '基础能力专题',
           collapsed: true,
           items: [
-            { text: '通用基础能力概览', link: '/foundation/index' },
-            { text: '悬浮提示与打开窗口', link: '/foundation/tooltip-and-window' },
+            { text: '悬浮提示', link: '/guide/foundation/tooltips' },
+            { text: '交互窗口', link: '/guide/foundation/windows' },
+            { text: '工具交互与右键菜单', link: '/guide/foundation/interactions' },
             { text: '声明式 UI', link: '/ui/declarative-ui' },
-            { text: '容器、槽位与整理', link: '/foundation/storage-and-slots' },
-            { text: '状态持久化与变化通知', link: '/foundation/state-persistence' },
+            { text: '网格与槽位存储', link: '/guide/foundation/storage' },
+            { text: '状态持久化', link: '/guide/foundation/persistence' },
+            { text: '变化通知', link: '/guide/foundation/notifications' },
             { text: '设置项', link: '/resources/settings' }
           ]
         },
@@ -140,28 +142,96 @@ export default withMermaid(defineConfig({
           text: '玩家与店铺专题',
           collapsed: true,
           items: [
-            { text: '玩家属性、Perk、开局与难度', link: '/player-shop/player-and-perks' },
-            { text: '店铺、市场与随身物品', link: '/player-shop/shop-and-market' },
-            { text: '外出与地点事件', link: '/player-shop/outings' },
-            { text: '夜间服务', link: '/player-shop/night-services' },
-            { text: '剧情与日程', link: '/player-shop/story-and-schedule' }
+            {
+              text: '玩家与开局',
+              collapsed: true,
+              items: [
+                { text: '开局剧本', link: '/guide/player-shop/scenarios' },
+                { text: '难度系统', link: '/guide/player-shop/difficulty' },
+                { text: '玩家属性', link: '/guide/player-shop/player-properties' },
+                { text: '特性', link: '/guide/player-shop/perks' },
+                { text: '随身背包与手持槽', link: '/guide/player-shop/inventory' }
+              ]
+            },
+            {
+              text: '店铺与市场',
+              collapsed: true,
+              items: [
+                { text: '店铺会话与区域', link: '/guide/player-shop/shop-session' },
+                { text: '市场日历与事件', link: '/guide/player-shop/market-calendar' },
+                { text: '掉落表与货箱', link: '/guide/player-shop/loot-tables' },
+                { text: '夜间服务', link: '/player-shop/night-services' }
+              ]
+            },
+            {
+              text: '外出与探索',
+              collapsed: true,
+              items: [
+                { text: '外出地点', link: '/guide/player-shop/destinations' },
+                { text: '外出事件与拾荒', link: '/guide/player-shop/outing-events' }
+              ]
+            },
+            {
+              text: '剧情与顾客',
+              collapsed: true,
+              items: [
+                { text: '顾客定义与来访', link: '/guide/player-shop/customers' },
+                { text: '剧情事件与日程', link: '/guide/player-shop/story-events' }
+              ]
+            }
           ]
         },
         {
           text: '玩法系统专题',
-          collapsed: true,
+          collapsed: false,
           items: [
-            { text: '交易、议价、鉴定与治安', link: '/gameplay/trade' },
-            { text: '机器通用能力与模组', link: '/gameplay/machines' },
+            {
+              text: '农业',
+              collapsed: true,
+              items: [
+                { text: '植物基因', link: '/guide/agriculture/plant-genes' },
+                { text: '水培作物', link: '/guide/agriculture/crops' },
+                { text: '水培机与营养液', link: '/guide/agriculture/hydroponics-machine' },
+                { text: 'DNA 光盘与基因仪', link: '/guide/agriculture/gene-tools' },
+                {
+                  text: '酿酒',
+                  collapsed: true,
+                  items: [
+                    { text: '酒液与原料', link: '/guide/agriculture/wine/ingredients' },
+                    { text: '酿酒配方', link: '/guide/agriculture/wine/recipes' },
+                    { text: '酒瓶与酒架', link: '/guide/agriculture/wine/bottles-and-racks' }
+                  ]
+                }
+              ]
+            },
+            {
+              text: '畜牧业',
+              collapsed: true,
+              items: [
+                { text: '动物基因', link: '/guide/livestock/animal-genes' },
+                { text: '围栏与移动规则', link: '/guide/livestock/enclosures' },
+                { text: '繁殖与血清', link: '/guide/livestock/breeding' },
+                { text: '饲料设备', link: '/guide/livestock/feeding' },
+                { text: '屠宰与收获处理', link: '/guide/livestock/processing' },
+                {
+                  text: '水产养殖',
+                  collapsed: true,
+                  items: [
+                    { text: '鱼种与鱼苗', link: '/guide/livestock/aquaculture/species' },
+                    { text: '循环水养殖机', link: '/guide/livestock/aquaculture/ras' }
+                  ]
+                }
+              ]
+            },
             {
               text: '化学系统',
-              collapsed: false,
+              collapsed: true,
               items: [
                 { text: '容器', link: '/guide/chemistry/containers' },
                 { text: '化学物质', link: '/guide/chemistry/chemicals' },
                 {
                   text: '化学反应',
-                  collapsed: false,
+                  collapsed: true,
                   items: [
                     { text: '物品转换', link: '/guide/chemistry/reactions/item-conversion' },
                     { text: '热交换反应', link: '/guide/chemistry/reactions/thermal' },
@@ -170,7 +240,7 @@ export default withMermaid(defineConfig({
                 },
                 {
                   text: '化学机器',
-                  collapsed: false,
+                  collapsed: true,
                   items: [
                     { text: '搅拌机', link: '/guide/chemistry/machines/blender' },
                     { text: '加热板', link: '/guide/chemistry/machines/heating-plate' },
@@ -180,7 +250,7 @@ export default withMermaid(defineConfig({
                 },
                 {
                   text: '净水',
-                  collapsed: false,
+                  collapsed: true,
                   items: [
                     { text: '物质孔径', link: '/guide/chemistry/purifier/particle-size' },
                     { text: '过滤器', link: '/guide/chemistry/purifier/filters' },
@@ -190,25 +260,73 @@ export default withMermaid(defineConfig({
                 }
               ]
             },
-            { text: '酿酒', link: '/gameplay/wine' },
             {
-              text: '农牧业',
+              text: '制造',
               collapsed: true,
               items: [
-                { text: '植物线（植物基因与水培）', link: '/gameplay/agriculture/plants' },
-                { text: '动物线（动物基因、RAS 与养殖）', link: '/gameplay/agriculture/animals' }
+                { text: '金属材料与纯度', link: '/guide/manufacturing/metals' },
+                { text: '熔炉', link: '/guide/manufacturing/furnace' },
+                {
+                  text: '3D 打印',
+                  collapsed: true,
+                  items: [
+                    { text: '打印程序', link: '/guide/manufacturing/printing/programs' },
+                    { text: '可编程打印芯片', link: '/guide/manufacturing/printing/programmable-chips' },
+                    { text: '3D 打印机', link: '/guide/manufacturing/printing/printer' },
+                    { text: '瓶子打印机', link: '/guide/manufacturing/printing/bottle-printer' },
+                    { text: '配件打印与装配编辑器', link: '/guide/manufacturing/printing/gun-mods' },
+                    { text: '密钥卡解密器', link: '/guide/manufacturing/printing/desequencer' },
+                    { text: '破解空白密钥卡', link: '/guide/manufacturing/printing/hacked-keycard' }
+                  ]
+                },
+                {
+                  text: '回收与拆解',
+                  collapsed: true,
+                  items: [
+                    { text: '回收机', link: '/guide/manufacturing/recycling/recycler' },
+                    { text: '自动拆解机', link: '/guide/manufacturing/recycling/deconstructor' },
+                    { text: '材料压块工具', link: '/guide/manufacturing/recycling/compactors' },
+                    { text: '废旧机器打捞', link: '/guide/manufacturing/recycling/salvage' }
+                  ]
+                },
+                {
+                  text: '枪械与战术装备',
+                  collapsed: true,
+                  items: [
+                    { text: '枪械插槽与外观定位', link: '/guide/manufacturing/firearms/sockets' },
+                    { text: '弹药复装', link: '/guide/manufacturing/firearms/reloading' },
+                    { text: '枪械拆解', link: '/guide/manufacturing/firearms/disassembly' },
+                    { text: '枪械订单与许可芯片', link: '/guide/manufacturing/firearms/orders-and-permits' },
+                    { text: '防弹护甲与插板', link: '/guide/manufacturing/firearms/armor' }
+                  ]
+                }
               ]
             },
             {
-              text: '工业制造',
+              text: '机器与自动化',
               collapsed: true,
               items: [
-                { text: '制造系统概览', link: '/gameplay/manufacturing/index' },
-                { text: '熔炉与金属纯度', link: '/gameplay/manufacturing/furnace' },
-                { text: '3D 打印机与打印程序', link: '/gameplay/manufacturing/printer' }
+                { text: '工作台与槽位框架', link: '/guide/machines/workstations' },
+                { text: '电力与供能', link: '/guide/machines/power' },
+                { text: '本地反应堆与升级', link: '/guide/machines/reactor' },
+                { text: '机器模块与词缀', link: '/guide/machines/modules' },
+                { text: '漏斗与物流路由', link: '/guide/machines/hopper' },
+                { text: '仓储协调器', link: '/guide/machines/storage-coordinator' },
+                { text: '重打包机', link: '/guide/machines/repackager' }
               ]
             },
-            { text: '枪械系统', link: '/gameplay/firearms' }
+            {
+              text: '交易与柜台',
+              collapsed: true,
+              items: [
+                { text: '物品交易与定价', link: '/guide/trade/pricing' },
+                { text: '议价', link: '/guide/trade/bargaining' },
+                { text: '以物易物', link: '/guide/trade/barter' },
+                { text: '物品鉴定', link: '/guide/trade/appraisal' },
+                { text: '柜台治安与违禁品', link: '/guide/trade/security' },
+                { text: '通缉公告与抓捕', link: '/guide/trade/wanted' }
+              ]
+            }
           ]
         }
       ]

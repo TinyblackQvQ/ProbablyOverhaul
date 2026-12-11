@@ -83,7 +83,7 @@ flowchart LR
 </template>
 <template #entry>
 
-因为 `LiquidContainer` 需要从 `ItemWriter.Chemistry` 取得调度器，这里通过自定义的 `ItemSetupEntries` 适配器转发 `ItemWriter`（适配器写法见 [特性生成注册](/guide/recipes/content-entries)）：
+因为 `LiquidContainer` 需要从 `ItemWriter.Chemistry` 取得调度器，这里通过自定义的 `ItemSetupEntries` 适配器转发 `ItemWriter`（适配器写法见 [生成式注册](/guide/recipes/content-entries)）：
 
 <<< @/../examples/SupplyPackEntryStyle/RawBeakerEntry.cs
 

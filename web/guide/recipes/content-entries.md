@@ -1,8 +1,8 @@
-# 特性生成注册
+# 生成式注册
 
 当模组包含几十件物品、化学物质或基因定义时，把全部注册调用塞进同一个 `ContentMod` 文件会让入口迅速膨胀。ProbablyOverhaul 配套提供了编译期源码生成器 `ProbablyOverhaul.ContentGenerator`：你可以用 `[ContentEntry(typeof(适配器), "本地ID")]` 把每个定义分散到各自的文件中，入口只需调用一行 `ContentEntries.AddTo(plan)`。
 
-你可以随时通过左侧栏顶部的**注册风格**切换按钮，在教程页面的**手动注册**与**特性生成**写法间同步切换；两种方式可在同一个 `ConfigureRegistration(RegistrationPlan plan)` 中自由混用。
+你可以随时通过左侧栏顶部的**注册风格**切换按钮，在教程页面的**注册式**与**生成式**写法间同步切换；两种方式可在同一个 `ConfigureRegistration(RegistrationPlan plan)` 中自由混用。
 
 > 本页完整可编译工程位于 `examples/SupplyPackEntryStyle/`。
 
@@ -10,9 +10,9 @@
 
 | 场景 | 推荐写法 | 原因 |
 | :--- | :--- | :--- |
-| 内容数量少、或按配置表循环批量生成 | 手动注册 `plan.OnRegister` | 直接写循环与局部共享变量，结构最紧凑 |
-| 需要修改已有内容（`OnPostRegister`）或调整流顺序 | 手动注册 `plan.OnPostRegister` | 显式控制依赖阶段与先后关系 |
-| 同类物品 / 化学物质 / 基因很多，希望一物一文件 | 特性生成 `[ContentEntry]` | 新增文件即可自动接入清单，免去反复编辑总入口 |
+| 内容数量少、或按配置表循环批量生成 | 注册式 `plan.OnRegister` | 直接写循环与局部共享变量，结构最紧凑 |
+| 需要修改已有内容（`OnPostRegister`）或调整流顺序 | 注册式 `plan.OnPostRegister` | 显式控制依赖阶段与先后关系 |
+| 同类物品 / 化学物质 / 基因很多，希望一物一文件 | 生成式 `[ContentEntry]` | 新增文件即可自动接入清单，免去反复编辑总入口 |
 
 ## 第一步：在 `.csproj` 中启用生成器
 

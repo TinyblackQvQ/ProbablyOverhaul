@@ -46,12 +46,12 @@
 
 <<< @/../examples/SupplyPackEntryStyle/SupplyItems.cs
 
-需要在注册时访问 `ItemWriter`（如绑定分类、本地化或共享精灵）时，可继续手写 `plan.OnRegister`，或编写一个接收 `Action<ItemWriter, ResourceId>` 的自定义适配器，详见 [特性生成注册](/guide/recipes/content-entries)。
+需要在注册时访问 `ItemWriter`（如绑定分类、本地化或共享精灵）时，可继续手写 `plan.OnRegister`，或编写一个接收 `Action<ItemWriter, ResourceId>` 的自定义适配器，详见 [生成式注册](/guide/recipes/content-entries)。
 
 </template>
 </CodeMode>
 
-逐段拆开看手动注册回调中发生了什么：
+逐段拆开看注册式回调中发生了什么：
 
 - **定义与实例工厂**：`new ItemDefinition(id, ShapeGrid.Rectangle(2, 1), builder => ...)` 描述这是一件占格 **2×1** 的物品。每次游戏真正创建一件新补给包（或读档还原它）时，都会执行一次 `builder` 回调，为该实例装上独立组件。
 - **名称与基础价**：`DefaultName` 与 `DefaultUnitValue` 给出默认英文名与基础价值；`NameSource` 指向 `TextRef`，读取 `.Value` 时实时返回当前语言文本。

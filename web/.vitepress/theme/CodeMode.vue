@@ -16,7 +16,7 @@ onMounted(hydrateApiStyle)
         :aria-selected="apiStyle === 'manual'"
         @click="setApiStyle('manual')"
       >
-        手动注册
+        注册式
       </button>
       <button
         type="button"
@@ -26,7 +26,7 @@ onMounted(hydrateApiStyle)
         :aria-selected="apiStyle === 'entry'"
         @click="setApiStyle('entry')"
       >
-        特性生成
+        生成式
       </button>
     </div>
     <div v-show="apiStyle === 'manual'" class="po-code-mode__pane">

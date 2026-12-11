@@ -142,7 +142,7 @@ ProbablyOverhaul 把“游戏启用入口”与“内容提交清单”拆成两
 
 <<< @/../examples/SupplyPackEntryStyle/SupplyPackMod.cs
 
-`ContentEntries.AddTo(plan)` 会在编译期把同程序集中所有 `[ContentEntry]` 声明汇总进来，并可在同一方法内继续叠加手动 `plan.OnRegister` 回调。详见 [特性生成注册](/guide/recipes/content-entries)。
+`ContentEntries.AddTo(plan)` 会在编译期把同程序集中所有 `[ContentEntry]` 声明汇总进来，并可在同一方法内继续叠加手动 `plan.OnRegister` 回调。详见 [生成式注册](/guide/recipes/content-entries)。
 
 </template>
 </CodeMode>

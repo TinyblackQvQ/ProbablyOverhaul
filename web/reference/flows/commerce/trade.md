@@ -14,7 +14,7 @@ aside: false
 - 扩展议价规则、售后反馈策略、柜台易货库存或地下交易报价。
 
 ::: tip 设计说明与使用示例
-深入原理与代码示例请参考 [交易、议价、鉴定与治安指南](/gameplay/trade)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+深入原理与代码示例请参考 [教程：物品交易与定价](/guide/trade/pricing)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
 :::
 
 ```mermaid
