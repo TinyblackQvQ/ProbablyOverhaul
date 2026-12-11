@@ -705,10 +705,20 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
         counterConversation?.Invalidate();
     }
 
-    internal void Save()
+    internal bool Save()
     {
-        try { save(); statusPanel.ShowMessage(visuals.Ui("saved")); }
-        catch (Exception error) { Debug.LogException(error); statusPanel.ShowMessage(visuals.Ui("save_failed")); }
+        try
+        {
+            save();
+            statusPanel.ShowMessage(visuals.Ui("saved"));
+            return true;
+        }
+        catch (Exception error)
+        {
+            Debug.LogException(error);
+            statusPanel.ShowMessage(visuals.Ui("save_failed"));
+            return false;
+        }
     }
 
     private void OnFeedback(Dialogue.DialogueText text, Resources.ResourceId? clip, bool warning)

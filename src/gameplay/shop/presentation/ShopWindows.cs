@@ -44,7 +44,7 @@ public static class ShopWindows
         windows.Register(ItemMenu, () => new ShopItemMenu(scene));
         if (visuals.ConfirmShutter != null) windows.Register(ShutterConfirmation,
             () => new ShopShutterConfirmation(visuals.ConfirmShutter, scene.WindowRoot, () => scene.ApplyShutter(false)));
-        windows.Register(RunSummary, () => new ShopRunSummary(visuals, scene.Session, scene.LeaveShop,
+        windows.Register(RunSummary, () => new ShopRunSummary(visuals, scene.Session, scene.LeaveShop, scene.Save,
             scene.Session.CanResumeAfterPurchase() ? () => scene.Session.ResumeAfterPurchase() : null));
         windows.Register(Pause, () => new ShopPauseWindow(visuals.Pause, scene, scene.LeaveShop));
         if (visuals.Reputation != null) windows.Register(Reputation, () => new ShopReputationWindow(visuals.Reputation, scene.WindowRoot, scene.Session));

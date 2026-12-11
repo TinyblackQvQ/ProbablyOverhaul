@@ -25,6 +25,7 @@ internal sealed partial class ShopRunSummary : IWindow
     private readonly ShopSession shop;
     private readonly ShopViewResources visuals;
     private readonly Action menu;
+    private readonly Func<bool> save;
     private readonly Func<bool> resume;
     private WindowHost host;
     private RectTransform root;
@@ -35,9 +36,9 @@ internal sealed partial class ShopRunSummary : IWindow
     private RectTransform worldShade;
     private bool isSummary, closed;
 
-    internal ShopRunSummary(ShopViewResources visuals, ShopSession shop, Action menu, Func<bool> resume)
+    internal ShopRunSummary(ShopViewResources visuals, ShopSession shop, Action menu, Func<bool> save, Func<bool> resume)
     {
-        this.shop = shop; this.visuals = visuals; this.menu = menu; this.resume = resume;
+        this.shop = shop; this.visuals = visuals; this.menu = menu; this.save = save; this.resume = resume;
     }
 
     public void Mount(WindowHost host)
@@ -164,8 +165,23 @@ internal sealed partial class ShopRunSummary : IWindow
         long minutes = (long)Math.Floor(Math.Max(0, stats.PlayedSeconds) / 60);
         Label(b,T("play_time","{0} h {1} min played",minutes / 60,minutes % 60),18,Grey,wrap:false);
         b.AddFlexibleSpace();
-        if (resume != null) b.AddButton(shop.Text("MainMenu","new_continue"), () => { if (resume()) host.Close(this); });
-        b.AddButton(U("esc_main_menu"), () => Exit(menu));
+        TextMeshProUGUI saveError = null;
+        if (resume != null)
+        {
+            saveError = Label(b, "", 18, Red);
+            b.AddButton(shop.Text("MainMenu","new_continue"), () => { if (resume()) host.Close(this); });
+        }
+        b.AddButton(U("esc_main_menu"), () =>
+        {
+            if (closed) return;
+            if (resume != null && !save())
+            {
+                saveError.text = visuals.Ui("save_failed");
+                return;
+            }
+            host.Close(this);
+            menu();
+        });
         b.End();
         Select(0);
     }
@@ -181,12 +197,6 @@ internal sealed partial class ShopRunSummary : IWindow
             tab.Button.GetComponentInChildren<TMP_Text>().color = selected ? DarkTeal : Teal;
             tab.Button.interactable = !selected;
         }
-    }
-    private void Exit(Action action)
-    {
-        if (closed) return;
-        host.Close(this);
-        action();
     }
     public void Unmount()
     {
