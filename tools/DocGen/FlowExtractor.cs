@@ -418,7 +418,11 @@ internal static class FlowExtractor
         OutputSet output)
     {
         var sb = new StringBuilder();
-        string heading = sub == null ? $"{domain.Title}（`{domain.Id}`）" : $"{domain.Title} / {sub.Title}（`{bucketKey}`）";
+        sb.AppendLine("---");
+        sb.AppendLine("aside: false");
+        sb.AppendLine("---");
+        sb.AppendLine();
+        string heading = sub == null ? domain.Title : $"{domain.Title} / {sub.Title}";
         sb.AppendLine($"# {heading}");
         sb.AppendLine();
         sb.AppendLine(sub == null ? domain.Summary : sub.Summary);
