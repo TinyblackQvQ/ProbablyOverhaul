@@ -1,7 +1,6 @@
 using ProbablyOverhaul.Agriculture;
 using System;
 using System.Collections.Generic;
-using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
@@ -11,66 +10,6 @@ using ProbablyOverhaul.Resources;
 using static ProbablyOverhaul.Shop.WeightedItemLootTable;
 
 namespace ProbablyOverhaul.Shop;
-
-public interface ICrateManifest : IItemComponent
-{
-    void Stamp(ResourceId table, int luck);
-    /// <summary>Freeze the sealed contents and report their types in inventory order, without granting access to the instances.</summary>
-    IReadOnlyList<ItemDefinition> Scan();
-    void MarkScanned();
-}
-
-internal sealed class CrateManifest : ItemComponent, ICrateManifest, IItemStateComponent
-{
-    private ResourceId? table;
-    private int luck;
-    private bool scanned;
-    public void Stamp(ResourceId source, int spawnLuck)
-    {
-        if (Owner.Lifecycle != ItemLifecycle.Constructing) throw new InvalidOperationException("Stamp during crate generation.");
-        table = source;
-        luck = spawnLuck;
-    }
-    public IReadOnlyList<ItemDefinition> Scan()
-    {
-        if (Owner?.Storage is not ILockableStorage { IsLocked: true }) return Array.Empty<ItemDefinition>();
-        var contents = new List<ItemDefinition>();
-        foreach (var item in Owner.Components.Contents.PhysicalChildren) contents.Add(item.Definition);
-        MarkScanned();
-        return contents.AsReadOnly();
-    }
-    public void MarkScanned()
-    {
-        if (scanned) return;
-        scanned = true;
-        MarkDataChanged();
-    }
-    internal void OnOpened(IGameItem box)
-    {
-        if (scanned || table == null) return;
-        var shop = (box.Components.Possession?.Owner as Player)?.Inventory?.Session;
-        if (shop != null && shop.Catalog.Results.Get(ShopLoot.Tables).TryGetValue(table.Value, out var entry) && entry is ICrateLootTable loot)
-        {
-            var ctx = CrateLoot.Context(shop);
-            if (ctx.Luck > luck)
-            {
-                loot.Fill(box.Storage, ctx, replace: true);
-                luck = ctx.Luck;
-            }
-        }
-        MarkScanned();
-    }
-    public string StateKey => "ps::component/crate_manifest";
-    public int SchemaVersion => 1;
-    public JObject SaveData() => new() { ["table"] = table?.FullId, ["luck"] = luck, ["scanned"] = scanned };
-    public void ReadData(JObject data, int version)
-    {
-        if (version != 1) throw new ArgumentException("Invalid crate manifest.");
-        table = (string)data["table"] is string id ? ResourceId.Parse(id) : null;
-        luck = data.Value<int>("luck");
-        scanned = data.Value<bool>("scanned");
-    }
-}
 
 public interface ICrateLootTable : IContextualItemLootTable
 {
@@ -197,8 +136,9 @@ public sealed class CrateLootTable : ICrateLootTable, IFreezableLootTable
 
     public IGameItem Roll(ItemLootContext context) => context.Factory.Create(Crate, box =>
     {
-        box.Get<ICrateManifest>().Stamp(Id, context.Luck);
-        Fill(box.Storage, context, false);
+        var manifest = box.Get<ICrateManifest>();
+        manifest.Stamp(Id, context.Luck);
+        manifest.GenerateLoot(() => Fill(box.Storage, context, false));
     });
 
     public void Fill(IItemStorageAccess storage, ItemLootContext context, bool replace)

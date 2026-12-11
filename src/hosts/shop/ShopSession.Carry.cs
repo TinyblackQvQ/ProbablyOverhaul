@@ -130,8 +130,14 @@ public partial class ShopSession
                 if (!returning && !carry.AwaitsReturn(slot)) continue;
                 var item = carry[slot];
                 try { if (item != null) Unpack(carry,slot,item); }
-                finally { carry.SetAwaitingReturn(slot,item != null && ReferenceEquals(item,carry[slot])); }
+                finally { carry.SetAwaitingReturn(slot, item != null && ReferenceEquals(item, carry[slot])); }
             }
+        }
+        catch when (returning)
+        {
+            foreach (var slot in ReturnSlots) carry.SetAwaitingReturn(slot, carry[slot] != null);
+            carrySpaceChanged = true;
+            throw;
         }
         finally
         {

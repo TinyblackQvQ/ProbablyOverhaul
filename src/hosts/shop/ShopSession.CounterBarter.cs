@@ -84,6 +84,8 @@ public partial class ShopSession
                     foreach (var reward in rewards) RemoveStockTitle(reward);
                     settlement.Complete();
                     committed = true;
+                    foreach (var entry in staged) entry.Receipt.Item.TransferOwnership(visit.OwnerId);
+                    foreach (var reward in rewards) reward.TransferOwnership(Player.OwnerId);
                     if (moveToCounter)
                     {
                         var frontItems = new List<IGameItem>();

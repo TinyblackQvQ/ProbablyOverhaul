@@ -77,6 +77,8 @@ public partial class ShopSession
         {
             if (!StillOffered()) return false;
             foreach (var line in quote.Lines) RemoveStockTitle(line.Item);
+            // The first receipt observer can inspect every item in the committed lot.
+            foreach (var line in quote.Lines) line.Item.TransferOwnership(Player.OwnerId);
             return true;
         }));
 

@@ -313,6 +313,7 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         var item = factory.Create(id);
         try
         {
+            item.TransferOwnership(Player.OwnerId);
             prepare?.Invoke(item);
             if (!Accepts(item, destination) || item.Shape.Grid.GetWidth(item.Shape.Rotation) > grid.Width ||
                 item.Shape.Grid.GetHeight(item.Shape.Rotation) > grid.Height)

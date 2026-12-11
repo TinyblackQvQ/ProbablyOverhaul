@@ -1,5 +1,6 @@
 using System;
 using ProbablyOverhaul.Components;
+using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Runtime;
 
 namespace ProbablyOverhaul.Items;
@@ -9,6 +10,10 @@ public interface IGameItem : IComponentHost, IDisposable, IFixedUpdatable
 {
     int InstanceId { get; }
     ItemDefinition Definition { get; }
+    /// <summary>Persistent title of this individual item. Null denotes an unowned item.</summary>
+    ResourceId? OwnerId { get; }
+    /// <summary>Assign this item's title. Its inventory, contents and active possession index are independent.</summary>
+    void TransferOwnership(ResourceId? ownerId);
     /// <summary>The current intrinsic or overridden unit value before percentage contributions.</summary>
     long BaseUnitValue { get; }
     /// <summary>The current unit value including active price contributions.</summary>

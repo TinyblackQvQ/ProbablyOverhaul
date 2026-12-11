@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Components;
+using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Runtime;
 
 namespace ProbablyOverhaul.Items;
@@ -15,6 +16,16 @@ public sealed class GameItem : IGameItem, IItemValueOverride
     private string customName, customDescription;
     public int InstanceId { get; }
     public ItemDefinition Definition { get; }
+    public ResourceId? OwnerId { get; private set; }
+    public void TransferOwnership(ResourceId? ownerId)
+    {
+        Runtime?.RequireMainThread();
+        if (Lifecycle == ItemLifecycle.Destroyed) throw new ObjectDisposedException(nameof(GameItem));
+        if (ownerId is { Kind: not "owner" }) throw new ArgumentException("Expected an owner ID.", nameof(ownerId));
+        if (Nullable.Equals(OwnerId, ownerId)) return;
+        OwnerId = ownerId;
+        ItemPossession.AfterTransfer(Components.NotifyInformationChanged);
+    }
     private long? customUnitValue;
     public long? CustomUnitValue
     {

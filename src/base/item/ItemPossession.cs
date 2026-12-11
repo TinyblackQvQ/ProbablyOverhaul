@@ -4,7 +4,7 @@ using ProbablyOverhaul.Components;
 
 namespace ProbablyOverhaul.Items;
 
-/// <summary>Root inventories resolve title when accepting an item. Nested inventories inherit the container's title.</summary>
+/// <summary>Root inventories select the active possession index for incoming items and their contents.</summary>
 public interface IItemPossessionSource : ISlotStorageOwner
 {
     ItemPossession GetPossession(IGameItem item);
@@ -41,7 +41,7 @@ public sealed class ItemPossession
     private readonly Dictionary<object, int> counts = new();
     private readonly Dictionary<object, List<Watch>> watches = new();
     private bool closed;
-    /// <summary>The actor holding title, including through nested inventories. Released with this index.</summary>
+    /// <summary>The actor whose active holdings this index tracks. Released with this index.</summary>
     public IComponentHost Owner { get; private set; }
     public ItemPossession(IComponentHost owner = null) => Owner = owner;
     internal Action<Exception> ReportListenerError;
@@ -83,7 +83,7 @@ public sealed class ItemPossession
             if (!watch.Queued) { watch.Queued = true; (pending ??= new()).Add(watch.Flush); }
     }
 
-    /// <summary>Changes title and propagates it to physical children. SlotStorage and IIndependentItemStorage call this on handoff.
+    /// <summary>Changes the active holding and propagates it to physical children. SlotStorage and IIndependentItemStorage call this on handoff.
     /// Never call it during a read or from an inventory enumerator.</summary>
     public static void Transfer(IGameItem item, ItemPossession destination)
     {

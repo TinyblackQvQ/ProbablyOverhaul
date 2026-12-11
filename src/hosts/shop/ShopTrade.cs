@@ -253,6 +253,7 @@ public partial class ShopSession
             inspection == null ? null : (buyer,item) => !ReferenceEquals(buyer,visit) || !Inspect(item));
         session.Completed += receipt =>
         {
+            receipt.Item.TransferOwnership(ReferenceEquals(Player, receipt.Buyer) ? Player.OwnerId : visit.OwnerId);
             ExchangeSettled?.Invoke(receipt);
             if (ReferenceEquals(Player, receipt.Buyer) && receipt.Item.TryGet<IItemAcquisition>(out var acquired)) acquired.RecordPurchase(receipt.Price);
             bool playerSold = ReferenceEquals(Player, receipt.Seller);
@@ -398,6 +399,7 @@ public partial class ShopSession
         if (!exported) return false;
         ItemPossession.Transfer(item, null);
         visit.Receive(item, appraisedValue, Day);
+        item.TransferOwnership(visit.OwnerId);
         var receipt = new TradeReceipt(visit, Player, item, appraisedValue, appraisedValue);
         SaleSettled?.Invoke(visit, receipt);
         ActiveTrade?.UpdateItem(visit, item);
@@ -597,6 +599,7 @@ public partial class ShopSession
             FrontCounter.RestoreDetached(item);
             throw;
         }
+        item.TransferOwnership(Player.OwnerId);
         if (item.TryGet<IItemAcquisition>(out var acquired)) acquired.RecordPurchase(price);
         return true;
     }
@@ -725,7 +728,9 @@ public partial class ShopSession
         List<IGameItem> retained = null;
         VisitNestedProperty(root, part =>
         {
-            if (!Player.HeldItems.Contains(part)) return false;
+            // A personal part can be off-index inside visitor stock. Untitled parts may
+            // also be on loan from the player's active inventory during servicing.
+            if (part.OwnerId is { } title ? !title.Equals(Player.OwnerId) : !Player.HeldItems.Contains(part)) return false;
             if (part.ImmediateHolder() is Gameplay.IItemSockets or Gameplay.IItemSocket or IItemSlotTransfer)
                 (retained ??= new()).Add(part);
             return true;

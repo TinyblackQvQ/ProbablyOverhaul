@@ -71,6 +71,13 @@ internal sealed class DumpingGroundActivity : OutingActivity
     }
     internal static void Leave(ShopSession shop)
     {
+        var carried = new HashSet<IGameItem>(ItemReferenceComparer.Instance);
+        foreach (var slot in ShopSession.ReturnSlots) ItemContents.CollectTree(shop.Player.Carry[slot], carried);
+        foreach (var item in carried) item.TransferOwnership(shop.Player.OwnerId);
+    }
+
+    internal static void RecordDeliveries(ShopSession shop)
+    {
         var flags = shop.Player.Get<StoryFlags>();
         int waste = 0;
         foreach (var placed in shop.OutingGround.Placed)

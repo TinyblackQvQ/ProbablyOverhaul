@@ -106,6 +106,7 @@ internal static class Program
         internal static readonly ResourceId ModFactionId = new("resilience", "faction", "mod_guild");
         internal static readonly ResourceId ModFactionRankId = new("resilience", "faction_rank", "mod_ally");
         internal static readonly ResourceId WhaleCustomer = new("resilience", "customer", "whale");
+        internal static readonly ResourceId Market = new("resilience", "outside_destination", "market");
 
         internal sealed class ModGroupedGrowthGene : IGroupedPlantGene
         {
@@ -162,9 +163,17 @@ internal static class Program
         }
 
         internal ResilienceMod() : base("resilience", "ps") { }
+        internal Action<ShopSession> BeforeScavengingReturn { get; set; }
 
         public override void ConfigureRegistration(RegistrationPlan plan)
         {
+            plan.OnRegister(BuiltInFlows.OutsideDestinations, w => w.Register(
+                new OutsideDestinationDefinition(Market, "Test market", _ => { }) { Merchant = new DestinationMerchant(WhaleCustomer, 6, 5) }));
+            plan.OnPostRegister(BuiltInFlows.OutsideDestinations, w =>
+            {
+                var dump = w.Get(Id("outside_destination/dumping_ground"));
+                w.Edit(dump.Return).RegAfter((ref FunctionCall<ShopSession, ValueTuple> call) => BeforeScavengingReturn?.Invoke(call.Arguments));
+            });
             ItemCategoryDefinition visible = null, hidden = null;
             plan.OnRegister(BuiltInFlows.Categories, w =>
             {
@@ -248,13 +257,19 @@ internal static class Program
     {
         using var bus = new EventBus(error => throw error);
         var content = new ContentRegistration(new ItemRegistry(), bus);
-        content.Load(new ContentMod[] { new BaseGameContent(), new ResilienceMod() });
+        var mod = new ResilienceMod();
+        content.Load(new ContentMod[] { new BaseGameContent(), mod });
         var runtime = new ItemRuntimeContext(bus);
 
         SafeRun("PurifierMath", () => CheckPurifierExtremes());
         SafeRun("MachineZeroSpeedAndOverflow", () => CheckMachineExtremes(content, runtime));
         SafeRun("EquipmentRatingAndSockets", () => CheckEquipmentAndPlacement(content, runtime));
         SafeRun("CrateLootAndLocks", () => CheckCratesAndLocks(content, runtime));
+        SafeRun("Scavenging title on departure", () => CheckScavengingOwnership(content, mod));
+        SafeRun("Interrupted return placement", () => CheckInterruptedReturn(content, runtime));
+        SafeRun("Crate prize title after restore", () => CheckCratePrizeOwnership(content));
+        SafeRun("Commissary purchase title", () => CheckCommissaryOwnership(content));
+        SafeRun("Outing trade title", () => CheckOutingTradeOwnership(content));
         SafeRun("EconomyAndRanks", () => CheckEconomyAndFactionExtremes(content, runtime));
         SafeRun("CollateralAndMarketTips", () => CheckCollateralAndMarketTips(content, runtime));
         SafeRun("Batch5RemediationContracts", () => CheckBatch5Remediations(content, runtime));
@@ -468,6 +483,175 @@ internal static class Program
             "EquipmentFrame replaces itself cleanly while held in PlayerCarryInventory");
     }
 
+    private static void CheckScavengingOwnership(ContentRegistration content, ResilienceMod mod)
+    {
+        using var player = Player.CreateNew(content);
+        using var shop = new ShopSession(player, content.ItemFactory, content.Shop);
+        player.Get<ProbablyOverhaul.Story.StoryFlags>().Set("tutorial.afterhoursIntroduced", true);
+        var bag = shop.ItemFactory.Create(Id("item/fanny_pack"));
+        var packed = shop.ItemFactory.Create(ResilienceMod.ModSmallBattery);
+        var left = shop.ItemFactory.Create(ResilienceMod.ModSmallBattery);
+        var right = shop.ItemFactory.Create(ResilienceMod.ModSmallBattery);
+        var abandoned = shop.ItemFactory.Create(ResilienceMod.ModSmallBattery);
+        Check(shop.Player.Carry.TryEquip(CarrySlot.Backpack, bag) &&
+              shop.TryTravelTo(Id("outside_destination/dumping_ground"), bag), "enter scavenging with a bag");
+        Check(bag.Storage.TryPutItem(packed, 0) && shop.Player.Carry.TryEquip(CarrySlot.LeftHand, left) &&
+              shop.DropOnOutingGround(right) && shop.DropOnOutingGround(abandoned),
+            "put unowned finds in both hands, the bag and on the ground");
+        var brought = new[] { bag, packed, left, right };
+        Check(!shop.TryReturnFromOutside() && brought.All(item => item.OwnerId == null),
+            "carrying a find and declining to abandon the ground do not confer title");
+        bool titledAtReturn = false;
+        shop.DestinationChanged += () => titledAtReturn = brought.All(item => shop.Player.OwnerId.Equals(item.OwnerId));
+        try
+        {
+            var rejection = new InvalidOperationException("Destination cancelled departure.");
+            mod.BeforeScavengingReturn = _ => throw rejection;
+            try { shop.TryReturnFromOutside(true); throw new Exception("Destination refusal was ignored."); }
+            catch (InvalidOperationException ex) when (ex == rejection) { }
+            Check(shop.IsOutside && brought.All(item => item.OwnerId == null), "a rejected departure is not a handoff");
+            mod.BeforeScavengingReturn = s => Check(s.OutingGround.Export(right) && s.Player.Carry.TryEquip(CarrySlot.RightHand, right),
+                "a destination callback can hand the player a final find");
+            Check(shop.TryReturnFromOutside(true) && titledAtReturn && abandoned.OwnerId == null,
+                "successful departure grants only the final carried items, including nested contents");
+        }
+        finally { mod.BeforeScavengingReturn = null; }
+    }
+
+    private static void CheckInterruptedReturn(ContentRegistration content, ItemRuntimeContext runtime)
+    {
+        using var player = Player.CreateNew(content);
+        using var shop = new ShopSession(player, content.ItemFactory, content.Shop);
+        shop.Mount(runtime);
+        player.Get<ProbablyOverhaul.Story.StoryFlags>().Set("tutorial.afterhoursIntroduced", true);
+        var right = content.ItemFactory.Create(ResilienceMod.ModSmallBattery);
+        var left = content.ItemFactory.Create(ResilienceMod.ModSmallBattery);
+        Check(shop.TryTravelTo(Id("outside_destination/dumping_ground")) &&
+            player.Carry.TryEquip(CarrySlot.RightHand, right) && player.Carry.TryEquip(CarrySlot.LeftHand, left),
+            "both hands hold finds before unloading");
+        var failure = new ApplicationException("Return placement interrupted.");
+        void Interrupt()
+        {
+            if (!shop.Counter.Contains(right)) return;
+            shop.Counter.LayoutChanged -= Interrupt;
+            throw failure;
+        }
+        shop.Counter.LayoutChanged += Interrupt;
+        try { shop.TryReturnFromOutside(); throw new Exception("Placement failure was suppressed."); }
+        catch (Exception ex) when (ex == failure || ex is AggregateException aggregate && aggregate.Flatten().InnerExceptions.Contains(failure)) { }
+        finally { shop.Counter.LayoutChanged -= Interrupt; }
+        Check(!shop.IsOutside && player.OwnerId.Equals(right.OwnerId) && player.OwnerId.Equals(left.OwnerId) &&
+            player.Carry.AwaitsReturn(CarrySlot.LeftHand), "a committed return keeps title and schedules the unprocessed hand");
+        shop.OnFixedUpdate(.02);
+        Check(shop.Counter.Contains(right) && shop.Counter.Contains(left) && !player.Carry.HasPendingReturns,
+            "retry places the same returned items without another outing");
+    }
+
+    private static void CheckCratePrizeOwnership(ContentRegistration content)
+    {
+        var factory = content.ItemFactory;
+        var owner = Id("owner/player");
+        using var crate = factory.Create(content.Items.Get(Id("item/service_box")), box =>
+        {
+            void Put(IItemStorageAccess storage, IGameItem item)
+            {
+                if (!storage.TryPutItem(item, storage.FindInput(item))) throw new Exception("Test contents do not fit.");
+            }
+            var manifest = box.Get<ICrateManifest>();
+            manifest.Stamp(Id("loot_table/loot_crate_service"), 0);
+            var existing = factory.Create(ResilienceMod.ModSmallBattery);
+            existing.CustomName = "pre-existing";
+            Put(box.Storage, existing);
+            manifest.GenerateLoot(() =>
+            {
+                var pack = factory.Create(Id("item/water_test_container"));
+                Put(pack.Storage, factory.Create(Id("item/water_test_strip")));
+                Put(box.Storage, pack);
+            });
+        });
+        crate.TransferOwnership(owner);
+        using var restored = factory.Restore(factory.Save(crate));
+        var contents = restored.Components.Contents.PhysicalChildren.ToArray();
+        var bag = contents.Single(i => i.Storage != null);
+        var nested = bag.Components.Contents.PhysicalChildren.Single();
+        Check(nested.OwnerId == null && bag.OwnerId == null, "sealed prizes stay unowned after buying and restoring their crate");
+        restored.Get<ILockableStorage>().Unlock();
+        Check(owner.Equals(bag.OwnerId) && owner.Equals(nested.OwnerId) &&
+              contents.Single(i => i.CustomName == "pre-existing").OwnerId == null,
+            "opening the restored crate grants exactly its generated prizes, including nested items");
+
+        using var player = Player.CreateNew(content);
+        using var shop = new ShopSession(player, factory, content.Shop);
+        var rerolled = factory.Restore(factory.Save(crate));
+        Check(shop.Counter.PlaceInFirstSpace(rerolled), "place an unscanned crate in the returning owner's shop");
+        var oldContents = rerolled.Components.Contents.PhysicalChildren.ToArray();
+        var original = oldContents.Single(i => i.CustomName == "pre-existing");
+        var pack = oldContents.Single(i => i.Storage != null);
+        var foreign = factory.Create(Id("item/water_test_strip"));
+        var otherOwner = ResourceId.Parse("warehouse::owner/shop");
+        foreign.TransferOwnership(otherOwner);
+        Check(pack.Storage.TryPutItem(foreign, pack.Storage.FindInput(foreign)), "retain an independently titled item inside a generated pack");
+        player.Properties.SetModifier(ShopPlayerProperties.Luck, new object(), 500);
+        rerolled.Get<ILockableStorage>().Unlock();
+        var openContents = rerolled.Components.Contents.PhysicalChildren.ToArray();
+        Check(openContents.Contains(original) && original.OwnerId == null && openContents.Contains(pack) &&
+            pack.Components.Contents.PhysicalChildren.Contains(foreign) && otherOwner.Equals(foreign.OwnerId) &&
+            openContents.Any(i => !oldContents.Contains(i) && owner.Equals(i.OwnerId)),
+            "a luck reroll grants fresh prizes while preserving pre-existing and foreign items in place");
+    }
+
+    private static void CheckOutingTradeOwnership(ContentRegistration content)
+    {
+        using var player = Player.CreateNew(content);
+        using var shop = new ShopSession(player, content.ItemFactory, content.Shop);
+        player.Get<ProbablyOverhaul.Story.StoryFlags>().Set("tutorial.afterhoursIntroduced", true);
+        Check(shop.TryTravelTo(ResilienceMod.Market), "enter the synthetic trading destination");
+        var seller = shop.CurrentVisit.OwnerId;
+        var item = content.ItemFactory.Create(ResilienceMod.ModSmallBattery);
+        item.TransferOwnership(seller);
+        Check(shop.OfferCounterItem(item, queueWhenFull: false), "offer a titled external merchant item");
+        var origin = shop.FrontCounter.Position(item).OriginIndex;
+        Check(shop.TryMove(ShopArea.FrontCounter, origin % shop.FrontCounter.Width, origin / shop.FrontCounter.Width,
+                ShopArea.Counter, 0, 0) && shop.TryQuoteTrade(item, out var direction, out long price) &&
+              !shop.TryTradeAt(item, direction, price + 1) && seller.Equals(item.OwnerId),
+            "moving, quoting and rejecting a stale quote preserve the seller's title");
+        Check(shop.TryTrade(item) && player.OwnerId.Equals(item.OwnerId), "a purchase conveys title before leaving the market");
+        Check(shop.TryTrade(item) && seller.Equals(item.OwnerId), "selling back conveys title to that merchant immediately");
+        var loose = content.ItemFactory.Create(ResilienceMod.ModSmallBattery);
+        Check(player.Carry.TryEquip(CarrySlot.LeftHand, loose) && shop.TryReturnFromOutside(true) && loose.OwnerId == null,
+            "ordinary market departure carries an untitled item without applying the scavenging rule");
+    }
+
+    private static void CheckCommissaryOwnership(ContentRegistration content)
+    {
+        using var player = Player.CreateNew(content);
+        using var shop = new ShopSession(player, content.ItemFactory, content.Shop);
+        var flags = player.Get<ProbablyOverhaul.Story.StoryFlags>();
+        flags.Set("tutorial.afterhoursIntroduced", true);
+        flags.Set(ProbablyOverhaul.Story.Content.ShopStoryContent.StampsIntroduced, true);
+        player.Properties.Set(ShopPlayerProperties.CommissaryAccess, true);
+        var store = shop.Get<CommissaryInventory>();
+        store.RestockProvisions(true);
+        var product = content.Shop.Results.Get(BuiltInFlows.CommissaryProducts).Values.First(p => store.CommissaryQuantity(p) > 0);
+        player.Properties.Set(CommissaryStock.Credit, product.Price);
+        Check(shop.TryTravelTo(OutingEvents.Commissary), "visit the commissary");
+        bool ownedAtDebit = false;
+        var listenerError = new ApplicationException("Debit observer failed.");
+        void ObserveDebit(int oldBalance, int newBalance)
+        {
+            ownedAtDebit = shop.OutingGround.Placed.Any(p => p.Item.Definition == product.Item && player.OwnerId.Equals(p.Item.OwnerId));
+            throw listenerError;
+        }
+        var credit = player.Properties.GetProperty(CommissaryStock.Credit);
+        credit.Changed += ObserveDebit;
+        try { store.TryBuyProvision(product); throw new Exception("Debit observer failure was suppressed."); }
+        catch (ApplicationException ex) when (ex == listenerError) { }
+        finally { credit.Changed -= ObserveDebit; }
+        var paid = shop.OutingGround.Placed.Single(p => p.Item.Definition == product.Item).Item;
+        Check(ownedAtDebit && player.OwnerId.Equals(paid.OwnerId) && !store.TryBuyProvision(product),
+            "a paid provision belongs to the player on the outing ground, before returning");
+    }
+
     private static void CheckCratesAndLocks(ContentRegistration content, ItemRuntimeContext runtime)
     {
         using var run = NewRun(content);
@@ -504,6 +688,9 @@ internal static class Program
         var crateOrder = shop.Get<ShopOrderBoard>().Orders.Single(order => order.Definition.Id.Equals(ResilienceMod.CrateOrder));
         Check(!shop.Get<ShopOrderBoard>().CanDeliverOrder(crateOrder) && !shop.Get<ShopOrderBoard>().TryDeliverOrder(crateOrder), "sealed crate cannot itself be delivered");
         var beforeIds = frozenCrate.Components.Contents.PhysicalChildren.Select(i => i.InstanceId).ToArray();
+        frozenCrate.TransferOwnership(shop.Player.OwnerId);
+        Check(frozenCrate.Components.Contents.PhysicalChildren.All(i => i.OwnerId == null),
+            "transferring a sealed crate does not transfer its contents");
         frozenCrate.Get<ICrateManifest>().MarkScanned();
         run.Player.Properties.SetModifier(ShopPlayerProperties.Luck, new object(), 500);
         var cmdCard = factoryCard(content, "cmd_keycard");
@@ -512,6 +699,8 @@ internal static class Program
               cmdCard.Lifecycle == ItemLifecycle.Destroyed && !((ILockableStorage)frozenCrate.Storage).IsLocked,
             "Command keycard unlocks and is consumed");
         var afterIds = frozenCrate.Components.Contents.PhysicalChildren.Select(i => i.InstanceId).ToArray();
+        Check(frozenCrate.Components.Contents.PhysicalChildren.All(i => shop.Player.OwnerId.Equals(i.OwnerId)),
+            "opening grants the previously scanned loot to the crate owner");
         Check(beforeIds.SequenceEqual(afterIds), "Scanned crate freezes contents even when player Luck rises before unlock");
         Check(shop.Get<ShopOrderBoard>().CanDeliverOrder(crateOrder) && shop.Get<ShopOrderBoard>().TryDeliverOrder(crateOrder) &&
               frozenCrate.Lifecycle == ItemLifecycle.Destroyed && serviceCrate.Lifecycle == ItemLifecycle.Alive,
@@ -1204,7 +1393,8 @@ internal static class Program
                       rShop.FrontCounter.Placed.Any(p => rShop.IsCustomerStock(p.Item)),
                     "Save/restore preserves active merchant page, page count, Counter picks and hidden page-1 stock");
                 var buys = rShop.Counter.Placed.Where(p => rShop.IsCustomerStock(p.Item)).Select(p => p.Item).ToArray();
-                Check(buys.Length == 2 && buys.All(item => rShop.TryTrade(item)),
+                Check(buys.Length == 2 && buys.All(item => item.OwnerId == null && rShop.TryTrade(item) &&
+                    rShop.Player.OwnerId.Equals(item.OwnerId)),
                     "Cross-page picked merchant items check out cleanly after restore");
             }
         }

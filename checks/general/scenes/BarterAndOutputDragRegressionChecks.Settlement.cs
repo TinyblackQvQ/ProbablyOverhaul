@@ -34,7 +34,11 @@ internal static partial class BarterAndOutputDragRegressionChecks
             stateKey: "test::component/two_payments").Attach();
         Check(barter.InstantiateOffer(), "offer synthetic two-payment barter");
         var payments = new[] { content.ItemFactory.Create(meat), content.ItemFactory.Create(meat) };
-        foreach (var payment in payments) shop.RestoreItem(payment, ShopArea.Counter);
+        foreach (var payment in payments)
+        {
+            payment.TransferOwnership(run.Player.OwnerId);
+            shop.RestoreItem(payment, ShopArea.Counter);
+        }
         int[] origins = payments.Select(item => shop.Counter.Position(item).OriginIndex).ToArray();
         Check(barter.CanAccept, "two matching payments on counter");
 
@@ -48,6 +52,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
         catch (AggregateException e) when (e.Flatten().InnerExceptions.Contains(exportError)) { }
         finally { shop.Counter.LayoutChanged -= FailSecondExport; }
         Check(barter.Pending && completions == 0 && visit.Purchases?.Sales.Count is null or 0 &&
+            payments.All(item => run.Player.OwnerId.Equals(item.OwnerId)) && reward.OwnerId == null &&
             payments.Select(item => shop.Counter.Position(item).OriginIndex).SequenceEqual(origins) &&
             shop.IsCustomerStock(reward), "failure during export restores both exact positions and leaves the offer pending");
 
@@ -62,6 +67,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
         {
             notified.Add(receipt.Item);
             Check(ReferenceEquals(buyer, visit) && !barter.Pending && visit.Purchases.Sales.Count == 2 &&
+                payments.All(item => visit.OwnerId.Equals(item.OwnerId)) && run.Player.OwnerId.Equals(reward.OwnerId) &&
                 run.Player.HeldItems.Contains(reward) && !shop.IsCustomerStock(reward),
                 "each receipt sees both payments, player reward and terminal barter state");
             Check(!barter.TryAccept() && !shop.TryAcceptCounterBarter() && !shop.TryDismissCustomer(),

@@ -19,7 +19,8 @@ public sealed class Player : StatefulComponentHost
     private readonly List<PerkBinding> bindings = new List<PerkBinding>();
     private IItemFactory inventoryFactory;
     private PlayerEffectBinding runtimeEffects;
-    /// <summary>Actual title across personal and shop inventories, including nested items and equipment.</summary>
+    public ResourceId OwnerId { get; } = new(ResourceId.VanillaSource, "owner", "player");
+    /// <summary>Active holdings across personal and shop inventories, including nested items and equipment.</summary>
     public ItemPossession HeldItems { get; }
     /// <summary>Personal storage. Viewing another shop leaves this holder attached to its player.</summary>
     public ShopGrid Inventory { get; private set; }

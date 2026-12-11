@@ -62,13 +62,28 @@ public sealed class CommissaryInventory : IHostStateComponent
     {
         ownerShop.RequireServiceAccess();
         if (!CanBuyProvision(p)) return false;
+        using var transfer = ItemPossession.BeginTransfer();
+        var credit = ownerShop.Player.Properties.GetProperty(CommissaryStock.Credit);
+        int balance = credit.Value - p.Price;
         var item = ownerShop.ItemFactory.Create(p.Item);
         try
         {
             if (!ownerShop.DropOnOutingGround(item)) return false;
             provisions[p.Id]--;
             ProvisionRevision++;
-            ownerShop.Player.Properties.Set(CommissaryStock.Credit, ownerShop.Player.Properties.Get(CommissaryStock.Credit) - p.Price);
+            item.TransferOwnership(ownerShop.Player.OwnerId);
+            try { credit.SetBase(balance); }
+            catch
+            {
+                // SetBase publishes after writing the balance. A listener failure leaves a paid purchase intact.
+                if (credit.BaseValue != balance)
+                {
+                    provisions[p.Id]++;
+                    ProvisionRevision++;
+                    item.Destroy();
+                }
+                throw;
+            }
             return true;
         }
         finally { if (item.Components.InventoryHolder == null) item.Destroy(); }

@@ -38,7 +38,12 @@ internal static class ChemicalSupplies
                 var batch = new List<IGameItem>(contents.Length);
                 try
                 {
-                    foreach (var make in contents) batch.Add(make(shop.ItemFactory));
+                    foreach (var make in contents)
+                    {
+                        var bottle = make(shop.ItemFactory);
+                        batch.Add(bottle);
+                        bottle.TransferOwnership(player.OwnerId);
+                    }
                     source.Destroy();
                 }
                 catch

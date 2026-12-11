@@ -122,6 +122,7 @@ public sealed class ItemFactory : IItemFactory
             var result = new JObject();
             if (root) { result.Add("componentSchemas", writingSchemas); operation.WritingData.AddHeaders(result); }
             result.Add("itemID", item.Definition.Id.FullId); result.Add("components", components);
+            if (item.OwnerId is { } ownerId) result.Add("ownerId", ownerId.FullId);
             if (item is IItemValueOverride { CustomUnitValue: long value }) result.Add("customUnitValue", value);
             if (item.CustomName != null) result.Add("customName", item.CustomName);
             if (item.CustomDescription != null) result.Add("customDescription", item.CustomDescription);
@@ -249,6 +250,8 @@ public sealed class ItemFactory : IItemFactory
     {
         if (!ReadDefinitionId(data).Equals(item.Definition.Id)) throw new ArgumentException("State belongs to another definition.", nameof(data));
         if (!(data["components"] is JObject sections)) throw new ArgumentException("Missing components object.", nameof(data));
+        ResourceId? ownerId = ReadOptionalText(data, "ownerId") is string owner ? ResourceId.Parse(owner) : null;
+        if (ownerId is { Kind: not "owner" }) throw new ArgumentException("Expected an owner ID.", nameof(data));
         var targets = StateComponents(item);
         if (operation.ApplyingSnapshot)
         {
@@ -286,6 +289,7 @@ public sealed class ItemFactory : IItemFactory
         foreach (var target in targets.Values)
             if (target is IItemStateReadComplete completed) completed.AfterRead();
         item.Categories.RestoreChanges(changes);
+        item.TransferOwnership(ownerId);
     }
     private static ResourceId ReadDefinitionId(JObject data)
     {

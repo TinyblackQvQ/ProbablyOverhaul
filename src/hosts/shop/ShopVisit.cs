@@ -14,6 +14,8 @@ namespace ProbablyOverhaul.Shop;
 public class ShopVisit : StatefulComponentHost
 {
     public ResourceId Customer { get; }
+    /// <summary>Persistent identity of the customer represented by this visit.</summary>
+    public ResourceId OwnerId { get; }
     /// <summary>The content which attracted this occurrence, such as a showcase category or a market event.</summary>
     public ResourceId? Attraction { get; set; }
     public JObject Data { get; }
@@ -67,6 +69,7 @@ public class ShopVisit : StatefulComponentHost
     {
         if (customer.Kind != "customer") throw new ArgumentException("Expected a customer ID.", nameof(customer));
         Customer = customer;
+        OwnerId = new ResourceId(customer.Source, "owner", "customer/" + customer.Id);
         Data = data == null ? new JObject() : (JObject)data.DeepClone();
     }
 

@@ -177,18 +177,26 @@ public partial class ShopSession
 
     public bool TryReturnFromOutside(bool abandonGroundItems)
     {
-        using var possessionTransfer = ItemPossession.BeginTransfer();
         RequireServiceAccess();
         if (settlingCounterBarter || !IsOutside || !abandonGroundItems && Outing.Ground?.IsEmpty == false) return false;
-        InvokeService(shop =>
+        using var possessionTransfer = ItemPossession.BeginTransfer();
+        var route = CurrentDestination;
+        try
         {
-            CurrentDestination?.Return.Value(shop);
-            if (HasMerchantCounters) LeaveMerchant();
-            if (CurrentDestination?.UsesCarriedInventory == true) UnpackReturnedItems(returning:true);
-            Outing.EndVisit();
-            destination = null;
-        });
-        DestinationChanged?.Invoke();
+            InvokeService(shop =>
+            {
+                route?.Return.Value(shop);
+                if (HasMerchantCounters) LeaveMerchant();
+                Outing.EndVisit();
+                destination = null;
+                if (route?.UsesCarriedInventory == true)
+                {
+                    try { route.CarriedItemsReturned.Value(shop); }
+                    finally { UnpackReturnedItems(returning:true); }
+                }
+            });
+        }
+        finally { if (!IsOutside) DestinationChanged?.Invoke(); }
         return true;
     }
 

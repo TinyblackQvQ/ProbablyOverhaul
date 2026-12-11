@@ -62,8 +62,9 @@ public sealed class ScavengingDestination : OutsideDestinationDefinition, IScave
     public HandlerSlot<Action<SearchFind>> ToolDrops { get; }
 
     internal ScavengingDestination(IItemLootTable loot, IItemRegistry items, I18n.TextCatalog texts)
-        : base(OutingEvents.Dump, "dumping_ground", static _ => { }, DumpingGroundActivity.Leave,
-            discovered: static shop => shop.Player.Properties.Get(ShopPlayerProperties.CanScavenge))
+        : base(OutingEvents.Dump, "dumping_ground", static _ => { }, DumpingGroundActivity.RecordDeliveries,
+            discovered: static shop => shop.Player.Properties.Get(ShopPlayerProperties.CanScavenge),
+            carriedItemsReturned: DumpingGroundActivity.Leave)
     {
         Preview = DefineFunction<Func<ShopSession, SearchPreview>>(DescribeSearch, nameof(Preview));
         ToolDrops = DefineFunction<Action<SearchFind>>(static _ => { }, nameof(ToolDrops));

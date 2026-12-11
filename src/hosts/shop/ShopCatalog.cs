@@ -168,10 +168,12 @@ public class OutsideDestinationDefinition : FunctionDefinition
     public bool UsesCarriedInventory { get => usesCarriedInventory; set { RequireEditable(); usesCarriedInventory = value; } }
     public HandlerSlot<Action<ShopSession>> Enter { get; }
     public HandlerSlot<Action<ShopSession>> Return { get; }
+    /// <summary>Runs after this outing ends successfully, before the returning player's carry slots are unpacked.</summary>
+    public HandlerSlot<Action<ShopSession>> CarriedItemsReturned { get; }
 
     public OutsideDestinationDefinition(ResourceId id, string name, Action<ShopSession> enter,
         Action<ShopSession> onReturn = null, Func<ShopSession, bool> available = null, Func<ShopSession, bool> discovered = null,
-        Action<Scenes.IScene, Players.Player> prepareScene = null) : base(id)
+        Action<Scenes.IScene, Players.Player> prepareScene = null, Action<ShopSession> carriedItemsReturned = null) : base(id)
     {
         if (id.Kind != "outside_destination" || string.IsNullOrEmpty(id.Id)) throw new ArgumentException("An outside destination resource ID is required.", nameof(id));
         Name = name ?? throw new ArgumentNullException(nameof(name));
@@ -179,6 +181,7 @@ public class OutsideDestinationDefinition : FunctionDefinition
         PrepareScene = DefineFunction<Action<Scenes.IScene, Players.Player>>(prepareScene ?? (static (_, _) => { }), nameof(PrepareScene));
         Enter = DefineFunction<Action<ShopSession>>(enter ?? throw new ArgumentNullException(nameof(enter)), nameof(Enter));
         Return = DefineFunction<Action<ShopSession>>(onReturn ?? (static _ => { }), nameof(Return));
+        CarriedItemsReturned = DefineFunction<Action<ShopSession>>(carriedItemsReturned ?? (static _ => { }), nameof(CarriedItemsReturned));
         Available = DefineFunction<Func<ShopSession, bool>>(available ?? (static _ => true), nameof(Available));
     }
 }
