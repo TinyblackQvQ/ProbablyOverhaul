@@ -46,14 +46,20 @@ internal static class ViewCapture
             ["toggles"] = new JArray(scroll.content.GetComponentsInChildren<Toggle>().Select(toggle => Node((RectTransform)toggle.transform))) };
     }
 
-    internal static IEnumerator Save(string name,Func<JObject> capture)
+    internal static string OutputDirectory(string fallback = null)
     {
-        yield return new WaitForEndOfFrame();
         var args = Environment.GetCommandLineArgs();
         int i = Array.IndexOf(args,"-po-view-output");
         string folder = i >= 0 && i+1 < args.Length ? Path.GetFullPath(args[i+1]) :
-            Path.Combine(Application.temporaryCachePath,"ui-views");
+            fallback ?? Path.Combine(Application.temporaryCachePath,"ui-views");
         System.IO.Directory.CreateDirectory(folder);
+        return folder;
+    }
+
+    internal static IEnumerator Save(string name,Func<JObject> capture)
+    {
+        yield return new WaitForEndOfFrame();
+        string folder = OutputDirectory();
         var data = capture();
         data["screen"] = new JArray(Screen.width,Screen.height);
         data["locale"] = LocHelper.GetCurrentLocaleCode();

@@ -75,15 +75,19 @@ internal sealed partial class InputScenarios
         finally { shop.Get<ShopTravel>().DestinationChanged -= OnReturn; }
     }
 
-    private void VerifyJacksonControls(ShopSession shop, RectTransform area)
+    private Rect VerifyJacksonControls(ShopSession shop, RectTransform area)
     {
         var map = UnityEngine.Resources.FindObjectsOfTypeAll<MapUIManager>().Single(m => m.gameObject.scene == Scene.ViewRoot.gameObject.scene);
         var stage = map.upgradeStoreScene;
         Check(stage.activeInHierarchy && stage.GetComponentInChildren<SpriteRenderer>().isVisible, "native Jackson scenery renders through the game camera");
         var camera = stage.scene.GetRootGameObjects().Select(o => o.GetComponent<Camera>()).Single(c => c && c.isActiveAndEnabled && c.CompareTag("MainCamera"));
         var paper = (RectTransform)area.Find("Trade tablet");
-        Vector2 expected = camera.WorldToScreenPoint(stage.transform.TransformPoint(new Vector3(-2.6f,1.35f)));
-        Check(Vector2.Distance(pointer.Screen(paper,paper.rect.center), expected) < 2, "tablet hits the actual wall sheet at the camera-projected pixel");
+        Vector2 expectedMin = camera.WorldToScreenPoint(stage.transform.TransformPoint(new Vector3(-3.05f, .85f)));
+        Vector2 expectedMax = camera.WorldToScreenPoint(stage.transform.TransformPoint(new Vector3(-2.15f, 1.85f)));
+        var actualMin = pointer.Screen(paper, paper.rect.min);
+        var actualMax = pointer.Screen(paper, paper.rect.max);
+        Check(Vector2.Distance(actualMin, expectedMin) < 2 && Vector2.Distance(actualMax, expectedMax) < 2,
+            $"Jackson tablet on {Screen.width}×{Screen.height}: screen bounds {actualMin}–{actualMax}, world projection {expectedMin}–{expectedMax}");
 
         var controls = area.Find("Merchant controls") as RectTransform;
         var nativeLeave = map.UIUpgradeMerchantPanel.GetComponentInChildren<Button>(true);
@@ -103,5 +107,27 @@ internal sealed partial class InputScenarios
         Check(Mathf.Approximately(stock.Find("Grid surface").GetComponent<Image>().color.a,.01f) &&
             Mathf.Approximately(counter.Find("Grid surface").GetComponent<Image>().color.a,.15f) &&
             stock.Find("Outside border") && !counter.Find("Outside border"), "shelves use REV13 opacity and the player's counter has no border");
+        return Rect.MinMaxRect(expectedMin.x, expectedMin.y, expectedMax.x, expectedMax.y);
+    }
+
+    private IEnumerator ResizeJackson(ShopSession shop, RectTransform area, Button tablet)
+    {
+        var original = new Vector2Int(Screen.width, Screen.height);
+        foreach (var target in new[] { new Vector2Int(1024, 768), new Vector2Int(1280, 640), original })
+        {
+            Screen.SetResolution(target.x, target.y, false);
+            float deadline = Time.realtimeSinceStartup + 5;
+            while ((Screen.width != target.x || Screen.height != target.y) && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            Check(Screen.width == target.x && Screen.height == target.y, $"switch the game window to {target.x}×{target.y}");
+            Scene.Windows.Close(ShopWindows.Trade);
+            yield return new WaitForEndOfFrame();
+            var projected = VerifyJacksonControls(shop, area);
+            var point = Vector2.Lerp(projected.min, projected.max, .85f);
+            pointer.RequireHit(tablet, point);
+            yield return pointer.ClickAt(point);
+            Check(Scene.Windows.IsOpen(ShopWindows.Trade), "the wall sheet receives a mouse click near the projected edge after resizing");
+            yield return Screenshot($"jackson-{target.x}x{target.y}");
+        }
     }
 }

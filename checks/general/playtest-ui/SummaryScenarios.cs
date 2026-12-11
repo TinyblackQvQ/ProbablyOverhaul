@@ -2,6 +2,10 @@ using ProbablyOverhaul.NewGame;
 using System;
 using System.Collections;
 using System.Linq;
+using System.Reflection;
+using ProbablyOverhaul.Adapters.Vanilla;
+using ProbablyOverhaul.Dialogue;
+using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Scenes;
 using ProbablyOverhaul.Unity;
@@ -55,5 +59,46 @@ internal sealed partial class InputScenarios
         exit.onClick.Invoke();
         yield return null;
         Check(!summary || !summary.activeInHierarchy,"the main menu action removes the summary and its input surface");
+    }
+
+    private IEnumerator BuyoutSave(InstalledRunMenu menu, RunSaveLibrary saves, Guid slot, Guid before)
+    {
+        var shop = Scene.Session;
+        var landlord = Id("customer/landlord");
+        var deed = Id("item/deed");
+        var queue = shop.Get<ShopVisitQueue>();
+        var dialogue = shop.Get<DialogueSession>();
+        shop.Get<ShopStorefront>().SetShutterOpen(true);
+        while (queue.TryCallNext() && !shop.CurrentVisit.Customer.Equals(landlord))
+        {
+            while (dialogue.Advance()) { }
+            if (!shop.TryDismissCustomer()) break;
+        }
+        Check(shop.CurrentVisit?.Customer.Equals(landlord) == true, "the rent-day queue admits the real landlord");
+        var wallet = shop.Player.Get<IPlayerWallet>();
+        long balance = wallet.Balance - shop.Get<ShopTenancy>().PropertyPrice;
+        var buy = dialogue.Current.Choices.Select((choice, index) => (choice, index)).Single(entry => entry.choice.Next == "buy");
+        Check(dialogue.Choose(buy.index), "choose to buy the store in the landlord's dialogue");
+        while (dialogue.Advance()) { }
+        Check(shop.CanResumeAfterPurchase() && wallet.Balance == balance && shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(deed)),
+            "cash buyout deducts the quoted price, issues the deed and reaches its ending");
+
+        var intro = GameObject.Find("PO Ending");
+        Check(intro != null, "the real buyout opens the ending reason card");
+        intro.GetComponentsInChildren<Button>().Single(button => button.gameObject.activeInHierarchy).onClick.Invoke();
+        var summary = GameObject.Find("PO RunSummary");
+        summary.GetComponentsInChildren<Button>().Last().onClick.Invoke();
+        while (!(FindObjectOfType<UnitySceneApplication>()?.Host?.Active is MainMenuScene)) yield return null;
+
+        var latest = saves.ListSlots().Single(saved => saved.Id == slot).Latest.Id;
+        Check(latest != before, "returning to the menu from the buyout summary writes a new save revision");
+        Scene = null;
+        typeof(InstalledRunMenu).GetMethod("Begin", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(menu, new object[] { null, slot, latest });
+        while (Scene == null || !Scene.WindowRoot) yield return null;
+        var restored = Scene.Session;
+        Check(restored.CanResumeAfterPurchase() && restored.Player.Get<IPlayerWallet>().Balance == balance &&
+            restored.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(deed)),
+            "the installed load path restores the paid balance, ownership, deed and resumable ending");
     }
 }

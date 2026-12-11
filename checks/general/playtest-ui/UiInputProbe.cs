@@ -43,6 +43,7 @@ public sealed class InputCheckMod : IMod
         public override void ConfigureRegistration(RegistrationPlan p)
         {
             InputScenarios.ObserveSounds(p);
+            if (InputScenarios.CheckHostCore) InputScenarios.RegisterHostCore(p);
             p.OnPostRegister(BuiltInFlows.Scenes,w=>w.Scenes.Get<UnityShopScene>(ShopSession.StoreScene).Extend(enter));
         }
     }
@@ -87,11 +88,24 @@ internal sealed partial class InputScenarios : MonoBehaviour
         var content=installed.Framework;
         var setup=new NewGameSetup(content.NewGame,content.Perks,false);
         bool machineViews = Environment.GetCommandLineArgs().Contains("-po-machine-views");
+        bool buyout = Environment.GetCommandLineArgs().Contains("-po-buyout-save");
         setup.TrySelectScenario(Id(machineViews ? "scenario/chemist" : "scenario/apprentice")); setup.SelectDifficulty(Id("difficulty/normal")); setup.TrySetSkipIntro(true);
+        if (CheckHostCore)
+        {
+            Check(setup.TrySetMode(HostMode, true) && setup.TryTogglePerk(HostPerk), "select the registered mode and a starting perk");
+        }
         var saves = new RunSaveLibrary(System.IO.Path.Combine(ModHelper.GetModDataFolder("tinyblack.po.uiinputs"), "Runs"));
-        var slot = new Guid("9ab7caea-79da-4fa7-ae4c-b02e06cf9235");
-        using (var seed = GameRun.Create(setup.CreateRequest(), content))
+        var slot = CheckHostCore || buyout ? Guid.NewGuid() : new Guid("9ab7caea-79da-4fa7-ae4c-b02e06cf9235");
+        using (var seed = GameRun.Create(setup.CreateRequest(), content, CheckHostCore ? HostOwner : Player.DefaultOwnerId))
+        {
+            if (CheckHostCore) seed.Player.Get<IPlayerWallet>().SetBalance(HostBalance);
+            if (buyout)
+            {
+                seed.SetDay(seed.Shop.GetLease().DueDay);
+                seed.Player.Get<IPlayerWallet>().SetBalance(50000);
+            }
             saves.Save(slot, seed, PlayerStore.VERSION, LocHelper.GetCurrentLocaleCode(), 1);
+        }
         var revision = saves.ListSlots().Single(saved => saved.Id == slot).Latest.Id;
         typeof(InstalledRunMenu).GetField("saves", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(menu, saves);
         typeof(InstalledRunMenu).GetMethod("Begin", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(menu, new object[]{null, slot, revision});
@@ -99,6 +113,8 @@ internal sealed partial class InputScenarios : MonoBehaviour
         fixture=(GameRun)typeof(InstalledRunMenu).GetField("run",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(menu);
         for(int i=0;i<12;i++) yield return null;
         pointer=gameObject.AddComponent<PointerDevice>(); pointer.Attach();
+        if (buyout) { yield return BuyoutSave(menu, saves, slot, revision); yield break; }
+        if (CheckHostCore) { yield return HostCore(saves, slot); yield break; }
         if (Environment.GetCommandLineArgs().Contains("-po-summary-views")) { yield return SummaryViews(); yield break; }
         if (Environment.GetCommandLineArgs().Contains("-po-counter-effects")) { yield return CounterEffects(); yield break; }
         if (Environment.GetCommandLineArgs().Contains("-po-heating-view")) { yield return HeatingPlateView(); yield break; }
@@ -129,7 +145,7 @@ internal sealed partial class InputScenarios : MonoBehaviour
     private IGameItem Item(string id)=>installed.Framework.ItemFactory.Create(Id("item/"+id));
     private static IEnumerator Screenshot(string name)
     {
-        string output=System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath),"ui-check-"+name+".png");
+        string output=System.IO.Path.Combine(ViewCapture.OutputDirectory(System.IO.Path.GetDirectoryName(Application.dataPath)),"ui-check-"+name+".png");
         yield return new WaitForEndOfFrame();
         ScreenCapture.CaptureScreenshot(output);
         yield return null;
@@ -198,7 +214,7 @@ internal sealed partial class InputScenarios : MonoBehaviour
         fixture.SetDay(2);
         yield return null;
     }
-    private IEnumerator Market()
+    private IEnumerator Market(bool resize = true, bool quitAtMerchant = false)
     {
         var shop=Scene.Session;
         shop.Player.Get<IPlayerWallet>().SetBalance(100000);
@@ -225,34 +241,40 @@ internal sealed partial class InputScenarios : MonoBehaviour
         var tablet=layer.GetComponentsInChildren<Button>().Single(b=>b.name=="Trade tablet");
         yield return pointer.Click(tablet);
         Check(Scene.Windows.IsOpen(ShopWindows.Trade),"Jackson's pictured tablet receives a click");
+        if (quitAtMerchant) yield break;
         var buttons=Scene.WindowRoot.GetComponentsInChildren<Button>();
         var next=buttons.Single(b=>b.name=="Stock ▶"); var prev=buttons.Single(b=>b.name=="Stock ◀");
         Check(!prev.interactable && next.interactable,"first page disables previous and enables next");
         yield return Screenshot("paging");
         yield return pointer.Click(next);
         Check(shop.Get<ShopCounterTrade>().MerchantStockPage==2 && prev.interactable,"next page responds to mouse");
-        int originalWidth=Screen.width;
-        Screen.SetResolution(originalWidth==1024 ? 1280 : 1024, originalWidth==1024 ? 720 : 768,false);
-        while(Screen.width==originalWidth) yield return null;
-        yield return null; CheckViewport(); VerifyJacksonControls(shop,area); yield return Screenshot("paging-resized");
+        if (resize) yield return ResizeJackson(shop, area, tablet);
+        CheckViewport();
+        prev=Scene.WindowRoot.GetComponentsInChildren<Button>().Single(b=>b.name=="Stock ◀");
         yield return pointer.Click(prev);
         Check(shop.Get<ShopCounterTrade>().MerchantStockPage==1,"previous page returns to one");
         var offer=shop.FrontCounter.Placed.First(p=>shop.Counter.FindInput(p.Item)>=0 && shop.HomeGrid(ShopArea.Counter).FindInput(p.Item)>=0);
+        var previousOwner = offer.Item.OwnerId;
         int index=shop.Counter.FindInput(offer.Item);
         Check(shop.TryMove(ShopArea.FrontCounter,offer.MainIndex%shop.FrontCounter.Width,offer.MainIndex/shop.FrontCounter.Width,
                  ShopArea.Counter,index%shop.Counter.Width,index/shop.Counter.Width),"weigh one real item");
         yield return null; yield return null;
         var quote=shop.Get<ShopCounterTrade>().QuoteWeighedPurchase();
         Check(quote!=null && quote.Count==1,"weighed purchase has one item");
+        Check(VisitTradeStock.Contains(shop.CurrentVisit, offer.Item) && Nullable.Equals(previousOwner, offer.Item.OwnerId),
+            "weighing keeps the item in the current visit's stock and ownership");
         long balance=shop.Player.Get<IPlayerWallet>().Balance;
         var actions=Scene.WindowRoot.GetComponentsInChildren<Button>().Where(b=>b.transform.parent.name=="Actions" && b.interactable).ToList();
         Check(actions.Count>0,"checkout action enabled");
         yield return pointer.Click(actions[0]);
-        Check(shop.Player.Get<IPlayerWallet>().Balance==balance-quote.Price && !VisitTradeStock.Contains(shop.CurrentVisit, offer.Item),"one checkout click pays the quote and transfers the actual item");
+        Check(shop.Player.Get<IPlayerWallet>().Balance==balance-quote.Price && !VisitTradeStock.Contains(shop.CurrentVisit, offer.Item) &&
+            shop.Player.OwnerId.Equals(offer.Item.OwnerId),"one checkout click pays the quote, releases visit stock and transfers ownership");
         yield return new WaitForEndOfFrame();
         VerifyJacksonControls(shop,area);
         Scene.Windows.Close(ShopWindows.Trade);
         yield return Screenshot("jackson-after-checkout");
         yield return JacksonReturn(shop, area, offer.Item);
+        Check(shop.CurrentVisit == null && !shop.Get<ShopTravel>().HasMerchantCounters && shop.Player.OwnerId.Equals(offer.Item.OwnerId),
+            "return releases the merchant visit and counters and retains the purchased item's title");
     }
 }
