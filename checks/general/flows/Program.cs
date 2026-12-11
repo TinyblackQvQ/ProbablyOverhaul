@@ -28,6 +28,7 @@ using ProbablyOverhaul.Upgrades;
 using ProbablyOverhaul.Dialogue;
 
 using var bus = new EventBus(error => throw error);
+BetaExtensionChecks.Run(bus);
 {
     if (SaveCompatibility.CompareGameVersions("VERSION 100-Rev16", "VERSION 100-Rev13") != VersionRelation.Downgrade ||
         SaveCompatibility.CompareGameVersions("VERSION 100-Rev13", "VERSION 100-Rev16") != VersionRelation.Upgrade ||

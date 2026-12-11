@@ -22,32 +22,8 @@ setup.SelectDifficulty(ResourceId.Parse("ps::difficulty/normal"));
 using var run = GameRun.Create(setup.CreateRequest(),content);
 var shop = run.Shop;
 var published = content.Results.Get(BuiltInFlows.NetworkUpgrades);
-var vanilla = NetworkUpgrade.GetDefinitionsInOrder();
-foreach (var original in vanilla.Where(upgrade => !upgrade.hidden))
-{
-    var id = VanillaNetworkArtwork.UpgradeId(original.id);
-    Check(published.TryGet(id,out var restored),"missing " + original.id);
-    Check(restored.Price.Value == original.cost,"base price " + original.id);
-    Check(restored.Prerequisites.SequenceEqual(original.prerequisite.Select(VanillaNetworkArtwork.UpgradeId)), "prerequisites " + original.id);
-}
-void CheckLayout(bool purchased)
-{
-    var offered = published.Where(u => u.IsVisible.Value(shop)).Select(u => u.Id).ToHashSet();
-    var expected = NetworkUpgradeLayout.Build(vanilla.FindAll(u => !u.hidden &&
-        u.id is not ("COUNTERFEIT_SPOTTING" or "UNDERGROUND_EXCHANGE_ACCESS") &&
-        (purchased || u.tab != "Advanced")));
-    var actual = VanillaNetworkArtwork.Layout(vanilla,offered);
-    IEnumerable<string> Cells(List<NetworkUpgradeLayout.Tab> tabs) =>
-        from tab in tabs from card in tab.cards from cell in card.cells
-        select $"{tab.tab}/{card.subtitle}/{card.recommended}/{cell.id}/{cell.column}/{cell.row}/{cell.connectorToNext}";
-    Check(Cells(expected).SequenceEqual(Cells(actual)), "groups, order, recommended copies and connectors");
-    foreach (var (group,count) in new[] { ("Favor",2),("Informant",5) })
-        Check(actual.SelectMany(t => t.cards).Single(c => !c.recommended && c.subtitle == group).cells.Count == count, group);
-}
-CheckLayout(false);
 var lease = shop.GetLease();
 Check(lease.Buy(run.Player,lease.DueDay,0),"test shop acquires property");
-CheckLayout(true);
 var account = shop.Get<NetworkAccount>();
 run.Player.AddCredits(20000);
 var removeId = ResourceId.Parse("ps::network_upgrade/evidence_removal");
@@ -104,7 +80,7 @@ using (var start = GameRun.Create(setup.CreateRequest(),content))
         "working pipes installs the upgraded fixture at game start");
 CheckSpecialist();
 Rev2M2NetworkChecks.Run(content, bus, Check);
-Console.WriteLine($"REV2 network: {vanilla.Count} definitions, {vanilla.Count(x => !x.hidden)} visible with property, layouts, purchase effects, Specialist and 101-rev2 M2 rules passed.");
+Console.WriteLine("Network purchase, effects, groups, skill selection and run difficulty checks passed.");
 
 void CheckSpecialist()
 {

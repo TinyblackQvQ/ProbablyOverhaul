@@ -24,7 +24,7 @@
   <ItemGroup Condition="'$(CheckSuite)'=='general/flows' Or '$(CheckSuite)'=='gameplay/purifier' Or '$(CheckSuite)'=='general/item' Or '$(CheckSuite)'=='gameplay/agriculture' Or '$(CheckSuite)'=='gameplay/scavenging' Or '$(CheckSuite)'=='gameplay/manufacturing' Or '$(CheckSuite)'=='gameplay/reloading' Or '$(CheckSuite)'=='gameplay/salvage' Or '$(CheckSuite)'=='gameplay/machines' Or '$(CheckSuite)'=='general/story-rev13' Or '$(CheckSuite)'=='gameplay/wine' Or '$(CheckSuite)'=='general/scenes' Or '$(CheckSuite)'=='general/resilience' Or '$(CheckSuite)'=='general/temp-parity'">
     <Reference Include="Unity.TextMeshPro"><HintPath>$(ManagedDir)/Unity.TextMeshPro.dll</HintPath><Private>true</Private></Reference>
   </ItemGroup>
-  <ItemGroup Condition="'$(CheckSuite)'=='general/appraisal-parity' Or '$(CheckSuite)'=='gameplay/network'">
+  <ItemGroup Condition="'$(CheckSuite)'=='general/appraisal-parity' Or '$(CheckSuite)'=='gameplay/network' Or '$(CheckSuite)'=='general/temp-parity/rev4'">
     <Reference Include="Assembly-CSharp;UnityEngine.CoreModule;UnityEngine.UI;UnityEngine.UIModule;Unity.TextMeshPro;Unity.Localization;Unity.ResourceManager">
       <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
       <Private>true</Private>

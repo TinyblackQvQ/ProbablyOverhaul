@@ -32,3 +32,5 @@ dotnet build checks/Validation.csproj -c Release -m:1 -t:RunChecks -p:CheckSuite
 
 **启用与停用。** [CI 配置](../.github/workflows/ci.yml)列出长期检查。固定 REV13 排期、台词和目录数量的 `general/story-rev13`、`general/temp-parity` 只在核对对应版本时手动运行。停用旧套件时保留源码，在其 README 记下失效的契约或基线，并从自动运行清单移出。待所属模块迁移，再决定迁移哪些断言或删除套件。仍符合现行契约的失败继续作为回归处理。
 
+
+核对 101-rev4 的固定目录、数值、资源与原版布局时，从仓库根运行 `dotnet build checks/Validation.csproj -c Release -m:1 -t:RunChecks -p:CheckSuite=general/temp-parity/rev4`，使用该版本的 Managed 引用。

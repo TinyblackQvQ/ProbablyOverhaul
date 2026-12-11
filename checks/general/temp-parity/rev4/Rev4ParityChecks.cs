@@ -1,3 +1,4 @@
+// TEMP-PARITY: 101-rev4
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -15,6 +16,7 @@ using ProbablyOverhaul.Manufacturing;
 using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Perks;
 using ProbablyOverhaul.Presentation;
+using ProbablyOverhaul.Purifier;
 using ProbablyOverhaul.Recycling;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Runtime;
@@ -23,7 +25,7 @@ using ProbablyOverhaul.Scavenging;
 using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Story.Content;
 using UnityEngine;
-using Directory = System.IO.Directory;
+using FileDirectory = System.IO.Directory;
 using GunModLoadedMod = ProbablyOverhaul.Manufacturing.GunModLoadedMod;
 using GunModPlacementRegistry = ProbablyOverhaul.Manufacturing.GunModPlacementRegistry;
 
@@ -43,6 +45,33 @@ internal static class Rev4ParityChecks
         content.Load(new ContentMod[] { new BaseGameContent() });
         var factory = content.ItemFactory;
         var runtime = new ItemRuntimeContext(bus);
+
+        using (var pipette = factory.Create("ps::item/pipette"))
+        {
+            var cap = pipette.Get<IToggleableLiquidCapacity>();
+            check(cap.Microlitres == 100 && cap.MaximumMicrolitres == 100 && cap.Presets.SequenceEqual(new[] { 100, 50 }),
+                "stock pipette starts with the rev4 100/50 uL presets");
+        }
+        check(GutterflowPressContent.BaseUnitValue == 300 && GutterflowPressAttachment.DefaultPelletCapKcal == 4000,
+            "rev4 press has its documented trade value and pellet bag size");
+
+        var repack = content.Results.Get(BuiltInFlows.RepackagerDefinitions)[RepackagerDefinition.DefaultId];
+        var programmers = content.Results.Get(BuiltInFlows.ModuleProgrammerDefinitions);
+        var standard = programmers[ModuleProgrammerDefinition.StandardId];
+        var hyper = programmers[ModuleProgrammerDefinition.HypertechId];
+        check(repack.MaxHeatUpgrades == 4 && repack.MaxPowerUpgrades == 4 && standard.MaxCharges == 6 &&
+            standard.MaxEnergy == 144 && hyper.UpgradeRateIncrement == 24, "rev4 stock machine upgrade parameters");
+        using (var item = factory.Create("ps::item/blender"))
+        {
+            var blender = item.Get<IBlender>();
+            var info = new ListWriter();
+            ItemInformation.Write(item, ItemInfoView.Details, info);
+            check(!blender.AutoBlend && info.Lines.Any(text => text.Contains("Auto Blend: Off")), "rev4 blender starts in manual mode");
+            blender.SetAutoBlend(true);
+            info.Lines.Clear();
+            ItemInformation.Write(item, ItemInfoView.Details, info);
+            check(info.Lines.Any(text => text.Contains("Auto Blend: On")), "rev4 automatic blending label");
+        }
 
         GameRun StartRun(string scenario, params string[] perks)
         {
@@ -362,8 +391,8 @@ internal static class Rev4ParityChecks
                   StoragePreset.CanAssign(KeyCode.Mouse3) && StoragePreset.CanAssign(KeyCode.Mouse6),
                 "StoragePreset.CanAssign permits Alpha0, Keypad0, D, G, H, and Mouse3..Mouse6");
             check(!StoragePreset.CanAssign(KeyCode.Escape) && !StoragePreset.CanAssign(KeyCode.O) &&
-                  !StoragePreset.CanAssign(KeyCode.F9) && !StoragePreset.CanAssign(KeyCode.Mouse0),
-                "StoragePreset.CanAssign still rejects Escape, O, F9, and Mouse0");
+                  StoragePreset.CanAssign(KeyCode.F9) && !StoragePreset.CanAssign(KeyCode.F9, developerTools: true) && !StoragePreset.CanAssign(KeyCode.Mouse0),
+                "F9 is available in retail and reserved when developer tools are active");
 
             // 11. AppraisalCertificate chance suffix reflects missed display visits.
             check(AppraisalCertificate.Instance.ChanceSuffix(shop) == string.Empty, "appraisal suffix empty with 0 missed days");
@@ -417,8 +446,8 @@ internal static class Rev4ParityChecks
         {
             string baseDir = Path.Combine(tempRoot, "GunMods");
             string buildDir = Path.Combine(tempRoot, "v1014", "GunMods");
-            Directory.CreateDirectory(baseDir);
-            Directory.CreateDirectory(buildDir);
+            FileDirectory.CreateDirectory(baseDir);
+            FileDirectory.CreateDirectory(buildDir);
             string baseFile = Path.GetFullPath(Path.Combine(baseDir, "placements.json"));
             string buildFile = Path.GetFullPath(Path.Combine(buildDir, "placements.json"));
             File.WriteAllText(baseFile, "{\n  \"placements\": [\n    {\"gun\":\"stinger_smg\",\"mod\":\"rds\",\"x\":11,\"y\":2}\n  ]\n}\n");
@@ -437,7 +466,7 @@ internal static class Rev4ParityChecks
         }
         finally
         {
-            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+            if (FileDirectory.Exists(tempRoot)) FileDirectory.Delete(tempRoot, recursive: true);
         }
     }
 }
