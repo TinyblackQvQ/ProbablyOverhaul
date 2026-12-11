@@ -51,7 +51,7 @@ public sealed class ShopRunStatistics : IShopRunStatistics, IHostStateComponent,
         return (long)Math.Clamp(total, 0, long.MaxValue);
     }
 
-    private static readonly ShopArea[] countedAreas = { ShopArea.Storage, ShopArea.Counter, ShopArea.FrontCounter, ShopArea.DisplayCase, ShopArea.Dossier, ShopArea.Trash };
+    private static readonly ShopArea[] countedAreas = { ShopArea.Storage, ShopArea.Counter, ShopArea.FrontCounter, ShopArea.DisplayCase, ShopArea.HiddenStash, ShopArea.Dossier, ShopArea.Trash };
 
     private static long Add(long a, long b) => (long)Math.Min(long.MaxValue, (decimal)a + b);
 

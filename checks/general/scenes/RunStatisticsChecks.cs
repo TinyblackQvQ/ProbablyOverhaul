@@ -51,6 +51,18 @@ internal static class RunStatisticsChecks
             rentBook.ClosestCallCredits == player.Get<IPlayerWallet>().Balance && !rentBook.ClosestCallMortgage, "record rent and post-payment balance");
         Check(lease.Defer(lease.DueDay) && stats.Snapshot().RentWeeksMissed == 1, "record a missed payment");
 
+        var stashItem = content.ItemFactory.Create(OpeningTradeChecks.Stock);
+        ((IItemValueOverride)stashItem).CustomUnitValue = 123;
+        long worthWithoutItem = stats.EstimateNetWorth(shop);
+        Check(shop.GetGrid(ShopArea.DisplayCase).Place(stashItem, 0, 0), "put a valuable owned item in the display case");
+        long displayWorth = stats.EstimateNetWorth(shop);
+        shop.Get<ShopStorefront>().SetPosterRaised(true);
+        Check(shop.TryMove(ShopArea.DisplayCase, 0, 0, ShopArea.HiddenStash, 0, 0), "move the same item behind the poster");
+        shop.Get<ShopStorefront>().SetPosterRaised(false);
+        long stashWorth = stats.EstimateNetWorth(shop);
+        Check(displayWorth > worthWithoutItem && stashWorth == displayWorth,
+            $"Moving an owned item behind the closed poster must preserve estimated worth (display={displayWorth}, stash={stashWorth}).");
+
         shop.Get<ShopStorefront>().SetShutterOpen(true);
         shop.Get<ShopVisitQueue>().Enqueue(new ShopVisit(OpeningTradeChecks.Merchant), next:true);
         Check(shop.Get<ShopVisitQueue>().TryCallNext(), "welcome the controlled buyer");
@@ -98,6 +110,10 @@ internal static class RunStatisticsChecks
         Check(persisted.CreditsByDay.SequenceEqual(ended.CreditsByDay) && persisted.BestFlipSold == offer &&
             persisted.BiggestSaleClient == sales.BiggestSaleClient && persisted.CrimeTotals[crime] == recorded &&
             persisted.PlayedSeconds >= ended.PlayedSeconds, "restore the complete operating snapshot before mounting");
+        Check(!restored.Shop.Get<ShopStorefront>().IsPosterRaised &&
+            restored.Shop.GetGrid(ShopArea.HiddenStash).GetItem(0, 0)?.Definition.Id.Equals(OpeningTradeChecks.Stock) == true &&
+            restored.Shop.Get<IShopRunStatistics>().EstimateNetWorth(restored.Shop) == stats.EstimateNetWorth(shop),
+            "restore the hidden item's contribution to the ending's net worth");
         restored.Mount(runtime);
         restored.Shop.Mount(runtime);
         Check(restored.Shop.Get<IShopRunStatistics>().Snapshot().CustomersServed == 1, "restoring an active visit must not count a second arrival");
