@@ -781,6 +781,7 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
         ClearGroup();
         drawPage = null;
         readingTarget = null;
+        readingReadOnly = false;
         customWindows.Clear();
         componentWindows.Clear();
         openInventories.Clear();

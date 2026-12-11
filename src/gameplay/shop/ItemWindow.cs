@@ -44,13 +44,14 @@ public abstract class ItemWindowContent
 {
     private protected ItemWindowContent() { }
     public bool OpenBesideItem { get; set; } = true;
+    /// <summary>When true, the window may be opened read-only on customer stock without granting mutating actions.</summary>
+    public bool ReadOnly { get; set; }
 }
 
 /// <summary>Open the component's own window in the scene's public window host.</summary>
 public sealed class ItemHostedWindow : ItemWindowContent
 {
     public Scenes.IWindow Window { get; }
-    public bool ReadOnly { get; }
     public ItemHostedWindow(Scenes.IWindow window, bool readOnly = false)
     {
         Window = window ?? throw new ArgumentNullException(nameof(window));
@@ -90,6 +91,7 @@ public sealed class ItemInventoryWindow : ItemWindowContent
         bool? sectionFrames = null)
     {
         OpenBesideItem = false;
+        ReadOnly = true;
         Layout = layout ?? throw new ArgumentNullException(nameof(layout));
         Commands = commands;
         Localize = localize;
@@ -129,6 +131,7 @@ public sealed class ItemDocumentWindow : ItemWindowContent
         Func<IGameItem,string> readTitle = null)
     {
         if (pageSet.Kind != "document") throw new ArgumentException("Expected a document resource.", nameof(pageSet));
+        ReadOnly = true;
         PageSet = pageSet;
         ReadText = readText;
         ReadTitle = readTitle;
@@ -150,6 +153,7 @@ public sealed class ItemPageWindow : ItemWindowContent
     public ItemPageWindow(int pageCount, Action<RectTransform, int> draw)
     {
         if (pageCount < 1) throw new ArgumentOutOfRangeException(nameof(pageCount));
+        ReadOnly = true;
         PageCount = pageCount;
         Draw = draw ?? throw new ArgumentNullException(nameof(draw));
     }

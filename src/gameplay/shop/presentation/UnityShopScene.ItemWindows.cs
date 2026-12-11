@@ -71,7 +71,7 @@ public partial class UnityShopScene
         }
     }
 
-    private readonly Dictionary<IGameItem, (Scenes.IWindow Window, RectTransform Surface, Action Hide, Action<Vector2> Fit, ShopWindowTarget Target, WindowLifetime Lifetime)> customWindows = new(ItemReferenceComparer.Instance);
+    private readonly Dictionary<IGameItem, (Scenes.IWindow Window, RectTransform Surface, Action Hide, Action<Vector2> Fit, ShopWindowTarget Target, WindowLifetime Lifetime, bool ReadOnly)> customWindows = new(ItemReferenceComparer.Instance);
 
     private readonly Dictionary<IGameItem, (ShopWindowTarget Target, Scenes.IWindow Window, bool ReadOnly)> componentWindows = new(ItemReferenceComparer.Instance);
 
@@ -94,6 +94,7 @@ public partial class UnityShopScene
     private sealed class InventoryWindow
     {
         internal ShopWindowTarget Target;
+        internal bool ReadOnly { get; set; }
         internal ShopArea Area => Target.Area;
         internal IGameItem Item => Target.Item;
         internal Func<bool> KeepOpen;
@@ -218,33 +219,34 @@ public partial class UnityShopScene
     {
         var item = target.Item;
         if (!shop.CanOpenWindow(target, readOnly: true)) return false;
-        if (customWindows.TryGetValue(item, out var custom))
+        if (prebuilt is null or ItemPanelWindow && customWindows.TryGetValue(item, out var custom))
         {
-            if (shop.CanOpenWindow(custom.Target)) { Windows.Focus(custom.Window); return true; }
+            if (shop.CanOpenWindow(custom.Target, custom.ReadOnly)) { Windows.Focus(custom.Window); return true; }
             CloseCustomWindow(item);
         }
-        if (openInventories.TryGetValue(item, out var existing))
+        if (prebuilt is null or ItemInventoryWindow && openInventories.TryGetValue(item, out var existing))
         {
-            if (shop.CanOpenWindow(existing.Target, readOnly: true)) { Windows.Focus(existing.Frame); return true; }
+            if (shop.CanOpenWindow(existing.Target, existing.ReadOnly)) { Windows.Focus(existing.Frame); return true; }
             CloseInventory(item);
         }
-        if (componentWindows.TryGetValue(item, out var existingWindow))
+        if (prebuilt is null or ItemHostedWindow && componentWindows.TryGetValue(item, out var existingWindow))
         {
-            if (shop.CanOpenWindow(existingWindow.Target,existingWindow.ReadOnly) && Windows.Focus(existingWindow.Window)) return true;
+            if (shop.CanOpenWindow(existingWindow.Target, existingWindow.ReadOnly) && Windows.Focus(existingWindow.Window)) return true;
             Windows.Close(existingWindow.Window);
         }
         var content = prebuilt ?? ItemWindows.Build(item);
-        if (!placement.HasValue && content?.OpenBesideItem == true)
+        if (content == null || !shop.CanOpenWindow(target, content.ReadOnly)) return false;
+        if (!placement.HasValue && content.OpenBesideItem)
         {
             if (anchor == null && !target.Pocket.HasValue && GetView(target.Area).ItemImages.TryGetValue(target.Root, out var icon)) anchor = icon.rectTransform;
             placement = WindowPlacement.Beside(anchor);
         }
         switch (content)
         {
-            case ItemServiceWindow service when shop.CanOpenWindow(target) && Windows.IsRegistered(service.Id):
+            case ItemServiceWindow service when Windows.IsRegistered(service.Id):
                 Windows.Open(service.Id);
                 return true;
-            case ItemHostedWindow customView when shop.CanOpenWindow(target,customView.ReadOnly):
+            case ItemHostedWindow customView:
                 Windows.Mount(customView.Window);
                 if (Windows.IsMounted(customView.Window))
                 {
@@ -256,18 +258,18 @@ public partial class UnityShopScene
                 CloseDocument();
                 if (visuals.Documents == null || !visuals.Documents.TryGetValue(document.PageSet, out var layout)) return false;
                 readingTarget = target;
-                paperWindow = new ShopDocumentWindow(layout, document, item, WindowRoot, shop, Audio.Channel<Audio.EffectsChannel>(), () => { readingTarget = null; paperWindow = null; });
+                readingReadOnly = document.ReadOnly;
+                paperWindow = new ShopDocumentWindow(layout, document, item, WindowRoot, shop, Audio.Channel<Audio.EffectsChannel>(), () => { readingTarget = null; readingReadOnly = false; paperWindow = null; });
                 Windows.Mount(paperWindow);
                 placement?.Apply((RectTransform)layout.Panel.transform, Windows);
                 return true;
             case ItemPageWindow pages:
-                OpenPages(item, pages.PageCount, pages.Draw, target, pages.CustomFrame);
+                OpenPages(item, pages, target);
                 if (ActivePagePlacementSurface != null) placement?.Apply(ActivePagePlacementSurface, Windows);
                 return true;
             case ItemInventoryWindow inventory:
                 return OpenItemInventory(target, inventory, placement, screenPoint);
             case ItemPanelWindow panel:
-                if (!shop.CanOpenWindow(target)) return false;
                 var body = new GameObject("Item panel", typeof(RectTransform)).GetComponent<RectTransform>();
                 Scenes.IWindow customWindow = null;
                 RectTransform panelSurface = null;
@@ -296,7 +298,7 @@ public partial class UnityShopScene
                         fitCustom = frameless.FitContent;
                         if (panel.Content != null) frameless.FitContent(body.sizeDelta);
                         else panel.Mount(body);
-                        customWindows.Add(item, (frameless, panelSurface, frameless.Hide, fitCustom, target, lifetime));
+                        customWindows.Add(item, (frameless, panelSurface, frameless.Hide, fitCustom, target, lifetime, panel.ReadOnly));
                         CancelSelection();
                         var size = panelSurface.sizeDelta;
                         panelSurface.anchoredPosition = new Vector2((root.rect.width - size.x) / 2, (size.y - root.rect.height) / 2);
@@ -310,7 +312,7 @@ public partial class UnityShopScene
                         fitCustom = size => frame.FitContent(body, size);
                         if (panel.Content != null) frame.FitContent(body, body.sizeDelta);
                         else panel.Mount(body);
-                        customWindows.Add(item, (frame, panelSurface, frame.Hide, fitCustom, target, lifetime));
+                        customWindows.Add(item, (frame, panelSurface, frame.Hide, fitCustom, target, lifetime, panel.ReadOnly));
                         OpenWindow(frame);
                     }
                     placement?.Apply(panelSurface, Windows);
@@ -349,7 +351,7 @@ public partial class UnityShopScene
         var storage = item.Storage;
         if (storage == null) return false;
         var body = new GameObject("Item inventory", typeof(RectTransform)).GetComponent<RectTransform>();
-        var view = new InventoryWindow { Target = target, Layout = content.Layout, KeepOpen = content.KeepOpen, Storage = storage, Body = body };
+        var view = new InventoryWindow { Target = target, ReadOnly = content.ReadOnly, Layout = content.Layout, KeepOpen = content.KeepOpen, Storage = storage, Body = body };
         try
         {
             BuildInventoryWindow(view, content);
@@ -855,11 +857,11 @@ public partial class UnityShopScene
             if (componentWindows.Remove(item, out var entry)) Windows.Close(entry.Window);
         closedInventories.Clear();
         foreach (var pair in customWindows)
-            if (!shop.CanOpenWindow(pair.Value.Target)) closedInventories.Add(pair.Key);
+            if (!shop.CanOpenWindow(pair.Value.Target, pair.Value.ReadOnly)) closedInventories.Add(pair.Key);
         foreach (var item in closedInventories) CloseCustomWindow(item);
         closedInventories.Clear();
         foreach (var pair in openInventories)
-            if (pair.Value.KeepOpen?.Invoke() != false && shop.CanOpenWindow(pair.Value.Target, readOnly: true)) UpdateInventoryWindow(pair.Value);
+            if (pair.Value.KeepOpen?.Invoke() != false && shop.CanOpenWindow(pair.Value.Target, pair.Value.ReadOnly)) UpdateInventoryWindow(pair.Value);
             else closedInventories.Add(pair.Key);
         foreach (var item in closedInventories) CloseInventory(item);
         closedInventories.Clear();

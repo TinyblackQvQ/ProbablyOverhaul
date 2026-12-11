@@ -112,8 +112,22 @@ internal static class Program
         var glass = shop.ItemFactory.Create(Id("item/magnifier"));
         var guide = shop.ItemFactory.Create(Id("item/hand_guide"));
         var inspection = glass.Get<IItemInspectionTool>();
-        Require(inspection.CanInspect(guide) && inspection.TryInspect(guide) &&
-            ItemWindows.Build(glass) is ItemHostedWindow, "magnifier opens independent mod evidence on an ordinary item");
+        Require(inspection.CanInspect(guide) && inspection.TryInspect(guide), "magnifier inspects independent mod evidence on an ordinary item");
+        var hostedGlass = ItemWindows.Build(glass) as ItemHostedWindow;
+        Require(hostedGlass is { ReadOnly: true }, "magnifier opens independent mod evidence read-only on an ordinary item");
+        using var cigs = shop.ItemFactory.Create(Id("item/packet_red_cigarette"));
+        Require(cigs.Get<IInspectionView>().BuildInspection().ReadOnly, "cigarette inspection view defaults to read-only");
+        using var bag = shop.ItemFactory.Create(Id("item/satchel"));
+        Require(ItemWindows.Build(bag) is ItemInventoryWindow { ReadOnly: true }, "item inventory window defaults to read-only");
+        ItemWindowContent docWin = new ItemDocumentWindow(Id("document/test"));
+        ItemWindowContent pageWin = new ItemPageWindow(1, (_, _) => { });
+        ItemWindowContent serviceWin = new ItemServiceWindow(Id("window/test"));
+        ItemWindowContent panelWin = new ItemPanelWindow(10, 10, _ => { });
+        ItemWindowContent hostedDefault = new ItemHostedWindow(hostedGlass.Window);
+        Require(docWin.ReadOnly && pageWin.ReadOnly && !serviceWin.ReadOnly && !panelWin.ReadOnly && !hostedDefault.ReadOnly,
+            "ItemWindowContent.ReadOnly base defaults match read-only vs writable window semantics");
+        panelWin.ReadOnly = true;
+        Require(panelWin.ReadOnly, "ItemWindowContent.ReadOnly is assignable on the base contract");
         guide.Destroy();
         glass.Destroy();
         shop.Player.Properties.Set(ShopPlayerProperties.AppraisalEnrollmentCost, 29);

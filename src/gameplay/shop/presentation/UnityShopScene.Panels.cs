@@ -18,6 +18,7 @@ public partial class UnityShopScene
     private Button previousPage, nextPage;
     private Action<RectTransform, int> drawPage;
     private ShopWindowTarget readingTarget;
+    private bool readingReadOnly;
     private Scenes.IWindow paperWindow;
     private int pageNumber, pageCount;
     private long shownFunds = long.MinValue;
@@ -85,21 +86,22 @@ public partial class UnityShopScene
         Windows.Mount(window);
     }
 
-    private void OpenPages(Items.IGameItem item, int count, Action<RectTransform, int> draw, ShopWindowTarget target, bool customFrame = false)
+    private void OpenPages(Items.IGameItem item, ItemPageWindow pages, ShopWindowTarget target)
     {
         CloseDocument();
-        drawPage = draw;
+        drawPage = pages.Draw;
         readingTarget = target;
-        pageCount = count;
-        if (customFrame)
+        readingReadOnly = pages.ReadOnly;
+        pageCount = pages.PageCount;
+        if (pages.CustomFrame)
         {
-            customBookWindow = new CustomBookWindow(this, count, draw, target);
+            customBookWindow = new CustomBookWindow(this, pages, target);
             Windows.Mount(customBookWindow);
             return;
         }
         if (visuals.PageHost != null)
         {
-            pageBookWindow = new PageBookWindow(this, count, draw, target);
+            pageBookWindow = new PageBookWindow(this, pages, target);
             Windows.Mount(pageBookWindow);
             return;
         }
@@ -117,17 +119,19 @@ public partial class UnityShopScene
         private readonly int pageCount;
         private readonly Action<RectTransform, int> drawPage;
         private readonly ShopWindowTarget readingTarget;
+        private readonly bool readOnly;
         private RectTransform surface, pageBody;
         private Button previous, next, close;
         private int page;
         public RectTransform Surface => surface;
 
-        internal CustomBookWindow(UnityShopScene scene, int pageCount, Action<RectTransform, int> drawPage, ShopWindowTarget readingTarget)
+        internal CustomBookWindow(UnityShopScene scene, ItemPageWindow pages, ShopWindowTarget readingTarget)
         {
             this.scene = scene;
-            this.pageCount = pageCount;
-            this.drawPage = drawPage;
+            pageCount = pages.PageCount;
+            drawPage = pages.Draw;
             this.readingTarget = readingTarget;
+            readOnly = pages.ReadOnly;
         }
 
         public void Mount(Scenes.WindowHost host)
@@ -188,7 +192,7 @@ public partial class UnityShopScene
 
         private void Show(int index, bool sound)
         {
-            if (!scene.shop.CanOpenWindow(readingTarget, readOnly: true) || index < 0 || index >= pageCount) return;
+            if (!scene.shop.CanOpenWindow(readingTarget, readOnly) || index < 0 || index >= pageCount) return;
             page = index;
             for (int i = pageBody.childCount - 1; i >= 0; i--)
             {
@@ -219,6 +223,7 @@ public partial class UnityShopScene
             {
                 scene.customBookWindow = null;
                 scene.readingTarget = null;
+                scene.readingReadOnly = false;
                 scene.drawPage = null;
             }
             if (previous != null) previous.onClick.RemoveAllListeners();
@@ -240,6 +245,7 @@ public partial class UnityShopScene
         private readonly int pageCount;
         private readonly Action<RectTransform, int> drawPage;
         private readonly ShopWindowTarget readingTarget;
+        private readonly bool readOnly;
         private RectTransform[] parts;
         private RectTransform surface;
         private Button left, right;
@@ -247,12 +253,13 @@ public partial class UnityShopScene
         private int page;
         public RectTransform Surface => parts?[0];
 
-        internal PageBookWindow(UnityShopScene scene, int pageCount, Action<RectTransform, int> drawPage, ShopWindowTarget readingTarget)
+        internal PageBookWindow(UnityShopScene scene, ItemPageWindow pages, ShopWindowTarget readingTarget)
         {
             this.scene = scene;
-            this.pageCount = pageCount;
-            this.drawPage = drawPage;
+            pageCount = pages.PageCount;
+            drawPage = pages.Draw;
             this.readingTarget = readingTarget;
+            readOnly = pages.ReadOnly;
         }
 
         public void Mount(Scenes.WindowHost host)
@@ -305,7 +312,7 @@ public partial class UnityShopScene
 
         private void Show(int index, bool sound)
         {
-            if (!scene.shop.CanOpenWindow(readingTarget, readOnly: true) || index < 0 || index >= pageCount) return;
+            if (!scene.shop.CanOpenWindow(readingTarget, readOnly) || index < 0 || index >= pageCount) return;
             page = index;
             for (int i = surface.childCount - 1; i >= 0; i--)
             {
@@ -333,6 +340,7 @@ public partial class UnityShopScene
             {
                 scene.pageBookWindow = null;
                 scene.readingTarget = null;
+                scene.readingReadOnly = false;
                 scene.drawPage = null;
             }
             if (left != null) left.onClick.RemoveAllListeners();
@@ -349,7 +357,7 @@ public partial class UnityShopScene
 
     private void DrawPage(int index)
     {
-        if (readingTarget == null || !shop.CanOpenWindow(readingTarget, readOnly: true) || index < 0 || index >= pageCount) return;
+        if (readingTarget == null || !shop.CanOpenWindow(readingTarget, readingReadOnly) || index < 0 || index >= pageCount) return;
         pageNumber = index;
         ClearDocumentPage();
         drawPage(pageSurface, index);
@@ -369,6 +377,7 @@ public partial class UnityShopScene
         if (customBookWindow != null) Windows.Close(customBookWindow);
         drawPage = null;
         readingTarget = null;
+        readingReadOnly = false;
         documentWindow.Hide();
         ClearDocumentPage();
     }
@@ -401,7 +410,7 @@ public partial class UnityShopScene
             RefreshCalendar();
         }
         UpdateDeck();
-        if (readingTarget != null && !shop.CanOpenWindow(readingTarget, readOnly: true)) CloseDocument();
+        if (readingTarget != null && !shop.CanOpenWindow(readingTarget, readingReadOnly)) CloseDocument();
         UpdateInventories();
     }
 
