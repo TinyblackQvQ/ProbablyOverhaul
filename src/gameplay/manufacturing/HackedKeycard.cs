@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Audio;
 using ProbablyOverhaul.Dialogue;
@@ -62,15 +63,16 @@ public class HackedKeycardTexts
 }
 
 /// <summary>Hacked blank keycard caching disposable keycard authentication charges (upstream 101-rev2 HackedKeycardHelper).</summary>
-public class HackedKeycard : ItemComponent, IMultiLockKeycard, IItemDropTarget, IItemDropSource, IPlayerItemUse, IItemStateComponent, IItemInfoProvider
+public class HackedKeycard : ItemComponent, IReservableKeycard, IItemDropTarget, IItemDropSource, IPlayerItemUse, IItemStateComponent, IItemInfoProvider
 {
     private readonly Func<KeycardLockCatalog> catalogProvider;
     private readonly HackedKeycardTexts texts;
     private readonly Dictionary<string, int> charges = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> reservedCharges = new(StringComparer.Ordinal);
     private bool staysInInput;
 
     public ItemDropHandlers OnDropItem { get; }
-    public IReadOnlyDictionary<string, int> Charges => charges;
+    public IReadOnlyDictionary<string, int> Charges { get; }
     public bool StaysInInput => staysInInput;
     public DialogueText ActionName => ItemActionText.Toggle;
     public event Action Changed;
@@ -79,12 +81,14 @@ public class HackedKeycard : ItemComponent, IMultiLockKeycard, IItemDropTarget, 
     {
         this.catalogProvider = catalogProvider ?? throw new ArgumentNullException(nameof(catalogProvider));
         this.texts = texts ?? throw new ArgumentNullException(nameof(texts));
+        Charges = new ReadOnlyDictionary<string, int>(charges);
         OnDropItem = new ItemDropHandlers(this, TryAbsorb, CanAbsorb);
     }
 
     private KeycardLockCatalog Catalog => catalogProvider();
     public int GetCharges(CrateLockType lockType) => lockType == null ? 0 : GetCharges(lockType.Id);
-    public int GetCharges(string lockId) => !string.IsNullOrEmpty(lockId) && charges.TryGetValue(lockId, out int count) ? count : 0;
+    public int GetCharges(string lockId) => !string.IsNullOrEmpty(lockId) && charges.TryGetValue(lockId, out int count)
+        ? count - reservedCharges.GetValueOrDefault(lockId) : 0;
 
     public void SetStaysInInput(bool value)
     {
@@ -117,26 +121,34 @@ public class HackedKeycard : ItemComponent, IMultiLockKeycard, IItemDropTarget, 
         // Upstream 101-rev2 HackedKeycardHelper.PickCharge: prefer exact match before LOCK_ID_COMMAND.
         CrateLockType pick = GetCharges(lockType) > 0 ? lockType : GetCharges(CrateLockType.Command) > 0 ? CrateLockType.Command : null;
         if (pick == null) return false;
-        int next = charges[pick.Id] - 1;
-        if (next <= 0) charges.Remove(pick.Id);
-        else charges[pick.Id] = next;
         usedType = pick;
-        MarkDataChanged();
-        NotifyChanged();
-        return true;
+        return TryConsumeExact(pick.Id);
     }
 
     public bool TryConsumeExact(string lockId)
     {
-        Owner?.Runtime?.RequireMainThread();
-        if (string.IsNullOrEmpty(lockId) || !charges.TryGetValue(lockId, out int current) || current <= 0)
-            return false;
-        int next = current - 1;
-        if (next <= 0) charges.Remove(lockId);
-        else charges[lockId] = next;
-        MarkDataChanged();
-        NotifyChanged();
+        using var payment = ReserveExact(lockId);
+        if (payment == null) return false;
+        payment.Commit();
         return true;
+    }
+
+    public ItemResourceReservation ReserveExact(string lockId)
+    {
+        Owner?.Runtime?.RequireMainThread();
+        if (GetCharges(lockId) <= 0) return null;
+        reservedCharges[lockId] = reservedCharges.GetValueOrDefault(lockId) + 1;
+        return new ItemResourceReservation(1, commit =>
+        {
+            Decrement(reservedCharges, lockId);
+            if (commit) Decrement(charges, lockId);
+        }, () => { MarkDataChanged(); NotifyChanged(); });
+    }
+
+    private static void Decrement(Dictionary<string, int> counts, string key)
+    {
+        if (counts[key] == 1) counts.Remove(key);
+        else counts[key]--;
     }
 
     private static bool IsLockedInDesequencer(IGameItem item) =>
@@ -308,6 +320,7 @@ public class HackedKeycard : ItemComponent, IMultiLockKeycard, IItemDropTarget, 
                 if (count > 0 && !string.IsNullOrEmpty(prop.Name)) parsed[prop.Name] = count;
             }
         }
+        if (reservedCharges.Count != 0) throw new InvalidOperationException("A reserved keycard cannot be restored.");
         charges.Clear();
         foreach (var entry in parsed) charges[entry.Key] = entry.Value;
         staysInInput = nextStay;

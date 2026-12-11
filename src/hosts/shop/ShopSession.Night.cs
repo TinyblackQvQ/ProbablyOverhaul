@@ -30,15 +30,24 @@ public partial class ShopSession
     public event Action<Action<IGameItem>> CollectingNightItems;
 
     /// <summary>Visits every alive item supplied by <see cref="CollectingNightItems"/> subscribers recursively, visiting each instance once.</summary>
-    public void CollectSupplementalNightItems(Action<IGameItem> visit)
+    public void CollectSupplementalNightItems(Action<IGameItem> visit) => VisitSupplemental(CollectingNightItems, visit, false);
+
+    /// <summary>Providers supply this player's stored roots that are outside the shop's normal ownership index.</summary>
+    public event Action<Action<IGameItem>> CollectingStoredPlayerItems;
+
+    /// <summary>Visits stored property and its contents once per instance, excluding customer stock and items titled to another player.</summary>
+    public void CollectStoredPlayerItems(Action<IGameItem> visit) => VisitSupplemental(CollectingStoredPlayerItems, visit, true);
+
+    private void VisitSupplemental(Action<Action<IGameItem>> handlers, Action<IGameItem> visit, bool ownedOnly)
     {
         if (visit == null) throw new ArgumentNullException(nameof(visit));
-        var handlers = CollectingNightItems;
         if (handlers == null) return;
         var visited = new HashSet<IGameItem>(ItemReferenceComparer.Instance);
         void Walk(IGameItem item)
         {
             if (item == null || item.Lifecycle != ItemLifecycle.Alive || !visited.Add(item)) return;
+            if (ownedOnly && (IsCustomerStock(item) ||
+                item.Components.Possession is { } owner && !ReferenceEquals(owner, Player.HeldItems))) return;
             visit(item);
             var contents = item.Components.Contents;
             if (contents == null) return;

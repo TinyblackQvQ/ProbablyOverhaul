@@ -30,6 +30,8 @@ public static class BuiltInFlows
     private static ResourceId Id(string name) => new(ResourceId.VanillaSource, "flow", name);
 
     public static readonly ContentFlow<AssetWriter, AssetCatalog> Assets = new(Id("assets"));
+    public static readonly ContentFlow<DefinitionWriter<Shop.CassetteTrackDefinition>, PublishedDefinitions<Shop.CassetteTrackDefinition>> CassetteTracks =
+        new(Id("cassette_tracks"));
     public static readonly ContentFlow<AudioWriter, AudioCatalog> Audio = new(Id("audio"));
 
     public static readonly ContentFlow<SettingsWriter, SettingsRegistry> Settings =
@@ -178,6 +180,9 @@ public static class BuiltInFlows
     public static readonly ContentFlow<DefinitionWriter<Shop.GunModCaliberDefinition>, PublishedDefinitions<Shop.GunModCaliberDefinition>> GunModCalibers =
         new(Id("gun_mod_calibers"));
 
+    public static readonly ContentFlow<DefinitionWriter<Shop.GunOrderFactionDefinition>, PublishedDefinitions<Shop.GunOrderFactionDefinition>> GunOrderFactions =
+        new(Id("gun_order_factions"));
+
     public static readonly ContentFlow<DefinitionWriter<Shop.GunOrderRewardChipDefinition>, PublishedDefinitions<Shop.GunOrderRewardChipDefinition>> GunOrderRewardChips =
         new(Id("gun_order_reward_chips"));
 
@@ -216,6 +221,7 @@ public static class BuiltInFlows
         Add(Settings, c => new SettingsWriter(c), () => { content.Settings.Publish(savedSettings); return content.Settings; });
         InSequence(plan.DefineDefinitions(TextEffects));
         Add(Assets, c => new AssetWriter(c), () => content.Assets);
+        InSequence(plan.DefineDefinitions(CassetteTracks));
         var audio = new Audio.AudioCatalog();
         Add(BuiltInFlows.Audio, c => new Audio.AudioWriter(c, audio), () => audio);
         Add(Categories, c => new CategoryWriter(c), () => { content.Categories.Close(); return content.Categories; });
@@ -229,6 +235,7 @@ public static class BuiltInFlows
         InSequence(Manufacturing.EquipmentArtwork.DefineFlow(plan));
         InSequence(plan.DefineDefinitions(GunModPlacements, static entries => new Manufacturing.GunModPlacementRegistry(entries.Values)));
         InSequence(plan.DefineDefinitions(GunModCalibers));
+        InSequence(plan.DefineDefinitions(GunOrderFactions));
         InSequence(plan.DefineDefinitions(GunOrderRewardChips));
         InSequence(plan.DefineDefinitions(GunOrderBulkGoods));
         InSequence(plan.DefineDefinitions(GunOrderRegisteredGuns));

@@ -13,7 +13,6 @@ namespace ProbablyOverhaul.NewGame;
 public sealed class GameRun : Components.StatefulComponentHost
 {
     private const int SnapshotVersion = 3;
-    private static readonly ResourceId CustomDifficultyId = new(ResourceId.VanillaSource, "difficulty", "custom");
 
     public StartingScenarioDefinition Scenario { get; }
     public DifficultyDefinition Difficulty { get; }
@@ -72,14 +71,13 @@ public sealed class GameRun : Components.StatefulComponentHost
 
     private static (DifficultyDefinition Difficulty, string Code) ResolveDifficulty(NewGameCatalog catalog, DifficultyDefinition difficulty, string code, bool collapseExactMatch)
     {
-        if (!difficulty.Id.Equals(CustomDifficultyId))
-            return (difficulty, collapseExactMatch ? null : code);
-        if (catalog.CustomDifficultyResolver is { } resolver)
+        if (catalog.GetDifficultyResolver(difficulty.Id) is { } resolver)
         {
             var resolved = resolver(code, catalog, collapseExactMatch);
             if (resolved.Resolved != null) return resolved;
+            return (difficulty, string.IsNullOrWhiteSpace(code) ? null : code);
         }
-        return (difficulty, string.IsNullOrWhiteSpace(code) ? null : code);
+        return (difficulty, collapseExactMatch ? null : code);
     }
 
     public static GameRun Create(NewGameRequest request, IRunContent content, Func<GameRun, ShopSession> createShop = null)

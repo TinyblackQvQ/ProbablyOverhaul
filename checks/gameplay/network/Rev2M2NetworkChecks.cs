@@ -19,6 +19,11 @@ using ProbablyOverhaul.Unity;
 
 internal static class Rev2M2NetworkChecks
 {
+    private sealed class OtherCassette : IMusicCassette, ISharableComponent
+    {
+        public ResourceId Track => new("example", "sound", "track");
+    }
+
     private sealed class SyntheticBottleRestocker : IEmptyBottleRestocker { }
 
     private sealed class SyntheticFlowExtensionMod : ContentMod
@@ -28,10 +33,17 @@ internal static class Rev2M2NetworkChecks
         internal static readonly ResourceId SpringWaterSource = new("example", "water_source", "spring");
         internal int IntroducedCallbacks;
         internal int PolicyConsumedCallbacks;
+        internal Func<(IGameItem Item, int Kcal)> OverrideMeal;
         internal SyntheticFlowExtensionMod() : base("example") { }
 
         public override void ConfigureRegistration(RegistrationPlan plan)
         {
+            plan.OnRegister(BuiltInFlows.Items, static w =>
+            {
+                var tape = new ItemDefinition(ResourceId.Parse("example::item/cassette1"), ShapeGrid.Rectangle(1, 1));
+                tape.Extend(builder => builder.Add<IMusicCassette>(new OtherCassette()));
+                w.Register(tape);
+            });
             plan.OnRegister(BuiltInFlows.ShopWaterSources, static w =>
                 w.Register(new ShopWaterSourceDefinition(SpringWaterSource, priority: 300,
                     static _ => 9800, static _ => true, static _ => "Spring Line")));
@@ -49,6 +61,8 @@ internal static class Rev2M2NetworkChecks
             plan.OnRegister(BuiltInFlows.NightEatingPolicies, w =>
             {
                 var policy = w.Get(NightEatingPolicyDefinition.DefaultId);
+                w.ReplaceMain(policy.SelectTarget, (shop, meals, rng) =>
+                    OverrideMeal == null ? NightEatingState.DefaultSelectTarget(shop, meals, rng) : OverrideMeal());
                 w.Edit(policy.OnItemConsumed).RegAfter((ref FunctionCall<(ShopSession, IGameItem, int), ValueTuple> _) => PolicyConsumedCallbacks++);
             });
             plan.OnRegister(BuiltInFlows.PermitGuaranteedChips, static w =>
@@ -385,6 +399,23 @@ internal static class Rev2M2NetworkChecks
 
         using var baseRun = CreateRun(baselineContent);
         using var extRun = CreateRun(extended, "apprentice", "night_eating");
+        using var otherCassette = extended.ItemFactory.Create("example::item/cassette1");
+        extRun.Shop.RestoreItem(otherCassette, ShopArea.Counter);
+        using var storedCassette = extended.ItemFactory.Create("ps::item/cassette1");
+        using var foreignCassette = baselineContent.ItemFactory.Create("ps::item/cassette2");
+        baseRun.Shop.RestoreItem(foreignCassette, ShopArea.Counter);
+        void VisitStored(Action<IGameItem> visit) { visit(storedCassette); visit(foreignCassette); }
+        extRun.Shop.CollectingNightItems += VisitStored;
+        check(!CassetteCatalog.GetOwnedCassetteIds(extRun.Shop).Contains("cassette1"),
+            "a third-party track with the same local ID and nightly simulation alone do not claim a vanilla tape");
+        extRun.Shop.CollectingStoredPlayerItems += VisitStored;
+        var ownedTapes = CassetteCatalog.GetOwnedCassetteIds(extRun.Shop);
+        check(ownedTapes.Contains("cassette1") && !ownedTapes.Contains("cassette2"),
+            "stored player property counts for duplicate protection, while another shop's tape stays independent");
+        extRun.Shop.CollectingStoredPlayerItems -= VisitStored;
+        extRun.Shop.CollectingNightItems -= VisitStored;
+        check(!CassetteCatalog.RollUnownedCassetteForSale(extRun.Shop, 100, CassetteCatalog.StatePristine, new Random(1)),
+            "without an active customer a cassette offer reports rejection");
         var extWater = extRun.Shop.Get<IShopWaterSourceSelector>();
         check(extWater.ActiveSourceId?.Equals(SyntheticFlowExtensionMod.SpringWaterSource) == true &&
             extWater.Purity == 9800 && extWater.ReadActiveFixtureText(extRun.Shop.Texts) == "Spring Line",
@@ -464,10 +495,37 @@ internal static class Rev2M2NetworkChecks
         nightState.ItemConsumed += (_, _, kcal) => eventFired += kcal;
         var tabletMeal = extended.ItemFactory.Create("ps::item/water_tablet");
         check(extRun.Shop.Counter.PlaceInFirstSpace(tabletMeal), "place flow-scored meal");
+        using var otherRun = CreateRun(extended, "apprentice", "night_eating");
+        var foreignMeal = extended.ItemFactory.Create("ps::item/water_tablet");
+        otherRun.Shop.RestoreItem(foreignMeal, ShopArea.Counter);
+        int originalBalance = nightState.Balance;
+        check(nightState.SettleNight(otherRun.Shop) == null && nightState.Balance == originalBalance,
+            "a player's night state cannot operate on another shop's property");
+        extMod.OverrideMeal = () => (foreignMeal, 750);
+        check(nightState.SettleNight(extRun.Shop, new Random(1)) == null && otherRun.Player.HeldItems.Contains(foreignMeal),
+            "external selection cannot consume another player's meal");
+        extMod.OverrideMeal = () => (tabletMeal, 9999);
+        check(nightState.SettleNight(extRun.Shop, new Random(1)) == null && extRun.Player.HeldItems.Contains(tabletMeal),
+            "external selection must retain the candidate's evaluated calories");
+        extMod.OverrideMeal = null;
         int policyBefore = extMod.PolicyConsumedCallbacks;
         check(ReferenceEquals(nightState.SettleNight(extRun.Shop, new Random(1)), tabletMeal) &&
             extMod.PolicyConsumedCallbacks == policyBefore + 1 && eventFired == 750,
             "NightEatingPolicyDefinition.OnItemConsumed and INightEatingState.ItemConsumed both fire");
+        var error = new ApplicationException("meal notification failure");
+        var nextMeal = extended.ItemFactory.Create("ps::item/water_tablet");
+        extRun.Shop.RestoreItem(nextMeal, ShopArea.Counter);
+        nightState.ItemConsumed += (session, food, kcal) =>
+        {
+            check(nightState.SettleNight(session) == null, "a callback cannot consume a second meal");
+            throw error;
+        };
+        int beforeError = nightState.Balance;
+        try { nightState.SettleNight(extRun.Shop, new Random(1)); throw new Exception("observer did not run"); }
+        catch (ApplicationException thrown) when (ReferenceEquals(error, thrown)) { }
+        check(nextMeal.Lifecycle == ItemLifecycle.Destroyed &&
+            nightState.Balance == Math.Max(-nightState.MaxDeficit.Value, beforeError - nightState.BurnPerNight.Value) + 750,
+            "notification failure preserves the single caloric payment");
         nightState.BurnPerNight.RemoveModifier(modSource);
         nightState.MaxReserve.RemoveModifier(modSource);
         nightState.MaxDeficit.RemoveModifier(modSource);

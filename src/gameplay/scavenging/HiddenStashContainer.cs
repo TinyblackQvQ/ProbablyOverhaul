@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Audio;
 using ProbablyOverhaul.Components;
@@ -41,7 +42,7 @@ public class HiddenStashContainer : ItemGridContainer, ILockableStorage, IPersis
     private readonly IWritableBaseProperty<int> requiredRepairs;
     private ShopSession activeShop;
     private int repairs;
-    private bool looted;
+    private bool looted, populating;
     private long addedValue;
     private bool allowSystemRelocate;
 
@@ -130,16 +131,44 @@ public class HiddenStashContainer : ItemGridContainer, ILockableStorage, IPersis
     public bool EnsureLooted(ShopSession shop = null)
     {
         Owner?.Runtime?.RequireMainThread();
-        if (!IsRepaired || looted || Owner?.Lifecycle != ItemLifecycle.Alive) return false;
-        looted = true;
+        if (!IsRepaired || looted || populating || Owner?.Lifecycle != ItemLifecycle.Alive) return false;
+        if (activeShop != null && shop != null && !ReferenceEquals(activeShop, shop)) return false;
         var resolvedShop = shop ?? activeShop;
-        using var transfer = ItemPossession.BeginTransfer();
-        if (resolvedShop != null && HiddenStashPolicyDefinition.Resolve(resolvedShop) is { } policy)
-            policy.PopulateFirstOpenLoot.Value(resolvedShop, factory, StoreOrDestroy);
-        else
-            populateLoot?.Invoke(resolvedShop, factory, StoreOrDestroy);
-        MarkDataChanged();
-        return true;
+        var staged = new List<IGameItem>();
+        var unique = new HashSet<IGameItem>(ItemReferenceComparer.Instance);
+        void Stage(IGameItem item)
+        {
+            if (item?.Lifecycle != ItemLifecycle.Alive || item.IsHeld() || item.Components.Possession != null ||
+                ReferenceEquals(item, Owner) || !unique.Add(item))
+                throw new ArgumentException("Stash loot must be a distinct, detached item.");
+            staged.Add(item);
+        }
+        populating = true;
+        try
+        {
+            using var transfer = ItemPossession.BeginTransfer();
+            if (resolvedShop != null && HiddenStashPolicyDefinition.Resolve(resolvedShop) is { } policy)
+                policy.PopulateFirstOpenLoot.Value(resolvedShop, factory, Stage);
+            else
+                populateLoot?.Invoke(resolvedShop, factory, Stage);
+            foreach (var item in staged)
+            {
+                if (item.Lifecycle != ItemLifecycle.Alive || item.IsHeld() || item.Components.Possession != null)
+                    throw new InvalidOperationException("Staged loot was transferred during creation.");
+                StoreOrDestroy(item);
+            }
+            looted = true;
+            MarkDataChanged();
+            return true;
+        }
+        finally
+        {
+            populating = false;
+            if (!looted)
+                foreach (var item in staged)
+                    if (item.Lifecycle == ItemLifecycle.Alive && (Slots.ContainsItem(item) ||
+                        !item.IsHeld() && item.Components.Possession == null)) item.Destroy();
+        }
     }
 
     private void StoreOrDestroy(IGameItem item)

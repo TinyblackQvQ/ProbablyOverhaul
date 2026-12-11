@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Components;
@@ -7,6 +8,7 @@ using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.I18n;
 using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Manufacturing;
 using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Shop;
@@ -140,7 +142,6 @@ internal sealed class UndergroundExchange : IHostStateComponent, IHostComponentL
         if (source.Count == 0) return null;
         var deliveries = new List<IGameItem>();
         var matches = new List<IGameItem>();
-        var charges = new List<(Manufacturing.IMultiLockKeycard Card, string LockId)>();
         var accepted = new bool[ordered.Length];
         foreach (bool allowCommandWildcard in new[] { false, true })
         {
@@ -150,12 +151,12 @@ internal sealed class UndergroundExchange : IHostStateComponent, IHostComponentL
                 var offer = ordered[offerIndex];
                 if (offer.Promotional && !featured.Contains(offer.Id)) continue;
                 matches.Clear();
-                charges.Clear();
+                using var charges = new ChargePayment(trash, source, matches);
                 bool satisfied = true;
                 for (int c = 0; c < offer.Conditions.Count; c++)
                 {
                     var condition = offer.Conditions[c];
-                    var item = source.Find(it => it.Lifecycle == ItemLifecycle.Alive && !matches.Contains(it) && condition(it));
+                    var item = source.Find(it => charges.CanTakeItem(it) && !matches.Contains(it) && condition(it));
                     if (item != null)
                     {
                         matches.Add(item);
@@ -166,52 +167,161 @@ internal sealed class UndergroundExchange : IHostStateComponent, IHostComponentL
                         satisfied = false;
                         break;
                     }
-                    var found = FindStoredAccess(source, charges, lockId);
-                    if (found.Card == null && allowCommandWildcard && !string.Equals(lockId, CrateLockType.Command.Id, StringComparison.Ordinal))
-                        found = FindStoredAccess(source, charges, CrateLockType.Command.Id);
-                    if (found.Card == null)
+                    if (!charges.TryReserve(lockId) && !(allowCommandWildcard && lockId != CrateLockType.Command.Id &&
+                        charges.TryReserve(CrateLockType.Command.Id)))
                     {
                         satisfied = false;
                         break;
                     }
-                    charges.Add(found);
                 }
                 if (!satisfied) continue;
-                var rewards = new List<IGameItem>();
-                try { offer.Reward(session, matches, rewards); }
+                var rewards = new StagedRewards(source);
+                bool committed = false;
+                try
+                {
+                    offer.Reward(session, matches.AsReadOnly(), rewards);
+                    rewards.Seal();
+                    if (!matches.All(item => StillIn(trash, item)) || !charges.TryPay()) continue;
+                    committed = true;
+                    accepted[offerIndex] = true;
+                    deliveries.AddRange(rewards);
+                    List<Exception> errors = null;
+                    void Finish(Action action)
+                    {
+                        try { action(); }
+                        catch (Exception error) { (errors ??= new()).Add(error); }
+                    }
+                    for (int i = matches.Count - 1; i >= 0; i--)
+                        Finish(matches[i].Destroy);
+                    Finish(() => session.Player.Reputation.ForFaction(FactionRanks.Market).Change(75d / 400 + offer.MarketReputation));
+                    foreach (var changed in charges.Notifications) Finish(changed);
+                    if (errors != null) throw new AggregateException("Exchange payment observers failed.", errors);
+                }
                 catch
                 {
-                    foreach (var reward in rewards) reward.Destroy();
                     session.RestoreItems(deliveries, ShopArea.Trash);
                     throw;
                 }
-                accepted[offerIndex] = true;
-                for (int i = matches.Count - 1; i >= 0; i--)
-                    if (matches[i].Lifecycle == ItemLifecycle.Alive) matches[i].Destroy();
-                for (int i = 0; i < charges.Count; i++)
-                    charges[i].Card.TryConsumeExact(charges[i].LockId);
-                deliveries.AddRange(rewards);
-                session.Player.Reputation.ForFaction(FactionRanks.Market).Change(75d / 400 + offer.MarketReputation);
+                finally
+                {
+                    if (!committed)
+                        rewards.Discard();
+                }
             }
         }
         return deliveries;
     }
 
-    private static (Manufacturing.IMultiLockKeycard Card, string LockId) FindStoredAccess(
-        List<IGameItem> source, List<(Manufacturing.IMultiLockKeycard Card, string LockId)> planned, string lockId)
+    private static bool StillIn(ShopGrid trash, IGameItem item) =>
+        item.Lifecycle == ItemLifecycle.Alive && ReferenceEquals(item.FindHolder<ShopGrid>(), trash);
+
+    private sealed class StagedRewards : Collection<IGameItem>
     {
-        for (int i = 0; i < source.Count; i++)
+        private readonly List<IGameItem> payments;
+        private bool finished;
+        public StagedRewards(List<IGameItem> payments) => this.payments = payments;
+
+        private static bool IsDetached(IGameItem item) => item?.Lifecycle == ItemLifecycle.Alive && !item.IsHeld() && item.Components.Possession == null;
+        private void RequireItem(IGameItem item)
         {
-            var item = source[i];
-            if (item.Lifecycle != ItemLifecycle.Alive || !item.TryGet<Manufacturing.IMultiLockKeycard>(out var card)) continue;
-            int reserved = 0;
-            for (int p = 0; p < planned.Count; p++)
-                if (ReferenceEquals(planned[p].Card, card) && string.Equals(planned[p].LockId, lockId, StringComparison.Ordinal))
-                    reserved++;
-            if (card.GetCharges(lockId) > reserved)
-                return (card, lockId);
+            if (finished || !IsDetached(item) || payments.Contains(item) || Contains(item))
+                throw new ArgumentException("Exchange rewards must be distinct, detached items supplied by the reward factory.");
         }
-        return (null, null);
+
+        protected override void InsertItem(int index, IGameItem item) { RequireItem(item); base.InsertItem(index, item); }
+        protected override void SetItem(int index, IGameItem item) { RequireItem(item); base.SetItem(index, item); }
+        protected override void RemoveItem(int index) { RequireOpen(); base.RemoveItem(index); }
+        protected override void ClearItems() { RequireOpen(); base.ClearItems(); }
+        private void RequireOpen() { if (finished) throw new InvalidOperationException("Reward staging has ended."); }
+
+        public void Seal()
+        {
+            finished = true;
+            if (!this.All(IsDetached)) throw new InvalidOperationException("A staged reward was transferred before settlement.");
+        }
+
+        public void Discard()
+        {
+            finished = true;
+            foreach (var item in this)
+                if (IsDetached(item)) item.Destroy();
+        }
+    }
+
+    private sealed class ChargePayment : IDisposable
+    {
+        private readonly ShopGrid trash;
+        private readonly List<IGameItem> source;
+        private readonly List<IGameItem> matches;
+        private readonly List<(IGameItem Item, ItemResourceReservation Reservation)> reserved = new();
+        private (IGameItem Item, IMultiLockKeycard Card, string LockId) single;
+        public List<Action> Notifications { get; } = new();
+
+        public ChargePayment(ShopGrid trash, List<IGameItem> source, List<IGameItem> matches)
+        {
+            this.trash = trash;
+            this.source = source;
+            this.matches = matches;
+        }
+
+        public bool CanTakeItem(IGameItem item) => StillIn(trash, item) &&
+            !ContainsCard(item, single.Item) && !reserved.Exists(entry => ContainsCard(item, entry.Item));
+
+        private static bool ContainsCard(IGameItem parent, IGameItem item)
+        {
+            for (; item != null; item = (item.ImmediateHolder() as IItemOwnedComponent)?.Owner)
+                if (ReferenceEquals(parent, item)) return true;
+            return false;
+        }
+
+        public bool TryReserve(string lockId)
+        {
+            (IGameItem Item, IMultiLockKeycard Card, string LockId) legacy = default;
+            foreach (var item in source)
+            {
+                if (!StillIn(trash, item) || matches.Exists(payment => ContainsCard(payment, item)) ||
+                    !item.TryGet<IMultiLockKeycard>(out var card)) continue;
+                if (card is IReservableKeycard reservable)
+                {
+                    var claim = reservable.ReserveExact(lockId);
+                    if (claim == null) continue;
+                    reserved.Add((item, claim));
+                    return true;
+                }
+                if (single.Card == null && legacy.Card == null && card.GetCharges(lockId) > 0)
+                    legacy = (item, card, lockId);
+            }
+            if (legacy.Card == null) return false;
+            single = legacy;
+            return true;
+        }
+
+        public bool TryPay()
+        {
+            if (reserved.Exists(entry => !StillIn(trash, entry.Item))) return false;
+            if (single.Card != null && !TryPaySingle()) return false;
+            foreach (var entry in reserved)
+                if (entry.Reservation.Resolve(true) is { } changed) Notifications.Add(changed);
+            return true;
+        }
+
+        private bool TryPaySingle()
+        {
+            if (StillIn(trash, single.Item) && single.Card.TryConsumeExact(single.LockId)) return true;
+            foreach (var other in source)
+            {
+                if (ReferenceEquals(other, single.Item) || !StillIn(trash, other) ||
+                    matches.Exists(payment => ContainsCard(payment, other)) ||
+                    !other.TryGet<IMultiLockKeycard>(out var card) || card is IReservableKeycard) continue;
+                if (card.GetCharges(single.LockId) > 0 && card.TryConsumeExact(single.LockId)) return true;
+            }
+            return false;
+        }
+
+        public void Dispose()
+        {
+            foreach (var entry in reserved) entry.Reservation.Dispose();
+        }
     }
     private static readonly ResourceId SnapshotId = new("ps", "component", "underground_exchange");
     ResourceId IHostStateComponent.StateId => SnapshotId;

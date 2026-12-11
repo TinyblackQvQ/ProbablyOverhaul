@@ -35,6 +35,7 @@ public class DumpingGroundStashHost : IHostStateComponent, IHostComponentLifetim
         parkedGrid = CreateParkedGrid(shop);
         SyncRuntime();
         shop.CollectingNightItems += VisitNightItems;
+        shop.CollectingStoredPlayerItems += VisitNightItems;
         shop.FixedStep += OnFixedStep;
         shop.AbortingOutingVisit += OnAbortingOutingVisit;
     }
@@ -170,11 +171,9 @@ public class DumpingGroundStashHost : IHostStateComponent, IHostComponentLifetim
         if (shop.Catalog.Results.Get(Content.BuiltInFlows.Items).TryGet(itemId, out var def) &&
             shop.Player.HeldItems.Count(def) > 0)
             return true;
-        if (shop.TryGet<DumpingGroundStashHost>(out var host))
-            foreach (var item in host.EnumerateParkedItemsRecursive())
-                if (item.Definition.Id.Equals(itemId))
-                    return true;
-        return false;
+        bool found = false;
+        shop.CollectStoredPlayerItems(item => found |= item.Definition.Id.Equals(itemId));
+        return found;
     }
 
     private void VisitNightItems(Action<IGameItem> visit)
@@ -371,6 +370,7 @@ public class DumpingGroundStashHost : IHostStateComponent, IHostComponentLifetim
     void IHostComponentLifetime.OnRemoved()
     {
         shop.CollectingNightItems -= VisitNightItems;
+        shop.CollectingStoredPlayerItems -= VisitNightItems;
         shop.FixedStep -= OnFixedStep;
         shop.AbortingOutingVisit -= OnAbortingOutingVisit;
         if (mountedRuntime != null)

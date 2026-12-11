@@ -266,7 +266,7 @@ internal static class CrateLoot
         finally { if (item.Lifecycle == ItemLifecycle.Alive && !item.IsHeld()) item.Destroy(); }
     }
 
-    internal static void Register(DefinitionWriter<IItemLootTable> writer, IItemRegistry items, Func<IItemLootTable> food)
+    internal static void Register(DefinitionWriter<IItemLootTable> writer, IItemRegistry items, IReadOnlyList<CassetteTrackDefinition> tracks, Func<IItemLootTable> food)
     {
         CrateLootEntry Item(int chance, string name, int count = 1, Action<IGameItem, ItemLootContext> init = null)
         {
@@ -288,17 +288,9 @@ internal static class CrateLoot
         }
         void RollModule(IGameItem module, ItemLootContext ctx) => module.Get<IModuleLootRoll>().Roll(ctx.Random, ctx.SkipIntro || ctx.Day >= 21);
         void Poor(IGameItem item, ItemLootContext ctx) { item.Get<Manufacturing.IEquipmentGrade>().Grade = Manufacturing.EquipmentGrade.Poor; }
-        var tapes = new ItemDefinition[14];
-        for (int i = 0; i < tapes.Length; i++) tapes[i] = items.Get(StockItem.Item("cassette" + (i + 1) + "d"));
-        IGameItem Tape(ItemLootContext ctx)
-        {
-            if (ctx.Shop != null)
-            {
-                var id = StockItem.Item(CassetteCatalog.PickOrRandomCassetteId(ctx.Shop, CassetteCatalog.StateCorrupted, ctx.Random));
-                if (items.TryGet(id, out var def)) return ctx.Factory.Create(def);
-            }
-            return ctx.Factory.Create(tapes[ctx.Random.Next(tapes.Length)]);
-        }
+        IGameItem Tape(ItemLootContext ctx) =>
+            CassetteCatalog.PickCassette(tracks, items, ctx.Shop, CassetteCatalog.StateCorrupted, true, ctx.Random) is {} tape
+                ? ctx.Factory.Create(tape) : null;
         var tapeKey = new ResourceId("ps", "loot_entry", "cassette");
         void Register(string name, string box, params CrateLootEntry[] entries) =>
             writer.Register(new CrateLootTable(Key(name), items.Get(StockItem.Item(box)), entries));

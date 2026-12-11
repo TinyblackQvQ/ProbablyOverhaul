@@ -171,6 +171,7 @@ void CheckSpecialist()
         counterfeit.IsVisible.Value(fenceRun.Shop) && !SpecialistRules.CanInspectVisually(fenceRun.Shop),
         "fence owns exchange group under specialist");
 }
+ExchangePaymentChecks.Run(Check);
 ActiveBuildAssetChecks.Run();
 Rev2M4CustomDifficultyChecks.Run(content);
 static void Check(bool value,string issue) { if (!value) throw new Exception(issue); }

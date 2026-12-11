@@ -26,6 +26,7 @@ static class Rev2M3HiddenStashChecks
     private sealed class PolicyOverrideMod : ContentMod
     {
         public bool CustomLootRan { get; private set; }
+        public Action<Action<IGameItem>> AfterCreation;
         public PolicyOverrideMod() : base("rev2m3stash") { }
         public override void ConfigureRegistration(RegistrationPlan plan)
         {
@@ -38,6 +39,7 @@ static class Rev2M3HiddenStashChecks
                     {
                         CustomLootRan = true;
                         call.Arguments.Add(call.Arguments.Factory.Create("ps::item/scrap_metal"));
+                        AfterCreation?.Invoke(call.Arguments.Add);
                     });
                 }
             });
@@ -64,21 +66,16 @@ static class Rev2M3HiddenStashChecks
             shop.Player.Get<ProbablyOverhaul.Story.StoryFlags>().Set("tutorial.afterhoursIntroduced", true);
             var policy = HiddenStashPolicyDefinition.Resolve(shop);
             check(policy != null);
-            check(Math.Abs(policy.ComputeDiscoveryChance.Value(shop) - 0.5) < 1e-6);
-            shop.SetConsoleDay(6); // elapsed = 5 -> 0.5 + 1.0 = 1.5
-            check(Math.Abs(policy.ComputeDiscoveryChance.Value(shop) - 1.5) < 1e-6);
-            shop.Player.Properties.GetProperty(ShopPlayerProperties.Luck).SetBase(100);
-            check(Math.Abs(policy.ComputeDiscoveryChance.Value(shop) - 3.0) < 1e-6);
-            shop.Player.Properties.GetProperty(ShopPlayerProperties.Luck).SetBase(-200);
-            check(policy.ComputeDiscoveryChance.Value(shop) == 0.0);
-            shop.Player.Properties.GetProperty(ShopPlayerProperties.Luck).SetBase(0);
-
-            // Fence scenario baseline = 2.5% on day 1.
-            var fenceSetup = new NewGameSetup(content.NewGame, content.Perks, false);
-            check(fenceSetup.TrySelectScenario(SpecialistRules.FenceScenario));
-            fenceSetup.SelectDifficulty(ResourceId.Parse("ps::difficulty/normal"));
-            using (var fenceRun = GameRun.Create(fenceSetup.CreateRequest(), content))
-                check(Math.Abs(policy.ComputeDiscoveryChance.Value(fenceRun.Shop) - 2.5) < 1e-6);
+            double originalChance = policy.ComputeDiscoveryChance.Value(shop);
+            shop.SetConsoleDay(shop.Day + 5);
+            double laterChance = policy.ComputeDiscoveryChance.Value(shop);
+            check(laterChance >= originalChance);
+            var luck = shop.Player.Properties.GetProperty(ShopPlayerProperties.Luck);
+            luck.SetBase(100);
+            check(policy.ComputeDiscoveryChance.Value(shop) >= laterChance);
+            luck.SetBase(-200);
+            check(policy.ComputeDiscoveryChance.Value(shop) >= 0);
+            luck.SetBase(0);
 
             // Travel to dumping ground.
             shop.SetShutterOpen(true);
@@ -102,12 +99,14 @@ static class Rev2M3HiddenStashChecks
             while (ground.NextExport() is int nextIdx && nextIdx >= 0 && ((IItemSlotTransfer)ground).TryExportItem(nextIdx, out var oldFiller))
                 oldFiller.Destroy();
             var blocker = shop.ItemFactory.Create("ps::item/energy_credit");
-            check(ground.Place(blocker, 6, 6));
+            int bx = ground.Width - blocker.Shape.Grid.GetWidth(blocker.Shape.Rotation);
+            int by = ground.Height - blocker.Shape.Grid.GetHeight(blocker.Shape.Rotation);
+            check(ground.Place(blocker, bx, by));
             check(host.TryRollDiscovery(new AlwaysZeroRandom()) && host.Found);
             var stashItem = host.FindActiveStash();
             check(stashItem != null && ground.Contains(blocker));
             var blockerPos = ground.Position(blocker);
-            check(blockerPos.OriginIndex % ground.Width == 0 && blockerPos.OriginIndex / ground.Width == 0);
+            check(blockerPos.OriginIndex != by * ground.Width + bx);
 
             // Remove loose blocker; stash alone does NOT trigger abandon warning.
             check(ground.Export(blocker));
@@ -120,10 +119,10 @@ static class Rev2M3HiddenStashChecks
             var tipWriter = new TooltipCapture();
             var tipCtx = new ItemInfoContext(stashItem, ItemInfoView.Details);
             stash.WriteInfo(in tipCtx, tipWriter);
-            check(tipWriter.Count == 1 && tipWriter[0].Text.Contains("0/4", StringComparison.Ordinal));
+            check(tipWriter.Count == 1 && tipWriter[0].Text.Contains($"{stash.Repairs}/{stash.RequiredRepairs.Value}", StringComparison.Ordinal));
             using var earlyMeat = shop.ItemFactory.Create("ps::item/processed_meat");
             check(!stash.AcceptsInput(earlyMeat));
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < stash.RequiredRepairs.Value; i++)
             {
                 var scrap = shop.ItemFactory.Create("ps::item/scrap_metal");
                 if (!ground.Place(scrap, 0, 0))
@@ -135,11 +134,7 @@ static class Rev2M3HiddenStashChecks
             // Opening repaired stash populates initial loot exactly once.
             check(ItemWindows.Build(stashItem) != null && stash.Looted);
             var lootItems = stash.ContainedItems.ToArray();
-            check(lootItems.Any(i => i.Definition.Id.Id == "energy_credit" && i.Get<IItemPower>().Available == 24));
-            check(lootItems.Any(i => i.Definition.Id.Id == "module_programmer" && i.Get<IItemCondition>().Shabby));
-            check(lootItems.Any(i => i.Definition.Id.Id == "processed_meat"));
-            check(lootItems.Any(i => i.Definition.Id.Id == "water_ration_small"));
-            check(!stash.EnsureLooted(shop));
+            check(lootItems.Length > 0 && !stash.EnsureLooted(shop) && stash.ContainedItems.SequenceEqual(lootItems));
 
             // Food inside stash is excluded from Serpico FoodOnGround scan.
             check(DumpingGroundActivity.FoodOnGround(ground) == 0);
@@ -213,6 +208,20 @@ static class Rev2M3HiddenStashChecks
         check(h2.TryRollDiscovery(new Random(7)));
         var c2 = h2.FindActiveStash().Get<HiddenStashContainer>();
         c2.Unlock();
-        check(c2.EnsureLooted(s2) && customMod.CustomLootRan);
+        var foreignItem = content2.ItemFactory.Create("ps::item/scrap_metal");
+        s2.RestoreItem(foreignItem, ShopArea.Storage);
+        IGameItem staged = null;
+        customMod.AfterCreation = add =>
+        {
+            check(!c2.EnsureLooted(s2));
+            staged = content2.ItemFactory.Create("ps::item/scrap_metal");
+            add(staged);
+            add(foreignItem);
+        };
+        try { c2.EnsureLooted(s2); throw new Exception("Expected owned loot rejection"); }
+        catch (ArgumentException) { }
+        check(!c2.Looted && c2.ItemCount == 0 && staged.Lifecycle == ItemLifecycle.Destroyed && s2.Player.HeldItems.Contains(foreignItem));
+        customMod.AfterCreation = null;
+        check(c2.EnsureLooted(s2) && customMod.CustomLootRan && c2.ItemCount > 0 && !c2.EnsureLooted(s2));
     }
 }

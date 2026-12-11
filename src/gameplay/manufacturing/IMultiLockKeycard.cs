@@ -23,3 +23,10 @@ public interface IMultiLockKeycard : IItemComponent
     bool TryRecordWrittenOutput(ResourceId targetCardId);
     event Action Changed;
 }
+
+/// <summary>Supports payment alongside other charges. Return null if one exact charge cannot be
+/// reserved. A reserved charge is unavailable to other consumers until resolved.</summary>
+public interface IReservableKeycard : IMultiLockKeycard
+{
+    ItemResourceReservation ReserveExact(string lockId);
+}

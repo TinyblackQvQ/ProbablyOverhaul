@@ -113,7 +113,7 @@ internal static class DumpingGroundLoot
             writer.Register(dumpingGroundMedical);
 
             var catalog = writer.Shop;
-            CrateLoot.Register(writer, items, () => catalog.Results.Get(ShopLoot.Tables)[ShopLoot.PackedFood]);
+            CrateLoot.Register(writer, items, results.Get(BuiltInFlows.CassetteTracks), () => catalog.Results.Get(ShopLoot.Tables)[ShopLoot.PackedFood]);
 
             var otherGroups = new (double Weight,ContextSpawn Create)[] {
                 (0.15, materialTable.Roll),

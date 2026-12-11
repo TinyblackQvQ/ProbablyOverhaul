@@ -10,6 +10,18 @@ using ProbablyOverhaul.Trading;
 
 namespace ProbablyOverhaul.Shop;
 
+/// <summary>Opt a registered faction into gun orders and supply its visitor identity, including a speaker and portrait.</summary>
+public class GunOrderFactionDefinition : FunctionDefinition
+{
+    public HandlerSlot<Action<ShopSession, ShopVisit>> ApplyIdentity { get; }
+
+    public GunOrderFactionDefinition(ResourceId faction, Action<ShopSession, ShopVisit> applyIdentity) : base(faction)
+    {
+        if (faction.Kind != "faction") throw new ArgumentException("Expected a faction ID.", nameof(faction));
+        ApplyIdentity = DefineFunction(applyIdentity ?? throw new ArgumentNullException(nameof(applyIdentity)), nameof(ApplyIdentity));
+    }
+}
+
 /// <summary>Registers an auxiliary cartridge family provided by an installed firearm attachment (e.g., <c>gl</c> → 25mm launcher).</summary>
 public class GunModCaliberDefinition : IContentDefinition
 {
@@ -141,17 +153,16 @@ public static class GunOrderItemReward
         return false;
     }
 
-    public static ResourceId? RollOrderFaction(ShopSession shop)
+    public static ResourceId? RollOrderFaction(ShopSession shop) => RollOrderFaction(shop, GameplayRandom.Current);
+
+    public static ResourceId? RollOrderFaction(ShopSession shop, Random random)
     {
-        if (shop == null || GameplayRandom.Current.Next(100) >= FactionOrderChance) return null;
-        var valid = new List<ResourceId>(OrderFactions.Count);
-        for (int i = 0; i < OrderFactions.Count; i++)
-        {
-            var id = OrderFactions[i];
-            if (HasFaction(shop, id))
-                valid.Add(id);
-        }
-        return valid.Count == 0 ? null : valid[GameplayRandom.Current.Next(valid.Count)];
+        if (random == null) throw new ArgumentNullException(nameof(random));
+        if (shop == null || random.Next(100) >= FactionOrderChance) return null;
+        var valid = new List<ResourceId>();
+        foreach (var entry in shop.Catalog.Results.Get(BuiltInFlows.GunOrderFactions))
+            if (HasFaction(shop, entry.Id)) valid.Add(entry.Id);
+        return valid.Count == 0 ? null : valid[random.Next(valid.Count)];
     }
 
     public static List<GunOrderBulkGoodDefinition> ActiveBulkGoods(ShopSession shop)
@@ -178,22 +189,6 @@ public static class GunOrderItemReward
             if (entry.RequiresAmmoReloading && !reloadUnlocked) continue;
             if (seen.Add(entry.ChipItemId) && items.TryGet(entry.ChipItemId, out _))
                 candidates.Add(entry.ChipItemId);
-        }
-        if (reloadUnlocked)
-        {
-            void AddPool(string[] pool)
-            {
-                for (int i = 0; i < pool.Length; i++)
-                {
-                    var id = StockItem.Item(pool[i]);
-                    if (seen.Add(id) && items.TryGet(id, out _))
-                        candidates.Add(id);
-                }
-            }
-            AddPool(ReloadNetworkContent.ChipIds22);
-            AddPool(ReloadNetworkContent.ChipIds10);
-            AddPool(ReloadNetworkContent.ChipIds12);
-            AddPool(ReloadNetworkContent.ChipIds25);
         }
         var owned = new HashSet<ResourceId>();
         foreach (var ownedItem in shop.OwnedItems())
@@ -237,8 +232,8 @@ public static class GunOrderItemReward
         int failures = 0;
         for (int i = 0; i < MaxItemsPerFill && placedValue < targetValue && failures < MaxPlacementFailures; i++)
         {
-            int roll = rng.Next((int)Math.Min(int.MaxValue, totalWeight));
-            int cumulative = 0;
+            long roll = totalWeight <= int.MaxValue ? rng.Next((int)totalWeight) : (long)(rng.NextDouble() * totalWeight);
+            long cumulative = 0;
             ResourceId chosen = pool[pool.Count - 1].ItemId;
             for (int j = 0; j < pool.Count; j++)
             {
@@ -316,6 +311,7 @@ public static class GunOrderItemReward
 
     internal static void RegisterVanillaDefaults(RegistrationPlan plan)
     {
+        EquipmentCommission.RegisterOrderFactions(plan);
         plan.OnRegister(BuiltInFlows.GunModCalibers, static w =>
             w.Register(new GunModCaliberDefinition(
                 new ResourceId(ResourceId.VanillaSource, "gun_mod_caliber", "gl"),
@@ -324,13 +320,18 @@ public static class GunOrderItemReward
 
         plan.OnRegister(BuiltInFlows.GunOrderRewardChips, static w =>
         {
-            for (int i = 0; i < DefaultGunsmithChipIds.Count; i++)
+            void Add(IReadOnlyList<string> keys, bool requiresReloading)
             {
-                string key = DefaultGunsmithChipIds[i];
-                w.Register(new GunOrderRewardChipDefinition(
-                    new ResourceId(ResourceId.VanillaSource, "gun_order_reward_chip", key),
-                    StockItem.Item(key)));
+                foreach (var key in keys)
+                    w.Register(new GunOrderRewardChipDefinition(
+                        new ResourceId(ResourceId.VanillaSource, "gun_order_reward_chip", key),
+                        StockItem.Item(key), requiresReloading));
             }
+            Add(DefaultGunsmithChipIds, false);
+            Add(ReloadNetworkContent.ChipIds22, true);
+            Add(ReloadNetworkContent.ChipIds10, true);
+            Add(ReloadNetworkContent.ChipIds12, true);
+            Add(ReloadNetworkContent.ChipIds25, true);
         });
 
         plan.OnRegister(BuiltInFlows.GunOrderBulkGoods, static w =>

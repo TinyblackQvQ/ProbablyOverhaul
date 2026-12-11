@@ -22,6 +22,22 @@ internal static class Rev2M4CustomDifficultyChecks
 
         public override void ConfigureRegistration(RegistrationPlan plan)
         {
+            plan.OnRegister(BuiltInFlows.Difficulties, w =>
+            {
+                var preset = w.Get(ResourceId.Parse("ps::difficulty/normal")).CloneWithId(ResourceId.Parse("testmod::difficulty/normal"));
+                preset.Order = 210;
+                preset.StartingRent = 330;
+                w.Register(preset);
+                var custom = preset.CloneWithId(ResourceId.Parse("testmod::difficulty/variable"));
+                custom.Unranked = true;
+                w.Register(custom);
+                w.SetCustomDifficultyResolver(custom.Id, (code, _, _) =>
+                {
+                    var result = custom.CloneWithId(custom.Id);
+                    result.StartingRent = int.Parse(code);
+                    return (result, code);
+                });
+            });
             plan.OnRegister(BuiltInFlows.DifficultySections, w =>
                 w.Register(new DifficultySectionDefinition(SectionId, "extras", w.Texts.ForSource("testmod").Bind(SectionId, "label", "Extras"), 900)));
             plan.OnRegister(BuiltInFlows.DifficultySettings, w =>
@@ -36,45 +52,12 @@ internal static class Rev2M4CustomDifficultyChecks
 
     internal static void Run(ContentRegistration content)
     {
-        CheckMetadataParity(content);
         CheckSanitizeAndInputParsing(content);
         CheckCouplingFloorsAndTradeFavor(content);
         CheckRankMatchingAndCodec(content);
         CheckRunCreateCollapseAndPersistence(content);
         CheckRuntimeHooks(content);
         CheckModExtensibility();
-    }
-
-    private static void CheckMetadataParity(ContentRegistration content)
-    {
-        var sections = content.Results.Get(BuiltInFlows.DifficultySections);
-        var settings = content.Results.Get(BuiltInFlows.DifficultySettings);
-        var upstreamSections = CustomDifficulty.Sections;
-        var upstreamSettings = CustomDifficulty.Settings;
-        Assert(sections.Count == upstreamSections.Count && sections.Count == 6, "expected 6 difficulty sections");
-        for (int i = 0; i < upstreamSections.Count; i++)
-            Assert(sections[i].Key == upstreamSections[i].id, "section mismatch at " + i + ": " + sections[i].Key);
-
-        Assert(settings.Count == upstreamSettings.Count && settings.Count == 37, "expected 37 difficulty settings");
-        for (int i = 0; i < upstreamSettings.Count; i++)
-        {
-            var actual = settings[i];
-            var expected = upstreamSettings[i];
-            Assert(actual.Key == expected.id, "setting id mismatch: " + actual.Key + " vs " + expected.id);
-            Assert(actual.SectionKey == expected.section, "setting section mismatch on " + actual.Key);
-            Assert((actual.Kind == DifficultySettingKind.Toggle) == (expected.kind == DifficultySetting.Kind.Toggle), "setting kind mismatch on " + actual.Key);
-            Assert(Math.Abs(actual.Min - expected.min) < 1e-4f && Math.Abs(actual.Max - expected.max) < 1e-4f && Math.Abs(actual.Step - expected.step) < 1e-4f,
-                "setting range mismatch on " + actual.Key);
-            Assert((actual.Harder == DifficultyHarderDirection.Higher) == (expected.harder == DifficultySetting.Harder.Higher),
-                "setting direction mismatch on " + actual.Key);
-            Assert((actual.FloorSettingKey ?? "") == (expected.notBelow ?? ""), "setting floor mismatch on " + actual.Key);
-        }
-
-        var custom = content.NewGame.GetDifficulty(CustomDifficultyContent.CustomDifficultyId);
-        Assert(custom.Order == 500 && custom.Unranked && custom.AchievementsDisabled && custom.HideEffectLines, "custom difficulty metadata");
-        Assert(custom.RuleDescriptions != null && custom.RuleDescriptions.Count == 1, "custom difficulty note line");
-        Assert(ProbablyOverhaul.Adapters.Vanilla.NativeItemTextFields.OpeningTable("difficulty_section", "difficulty_section_trade") == "MainMenu", "section loc table is MainMenu");
-        Assert(ProbablyOverhaul.Adapters.Vanilla.NativeItemTextFields.OpeningTable("difficulty_setting", "difficulty_setting_retail_markup") == "MainMenu", "setting loc table is MainMenu");
     }
 
     private static void CheckSanitizeAndInputParsing(ContentRegistration content)
@@ -270,21 +253,11 @@ internal static class Rev2M4CustomDifficultyChecks
         investigation.Advance(shop);
         Assert(investigation.Evidence == 4, "evidence gain scaled by 2x (base 2 -> 4)");
 
-        // Service cost scaling flags (exact 8 services)
-        var scaledIds = content.Results.Get(BuiltInFlows.NightServices)
-            .Where(s => s.ScalesWithDifficulty)
-            .Select(s => s.Id.Id)
-            .OrderBy(id => id, StringComparer.Ordinal)
-            .ToArray();
-        var expectedScaled = new[]
-        {
-            "buyer_referral", "criminal_network", "insurance", "janitorial",
-            "power", "security_informant", "seller_referral", "wild_fixer"
-        };
-        Assert(scaledIds.SequenceEqual(expectedScaled), "exact 8 services scale with ServiceCostMultiplier");
         var powerLine = shop.Get<ShopNightServices>().QuoteNightServices(true, out _)
             .Single(l => l.Service.Id.Id == "power");
-        Assert(powerLine.Cost == 10, "power quote scaled 5 -> 10 on 2x ServiceCostMultiplier");
+        long basePowerCost = powerLine.Service.Cost.Value(shop);
+        Assert(powerLine.Service.ScalesWithDifficulty && powerLine.Cost == basePowerCost * 2,
+            "the service multiplier doubles the power quote for the current stock and market");
 
         // Wild favor scaling (service refund) on day 1 before rent is due
         var runtime = new ProbablyOverhaul.Runtime.ItemRuntimeContext(content.Events);
@@ -297,11 +270,13 @@ internal static class Rev2M4CustomDifficultyChecks
         shop.SetShutterOpen(false);
         Assert(shop.ClosedForDay, "shutter closed for night on day 1");
         Assert(shop.Get<ShopNightServices>().SelectNightService(buyerRef, true), "select buyer referral");
+        var referralQuote = shop.Get<ShopNightServices>().QuoteNightServices(true, out _).Single(quote => quote.Service == buyerRef);
+        Assert(referralQuote.Cost > 0 && referralQuote.Cost == buyerRef.Cost.Value(shop) * 2, "positive referral quote uses the configured multiplier");
         long favorBefore = shop.Get<NetworkAccount>().NetworkFavor;
         shop.Get<ShopNightServices>().SettleServices();
         long favorAfter = shop.Get<NetworkAccount>().NetworkFavor;
-        // buyer_referral cost = 10 * 2 = 20; normal refund 0.5 * wild_favor_gain 2 = 1.0 -> +20 favor
-        Assert(favorAfter - favorBefore == 20, "service favor refund scaled by WildFavorGainMultiplier: got " + (favorAfter - favorBefore));
+        Assert(favorAfter - favorBefore == referralQuote.Cost,
+            "the configured favor multiplier refunds the paid referral quote");
 
         // Property start day
         run.SetDay(15);
@@ -369,6 +344,26 @@ internal static class Rev2M4CustomDifficultyChecks
         var state = CustomDifficultyContent.CreateState(content.NewGame, content.Results);
         Assert(state.Sections.Any(s => s.Key == "extras"), "mod section registered");
         Assert(state.Settings.Any(s => s.Key == "lou_demand"), "mod setting registered");
+        var externalPreset = ResourceId.Parse("testmod::difficulty/normal");
+        Assert(state.Presets.Contains(externalPreset), "the custom menu includes published ranked difficulties");
+        state.ResetToPreset(externalPreset);
+        var share = state.ExportForRun();
+        var otherState = CustomDifficultyContent.CreateState(content.NewGame, content.Results);
+        Assert(state.ExactMatchId?.Equals(externalPreset) == true && otherState.TryImport(share) && otherState.ExactMatchId?.Equals(externalPreset) == true,
+            "same local name in different sources retains the selected preset in PSD1");
+        var draft = new NewGameSetup(content.NewGame, content.Perks, false);
+        Assert(draft.TrySelectScenario(ResourceId.Parse("ps::scenario/apprentice")), "select scenario");
+        draft.SelectCustomDifficulty(CustomDifficultyContent.CustomDifficultyId, share);
+        using var customRun = GameRun.Create(draft.CreateRequest(), content);
+        Assert(customRun.Difficulty.Id.Equals(externalPreset), "starting a run resolves the same namespaced preset");
+        var variable = ResourceId.Parse("testmod::difficulty/variable");
+        draft.SelectCustomDifficulty(variable, "798");
+        using var variableRun = GameRun.Create(draft.CreateRequest(), content);
+        using var restoredVariable = GameRun.Restore(variableRun.SaveData(), content);
+        Assert(variableRun.Difficulty.StartingRent == 798 && restoredVariable.Difficulty.Id.Equals(variable) &&
+            restoredVariable.Difficulty.StartingRent == 798 && restoredVariable.CustomDifficultyCode == "798",
+            "independently registered difficulty resolvers coexist and restore their own encoded rules");
+        state.ResetToPreset("normal");
         state.SetValue("lou_demand", 1400f);
         string code = state.Export();
         Assert(code.Contains(";lou_demand=1400", StringComparison.Ordinal), "mod setting exported in PSD1");

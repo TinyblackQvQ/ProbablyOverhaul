@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using ProbablyOverhaul.Resources;
 
@@ -39,7 +40,9 @@ public class CustomDifficultyState
         this.catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         Sections = sections ?? throw new ArgumentNullException(nameof(sections));
         Settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        this.presets = presets ?? CustomDifficultyContent.DefaultPresetIds;
+        this.presets = Array.AsReadOnly(presets?.ToArray() ?? catalog.Difficulties
+            .Where(preset => !preset.Unranked && !preset.Id.Equals(CustomDifficultyContent.CustomDifficultyId))
+            .OrderBy(preset => preset.Order).Select(preset => preset.Id).ToArray());
         ResetToPreset("normal");
     }
 
@@ -154,7 +157,7 @@ public class CustomDifficultyState
 
     public DifficultyDefinition BuildDefinition()
     {
-        string templateKey = matchedPresetId?.Id ?? basePreset;
+        string templateKey = matchedPresetId is { } id ? PresetKey(id) : basePreset;
         var template = ResolvePresetDefinition(templateKey)
             ?? throw new InvalidOperationException("No base difficulty preset registered.");
         catalog.TryGetDifficulty(CustomDifficultyContent.CustomDifficultyId, out var customMeta);
@@ -197,7 +200,7 @@ public class CustomDifficultyState
 
     public string ExportForRun()
     {
-        if (matchedPresetId.HasValue) basePreset = matchedPresetId.Value.Id;
+        if (matchedPresetId.HasValue) basePreset = PresetKey(matchedPresetId.Value);
         return Export();
     }
 
@@ -210,7 +213,7 @@ public class CustomDifficultyState
         string[] parts = trimmed.Substring(prefix.Length).Split(';');
         if (parts.Length == 0 || string.IsNullOrWhiteSpace(parts[0])) return false;
 
-        string normalizedBase = NormalizePreset(parts[0].Trim().ToLowerInvariant());
+        string normalizedBase = NormalizePreset(parts[0].Trim());
         var parsed = new Dictionary<string, float>(StringComparer.Ordinal);
         for (int i = 1; i < parts.Length; i++)
         {
@@ -260,7 +263,7 @@ public class CustomDifficultyState
         {
             var candidate = presets[i];
             if (!catalog.TryGetDifficulty(candidate, out _)) continue;
-            if (CompareToPreset(candidate.Id, out bool equal) && equal)
+            if (CompareToPreset(PresetKey(candidate), out bool equal) && equal)
             {
                 matchedPresetId = candidate;
                 exactMatch = true;
@@ -271,7 +274,7 @@ public class CustomDifficultyState
         {
             var candidate = presets[i];
             if (!catalog.TryGetDifficulty(candidate, out _)) continue;
-            if (CompareToPreset(candidate.Id, out _))
+            if (CompareToPreset(PresetKey(candidate), out _))
             {
                 matchedPresetId = candidate;
                 return;
@@ -293,26 +296,35 @@ public class CustomDifficultyState
         return true;
     }
 
-    private string NormalizePreset(string presetId)
+    public void ResetToPreset(ResourceId id) => ResetToPreset(PresetKey(id));
+
+    private static string PresetKey(ResourceId id) => id.Source == ResourceId.VanillaSource ? id.Id :
+        id.FullId.Replace("%", "%25").Replace(";", "%3B");
+
+    private string NormalizePreset(string key)
     {
-        if (!string.IsNullOrEmpty(presetId))
+        ResourceId? legacy = null;
+        bool ambiguous = false;
+        foreach (var preset in presets)
         {
-            for (int i = 0; i < presets.Count; i++)
-                if (string.Equals(presets[i].Id, presetId, StringComparison.Ordinal))
-                    return presets[i].Id;
+            if (preset.Source == ResourceId.VanillaSource && string.Equals(preset.Id, key, StringComparison.OrdinalIgnoreCase))
+                return preset.Id;
+            if (string.Equals(PresetKey(preset), key, StringComparison.Ordinal)) return PresetKey(preset);
+            if (string.Equals(preset.Id, key, StringComparison.OrdinalIgnoreCase))
+            {
+                ambiguous |= legacy.HasValue;
+                legacy = preset;
+            }
         }
-        return "normal";
+        return !ambiguous && legacy.HasValue ? PresetKey(legacy.Value) : "normal";
     }
 
     private DifficultyDefinition ResolvePresetDefinition(string presetId)
     {
         string normalized = NormalizePreset(presetId);
-        for (int i = 0; i < presets.Count; i++)
-            if (string.Equals(presets[i].Id, normalized, StringComparison.Ordinal) &&
-                catalog.TryGetDifficulty(presets[i], out var definition))
-                return definition;
-        var normalId = new ResourceId(ResourceId.VanillaSource, "difficulty", "normal");
-        if (catalog.TryGetDifficulty(normalId, out var normal)) return normal;
+        foreach (var preset in presets)
+            if (PresetKey(preset) == normalized && catalog.TryGetDifficulty(preset, out var definition)) return definition;
+        if (catalog.TryGetDifficulty(CustomDifficultyContent.NormalDifficultyId, out var normal)) return normal;
         return catalog.Difficulties.Count > 0 ? catalog.Difficulties[0] : null;
     }
 }

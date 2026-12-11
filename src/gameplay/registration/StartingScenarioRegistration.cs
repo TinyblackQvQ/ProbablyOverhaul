@@ -1,4 +1,5 @@
 using System;
+using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.NewGame;
 
@@ -25,5 +26,13 @@ public static class StartingScenarioRegistration
     {
         writer.RequireActive();
         writer.NewGame.CustomDifficultyResolver = resolver;
+    }
+
+    /// <summary>Register a share-code resolver for a specific difficulty in this content batch.</summary>
+    public static void SetCustomDifficultyResolver(this Content.DefinitionWriter<DifficultyDefinition> writer, ResourceId id,
+        Func<string, NewGameCatalog, bool, (DifficultyDefinition Resolved, string CanonicalCode)> resolver)
+    {
+        writer.Get(id);
+        writer.NewGame.SetDifficultyResolver(id, resolver);
     }
 }

@@ -267,7 +267,7 @@ public static class CustomDifficultyContent
                 RuleDescriptions = new[] { note }
             };
             w.Register(custom);
-            w.SetCustomDifficultyResolver((code, catalog, collapseExactMatch) =>
+            w.SetCustomDifficultyResolver(custom.Id, (code, catalog, collapseExactMatch) =>
             {
                 var state = new CustomDifficultyState(catalog, sections, settings);
                 state.TryImport(code);

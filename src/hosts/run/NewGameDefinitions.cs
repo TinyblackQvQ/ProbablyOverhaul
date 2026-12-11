@@ -238,7 +238,8 @@ public sealed class NewGameCatalog
 {
     private readonly List<StartingScenarioDefinition> scenarios = new List<StartingScenarioDefinition>();
     private readonly List<DifficultyDefinition> difficulties = new List<DifficultyDefinition>();
-    private Func<string, NewGameCatalog, bool, (DifficultyDefinition Resolved, string CanonicalCode)> customDifficultyResolver;
+    private static readonly ResourceId LegacyCustomDifficulty = new(ResourceId.VanillaSource, "difficulty", "custom");
+    private readonly Dictionary<ResourceId, Func<string, NewGameCatalog, bool, (DifficultyDefinition Resolved, string CanonicalCode)>> resolvers = new();
     public IReadOnlyList<StartingScenarioDefinition> Scenarios { get; }
     public IReadOnlyList<DifficultyDefinition> Difficulties { get; }
     public bool IsReady { get; private set; }
@@ -246,12 +247,18 @@ public sealed class NewGameCatalog
 
     public Func<string, NewGameCatalog, bool, (DifficultyDefinition Resolved, string CanonicalCode)> CustomDifficultyResolver
     {
-        get => customDifficultyResolver;
-        set
-        {
-            if (IsReady) throw new InvalidOperationException("New game registration has ended.");
-            customDifficultyResolver = value;
-        }
+        get => GetDifficultyResolver(LegacyCustomDifficulty);
+        set => SetDifficultyResolver(LegacyCustomDifficulty, value);
+    }
+
+    internal Func<string, NewGameCatalog, bool, (DifficultyDefinition Resolved, string CanonicalCode)> GetDifficultyResolver(ResourceId id) =>
+        resolvers.TryGetValue(id, out var value) ? value : null;
+
+    internal void SetDifficultyResolver(ResourceId id, Func<string, NewGameCatalog, bool, (DifficultyDefinition Resolved, string CanonicalCode)> resolver)
+    {
+        if (IsReady) throw new InvalidOperationException("New game registration has ended.");
+        if (resolver == null) resolvers.Remove(id);
+        else resolvers[id] = resolver;
     }
 
     internal Func<IRunWorldCalendar> CreateCalendar { get; set; }

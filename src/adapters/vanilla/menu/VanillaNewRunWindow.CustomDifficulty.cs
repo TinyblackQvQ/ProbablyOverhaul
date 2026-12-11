@@ -125,7 +125,7 @@ internal sealed partial class VanillaNewRunWindow
                 {
                     if (!IsActivePage()) return;
                     NewGameUIElements.PlayClick();
-                    customDifficulty.ResetToPreset(key);
+                    customDifficulty.ResetToPreset(presetId);
                     RefreshAll();
                     SetStatus(string.Empty);
                 });

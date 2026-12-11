@@ -385,7 +385,7 @@ internal static partial class WaterMerchants
     private static bool HasSupplementalItem(ShopSession shop, Resources.ResourceId itemId)
     {
         bool found = false;
-        shop.CollectSupplementalNightItems(item => { if (item.Definition.Id.Equals(itemId)) found = true; });
+        shop.CollectStoredPlayerItems(item => { if (item.Definition.Id.Equals(itemId)) found = true; });
         return found;
     }
 

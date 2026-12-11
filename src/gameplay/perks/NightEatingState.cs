@@ -49,6 +49,7 @@ public class NightEatingState : IHostStateComponent, INightEatingState
     private readonly Player player;
     private readonly I18n.TextRef ateReportText;
     private int balance = StartKcal;
+    private bool settling;
 
     public NightEatingState(Player player, I18n.TextRef ateReportText = null)
     {
@@ -150,11 +151,17 @@ public class NightEatingState : IHostStateComponent, INightEatingState
 
     public IGameItem SettleNight(ShopSession shop, Random random = null)
     {
-        if (shop == null || !player.Properties.GetOrDefault(ActiveProperty)) return null;
+        if (settling || shop?.Player != player || !player.Properties.GetOrDefault(ActiveProperty)) return null;
+        settling = true;
+        try { return Settle(shop, random ?? GameplayRandom.Current); }
+        finally { settling = false; }
+    }
+
+    private IGameItem Settle(ShopSession shop, Random rng)
+    {
         int burn = Math.Max(0, BurnPerNight.Value);
         int maxDeficit = Math.Max(0, MaxDeficit.Value);
         balance = (int)Math.Max(-maxDeficit, (long)balance - burn);
-        var rng = random ?? GameplayRandom.Current;
         int chance = TriggerChance;
         if (chance <= 0 || rng.Next(100) >= chance) return null;
 
@@ -163,7 +170,7 @@ public class NightEatingState : IHostStateComponent, INightEatingState
         var candidates = new List<(IGameItem Item, int Kcal)>();
         var pool = shop.OwnedItems();
         var seen = new HashSet<IGameItem>(pool, ItemReferenceComparer.Instance);
-        shop.CollectSupplementalNightItems(item => { if (seen.Add(item)) pool.Add(item); });
+        shop.CollectStoredPlayerItems(item => { if (seen.Add(item)) pool.Add(item); });
         foreach (var item in pool)
         {
             if (policy != null && !policy.IsItemEligible.Value(shop, item)) continue;
@@ -174,15 +181,29 @@ public class NightEatingState : IHostStateComponent, INightEatingState
         if (candidates.Count == 0) return null;
 
         var chosen = policy != null
-            ? policy.SelectTarget.Value(shop, candidates, rng)
+            ? policy.SelectTarget.Value(shop, candidates.AsReadOnly(), rng)
             : DefaultSelectTarget(shop, candidates, rng);
-        if (chosen.Item == null || chosen.Item.Lifecycle != ItemLifecycle.Alive || chosen.Kcal <= 0) return null;
+        if (chosen.Item == null || chosen.Item.Lifecycle != ItemLifecycle.Alive ||
+            !candidates.Exists(candidate => ReferenceEquals(candidate.Item, chosen.Item) && candidate.Kcal == chosen.Kcal)) return null;
+        if (chosen.Item.Components.Possession is { } title && !ReferenceEquals(title, player.HeldItems)) return null;
+        if (!player.HeldItems.Contains(chosen.Item))
+        {
+            bool stored = false;
+            shop.CollectStoredPlayerItems(item => stored |= ReferenceEquals(item, chosen.Item));
+            if (!stored) return null;
+        }
         AddCalories(chosen.Kcal);
-        if (policy != null) policy.OnItemConsumed.Value(shop, chosen.Item, chosen.Kcal);
-        else if (shop.TryGet<ShopNightServices>(out var night))
-            night.AddNightReportLine(ateReportText ?? shop.Texts.Bind(ReportId, "ate"), chosen.Item.DisplayName);
-        ItemConsumed?.Invoke(shop, chosen.Item, chosen.Kcal);
-        if (chosen.Item.Lifecycle == ItemLifecycle.Alive) chosen.Item.Destroy();
+        try
+        {
+            if (policy != null) policy.OnItemConsumed.Value(shop, chosen.Item, chosen.Kcal);
+            else if (shop.TryGet<ShopNightServices>(out var night))
+                night.AddNightReportLine(ateReportText ?? shop.Texts.Bind(ReportId, "ate"), chosen.Item.DisplayName);
+            ItemConsumed?.Invoke(shop, chosen.Item, chosen.Kcal);
+        }
+        finally
+        {
+            if (chosen.Item.Lifecycle == ItemLifecycle.Alive) chosen.Item.Destroy();
+        }
         return chosen.Item;
     }
 

@@ -197,10 +197,10 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
 
     private static ItemDefinition PickWeightedServiceGun(List<(ItemDefinition Def, int Weight)> pool, Random random)
     {
-        int total = 0;
+        long total = 0;
         for (int i = 0; i < pool.Count; i++) total += pool[i].Weight;
-        int roll = random.Next(Math.Max(1, total));
-        int acc = 0;
+        long roll = total <= int.MaxValue ? random.Next((int)Math.Max(1L, total)) : (long)(random.NextDouble() * total);
+        long acc = 0;
         for (int i = 0; i < pool.Count; i++)
         {
             acc += pool[i].Weight;
@@ -215,39 +215,35 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
         public bool IsAug => false;
     }
 
-    private static (string Key, string Fallback) FactionSpeakerSpec(ResourceId faction) =>
-        faction.Equals(FactionRanks.Security) ? ("name_security_officer", "Security Officer")
-        : faction.Equals(FactionRanks.Revolution) ? ("name_revolutionary_fighter", "Revolutionary Fighter")
-        : ("name_black_market_thug", "Black Market Thug");
-
-    private string CurrentSpeakerName()
+    internal static void RegisterOrderFactions(RegistrationPlan plan)
     {
-        if (!factionId.HasValue) return name.Value;
-        var (key, fallback) = FactionSpeakerSpec(factionId.Value);
-        string localized = shop.Text("ClientName", key);
-        return string.IsNullOrEmpty(localized) || string.Equals(localized, key, StringComparison.Ordinal) ? fallback : localized;
+        plan.OnRegister(BuiltInFlows.GunOrderFactions, w =>
+        {
+            void Add(ResourceId faction, string key, string fallback, Action<ShopVisit> portrait) =>
+                w.Register(new GunOrderFactionDefinition(faction, (shop, visit) =>
+                {
+                    string localized = shop.Text("ClientName", key);
+                    visit.DisplayName = !string.IsNullOrEmpty(localized) && !string.Equals(localized, key, StringComparison.Ordinal)
+                        ? new DialogueText("ClientName", key)
+                        : new DialogueText(faction, "order_speaker", fallback);
+                    portrait(visit);
+                }));
+            Add(FactionRanks.Market, "name_black_market_thug", "Black Market Thug", CustomerPortraits.BlackMarket);
+            Add(FactionRanks.Revolution, "name_revolutionary_fighter", "Revolutionary Fighter", CustomerPortraits.Revolution);
+            Add(FactionRanks.Security, "name_security_officer", "Security Officer", visit =>
+            {
+                CustomerPortraits.Security(visit);
+                visit.Set<ICustomerIdentity>(new FactionOfficerIdentity());
+            });
+        });
     }
+
+    private string CurrentSpeakerName() => factionId.HasValue ? visit.DisplayName?.ResolveIn(shop.Texts, shop.Text) ?? name.Value : name.Value;
 
     private static void ApplyFactionIdentity(ShopSession shop, ShopVisit visit, ResourceId faction)
     {
-        var (key, fallback) = FactionSpeakerSpec(faction);
-        string localized = shop.Text("ClientName", key);
-        visit.DisplayName = !string.IsNullOrEmpty(localized) && !string.Equals(localized, key, StringComparison.Ordinal)
-            ? new DialogueText("ClientName", key)
-            : new DialogueText(faction, "order_speaker", fallback);
-        if (faction.Equals(FactionRanks.Security))
-        {
-            CustomerPortraits.Security(visit);
-            visit.Set<ICustomerIdentity>(new FactionOfficerIdentity());
-        }
-        else if (faction.Equals(FactionRanks.Revolution))
-        {
-            CustomerPortraits.Revolution(visit);
-        }
-        else
-        {
-            CustomerPortraits.BlackMarket(visit);
-        }
+        if (shop.Catalog.Results.Get(BuiltInFlows.GunOrderFactions).TryGet(faction, out var entry))
+            entry.ApplyIdentity.Value(shop, visit);
         var standing = new FactionTradeReputation(faction, 1.0);
         visit.Set<ICustomerFaction>(standing);
         visit.Set<ITradeReputation>(standing);

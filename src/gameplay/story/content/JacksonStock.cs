@@ -25,8 +25,10 @@ internal static partial class WaterMerchants
             if (chance == 100 || Roll(chance)) OfferJacksonModule(shop,id);
     }
 
-    private static void OfferJacksonTape(ShopSession shop) =>
-        shop.OfferCounterItem(StockItem.Item(CassetteCatalog.PickOrRandomCassetteId(shop, CassetteCatalog.StateCorrupted, GameplayRandom.Current)));
+    private static void OfferJacksonTape(ShopSession shop)
+    {
+        if (CassetteCatalog.PickCassette(shop, CassetteCatalog.StateCorrupted, true) is {} tape) shop.OfferCounterItem(tape);
+    }
 
     private static void OfferNetworkEquipment(ShopSession shop, IItemRegistry catalog, bool first, bool second,
         ItemDefinition scanner, ItemDefinition printer, ItemDefinition analyser, ItemDefinition genetics)
