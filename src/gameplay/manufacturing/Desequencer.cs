@@ -199,7 +199,7 @@ public class Desequencer : ProcessingWorkstation
         KeycardProgramDefinition activeProgram = null;
         if (programsByOutput?.TryGetValue(id, out var mapped) == true)
             activeProgram = mapped;
-        else if (At(Chip)?.TryGet<KeycardProgram>(out var chipComp) == true && chipComp.Definition?.TargetKeycardId.Equals(id) == true)
+        else if (At(Chip)?.TryGet<IKeycardProgram>(out var rawChip) == true && rawChip is KeycardProgram chipComp && chipComp.Definition?.TargetKeycardId.Equals(id) == true)
             activeProgram = chipComp.Definition;
         var stats = ModuleStats.FromBay(Storage, Modules);
         int speed = ComputeSpeed(stats);

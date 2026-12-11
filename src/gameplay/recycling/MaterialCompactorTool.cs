@@ -248,23 +248,24 @@ public class MaterialCompactorTool : Workstation, IMaterialCompactor, ISalvageYi
         {
             if (target.TryGet<IRuinedMachine>(out var machine))
                 return machine.CanDismantleWith(toolId) && RuinedMachineCircuit.SharesOwnership(target, Owner) && !RuinedMachineCircuit.IsInside(Owner, target);
-            if (target.TryGet<RuinedAccessPanel>(out var panel))
+            if (!target.TryGet<ISalvageTarget>(out var salvage)) return false;
+            if (salvage is RuinedAccessPanel panel)
                 return panel.CanPryWith(Owner);
-            if (target.TryGet<RuinedMachinePart>(out var part) && part.Kind == RuinedPartKind.StructuralPanel)
+            if (salvage is RuinedMachinePart { Kind: RuinedPartKind.StructuralPanel } part)
                 return part.CanSalvage(SalvageContent.Welder, Owner);
         }
         else if (toolId.Equals(RecyclingContent.PartsOrganizerId))
         {
-            if (target.TryGet<RuinedAntiTamper>(out var tamper))
+            if (!target.TryGet<ISalvageTarget>(out var salvage)) return false;
+            if (salvage is RuinedAntiTamper tamper)
                 return tamper.CanSalvage(SalvageContent.Screwdriver, Owner);
-            if (target.TryGet<RuinedMachinePart>(out var part) && part.Kind == RuinedPartKind.Screw)
+            if (salvage is RuinedMachinePart { Kind: RuinedPartKind.Screw } part)
                 return part.CanSalvage(SalvageContent.Screwdriver, Owner);
-            if (SharesPlayerOwner(target) && target.TryGet<ISalvageTarget>(out var salvage))
-                return salvage.CanSalvage(SalvageContent.Screwdriver, Owner);
+            return SharesPlayerOwner(target) && salvage.CanSalvage(SalvageContent.Screwdriver, Owner);
         }
         else if (toolId.Equals(RecyclingContent.WireSpoolerId))
         {
-            if (target.TryGet<RuinedMachinePart>(out var part) && part.Kind == RuinedPartKind.Wire)
+            if (target.TryGet<ISalvageTarget>(out var salvage) && salvage is RuinedMachinePart { Kind: RuinedPartKind.Wire } part)
                 return part.CanSalvage(SalvageContent.Cutter, Owner);
         }
         return false;
@@ -283,13 +284,14 @@ public class MaterialCompactorTool : Workstation, IMaterialCompactor, ISalvageYi
                 ItemSound.Play(Owner, WelderSound);
                 return true;
             }
-            if (target.TryGet<RuinedAccessPanel>(out var panel))
+            if (!target.TryGet<ISalvageTarget>(out var salvage)) return false;
+            if (salvage is RuinedAccessPanel panel)
             {
                 if (!panel.TryPry(Owner)) return false;
                 ItemSound.Play(Owner, GameAudio.Ratchet);
                 return true;
             }
-            if (target.TryGet<RuinedMachinePart>(out var part) && part.Kind == RuinedPartKind.StructuralPanel)
+            if (salvage is RuinedMachinePart { Kind: RuinedPartKind.StructuralPanel } part)
             {
                 if (!part.TryCutPlating(Owner)) return false;
                 ItemSound.Play(Owner, WelderSound);
@@ -298,24 +300,25 @@ public class MaterialCompactorTool : Workstation, IMaterialCompactor, ISalvageYi
         }
         else if (toolId.Equals(RecyclingContent.PartsOrganizerId))
         {
-            if (target.TryGet<RuinedAntiTamper>(out var tamper))
+            if (!target.TryGet<ISalvageTarget>(out var salvage)) return false;
+            if (salvage is RuinedAntiTamper tamper)
             {
                 if (!tamper.TryExtract(Owner)) return false;
                 ItemSound.Play(Owner, GameAudio.Ratchet);
                 return true;
             }
-            if (target.TryGet<RuinedMachinePart>(out var part) && part.Kind == RuinedPartKind.Screw)
+            if (salvage is RuinedMachinePart { Kind: RuinedPartKind.Screw } part)
             {
                 if (!part.TryUnscrew(Owner)) return false;
                 ItemSound.Play(Owner, GameAudio.Ratchet);
                 return true;
             }
-            if (SharesPlayerOwner(target) && target.TryGet<ISalvageTarget>(out var salvage) && salvage.CanSalvage(SalvageContent.Screwdriver, Owner))
+            if (SharesPlayerOwner(target) && salvage.CanSalvage(SalvageContent.Screwdriver, Owner))
                 return salvage.TrySalvage(SalvageContent.Screwdriver, Owner);
         }
         else if (toolId.Equals(RecyclingContent.WireSpoolerId))
         {
-            if (target.TryGet<RuinedMachinePart>(out var part) && part.Kind == RuinedPartKind.Wire)
+            if (target.TryGet<ISalvageTarget>(out var salvage) && salvage is RuinedMachinePart { Kind: RuinedPartKind.Wire } part)
             {
                 bool cut = singleWireMode
                     ? part.TryCutWire(Owner)
