@@ -19,7 +19,7 @@ if (item.TryGet<IRationCharge>(out var charge))
 
 从零编写带存档与提示栏的组件，请先看 [4. 编写物品组件与存档状态](/guide/getting-started/components-and-state)。
 
-## 1. 需显式注册的公开能力契约 · 262
+## 1. 需显式注册的公开能力契约（262）
 
 <TableFilter placeholder="搜索物品能力契约、实现类型或所属模块...">
 

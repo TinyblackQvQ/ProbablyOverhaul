@@ -14,7 +14,7 @@ aside: false
 - 为自定义机器注册内置说明书条目（`MachineManuals`）与窗口分区渲染器（`MachineSectionTypes`）。
 
 ::: tip 设计说明与使用示例
-深入原理与代码示例请参考 [机器通用能力与模组指南](/gameplay/machines)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+深入原理与代码示例请参考 [教程：工作台与槽位框架](/guide/machines/workstations)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
 :::
 
 ```mermaid

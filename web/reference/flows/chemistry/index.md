@@ -15,7 +15,7 @@ aside: false
 - 添加化学精制机的输出配方（`FinishingRecipe.Definitions`）或自定义店铺水源（`ShopWaterSources`）。
 
 ::: tip 设计说明与使用示例
-深入原理与代码示例请参考 [化学系统指南：物质、容器与化学反应](/gameplay/chemistry/index)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+深入原理与代码示例请参考 [化学系统教程：从容器、物质到机器](/guide/chemistry/containers)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
 :::
 
 > 相关索引：子板块：[净水处理](/reference/flows/chemistry/purifier)

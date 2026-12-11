@@ -14,7 +14,7 @@ aside: false
 - 扩展 RAS 水体净化配方或处理剂规则（`RasRemediations`）。
 
 ::: tip 设计说明与使用示例
-深入原理与代码示例请参考 [动物基因、RAS 与养殖指南](/gameplay/agriculture/animals)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+深入原理与代码示例请参考 [教程：鱼种与鱼苗](/guide/livestock/aquaculture/species)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
 :::
 
 > 相关索引：[动物基因（AnimalGenes）](/reference/flows/agriculture/genetics#animal_genes) · [化学与液体底座](/reference/flows/chemistry/)

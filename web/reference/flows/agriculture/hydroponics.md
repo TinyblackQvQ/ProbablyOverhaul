@@ -14,7 +14,7 @@ aside: false
 - 配合 `IHydroponicModule` 扩展收获前的基因性状或违禁分类处理。
 
 ::: tip 设计说明与使用示例
-深入原理与代码示例请参考 [植物基因与水培指南](/gameplay/agriculture/plants)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+深入原理与代码示例请参考 [教程：水培作物](/guide/agriculture/crops)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
 :::
 
 > 相关索引：[植物基因（PlantGenes）](/reference/flows/agriculture/genetics#plant_genes)

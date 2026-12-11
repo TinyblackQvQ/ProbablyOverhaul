@@ -2,7 +2,6 @@ using ProbablyOverhaul.Resources;
 
 namespace SupplyPack;
 
-#region resource-ids
 public static class SupplyIds
 {
     public const string Source = "supplypack";
@@ -18,4 +17,3 @@ public static class SupplyIds
     // 引用原版内置物品，来源 "ps" 等价于 "probablystolen"
     public static readonly ResourceId VanillaRedBeer = new("ps", "item", "red_beer");
 }
-#endregion

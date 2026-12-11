@@ -13,7 +13,7 @@ aside: false
 - 扩展围栏内动物在店铺活动区间的移动或迁移判定（`EnclosureMovement`）。
 
 ::: tip 设计说明与使用示例
-深入原理与代码示例请参考 [动物基因、RAS 与养殖指南](/gameplay/agriculture/animals)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+深入原理与代码示例请参考 [教程：围栏与移动规则](/guide/livestock/enclosures)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
 :::
 
 > 相关索引：[动物基因（AnimalGenes）](/reference/flows/agriculture/genetics#animal_genes)

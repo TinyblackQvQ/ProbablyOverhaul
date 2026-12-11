@@ -17,7 +17,7 @@
 
 在 `BuiltInFlows.Assets` 阶段通过 `AssetWriter` 登记文件：
 
-<<< @/../examples/SupplyPack/SupplyPackContent.cs#register-assets
+<<< @/../examples/SupplyPack/SupplyAssets.cs
 
 三种写法各司其职：
 
@@ -34,7 +34,7 @@
 
 音频存在 `.ogg`、`.wav`、`.mp3` 等多种扩展名，因此在 `BuiltInFlows.Audio` 中直接传入完整相对路径：
 
-<<< @/../examples/SupplyPack/SupplyPackContent.cs#register-audio
+<<< @/../examples/SupplyPack/SupplyAudio.cs
 
 `RegisterSound` 的第三个可选参数为 `AudioLoadMode`（默认 `AudioLoadMode.Auto`），短促交互音效可直接省略。
 
@@ -63,7 +63,7 @@ CSV 格式要点：
 
 条目很少、或者希望在脱离 CSV 文件时仍保有默认文案时，可以直接调用 `TextCatalog.Register`：
 
-<<< @/../examples/SupplyPack/SupplyPackContent.cs#register-texts-code
+<<< @/../examples/SupplyPack/InlineFallbackTexts.cs
 
 ### 用 `TextRef` 绑定并在切换语言时即时生效
 

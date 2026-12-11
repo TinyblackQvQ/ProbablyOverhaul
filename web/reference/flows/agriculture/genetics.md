@@ -14,7 +14,7 @@ aside: false
 - 为鱼类或饲养动物新增生长、繁殖或外观基因（`AnimalGenes`）。
 
 ::: tip 设计说明与使用示例
-深入原理与代码示例请参考 [植物基因与水培指南](/gameplay/agriculture/plants)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+深入原理与代码示例请参考 [教程：植物基因](/guide/agriculture/plant-genes)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
 :::
 
 ```mermaid

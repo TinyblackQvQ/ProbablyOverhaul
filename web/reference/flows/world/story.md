@@ -14,7 +14,7 @@ aside: false
 - 编排按日期或标记触发的剧情事件与日程安排（`StoryEvents`、`StoryCalendar`）。
 
 ::: tip 设计说明与使用示例
-深入原理与代码示例请参考 [剧情与日程指南](/player-shop/story-and-schedule)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+深入原理与代码示例请参考 [教程：顾客定义与来访](/guide/player-shop/customers)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
 :::
 
 ```mermaid

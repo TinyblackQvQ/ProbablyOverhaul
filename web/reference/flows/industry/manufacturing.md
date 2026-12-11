@@ -14,7 +14,7 @@ aside: false
 - 添加制瓶机配方（`BottlePrinterRecipes`）或新增门禁卡等级/程序（`KeycardPrograms`）。
 
 ::: tip 设计说明与使用示例
-深入原理与代码示例请参考 [制造系统、熔炉与 3D 打印机指南](/gameplay/manufacturing/index)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+深入原理与代码示例请参考 [教程：金属材料与纯度](/guide/manufacturing/metals)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
 :::
 
 ```mermaid

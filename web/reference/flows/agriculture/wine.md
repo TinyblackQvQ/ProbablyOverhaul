@@ -13,7 +13,7 @@ aside: false
 - 新增浆果发酵配方、酿造参数与成品酒定义（`WineRecipes`）。
 
 ::: tip 设计说明与使用示例
-深入原理与代码示例请参考 [酿酒系统指南](/gameplay/wine)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+深入原理与代码示例请参考 [教程：酒液与原料](/guide/agriculture/wine/ingredients)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
 :::
 
 > 相关索引：[化学与液体底座](/reference/flows/chemistry/)

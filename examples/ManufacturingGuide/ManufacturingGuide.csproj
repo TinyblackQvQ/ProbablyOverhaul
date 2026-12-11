@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>10</LangVersion>
+    <AssemblyName>ManufacturingGuide</AssemblyName>
+    <RootNamespace>ManufacturingGuide</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\ProbablyOverhaul.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+    <Reference Include="Assembly-CSharp;Newtonsoft.Json;UnityEngine.CoreModule">
+      <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

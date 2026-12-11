@@ -14,7 +14,7 @@ aside: false
 - 调整滤芯专属去除标记，使特定滤芯能清除指定污染物。
 
 ::: tip 设计说明与使用示例
-深入原理与代码示例请参考 [净水与瓶子打印机指南](/gameplay/chemistry/purifier)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+深入原理与代码示例请参考 [净水教程：物质孔径与过滤器](/guide/chemistry/purifier/particle-size)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
 :::
 
 > 相关索引：[化学与液体底座](/reference/flows/chemistry/)

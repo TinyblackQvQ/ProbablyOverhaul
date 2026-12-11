@@ -17,7 +17,7 @@ int baseMoney = player.Get<PlayerProperties>().Get(myPropertyKey);
 
 完整挂载步骤见 [6. 宿主服务与事件协作](/guide/getting-started/events-and-hosts)。
 
-## 默认挂载的公开契约 · 16
+## 默认挂载的公开契约（16）
 
 <TableFilter placeholder="搜索契约、实现类型或所属模块...">
 

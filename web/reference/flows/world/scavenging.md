@@ -14,7 +14,7 @@ aside: false
 - 添加外出事件（`OutingEvents`）或调整隐藏储物箱策略。
 
 ::: tip 设计说明与使用示例
-深入原理与代码示例请参考 [外出与地点事件指南](/player-shop/outings)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+深入原理与代码示例请参考 [教程：外出地点](/guide/player-shop/destinations)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
 :::
 
 ```mermaid

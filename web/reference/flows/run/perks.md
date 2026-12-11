@@ -14,7 +14,7 @@ aside: false
 - 为既有专精、夜食等特性追加额外候选、豁免条件或热量提供器。
 
 ::: tip 设计说明与使用示例
-深入原理与代码示例请参考 [玩家属性、Perk、开局与难度指南](/player-shop/player-and-perks)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+深入原理与代码示例请参考 [教程：特性](/guide/player-shop/perks)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
 :::
 
 ## 注册流列表（1）

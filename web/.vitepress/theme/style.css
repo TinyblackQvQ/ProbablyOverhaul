@@ -532,3 +532,113 @@
   min-width: 48px;
   font-variant-numeric: tabular-nums;
 }
+
+/* Vue-style global registration style switcher in tutorial sidebar */
+.po-style-switcher {
+  padding: 10px 0 14px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+
+.po-style-switcher__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.po-style-switcher__label {
+  font-weight: 600;
+  color: var(--vp-c-text-2);
+}
+
+.po-style-switcher__help {
+  font-size: 11px;
+  color: var(--po-term-color);
+  text-decoration: underline dotted var(--po-term-underline);
+  text-underline-offset: 2px;
+  cursor: help;
+}
+
+.po-style-switcher__track {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 7px;
+  background: var(--vp-c-bg-soft);
+}
+
+.po-style-switcher__btn {
+  height: 26px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--vp-c-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.po-style-switcher__btn:hover {
+  color: var(--vp-c-text-1);
+}
+
+.po-style-switcher__btn.is-active {
+  background: var(--vp-c-bg);
+  color: var(--po-link-color);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+/* Synchronized dual-style code blocks */
+.po-code-mode {
+  margin: 16px 0;
+}
+
+.po-code-mode__bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 10px 0;
+  border-radius: 8px 8px 0 0;
+  background: var(--vp-code-tab-bg, var(--vp-code-block-bg));
+  border-bottom: 1px solid var(--vp-code-tab-divider, var(--vp-c-divider));
+}
+
+.po-code-mode__tab {
+  position: relative;
+  padding: 6px 10px 7px;
+  border: 0;
+  background: transparent;
+  color: var(--vp-code-tab-text-color, var(--vp-c-text-2));
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.po-code-mode__tab:hover {
+  color: var(--vp-code-tab-hover-text-color, var(--vp-c-text-1));
+}
+
+.po-code-mode__tab.is-active {
+  color: var(--vp-code-tab-active-text-color, var(--vp-c-text-1));
+}
+
+.po-code-mode__tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: -1px;
+  height: 2px;
+  background: var(--po-link-color);
+}
+
+.po-code-mode__pane > div[class*='language-'] {
+  margin-top: 0 !important;
+  border-top-left-radius: 0 !important;
+  border-top-right-radius: 0 !important;
+}
