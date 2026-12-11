@@ -86,10 +86,11 @@ public class GunModPlacementRegistry
         environment = hostEnvironment;
         sources.RemoveAll(static s => s.IsVanilla || s.IsFileBacked);
         vanillaLoaded = false;
-        if (loadModFolders && hostEnvironment?.LoadedMods != null)
+        var loadedMods = loadModFolders ? hostEnvironment?.LoadedMods : null;
+        if (loadedMods != null)
         {
-            for (int i = 0; i < hostEnvironment.LoadedMods.Count; i++)
-                LoadMod(hostEnvironment.LoadedMods[i]);
+            for (int i = 0; i < loadedMods.Count; i++)
+                LoadMod(loadedMods[i]);
         }
         NotifyChanged();
     }
@@ -339,22 +340,26 @@ public class GunModPlacementRegistry
     public bool Reload(GunModPlacementSource source)
     {
         if (source == null || !source.IsFileBacked) return false;
-        source.Placements.Clear();
-        source.Guns.Clear();
-        source.Dirty = false;
+        var parsed = new GunModPlacementSource { Id = source.Id, FilePath = source.FilePath };
         try
         {
-            bool ok = !File.Exists(source.FilePath) ||
-                      GunModPlacementCodec.Parse(File.ReadAllText(source.FilePath, Encoding.UTF8), source, logError, logWarning);
-            NotifyChanged();
-            return ok;
+            if (!GunModPlacementCodec.Parse(File.ReadAllText(source.FilePath, Encoding.UTF8), parsed, logError, logWarning))
+                return false;
         }
+        catch (FileNotFoundException) { }
+        catch (DirectoryNotFoundException) { }
         catch (Exception ex)
         {
             logError?.Invoke($"[GunMods] Cannot read {source.FilePath}: {ex.Message}");
-            NotifyChanged();
             return false;
         }
+        source.Placements.Clear();
+        source.Placements.AddRange(parsed.Placements);
+        source.Guns.Clear();
+        source.Guns.AddRange(parsed.Guns);
+        source.Dirty = false;
+        NotifyChanged();
+        return true;
     }
 
     /// <summary>Expands <paramref name="body"/> by the signed rectangle <c>(cellsX, cellsY, cellsW, cellsH)</c> and reports where <paramref name="body"/>'s origin moves.</summary>

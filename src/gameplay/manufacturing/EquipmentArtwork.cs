@@ -497,7 +497,7 @@ public static class EquipmentArtwork
         if (part == null) return false;
         var partId = part.Definition.Id;
         var bodyId = body.Definition.Id;
-        if (placements != null && placements.Find(bodyId.Id, partId.Id) is { } row)
+        if (placements != null && placements.Find(GunModPlacementCodec.FormatItemKey(bodyId), GunModPlacementCodec.FormatItemKey(partId)) is { } row)
         {
             if (row.ToSpriteResourceId() is not { } spriteId) return false;
             placement = new EquipmentSpritePlacement(spriteId, new Vector2(row.X, row.Y), 0f, 0f, row.NormalizedOrientation, row.Flip, row.Layer);

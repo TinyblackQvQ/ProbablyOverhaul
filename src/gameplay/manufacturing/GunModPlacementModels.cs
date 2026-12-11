@@ -190,6 +190,8 @@ public interface IGunModEnvironment
 /// <summary>Parser, sprite-key helper, and canonical LF 2-space single-line JSON serializer matching vanilla <c>GunModPlacements</c>.</summary>
 public static class GunModPlacementCodec
 {
+    public static string FormatItemKey(ResourceId id) => id.Source == ResourceId.VanillaSource ? id.Id : id.FullId;
+
     public static string FolderName { get; } = "GunMods";
     public static string DefaultFileName { get; } = "placements.json";
     public static string DefaultAtlas { get; } = "Items/items_mod";

@@ -523,7 +523,7 @@ public class EquipmentSockets : ItemComponent, IItemSockets, IEquipmentGrowthPro
         {
             var part = i == changedIndex ? replacement : slots.GetSlot(i).Item;
             if (part?.Lifecycle != ItemLifecycle.Alive) continue;
-            var row = placements != null && Owner != null ? placements.Find(Owner.Definition.Id.Id, part.Definition.Id.Id) : null;
+            var row = placements != null && Owner != null ? placements.Find(GunModPlacementCodec.FormatItemKey(Owner.Definition.Id), GunModPlacementCodec.FormatItemKey(part.Definition.Id)) : null;
             bool shiftsOrigin = row != null ? row.HasFootprint && (row.CellsX < 0 || row.CellsY < 0) : layout[i].ShiftBody;
             if (shiftsOrigin != shiftBody) continue;
             if (row != null)
@@ -639,7 +639,7 @@ public class EquipmentSockets : ItemComponent, IItemSockets, IEquipmentGrowthPro
     protected virtual bool FitsSlot(SlotStorage slots, int index, IGameItem item)
     {
         if (item?.Lifecycle != ItemLifecycle.Alive || !layout[index].AcceptsItem(item, out var part) || ContainsOwner(item)) return false;
-        var tableFit = placements != null && Owner != null ? placements.GetFit(Owner.Definition.Id.Id, item.Definition.Id.Id) : GunModFit.Unknown;
+        var tableFit = placements != null && Owner != null ? placements.GetFit(GunModPlacementCodec.FormatItemKey(Owner.Definition.Id), GunModPlacementCodec.FormatItemKey(item.Definition.Id)) : GunModFit.Unknown;
         if (tableFit == GunModFit.No) return false;
         if (tableFit == GunModFit.Unknown && part != null && !part.Fits(Owner)) return false;
         bool checkDuplicate = !layout[index].AllowDuplicateDefinition;

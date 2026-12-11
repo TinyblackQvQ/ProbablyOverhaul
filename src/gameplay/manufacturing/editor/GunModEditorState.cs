@@ -68,7 +68,6 @@ public class GunModStageOverlay
 /// <summary>Headless-testable state, discovery, code-baseline probing, editing, and persistence engine for the gun mod visual editor.</summary>
 public class GunModEditorState : IDisposable
 {
-    private const string VanillaSourceId = "probablystolen";
 
     public static float AutosaveDelaySeconds { get; } = 0.8f;
     public static float PollIntervalSeconds { get; } = 0.25f;
@@ -118,8 +117,7 @@ public class GunModEditorState : IDisposable
         this.registry = registry ?? throw new ArgumentNullException(nameof(registry));
     }
 
-    public static string FormatItemKey(ResourceId id) =>
-        string.Equals(id.Source, VanillaSourceId, StringComparison.Ordinal) ? id.Id : id.FullId;
+    public static string FormatItemKey(ResourceId id) => GunModPlacementCodec.FormatItemKey(id);
 
     public static int SlotRank(string slot)
     {
@@ -263,9 +261,7 @@ public class GunModEditorState : IDisposable
         baselineCache.Clear();
         var gunMap = new Dictionary<string, GunModEditorGunInfo>(StringComparer.Ordinal);
         var modMap = new Dictionary<string, GunModEditorModInfo>(StringComparer.Ordinal);
-        var allDefs = items is ItemRegistry reg ? reg.AllDefinitions
-            : items is ItemDefinitions defs ? defs.Definitions
-            : Array.Empty<ItemDefinition>();
+        var allDefs = items as IEnumerable<ItemDefinition> ?? Array.Empty<ItemDefinition>();
 
         foreach (var def in allDefs)
         {

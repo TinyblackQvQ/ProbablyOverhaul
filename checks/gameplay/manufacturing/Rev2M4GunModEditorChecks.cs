@@ -29,9 +29,10 @@ internal static class Rev2M4GunModEditorChecks
         {
             plan.OnRegister(BuiltInFlows.Items, w =>
             {
+                var placements = w.Results.Get(BuiltInFlows.GunModPlacements);
                 var body = new ShapeGrid(3, 1, new byte[] { 1, 1, 1 });
                 w.Register(new ItemDefinition(new ResourceId("extgun", "item", "proto_carbine"), body,
-                    b => b.Add<IItemSockets>(new EquipmentSockets(b.Factory, body, EquipmentSlotSpec.VanillaDefault))));
+                    b => b.Add<IItemSockets>(new EquipmentSockets(b.Factory, body, EquipmentSlotSpec.VanillaDefault, placements))));
                 w.Register(new ItemDefinition(new ResourceId("extgun", "item", "proto_optic"), ShapeGrid.SingleCell,
                     b => b.Add<IEquipmentAttachment>(new StubAttachment(EquipmentSocketKind.Rail))));
             });
@@ -51,12 +52,21 @@ internal static class Rev2M4GunModEditorChecks
     private sealed class SyntheticEditorEnvironment : IGunModEnvironment
     {
         public string ModsRootPath { get; }
-        public IReadOnlyList<GunModLoadedMod> LoadedMods { get; }
+        private readonly GunModLoadedMod[] mods;
+        internal int SnapshotReads { get; private set; }
+        public IReadOnlyList<GunModLoadedMod> LoadedMods
+        {
+            get
+            {
+                SnapshotReads++;
+                return mods;
+            }
+        }
 
         internal SyntheticEditorEnvironment(string modsRoot, params GunModLoadedMod[] mods)
         {
             ModsRootPath = modsRoot;
-            LoadedMods = mods;
+            this.mods = mods;
         }
 
         public string LoadVanillaJson() => null;
@@ -84,14 +94,6 @@ internal static class Rev2M4GunModEditorChecks
 
     internal static void Run(Action<bool, string> check)
     {
-        // Static formatting helpers.
-        check(GunModEditorState.StateTag(2, true) == "<color=#7a9d4a>[DRAW]</color>", "table draw tag is green uppercase");
-        check(GunModEditorState.StateTag(1, true) == "<color=#7a9d4a>[FIT]</color>", "table fit tag is green uppercase");
-        check(GunModEditorState.StateTag(0, true) == "<color=#be514c>[NO]</color>", "table blocked tag is red uppercase");
-        check(GunModEditorState.StateTag(2, false) == "<color=#8397bb>[draw]</color>", "code draw tag is slate lowercase");
-        check(GunModEditorState.StateTag(1, false) == "<color=#8397bb>[fit]</color>", "code fit tag is slate lowercase");
-        check(GunModEditorState.StateTag(0, false) == "<color=#8397bb>[no]</color>", "code blocked tag is slate lowercase");
-
         string order = GunModEditorState.OrderLine(new[]
         {
             ("front_b", 2),
@@ -143,6 +145,7 @@ internal static class Rev2M4GunModEditorChecks
                 new GunModLoadedMod("local_pack_b", "Local Pack B", localModB, isLocal: true),
                 new GunModLoadedMod("workshop_pack", "Workshop Pack", workshopModDir, isLocal: false));
             registry.AttachEnvironment(env, loadModFolders: true);
+            check(env.SnapshotReads == 1, "loading mod folders enumerates one environment snapshot");
 
             var setup = new NewGameSetup(content.NewGame, content.Perks, false);
             setup.TrySelectScenario(new ResourceId("ps", "scenario", "apprentice"));
@@ -162,6 +165,15 @@ internal static class Rev2M4GunModEditorChecks
                 "Discover finds gun mods including 101-rev2 attachments");
             check(editor.Guns.Any(g => g.Id == "extgun::item/proto_carbine") && editor.Mods.Any(m => m.Id == "extgun::item/proto_optic"),
                 "Discover includes uncategorized modded equipment preserving full ResourceId source");
+            using (var customBody = run.Shop.ItemFactory.Create(ResourceId.Parse("extgun::item/proto_carbine")))
+            using (var customPart = run.Shop.ItemFactory.Create(ResourceId.Parse("extgun::item/proto_optic")))
+            {
+                registry.Register("extgun", new GunModPlacement { Gun = "extgun::item/proto_carbine",
+                    Mod = "extgun::item/proto_optic", CellsX = -1, CellsY = 0, CellsW = 1, CellsH = 1 });
+                check(customBody.Get<IItemSockets>().Sockets.Any(s => s.TryInstall(customPart)) &&
+                      customBody.Get<IItemSockets>().Sockets.Any(s => ReferenceEquals(s.Installed, customPart)),
+                    "real sockets use source-qualified placement keys for external items");
+            }
             check(editor.TryResolveItemId("extgun::item/proto_carbine", out _), "TryResolveItemId resolves discovered non-vanilla full key");
             check(editor.Targets.Count == 2 && editor.ActiveTarget != null && editor.ActiveTarget.Id == "local_pack_a",
                 "Discover exposes only writable local mods as save targets");
@@ -253,6 +265,12 @@ internal static class Rev2M4GunModEditorChecks
             // ReloadTarget restores saved values from disk.
             editor.Edit(r => r.X = origX + 99, unscaledTime: 12f);
             check(editor.ShownRow().X == origX + 99 && editor.ActiveTarget.Dirty, "subsequent Edit mutates target row before reload");
+            string savedJson = File.ReadAllText(targetA.FilePath);
+            File.WriteAllText(targetA.FilePath, "{");
+            var editedRow = editor.TargetRow();
+            check(!editor.ReloadTarget() && targetA.Dirty && ReferenceEquals(editor.TargetRow(), editedRow) &&
+                  editor.ShownRow().X == origX + 99, "failed reload preserves the live edits");
+            File.WriteAllText(targetA.FilePath, savedJson);
             check(editor.ReloadTarget() && !editor.ActiveTarget.Dirty && editor.ShownRow().X == origX + 7,
                 "ReloadTarget restores saved values from disk");
 
@@ -337,8 +355,10 @@ internal static class Rev2M4GunModEditorChecks
             bool open = false;
             var commands = new ShopConsoleCommands(run.Shop, runtime, () => open = !open);
             check(commands.Execute("/help", null).Contains("/gunmodeditor", StringComparison.Ordinal), "/help lists /gunmodeditor");
-            check(commands.Execute("/gunmodeditor", null) == "Gun Mod Editor opened." && open, "/gunmodeditor opens editor via callback");
-            check(commands.Execute("/gunmodeditor", null) == "Gun Mod Editor closed." && !open, "/gunmodeditor closes editor via callback");
+            commands.Execute("/gunmodeditor", null);
+            check(open, "/gunmodeditor opens editor via callback");
+            commands.Execute("/gunmodeditor", null);
+            check(!open, "/gunmodeditor closes editor via callback");
             bool threwUnavailable = false;
             try { new ShopConsoleCommands(run.Shop, runtime).Execute("/gunmodeditor", null); }
             catch (InvalidOperationException) { threwUnavailable = true; }

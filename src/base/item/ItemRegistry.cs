@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -15,7 +16,7 @@ public interface IItemRegistry
     bool TryGet(ResourceId id, out ItemDefinition definition);
 }
 
-internal sealed class ItemDefinitions : IItemRegistry
+internal sealed class ItemDefinitions : IItemRegistry, IEnumerable<ItemDefinition>
 {
     private readonly Dictionary<ResourceId, ItemDefinition> definitions;
     // A declaration belongs to this batch and the exact definition, including for Create(definition).
@@ -26,6 +27,8 @@ internal sealed class ItemDefinitions : IItemRegistry
     internal ItemDefinitions Copy() => new ItemDefinitions(this);
     public int Count => definitions.Count;
     internal IEnumerable<ItemDefinition> Definitions => definitions.Values;
+    public IEnumerator<ItemDefinition> GetEnumerator() => definitions.Values.GetEnumerator();
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     internal void SetShared(ItemDefinition definition, SharedItemComponents components)
     {
         if (components == null) { assembly?.Remove(definition); return; }
@@ -60,7 +63,7 @@ internal sealed class ItemDefinitions : IItemRegistry
     internal void Clear() { definitions.Clear(); assembly = null; }
 }
 
-public class ItemRegistry : IItemRegistry
+public class ItemRegistry : IItemRegistry, IEnumerable<ItemDefinition>
 {
     private ItemDefinitions definitions = new ItemDefinitions();
     private CategoryRegistry catalogueCategories;
@@ -74,6 +77,8 @@ public class ItemRegistry : IItemRegistry
     internal bool Ready => ready;
     public int Count => definitions.Count;
     public IEnumerable<ItemDefinition> AllDefinitions => definitions.Definitions;
+    public IEnumerator<ItemDefinition> GetEnumerator() => definitions.GetEnumerator();
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     public bool TryGet(ResourceId id, out ItemDefinition definition) => definitions.TryGet(id, out definition);
     public ItemDefinition Get(ResourceId id) => definitions.Get(id);
     public T Get<T>(ResourceId id) where T : ItemDefinition => definitions.Get<T>(id);
