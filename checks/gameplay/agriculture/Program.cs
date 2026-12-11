@@ -26,6 +26,7 @@ void Check(bool value,string assertion)
     checks++;
 }
 IGameItem Item(string name) => factory.Create("ps::item/"+name);
+PelletPortionChecks.Run(content, Check);
 var registeredGenes = content.Results.Get(AgricultureFlows.PlantGenes);
 IPlantGene PlantGene(string id) => registeredGenes[ResourceId.Parse("ps::plant_gene/" + id)];
 foreach (var species in new[] { "coffee_bean", "bloomberry_seed", "hydroreed_seed", "nutrifruit_seed", "kotton_seed", "dream_cap_seed", "fillerweed_seed" })
