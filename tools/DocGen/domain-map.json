@@ -85,8 +85,8 @@
         "注册液体间的混合/加热/催化反应（`ChemicalRecipes`），通过 `Order` 控制先后触发次序。",
         "添加化学精制机的输出配方（`FinishingRecipe.Definitions`）或自定义店铺水源（`ShopWaterSources`）。"
       ],
-      "guideTitle": "化学系统指南：物质、容器与化学反应",
-      "guideLink": "/gameplay/chemistry/index",
+      "guideTitle": "化学系统教程：从容器、物质到机器",
+      "guideLink": "/guide/chemistry/containers",
       "subdomains": [
         {
           "id": "purifier",
@@ -97,8 +97,8 @@
             "为自定义化学污染物补充粒径等级与可过滤规则（`WaterTreatments`）。",
             "调整滤芯专属去除标记，使特定滤芯能清除指定污染物。"
           ],
-          "guideTitle": "净水与瓶子打印机指南",
-          "guideLink": "/gameplay/chemistry/purifier",
+          "guideTitle": "净水教程：物质孔径与过滤器",
+          "guideLink": "/guide/chemistry/purifier/particle-size",
           "crossLinks": [ { "text": "化学与液体底座", "link": "/reference/flows/chemistry/" } ]
         }
       ]

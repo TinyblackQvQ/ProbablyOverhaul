@@ -19,7 +19,7 @@ if (run.TryGet<IMyGlobalState>(out var state))
 
 完整挂载步骤见 [6. 宿主服务与事件协作](/guide/getting-started/events-and-hosts)。
 
-## 默认挂载的公开契约 · 1
+## 默认挂载的公开契约（1）
 
 | 查询契约 | 实现类型 | 挂载来源（模块 · 文件） | 说明 |
 | :--- | :--- | :--- | :--- |

@@ -154,10 +154,39 @@ export default withMermaid(defineConfig({
             { text: '机器通用能力与模组', link: '/gameplay/machines' },
             {
               text: '化学系统',
-              collapsed: true,
+              collapsed: false,
               items: [
-                { text: '物质、容器与化学反应', link: '/gameplay/chemistry/index' },
-                { text: '净水（含瓶子打印机）', link: '/gameplay/chemistry/purifier' }
+                { text: '容器', link: '/guide/chemistry/containers' },
+                { text: '化学物质', link: '/guide/chemistry/chemicals' },
+                {
+                  text: '化学反应',
+                  collapsed: false,
+                  items: [
+                    { text: '物品转换', link: '/guide/chemistry/reactions/item-conversion' },
+                    { text: '热交换反应', link: '/guide/chemistry/reactions/thermal' },
+                    { text: '配方反应', link: '/guide/chemistry/reactions/recipes' }
+                  ]
+                },
+                {
+                  text: '化学机器',
+                  collapsed: false,
+                  items: [
+                    { text: '搅拌机', link: '/guide/chemistry/machines/blender' },
+                    { text: '加热板', link: '/guide/chemistry/machines/heating-plate' },
+                    { text: '蒸发器', link: '/guide/chemistry/machines/evaporator' },
+                    { text: '成型机', link: '/guide/chemistry/machines/finisher' }
+                  ]
+                },
+                {
+                  text: '净水',
+                  collapsed: false,
+                  items: [
+                    { text: '物质孔径', link: '/guide/chemistry/purifier/particle-size' },
+                    { text: '过滤器', link: '/guide/chemistry/purifier/filters' },
+                    { text: '水分收集器', link: '/guide/chemistry/purifier/moisture-farm' },
+                    { text: '净水器', link: '/guide/chemistry/purifier/purifier-machine' }
+                  ]
+                }
               ]
             },
             { text: '酿酒', link: '/gameplay/wine' },

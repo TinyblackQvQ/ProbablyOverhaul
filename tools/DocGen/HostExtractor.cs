@@ -226,7 +226,7 @@ internal static class HostExtractor
         sb.AppendLine();
         sb.AppendLine("完整挂载步骤见 [6. 宿主服务与事件协作](/guide/getting-started/events-and-hosts)。");
         sb.AppendLine();
-        sb.AppendLine($"## 默认挂载的公开契约 · {pub.Count}");
+        sb.AppendLine($"## 默认挂载的公开契约（{pub.Count}）");
         sb.AppendLine();
         if (pub.Count == 0)
         {
@@ -274,7 +274,7 @@ internal static class HostExtractor
         sb.AppendLine();
         sb.AppendLine("从零编写带存档与提示栏的组件，请先看 [4. 编写物品组件与存档状态](/guide/getting-started/components-and-state)。");
         sb.AppendLine();
-        sb.AppendLine($"## 1. 需显式注册的公开能力契约 · {pub.Count}");
+        sb.AppendLine($"## 1. 需显式注册的公开能力契约（{pub.Count}）");
         sb.AppendLine();
         sb.AppendLine("<TableFilter placeholder=\"搜索物品能力契约、实现类型或所属模块...\">");
         sb.AppendLine();

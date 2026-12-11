@@ -2,14 +2,14 @@
 
 # 网络升级、服务、外出与场景
 
-## 场景 · 2
+## 场景（2）
 
 | 简写 RID |
 | :--- |
 | `ps::scene/main_menu` |
 | `ps::scene/store` |
 
-## 网络升级 · 53
+## 网络升级（53）
 
 <TableFilter placeholder="搜索网络升级 RID...">
 
@@ -71,7 +71,7 @@
 
 </TableFilter>
 
-## 夜间服务 · 13
+## 夜间服务（13）
 
 <TableFilter placeholder="搜索夜间服务 RID...">
 
@@ -93,7 +93,7 @@
 
 </TableFilter>
 
-## 电话联系人 · 6
+## 电话联系人（6）
 
 | 简写 RID |
 | :--- |
@@ -104,11 +104,11 @@
 | `ps::phone_contact/pharma` |
 | `ps::phone_contact/wild` |
 
-## 电话服务 · 0
+## 电话服务（0）
 
 该注册流供 Mod 扩展，内置内容无默认条目；原版号码位于上方的电话联系人列表。
 
-## 外出目的地 · 3
+## 外出目的地（3）
 
 | 简写 RID |
 | :--- |

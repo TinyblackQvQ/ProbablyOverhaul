@@ -209,7 +209,7 @@ internal static class CatalogExtractor
         sb.AppendLine("aside: false");
         sb.AppendLine("---");
         sb.AppendLine();
-        sb.AppendLine($"# 内置物品 · {allItems.Count}");
+        sb.AppendLine($"# 内置物品（{allItems.Count}）");
         sb.AppendLine();
         string capTip = MarkdownFormat.Tip("公开能力", "物品创建时默认挂载的公开组件契约，不包含所有物品共有的 IItemShape");
         sb.AppendLine($"按首个字母序分类排列，支持按简写 RID、默认名、分类或{capTip}实时筛选；点击分类标签可直接按该分类过滤。");
@@ -230,7 +230,7 @@ internal static class CatalogExtractor
         sb.AppendLine("aside: false");
         sb.AppendLine("---");
         sb.AppendLine();
-        sb.AppendLine($"# 物品分类 · {categories.Count}");
+        sb.AppendLine($"# 物品分类（{categories.Count}）");
         sb.AppendLine();
         sb.AppendLine("<TableFilter placeholder=\"搜索分类 RID...\">");
         sb.AppendLine();
@@ -253,9 +253,9 @@ internal static class CatalogExtractor
         sb.AppendLine("aside: false");
         sb.AppendLine("---");
         sb.AppendLine();
-        sb.AppendLine($"# 化学品与反应 · {chemicals.Count}");
+        sb.AppendLine($"# 化学品与反应（{chemicals.Count}）");
         sb.AppendLine();
-        sb.AppendLine("## 化学品");
+        sb.AppendLine("## 化学品 {#chemicals}");
         sb.AppendLine();
         sb.AppendLine("<TableFilter placeholder=\"搜索化学品 RID 或色值...\">");
         sb.AppendLine();
@@ -276,7 +276,7 @@ internal static class CatalogExtractor
         if (scheduler.RecipeCount > 0)
         {
             sb.AppendLine();
-            sb.AppendLine($"## 化学反应 · {scheduler.RecipeCount}");
+            sb.AppendLine($"## 化学反应（{scheduler.RecipeCount}） {{#reactions}}");
             sb.AppendLine();
             sb.AppendLine("<TableFilter placeholder=\"搜索反应 RID 或参与物质...\">");
             sb.AppendLine();
@@ -304,7 +304,7 @@ internal static class CatalogExtractor
         sb.AppendLine("aside: false");
         sb.AppendLine("---");
         sb.AppendLine();
-        sb.AppendLine($"# 顾客与访客 · {customers.Count}");
+        sb.AppendLine($"# 顾客与访客（{customers.Count}）");
         sb.AppendLine();
         sb.AppendLine("<TableFilter placeholder=\"搜索顾客 RID 或名称...\">");
         sb.AppendLine();
@@ -342,7 +342,7 @@ internal static class CatalogExtractor
         foreach (var d in difficulties) sb.AppendLine($"| {MarkdownFormat.Code(ShortRid(d.Id))} | `{d.Id.Source}` |");
 
         sb.AppendLine();
-        sb.AppendLine($"## 特性 / Perk · {perks.Count}");
+        sb.AppendLine($"## 特性 / Perk（{perks.Count}）");
         sb.AppendLine();
         sb.AppendLine("<TableFilter placeholder=\"搜索特性 RID...\">");
         sb.AppendLine();
@@ -353,14 +353,14 @@ internal static class CatalogExtractor
         sb.AppendLine("</TableFilter>");
 
         sb.AppendLine();
-        sb.AppendLine($"## 派系 · {factions.Count}");
+        sb.AppendLine($"## 派系（{factions.Count}）");
         sb.AppendLine();
         sb.AppendLine("| 简写 RID | 声望档数 |");
         sb.AppendLine("| :--- | ---: |");
         foreach (var f in factions) sb.AppendLine($"| {MarkdownFormat.Code(ShortRid(f.Id))} | {f.Ranks?.Count ?? 0} |");
 
         sb.AppendLine();
-        sb.AppendLine($"## 玩家属性键 · {props.Count}");
+        sb.AppendLine($"## 玩家属性键（{props.Count}）");
         sb.AppendLine();
         sb.AppendLine("<TableFilter placeholder=\"搜索玩家属性 RID 或类型...\">");
         sb.AppendLine();
@@ -408,7 +408,7 @@ internal static class CatalogExtractor
     private static void AppendIdList(StringBuilder sb, string title, IEnumerable<ResourceId> ids, string emptyNote)
     {
         var sorted = ids.OrderBy(id => id.FullId, StringComparer.Ordinal).ToList();
-        sb.AppendLine($"## {title} · {sorted.Count}");
+        sb.AppendLine($"## {title}（{sorted.Count}）");
         sb.AppendLine();
         if (sorted.Count == 0)
         {

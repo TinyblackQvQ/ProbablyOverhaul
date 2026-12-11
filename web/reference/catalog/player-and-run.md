@@ -25,7 +25,7 @@
 | `ps::difficulty/hard` | `probablystolen` |
 | `ps::difficulty/normal` | `probablystolen` |
 
-## 特性 / Perk · 45
+## 特性 / Perk（45）
 
 <TableFilter placeholder="搜索特性 RID...">
 
@@ -79,7 +79,7 @@
 
 </TableFilter>
 
-## 派系 · 6
+## 派系（6）
 
 | 简写 RID | 声望档数 |
 | :--- | ---: |
@@ -90,7 +90,7 @@
 | `ps::faction/security` | 11 |
 | `ps::faction/upper_level` | 8 |
 
-## 玩家属性键 · 97
+## 玩家属性键（97）
 
 <TableFilter placeholder="搜索玩家属性 RID 或类型...">
 
