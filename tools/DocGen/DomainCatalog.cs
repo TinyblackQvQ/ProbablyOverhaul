@@ -114,6 +114,10 @@ internal sealed class DomainSpec
     public string Id { get; set; }
     public string Title { get; set; }
     public string Summary { get; set; }
+    public string Overview { get; set; }
+    public List<string> WhenToUse { get; set; } = new();
+    public string GuideTitle { get; set; }
+    public string GuideLink { get; set; }
     public List<SubdomainSpec> Subdomains { get; set; } = new();
 }
 
@@ -122,6 +126,10 @@ internal sealed class SubdomainSpec
     public string Id { get; set; }
     public string Title { get; set; }
     public string Summary { get; set; }
+    public string Overview { get; set; }
+    public List<string> WhenToUse { get; set; } = new();
+    public string GuideTitle { get; set; }
+    public string GuideLink { get; set; }
     public List<CrossLinkSpec> CrossLinks { get; set; } = new();
 }
 

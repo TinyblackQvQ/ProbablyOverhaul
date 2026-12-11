@@ -6,7 +6,16 @@ aside: false
 
 # 枪械与战术装备
 
-通用装备挂点与叠加贴图底座，以及配件改装、编辑器、拆解、复装、护甲与枪械委托。
+枪械与可改装装备依托两份共享几何数据运作：挂点布局（`EquipmentSockets.Layouts`）决定主体未旋转网格上可安装哪些槽位以及槽位之间的占用关系；叠加贴图点位（`EquipmentArtwork.Placements`）决定配件图标相对主体的像素锚点，由 `EquipmentVisualState` 在换件时通知合成图层重绘。
+
+## 常见扩展场景
+
+- 为新型可改装武器或装备定义槽位几何布局（`EquipmentSockets.Layouts`）。
+- 为挂件配置叠加渲染锚点（`EquipmentArtwork.Placements`）。
+
+::: tip 设计说明与使用示例
+深入原理与代码示例请参考 [枪械系统指南](/gameplay/firearms)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+:::
 
 ```mermaid
 flowchart LR

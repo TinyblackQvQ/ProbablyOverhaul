@@ -6,7 +6,17 @@ aside: false
 
 # 化学与液体体系
 
-化学物质、液体反应、精制设备、店铺水源与净水子板块。
+化学系统由四层配合运作：`Chemical` 定义单一物质的物理与扫描属性（沸点、冰点、默认粒径、毒性、欣快度与色值）；`LiquidContainer` 物品组件按体积与温度保存混合溶液；`ChemicalScheduler` 在温度与成分满足条件时，按配方 `Order` 依次推进化学反应；`ChemicalFinisher` 依据精制配方将液体转化为成品物品。因此 `Chemicals` 与 `FinishingRecipe.Definitions` 在 `Items` 之前注册，而需要引用成品或催化剂的 `ChemicalRecipes` 排在 `Items` 之后。
+
+## 常见扩展场景
+
+- 新增可溶解、可混合或带扫描特征的化学物质（`Chemicals`），并与净水规则联动。
+- 注册液体间的混合/加热/催化反应（`ChemicalRecipes`），通过 `Order` 控制先后触发次序。
+- 添加化学精制机的输出配方（`FinishingRecipe.Definitions`）或自定义店铺水源（`ShopWaterSources`）。
+
+::: tip 设计说明与使用示例
+深入原理与代码示例请参考 [化学系统指南：物质、容器与化学反应](/gameplay/chemistry/index)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+:::
 
 > 相关索引：子板块：[净水处理](/reference/flows/chemistry/purifier)
 

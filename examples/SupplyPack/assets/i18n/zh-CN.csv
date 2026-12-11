@@ -1,0 +1,6 @@
+item/field_ration:name,野战补给包
+item/field_ration:description,一份耐储存的守店口粮，可分多次取用。
+ui/ration:panel_title,补给包状态
+ui/ration:remaining,剩余份数：{0} / {1}
+ui/ration:consume,取用一份
+ui/ration:empty,已全部用完

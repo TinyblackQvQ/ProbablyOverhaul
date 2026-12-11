@@ -65,63 +65,72 @@ export default withMermaid(defineConfig({
     returnToTopLabel: '回到顶部',
     nav: [
       { text: '首页', link: '/' },
-      { text: '快速开始', link: '/quickstart/01-setup' },
-      { text: '技术文档', link: '/concepts/01-components-and-interfaces' },
-      { text: '参考索引', link: '/reference/flows/' },
-      { text: '更新日志', link: '/release-notes' },
-      { text: '贡献规范', link: '/contributing' }
+      { text: '教程', link: '/guide/getting-started/setup', activeMatch: '^/(guide|gameplay|player-shop|resources|ui|foundation|concepts|quickstart)/' },
+      { text: '参考索引', link: '/reference/flows/', activeMatch: '^/reference/' },
+      { text: '框架原理', link: '/advanced/lifecycle', activeMatch: '^/(advanced|contributing)' }
     ],
     sidebar: {
       '/reference/': referenceSidebar,
+      '/advanced/': [
+        {
+          text: '框架内部与贡献',
+          collapsed: false,
+          items: [
+            { text: '生命周期管理', link: '/advanced/lifecycle' },
+            { text: '图像渲染管线', link: '/advanced/rendering' },
+            { text: 'UI 与窗口内部实现', link: '/advanced/ui-internals' },
+            { text: '贡献规范', link: '/contributing' }
+          ]
+        }
+      ],
+      '/contributing': [
+        {
+          text: '框架内部与贡献',
+          collapsed: false,
+          items: [
+            { text: '生命周期管理', link: '/advanced/lifecycle' },
+            { text: '图像渲染管线', link: '/advanced/rendering' },
+            { text: 'UI 与窗口内部实现', link: '/advanced/ui-internals' },
+            { text: '贡献规范', link: '/contributing' }
+          ]
+        }
+      ],
       '/': [
         {
-          text: '快速开始',
+          text: '起步教程（从零写一个 Mod）',
           collapsed: false,
           items: [
-            { text: '1. 搭建第一个 Mod 工程', link: '/quickstart/01-setup' },
-            { text: '2. 注册第一件物品', link: '/quickstart/02-first-item' },
-            { text: '3. 给物品添加能力与扩展原版', link: '/quickstart/03-add-capabilities' },
-            { text: '4. 编写悬浮提示与交互窗口', link: '/quickstart/04-ui-and-events' }
+            { text: '1. 搭建环境与第一个工程', link: '/guide/getting-started/setup' },
+            { text: '2. 注册你的第一件物品', link: '/guide/getting-started/first-item' },
+            { text: '3. 贴图、音效与多语言', link: '/guide/getting-started/assets-and-i18n' },
+            { text: '4. 编写物品组件与存档状态', link: '/guide/getting-started/components-and-state' },
+            { text: '5. 悬浮提示与交互窗口', link: '/guide/getting-started/tooltips-and-windows' },
+            { text: '6. 宿主服务与事件协作', link: '/guide/getting-started/events-and-hosts' }
           ]
         },
         {
-          text: '核心概念',
+          text: '核心概念与菜谱',
           collapsed: false,
           items: [
-            { text: '组件能力与接口继承', link: '/concepts/01-components-and-interfaces' },
-            { text: '内容注册、覆盖与生效流程', link: '/concepts/02-registration-and-lifecycle' }
+            { text: '架构与生命周期速览', link: '/guide/architecture' },
+            { text: '扩展与修改原版物品', link: '/guide/recipes/items-and-patching' },
+            { text: '各玩法系统扩展地图', link: '/guide/recipes/extending-gameplay' }
           ]
         },
         {
-          text: '内容资源',
-          collapsed: false,
+          text: '基础能力专题',
+          collapsed: true,
           items: [
-            { text: '资源 ID 规范', link: '/resources/index' },
-            { text: '使用本地化文本', link: '/resources/localization' },
-            { text: '使用图像', link: '/resources/images' },
-            { text: '音频系统', link: '/resources/audio' },
+            { text: '通用基础能力概览', link: '/foundation/index' },
+            { text: '悬浮提示与打开窗口', link: '/foundation/tooltip-and-window' },
+            { text: '声明式 UI', link: '/ui/declarative-ui' },
+            { text: '容器、槽位与整理', link: '/foundation/storage-and-slots' },
+            { text: '状态持久化与变化通知', link: '/foundation/state-persistence' },
             { text: '设置项', link: '/resources/settings' }
           ]
         },
         {
-          text: 'UI 与窗口（应用篇）',
-          collapsed: false,
-          items: [
-            { text: '使用声明式 UI', link: '/ui/declarative-ui' }
-          ]
-        },
-        {
-          text: '基础能力（通用非玩法）',
-          collapsed: false,
-          items: [
-            { text: '通用基础能力概览', link: '/foundation/index' },
-            { text: '悬浮提示与打开窗口', link: '/foundation/tooltip-and-window' },
-            { text: '容器、槽位与整理', link: '/foundation/storage-and-slots' },
-            { text: '状态持久化与变化通知', link: '/foundation/state-persistence' }
-          ]
-        },
-        {
-          text: '玩家与店铺',
+          text: '玩家与店铺专题',
           collapsed: true,
           items: [
             { text: '玩家属性、Perk、开局与难度', link: '/player-shop/player-and-perks' },
@@ -132,7 +141,7 @@ export default withMermaid(defineConfig({
           ]
         },
         {
-          text: '玩法系统',
+          text: '玩法系统专题',
           collapsed: true,
           items: [
             { text: '交易、议价、鉴定与治安', link: '/gameplay/trade' },
@@ -164,23 +173,6 @@ export default withMermaid(defineConfig({
               ]
             },
             { text: '枪械系统', link: '/gameplay/firearms' }
-          ]
-        },
-        {
-          text: '高级部分',
-          collapsed: true,
-          items: [
-            { text: '生命周期管理', link: '/advanced/lifecycle' },
-            { text: '图像渲染管线', link: '/advanced/rendering' },
-            { text: 'UI 与窗口内部实现', link: '/advanced/ui-internals' }
-          ]
-        },
-        {
-          text: '更新日志与贡献',
-          collapsed: false,
-          items: [
-            { text: '更新日志', link: '/release-notes' },
-            { text: '项目 Contribution 规范', link: '/contributing' }
           ]
         }
       ]

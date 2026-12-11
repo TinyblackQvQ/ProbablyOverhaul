@@ -6,7 +6,16 @@ aside: false
 
 # 店铺经营、交易与订单 / 鉴定与目视检查
 
-检查图层配置、鉴定档案、鉴定类别与公会策略。
+玩家用放大镜目视检查物品时按 `InspectionGraphics` 叠画证据图层；专业鉴定委托则依据 `AppraisalProfiles`、`AppraisalTypes` 与 `AppraisalPolicies` 生成真伪因子与估价明细（对应物品契约 `IAppraisalBreakdown`）。
+
+## 常见扩展场景
+
+- 为可检查物品注册自定义放大镜图层配置（`InspectionGraphics`）。
+- 新增鉴定类别、估值档案或公会收费与声望策略。
+
+::: tip 设计说明与使用示例
+深入原理与代码示例请参考 [交易、议价、鉴定与治安指南](/gameplay/trade)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+:::
 
 ```mermaid
 flowchart LR

@@ -1,6 +1,7 @@
 <script setup>
 import DefaultTheme from 'vitepress/theme'
 import HoverCard from './HoverCard.vue'
+import MermaidViewer from './MermaidViewer.vue'
 
 const { Layout } = DefaultTheme
 </script>
@@ -9,6 +10,7 @@ const { Layout } = DefaultTheme
   <Layout>
     <template #layout-bottom>
       <HoverCard />
+      <MermaidViewer />
     </template>
   </Layout>
 </template>

@@ -300,7 +300,17 @@ internal static class FlowExtractor
         string flowSummary = aliasCount > 0
             ? MarkdownFormat.Tip($"{flows.Count} 个去重注册流", $"另含 {aliasCount} 个兼容别名，类型均为 ContentFlow<TWriter, TResult>")
             : MarkdownFormat.Tip($"{flows.Count} 个去重注册流", "类型均为 ContentFlow<TWriter, TResult>");
-        hub.AppendLine($"游戏版本 **`{gameVersion}`** 提供 **{flowSummary}**，按 **9 大功能域及子板块** 分页索引，含独立注册流的板块各自提供详情页。");
+        hub.AppendLine($"游戏版本 **`{gameVersion}`** 提供 **{flowSummary}**，按 **9 大功能域及子板块** 分页索引。每个注册流代表启动期的一个阶段：通过 `plan.OnRegister` 提交新定义，通过 `plan.OnPostRegister` 修改已有定义，阶段结束后目录冻结为只读结果。");
+        hub.AppendLine();
+        hub.AppendLine("```csharp");
+        hub.AppendLine("public override void ConfigureRegistration(RegistrationPlan plan)");
+        hub.AppendLine("{");
+        hub.AppendLine("    plan.OnRegister(BuiltInFlows.Items, items => { /* 注册新物品 */ });");
+        hub.AppendLine("    plan.OnPostRegister(BuiltInFlows.Items, items => { /* 修改已有物品 */ });");
+        hub.AppendLine("}");
+        hub.AppendLine("```");
+        hub.AppendLine();
+        hub.AppendLine("首次接触注册机制建议先阅读 [注册你的第一件物品](/guide/getting-started/first-item) 与 [架构与生命周期速览](/guide/architecture)。");
         hub.AppendLine();
         hub.AppendLine("## 按功能域导航");
         hub.AppendLine();
@@ -425,8 +435,29 @@ internal static class FlowExtractor
         string heading = sub == null ? domain.Title : $"{domain.Title} / {sub.Title}";
         sb.AppendLine($"# {heading}");
         sb.AppendLine();
-        sb.AppendLine(sub == null ? domain.Summary : sub.Summary);
+        string overview = sub != null
+            ? (!string.IsNullOrWhiteSpace(sub.Overview) ? sub.Overview : sub.Summary)
+            : (!string.IsNullOrWhiteSpace(domain.Overview) ? domain.Overview : domain.Summary);
+        sb.AppendLine(overview);
         sb.AppendLine();
+        var whenToUse = sub != null ? sub.WhenToUse : domain.WhenToUse;
+        if (whenToUse != null && whenToUse.Count > 0)
+        {
+            sb.AppendLine("## 常见扩展场景");
+            sb.AppendLine();
+            foreach (var item in whenToUse)
+                sb.AppendLine($"- {item}");
+            sb.AppendLine();
+        }
+        string guideLink = sub != null ? sub.GuideLink : domain.GuideLink;
+        string guideTitle = sub != null ? sub.GuideTitle : domain.GuideTitle;
+        if (!string.IsNullOrWhiteSpace(guideLink))
+        {
+            sb.AppendLine("::: tip 设计说明与使用示例");
+            sb.AppendLine($"深入原理与代码示例请参考 [{(string.IsNullOrWhiteSpace(guideTitle) ? heading + "指南" : guideTitle)}]({guideLink})；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。");
+            sb.AppendLine(":::");
+            sb.AppendLine();
+        }
 
         var crossLinks = sub?.CrossLinks ?? new List<CrossLinkSpec>();
         var siblingSubLinks = sub == null

@@ -6,7 +6,16 @@ aside: false
 
 # 开局、玩家与特性 / 开局与难度
 
-开局剧本、难度分区、难度设置与难度预设。
+新局启动时，`GameRun` 会根据玩家选定的开局剧本与难度预设装配初始玩家、起始物资及全局修正。支持自定义难度的版本额外通过难度分区与设置流将滑条/开关序列化为难度代码。
+
+## 常见扩展场景
+
+- 新增独立开局剧本与起始物品装配回调（`StartingScenarios`）。
+- 添加预设难度或在自定义难度界面注册可调选项（`Difficulties` 及相关设置流）。
+
+::: tip 设计说明与使用示例
+深入原理与代码示例请参考 [玩家属性、Perk、开局与难度指南](/player-shop/player-and-perks)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+:::
 
 ```mermaid
 flowchart LR

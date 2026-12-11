@@ -6,7 +6,16 @@ aside: false
 
 # 机器、制造与拆解回收 / 制造与门禁解序
 
-打印程序、可编程芯片策略、制瓶机配方、门禁程序与锁型映射。
+这一子板块集中管理各类加工设备的“程序/图纸”目录：3D 打印机读取打印程序与可编程芯片策略，制瓶机读取容器配方，解序器依据门禁程序和锁型映射改写门禁卡凭证。
+
+## 常见扩展场景
+
+- 为 3D 打印机追加新的可打印蓝图（`PrintPrograms`）或芯片行为策略。
+- 添加制瓶机配方（`BottlePrinterRecipes`）或新增门禁卡等级/程序（`KeycardPrograms`）。
+
+::: tip 设计说明与使用示例
+深入原理与代码示例请参考 [制造系统、熔炉与 3D 打印机指南](/gameplay/manufacturing/index)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+:::
 
 ```mermaid
 flowchart LR

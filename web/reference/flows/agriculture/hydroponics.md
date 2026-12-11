@@ -6,7 +6,16 @@ aside: false
 
 # 农牧与生物培育 / 水培种植
 
-水培作物定义与收获规则。
+水培机过夜推进槽位内活体种子的生长周期，读取 `PlantGenes` 与已安装模块（如注入或隐匿处理模块），成熟后按作物定义产出收获物。该流排在 `BuiltInFlows.Items` 之前，用于把持久化种子与当前作物行为关联起来。
+
+## 常见扩展场景
+
+- 新增可种植的水培作物、生长周期与成熟收获产出（`HydroponicCrops`）。
+- 配合 `IHydroponicModule` 扩展收获前的基因性状或违禁分类处理。
+
+::: tip 设计说明与使用示例
+深入原理与代码示例请参考 [植物基因与水培指南](/gameplay/agriculture/plants)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+:::
 
 > 相关索引：[植物基因（PlantGenes）](/reference/flows/agriculture/genetics#plant_genes)
 

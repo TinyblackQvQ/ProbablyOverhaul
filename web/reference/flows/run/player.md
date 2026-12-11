@@ -6,7 +6,16 @@ aside: false
 
 # 开局、玩家与特性 / 玩家与派系
 
-类型化玩家属性键与派系定义。
+玩家身上的数值与开关状态通过强类型的属性键（`PlayerPropertyKey<T>`）声明，读档时由各自关联的编解码器恢复；派系定义描述各势力的声望档位，供订单、商店与剧情引用。
+
+## 常见扩展场景
+
+- 在 `Player` 上新增需要持久化且支持其他模组叠加修正的属性键（`PlayerProperties`）。
+- 新增独立派系及其声望等级表（`Factions`）。
+
+::: tip 设计说明与使用示例
+深入原理与代码示例请参考 [玩家属性、Perk、开局与难度指南](/player-shop/player-and-perks)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+:::
 
 ## 注册流列表（2）
 

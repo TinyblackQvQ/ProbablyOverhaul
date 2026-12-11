@@ -6,14 +6,38 @@ namespace ProbablyOverhaul.DocGen;
 
 internal static class HostExtractor
 {
-    private sealed record HostTarget(string Slug, string Title, string FullName, string ScopeDescription);
+    private sealed record HostTarget(string Slug, string Title, string FullName, string ScopeDescription, string GuideNote, string Snippet);
 
     private static readonly HostTarget[] Hosts =
     {
-        new("game-run", "GameRun（单局运行宿主）", "ProbablyOverhaul.NewGame.GameRun", "贯穿整局游戏存档；容纳开局配置、难度、日历与全局运行组件。"),
-        new("player", "Player（玩家宿主）", "ProbablyOverhaul.Players.Player", "绑定单个玩家实例；容纳类型化属性、特质、随身背包、外出与声望组件。"),
-        new("shop-session", "ShopSession（店铺宿主）", "ProbablyOverhaul.Shop.ShopSession", "绑定单家店铺会话；容纳网格基础设施及各玩法挂载的店铺级服务组件。"),
-        new("shop-visit", "ShopVisit（单次来访宿主）", "ProbablyOverhaul.Shop.ShopVisit", "绑定顾客单次进店来访；容纳对话、议价、易货、委托与治安等来访级组件。")
+        new(
+            "game-run",
+            "GameRun 单局运行宿主",
+            "ProbablyOverhaul.NewGame.GameRun",
+            "贯穿整局游戏存档；容纳开局配置、难度、日历与全局运行组件。",
+            "需要跨天、跨店铺保存整局共享状态时挂在 `GameRun` 上。新建开局或读档时会重新创建 `GameRun` 实例，存档切换之间彼此隔离。",
+            "if (run.TryGet<IMyGlobalState>(out var state))\n{\n    // 读取整局共享组件\n}"),
+        new(
+            "player",
+            "Player 玩家宿主",
+            "ProbablyOverhaul.Players.Player",
+            "绑定单个玩家实例；容纳类型化属性、特质、随身背包、外出与声望组件。",
+            "与单个玩家角色强绑定（属性键值、特性状态、背包与外出进度）的能力挂载在 `Player` 上。若只需存储单个标量数值或开关，优先注册类型化 `PlayerProperties`。",
+            "var stamina = player.Get<IMyPlayerTracker>();\nint baseMoney = player.Properties.Get(myPropertyKey);"),
+        new(
+            "shop-session",
+            "ShopSession 店铺宿主",
+            "ProbablyOverhaul.Shop.ShopSession",
+            "绑定单家店铺会话；容纳网格基础设施及各玩法挂载的店铺级服务组件。",
+            "店铺经营期间的账单、安保、水源、订单板、调查记录等服务都在 `OnShopCreated` 回调中挂到 `ShopSession`。避免用静态字段保存店铺状态，挂在宿主上即可在读档与多店铺间自动隔离。",
+            "plan.OnRegister(BuiltInFlows.Items, items =>\n{\n    items.OnShopCreated(shop => shop.Set<ISupplyLedger>(new ShopSupplyLedger()));\n});\n\n// 运行期读取\nif (shop.TryGet<ISupplyLedger>(out var ledger))\n    ledger.RecordRestock(1);"),
+        new(
+            "shop-visit",
+            "ShopVisit 单次来访宿主",
+            "ProbablyOverhaul.Shop.ShopVisit",
+            "绑定顾客单次进店来访；容纳对话、议价、易货、委托与治安等来访级组件。",
+            "`ShopVisit` 只在顾客这一次站到柜台前期间存活；议价轮次、临时报价、当次易货托盘或触发的对话状态挂在这里，顾客离开后会随来访实例一起回收。",
+            "if (visit.TryGet<IMyNegotiationState>(out var negotiation))\n{\n    // 读取本次来访的上下文状态\n}")
     };
 
     private static readonly (string FullName, string Note)[] PassiveItemInterfaces =
@@ -129,9 +153,34 @@ internal static class HostExtractor
 
         // Hub page.
         var hub = new StringBuilder();
-        hub.AppendLine("# 宿主与物品能力索引");
+        hub.AppendLine("# 宿主与物品能力");
         hub.AppendLine();
-        hub.AppendLine("运行时宿主与物品均采用**精确契约匹配**。以下按作用域列出各宿主默认挂载的公开组件契约，供调用 `Get<T>()` 或 `TryGet<T>()` 查询。");
+        hub.AppendLine("**宿主（Host）**是框架按生命周期作用域划分的轻量组件容器。框架把业务状态从核心类里拆出来，挂到对应作用域的宿主上：需要访问某项能力时按**精确契约匹配**调用 `Get<T>()` 或 `TryGet<T>()`，避免各模组互相耦合具体实现或往 `static` 全局变量塞数据。");
+        hub.AppendLine();
+        hub.AppendLine("```mermaid");
+        hub.AppendLine("flowchart LR");
+        hub.AppendLine("  Run[\"GameRun（整局存档）\"] --> Player[\"Player（玩家）\"]");
+        hub.AppendLine("  Run --> Shop[\"ShopSession（店铺会话）\"]");
+        hub.AppendLine("  Shop --> Visit[\"ShopVisit（单次来访）\"]");
+        hub.AppendLine("  Player -.持有.-> Item[\"IGameItem（物品实例）\"]");
+        hub.AppendLine("  Shop -.存放与陈列.-> Item");
+        hub.AppendLine("  Visit -.携带.-> Item");
+        hub.AppendLine("```");
+        hub.AppendLine();
+        hub.AppendLine("```csharp");
+        hub.AppendLine("// 在店铺创建时挂载自定义服务");
+        hub.AppendLine("items.OnShopCreated(shop => shop.Set<ISupplyLedger>(new ShopSupplyLedger()));");
+        hub.AppendLine();
+        hub.AppendLine("// 运行期按注册时的接口类型取出（精确匹配 typeof(T)）");
+        hub.AppendLine("if (shop.TryGet<ISupplyLedger>(out var ledger))");
+        hub.AppendLine("    ledger.RecordRestock(1);");
+        hub.AppendLine("```");
+        hub.AppendLine();
+        hub.AppendLine("::: tip 完整示例");
+        hub.AppendLine("分步教学与自定义组件写法见 [6. 宿主服务与事件协作](/guide/getting-started/events-and-hosts) 与 [4. 编写物品组件与存档状态](/guide/getting-started/components-and-state)。");
+        hub.AppendLine(":::");
+        hub.AppendLine();
+        hub.AppendLine("## 按作用域查阅公开契约");
         hub.AppendLine();
         hub.AppendLine("| 宿主 | 公开契约数 | 作用域说明 |");
         hub.AppendLine("| :--- | ---: | :--- |");
@@ -143,7 +192,7 @@ internal static class HostExtractor
             int pubCount = recs.Count(r => IsPubliclyAccessible(r.Contract));
             hub.AppendLine($"| [{host.Title}](/reference/hosts/{host.Slug}) | {pubCount} | {host.ScopeDescription} |");
             RenderHostPage(host, recs, publicApiKeys, output);
-            sidebarItems.Add(new SidebarItem { Text = $"{host.Title.Split('（')[0]} ({pubCount})", Link = $"/reference/hosts/{host.Slug}" });
+            sidebarItems.Add(new SidebarItem { Text = $"{host.Title.Split(' ')[0]} ({pubCount})", Link = $"/reference/hosts/{host.Slug}" });
         }
 
         var itemList = itemRecords.Values.ToList();
@@ -169,7 +218,15 @@ internal static class HostExtractor
         sb.AppendLine();
         sb.AppendLine(host.ScopeDescription);
         sb.AppendLine();
-        sb.AppendLine($"## 公开挂载契约 · {pub.Count}");
+        sb.AppendLine(host.GuideNote);
+        sb.AppendLine();
+        sb.AppendLine("```csharp");
+        sb.AppendLine(host.Snippet);
+        sb.AppendLine("```");
+        sb.AppendLine();
+        sb.AppendLine("完整挂载步骤见 [6. 宿主服务与事件协作](/guide/getting-started/events-and-hosts)。");
+        sb.AppendLine();
+        sb.AppendLine($"## 默认挂载的公开契约 · {pub.Count}");
         sb.AppendLine();
         if (pub.Count == 0)
         {
@@ -204,7 +261,18 @@ internal static class HostExtractor
         sb.AppendLine("# IGameItem 物品组件能力");
         sb.AppendLine();
         string explicitTip = MarkdownFormat.Tip("显式能力契约", "经 ItemBuilder.Add<T>、Set<T> 或 ItemWriter.SetSharedComponent<T> 登记后，通过 item.TryGet<T>() 检索");
-        sb.AppendLine($"物品组件分为两类：**{explicitTip}**与**被动钩子接口**。");
+        sb.AppendLine($"每件物品实例都是一个组合容器，其能力分为**{explicitTip}**与**被动钩子接口**两类。查询时必须使用登记时的准确接口类型。");
+        sb.AppendLine();
+        sb.AppendLine("```csharp");
+        sb.AppendLine("// 在物品定义工厂中为每个实例挂载独立组件");
+        sb.AppendLine("builder.Add<IRationCharge>(new FieldRationCharge(baseMaxCharges: 4, remainingText));");
+        sb.AppendLine();
+        sb.AppendLine("// 运行期按接口查询");
+        sb.AppendLine("if (item.TryGet<IRationCharge>(out var charge))");
+        sb.AppendLine("    charge.TryConsume();");
+        sb.AppendLine("```");
+        sb.AppendLine();
+        sb.AppendLine("从零编写带存档与提示栏的组件，请先看 [4. 编写物品组件与存档状态](/guide/getting-started/components-and-state)。");
         sb.AppendLine();
         sb.AppendLine($"## 1. 需显式注册的公开能力契约 · {pub.Count}");
         sb.AppendLine();

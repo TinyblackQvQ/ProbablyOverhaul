@@ -1,0 +1,6 @@
+item/field_ration:name,Field Ration Pack
+item/field_ration:description,Shelf-stable rations built for long shop shifts.
+ui/ration:panel_title,Ration Status
+ui/ration:remaining,Servings left: {0} / {1}
+ui/ration:consume,Take One Serving
+ui/ration:empty,Empty

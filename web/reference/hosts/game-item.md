@@ -6,7 +6,18 @@ aside: false
 
 # IGameItem 物品组件能力
 
-物品组件分为两类：**<span class="po-tip" data-tip="经 ItemBuilder.Add&lt;T&gt;、Set&lt;T&gt; 或 ItemWriter.SetSharedComponent&lt;T&gt; 登记后，通过 item.TryGet&lt;T&gt;() 检索" tabindex="0">显式能力契约</span>**与**被动钩子接口**。
+每件物品实例都是一个组合容器，其能力分为**<span class="po-tip" data-tip="经 ItemBuilder.Add&lt;T&gt;、Set&lt;T&gt; 或 ItemWriter.SetSharedComponent&lt;T&gt; 登记后，通过 item.TryGet&lt;T&gt;() 检索" tabindex="0">显式能力契约</span>**与**被动钩子接口**两类。查询时必须使用登记时的准确接口类型。
+
+```csharp
+// 在物品定义工厂中为每个实例挂载独立组件
+builder.Add<IRationCharge>(new FieldRationCharge(baseMaxCharges: 4, remainingText));
+
+// 运行期按接口查询
+if (item.TryGet<IRationCharge>(out var charge))
+    charge.TryConsume();
+```
+
+从零编写带存档与提示栏的组件，请先看 [4. 编写物品组件与存档状态](/guide/getting-started/components-and-state)。
 
 ## 1. 需显式注册的公开能力契约 · 262
 

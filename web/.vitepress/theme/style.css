@@ -445,3 +445,86 @@
 .vp-doc table:not(.po-item-table) td:nth-child(2)[style*="left"] {
   min-width: 140px;
 }
+
+/* Interactive Mermaid canvas: crisp 100% default scale, drag-to-pan, wheel-to-zoom */
+.po-mermaid-frame {
+  position: relative;
+  width: 100%;
+  margin: 16px 0 24px;
+  overflow: hidden;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+  background-color: var(--vp-c-bg-soft);
+  background-image: radial-gradient(var(--vp-c-divider) 1px, transparent 1px);
+  background-size: 18px 18px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.po-mermaid-frame.is-dragging {
+  cursor: grabbing;
+}
+
+.po-mermaid-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.po-mermaid-stage .mermaid {
+  margin: 0 !important;
+  padding: 0 !important;
+  display: inline-block;
+  text-align: left;
+}
+
+.po-mermaid-toolbar {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background: var(--vp-c-bg-elv, var(--vp-c-bg));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+}
+
+.po-mermaid-toolbar button {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--vp-c-text-1);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.po-mermaid-toolbar button:hover {
+  background: var(--vp-c-bg-soft);
+  color: var(--po-link-color);
+}
+
+.po-mermaid-toolbar .po-mermaid-pct {
+  min-width: 48px;
+  font-variant-numeric: tabular-nums;
+}
+
+.po-mermaid-hint {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  z-index: 3;
+  font-size: 11px;
+  color: var(--vp-c-text-3);
+  pointer-events: none;
+}

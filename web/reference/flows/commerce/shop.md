@@ -6,7 +6,16 @@ aside: false
 
 # 店铺经营、交易与订单 / 店面运营与安保
 
-夜间服务、柜台安保、通缉令、售货机、小卖部、饮水机与缺货牌规则。
+涵盖店铺日常运转的外围设施与过夜流程：夜间水电/修理/安保账单由 `NightServices` 调度，柜台突发治安与通缉令由 `CounterSecurityPolicies` 与 `WantedNotices` 控制，固定零售设施则分别读取售货机、小卖部与饮水机目录。
+
+## 常见扩展场景
+
+- 新增夜间可购买或自动结算的服务项（`NightServices`）。
+- 向售货机、小卖部、饮水机添加商品，或定制柜台安保与通缉令规则。
+
+::: tip 设计说明与使用示例
+深入原理与代码示例请参考 [夜间服务与店铺指南](/player-shop/night-services)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+:::
 
 ```mermaid
 flowchart LR

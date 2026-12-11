@@ -6,7 +6,12 @@ aside: false
 
 # 营养保鲜与医疗 / 营养与保鲜
 
-冷藏商品规则与营养相关注册流。
+温度敏感食品在过夜结算时会检查所在容器的 `IEnvironmentTemperature`（如冰箱或加热板）并据此衰减或保鲜；注册流用于声明纳入冷藏体系的商品规则。饮品与食物的食用效果通过物品组件（如 `IHydratingDrink`、`IDrinkableAlcohol`、`IPlayerItemUse`）挂载。
+
+## 常见扩展场景
+
+- 将自定义食物或饮品接入冷藏保鲜规则（`RefrigeratedGoods`）。
+- 搭配 `IGameItem` 的温度与消耗契约制作新的饮品、酒类或保鲜设备。
 
 ## 注册流列表（1）
 

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Manifest>
+  <ID>example.supplypack</ID>
+  <Name>SupplyPack</Name>
+  <Author>ExampleAuthor</Author>
+  <ModVersion>0.1.0</ModVersion>
+  <Description>ProbablyOverhaul 官方示例模组：店铺补给包。</Description>
+  <Prerequisites>
+    <Prerequisite>tinyblack.probablyoverhaul</Prerequisite>
+  </Prerequisites>
+  <Assemblies>
+    <Assembly>SupplyPack.dll</Assembly>
+  </Assemblies>
+  <Capabilities>
+    <Capability>files</Capability>
+  </Capabilities>
+</Manifest>

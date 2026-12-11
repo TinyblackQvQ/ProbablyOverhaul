@@ -6,7 +6,16 @@ aside: false
 
 # 机器、制造与拆解回收 / 机器与通用模块
 
-机器说明书、面板分区类型、模块词条、读数器、编程器与重打包器。
+所有可供电或可插模块的设备都复用同一套机器骨架：供电通过 `IItemPower`，模块插槽通过 `IExpandableModuleBay`，窗口按声明的面板分区类型拼接。读数器、词条与说明书注册流让新模块能自动被扫描工具识别并在 UI 中展示属性。
+
+## 常见扩展场景
+
+- 新增机器模块词条（`ModuleAffixes.Definitions`）或自定义属性读数器（`ModuleStatReader.Definitions`）。
+- 为自定义机器注册内置说明书条目（`MachineManuals`）与窗口分区渲染器（`MachineSectionTypes`）。
+
+::: tip 设计说明与使用示例
+深入原理与代码示例请参考 [机器通用能力与模组指南](/gameplay/machines)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+:::
 
 ```mermaid
 flowchart LR

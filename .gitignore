@@ -84,4 +84,17 @@
 /tools/**/bin/
 /tools/**/obj/
 
+!/examples/
+/examples/**/*
+!/examples/**/
+!/examples/**/*.cs
+!/examples/**/*.csproj
+!/examples/**/*.xml
+!/examples/**/*.csv
+!/examples/**/*.json
+!/examples/**/*.png
+!/examples/**/*.md
+/examples/**/bin/
+/examples/**/obj/
+
 /DESIGN.md

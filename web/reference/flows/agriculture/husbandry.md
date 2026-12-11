@@ -6,7 +6,15 @@ aside: false
 
 # 农牧与生物培育 / 畜牧养殖
 
-动物围栏生长与迁移扩展槽位。
+陆生饲养围栏（如鼠笼）托管动物进食、排泄、繁殖与自由活动区域交互；通过扩展流可在不改围栏核心代码的情况下接入自定义迁移规则或目标区域。
+
+## 常见扩展场景
+
+- 扩展围栏内动物在店铺活动区间的移动或迁移判定（`EnclosureMovement`）。
+
+::: tip 设计说明与使用示例
+深入原理与代码示例请参考 [动物基因、RAS 与养殖指南](/gameplay/agriculture/animals)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+:::
 
 > 相关索引：[动物基因（AnimalGenes）](/reference/flows/agriculture/genetics#animal_genes)
 

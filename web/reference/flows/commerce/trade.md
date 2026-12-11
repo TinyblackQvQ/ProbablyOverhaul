@@ -6,7 +6,16 @@ aside: false
 
 # 店铺经营、交易与订单 / 交易、市场与易货
 
-厂商、议价规则、交易反馈、市场事件、柜台易货库存与地下交易。
+单次买卖在 `ShopVisit` 宿主中流转：商品基础价结合 `Manufacturers` 与 `MarketEvents` 形成行情价，议价轮次由 `BargainingRules` 驱动，成交后的欺诈/口碑记录写入 `TradeFeedbackLedger`（策略来自 `TradeFeedbackPolicies`）。
+
+## 常见扩展场景
+
+- 注册新厂商（`Manufacturers`）或影响每日行情的随机市场事件（`MarketEvents`）。
+- 扩展议价规则、售后反馈策略、柜台易货库存或地下交易报价。
+
+::: tip 设计说明与使用示例
+深入原理与代码示例请参考 [交易、议价、鉴定与治安指南](/gameplay/trade)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+:::
 
 ```mermaid
 flowchart LR

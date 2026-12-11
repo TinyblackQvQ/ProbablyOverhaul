@@ -6,7 +6,16 @@ aside: false
 
 # 外出、剧情与访客 / 外出与拾荒
 
-外出目的地、地点事件与隐藏储物箱发现策略。
+玩家离开店铺后进入对应的 `OutsideDestinationDefinition`：目的地显式依赖 `ShopLoot.Tables` 以抽取搜刮掉落，`OutingEvents` 管理外出期间触发的随机或定向事件，返店时随身格子中的物资统一转移归属至玩家。
+
+## 常见扩展场景
+
+- 新增可探索的外出目的地与到达/离开回调（`OutsideDestinations`）。
+- 添加外出事件（`OutingEvents`）或调整隐藏储物箱策略。
+
+::: tip 设计说明与使用示例
+深入原理与代码示例请参考 [外出与地点事件指南](/player-shop/outings)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+:::
 
 ```mermaid
 flowchart LR

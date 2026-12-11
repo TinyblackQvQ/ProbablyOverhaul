@@ -6,7 +6,16 @@ aside: false
 
 # 店铺经营、交易与订单 / 订单、网络与供货
 
-店铺订单、装备委托、供货策略、网络升级、许可证保底芯片、电话联系人与服务。
+店铺电脑与电话终端背后的所有目录都在这里汇聚：网络商店读取 `NetworkUpgrades`，委托板读取 `ShopOrders` 与 `EquipmentOrders`，电话界面遍历 `PhoneContacts` 与留给 Mod 扩展的 `PhoneServices`。
+
+## 常见扩展场景
+
+- 在网络终端新增可购买的店铺升级（`NetworkUpgrades`）。
+- 添加常规订单、装备委托、电话联系人或挂载自定义电话服务（`PhoneServices`）。
+
+::: tip 设计说明与使用示例
+深入原理与代码示例请参考 [店铺、市场与随身物品指南](/player-shop/shop-and-market)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+:::
 
 ```mermaid
 flowchart LR

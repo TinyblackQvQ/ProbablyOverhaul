@@ -6,7 +6,16 @@ aside: false
 
 # 外出、剧情与访客 / 剧情与访客
 
-顾客定义、接待画像、常驻访客权重、剧情事件与角色日程。
+每日进店队列由顾客定义（`Customers`）、接待画像（`CustomerProfiles`）和常驻权重（`RegularVisitorWeight.Definitions`）共同抽选；剧情事件流（`StoryEvents`）显式排在权重流之后，配合 `StoryCalendar` 在指定日期或条件下插入剧情访客。
+
+## 常见扩展场景
+
+- 注册新顾客角色、对话画像与出现权重。
+- 编排按日期或标记触发的剧情事件与日程安排（`StoryEvents`、`StoryCalendar`）。
+
+::: tip 设计说明与使用示例
+深入原理与代码示例请参考 [剧情与日程指南](/player-shop/story-and-schedule)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+:::
 
 ```mermaid
 flowchart LR

@@ -6,7 +6,16 @@ aside: false
 
 # 农牧与生物培育 / 水产养殖与 RAS
 
-鱼类物种定义与循环水处理（RAS）规则。
+循环水养殖箱（RAS）在过夜结算时依次执行水质净化、生长、捕食、进食与繁殖逻辑：`FishSpecies` 描述鱼类物种与收获策略，`RasRemediations` 定义箱内化学污染物的清除规则（显式依赖 `Chemicals`）。
+
+## 常见扩展场景
+
+- 新增可养殖鱼类物种、体格阶段与宰杀产出（`FishSpecies`）。
+- 扩展 RAS 水体净化配方或处理剂规则（`RasRemediations`）。
+
+::: tip 设计说明与使用示例
+深入原理与代码示例请参考 [动物基因、RAS 与养殖指南](/gameplay/agriculture/animals)；首次接入注册流可先看 [起步教程](/guide/getting-started/first-item)。
+:::
 
 > 相关索引：[动物基因（AnimalGenes）](/reference/flows/agriculture/genetics#animal_genes) · [化学与液体底座](/reference/flows/chemistry/)
 
