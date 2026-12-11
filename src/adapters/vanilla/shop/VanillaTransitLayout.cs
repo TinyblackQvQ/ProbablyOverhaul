@@ -40,12 +40,14 @@ internal static class VanillaTransitLayout
             layoutForMerchant.SceneryRenderer = stage.GetComponentInChildren<SpriteRenderer>(true);
             layoutForMerchant.DefaultBackdrop = layoutForMerchant.SceneryRenderer != null ? layoutForMerchant.SceneryRenderer.sprite : null;
             // DrJacksonLocation creates only the tablet collider. The doctor and shelves are painted into the world sprite.
-            layoutForMerchant.TabletViewport = () =>
+            var tabletParent = stage.transform;
+            layoutForMerchant.BindTabletProjection(camera, () =>
             {
-                Vector2 low = camera.WorldToViewportPoint(stage.transform.TransformPoint(new Vector3(-3.05f, .85f)));
-                Vector2 high = camera.WorldToViewportPoint(stage.transform.TransformPoint(new Vector3(-2.15f, 1.85f)));
+                if (!tabletParent || !camera) return default;
+                Vector2 low = camera.WorldToViewportPoint(tabletParent.TransformPoint(new Vector3(-3.05f, .85f)));
+                Vector2 high = camera.WorldToViewportPoint(tabletParent.TransformPoint(new Vector3(-2.15f, 1.85f)));
                 return Rect.MinMaxRect(low.x,low.y,high.x,high.y);
-            };
+            });
             layoutForMerchant.ReferenceWidth = leave.GetComponentInParent<CanvasScaler>(true).referenceResolution.x;
             layoutForMerchant.ReturnButton = new(leave);
             // ReturnButton uses ButtonTextColor for its independent caption state.

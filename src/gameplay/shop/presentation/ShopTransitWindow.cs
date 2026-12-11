@@ -29,6 +29,9 @@ public class MerchantStageLayout
     public SpriteRenderer SceneryRenderer;
     public Sprite DefaultBackdrop;
     public Func<Rect> TabletViewport;
+    private (Camera Camera, Func<Rect> Viewport)? tabletProjection;
+    internal Camera TabletProjectionCamera => tabletProjection is { } projection && ReferenceEquals(TabletViewport, projection.Viewport)
+        ? projection.Camera : null;
     public TradeTabletArtwork.Control ReturnButton;
     public TradeTabletArtwork.Caption ReturnCaption, Balance;
     public Func<string> ReturnLabel;
@@ -40,6 +43,12 @@ public class MerchantStageLayout
     private readonly Func<int,int,Vector2?> front, back;
     public MerchantStageLayout(Func<int,int,Vector2?> front, Func<int,int,Vector2?> back)
     { this.front = front; this.back = back; }
+
+    internal void BindTabletProjection(Camera camera, Func<Rect> viewport)
+    {
+        TabletViewport = viewport;
+        tabletProjection = (camera, viewport);
+    }
 
     public void PositionCounters(Vector2 viewport, Action<ShopArea,Vector2> place)
     {

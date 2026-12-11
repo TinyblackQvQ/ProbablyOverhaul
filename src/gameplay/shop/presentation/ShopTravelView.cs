@@ -487,36 +487,6 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
     }
 }
 
-internal sealed class MerchantCounterLayout : MonoBehaviour
-{
-    private MerchantStageLayout layout;
-    private Action<ShopArea,Vector2> place;
-    private RectTransform tablet, controls;
-
-    internal void Bind(MerchantStageLayout layout,RectTransform tablet,RectTransform controls,Action<ShopArea,Vector2> place)
-    {
-        this.layout = layout;
-        this.place = place;
-        this.tablet = tablet;
-        this.controls = controls;
-        OnRectTransformDimensionsChange();
-    }
-
-    private void OnRectTransformDimensionsChange()
-    {
-        if (layout == null) return;
-        var viewport = ((RectTransform)transform).rect.size;
-        if (viewport.x <= 0 || viewport.y <= 0) return;
-        layout.PositionCounters(viewport,place);
-        var area = layout.TabletViewport();
-        tablet.anchorMin = area.min; tablet.anchorMax = area.max;
-        tablet.offsetMin = tablet.offsetMax = Vector2.zero;
-        float scale = viewport.x / layout.ReferenceWidth;
-        controls.sizeDelta = viewport / scale;
-        controls.localScale = Vector3.one * scale;
-    }
-}
-
 internal sealed class MerchantReturnInk : MonoBehaviour, UnityEngine.EventSystems.IPointerEnterHandler, UnityEngine.EventSystems.IPointerExitHandler,
     UnityEngine.EventSystems.IPointerDownHandler, UnityEngine.EventSystems.IPointerUpHandler
 {
