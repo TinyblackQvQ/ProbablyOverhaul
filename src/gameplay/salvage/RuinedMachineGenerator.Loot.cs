@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Machines;
+using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Salvage;
 
@@ -63,12 +64,16 @@ public static partial class RuinedMachineGenerator
                 rollModule = true;
                 break;
         }
-        var rid = StockItem.Item(id);
+        var rid = id.IndexOf("::", StringComparison.Ordinal) >= 0 ? ResourceId.Parse(id) : StockItem.Item(id);
         if (!registry.TryGet(rid, out _)) return null;
         var item = factory.Create(rid);
-        if (rollModule && item.TryGet<IModuleLootRoll>(out var lootRoll))
-            lootRoll.Roll(rng, withAffixes: true);
-        return item;
+        try
+        {
+            if (rollModule && item.TryGet<IModuleLootRoll>(out var lootRoll))
+                lootRoll.Roll(rng, withAffixes: true);
+            return item;
+        }
+        catch { item.Destroy(); throw; }
     }
 
     public static void SetCellChargePercent(IGameItem cell, int percent)
@@ -124,12 +129,20 @@ public static partial class RuinedMachineGenerator
             chosen.Add(filler[i]);
 
         var result = new List<IGameItem>(chosen.Count);
-        for (int i = 0; i < chosen.Count; i++)
+        try
         {
-            var spawned = SpawnModuleOrItem(factory, registry, chosen[i], rng);
-            if (spawned != null) result.Add(spawned);
+            for (int i = 0; i < chosen.Count; i++)
+            {
+                var spawned = SpawnModuleOrItem(factory, registry, chosen[i], rng);
+                if (spawned != null) result.Add(spawned);
+            }
+            return result;
         }
-        return result;
+        catch
+        {
+            foreach (var item in result) item.Destroy();
+            throw;
+        }
     }
 
     public static void PopulateCache(RuinedMachineTrays trays, SlotGrid cacheGrid, int score, int size,

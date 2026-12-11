@@ -13,7 +13,7 @@ using ProbablyOverhaul.Unity.Visuals;
 namespace ProbablyOverhaul.Salvage;
 
 /// <summary>Core state controller for a Ruined Machine instance: lazy layout population, reveal flow, tampering, dismantling, and auto-stripping.</summary>
-public class RuinedMachineState : ItemComponent, IRuinedMachine, IItemUnitValue, IItemSpriteVariant, IRenderState, IItemInfoProvider, ISalvageTarget, IItemStateComponent
+public class RuinedMachineState : ItemComponent, IRuinedMachine, IRuinedMachineLayoutInspection, IItemUnitValue, IItemSpriteVariant, IRenderState, IItemInfoProvider, ISalvageTarget, IItemStateComponent
 {
     public const string ComponentStateKey = "ps::component/ruined_machine";
     public const string IntroOpenedFlag = "salvage.ruinedMachineIntroOpened";
@@ -65,6 +65,9 @@ public class RuinedMachineState : ItemComponent, IRuinedMachine, IItemUnitValue,
         spriteIndex = tier.Sprites.Count > 1 ? GameplayRandom.Current.Next(tier.Sprites.Count) : 0;
         trays.State = this;
     }
+
+    public RuinedMachineLayoutAnalyzer.AnalysisReport AnalyzeLayout(bool isInternal) =>
+        new RuinedMachineLayoutReports(factory, registry).Analyze(Trays.Slots, isInternal ? Trays.Internal : Trays.External, Size, isInternal);
 
     public void EnsurePopulated() => EnsurePopulated(allowIntro: true);
 

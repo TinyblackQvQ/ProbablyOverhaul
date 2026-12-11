@@ -338,6 +338,8 @@ using (var m = Item("ruined_machine_small"))
         "mirrored JSON layout remains solvable");
 }
 
+LayoutValuationChecks.Run(content, bus, extMod, Check);
+
 // 8. RUINED_MACHINE1..3 network upgrades, starter kit, rm_scav tier scaling, and OutOfStockSign integration
 using (var player = Player.CreateNew(content.Perks))
 using (var shop = new ShopSession(player, factory))
@@ -484,10 +486,25 @@ sealed class SalvageExtensionMod : ContentMod
     public static readonly ResourceId CustomTierItem = ResourceId.Parse("test::item/rm_custom");
     public static readonly ResourceId SampleLayoutId = ResourceId.Parse("test::ruined_machine_layout/sample_internal");
 
+    internal readonly List<IGameItem> ValuationProbes = new();
+    internal bool TraceValuation;
+    private sealed class SampleLifetime : ItemComponent
+    {
+        private readonly SalvageExtensionMod mod;
+        internal SampleLifetime(SalvageExtensionMod mod) => this.mod = mod;
+        protected override void OnCreated() { if (mod.TraceValuation) mod.ValuationProbes.Add(Owner); }
+    }
+
     public SalvageExtensionMod() : base("test") { }
 
     public override void ConfigureRegistration(RegistrationPlan plan)
     {
+        plan.OnPostRegister(BuiltInFlows.Items, w =>
+        {
+            foreach (string id in new[] { "system_module_performance", "system_module_efficiancy", "system_module_quality",
+                "system_module_overclock", "system_module_eco", "system_module_fineness", "turbo_booster" })
+                w.Items.Get(StockItem.Item(id)).Extend(b => b.Add<SampleLifetime>(new SampleLifetime(this)));
+        });
         plan.OnRegister(BuiltInFlows.Items, w => w.Register(new ItemDefinition(Indicator, ShapeGrid.SingleCell,
             b => b.Add<IPuzzleHazard>(new CircuitIndicator()))));
         plan.OnRegister(BuiltInFlows.RuinedMachineTiers, static w =>

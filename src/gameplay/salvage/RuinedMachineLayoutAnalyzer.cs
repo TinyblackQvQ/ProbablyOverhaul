@@ -35,6 +35,9 @@ public static class RuinedMachineLayoutAnalyzer
 
     public class AnalysisReport
     {
+        /// <summary>Present when analysis has an item catalog for pricing salvage and sampling hidden loot.</summary>
+        public double? Value { get; set; }
+        public double? CacheValue { get; set; }
         public int Size { get; set; }
         public bool IsInternal { get; set; }
         public bool Solvable { get; set; } = true;
@@ -97,7 +100,19 @@ public static class RuinedMachineLayoutAnalyzer
         return parts;
     }
 
+    /// <summary>Checks the structure of a standalone grid. A machine section also supplies its valuation context.</summary>
     public static AnalysisReport Analyze(SlotStorage storage, SlotGrid grid, int size, bool isInternal)
+    {
+        if (storage.Holder is IItemOwnedComponent { Owner: { } owner } &&
+            owner.TryGet<IRuinedMachine>(out var machine) && machine.Size == size &&
+            grid.Equals(isInternal ? machine.Trays.Internal : machine.Trays.External) &&
+            owner.TryGet<IRuinedMachineLayoutInspection>(out var inspection))
+            return inspection.AnalyzeLayout(isInternal);
+        return Analyze(storage, grid, size, isInternal, null, null);
+    }
+
+    internal static AnalysisReport Analyze(SlotStorage storage, SlotGrid grid, int size, bool isInternal,
+        RuinedMachineLayoutReports estimates, IReadOnlyDictionary<IGameItem, RuinedMachineLayoutEntry> entries)
     {
         var report = new AnalysisReport { Size = size, IsInternal = isInternal };
         foreach (var metric in MetricNames(isInternal)) report.Counts[metric] = 0;
@@ -126,6 +141,27 @@ public static class RuinedMachineLayoutAnalyzer
                 case PartKind.Loot: Increment(report, MetricLoot); break;
             }
         }
+        if (estimates != null)
+        {
+            double value = 0;
+            foreach (var part in parts)
+            {
+                RuinedMachineLayoutEntry entry = null;
+                entries?.TryGetValue(part.Item, out entry);
+                value += estimates.PartValue(part, size, entry);
+            }
+            double cache = 0;
+            if (isInternal && cachePanels.Count > 0)
+            {
+                int attached = swipers.FindIndex(index => Touches(parts, index, PartKind.CachePanel));
+                var swiper = attached < 0 ? null : parts[swipers[attached]].Item;
+                RuinedMachineLayoutEntry entry = null;
+                if (swiper != null) entries?.TryGetValue(swiper, out entry);
+                cache = estimates.CacheValue(size, swiper, entry);
+            }
+            report.Value = value + cache;
+            report.CacheValue = cache;
+        }
         report.Counts[MetricCellsUsed] = cellsUsed;
         if (isInternal)
         {
@@ -135,7 +171,7 @@ public static class RuinedMachineLayoutAnalyzer
         }
         else
         {
-            CheckExternal(grid, parts, report);
+            CheckExternal(grid, parts, report, entries);
         }
         return report;
     }
@@ -304,32 +340,61 @@ public static class RuinedMachineLayoutAnalyzer
             if (cellCount == 0) report.Warnings.Add($"Device at {parts[device].Where()} has no connected cell.");
             if (cellCount >= 2 && !sharedBus && rules.DoubleFeedChance == 0)
                 report.Warnings.Add($"Double feed at {parts[device].Where()} exceeds tier rules.");
+            foreach (int adjacent in parts[device].Adjacent)
+                if (parts[adjacent].Kind is PartKind.Module or PartKind.Loot)
+                    report.Warnings.Add($"Loot at {parts[adjacent].Where()} touches a device directly.");
         }
         if (sharedBus && rules.PowerBusChance == 0)
             report.Warnings.Add("Shared power bus exceeds tier rules.");
         for (int i = 0; i < parts.Count; i++)
         {
-            if (parts[i].Kind == PartKind.Swiper && Touches(parts, i, PartKind.Cell, PartKind.Module, PartKind.Loot))
-                report.Errors.Add($"Card swiper at {parts[i].Where()} pins loot or a power cell.");
-            else if (parts[i].Kind == PartKind.Swiper && !Touches(parts, i, PartKind.CachePanel))
-                report.Warnings.Add($"Card swiper at {parts[i].Where()} does not touch a cache panel.");
-            else if (parts[i].Kind == PartKind.Screw && Touches(parts, i, PartKind.Wire, PartKind.Device))
-                report.Warnings.Add($"Screw at {parts[i].Where()} touches a wire or device.");
+            var part = parts[i];
+            if (part.Kind is PartKind.Screw or PartKind.CachePanel or PartKind.Swiper &&
+                Touches(parts, i, PartKind.Wire, PartKind.Device))
+                report.Warnings.Add($"{part.Kind} at {part.Where()} touches a wire or device.");
+            if (part.Kind == PartKind.Swiper)
+            {
+                if (Touches(parts, i, PartKind.Cell, PartKind.Module, PartKind.Loot))
+                    report.Errors.Add($"Card swiper at {part.Where()} pins loot or a power cell.");
+                if (!Touches(parts, i, PartKind.CachePanel))
+                    report.Warnings.Add($"Card swiper at {part.Where()} does not touch a cache panel.");
+                if (rules.CacheSwiperChance == 0)
+                    report.Warnings.Add($"No card swiper is generated at this size ({part.Where()}).");
+            }
+            if (part.Kind == PartKind.Cell)
+            {
+                bool extended = part.Item.Definition.Id.Equals(Gameplay.StockItem.Item("energy_credit_ext"));
+                if ((extended && rules.ExtendedCellChance == 0) || (!extended && rules.ExtendedCellChance == 100))
+                    report.Warnings.Add($"Cell type at {part.Where()} differs from the generator at this size.");
+            }
+            if (part.Kind == PartKind.Unsupported)
+                report.Warnings.Add($"The generator does not use {part.Item.DisplayName} at {part.Where()}.");
         }
+        if (swipers.Count > 0 && cachePanels.Count == 0)
+            report.Warnings.Add("A card swiper without a cache panel locks nothing.");
     }
 
-    private static void CheckExternal(SlotGrid grid, List<AnalyzedPart> parts, AnalysisReport report)
+    private static void CheckExternal(SlotGrid grid, List<AnalyzedPart> parts, AnalysisReport report,
+        IReadOnlyDictionary<IGameItem, RuinedMachineLayoutEntry> entries)
     {
         var panels = new List<int>();
         for (int i = 0; i < parts.Count; i++)
         {
             if (parts[i].Kind == PartKind.AccessPanel) panels.Add(i);
-            else if (parts[i].Kind is PartKind.Wire or PartKind.Device or PartKind.Cell or PartKind.Swiper)
+            else if (parts[i].Kind is PartKind.Wire or PartKind.Device or PartKind.Cell or PartKind.Swiper or PartKind.Unsupported)
                 report.Warnings.Add($"Unexpected part at {parts[i].Where()} in external section.");
+            else if (parts[i].Kind == PartKind.Module && entries != null &&
+                entries.TryGetValue(parts[i].Item, out var entry) && entry.Opt == "stuck")
+                report.Warnings.Add($"The external module at {parts[i].Where()} is marked stuck.");
         }
         if (panels.Count == 0) { report.Errors.Add("No access panel in external section."); return; }
         if (panels.Count > 1) report.Errors.Add("More than one access panel in external section.");
         var main = parts[panels[0]];
+        if (!main.Item.Definition.Id.Equals(Gameplay.StockItem.Item("rm_access_panel")))
+            report.Warnings.Add("The generator uses a full-size external access panel.");
+        int screws = 0;
+        foreach (int neighbor in main.Adjacent) if (parts[neighbor].Kind == PartKind.Screw) screws++;
+        if (screws != 4) report.Warnings.Add($"{screws} screws hold the panel. The generator pins all four sides.");
         int expectedX = (grid.Width - main.Item.Shape.Grid.GetWidth(main.Item.Shape.Rotation)) / 2;
         int expectedY = (grid.Height - main.Item.Shape.Grid.GetHeight(main.Item.Shape.Rotation)) / 2;
         if (main.MinX != expectedX || main.MinY != expectedY)

@@ -147,6 +147,7 @@ public static class RuinedMachinePartsContent
             b.Add<IWorkstationAccess>(trays);
             b.Add<IItemContents>(trays);
             b.Add<IRuinedMachine>(state);
+            b.Add<IRuinedMachineLayoutInspection>(state);
             b.Add<IItemUnitValue>(state);
             b.Add<IItemSpriteVariant>(state);
             b.Add<IItemInfoProvider>(state);

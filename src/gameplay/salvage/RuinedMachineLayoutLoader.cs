@@ -101,20 +101,28 @@ public static class RuinedMachineLayoutLoader
     {
         if (layout == null) return false;
         if (layout.BuildCheck != 0) return layout.BuildCheck > 0;
-        int w = 9 + Math.Max(0, layout.Size);
-        int h = 7 + Math.Max(0, layout.Size);
+        var trays = CreateScratch(layout.Size, factory);
+        var grid = layout.IsInternal ? trays.Internal : trays.External;
+        try
+        {
+            int skipped = Apply(trays, grid, layout, layout.Size, factory, registry, resolve: false, seal: false, mirrorX: false, mirrorY: false);
+            layout.BuildCheck = skipped == 0 ? 1 : -1;
+            return layout.BuildCheck > 0;
+        }
+        finally { trays.ClearGridInternal(grid); }
+    }
+
+    internal static RuinedMachineTrays CreateScratch(int size, IItemFactory factory)
+    {
+        int w = 9 + Math.Max(0, size);
+        int h = 7 + Math.Max(0, size);
         var tier = new RuinedMachineTierDefinition(
             new ResourceId(ResourceId.VanillaSource, "ruined_machine_tier", "scratch"),
-            layout.Size, StockItem.Item("ruined_machine_small"), w, h, 1, 0, 0f,
+            size, StockItem.Item("ruined_machine_small"), w, h, 1, 0, 0f,
             ShapeGrid.SingleCell, new[] { "ruined_machine_small" }, "mech_rm_size_small", "Small");
         var scratchDef = new WorkstationDefinition(new ResourceId(ResourceId.VanillaSource, "item", "rm_scratch"),
             ShapeGrid.SingleCell, static (_, _) => { });
-        var trays = new RuinedMachineTrays(scratchDef, factory, tier);
-        var grid = layout.IsInternal ? trays.Internal : trays.External;
-        int skipped = Apply(trays, grid, layout, layout.Size, factory, registry, resolve: false, seal: false, mirrorX: false, mirrorY: false);
-        trays.ClearGridInternal(grid);
-        layout.BuildCheck = skipped == 0 ? 1 : -1;
-        return layout.BuildCheck > 0;
+        return new RuinedMachineTrays(scratchDef, factory, tier);
     }
 
     public static string ShapeKey(IGameItem item)
@@ -160,7 +168,14 @@ public static class RuinedMachineLayoutLoader
         Action<string> onCacheLockAssigned = null,
         Random random = null)
     {
-        var rng = random ?? GameplayRandom.Current;
+        return ApplyEntries(trays, grid, layout, size, factory, registry, resolve, seal, mirrorX, mirrorY,
+            onCacheLockAssigned, random ?? GameplayRandom.Current, null);
+    }
+
+    internal static int ApplyEntries(RuinedMachineTrays trays, SlotGrid grid, RuinedMachineLayoutDefinition layout,
+        int size, IItemFactory factory, IItemRegistry registry, bool resolve, bool seal, bool mirrorX, bool mirrorY,
+        Action<string> onCacheLockAssigned, Random rng, Action<IGameItem, RuinedMachineLayoutEntry> placed)
+    {
         int skipped = 0;
         for (int i = 0; i < layout.Items.Count; i++)
         {
@@ -174,6 +189,7 @@ public static class RuinedMachineLayoutLoader
                 item.Destroy();
                 skipped++;
             }
+            else placed?.Invoke(item, entry);
         }
         RuinedMachineCircuit.LatchAllWireLinks(trays.Slots, grid);
         if (resolve && layout.IsInternal && onCacheLockAssigned != null)
