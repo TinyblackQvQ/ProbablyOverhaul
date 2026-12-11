@@ -46,6 +46,9 @@ SupplyPack/
 
 在目录根部新建 `SupplyPack.csproj`，并把 `<GameDir>` 改成你的本机安装路径：
 
+<CodeMode>
+<template #manual>
+
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -72,6 +75,41 @@ SupplyPack/
 </Project>
 ```
 
+</template>
+<template #entry>
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>10</LangVersion>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <GameDir>PATH_TO_STEAM\steamapps\common\Probably Stolen</GameDir>
+    <ManagedDir>$(GameDir)\Probably Stolen_Data\Managed</ManagedDir>
+    <FrameworkModDir>$(GameDir)\Mods\ProbablyOverhaul</FrameworkModDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp;Newtonsoft.Json;UnityEngine.CoreModule">
+      <HintPath>$(ManagedDir)\%(Identity).dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="ProbablyOverhaul.Runtime">
+      <HintPath>$(FrameworkModDir)\ProbablyOverhaul.Runtime.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Analyzer Include="$(FrameworkModDir)\ProbablyOverhaul.ContentGenerator.dll" />
+  </ItemGroup>
+</Project>
+```
+
+在仓库内联编译时，也可将 `<Analyzer ... />` 替换为 `<Import Project="..\..\generators\ContentEntries.props" />`（参考 `examples/SupplyPackEntryStyle/`）。
+
+</template>
+</CodeMode>
+
 `<Private>false</Private>` 表示这些程序集在编译期参与检查，打包输出时沿用游戏进程里已加载的版本。
 
 ## 第二步：编写 `manifest.xml`
@@ -90,11 +128,24 @@ ProbablyOverhaul 把“游戏启用入口”与“内容提交清单”拆成两
 
 1. **`IMod` 实现类**：游戏启用模组时执行一次，把你的内容包交给框架。
 
-<<< @/../examples/SupplyPack/SupplyPackEntry.cs#mod-entry
+<<< @/../examples/SupplyPack/SupplyPackEntry.cs
 
-2. **`ContentMod` 子类**：声明模组的短来源名（如 `"supplypack"`），并在 `ConfigureRegistration` 中把各项注册回调挂到对应注册流上。
+2. **`ContentMod` 子类**：声明模组的短来源名（如 `"supplypack"`），并在 `ConfigureRegistration` 中提交注册。你可以随时通过左侧栏顶部的**注册风格**切换全站示例：
+
+<CodeMode>
+<template #manual>
 
 <<< @/../examples/SupplyPack/SupplyPackContent.cs#content-mod-shell
+
+</template>
+<template #entry>
+
+<<< @/../examples/SupplyPackEntryStyle/SupplyPackMod.cs
+
+`ContentEntries.AddTo(plan)` 会在编译期把同程序集中所有 `[ContentEntry]` 声明汇总进来，并可在同一方法内继续叠加手动 `plan.OnRegister` 回调。详见 [特性生成注册](/guide/recipes/content-entries)。
+
+</template>
+</CodeMode>
 
 ::: tip 什么时候要传第二个参数 `manifest`
 当 `manifest.xml` 中的 `<ID>`（这里是 `example.supplypack`）与 `ContentMod` 使用的短来源名（这里是 `supplypack`）不一致时，调用 `content.Register(new SupplyPackContent(), manifest)` 建立映射，框架随后才能定位你的目录以读取贴图和 `[[i18nDir]]/*.csv`。

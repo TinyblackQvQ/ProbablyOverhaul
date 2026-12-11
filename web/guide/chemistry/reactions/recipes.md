@@ -32,13 +32,13 @@
 
 每轮实际批次数为 `min(maximumBatchesPerRound, floor(现有量_i / 需求量_i))`。
 
-<<< @/../examples/ChemistryGuide/ChemistryGuideContent.cs#recipe-formula
+<<< @/../examples/ChemistryGuide/QuickRecipeFormula.cs
 
 ### 2. 回调式动态配方（`ChemicalRecipe`）
 
 适合按比例衰减、受溶剂浓度影响产率，或需要按温度分档处理（如高温瞬间杀菌）的反应。回调参数 `LiquidReaction` 提供 `GetAmount`、`SetAmount`、`AddAmount`、`TryConsume`、`TryConvert` 与 `AddEnergyMillijoules` 等写入方法：
 
-<<< @/../examples/ChemistryGuide/ChemistryGuideContent.cs#recipe-callback
+<<< @/../examples/ChemistryGuide/QuickRecipeCallback.cs
 
 已有配方在 `OnPostRegister(BuiltInFlows.ChemicalRecipes, ...)` 阶段可通过 `Order`、`EntryTemperature`、`SetEntryComponents(...)` 与 `Handler` 槽位进行调整，也可以调用 `RemoveChemicalRecipe(id)` 移除。
 

@@ -45,7 +45,7 @@
 
 ## 代码示例
 
-<<< @/../examples/ChemistryGuide/ChemistryComponents.cs#heating-plate-usage
+<<< @/../examples/ChemistryGuide/RunHeatingPlate.cs
 
 ## 预期运行结果
 

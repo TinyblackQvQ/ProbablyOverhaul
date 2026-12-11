@@ -12,7 +12,7 @@
 
 `ResourceId` 由三段组成：`new ResourceId(source, kind, id)`，写成文本就是 `source::kind/id`。建议新建 `SupplyIds.cs` 把所有常量放在一起，避免到处手敲字符串：
 
-<<< @/../examples/SupplyPack/SupplyIds.cs#resource-ids
+<<< @/../examples/SupplyPack/SupplyIds.cs
 
 - `source`：你的模组短来源名（如 `"supplypack"`），内置游戏来源 `[[vanillaSource]]` 简写为 `ps`（文本前缀 `[[vanillaPrefix]]`）。
 - `kind`：资源类型，写入器会在注册时校验（例如物品必须为 `"item"`，精灵必须为 `"sprite"`）。
@@ -30,14 +30,33 @@
 
 现在把 `supplypack::item/field_ration` 提交到 `BuiltInFlows.Items`：
 
+<CodeMode>
+<template #manual>
+
 <<< @/../examples/SupplyPack/SupplyPackContent.cs#register-items
 
-逐段拆开看发生了什么：
+</template>
+<template #entry>
+
+内容数量较多时，直接把每件物品拆成独立文件并用 `[ContentEntry]` 标注，来源名与 `kind`（`"item"`）由 `ItemEntries` 自动拼装为 `supplypack::item/field_ration`：
+
+<<< @/../examples/SupplyPackEntryStyle/FieldRationItem.cs
+
+也可以用静态工厂方法把同类简单物品放在同一个静态类中：
+
+<<< @/../examples/SupplyPackEntryStyle/SupplyItems.cs
+
+需要在注册时访问 `ItemWriter`（如绑定分类、本地化或共享精灵）时，可继续手写 `plan.OnRegister`，或编写一个接收 `Action<ItemWriter, ResourceId>` 的自定义适配器，详见 [特性生成注册](/guide/recipes/content-entries)。
+
+</template>
+</CodeMode>
+
+逐段拆开看手动注册回调中发生了什么：
 
 - **定义与实例工厂**：`new ItemDefinition(id, ShapeGrid.Rectangle(2, 1), builder => ...)` 描述这是一件占格 **2×1** 的物品。每次游戏真正创建一件新补给包（或读档还原它）时，都会执行一次 `builder` 回调，为该实例装上独立组件。
-- **名称与基础价**：`DefaultName` 与 `DefaultUnitValue` 给出默认英文名与基础价值；`NameSource` 和 `DescriptionSource` 指向 `TextRef`，读取 `.Value` 时实时返回当前语言文本。
+- **名称与基础价**：`DefaultName` 与 `DefaultUnitValue` 给出默认英文名与基础价值；`NameSource` 指向 `TextRef`，读取 `.Value` 时实时返回当前语言文本。
 - **加入分类**：`items.Categories.Get(SupplyIds.SupplyCategory)` 取出上一步登记好的分类并挂到物品定义上。
-- **共享组件**：`items.SetSharedComponent(...)` 挂载的是所有补给包实例**共用一份**的只读数据，例如图标引用 `ShopSpriteReference` 和标记组件 `ShiftSupplyTag`，省去每个实例重复分配。
+- **共享组件**：`items.SetSharedComponent(...)` 挂载的是所有补给包实例**共用一份**的只读数据（例如这里的图标引用 `ShopSpriteReference`），省去每个实例重复分配。
 
 ::: warning 别把物品实例放进字段里复用
 每个可持有可变状态的组件实例（例如这里的 `FieldRationCharge`）都必须在 `builder => { ... }` 回调内 `new` 一份，交给单个物品独占。多个实例共享的状态无关对象才实现 `ISharableComponent` 并通过 `SetSharedComponent` 注册。

@@ -42,7 +42,7 @@
 
 通过 `IBlender` 在代码中触发搅拌（让自定义原料可被搅拌的方式见 [物品转换](/guide/chemistry/reactions/item-conversion)）：
 
-<<< @/../examples/ChemistryGuide/ChemistryComponents.cs#blender-usage
+<<< @/../examples/ChemistryGuide/RunBlender.cs
 
 ## 预期运行结果
 

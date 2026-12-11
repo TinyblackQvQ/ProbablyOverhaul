@@ -115,10 +115,11 @@ export default withMermaid(defineConfig({
           ]
         },
         {
-          text: '核心概念与菜谱',
+          text: '核心概念与常见用法',
           collapsed: false,
           items: [
             { text: '架构与生命周期速览', link: '/guide/architecture' },
+            { text: '特性生成注册', link: '/guide/recipes/content-entries' },
             { text: '扩展与修改原版物品', link: '/guide/recipes/items-and-patching' },
             { text: '各玩法系统扩展地图', link: '/guide/recipes/extending-gameplay' }
           ]

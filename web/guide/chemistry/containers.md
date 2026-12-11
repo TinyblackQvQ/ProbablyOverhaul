@@ -71,15 +71,28 @@ flowchart LR
 
 ### 注册一个带滤芯槽的标准烧瓶
 
-<<< @/../examples/ChemistryGuide/ChemistryGuideContent.cs#register-bottle
+<<< @/../examples/ChemistryGuide/QuickBottle.cs
 
 ### 手动装配原始容器
 
-<<< @/../examples/ChemistryGuide/ChemistryGuideContent.cs#register-raw-container
+<CodeMode>
+<template #manual>
+
+<<< @/../examples/ChemistryGuide/RawBeaker.cs
+
+</template>
+<template #entry>
+
+因为 `LiquidContainer` 需要从 `ItemWriter.Chemistry` 取得调度器，这里通过自定义的 `ItemSetupEntries` 适配器转发 `ItemWriter`（适配器写法见 [特性生成注册](/guide/recipes/content-entries)）：
+
+<<< @/../examples/SupplyPackEntryStyle/RawBeakerEntry.cs
+
+</template>
+</CodeMode>
 
 ### 在两个容器间按比例倾倒液体
 
-<<< @/../examples/ChemistryGuide/ChemistryComponents.cs#pour-liquid
+<<< @/../examples/ChemistryGuide/PourLiquid.cs
 
 ## 倾倒与外观的实际结果
 

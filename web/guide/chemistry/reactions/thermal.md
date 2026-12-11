@@ -41,7 +41,7 @@
 
 ## 代码示例
 
-<<< @/../examples/ChemistryGuide/ChemistryComponents.cs#thermal-exchange
+<<< @/../examples/ChemistryGuide/ThermalExchange.cs
 
 ## 数值推演示例
 

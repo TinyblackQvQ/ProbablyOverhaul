@@ -2,7 +2,6 @@ using ProbablyOverhaul.Resources;
 
 namespace ChemistryGuide;
 
-#region chem-ids
 public static class ChemIds
 {
     public const string Source = "chemguide";
@@ -25,7 +24,5 @@ public static class ChemIds
     public static readonly ResourceId FineCarbonFilter = new(Source, "item", "fine_carbon_filter");
     public static readonly ResourceId SapRecoveryModule = new(Source, "item", "sap_recovery_module");
 
-    public static readonly ResourceId Water = new("ps", "chemical", "water");
     public static readonly ResourceId Alcohol = new("ps", "chemical", "alcohol");
 }
-#endregion

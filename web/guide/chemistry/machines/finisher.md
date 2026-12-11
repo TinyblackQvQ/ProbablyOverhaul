@@ -63,19 +63,19 @@
 
 ### 注册自定义成型配方
 
-<<< @/../examples/ChemistryGuide/ChemistryGuideContent.cs#register-finishing-recipe
+<<< @/../examples/ChemistryGuide/FinishingRecipeExample.cs
 
 ### 在代码中选定配方并执行一次成型
 
-<<< @/../examples/ChemistryGuide/ChemistryComponents.cs#finisher-usage
+<<< @/../examples/ChemistryGuide/RunFinisher.cs
 
 ## 预期运行结果
 
-源液瓶内有 `4,000 µL` 纯 `herbal_resin`（无挥发物），物品基础价为 `50`，在安装了 **1 个**化学模块（`Loss = 6%`）的成型机上执行 `RunFinisher`：
+源液瓶内有 `4,000 µL` 纯 `herbal_resin`（无挥发物），物品基础价为 `50`，在安装了 **1 个**化学模块（`Loss = 6%`）的成型机上执行 `RunFinisher.Execute`：
 
 1. 干燥检查通过（挥发物 `0 µL <= 100 µL`），抽取 `1` 批共 `2,000 µL` `herbal_resin`。
 2. 机器损耗：`2,000 × 6 / 100 = 120 µL` `herbal_resin` 被替换为 `120 µL` `physical_contaminant`。
-3. 实际有效成分占比为 `1,880 / 2,000 = 94%`（`quote` 判定为 `"高纯胶囊"`，单价 `round(50 × 1.34) = 67`）。
+3. 实际有效成分占比为 `1,880 / 2,000 = 94%`（`quote` 判定为 `"High Purity"`，单价 `round(50 × 1.34) = 67`）。
 4. 输出盘生成 `1` 个 `chemguide::item/herbal_capsule`（若该物品挂载了 `IFinishedChemical`，会收到 `SetBatch` 写入这批 `2,000 µL` 成分），源液瓶剩余 `2,000 µL`。
 
 ## 持久化

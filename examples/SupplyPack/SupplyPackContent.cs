@@ -17,6 +17,7 @@ public sealed class SupplyPackContent : ContentMod
         RegisterAudio(plan);
         RegisterCategories(plan);
         RegisterItems(plan);
+        RegisterItemWindow(plan);
         PatchVanillaItems(plan);
         RegisterShopHost(plan);
     }
@@ -68,40 +69,41 @@ public sealed class SupplyPackContent : ContentMod
         plan.OnRegister(BuiltInFlows.Items, items =>
         {
             TextCatalog texts = items.Texts.ForSource(Source);
-            RegisterInlineFallbackTexts(texts);
-
             TextRef name = texts.Bind(SupplyIds.RationItem, "name", "Field Ration Pack");
-            TextRef description = texts.Bind(SupplyIds.RationItem, "description", "Shelf-stable shop rations.");
-            TextRef titleText = texts.Bind(new(Source, "ui", "ration"), "panel_title", "Ration Status");
-            TextRef remainingText = texts.Bind(new(Source, "ui", "ration"), "remaining", "Servings left: {0} / {1}");
-            TextRef consumeText = texts.Bind(new(Source, "ui", "ration"), "consume", "Take One Serving");
-            TextRef emptyText = texts.Bind(new(Source, "ui", "ration"), "empty", "Empty");
+            TextRef remaining = texts.Bind(new(Source, "ui", "ration"), "remaining", "Servings left: {0} / {1}");
 
             var definition = new ItemDefinition(SupplyIds.RationItem, ShapeGrid.Rectangle(2, 1), builder =>
             {
-                // 登记显式能力契约，外部与窗口通过 item.Get<IRationCharge>() 查询
-                // 该实例同时实现 IItemStateComponent 与 IItemInfoProvider，由框架自动纳入存档与提示管线
-                builder.Add<IRationCharge>(new FieldRationCharge(baseMaxCharges: 4, remainingText));
+                builder.Add<IRationCharge>(new FieldRationCharge(baseMaxCharges: 4, remaining));
             })
             {
                 DefaultName = "Field Ration Pack",
                 DefaultUnitValue = 45,
-                NameSource = _ => name.Value,
-                DescriptionSource = _ => description.Value
+                NameSource = _ => name.Value
             };
 
             definition.AddCategory(items.Categories.Get(SupplyIds.SupplyCategory));
             items.Register(definition);
-
-            // 共享组件在同类物品实例间复用
             items.SetSharedComponent(SupplyIds.RationItem, new ShopSpriteReference(SupplyIds.RationSprite));
-            items.SetSharedComponent<IShiftSupplyTag>(SupplyIds.RationItem, new ShiftSupplyTag("standard"));
+        });
+    }
+    #endregion
 
-            #region register-window
+    #region register-window
+    private void RegisterItemWindow(RegistrationPlan plan)
+    {
+        plan.OnRegister(BuiltInFlows.Items, items =>
+        {
+            TextCatalog texts = items.Texts.ForSource(Source);
+            var uiId = new ProbablyOverhaul.Resources.ResourceId(Source, "ui", "ration");
+            TextRef title = texts.Bind(uiId, "panel_title", "Ration Status");
+            TextRef remaining = texts.Bind(uiId, "remaining", "Servings left: {0} / {1}");
+            TextRef consume = texts.Bind(uiId, "consume", "Take One Serving");
+            TextRef empty = texts.Bind(uiId, "empty", "Empty");
+
             items.SetWindowBuilder(
                 SupplyIds.RationItem,
-                item => RationWindowFactory.Build(item, titleText, remainingText, consumeText, emptyText));
-            #endregion
+                item => RationWindowFactory.Build(item, title, remaining, consume, empty));
         });
     }
     #endregion

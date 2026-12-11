@@ -46,7 +46,7 @@
 
 注册一根 `1×2`、最小孔径 `15`、耐久 `300`、每晚回复 `40` 点、磨损后最低半价的细孔滤芯（可同时拦截上一节孔径为 `18` 的 `herbal_sap`）：
 
-<<< @/../examples/ChemistryGuide/ChemistryGuideContent.cs#register-filter-cartridge
+<<< @/../examples/ChemistryGuide/QuickCartridge.cs
 
 ## 预期运行结果
 

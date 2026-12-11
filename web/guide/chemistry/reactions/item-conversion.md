@@ -26,19 +26,22 @@ flowchart LR
 
 ## 代码示例
 
-### 第一步：编写可溶目标工具组件
+### 注册可搅拌固体原料
 
-实现 `IItemTargetTool` 读取物品自身的 `IBlendableIngredient.Composition`，在目标容器空间不足时用 `LiquidPortion.Withdraw` 腾出体积，再经 `LiquidThermodynamics.Mix` 混入并原子销毁原固体：
+在 `BuiltInFlows.Items` 中为 `chemguide::item/dried_herb` 挂载 `BlendableIngredient` 共享组件（含 `12,000 µL` 的 `herbal_sap`），即可直接投入搅拌机处理：
 
-<<< @/../examples/ChemistryGuide/ChemistryComponents.cs#custom-dissolver
+<<< @/../examples/ChemistryGuide/QuickBlendable.cs
 
-### 第二步：注册可搅拌与可溶解的固体原料
+### 进阶：支持直接拖到液瓶溶解
 
-在 `BuiltInFlows.Items` 中为 `chemguide::item/dried_herb` 挂载 `BlendableIngredient` 共享组件（含 `12,000 µL` 的 `herbal_sap`），同时挂载上面的 `SimpleDissolver`：
+若希望原料免经搅拌机、直接拖到容器上溶解，在构造 `ItemDefinition` 的 `builder` 回调中追加一行 `builder.Add<IItemTargetTool>(new SimpleDissolver());`。组件读取物品的 `IBlendableIngredient.Composition`，空间不足时按比例置换旧液并在目标提交后销毁原固体：
 
-<<< @/../examples/ChemistryGuide/ChemistryGuideContent.cs#register-blendable-item
+<details>
+<summary>展开完整 SimpleDissolver.cs 实现</summary>
 
-如果你希望原料必须经过搅拌机处理而不能直接溶于瓶中，省略 `builder.Add<IItemTargetTool>(new SimpleDissolver())`，只保留 `SetSharedComponent<IBlendableIngredient>` 即可。
+<<< @/../examples/ChemistryGuide/SimpleDissolver.cs
+
+</details>
 
 ## 预期运行结果
 

@@ -31,7 +31,15 @@
 
 ## 代码示例
 
-<<< @/../examples/ChemistryGuide/ChemistryGuideContent.cs#register-water-treatment
+### 注册基础孔径规则
+
+<<< @/../examples/ChemistryGuide/QuickWaterTreatment.cs
+
+### 进阶：替换滤芯单步磨损逻辑
+
+需要自定义消耗曲线时，在同一次 `WaterTreatments` 注册回调中替换 `rule.CartridgeStepHandler`：
+
+<<< @/../examples/ChemistryGuide/CustomCartridgeStep.cs
 
 ## 常见内置物质孔径参考
 

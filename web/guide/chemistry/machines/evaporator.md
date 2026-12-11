@@ -38,11 +38,11 @@
 
 实现 `ISolventRecovery` 声明可回收的目标物质及模块属性修正：
 
-<<< @/../examples/ChemistryGuide/ChemistryComponents.cs#solvent-recovery-module
+<<< @/../examples/ChemistryGuide/SapRecoveryModule.cs
 
 再将它作为共享组件挂载到模块物品上：
 
-<<< @/../examples/ChemistryGuide/ChemistryGuideContent.cs#register-recovery-module-item
+<<< @/../examples/ChemistryGuide/RegisterRecoveryModule.cs
 
 ## 预期运行结果
 

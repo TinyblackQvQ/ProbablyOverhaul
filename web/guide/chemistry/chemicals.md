@@ -47,13 +47,28 @@
 
 ## 基础样例
 
-下面的代码声明了三种配合后续章节使用的物质：`herbal_vapor`（气化产物）、`herbal_sap`（可沸腾的草本汁液）与 `herbal_resin`（非挥发树脂）。先统一声明资源 ID：
+注册一种可沸腾的草本汁液 `chemguide::chemical/herbal_sap`，最少只需指定沸点、密度与液色：
 
-<<< @/../examples/ChemistryGuide/ChemIds.cs#chem-ids
+<CodeMode>
+<template #manual>
 
-然后在 `BuiltInFlows.Chemicals` 阶段注册物质并设置属性：
+<<< @/../examples/ChemistryGuide/QuickChemical.cs
 
-<<< @/../examples/ChemistryGuide/ChemistryGuideContent.cs#register-chemicals
+</template>
+<template #entry>
+
+<<< @/../examples/SupplyPackEntryStyle/HerbalSapEntry.cs
+
+`ChemicalEntries` 是绑定到 `BuiltInFlows.Chemicals` 的自定义适配器，完整实现见 [特性生成注册](/guide/recipes/content-entries)。
+
+</template>
+</CodeMode>
+
+### 进阶：相变产物与扫描属性
+
+需要联动气化产物 `herbal_vapor`、显式潜热、默认孔径或扫描仪系数时，按上表补充对应属性即可（本例同时登记后续配方章节用到的 `herbal_resin`，资源 ID 常量统一存放在 `examples/ChemistryGuide/ChemIds.cs`）：
+
+<<< @/../examples/ChemistryGuide/ChemicalPhaseAndEffects.cs
 
 ## 注册后的计算结果
 

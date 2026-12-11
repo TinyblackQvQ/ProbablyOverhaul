@@ -65,13 +65,13 @@
 
 ### 编写专属净水器模块
 
-<<< @/../examples/ChemistryGuide/ChemistryComponents.cs#custom-purifier-module
+<<< @/../examples/ChemistryGuide/PrecisionMembraneModule.cs
 
 ### 扩展内置净水器污染物列表
 
 如果已在 `BuiltInFlows.WaterTreatments` 注册了 `includedInPurifier: true` 的规则，净水器会自动纳入该物质；若要对某台特定 `PurifierDefinition` 单独追加、移除污染物或替换 `TreatmentLimitsHandler` / `ProcessCycleHandler`，在 `OnPostRegister(BuiltInFlows.Items, ...)` 中修改即可：
 
-<<< @/../examples/ChemistryGuide/ChemistryGuideContent.cs#extend-purifier
+<<< @/../examples/ChemistryGuide/ExtendPurifier.cs
 
 ## 预期运行结果
 
