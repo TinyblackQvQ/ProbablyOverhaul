@@ -15,12 +15,18 @@ public class HiddenStashPolicyDefinition : FunctionDefinition
     public static readonly ResourceId DefaultId = new(ResourceId.VanillaSource, "hidden_stash_policy", "default");
     public static readonly ResourceId JunkerScenario = ResourceId.Parse("ps::scenario/junker");
 
-    public double BaseDiscoveryChance { get; set; } = 0.5;
-    public double FenceDiscoveryChance { get; set; } = 2.5;
-    public double DiscoveryChancePerDay { get; set; } = 0.2;
-    public double DiscoveryChancePerFailedSearch { get; set; } = 0.1;
-    public int RepairScrapNeeded { get; set; } = 4;
-    public int LootCellEnergy { get; set; } = 24;
+    private double baseDiscoveryChance = 0.5;
+    public double BaseDiscoveryChance { get => baseDiscoveryChance; set { RequireEditable(); baseDiscoveryChance = value; } }
+    private double fenceDiscoveryChance = 2.5;
+    public double FenceDiscoveryChance { get => fenceDiscoveryChance; set { RequireEditable(); fenceDiscoveryChance = value; } }
+    private double discoveryChancePerDay = 0.2;
+    public double DiscoveryChancePerDay { get => discoveryChancePerDay; set { RequireEditable(); discoveryChancePerDay = value; } }
+    private double discoveryChancePerFailedSearch = 0.1;
+    public double DiscoveryChancePerFailedSearch { get => discoveryChancePerFailedSearch; set { RequireEditable(); discoveryChancePerFailedSearch = value; } }
+    private int repairScrapNeeded = 4;
+    public int RepairScrapNeeded { get => repairScrapNeeded; set { RequireEditable(); repairScrapNeeded = value; } }
+    private int lootCellEnergy = 24;
+    public int LootCellEnergy { get => lootCellEnergy; set { RequireEditable(); lootCellEnergy = value; } }
 
     public HandlerSlot<Func<ShopSession, double>> ComputeDiscoveryChance { get; }
     public HandlerSlot<Action<ShopSession, IItemFactory, Action<IGameItem>>> PopulateFirstOpenLoot { get; }

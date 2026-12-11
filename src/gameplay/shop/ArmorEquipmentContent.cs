@@ -122,12 +122,9 @@ public static class ArmorEquipmentContent
                     DefaultUnitValue = local.DefaultUnitValue,
                     DefaultDescription = local.DefaultDescription
                 };
-                if (local.Categories != null)
-                {
-                    for (int i = 0; i < local.Categories.Length; i++)
-                        if (writer.Categories.TryGet(StockItem.Category(local.Categories[i]), out var cat))
-                            def.AddCategory(cat);
-                }
+                foreach (var category in local.Categories ?? Array.Empty<string>())
+                    if (writer.Categories.TryGet(StockItem.Category(category), out var cat))
+                        def.AddCategory(cat);
                 writer.Register(def);
                 if (local.IsCarrier)
                 {

@@ -23,8 +23,10 @@ public enum DifficultyHarderDirection
 public class DifficultySectionDefinition : FunctionDefinition
 {
     public string Key { get; }
-    public int Order { get; set; }
-    public TextRef Label { get; set; }
+    private int order;
+    public int Order { get => order; set { RequireEditable(); order = value; } }
+    private TextRef label;
+    public TextRef Label { get => label; set { RequireEditable(); label = value; } }
 
     public DifficultySectionDefinition(ResourceId id, string key, TextRef label, int order = 0) : base(id)
     {
@@ -46,15 +48,19 @@ public class DifficultySettingDefinition : FunctionDefinition
 
     public string Key { get; }
     public string SectionKey { get; }
-    public int Order { get; set; }
+    private int order;
+    public int Order { get => order; set { RequireEditable(); order = value; } }
     public DifficultySettingKind Kind { get; }
     public float Min { get; }
     public float Max { get; }
     public float Step { get; }
     public DifficultyHarderDirection Harder { get; }
-    public string FloorSettingKey { get; set; }
-    public TextRef Label { get; set; }
-    public TextRef Tooltip { get; set; }
+    private string floorSettingKey;
+    public string FloorSettingKey { get => floorSettingKey; set { RequireEditable(); floorSettingKey = value; } }
+    private TextRef label;
+    public TextRef Label { get => label; set { RequireEditable(); label = value; } }
+    private TextRef tooltip;
+    public TextRef Tooltip { get => tooltip; set { RequireEditable(); tooltip = value; } }
     public HandlerSlot<Func<DifficultyDefinition, float>> ReadValue { get; }
     public HandlerSlot<Action<DifficultyDefinition, float>> WriteValue { get; }
 

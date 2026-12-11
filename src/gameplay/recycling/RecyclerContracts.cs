@@ -27,7 +27,8 @@ public readonly struct RecycleYieldSpec
 /// <summary>Explicit recycle recipe registered via <see cref="BuiltInFlows.RecycleRecipes"/> (evaluated ahead of dynamic catalog rules).</summary>
 public class RecycleRecipeDefinition : FunctionDefinition
 {
-    public int Order { get; set; }
+    private int order;
+    public int Order { get => order; set { RequireEditable(); order = value; } }
     public IReadOnlyList<RecycleYieldSpec> Yields { get; }
     public HandlerSlot<Func<IGameItem, bool>> Accepts { get; }
     public HandlerSlot<Func<IGameItem, (int Part, int Whole)>> Portion { get; }
@@ -50,7 +51,8 @@ public class RecycleRecoveryRuleDefinition : FunctionDefinition
     public ResourceId InputMaterialId { get; }
     public ResourceId OutputItemId { get; }
     public int ProgressPerUnit { get; }
-    public bool ReloadChipsOnly { get; set; }
+    private bool reloadChipsOnly;
+    public bool ReloadChipsOnly { get => reloadChipsOnly; set { RequireEditable(); reloadChipsOnly = value; } }
 
     public RecycleRecoveryRuleDefinition(ResourceId id, ResourceId inputMaterialId, ResourceId outputItemId,
         int progressPerUnit, bool reloadChipsOnly = false) : base(id)

@@ -64,39 +64,68 @@ public class ArmorDamageSprites
 }
 
 /// <summary>Data-driven definition registered on <see cref="BuiltInFlows.ArmorDefinitions"/> for armor plates, vests, and custom armor items.</summary>
-public class ArmorItemDefinition : IContentDefinition
+public class ArmorItemDefinition : FunctionDefinition
 {
-    public ResourceId Id { get; }
     public ResourceId ItemId { get; }
-    public string DefaultName { get; set; }
-    public string DefaultDescription { get; set; }
-    public string DefaultFlavor { get; set; }
-    public string Atlas { get; set; } = "Items/items_armor";
-    public string BaseSprite { get; set; }
-    public string DamagedSprite { get; set; }
-    public string VeryDamagedSprite { get; set; }
-    public int Width { get; set; } = 3;
-    public int Height { get; set; } = 3;
-    public long DefaultUnitValue { get; set; }
-    public int Capacity { get; set; }
-    public int Efficiency { get; set; }
-    public int Mitigation { get; set; }
-    public int Protection { get; set; }
-    public int Resilience { get; set; }
-    public int AccuracyModifier { get; set; }
-    public int DodgeModifier { get; set; }
-    public bool IsPlate { get; set; }
-    public bool IsCarrier { get; set; }
-    public bool ShowInTooltip { get; set; } = true;
-    public string[] Categories { get; set; } = { "armor" };
+    private string defaultName;
+    public string DefaultName { get => defaultName; set { RequireEditable(); defaultName = value; } }
+    private string defaultDescription;
+    public string DefaultDescription { get => defaultDescription; set { RequireEditable(); defaultDescription = value; } }
+    private string defaultFlavor;
+    public string DefaultFlavor { get => defaultFlavor; set { RequireEditable(); defaultFlavor = value; } }
+    private string atlas = "Items/items_armor";
+    public string Atlas { get => atlas; set { RequireEditable(); atlas = value; } }
+    private string baseSprite;
+    public string BaseSprite { get => baseSprite; set { RequireEditable(); baseSprite = value; } }
+    private string damagedSprite;
+    public string DamagedSprite { get => damagedSprite; set { RequireEditable(); damagedSprite = value; } }
+    private string veryDamagedSprite;
+    public string VeryDamagedSprite { get => veryDamagedSprite; set { RequireEditable(); veryDamagedSprite = value; } }
+    private int width = 3;
+    public int Width { get => width; set { RequireEditable(); width = value; } }
+    private int height = 3;
+    public int Height { get => height; set { RequireEditable(); height = value; } }
+    private long defaultUnitValue;
+    public long DefaultUnitValue { get => defaultUnitValue; set { RequireEditable(); defaultUnitValue = value; } }
+    private int capacity;
+    public int Capacity { get => capacity; set { RequireEditable(); capacity = value; } }
+    private int efficiency;
+    public int Efficiency { get => efficiency; set { RequireEditable(); efficiency = value; } }
+    private int mitigation;
+    public int Mitigation { get => mitigation; set { RequireEditable(); mitigation = value; } }
+    private int protection;
+    public int Protection { get => protection; set { RequireEditable(); protection = value; } }
+    private int resilience;
+    public int Resilience { get => resilience; set { RequireEditable(); resilience = value; } }
+    private int accuracyModifier;
+    public int AccuracyModifier { get => accuracyModifier; set { RequireEditable(); accuracyModifier = value; } }
+    private int dodgeModifier;
+    public int DodgeModifier { get => dodgeModifier; set { RequireEditable(); dodgeModifier = value; } }
+    private bool isPlate;
+    public bool IsPlate { get => isPlate; set { RequireEditable(); isPlate = value; } }
+    private bool isCarrier;
+    public bool IsCarrier { get => isCarrier; set { RequireEditable(); isCarrier = value; } }
+    private bool showInTooltip = true;
+    public bool ShowInTooltip { get => showInTooltip; set { RequireEditable(); showInTooltip = value; } }
+    private string[] categories = { "armor" };
+    public string[] Categories
+    {
+        get => IsFrozen ? (string[])categories?.Clone() : categories;
+        set { RequireEditable(); categories = value; }
+    }
 
-    public ArmorItemDefinition(ResourceId id, ResourceId itemId)
+    protected override void OnFreezing()
+    {
+        categories = (string[])categories?.Clone();
+        base.OnFreezing();
+    }
+
+    public ArmorItemDefinition(ResourceId id, ResourceId itemId) : base(id)
     {
         if (id.Kind != "armor")
             throw new ArgumentException("Expected an armor resource ID.", nameof(id));
         if (itemId.Kind != "item")
             throw new ArgumentException("Expected an item resource ID.", nameof(itemId));
-        Id = id;
         ItemId = itemId;
     }
 

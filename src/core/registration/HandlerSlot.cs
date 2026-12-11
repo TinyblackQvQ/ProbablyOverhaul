@@ -9,7 +9,21 @@ public abstract class FunctionDefinition : IContentDefinition
     public ResourceId Id { get; }
     internal ContentFlow OwningFlow { get; private set; }
     internal object RegistrationBatch { get; private set; }
+    protected bool IsFrozen { get; private set; }
     protected FunctionDefinition(ResourceId id) => Id = id;
+    protected void RequireEditable()
+    {
+        if (IsFrozen) throw new InvalidOperationException("The published definition cannot be edited: " + Id);
+    }
+    internal void Freeze()
+    {
+        if (IsFrozen) return;
+        OnFreezing();
+        IsFrozen = true;
+    }
+
+    /// <summary>Detach mutable registration data before publishing this definition.</summary>
+    protected virtual void OnFreezing() { }
 
     internal void RequireRegistration(ContentFlow flow, object batch)
     {

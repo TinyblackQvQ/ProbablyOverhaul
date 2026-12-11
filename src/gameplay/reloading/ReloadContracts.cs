@@ -61,12 +61,18 @@ public interface IAmmoPress : IItemComponent
 /// <summary>Optional declarative press recipe checked ahead of intrinsic IReloadProjectile data.</summary>
 public class ReloadRecipeDefinition : FunctionDefinition
 {
-    public ResourceId ProjectileItemId { get; set; }
-    public int Caliber { get; set; }
-    public ResourceId OutputAmmoId { get; set; }
-    public int WorkRequired { get; set; }
-    public bool RequiresPrimer { get; set; } = true;
-    public int PowderUses { get; set; } = 1;
+    private ResourceId projectileItemId;
+    public ResourceId ProjectileItemId { get => projectileItemId; set { RequireEditable(); projectileItemId = value; } }
+    private int caliber;
+    public int Caliber { get => caliber; set { RequireEditable(); caliber = value; } }
+    private ResourceId outputAmmoId;
+    public ResourceId OutputAmmoId { get => outputAmmoId; set { RequireEditable(); outputAmmoId = value; } }
+    private int workRequired;
+    public int WorkRequired { get => workRequired; set { RequireEditable(); workRequired = value; } }
+    private bool requiresPrimer = true;
+    public bool RequiresPrimer { get => requiresPrimer; set { RequireEditable(); requiresPrimer = value; } }
+    private int powderUses = 1;
+    public int PowderUses { get => powderUses; set { RequireEditable(); powderUses = value; } }
 
     public ReloadRecipeDefinition(ResourceId id, ResourceId projectileItemId, int caliber, ResourceId outputAmmoId,
         int workRequired, bool requiresPrimer = true, int powderUses = 1) : base(id)
@@ -91,15 +97,24 @@ public class ReloadRecipeDefinition : FunctionDefinition
 /// <summary>Configurable definition for ammo reloading press workstations.</summary>
 public class AmmoPressDefinition : WorkstationDefinition
 {
-    public int BaseSpeed { get; set; } = 40;
-    public int SpeedPerUpgrade { get; set; } = 10;
-    public int MaxSpeedUpgrades { get; set; } = 10;
-    public int BasePowerUse { get; set; } = 6;
-    public int PowerPerSpeedUpgrade { get; set; } = 2;
-    public int PowerReductionPerEfficiencyUpgrade { get; set; } = 2;
-    public int MinPowerUse { get; set; } = 2;
-    public int MaxPowerUpgrades { get; set; } = 12;
-    public int CleanUpgradesPerBonus { get; set; } = 2;
+    private int baseSpeed = 40;
+    public int BaseSpeed { get => baseSpeed; set { RequireEditable(); baseSpeed = value; } }
+    private int speedPerUpgrade = 10;
+    public int SpeedPerUpgrade { get => speedPerUpgrade; set { RequireEditable(); speedPerUpgrade = value; } }
+    private int maxSpeedUpgrades = 10;
+    public int MaxSpeedUpgrades { get => maxSpeedUpgrades; set { RequireEditable(); maxSpeedUpgrades = value; } }
+    private int basePowerUse = 6;
+    public int BasePowerUse { get => basePowerUse; set { RequireEditable(); basePowerUse = value; } }
+    private int powerPerSpeedUpgrade = 2;
+    public int PowerPerSpeedUpgrade { get => powerPerSpeedUpgrade; set { RequireEditable(); powerPerSpeedUpgrade = value; } }
+    private int powerReductionPerEfficiencyUpgrade = 2;
+    public int PowerReductionPerEfficiencyUpgrade { get => powerReductionPerEfficiencyUpgrade; set { RequireEditable(); powerReductionPerEfficiencyUpgrade = value; } }
+    private int minPowerUse = 2;
+    public int MinPowerUse { get => minPowerUse; set { RequireEditable(); minPowerUse = value; } }
+    private int maxPowerUpgrades = 12;
+    public int MaxPowerUpgrades { get => maxPowerUpgrades; set { RequireEditable(); maxPowerUpgrades = value; } }
+    private int cleanUpgradesPerBonus = 2;
+    public int CleanUpgradesPerBonus { get => cleanUpgradesPerBonus; set { RequireEditable(); cleanUpgradesPerBonus = value; } }
 
     public HandlerSlot<Func<int, int>> SpeedHandler { get; }
     public HandlerSlot<Func<int, int, int>> PowerCostHandler { get; }

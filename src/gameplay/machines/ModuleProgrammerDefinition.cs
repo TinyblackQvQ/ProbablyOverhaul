@@ -25,21 +25,36 @@ public class ModuleProgrammerDefinition : FunctionDefinition
     }, StockItem.Item));
 
     public ResourceId ItemId { get; }
-    public string DefaultName { get; set; }
-    public string DefaultDescription { get; set; }
-    public ShapeGrid BodyShape { get; set; }
-    public int BaseUnitValue { get; set; }
-    public bool IsHypertech { get; set; }
-    public int RewriteCost { get; set; } = 24;
-    public int BaseNightlyRate { get; set; } = 24;
-    public int UpgradeRateIncrement { get; set; } = 24;
-    public int MaxCharges { get; set; } = 6;
-    public int MaxTraitSlots { get; set; } = 2;
-    public string Atlas { get; set; } = "Items/items_tool3";
-    public string BaseSprite { get; set; }
-    public string TopSprite { get; set; }
-    public float SlotCenterY { get; set; } = 22.5f;
-    public bool AttachShabbyCondition { get; set; }
+    private string defaultName;
+    public string DefaultName { get => defaultName; set { RequireEditable(); defaultName = value; } }
+    private string defaultDescription;
+    public string DefaultDescription { get => defaultDescription; set { RequireEditable(); defaultDescription = value; } }
+    private ShapeGrid bodyShape;
+    public ShapeGrid BodyShape { get => bodyShape; set { RequireEditable(); bodyShape = value; } }
+    private int baseUnitValue;
+    public int BaseUnitValue { get => baseUnitValue; set { RequireEditable(); baseUnitValue = value; } }
+    private bool isHypertech;
+    public bool IsHypertech { get => isHypertech; set { RequireEditable(); isHypertech = value; } }
+    private int rewriteCost = 24;
+    public int RewriteCost { get => rewriteCost; set { RequireEditable(); rewriteCost = value; } }
+    private int baseNightlyRate = 24;
+    public int BaseNightlyRate { get => baseNightlyRate; set { RequireEditable(); baseNightlyRate = value; } }
+    private int upgradeRateIncrement = 24;
+    public int UpgradeRateIncrement { get => upgradeRateIncrement; set { RequireEditable(); upgradeRateIncrement = value; } }
+    private int maxCharges = 6;
+    public int MaxCharges { get => maxCharges; set { RequireEditable(); maxCharges = value; } }
+    private int maxTraitSlots = 2;
+    public int MaxTraitSlots { get => maxTraitSlots; set { RequireEditable(); maxTraitSlots = value; } }
+    private string atlas = "Items/items_tool3";
+    public string Atlas { get => atlas; set { RequireEditable(); atlas = value; } }
+    private string baseSprite;
+    public string BaseSprite { get => baseSprite; set { RequireEditable(); baseSprite = value; } }
+    private string topSprite;
+    public string TopSprite { get => topSprite; set { RequireEditable(); topSprite = value; } }
+    private float slotCenterY = 22.5f;
+    public float SlotCenterY { get => slotCenterY; set { RequireEditable(); slotCenterY = value; } }
+    private bool attachShabbyCondition;
+    public bool AttachShabbyCondition { get => attachShabbyCondition; set { RequireEditable(); attachShabbyCondition = value; } }
 
     public int MaxEnergy => IsHypertech ? int.MaxValue : checked(Math.Max(1, MaxCharges) * Math.Max(1, RewriteCost));
 

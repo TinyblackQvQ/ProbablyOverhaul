@@ -92,6 +92,12 @@ public static class DefinitionFlows
             validate?.Invoke(definition);
             entries[definition.Id] = definition;
         }
-        public TResult Complete() => complete(entries);
+        public TResult Complete()
+        {
+            var result = complete(entries);
+            foreach (var entry in entries.Values)
+                if (entry is FunctionDefinition definition) definition.Freeze();
+            return result;
+        }
     }
 }
