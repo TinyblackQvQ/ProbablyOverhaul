@@ -1160,20 +1160,23 @@ internal static class Program
             shop.Mount(runtime);
             run.Player.AddCredits(50_000);
             shop.SetShutterOpen(true);
-            var playerItem = content.ItemFactory.Create(Id("item/bandage_item")); // 2x2
-            Check(shop.FrontCounter.Place(playerItem, 0, 2), "place player item on FrontCounter before merchant arrival");
+            var playerItem = content.ItemFactory.Create(ResilienceMod.ModSmallBattery);
+            Check(shop.FrontCounter.PlaceInFirstSpace(playerItem), "place player item on FrontCounter before merchant arrival");
 
-            var inventor = new ShopVisit(Id("customer/inventor"));
-            shop.QueueCustomer(inventor, next: true);
-            Check(shop.TryCallNextCustomer(), "welcome inventor with multi-page stock");
-            while (shop.Conversation.IsActive) shop.Conversation.Advance();
+            shop.QueueCustomer(new ShopVisit(ResilienceMod.WhaleCustomer), next: true);
+            Check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Equals(ResilienceMod.WhaleCustomer),
+                "open the test merchant's visit");
+            int displayCells = shop.FrontCounter.Width * shop.FrontCounter.Height;
+            for (int i = 0; i <= displayCells; i++)
+                if (!shop.OfferCounterItem(ResilienceMod.ModSmallBattery, 1))
+                    throw new InvalidOperationException("Could not offer the test merchant's stock.");
             Check(shop.MerchantStockPage == 1 && shop.MerchantStockPageCount >= 2 &&
                   !shop.TryShowMerchantStockPage(0) &&
                   !shop.TryShowMerchantStockPage(shop.MerchantStockPageCount + 1),
                 "MerchantStockPages starts on page 1 with >=2 pages and rejects out-of-range pages");
 
             var p1Offer = shop.FrontCounter.Placed.First(p => shop.IsCustomerStock(p.Item));
-            int p1X = p1Offer.OriginIndex % shop.FrontCounter.Width, p1Y = p1Offer.OriginIndex / shop.FrontCounter.Width;
+            int p1X = p1Offer.MainIndex % shop.FrontCounter.Width, p1Y = p1Offer.MainIndex / shop.FrontCounter.Width;
             Check(shop.TryMove(ShopArea.FrontCounter, p1X, p1Y, ShopArea.Counter, 0, 0),
                 "move page 1 item onto Counter");
 
@@ -1183,8 +1186,8 @@ internal static class Program
                 "Switching to page 2 preserves player item on FrontCounter and page 1 item on Counter");
 
             var p2Offer = shop.FrontCounter.Placed.First(p => shop.IsCustomerStock(p.Item));
-            int p2X = p2Offer.OriginIndex % shop.FrontCounter.Width, p2Y = p2Offer.OriginIndex / shop.FrontCounter.Width;
-            Check(shop.TryMove(ShopArea.FrontCounter, p2X, p2Y, ShopArea.Counter, 6, 0) &&
+            int p2X = p2Offer.MainIndex % shop.FrontCounter.Width, p2Y = p2Offer.MainIndex / shop.FrontCounter.Width;
+            Check(shop.TryMove(ShopArea.FrontCounter, p2X, p2Y, ShopArea.Counter, 1, 0) &&
                   shop.TryQuoteTrade(p1Offer.Item, out var dir1, out long price1) && dir1 == TradeDirection.PlayerBuys &&
                   shop.TryQuoteTrade(p2Offer.Item, out var dir2, out long price2) && dir2 == TradeDirection.PlayerBuys,
                 "Items picked from page 1 and page 2 quote cleanly together on Counter");
@@ -1201,7 +1204,7 @@ internal static class Program
                       rShop.FrontCounter.Placed.Any(p => rShop.IsCustomerStock(p.Item)),
                     "Save/restore preserves active merchant page, page count, Counter picks and hidden page-1 stock");
                 var buys = rShop.Counter.Placed.Where(p => rShop.IsCustomerStock(p.Item)).Select(p => p.Item).ToArray();
-                Check(rShop.TryTrade(buys[0]) && rShop.TryTrade(buys[1]),
+                Check(buys.Length == 2 && buys.All(item => rShop.TryTrade(item)),
                     "Cross-page picked merchant items check out cleanly after restore");
             }
         }
