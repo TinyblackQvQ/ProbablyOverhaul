@@ -12,6 +12,9 @@ public static class ShopRegistration
         plan.OnRegister(BuiltInFlows.Items, writer => catalog.BindAreaAdmission(writer));
         plan.OnRegister(BuiltInFlows.Customers, writer =>
         {
+            catalog.CollectBarterReward = writer.DeclareFunction<Func<ShopSession, Items.IGameItem, bool>>(
+                static (shop, item) => shop.TryGet<ICounterBarterDelivery>(out var delivery) && delivery.MoveToInventory(shop, item),
+                nameof(catalog.CollectBarterReward));
             catalog.AllowsNewOffer = writer.DeclareFunction<Func<ShopSession, Items.IGameItem, bool>>(static (_, _) => true, nameof(catalog.AllowsNewOffer));
             catalog.SupplierMarketAdjustment = writer.DeclareFunction<Func<SupplierQuote, decimal>>(static _ => 0m, nameof(catalog.SupplierMarketAdjustment));
             catalog.SupplierPlayerAdjustment = writer.DeclareFunction<Func<SupplierQuote, int>>(static _ => 0, nameof(catalog.SupplierPlayerAdjustment));

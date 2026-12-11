@@ -92,15 +92,27 @@ public interface IHarvestBaseComposition : IItemComponent
     void ModifyBaseComposition(Action<GameLiquid> edit);
 }
 
-internal sealed class HarvestIngredient : ItemComponent, IHarvestInfusedProduce, IHarvestBaseComposition, IBlendableIngredient, IContraband, IItemStateComponent
+/// <summary>Contributions run in registration order. A source can replace or withdraw its own adjustment.</summary>
+public interface IHarvestCompositionModifiers : IHarvestBaseComposition
+{
+    void SetModifier(object source, Action<LiquidReaction> edit);
+    bool RemoveModifier(object source);
+}
+
+internal sealed class HarvestIngredient : ItemComponent, IHarvestInfusedProduce, IHarvestCompositionModifiers, IBlendableIngredient, IContraband, IItemStateComponent
 {
     private readonly IPlantGeneHost genome;
     private readonly Func<GameLiquid> formula;
     private readonly Func<Chemical> from, to;
     private GameLiquid customBase;
-    private List<Action<GameLiquid>> baseModifiers;
+    private List<(object Source, Action<GameLiquid> Edit)> baseModifiers;
+    private GameLiquid cachedSource, modifiedBase;
+    private int sourceVersion;
+    private double sourceTemperature;
     private int revision = -1;
     private GameLiquid basis, result;
+    private int basisVersion;
+    private double basisTemperature;
     private readonly ItemCategoryDefinition contraband;
     private readonly Func<int> baseRestriction;
     private List<(Chemical Source, Chemical Product)> treatments;
@@ -114,6 +126,7 @@ internal sealed class HarvestIngredient : ItemComponent, IHarvestInfusedProduce,
     {
         b.Add<IHarvestInfusedProduce>(this);
         b.Add<IHarvestBaseComposition>(this);
+        b.Add<IHarvestCompositionModifiers>(this);
         b.Add<IBlendableIngredient>(this);
         b.Add<IContraband>(this);
     }
@@ -122,6 +135,7 @@ internal sealed class HarvestIngredient : ItemComponent, IHarvestInfusedProduce,
 
     public void SetBaseComposition(IComposableMatter composition)
     {
+        Owner?.Runtime?.RequireMainThread();
         if (composition == null) throw new ArgumentNullException(nameof(composition));
         var catalog = formula().Catalog;
         var next = new GameLiquid(catalog);
@@ -133,24 +147,61 @@ internal sealed class HarvestIngredient : ItemComponent, IHarvestInfusedProduce,
                 next.SetAmount(chemical, composition.GetAmount(chemical));
             }
         customBase = next;
-        revision = -1;
+        InvalidateBase();
     }
 
     public void ModifyBaseComposition(Action<GameLiquid> edit)
     {
         if (edit == null) throw new ArgumentNullException(nameof(edit));
-        (baseModifiers ??= new()).Add(edit);
+        Owner?.Runtime?.RequireMainThread();
+        (baseModifiers ??= new()).Add((new object(), edit));
+        InvalidateBase();
+    }
+
+    public void SetModifier(object source, Action<LiquidReaction> edit)
+    {
+        Owner?.Runtime?.RequireMainThread();
+        if (source == null) throw new ArgumentNullException(nameof(source));
+        if (edit == null) throw new ArgumentNullException(nameof(edit));
+        var list = baseModifiers ??= new();
+        int index = list.FindIndex(entry => ReferenceEquals(entry.Source, source));
+        Action<GameLiquid> apply = sample => edit(new LiquidReaction(sample));
+        if (index < 0) list.Add((source, apply));
+        else list[index] = (source, apply);
+        InvalidateBase();
+    }
+
+    public bool RemoveModifier(object source)
+    {
+        Owner?.Runtime?.RequireMainThread();
+        if (source == null) throw new ArgumentNullException(nameof(source));
+        int index = baseModifiers?.FindIndex(entry => ReferenceEquals(entry.Source, source)) ?? -1;
+        if (index < 0) return false;
+        baseModifiers.RemoveAt(index);
+        InvalidateBase();
+        return true;
+    }
+
+    private void InvalidateBase()
+    {
+        cachedSource = null;
         revision = -1;
+        MarkDataChanged();
     }
 
     private GameLiquid ResolveBase()
     {
         var source = customBase ?? formula();
-        if (baseModifiers == null) return source;
+        if (baseModifiers == null || baseModifiers.Count == 0) return source;
+        if (ReferenceEquals(cachedSource, source) && sourceVersion == source.CompositionVersion && sourceTemperature == source.Temperature)
+            return modifiedBase;
         var modified = new GameLiquid(source.Catalog);
         modified.CopyFrom(source);
-        foreach (var edit in baseModifiers) edit(modified);
-        return modified;
+        foreach (var modifier in baseModifiers) modifier.Edit(modified);
+        cachedSource = source;
+        sourceVersion = source.CompositionVersion;
+        sourceTemperature = source.Temperature;
+        return modifiedBase = modified;
     }
 
     protected override void OnCreated()
@@ -201,6 +252,13 @@ internal sealed class HarvestIngredient : ItemComponent, IHarvestInfusedProduce,
     public JObject SaveData()
     {
         var data = new JObject();
+        if (customBase != null)
+        {
+            var document = new ItemDataDocument();
+            var snapshot = LiquidSampleData.Write(customBase, document);
+            document.AddHeaders(snapshot);
+            data["base"] = snapshot;
+        }
         if (treatments != null)
             foreach (var entry in treatments) data.Add(entry.Source.Id.FullId, entry.Product == null ? JValue.CreateNull() : new JValue(entry.Product.Id.FullId));
         return data;
@@ -209,14 +267,23 @@ internal sealed class HarvestIngredient : ItemComponent, IHarvestInfusedProduce,
     {
         if (version != 1 || data == null) throw new ArgumentException("Invalid harvest infusion.");
         var catalog = formula().Catalog;
+        GameLiquid restoredBase = null;
+        if (data["base"] is { } saved)
+        {
+            var snapshot = (JObject)saved;
+            restoredBase = LiquidSampleData.Read(snapshot, catalog, new ItemDataDocument(snapshot));
+        }
         List<(Chemical, Chemical)> next = null;
         foreach (var pair in data.Properties())
         {
+            if (pair.Name == "base") continue;
             var source = catalog.Get(ResourceId.Parse(pair.Name));
             var product = pair.Value.Type == JTokenType.Null ? null : catalog.Get(ResourceId.Parse((string)pair.Value));
             (next ??= new()).Add((source, product));
         }
         treatments = next;
+        customBase = restoredBase;
+        cachedSource = null;
         revision = restrictionRevision = -1;
         MarkDataChanged();
     }
@@ -226,10 +293,12 @@ internal sealed class HarvestIngredient : ItemComponent, IHarvestInfusedProduce,
         get
         {
             var current = ResolveBase();
-            if (basis != current || revision != genome.Revision)
+            if (basis != current || basisVersion != current.CompositionVersion || basisTemperature != current.Temperature || revision != genome.Revision)
             {
                 result = Mix(current, from?.Invoke(), to?.Invoke());
                 basis = current;
+                basisVersion = current.CompositionVersion;
+                basisTemperature = current.Temperature;
                 revision = genome.Revision;
             }
             return result;

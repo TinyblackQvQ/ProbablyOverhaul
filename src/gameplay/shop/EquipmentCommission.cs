@@ -12,30 +12,60 @@ using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Story.Content;
 using ProbablyOverhaul.Trading;
 using static ProbablyOverhaul.Shop.EquipmentOrderContent;
+using static ProbablyOverhaul.Shop.EquipmentOrderDefinition;
 
 namespace ProbablyOverhaul.Shop;
 
 public interface IEquipmentOrder : ICounterCommission, IServiceSaleMaterials
 {
-    bool IsItemReward { get; }
-    bool IsRewardPickOpen { get; }
-    long RewardAllowance { get; }
-    bool IsFactionOrder { get; }
-    ResourceId? FactionId { get; }
-    bool IsFactionDealAccepted { get; }
-    IReadOnlyList<ResourceId> FollowUpModCalibers { get; }
+    bool IsItemReward => false;
+    bool IsRewardPickOpen => false;
+    long RewardAllowance => 0;
+    bool IsFactionOrder => false;
+    ResourceId? FactionId => null;
+    bool IsFactionDealAccepted => false;
+    IReadOnlyList<ResourceId> FollowUpModCalibers => Array.Empty<ResourceId>();
     long? Bid(IGameItem item);
     long? Payment(IGameItem item);
-    long? CreditReward(IGameItem item);
-    long GetItemRewardAllowance(IGameItem item);
-    int GetFactionReputationReward(IGameItem item);
-    void SetFactionDeal(bool accepted);
-    bool TryTakeRewardItems(IReadOnlyList<IGameItem> items);
+    long? CreditReward(IGameItem item) => Payment(item);
+    long GetItemRewardAllowance(IGameItem item) => 0;
+    int GetFactionReputationReward(IGameItem item) => 0;
+    void SetFactionDeal(bool accepted) { }
+    bool TryTakeRewardItems(IReadOnlyList<IGameItem> items) => false;
     void Delivered(IGameItem item);
     void Cancel();
 }
 
-public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeConversation
+// The host and presentation ask for specialized contracts. Resolve the current order on every action.
+internal sealed class EquipmentOrderCounter : ICounterCommission, IServiceSaleMaterials, ICounterDismissal, ITradeConversation, IConversation
+{
+    private readonly ShopVisit visit;
+    internal EquipmentOrderCounter(ShopVisit visit) => this.visit = visit;
+    private IEquipmentOrder Active => visit.Get<IEquipmentOrder>();
+    private IConversation Greeting => Active as IConversation;
+    public string FirstLine => Greeting?.FirstLine;
+    public string Cursor { get => Greeting?.Cursor; set { if (Greeting is { } model) model.Cursor = value; } }
+    public bool Finished { get => Greeting?.Finished ?? true; set { if (Greeting is { } model) model.Finished = value; } }
+    public bool AllowsDismiss => Greeting?.AllowsDismiss ?? true;
+    public DialogueLine Build(string key) => Greeting?.Build(key) ?? new DialogueLine(null, null);
+    public bool Pending => Active.Pending;
+    public IGameItem Candidate => Active.Candidate;
+    public string SubmitLabel => Active.SubmitLabel;
+    public string PaymentLabel => Active.PaymentLabel;
+    public long BasePayment => Active.BasePayment;
+    public long? Quote(IGameItem item) => Active.Quote(item);
+    public void Describe(IGameItem candidate, Action<string,string> addRow, Func<long,string> credits) =>
+        Active.Describe(candidate, addRow, credits);
+    public bool TrySubmit(IGameItem item, long expectedPrice) => Active.TrySubmit(item, expectedPrice);
+    public bool AllowsWork(IGameItem item, IGameItem supply) => Active.AllowsWork(item, supply);
+    public Action PrepareWork(IGameItem item, IGameItem supply) => Active.PrepareWork(item, supply);
+    public bool VisitServiceParts(IGameItem delivered, Action<IGameItem,long> accept) => Active.VisitServiceParts(delivered, accept);
+    public bool Intercept(ShopSession shop, ShopVisit visitor) => Active is ICounterDismissal dismissal && dismissal.Intercept(shop, visitor);
+    public void Accepted(ShopSession shop, TradeDirection direction) => (Active as ITradeConversation)?.Accepted(shop, direction);
+    public void Resume(ShopSession shop) => (Active as ITradeConversation)?.Resume(shop);
+}
+
+public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeConversation, IConversation
 {
     public const string StateSlotKey = "probablystolen::component/equipment_order";
     private const int NonServiceRerollAttempts = 30;
@@ -51,11 +81,11 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
     private readonly OrderText text;
     private readonly TextRef name;
     private readonly int tier;
-    private readonly Spec spec;
+    private readonly TextRef request;
     private readonly ItemDefinition model;
     private readonly bool service, best, itemReward;
     private readonly ResourceId? family, factionId;
-    private readonly int basePay;
+    private readonly long basePay;
     private readonly List<Requirement> criteria = new();
 
     private JObject State { get; }
@@ -80,7 +110,7 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
         }
     }
 
-    internal EquipmentCommission(ShopSession shop, ShopVisit visit, int tier, Spec[] specs, ItemDefinition[] fallbackModels, TextRef speaker, OrderText text)
+    internal EquipmentCommission(ShopSession shop, ShopVisit visit, int tier, EquipmentOrderDefinition[] specs, IReadOnlyDictionary<ResourceId, EquipmentOrderDefinition> legacyOrders, ItemDefinition[] fallbackModels, TextRef speaker, OrderText text)
     {
         this.shop = shop; this.visit = visit; this.tier = tier; this.text = text;
         var (tierGuns, servicePool) = ResolveTierGuns(shop, tier, fallbackModels);
@@ -120,8 +150,20 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
         if (State.Value<string>("spec") is { } specId)
         {
             var id = ResourceId.Parse(specId);
-            spec = Array.Find(specs, s => s.Id.Equals(id)) ?? throw new ArgumentException("Unknown equipment order " + id);
-            criteria.AddRange(spec.Rules);
+            if (State["terms"] is not JObject terms)
+            {
+                if (!legacyOrders.TryGetValue(id, out var original)) throw new ArgumentException("Unknown legacy equipment order " + id);
+                terms = CaptureTerms(original);
+                State["terms"] = terms;
+            }
+            var key = (string)terms["request"];
+            var split = key.LastIndexOf(':');
+            var requestId = ResourceId.Parse(key.Substring(0, split));
+            request = shop.Texts.ForSource(requestId.Source).Bind(requestId, key.Substring(split + 1), (string)terms["fallback"]);
+            if (terms.Value<string>("cartridge") is { } cartridge) family = ResourceId.Parse(cartridge);
+            foreach (JArray row in (JArray)terms["criteria"])
+                criteria.Add(new Requirement((Metric)(int)row[0], (int)row[1], (int)row[2]));
+            basePay = (long)terms["pay"];
         }
         if (State.Value<string>("model") is { } modelId)
         {
@@ -134,8 +176,12 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
                 foreach (JArray row in rows) criteria.Add(new Requirement((Metric)(int)row[0], (int)row[1], (int)row[2]));
         }
         best = State.Value<bool>("best");
-        family = best ? tier == 1 ? Light : Heavy : spec?.Cartridge;
-        basePay = best ? 0 : (spec?.Reward ?? (tier == 1 ? 30 : tier == 2 ? 60 : 100)) + State.Value<int>("extraPay");
+        if (best) family = tier == 1 ? Light : Heavy;
+        else
+        {
+            if (service) basePay = tier == 1 ? 30 : tier == 2 ? 60 : 100;
+            basePay += State.Value<int>("extraPay");
+        }
     }
 
     private static (List<ItemDefinition> TierGuns, List<(ItemDefinition Def, int Weight)> ServicePool) ResolveTierGuns(
@@ -159,8 +205,16 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
         }
         return (tierGuns, servicePool);
     }
+    private static JObject CaptureTerms(EquipmentOrderDefinition definition)
+    {
+        var criteria = new JArray();
+        foreach (var rule in definition.Rules) criteria.Add(new JArray((int)rule.Metric, rule.Threshold, rule.Bonus));
+        return new JObject { ["request"] = definition.Request.FullKey, ["fallback"] = definition.Request.Value,
+            ["pay"] = definition.Reward, ["cartridge"] = definition.Cartridge?.FullId, ["criteria"] = criteria };
+    }
 
-    private static JObject RollOrderCore(ShopSession shop, int tier, Spec[] specs, List<ItemDefinition> tierGuns,
+
+    private static JObject RollOrderCore(ShopSession shop, int tier, EquipmentOrderDefinition[] specs, List<ItemDefinition> tierGuns,
         List<(ItemDefinition Def, int Weight)> servicePool, OrderText text, Random random, bool allowService)
     {
         bool hasTierGun = false;
@@ -170,7 +224,11 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
         int range = allowService && servicePool.Count > 0 ? specs.Length + 2 : specs.Length + 1;
         int pick = favorService ? specs.Length + 1 : random.Next(range);
         var state = new JObject { ["greeting"] = random.Next(text.Greetings.Length), ["extraPay"] = random.Next(11) };
-        if (pick < specs.Length) state["spec"] = specs[pick].Id.FullId;
+        if (pick < specs.Length)
+        {
+            state["spec"] = specs[pick].Id.FullId;
+            state["terms"] = CaptureTerms(specs[pick]);
+        }
         else if (pick == specs.Length) state["best"] = true;
         else
         {
@@ -182,7 +240,7 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
         return state;
     }
 
-    private static JObject RollOrderWithoutService(ShopSession shop, int tier, Spec[] specs, List<ItemDefinition> tierGuns,
+    private static JObject RollOrderWithoutService(ShopSession shop, int tier, EquipmentOrderDefinition[] specs, List<ItemDefinition> tierGuns,
         List<(ItemDefinition Def, int Weight)> servicePool, OrderText text, Random random)
     {
         for (int i = 0; i < NonServiceRerollAttempts; i++)
@@ -191,8 +249,9 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
             if (candidate["model"] == null) return candidate;
         }
         string fallbackSuffix = tier <= 1 ? "basic_general" : tier == 2 ? "mid_general" : "high_general";
+        if (specs.Length == 0) return RollOrderCore(shop, tier, specs, tierGuns, servicePool, text, random, allowService: false);
         var general = Array.Find(specs, s => string.Equals(s.Id.Id, fallbackSuffix, StringComparison.Ordinal)) ?? specs[0];
-        return new JObject { ["greeting"] = random.Next(text.Greetings.Length), ["extraPay"] = random.Next(11), ["spec"] = general.Id.FullId };
+        return new JObject { ["greeting"] = random.Next(text.Greetings.Length), ["extraPay"] = random.Next(11), ["spec"] = general.Id.FullId, ["terms"] = CaptureTerms(general) };
     }
 
     private static ItemDefinition PickWeightedServiceGun(List<(ItemDefinition Def, int Weight)> pool, Random random)
@@ -253,7 +312,11 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
     private string FactionDisplayName(ResourceId faction) =>
         shop.Texts?.ForSource(faction.Source).Bind(faction, "name", faction.Id.Replace('_', ' ')).Value ?? faction.Id;
 
-    internal IConversation Greeting() => new Conversation("hello", line =>
+    public string FirstLine => "hello";
+    public string Cursor { get; set; }
+    public bool Finished { get; set; }
+    public bool AllowsDismiss => true;
+    public DialogueLine Build(string line)
     {
         string speakerName = CurrentSpeakerName();
         if (line == "hello")
@@ -264,7 +327,7 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
                 ? string.Format(text.Service.Value, shop.Texts.ForSource(model.Id.Source).Bind(model.Id, "name", model.DefaultName).Value)
                 : best
                     ? string.Format((itemReward ? text.BestGoods : text.Best).Value, FamilyName(family.Value))
-                    : spec.Request.Value;
+                    : request.Value;
             if (itemReward) return new DialogueLine(speakerName, body, "item_offer");
             if (factionId.HasValue) return new DialogueLine(speakerName, body, "faction_1");
             return new DialogueLine(speakerName, body, null, Issue);
@@ -274,7 +337,7 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
         if (line == "faction_1")
             return new DialogueLine(speakerName, text.FactionOffer1.Format(GunOrderItemReward.FactionDiscountPercent), "faction_2");
         return new DialogueLine(speakerName, text.FactionOffer2.Format(FactionDisplayName(factionId.Value)), null, Issue);
-    }, true);
+    }
 
     private string FamilyName(ResourceId id)
     {
@@ -290,6 +353,7 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
 
     private void Issue()
     {
+        if (!ReferenceEquals(visit.Get<IEquipmentOrder>(), this)) return;
         if (service && Pending && State["criteria"] == null)
         {
             var item = shop.ItemFactory.Create(model);
@@ -427,29 +491,23 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
         if (service) row(text.Parts.Value, "+" + credits(Parts(candidate)));
         if (IsFactionDealAccepted)
             row(UiText("ui_nego_gun_faction_rep", "Reputation"), UiText("ui_nego_gun_rep_share", "+{0} rep", GetFactionReputationReward(candidate)));
-        if (shop.GetMarket() != null)
+        if (shop.GetMarketPrices() is { } prices)
         {
             bool heading = false;
-            foreach (var marketEvent in shop.GetMarket().ActivePriceEvents)
+            void Show(TradePriceLine line)
             {
-                var percent = marketEvent.CategoryPricePercent.Value;
-                AddAdjustment(percent(weapon));
-                AddAdjustment(percent(firearm));
-                void AddAdjustment(int adjustment)
-                {
-                    if (adjustment == 0) return;
-                    if (!heading) { row(text.Market.Value, ""); heading = true; }
-                    row(marketEvent.Title.Value, adjustment.ToString("+0;-0") + "%");
-                }
+                if (!heading) { row(text.Market.Value, ""); heading = true; }
+                row(line.Label.ResolveIn(shop.Texts, shop.Text), line.Amount.ToString("+0;-0") + "%");
             }
+            prices.CategoryPricePercent(weapon, Show);
+            prices.CategoryPricePercent(firearm, Show);
         }
     }
-
-    private int OrderMarketPercent => (shop.GetMarket()?.CategoryPricePercent(weapon) ?? 0) + (shop.GetMarket()?.CategoryPricePercent(firearm) ?? 0);
-    private long Reward(int basis) => (long)Math.Clamp(decimal.Round(basis * Math.Max(0, 100m + OrderMarketPercent + shop.RetailMarkupPercent) / 100m), 0, long.MaxValue);
+    private long OrderMarketPercent => (long)(shop.GetMarketPrices()?.CategoryPricePercent(weapon) ?? 0) + (shop.GetMarketPrices()?.CategoryPricePercent(firearm) ?? 0);
+    private long Reward(long basis) => (long)Math.Clamp(decimal.Round(basis * Math.Max(0, 100m + OrderMarketPercent + shop.RetailMarkupPercent) / 100m), 0, long.MaxValue);
     private long MarketPrice(IGameItem item, bool includeContents = true)
     {
-        decimal rate = Math.Max(0, 100m + (shop.GetMarket()?.PricePercent(item) ?? 0) + shop.RetailMarkupPercent);
+        decimal rate = Math.Max(0,100m + (shop.GetMarketPrices()?.PricePercent(item) ?? 0) + shop.RetailMarkupPercent);
         decimal value = decimal.Round(item.UnitValue * rate / 100m);
         if (includeContents && item.TryGet<ITradeContents>(out var contents))
             foreach (var child in contents.ContainedItems) value += MarketPrice(child);
@@ -539,7 +597,7 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
         {
             var entry = items[i];
             if (entry == null || entry.Lifecycle != ItemLifecycle.Alive || !seen.Add(entry)) return false;
-            if (!shop.IsCustomerStock(entry) || shop.IsPricedCustomerStock(entry) || ReferenceEquals(entry, shop.CommissionWorkpiece)) return false;
+            if (!OrderRewardStock.For(visit).Contains(entry) || !shop.IsCustomerStock(entry) || shop.IsPricedCustomerStock(entry) || ReferenceEquals(entry, shop.CommissionWorkpiece)) return false;
             long val = GunOrderItemReward.GetGoodsValue(entry);
             total += val;
             if (total > allowance) return false;
@@ -552,6 +610,7 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
         {
             if (shop.TryClaimCustomerProperty(unique[i], values[i]))
             {
+                OrderRewardStock.For(visit).Release(unique[i]);
                 spent += values[i];
                 claimed++;
             }
@@ -612,7 +671,7 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
                 data["modAmmo"] = arr;
             }
             long value = TradeValue.Of(item);
-            budget += decimal.Round((shop.GetMarket()?.Value(item, value) ?? value) * .33m);
+            budget += decimal.Round((shop.GetMarketPrices()?.Value(item,value) ?? value) * .33m);
         }
         data["budget"] = (long)Math.Min(long.MaxValue, budget);
         return data;
@@ -683,7 +742,7 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
     public void Cancel()
     {
         if (itemReward && shop.CurrentVisit == visit)
-            shop.ClearCustomerOffers();
+            OrderRewardStock.For(visit).Withdraw(shop);
         if (Workpiece == null || !shop.TryReleaseCommissionWorkpiece(out var item)) return;
         if (item.TryGet<IItemSockets>(out var mounts))
             foreach (var socket in mounts.Sockets)
@@ -701,7 +760,7 @@ public class EquipmentCommission : IEquipmentOrder, ICounterDismissal, ITradeCon
             session.Conversation.Close();
             State["rewardPickOpen"] = false;
             State["rewardAllowance"] = 0L;
-            if (session.CurrentVisit == visit) session.ClearCustomerOffers();
+            if (session.CurrentVisit == visit) OrderRewardStock.For(visit).Withdraw(session);
             var pending = State["pendingFollowUp"] as JObject;
             State.Remove("pendingFollowUp");
             if (!ApplyFollowUp(pending)) return false;

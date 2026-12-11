@@ -14,6 +14,7 @@ internal sealed class PlayerPropertyChecks : ContentMod
 {
     private static readonly PlayerPropertyKey<bool> License = new("test::player_property/license");
     private static readonly ResourceId MarkupId = ResourceId.Parse("test::perk/markup");
+    internal int GroundChecks { get; private set; }
     internal PlayerPropertyChecks() : base("test") { }
 
     private sealed class Markup : PerkDefinition
@@ -67,6 +68,12 @@ internal sealed class PlayerPropertyChecks : ContentMod
         plan.OnRegister(BuiltInFlows.Perks, w => w.Register(new Markup()));
         plan.OnPostRegister(BuiltInFlows.OutsideDestinations, writer =>
         {
+            writer.Edit(writer.Shop.GroundAdmission).RegAfter(
+                (ref FunctionCall<(ShopSession First, IGameItem Second), bool> call) =>
+                {
+                    GroundChecks++;
+                    if (call.Arguments.Second.CustomName == "forbidden on ground") call.Result = false;
+                });
             var dump = (ProbablyOverhaul.Scavenging.ScavengingDestination)writer.Get(ResourceId.Parse("ps::outside_destination/dumping_ground"));
             writer.Edit(dump.ToolDrops).RegAfter((ref FunctionCall<ProbablyOverhaul.Scavenging.SearchFind, ValueTuple> call) =>
                 call.Arguments.Shop.Player.Get<PlayerOuting>().VisitData["test::scavenging/found"] = true, 500);

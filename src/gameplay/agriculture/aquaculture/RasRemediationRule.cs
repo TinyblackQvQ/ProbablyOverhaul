@@ -37,14 +37,17 @@ public sealed class RasRemediationRule : FunctionDefinition
 {
     private int floorBasisPoints;
     public ResourceId ChemicalId { get; }
-    public ResourceId ReplacementChemicalId { get; set; } = new(ResourceId.VanillaSource, "chemical", "water");
-    public int Priority { get; set; }
+    private ResourceId replacement = new(ResourceId.VanillaSource, "chemical", "water");
+    public ResourceId ReplacementChemicalId { get => replacement; set { RequireEditable(); replacement = value; } }
+    private int priority;
+    public int Priority { get => priority; set { RequireEditable(); priority = value; } }
 
     public int FloorBasisPoints
     {
         get => floorBasisPoints;
         set
         {
+            RequireEditable();
             if ((uint)value > 10000) throw new ArgumentOutOfRangeException(nameof(value));
             floorBasisPoints = value;
         }

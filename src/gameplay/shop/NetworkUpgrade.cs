@@ -12,16 +12,20 @@ namespace ProbablyOverhaul.Shop;
 /// <summary>Build rewards on detached items before charging the player.</summary>
 public class NetworkUpgradeDefinition : FunctionDefinition
 {
+    private int? renewalDays;
+    private bool consumedOnPurchase;
+    private int renewalCostMultiplier = 1;
+    private long renewalCostIncrease;
     public DialogueText Title { get; }
     public IWritableBaseProperty<long> Price { get; }
     /// <summary>Optional logical profession or domain group ID (for example Specialist profession groups).</summary>
     public ResourceId? Group { get; set; }
     /// <summary>A consumed upgrade can be purchased again after this many days from the last purchase.</summary>
-    public int? RenewalDays { get; set; }
+    public int? RenewalDays { get => renewalDays; set { RequireEditable(); renewalDays = value; } }
     /// <summary>Immediate services apply at checkout and become available again when their cooldown ends.</summary>
-    public bool ConsumedOnPurchase { get; set; }
-    public int RenewalCostMultiplier { get; set; } = 1;
-    public long RenewalCostIncrease { get; set; }
+    public bool ConsumedOnPurchase { get => consumedOnPurchase; set { RequireEditable(); consumedOnPurchase = value; } }
+    public int RenewalCostMultiplier { get => renewalCostMultiplier; set { RequireEditable(); renewalCostMultiplier = value; } }
+    public long RenewalCostIncrease { get => renewalCostIncrease; set { RequireEditable(); renewalCostIncrease = value; } }
     public IReadOnlyList<ResourceId> Prerequisites { get; }
     public HandlerSlot<Func<ShopSession, bool>> IsVisible { get; }
     public HandlerSlot<Func<ShopSession, decimal, decimal>> PriceFactor { get; }
@@ -133,7 +137,7 @@ internal static class NetworkUpgradeRegistration
             visiting.Remove(upgrade.Id);
             done.Add(upgrade.Id);
         }
-        foreach (var entry in network.Values) Visit(entry);
+        foreach (var entry in network.Values) { Validate(entry); Visit(entry); }
     }
 }
 

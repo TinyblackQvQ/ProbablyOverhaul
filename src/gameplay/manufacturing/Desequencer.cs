@@ -17,6 +17,12 @@ public interface IKeycardProgram : IItemComponent
     int Work { get; }
 }
 
+/// <summary>A chip whose registered program owns its production callbacks.</summary>
+public interface IDefinedKeycardProgram : IKeycardProgram
+{
+    KeycardProgramDefinition Definition { get; }
+}
+
 public readonly struct KeycardProcessContext
 {
     public Desequencer Machine { get; }
@@ -52,20 +58,34 @@ public readonly struct KeycardProducedContext
 public sealed class KeycardProgramDefinition : FunctionDefinition
 {
     public string Code { get; }
-    public CrateLockType Access { get; set; }
-    public string CardSprite { get; set; }
-    public string ChipSprite { get; set; }
-    public int CardPrice { get; set; }
-    public int ChipPrice { get; set; }
-    public int Work { get; set; }
-    public int CardRestriction { get; set; }
-    public int ChipRestriction { get; set; }
-    public ResourceId TargetKeycardId { get; set; }
-    public ResourceId ChipItemId { get; set; }
-    public string CardName { get; set; }
-    public string ChipName { get; set; }
-    public bool RegisterCardItem { get; set; } = true;
-    public bool RegisterChipItem { get; set; } = true;
+    private CrateLockType access;
+    public CrateLockType Access { get => access; set { RequireEditable(); access = value; } }
+    private string cardSprite;
+    public string CardSprite { get => cardSprite; set { RequireEditable(); cardSprite = value; } }
+    private string chipSprite;
+    public string ChipSprite { get => chipSprite; set { RequireEditable(); chipSprite = value; } }
+    private int cardPrice;
+    public int CardPrice { get => cardPrice; set { RequireEditable(); cardPrice = value; } }
+    private int chipPrice;
+    public int ChipPrice { get => chipPrice; set { RequireEditable(); chipPrice = value; } }
+    private int work;
+    public int Work { get => work; set { RequireEditable(); work = value; } }
+    private int cardRestriction;
+    public int CardRestriction { get => cardRestriction; set { RequireEditable(); cardRestriction = value; } }
+    private int chipRestriction;
+    public int ChipRestriction { get => chipRestriction; set { RequireEditable(); chipRestriction = value; } }
+    private ResourceId targetKeycardId;
+    public ResourceId TargetKeycardId { get => targetKeycardId; set { RequireEditable(); targetKeycardId = value; } }
+    private ResourceId chipItemId;
+    public ResourceId ChipItemId { get => chipItemId; set { RequireEditable(); chipItemId = value; } }
+    private string cardName;
+    public string CardName { get => cardName; set { RequireEditable(); cardName = value; } }
+    private string chipName;
+    public string ChipName { get => chipName; set { RequireEditable(); chipName = value; } }
+    private bool registerCardItem = true;
+    public bool RegisterCardItem { get => registerCardItem; set { RequireEditable(); registerCardItem = value; } }
+    private bool registerChipItem = true;
+    public bool RegisterChipItem { get => registerChipItem; set { RequireEditable(); registerChipItem = value; } }
     public HandlerSlot<Func<KeycardProcessContext, IGameItem>> CreateKeycardHandler { get; }
     public HandlerSlot<Action<KeycardProducedContext>> OnProducedHandler { get; }
 
@@ -93,7 +113,7 @@ public sealed class KeycardProgramDefinition : FunctionDefinition
     }
 }
 
-public sealed class KeycardProgram : IKeycardProgram, ISharableComponent
+public sealed class KeycardProgram : IDefinedKeycardProgram, ISharableComponent
 {
     public ResourceId Output => Definition?.TargetKeycardId ?? output;
     public int Work => Definition?.Work ?? work;
@@ -147,6 +167,7 @@ public class Desequencer : ProcessingWorkstation
 {
     public const int Chip = 36, Input = 37, Output = 38;
     private ResourceId product;
+    private KeycardProgramDefinition runningProgram;
     private readonly IItemRegistry items;
     private readonly IReadOnlyDictionary<ResourceId, KeycardProgramDefinition> programsByOutput;
     private readonly I18n.TextRef modifiedCardName, cardProgress;
@@ -196,11 +217,7 @@ public class Desequencer : ProcessingWorkstation
             if (At(Input).TryGet<IMultiLockKeycard>(out var pendingMulti) && !pendingMulti.CanWriteOutput(chip.Output)) return false;
             id = chip.Output; required = chip.Work;
         }
-        KeycardProgramDefinition activeProgram = null;
-        if (programsByOutput?.TryGetValue(id, out var mapped) == true)
-            activeProgram = mapped;
-        else if (At(Chip)?.TryGet<KeycardProgram>(out var chipComp) == true && chipComp.Definition?.TargetKeycardId.Equals(id) == true)
-            activeProgram = chipComp.Definition;
+        var activeProgram = Active ? runningProgram : ProgramForChip(id);
         var stats = ModuleStats.FromBay(Storage, Modules);
         int speed = ComputeSpeed(stats);
         int cost = ComputeCost(stats);
@@ -220,7 +237,7 @@ public class Desequencer : ProcessingWorkstation
                     : Factory.Create(id);
             }
             if (!Draw(cost)) return false;
-            product = id; Required = required; Progress = next;
+            product = id; runningProgram = activeProgram; Required = required; Progress = next;
             if (finish)
             {
                 if (isMulti)
@@ -250,7 +267,7 @@ public class Desequencer : ProcessingWorkstation
                             result = null;
                         }
                         sourceCard.CustomDescription = null;
-                        Progress = Required = 0;
+                        Progress = Required = 0; runningProgram = null;
                     }
                     else
                     {
@@ -261,7 +278,7 @@ public class Desequencer : ProcessingWorkstation
                         if (!Storage.TryPutSingle(result, Output)) throw new InvalidOperationException("Could not deliver keycard.");
                         result = null;
                         sourceCard.CustomDescription = null;
-                        Progress = Required = 0;
+                        Progress = Required = 0; runningProgram = null;
                     }
                 }
                 else
@@ -270,7 +287,7 @@ public class Desequencer : ProcessingWorkstation
                     if (!Storage.TryPutSingle(result, Output)) throw new InvalidOperationException("Could not deliver keycard.");
                     result = null;
                     if (!Storage.TryExport(Input, out var consumed)) throw new InvalidOperationException("Lost working card.");
-                    Progress = Required = 0; consumed.Destroy();
+                    Progress = Required = 0; runningProgram = null; consumed.Destroy();
                 }
             }
             else
@@ -284,11 +301,31 @@ public class Desequencer : ProcessingWorkstation
         finally { result?.Destroy(); Busy = false; MarkDataChanged(); }
     }
 
+    private KeycardProgramDefinition ProgramForChip(ResourceId output)
+    {
+        if (At(Chip)?.TryGet<IKeycardProgram>(out var chip) == true && chip is IDefinedKeycardProgram { Definition: { } program }
+            && program.TargetKeycardId.Equals(output)) return program;
+        return programsByOutput?.TryGetValue(output, out var fallback) == true ? fallback : null;
+    }
+
     public override JObject SaveData(IItemFactory operation)
     {
         var data = base.SaveData(operation);
         data["required"] = Required; data["progress"] = Progress;
-        if (Active) data["product"] = product.FullId;
+        if (Active)
+        {
+            data["product"] = product.FullId;
+            if (runningProgram != null)
+            {
+                var content = Owner?.Components.Content;
+                if (content?.Contains(BuiltInFlows.KeycardPrograms) == true &&
+                    content.Get(BuiltInFlows.KeycardPrograms).TryGet(runningProgram.Id, out var registered) &&
+                    ReferenceEquals(registered, runningProgram)) data["program"] = runningProgram.Id.FullId;
+                else if (At(Chip)?.TryGet<IKeycardProgram>(out var chip) != true ||
+                    chip is not IDefinedKeycardProgram init || !ReferenceEquals(init.Definition, runningProgram))
+                    throw new InvalidOperationException("Register the running program in KeycardPrograms before removing its chip: " + runningProgram.Id);
+            }
+        }
         return data;
     }
     public override void ReadData(JObject data, int version, IItemFactory operation)
@@ -296,7 +333,16 @@ public class Desequencer : ProcessingWorkstation
         int required = (int)data["required"], progress = (int)data["progress"];
         ResourceId id = required == 0 ? default : ResourceId.Parse((string)data["product"]);
         if (required < 0 || progress < 0 || progress > required || required > 0 && !items.TryGet(id, out _)) throw new ArgumentException("Invalid keycard job.");
+        KeycardProgramDefinition saved = null;
+        if (required > 0 && data["program"] != null)
+        {
+            var key = ResourceId.Parse((string)data["program"]);
+            var content = Owner.Components.Content;
+            if (content?.Contains(BuiltInFlows.KeycardPrograms) != true || !content.Get(BuiltInFlows.KeycardPrograms).TryGet(key, out saved)
+                || !saved.TargetKeycardId.Equals(id)) throw new ArgumentException("Unknown keycard program: " + key);
+        }
         base.ReadData(data, version, operation); Required = required; Progress = progress; product = id;
+        runningProgram = required > 0 ? saved ?? ProgramForChip(id) : null;
         if (Active) At(Input)?.Components.NotifyInformationChanged();
     }
 

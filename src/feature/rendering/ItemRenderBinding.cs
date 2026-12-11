@@ -91,8 +91,11 @@ public class ItemRenderBinding : IDisposable
         Func<RenderLayerContent> readBaseLayer)
         : this(item, queue, () => new UnityPrefixCompositor(prefixWidth, prefixHeight), readBaseLayer) { }
 
+    public ItemRenderBinding(IGameItem item, ItemRenderQueue queue, Func<IPrefixCompositor> createCompositor)
+        : this(item, queue, createCompositor, null) { }
+
     public ItemRenderBinding(IGameItem item, ItemRenderQueue queue, Func<IPrefixCompositor> createCompositor,
-        Func<RenderLayerContent> readBaseLayer = null)
+        Func<RenderLayerContent> readBaseLayer)
     {
         this.item = item ?? throw new ArgumentNullException(nameof(item));
         this.queue = queue ?? throw new ArgumentNullException(nameof(queue));

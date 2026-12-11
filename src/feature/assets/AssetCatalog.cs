@@ -55,7 +55,6 @@ public class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.ISpriteL
 
         internal void Enqueue(Action<CancellationToken> run, Action cancel)
         {
-            bool runInline = false;
             bool startWorker = false;
             lock (gate)
             {
@@ -67,45 +66,36 @@ public class AssetCatalog : IDisposable, ProbablyOverhaul.Unity.Visuals.ISpriteL
                     startWorker = true;
                 }
             }
-            if (!startWorker) return;
-            if (!BackgroundWork.TryRun(Drain))
-            {
-                runInline = true;
-            }
-            if (runInline) Drain(CancellationToken.None);
+            if (startWorker && !BackgroundWork.TryRun(Drain))
+                Drain(CancellationToken.None);
         }
 
         private void Drain(CancellationToken hostToken)
         {
-            try
+            bool notify;
+            while (true)
             {
-                while (true)
+                (Action<CancellationToken> Run, Action Cancel) item;
+                lock (gate)
                 {
-                    (Action<CancellationToken> Run, Action Cancel) item;
-                    lock (gate)
+                    if (pending.Count == 0)
                     {
-                        if (pending.Count == 0) return;
-                        item = pending.Dequeue();
-                        if (closed || hostToken.IsCancellationRequested)
-                        {
-                            item.Cancel();
-                            continue;
-                        }
+                        // Return the slot before an enqueue can observe the empty queue.
+                        activeWorkers--;
+                        notify = closed && activeWorkers == 0;
+                        break;
                     }
+                    item = pending.Dequeue();
+                }
+                // Cancel only completes this task's TaskCompletionSource.
+                if (hostToken.IsCancellationRequested) item.Cancel();
+                else
+                {
                     try { item.Run(hostToken); }
                     catch { item.Cancel(); }
                 }
             }
-            finally
-            {
-                bool notify;
-                lock (gate)
-                {
-                    activeWorkers--;
-                    notify = closed && activeWorkers == 0;
-                }
-                if (notify) onDrained();
-            }
+            if (notify) onDrained();
         }
 
         internal void Close()

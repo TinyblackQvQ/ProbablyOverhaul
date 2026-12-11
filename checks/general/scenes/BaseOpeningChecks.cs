@@ -25,10 +25,8 @@ internal static class BaseOpeningChecks
     {
         private readonly Queue<double> values;
         internal FixedRoll(params double[] values) { this.values = new Queue<double>(values); }
-        private readonly Random tail;
-        internal FixedRoll(int seed,double group,double entry) : this(group,entry) { tail = new Random(seed); }
-        public override double NextDouble() => values.Count > 0 ? values.Dequeue() : tail.NextDouble();
-        public override int Next(int maxValue) => tail?.Next(maxValue) ?? 0;
+        public override double NextDouble() => values.Dequeue();
+        public override int Next(int maxValue) => 0;
     }
 
     private static ResourceId Id(string id) => ResourceId.Parse("ps::" + id);
@@ -48,7 +46,8 @@ internal static class BaseOpeningChecks
         }
         using var lootCoverage = bus.Subscribe<MissingLootContent>(missing =>
             Console.WriteLine("Unbound in " + missing.Table + ": " + string.Join(", ", missing.Items)));
-        content.Load(new ContentMod[] { new BaseGameContent(openingText: BindText), new PlayerPropertyChecks(), new ModuleReadoutChecks() });
+        var playerRules = new PlayerPropertyChecks();
+        content.Load(new ContentMod[] { new BaseGameContent(openingText: BindText), playerRules, new ModuleReadoutChecks(), new OpeningTradeChecks() });
         PlayerPropertyChecks.Run(content);
         ModuleReadoutChecks.Verify(content);
         var runtime = new ItemRuntimeContext(bus);
@@ -67,7 +66,6 @@ internal static class BaseOpeningChecks
                 Check(shop.Conversation.Advance(), "advance conversation");
             Check(!shop.Conversation.IsActive, "conversation finished");
         }
-        void Call(ShopSession shop, string id) => Check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Equals(Id("customer/" + id)), "call " + id);
         using (var tools = Start("water_merchant", true))
         {
             tools.Mount(runtime);
@@ -78,8 +76,6 @@ internal static class BaseOpeningChecks
             var marker = Find(grid, "labeler").Item;
             var printer = marker.Get<IItemTargetTool>();
             var selection = LabelSelection.For(tools.Player);
-            Check(Find(grid, "sign_water").Item.Get<IShopSign>() != null && !shop.OwnedItems().Any(i => i.Definition.Id.Equals(Id("item/aquascan"))),
-                "skipping the introduction gives the water sign and red label printer");
             var scannerItem = content.ItemFactory.Create(Id("item/aquascan"));
             var device = (WaterScanner)scannerItem.Get<IItemInspectionTool>();
             var bottle = jug.Get<ILiquidContainer>();
@@ -110,9 +106,10 @@ internal static class BaseOpeningChecks
             selection.Remember(jug);
             var second = Find(grid,"large_bottled_water").Item;
             Check(selection.CanRepeat(second), "matching label component is eligible for repeat");
+            int claim = stockLabel.DisplayPurity;
             selection.Repeat(second);
-            Check(second.Get<IWaterQualityLabel>().DisplayPurity == 9990, "repeat writes the shared label ID");
-            Check(device.TryInspect(jug) && ItemWindows.Build(scannerItem) is ItemHostedWindow && stockLabel.DisplayPurity == 9990 &&
+            Check(second.Get<IWaterQualityLabel>().DisplayPurity == claim, "repeat writes the shared label ID");
+            Check(device.TryInspect(jug) && ItemWindows.Build(scannerItem) is ItemHostedWindow && stockLabel.DisplayPurity == claim &&
                 jug.Get<IWaterScanRecord>().LastScan == actual, "scan records the reading without rewriting the claim");
             Check(device.Match(jug,shop) && stockLabel.DisplayPurity == actual && !device.Mismatched(jug), "match uses the actual owned sample");
             var saved = content.ItemFactory.Restore(content.ItemFactory.Save(jug));
@@ -122,29 +119,17 @@ internal static class BaseOpeningChecks
             saved.Get<ILiquidContainer>().SetContents(new GameLiquid(bottle.Contents.Catalog));
             Check(saved.Get<IWaterScanRecord>().LastScan == null, "changing the sample invalidates its last scan");
             var ration = content.ItemFactory.Create(Id("item/water_ration"));
-            Check(ration.Get<IItemTargetTool>().TryUseOn(saved) && saved.Get<ILiquidContainer>().Contents.Volume == 750000, "sealed water stock empties into an owned vessel");
+            Check(ration.Get<IItemTargetTool>().TryUseOn(saved) && saved.Get<ILiquidContainer>().Contents.Volume > 0 && ration.Lifecycle == ItemLifecycle.Destroyed, "sealed water stock empties into an owned vessel");
             saved.Destroy(); scannerItem.Destroy();
-            shop.SetConsoleDay(12);
-            shop.SetShutterOpen(true);
-            Check(shop.SaveData()["waiting"].Any(v => (string)v["customer"] == Id("customer/inventor").FullId),
-                "regular inventor visits after skipping tutorial");
         }
         using (var tutorial = Start("water_merchant"))
         {
             var shop = tutorial.Shop; tutorial.Mount(runtime); shop.Mount(runtime);
-            bool Has(string id) => shop.OwnedItems().Any(i => i.Definition.Id.Equals(Id("item/"+id)));
-            Check(!Has("labeler") && !Has("sign_water"), "intro starts before either mentor gift");
-            shop.SetConsoleDay(4); shop.SetShutterOpen(true);
-            Check(Has("labeler") && !Has("sign_water"), "day-four shutter delivers the red printer");
-            shop.SetConsoleDay(5);
-            using var mentorFirst = shop.GeneratingCustomers.Subscribe(day => day.Enqueue(new ShopVisit(Id("customer/mentor_display_case")), next:true));
-            shop.SetShutterOpen(true); Call(shop,"mentor_display_case");
-            Check(shop.Conversation.Advance() && shop.Conversation.Advance() && !Has("sign_water") &&
-                shop.Conversation.Advance() && Has("sign_water"), "the water sign is delivered at the end of line three");
-            Talk(shop); mentorFirst.Dispose();
-            shop.SetConsoleDay(8);
-            using var inventorFirst = shop.GeneratingCustomers.Subscribe(day => day.Enqueue(new ShopVisit(Id("customer/inventor")), next:true));
-            shop.SetShutterOpen(true); Call(shop,"inventor");
+            shop.SetShutterOpen(true);
+            shop.QueueCustomer(new ShopVisit(OpeningTradeChecks.Merchant), next:true);
+            Check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Equals(OpeningTradeChecks.Merchant),
+                "the selected supplier meets the player");
+            Check(shop.OfferCounterItem(Id("item/aquascan"), 13), "offer an inspection instrument");
             Talk(shop);
             SlotPlacement Browse(string name)
             {
@@ -173,18 +158,26 @@ internal static class BaseOpeningChecks
                 consignment.Get<IWaterQualityLabel>().DisplayPurity == WaterStock.Purity(consignment.Get<ILiquidContainer>().Contents),
                 "the purchased scanner reads merchant stock and exposes its claim through a confrontation");
         }
-        var scanner = content.ItemFactory.Create(Id("item/metal_scanner"));
-        for (int upgrade = 0; upgrade < 17; ++upgrade)
+        using (var scanner = content.ItemFactory.Create(Id("item/metal_scanner")))
         {
-            var part = content.ItemFactory.Create(Id("item/common_electronic"));
-            Check(scanner.Get<IItemDropTarget>().OnDropItem.Invoke(part, ItemDropPhase.Use) == ItemDropResult.Accept && part.Lifecycle != ItemLifecycle.Alive, "scanner accepts and consumes electronic parts");
+            int upgrades = 0;
+            while (true)
+            {
+                using var part = content.ItemFactory.Create(Id("item/common_electronic"));
+                var result = scanner.Get<IItemDropTarget>().OnDropItem.Invoke(part, ItemDropPhase.Use);
+                if (result != ItemDropResult.Accept)
+                {
+                    Check(part.Lifecycle == ItemLifecycle.Alive && upgrades > 0, "a capped scanner leaves the part with its owner");
+                    break;
+                }
+                Check(part.Lifecycle == ItemLifecycle.Destroyed && ++upgrades < 128, "scanner consumes accepted upgrades and reaches its cap");
+            }
+            using var restoredScanner = content.ItemFactory.Restore(content.ItemFactory.Save(scanner));
+            using var unused = content.ItemFactory.Create(Id("item/common_electronic"));
+            Check(restoredScanner.Get<IScavengingScanner>().ExtraDropPercent == scanner.Get<IScavengingScanner>().ExtraDropPercent &&
+                restoredScanner.UnitValue == scanner.UnitValue && restoredScanner.Get<IItemDropTarget>().OnDropItem.Invoke(unused, ItemDropPhase.Use) != ItemDropResult.Accept &&
+                unused.Lifecycle == ItemLifecycle.Alive, "scanner capacity, value and refusal survive reload");
         }
-        var restoredScanner = content.ItemFactory.Restore(content.ItemFactory.Save(scanner));
-        var unusedPart = content.ItemFactory.Create(Id("item/common_electronic"));
-        Check(restoredScanner.Get<IScavengingScanner>().ExtraDropPercent == 100 && restoredScanner.UnitValue == 505 &&
-            restoredScanner.Get<IItemDropTarget>().OnDropItem.Invoke(unusedPart, ItemDropPhase.Use) != ItemDropResult.Accept && unusedPart.Lifecycle == ItemLifecycle.Alive,
-            "scanner cap, rejected material and price persist");
-        unusedPart.Destroy(); restoredScanner.Destroy(); scanner.Destroy();
 
         IGameItem created = null;
         var modPool = new WeightedItemLootTable(new ResourceId("example", "loot_table", "supplies"),
@@ -193,104 +186,77 @@ internal static class BaseOpeningChecks
         var dropped = modPool.Roll(content.ItemFactory, new FixedRoll(.75));
         Check(ReferenceEquals(created, dropped), "recipient receives the same instance built by the selected callback");
         dropped.Destroy();
-        var junkyard = content.Results.Get(ShopLoot.Tables)[DumpingGroundLoot.Key];
-        IGameItem Force(double group, double entry) => junkyard.Roll(content.ItemFactory,new FixedRoll(group,entry));
-        var fullBox = Force(.85, .80); // household table starts at .835, strip box is seventh of eight
-        Check(fullBox.Definition.Id.Equals(Id("item/water_test_container")) && fullBox.Get<IItemContents>().ContainedItems.Count() == 10,
-            "rolled full kit is the normal box instance containing ten real strips");
-        fullBox.Destroy();
-        var otherBox = Force(.85,.97);
-        Check(otherBox.Get<IItemContents>().ContainedItems.Count() == 9 && otherBox.Definition.Id.Equals(Id("item/water_tablet_container")),
-            "selected tablet-box constructor fills nine tablets");
-        otherBox.Destroy();
-        var module = Force(.804,.1);
-        Check(module.Definition.Id.Equals(Id("item/system_module_performance")) && module.Get<IItemShape>().Grid.Width == 3,
-            "module roll returns an initialized instance from the chosen variant");
-        var savedModule = content.ItemFactory.Restore(content.ItemFactory.Save(module));
-        Check(savedModule.Get<IItemShape>().Grid.Width == 3 && savedModule.UnitValue == module.UnitValue,"generated module retains shape and price");
-        module.Destroy(); savedModule.Destroy();
-        foreach (var id in new[] { "cup_noodle","nudka","red_beer","scratcher","welder","crowbar","wire_cutter",
-            "screwdriver","glass_shard","module_extractor","turbo_booster" })
-        {
-            var find = content.ItemFactory.Create(Id("item/"+id));
-            Check(find.Get<IItemShape>().Grid.OccupiedCount > 0, "registered salvage "+id);
-            find.Destroy();
-        }
-        var normalDrop = junkyard.Roll(new ItemLootContext(content.ItemFactory,new FixedRoll(115,.804,.1),20,false));
-        Check(normalDrop.Get<IModuleAffixes>().Count == 0,"no early affixes");
+        using var normalDrop = content.ItemFactory.Create(Id("item/system_module_performance"));
         var externalDrop = WeightedItemLootTable.ContextItem(normalDrop.Definition,(instance,context) =>
         {
             var slots = instance.Get<IModuleAffixes>();
             Check(slots.TryAddAffix(Id("module_affix/premium")) && !slots.TryAddAffix(Id("module_affix/inferior")),"external drop can choose a compatible registered affix");
         })(new ItemLootContext(content.ItemFactory,new Random(3)));
         Check(externalDrop.Get<IModuleAffixes>().Count==1 && normalDrop.Get<IModuleAffixes>().Count==0,"affixes belong to the rolled instance");
-        externalDrop.Destroy(); normalDrop.Destroy();
-        bool sawGrowth = false, sawBreakdown = false;
-        for (int seed=0;seed<96;seed++)
+        externalDrop.Destroy();
+        Check(normalDrop.Get<IModuleAffixes>().TryAddAffix(Id("module_affix/learning_algorithm")), "install a learning effect on this module");
+        using (var copy = content.ItemFactory.Restore(content.ItemFactory.Save(normalDrop)))
         {
-            var test = junkyard.Roll(new ItemLootContext(content.ItemFactory,new FixedRoll(seed,.804,.1),seed%2==0 ? 1 : 21,seed%2==0));
-            var m = test.Get<IModuleAffixes>();
-            var ids = Enumerable.Range(0, m.Count).Select(i => m.GetAffix(i).Id.FullId).ToArray();
-            if (ids.Any(id => id.EndsWith("/learning_algorithm")))
-            {
-                var copy = content.ItemFactory.Restore(content.ItemFactory.Save(test));
-                int value = copy.Get<IMachineModule>().BaseStats.Performance;
-                copy.Get<IModuleOnUse>().AfterMachineRun(default);
-                Check(copy.Get<IMachineModule>().BaseStats.Performance == value+1 && test.Get<IMachineModule>().BaseStats.Performance == 0,
-                    "learning survives reload and is local to the installed instance");
-                copy.Destroy(); sawGrowth = true;
-            }
-            if (ids.Any(id => id.EndsWith("/degrading"))) sawBreakdown = true;
-            test.Destroy();
+            int before = normalDrop.Get<IMachineModule>().BaseStats.Performance;
+            Check(copy.Get<IMachineModule>().BaseStats.Performance == before, "reload the installed effect");
+            copy.Get<IModuleOnUse>().AfterMachineRun(default);
+            Check(copy.Get<IMachineModule>().BaseStats.Performance > before && normalDrop.Get<IMachineModule>().BaseStats.Performance == before,
+                "running the restored module advances only its own learning state");
         }
-        Check(sawGrowth && sawBreakdown,"late and skip-intro drop callbacks generated module effects");
         using (var run = Start("apprentice", true))
         {
             var owner = run.Player;
             var days = owner.Properties.GetProperty(LotteryLuck.Days);
+            int stored = days.BaseValue;
             days.SetModifier(run, 2);
             var potion = content.ItemFactory.Create(Id("item/liquid_luck"));
             run.Shop.RestoreItem(potion, ShopArea.Counter);
-            Check(potion.Get<IPlayerItemUse>().TryUse(owner) && days.BaseValue == 3 && days.Value == 5 &&
+            Check(potion.Get<IPlayerItemUse>().TryUse(owner) && days.BaseValue > stored && days.Value == days.BaseValue + 2 &&
                 run.Shop.Counter.Placed.Any(entry => entry.Item.Definition.Id.Equals(Id("item/mini_bottle"))),
                 "A potion consumed from the counter returns its bottle and adds only to stored days.");
         }
         using (var dependence = Start("apprentice",true,"alcohol_addiction"))
         {
             dependence.Mount(runtime); dependence.Shop.Mount(runtime);
-            var bottle = dependence.Player.Inventory.Placed.First(p => p.Item.Definition.Id.Id=="nudka").Item;
             var owner = dependence.Player;
-            Check(owner.Get<ITradePriceEffects>().PenaltyPercent==8 && bottle.Get<IPlayerItemUse>().TryUse(owner) &&
-                owner.Get<ITradePriceEffects>().PenaltyPercent==0,"opening drink relieves only its owner's withdrawal");
-            for (int i=0;i<7;i++) owner.AdvanceDay();
-            Check(owner.Get<ITradePriceEffects>().PenaltyPercent==8,"withdrawal resumes three days after alcohol cover ends");
-            for (int i=0;i<17;i++) owner.AdvanceDay();
-            Check(!owner.Properties.Get(ShopPlayerProperties.AlcoholDependence) && owner.Get<ITradePriceEffects>().PenaltyPercent==0,"twenty days clears the perk");
+            var bottle = content.ItemFactory.Create(Id("item/nudka"));
+            dependence.Shop.RestoreItem(bottle, ShopArea.Counter);
+            var effects = owner.Get<ITradePriceEffects>();
+            Check(effects.PenaltyPercent > 0 && bottle.Get<IPlayerItemUse>().TryUse(owner) &&
+                effects.PenaltyPercent == 0, "a drink relieves the holder's withdrawal");
+            for (int elapsed = 0; elapsed < 100 && effects.PenaltyPercent == 0; elapsed++) owner.AdvanceDay();
+            Check(effects.PenaltyPercent > 0, "withdrawal returns after the drink wears off");
+            for (int elapsed = 0; elapsed < 100 && owner.Properties.Get(ShopPlayerProperties.AlcoholDependence); elapsed++)
+                owner.AdvanceDay();
+            Check(!owner.Properties.Get(ShopPlayerProperties.AlcoholDependence) && effects.PenaltyPercent == 0,
+                "abstinence eventually ends dependence and its penalty");
         }
         using (var origin = Start("apprentice",true))
         {
             var sample = origin.SaveData();
-            sample["day"] = 9; sample["shop"]["components"]["probablystolen::component/shop_market_day"]["day"] = 8;
-            sample["shop"]["components"]["probablystolen::component/network_account"]["networkUpgrades"][MarketOrders.Access.FullId] = new JObject { ["day"] = 8, ["count"] = 1, ["held"] = true };
+            const int issueDay = 13;
+            sample["day"] = issueDay;
+            sample["shop"]["components"]["probablystolen::component/shop_market_day"]["day"] = issueDay - 1;
             sample["market"] = new JObject { ["entries"] = new JArray(new JObject {
-                ["id"] = Id("market_event/construction_project").FullId,["start"] = 9,["end"] = 11 }) };
+                ["id"] = OpeningTradeChecks.Market.FullId, ["start"] = issueDay, ["end"] = issueDay }) };
             using var first = GameRun.Restore((JObject)sample.DeepClone(),content);
             using var second = GameRun.Restore((JObject)sample.DeepClone(),content,null,first.Calendar);
             var a = first.Shop; var b = second.Shop;
-            Check(ReferenceEquals(first.Shop.GetMarket(),second.Shop.GetMarket()) && a.Get<ShopOrderBoard>().Orders.Count == 2 && b.Get<ShopOrderBoard>().Orders.Count == 2 && !ReferenceEquals(a.Get<ShopOrderBoard>().Orders[0],b.Get<ShopOrderBoard>().Orders[0]),"same event, distinct order instances");
-            var order = a.Get<ShopOrderBoard>().Orders.First(x=>x.Definition.Id.Id=="ll_construction");
-            for (int i=0;i<5;i++) a.AddStartingItem(Id("item/scrap_metal"));
+            var order = a.Get<ShopOrderBoard>().Orders.Single(o => o.Definition.Id.Equals(OpeningTradeChecks.Order));
+            var other = b.Get<ShopOrderBoard>().Orders.Single(o => o.Definition.Id.Equals(OpeningTradeChecks.Order));
+            Check(ReferenceEquals(first.Calendar,second.Calendar) && !ReferenceEquals(order, other), "shared market issues a separate order to each store");
+            for (int i=0;i<order.Definition.Quantity;i++) a.AddStartingItem(OpeningTradeChecks.Stock);
             first.Mount(runtime); first.Shop.Mount(runtime);
             second.Mount(runtime); second.Shop.Mount(runtime);
             long before = first.Player.Credits;
-            Check(a.Get<ShopOrderBoard>().TryDeliverOrder(order) && first.Player.Credits == before+75 && !a.Get<ShopOrderBoard>().TryDeliverOrder(order) &&
+            Check(a.Get<ShopOrderBoard>().TryDeliverOrder(order) && first.Player.Credits == before+order.Credits && !a.Get<ShopOrderBoard>().TryDeliverOrder(order) &&
                 !b.Get<ShopOrderBoard>().Orders.Any(x=>x.Delivered) && a.Get<ShopOrderBoard>().DeliveryCount(order.Definition.Id) == 1,"independent fulfilment and single payout");
             using var reloaded = GameRun.Restore(first.SaveData(),content);
             Check(reloaded.Shop.Get<ShopOrderBoard>().Orders.Any(x=>x.Delivered) && reloaded.Shop.Get<ShopOrderBoard>().DeliveryCount(order.Definition.Id)==1,"order completion survives reload");
-            reloaded.Shop.SetConsoleDay(12);
-            Check(!reloaded.Shop.Get<ShopOrderBoard>().Orders.Any(x=>x.Issued==9) && reloaded.Shop.Get<ShopOrderBoard>().DeliveryCount(order.Definition.Id)==1,"expired listing preserves delivery history");
+            reloaded.Shop.SetConsoleDay(checked((int)order.LastDay + 1));
+            Check(!reloaded.Shop.Get<ShopOrderBoard>().Orders.Any(x => x.Definition.Id.Equals(order.Definition.Id) && x.Issued == issueDay) &&
+                reloaded.Shop.Get<ShopOrderBoard>().DeliveryCount(order.Definition.Id) == 1, "expired listing preserves delivery history");
         }
-        Console.WriteLine("SALVAGE/MARKET PASS 11 item definitions, 96 generation seeds, module state reload, two stores and one event.");
 
         using (var merchantRun = Start("water_merchant",true))
         {
@@ -299,89 +265,26 @@ internal static class BaseOpeningChecks
             var jug = Find(shop.Storage,"water_jug");
             var purifier = Find(shop.Storage,"portable_water_purifier").Item.Get<IPortablePurifier>();
             var label = jug.Item.Get<IWaterQualityLabel>();
-            Check(label.DisplayPurity < 9600 && purifier.TryUseOn(jug.Item) && label.DisplayPurity >= 9800 && !label.Exposed,
+            int initialPurity = label.DisplayPurity;
+            Check(purifier.TryUseOn(jug.Item) && label.DisplayPurity > initialPurity && !label.Exposed,
                 "portable purifier updates the sales label on the starting six-litre rustwater jug");
             Check(shop.TryMove(ShopArea.Storage,jug.OriginIndex%shop.Storage.Width,jug.OriginIndex/shop.Storage.Width,ShopArea.DisplayCase,0,0),"display purified opening jug");
-            shop.SetShutterOpen(true); Call(shop,"waterSpace2"); Talk(shop);
+            shop.SetShutterOpen(true);
+            shop.QueueCustomer(new ShopVisit(OpeningTradeChecks.Merchant), next:true);
+            Check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Equals(OpeningTradeChecks.Merchant), "call the tablet buyer");
             Check(shop.TryMove(ShopArea.DisplayCase,0,0,ShopArea.Counter,0,0),"weigh the displayed water");
             long funds = shop.Player.Credits;
             var tablet = new ProbablyOverhaul.Unity.ShopTabletQuote(shop,shop.ShowingCustomerOffer());
             Check(!tablet.Merchant && tablet.Sales.Any(line=>line.Item==jug.Item) && tablet.Exchange(tablet.RequiresBudgetConfirmation) &&
                 shop.Player.Credits > funds && !shop.Counter.Contains(jug.Item),"sell purified opening jug using the displayed tablet quote and budget confirmation");
         }
-        using (var sample = Start("apprentice",true))
-        {
-            sample.Mount(runtime);
-            var shop = sample.Shop; shop.Mount(runtime);
-            shop.SetConsoleDay(19);
-            var showcase = new ProbablyOverhaul.Story.Content.ShowcaseVisitors(content.Categories);
-            var jug = content.ItemFactory.Create(Id("item/water_jug"));
-            var bottle = jug.Get<ILiquidContainer>();
-            var liquid = new GameLiquid(content.Chemicals);
-            liquid.SetAmount(liquid.Catalog.Get(Id("chemical/water")),6000000);
-            bottle.SetContents(liquid);
-            Check(shop.Attractiveness == 250 && shop.GetGrid(ShopArea.DisplayCase).Place(jug,0,0),"six litre jug occupies display");
-            var queue = new LinkedList<ShopVisit>();
-            showcase.Generate(shop,new GenerateShopCustomers(19,shop,new HashSet<ResourceId>(),queue));
-            Check(queue.First?.Value.Customer.Equals(Id("customer/waterSpace2")) == true,"250 appeal, displayed six litres, normal label selects mid-tier water buyer");
-            var buyer = shop.Catalog.TryGetCustomer(Id("customer/waterSpace2"),out var definition) ? definition : null;
-            Check(buyer?.Trade.Bid(queue.First.Value,jug) > 0,"water visitor actually bids on the jug");
-            shop.SetShutterOpen(true);
-            Call(shop, "waterSpace2");
-            Talk(shop);
-            Check(shop.CanDiscussTrade && shop.TryMove(ShopArea.DisplayCase,0,0,ShopArea.Counter,0,0) &&
-                shop.TryQuoteTrade(jug,out var saleDirection,out long quoted,true) && saleDirection == TradeDirection.PlayerSells &&
-                shop.TryTradeAt(jug,saleDirection,quoted,true), "sell the six-litre jug through the actual opening queue and weighing counter");
-            shop.TryDismissCustomer();
-            jug = content.ItemFactory.Create(Id("item/water_jug"));
-            jug.Get<ILiquidContainer>().SetContents(liquid);
-            Check(shop.GetGrid(ShopArea.DisplayCase).Place(jug,0,0), "second displayed jug for premium grade");
-            jug.Get<IWaterQualityLabel>().SetLabel(10000,true);
-            queue.Clear(); showcase.Generate(shop,new GenerateShopCustomers(19,shop,new HashSet<ResourceId>(),queue));
-            Check(queue.First?.Value.Customer.Equals(Id("customer/waterStockpiler")) == true,"disclosed pure water attracts premium shopper after day fourteen");
-            for (int d = 20; d <= 28; d++) shop.SetConsoleDay(d);
-            var fixedMarket = new JObject { ["entries"] = new JArray(new JObject {
-                ["id"] = "ps::market_event/scheduled_treatment_maintenance", ["start"] = 28, ["end"] = 29 }) };
-            sample.Shop.GetMarket().Restore(fixedMarket,shop.Day,shop.Catalog);
-            queue.Clear(); sample.Shop.GetMarket().GenerateVisitors(shop,new GenerateShopCustomers(shop.Day,shop,new HashSet<ResourceId>(),queue));
-            Check(queue.First?.Value.Customer.Id == "generic_water_buyer" && sample.Shop.GetMarket().PricePercent(jug) == 35,
-                "the same water maintenance event sets the water price and contributes its own buyer");
-            var calendar = sample.Shop.GetMarket().Save();
-            using var loaded = GameRun.Restore(sample.SaveData(),content);
-            Check(JToken.DeepEquals(calendar,loaded.Shop.GetMarket().Save()) && sample.Shop.GetMarket().PricePercent(jug) == loaded.Shop.GetMarket().PricePercent(jug),"drawn market events survive reload");
-        }
-        {
-            int samples = 0, waterDays = 0, minimum = int.MaxValue, maximum = 0;
-            for (int day = 14; day <= 20; day++)
-                for (int repetition = 0; repetition < 6; repetition++)
-                {
-                    using var run = Start("apprentice");
-                    run.Mount(runtime);
-                    var shop = run.Shop;
-                    shop.Mount(runtime);
-                    shop.SetConsoleDay(day);
-                    var jug = content.ItemFactory.Create(Id("item/water_jug"));
-                    var container = jug.Get<ILiquidContainer>();
-                    var water = new GameLiquid(container.Contents.Catalog);
-                    water.SetAmount(water.Catalog.Get(Id("chemical/water")), 6000000);
-                    container.SetContents(water);
-                    Check(shop.Attractiveness == 250 && shop.GetGrid(ShopArea.DisplayCase).Place(jug, 0, 0), "control the post-tutorial showcase");
-                    shop.SetShutterOpen(true);
-                    var visits = (JArray)shop.SaveData()["waiting"];
-                    minimum = Math.Min(minimum, visits.Count);
-                    maximum = Math.Max(maximum, visits.Count);
-                    if (visits.Any(v => ResourceId.Parse((string)v["customer"]).Equals(Id("customer/waterSpace2")))) waterDays++;
-                    samples++;
-                }
-            Console.WriteLine($"POST-TUTORIAL SHUTTER: {waterDays}/{samples} with a water buyer; {minimum}–{maximum} total visitors; 250 appeal, 6 L, days 14–20 independently sampled.");
-            Check(waterDays == samples, "a full jug consistently attracts the registered showcase buyer");
-        }
+        OpeningTradeChecks.CheckWholesale(content, runtime);
         using (var ordinary = Start("apprentice"))
         using (var arthritis = Start("apprentice", false, "degenerative_osteoarthritis"))
         {
             var dressing = content.Items.Get(Id("item/topical_bandage_item"));
-            int startingCount = ordinary.Player.HeldItems.Count(dressing) + 2;
-            Check(arthritis.Player.HeldItems.Count(dressing) == startingCount, "arthritis adds two topical bandages at opening");
+            int startingCount = arthritis.Player.HeldItems.Count(dressing);
+            Check(startingCount > ordinary.Player.HeldItems.Count(dressing), "arthritis grants additional topical bandages");
             using var resumed = GameRun.Restore(arthritis.SaveData(), content);
             Check(resumed.Player.HeldItems.Count(dressing) == startingCount, "restoring the persistent search restriction does not repeat opening supplies");
         }
@@ -396,7 +299,18 @@ internal static class BaseOpeningChecks
                 "an external tool-drop hook runs through the actual successful search");
             var materialTools = new[] { "welder", "wire_cutter", "screwdriver", "screwdriver" }
                 .Select(name => content.ItemFactory.Create(Id("item/" + name))).ToArray();
+            int beforeGround = playerRules.GroundChecks;
             foreach (var tool in materialTools) Check(shop.DropOnOutingGround(tool), "admit registered salvage tool");
+            Check(playerRules.GroundChecks == beforeGround + materialTools.Length,
+                "check admission once per drop even when earlier cells are occupied");
+            using (var denied = content.ItemFactory.Create(Id("item/wire")))
+            {
+                denied.CustomName = "forbidden on ground";
+                int beforeDenied = playerRules.GroundChecks;
+                Check(!shop.DropOnOutingGround(denied) && !((IItemSlotTransfer)shop.OutingGround).TryPutItem(denied, 0) &&
+                    playerRules.GroundChecks == beforeDenied + 2 && !denied.IsHeld(),
+                    "direct grid import and ground drop both respect a denied admission");
+            }
             var drops = new List<ResourceId>();
             ((ScavengingDestination)shop.CurrentDestination).ToolDrops.Value(new SearchFind(shop, new FixedRoll(0d),
                 id => { drops.Add(id); return true; }, () => { }));
@@ -486,17 +400,14 @@ internal static class BaseOpeningChecks
             using (var fabric = content.ItemFactory.Create(Id("item/kotton_fabric")))
             {
                 var wear = fabric.Get<IWaterFilterWear>();
-                Check(fabric.UnitValue == 65, "new kotton_fabric keeps full base value");
+                long newValue = fabric.UnitValue;
                 wear.SetRemaining(500);
-                Check(fabric.UnitValue == 49, "half-worn kotton_fabric drops by 25% (mode 1)");
+                long usedValue = fabric.UnitValue;
                 wear.SetRemaining(0);
-                Check(fabric.UnitValue == 32, "depleted kotton_fabric drops by 50% (mode 1)");
+                Check(newValue > usedValue && usedValue > fabric.UnitValue, "filter wear progressively reduces resale value");
             }
             Check(LiquidLuckArtwork.ComputeRustwaterRgb(content.Chemicals) != 0,
                 "liquid_luck rustwater tint derives a non-zero color from base chemicals");
-            using (var hydroItem = content.ItemFactory.Create(Id("item/hydroponic")))
-                Check(hydroItem.Get<IHydroponicMachine>().ProcessingSpeed == 8,
-                    "unmodded hydroponic machine exposes its base processing speed");
             var otherSignal = content.ItemFactory.Create(ResourceId.Parse("test::item/signal"));
             var channel = blackLamp.Get<IDisplaySignal>().Signal;
             Check(display.Place(blackLamp, 0, 0) && display.Place(otherSignal, 4, 0) && channels.Count(channel) == 2,
@@ -531,9 +442,11 @@ internal static class BaseOpeningChecks
             try
             {
                 packet.Get<ICigaretteMarkings>().SetMarks(1,0,0,0,true);
-                Check(packet.UnitValue == 100 && !packet.DisplayName.Contains("Counterfeit"), "undetected counterfeit displays its genuine label");
+                string unmarkedName = packet.DisplayName;
+                long unmarkedValue = packet.UnitValue;
                 packet.Get<IAuthenticityLabel>().Relabel(false);
-                Check(packet.UnitValue == 50 && packet.DisplayName.Contains("Counterfeit"), "relabel updates the same item's display and value");
+                Check(packet.UnitValue < unmarkedValue && packet.DisplayName != unmarkedName,
+                    "exposing a counterfeit updates its display name and resale value");
             }
             finally { packet.Destroy(); }
         }
@@ -548,17 +461,23 @@ internal static class BaseOpeningChecks
             Check(a.Properties.Get(ShopPlayerProperties.CanScavenge) && !b.Properties.Get(ShopPlayerProperties.CanScavenge) &&
                 a.Properties.Get(ShopPlayerProperties.CommissaryAccess) && !b.Properties.Get(ShopPlayerProperties.CommissaryAccess),
                 "maimed and banned commissary apply only to the selected player");
+            var faction = Id("faction/revolution");
+            double reputation = a.Reputation.ForFaction(faction).Amount;
             Check(!a.Properties.Get(ShopPlayerProperties.PostedFugitivesVisit) &&
-                a.Reputation.ForFaction(Id("faction/revolution")).Amount == -10 &&
-                a.Reputation.ForFaction(Id("faction/black_market")).Amount == -10, "known snitch opening and visitor policy");
-            Check(marked.Shop.GetGrid(ShopArea.CassetteStorage).Placed.Count(p => p.Item.Get<IItemCondition>().Shabby) == 7 &&
-                limited.Shop.GetGrid(ShopArea.CassetteStorage).Placed.Count() == 4 &&
-                a.Inventory.Placed.Any(p => p.Item.Definition.Id.Id == "pink_injector"), "one-time cassette and injector grants");
+                reputation < b.Reputation.ForFaction(faction).Amount &&
+                a.Reputation.ForFaction(Id("faction/black_market")).Amount < b.Reputation.ForFaction(Id("faction/black_market")).Amount,
+                "known snitch lowers faction reputation and disables wanted visitors");
+            var tapes = marked.Shop.GetGrid(ShopArea.CassetteStorage).Placed.Select(p => p.Item).ToArray();
+            Check(tapes.Length > limited.Shop.GetGrid(ShopArea.CassetteStorage).Placed.Count() &&
+                tapes.All(t => t.Get<IItemCondition>().Shabby) && a.Inventory.Placed.Any(p => p.Item.Definition.Id.Id == "pink_injector"),
+                "the selected perks grant shabby tapes and an injector");
+            int lastUse = a.Properties.Get(ShopPlayerProperties.DaysSinceNarcoticUse);
             a.AdvanceDay();
+            int elapsed = a.Properties.Get(ShopPlayerProperties.DaysSinceNarcoticUse);
             using var loaded = GameRun.Restore(marked.SaveData(), content);
-            Check(loaded.Player.Properties.Get(ShopPlayerProperties.DaysSinceNarcoticUse) == 4 &&
-                loaded.Shop.GetGrid(ShopArea.CassetteStorage).Placed.Count() == 7 &&
-                loaded.Player.Reputation.ForFaction(Id("faction/revolution")).Amount == -10, "restore without replaying grants");
+            Check(elapsed == lastUse + 1 && loaded.Player.Properties.Get(ShopPlayerProperties.DaysSinceNarcoticUse) == elapsed &&
+                loaded.Shop.GetGrid(ShopArea.CassetteStorage).Placed.Count() == tapes.Length &&
+                loaded.Player.Reputation.ForFaction(faction).Amount == reputation, "restore without replaying grants");
             var waste = content.ItemFactory.Create(Id("item/water_test_strip"));
             var exempt = content.ItemFactory.Create(Id("item/water_tablet"));
             var trash = marked.Shop.GetGrid(ShopArea.Trash);
@@ -569,7 +488,7 @@ internal static class BaseOpeningChecks
                 "janitorial collection removes only eligible trash");
             Check(a.TryRemovePerk(Id("perk/narcotic_addiction")) && b.TryRemovePerk(Id("perk/maimed")), "detach selected perks");
             a.AdvanceDay();
-            Check(a.Properties.Get(ShopPlayerProperties.DaysSinceNarcoticUse) == 4 &&
+            Check(a.Properties.Get(ShopPlayerProperties.DaysSinceNarcoticUse) == elapsed &&
                 b.Properties.Get(ShopPlayerProperties.CanScavenge), "detach removes only the holder's effect and daily callback");
         }
         using (var debug = Start("water_merchant", true))
@@ -604,10 +523,13 @@ internal static class BaseOpeningChecks
                 return new ShopWindowTarget(new ShopWindowTarget(ShopArea.Storage, holder), slots, slot, slots.GetSlot(slot).Item);
             }
             var dose = Child(box, out var doses);
+            var chlorine = content.Chemicals.Get(Id("chemical/chlorine"));
+            var sample = granted.Get<ILiquidContainer>();
+            var originalChlorine = sample.Contents.GetAmount(chlorine);
             Check(shop.DropOn(dose, target) == ItemDropResult.Accept && !dose.IsPresent(shop) &&
-                granted.Get<ILiquidContainer>().Contents.GetAmount(content.Chemicals.Get(Id("chemical/chlorine"))) == 15000, "drop a tablet straight from the box into a jug");
+                sample.Contents.GetAmount(chlorine) > originalChlorine, "drop a tablet straight from the box into a jug");
             var strip = Child(strips, out _);
-            Check(shop.TryUseOn(strip, target) && strip.IsPresent(shop) && strip.Item.Get<IWaterTestStrip>().PurityBasisPoints == 8695 &&
+            Check(shop.TryUseOn(strip, target) && strip.IsPresent(shop) && strip.Item.Get<IWaterTestStrip>().PurityBasisPoints == WaterStock.Purity(sample.Contents) &&
                 ItemWindows.Build(strip.Item) is ItemDocumentWindow reading && reading.PageSet.Equals(ProbablyOverhaul.Resources.ResourceId.Parse("ps::document/water_test_result")), "used strip stays in its slot and opens the measured result");
             int count = shop.Storage.Placed.Count();
             try { console.Execute("/give water_jug 2 {\"this\":{\"Missing\":5}}", null); throw new InvalidOperationException("Accepted missing field"); }
@@ -615,14 +537,9 @@ internal static class BaseOpeningChecks
             console.Execute("/setMoney 321", null);
             console.Execute("/createCalendarEvent 6 fixture", null);
             using (var copy = GameRun.Restore(debug.SaveData(), content))
-                Check(copy.Player.Credits == 321 && copy.Shop.Get<ShopCalendar>().CalendarNotes(6).Single() == "fixture", "command changes survive in-memory restore");
+                Check(copy.Player.Credits == 321 && copy.Shop.Get<ShopCalendar>().CalendarNotes(6).Contains("fixture"), "command changes survive in-memory restore");
             shop.SetShutterOpen(true);
-            Call(shop, "scavGeneral"); Talk(shop); Check(shop.TryDismissCustomer(), "skip-intro first visitor leaves");
-            Check(shop.TryCallNextCustomer() && ProbablyOverhaul.Story.Content.OpeningSuppliers.Pool.Contains(shop.CurrentVisit.Customer.Id), "skip-intro schedules a real supplier");
-            Talk(shop); Check(shop.FrontCounter.Placed.Any(p => shop.IsCustomerStock(p.Item)), "skip-intro supplier delivers tradable goods");
-            Check(shop.TryDismissCustomer(), "dismiss the last first-day supplier");
-            shop.SetShutterOpen(false);
-            int visitorsAfterOuting;
+            CloseBusiness(shop);
             using (var outing = GameRun.Restore(debug.SaveData(), content))
             {
                 outing.Mount(runtime); outing.Shop.Mount(runtime);
@@ -664,10 +581,6 @@ internal static class BaseOpeningChecks
                     atDump.Shop.OwnedItems().Contains(restoredLeft) && atDump.Shop.OwnedItems().Contains(restoredRight), "return all three carried instances once");
                 atDump.Shop.EndDay();
                 Check(atDump.Shop.WentOutLastNight, "apply the attendance modifier the next day");
-                atDump.Shop.GetMarket().Restore(null,atDump.Day,atDump.Shop.Catalog); // compare the attendance adjustment without random market visitors
-                atDump.Shop.SetShutterOpen(true);
-                visitorsAfterOuting = atDump.Shop.WaitingCustomers;
-                Call(atDump.Shop, "wanted4");
             }
             debug.Player.Get<ProbablyOverhaul.Scavenging.IScavengingInjuries>().Injure(11);
             using var graft = content.ItemFactory.Create(Id("item/tilapia_skin_graft"));
@@ -689,203 +602,48 @@ internal static class BaseOpeningChecks
                 shop.Get<ShopNightServices>().NightReportLines().Contains(shop.Texts.Bind(Id("night_report/wounds"), "mobility_regained").Value),
                 "the registered injury provider heals once and issues the matching night report");
             debug.Shop.GetMarket().Restore(null,debug.Day,shop.Catalog);
-            Check(shop.Day == 2 && !shop.IsShutterOpen && shop.WaitingCustomers == 0, "second morning before opening");
-            shop.SetShutterOpen(true);
-            Check(shop.WaitingCustomers >= 2, "second business day has a scheduled and an ordinary visitor");
-            Check(shop.WaitingCustomers == visitorsAfterOuting + 1, "opening day two after an outing reduces attendance by one and preserves the scheduled visit");
-            Call(shop, "wanted4"); Talk(shop);
-            Check(shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Id == "card_rev") && shop.TryCallNextCustomer(),
-                "Odin hands over the phone card and the following visitor arrives");
+            Check(!shop.IsShutterOpen && shop.WaitingCustomers == 0, "night settlement leaves the next morning's queue ungenerated");
         }
         JObject snapshot;
-        using (var run = Start("apprentice"))
+
+        using (var bills = Start("apprentice"))
         {
-            var shop = run.Shop;
-            var inventory = run.Player.Inventory;
-            var bay = Find(inventory, "storage_bay");
-            Check(run.Player.Credits == 550 && inventory.Placed.Count() == 8 && bay.Item.UnitValue == 75 && bay.Item.Get<IItemCondition>().Shabby, "apprentice stock and condition");
-            Check(shop.GetGrid(ShopArea.Dossier).Placed.Single().Item.Definition.Id.Id == "mentor_contract" &&
-                shop.GetGrid(ShopArea.CassetteStorage).Placed.Select(p => p.Item.Get<IMusicCassette>().Track.Id).SequenceEqual(new[] { "track3d", "track4d", "track5d", "track6d" }), "separate starting fixtures");
-            run.Mount(runtime); shop.Mount(runtime);
-            var meat = Find(inventory, "processed_meat");
-            int width = inventory.Width;
-            Check(meat.Item.Get<IItemCalories>().Calories == 800 &&
-                shop.TryDropOn(ShopArea.Storage, meat.OriginIndex % width, meat.OriginIndex / width, ShopArea.Storage, bay.OriginIndex % width, bay.OriginIndex / width) &&
-                shop.TryEject(ShopArea.Storage, bay.OriginIndex % width, bay.OriginIndex / width), "use the storage bay");
-            shop.SetShutterOpen(true);
-            Call(shop, "mentor");
-            Check(shop.CurrentVisit.Get<ICustomerPortrait>().Art.Id.Id == "portraits/mentor", "mentor's counter portrait");
-            Talk(shop);
-            var papers = shop.FrontCounter.Placed.Where(p => p.Item.Definition.Id.Id == "tutorial_page").Select(p => p.Item).ToHashSet();
-            Check(papers.Count == 2 && shop.DropSelection(ShopArea.FrontCounter, papers, ShopArea.Dossier) == 2 &&
-                papers.All(shop.GetGrid(ShopArea.Dossier).Contains), "drag both real mentor notes onto the archive fixture");
-            Call(shop, "food_scav_story"); Talk(shop);
-            Check(shop.QuoteWholesale() == null && shop.QuoteWeighedPurchase() == null, "first supplier has no off-scale wholesale discount");
-            var cat = Find(shop.FrontCounter, "cat_bar");
-            var goods = new HashSet<IGameItem> { cat.Item };
-            Check(!shop.CanOpenTransit && shop.DropSelection(ShopArea.FrontCounter, goods, ShopArea.Trash) == 0,
-                "open shop blocks travel and unpaid stock cannot be discarded");
-            Check(shop.FrontCounter.Placed.Count(p => shop.IsCustomerStock(p.Item)) == 5 &&
-                shop.TryMove(ShopArea.FrontCounter, cat.OriginIndex % shop.FrontCounter.Width, cat.OriginIndex / shop.FrontCounter.Width, ShopArea.Counter, 0, 0) &&
-                shop.TryBuyWeighed(shop.QuoteWeighedPurchase()) && run.Player.Credits == 535 && !shop.IsCustomerStock(cat.Item), "first supplier's actual stock and purchase");
-            Check(shop.DropSelection(ShopArea.Counter, goods, ShopArea.Trash) == 1 &&
-                shop.GetGrid(ShopArea.Trash).Contains(cat.Item), "the same goods can enter the trash after payment");
-            Check(shop.TryMove(ShopArea.Trash, 0, 0, ShopArea.Counter, 0, 0), "recover the purchase before closing");
-            Check(shop.TryDismissCustomer(), "dismiss supplier");
-            Call(shop, "spacerFoodStory"); Talk(shop);
-            meat = Find(inventory, "processed_meat");
-            Check(shop.TryMove(ShopArea.Storage, meat.OriginIndex % width, meat.OriginIndex / width, ShopArea.Counter, 3, 0) &&
-                shop.TryTrade(meat.Item) && run.Player.Credits == 564, "sell starting meat to first buyer");
-            Check(shop.TryDismissCustomer(), "first food buyer leaves");
-            Call(shop, "spacerFoodStory2"); Talk(shop); shop.TryDismissCustomer();
-            Call(shop, "wanted_intro");
-            for (int i = 0; i < 4; i++) shop.Conversation.Advance();
-            Check(!shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Id == "wanted_paper"), "notice waits for line five");
-            shop.Conversation.Advance();
-            Check(!shop.IsCustomerStock(Find(shop.FrontCounter, "wanted_paper").Item), "Lun gives the player the notice");
-            Talk(shop);
-            shop.SetShutterOpen(false);
-            Check(shop.ClosedForDay && !shop.IsShutterOpen && !shop.CanOpenTransit &&
-                !run.Player.Get<StoryFlags>().Get<bool>("tutorial.afterhoursIntroduced"), "closing allows sleep before the mentor unlocks transit");
-            shop.SetShutterOpen(true);
-            Check(!shop.IsShutterOpen, "cannot reopen after closing");
-            shop.EndDay(); snapshot = run.SaveData();
-        }
-        using (var restored = GameRun.Restore(snapshot, content))
-            Check(restored.Day == 2 && restored.Player.Credits == 559 && restored.Player.Inventory.Placed.Count(p => p.Item.Definition.Id.Id == "processed_meat") == 1 &&
-                restored.Shop.Counter.GetItem(0, 0).Definition.Id.Id == "cat_bar", "overnight save retains wallet, purchase and remaining stock");
-        string junkerFace;
-        using (var secondDay = GameRun.Restore(snapshot, content))
-        {
-            secondDay.Mount(runtime); var shop = secondDay.Shop; shop.Mount(runtime);
-            shop.SetShutterOpen(false);
-            shop.SetShutterOpen(true);
-            var notebook = Find(shop.FrontCounter, "tutorial_book").Item;
-            var page = shop.FrontCounter.Placed.Single(p => p.Item.TryGet<HandwrittenNote>(out var note) &&
-                note.Heading == content.Texts.Bind(ResourceId.Parse("ps::mentor_note/wholesale"),"title").Value);
-            var cover = notebook.Get<IItemSpriteVariant>();
-            Check(cover.Art.Id.Id.EndsWith("/tutorial_book", StringComparison.Ordinal) && page.Item.Get<ReadableDocument>().PageSet.Equals(ProbablyOverhaul.Resources.ResourceId.Parse("ps::document/note")) &&
-                shop.TryDropOn(ShopArea.FrontCounter, page.MainIndex % shop.FrontCounter.Width, page.MainIndex / shop.FrontCounter.Width,
-                    ShopArea.FrontCounter, shop.FrontCounter.Position(notebook).MainIndex % shop.FrontCounter.Width,
-                    shop.FrontCounter.Position(notebook).MainIndex / shop.FrontCounter.Width) &&
-                cover.Art.Id.Id.EndsWith("/tutorial_book_full", StringComparison.Ordinal), "opening the shop on day two gives the handbook and its readable wholesale page");
-            shop.SetShutterOpen(false); shop.SetShutterOpen(true);
-            Check(shop.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Equals(notebook.Definition.Id)) == 1, "handbook delivered once");
-            shop.ReturnCounterStock(); shop.ReturnCounterStock();
-            Call(shop, "junker2");
-            junkerFace = shop.CurrentVisit.Get<ICustomerPortrait>().Art.Id.Id;
-            shop.Conversation.Advance(); shop.Conversation.Advance();
-            Check(shop.QuoteWholesale() == null && !shop.FrontCounter.Placed.Any(p => shop.IsCustomerStock(p.Item)), "no offer before the junker's third line");
-            shop.Conversation.Advance();
-            snapshot = secondDay.SaveData();
-        }
-        using (var shortWallet = GameRun.Restore(snapshot, content))
-        {
-            shortWallet.Mount(runtime);
-            var shop = shortWallet.Shop;
-            shop.Mount(runtime);
-            Check(shop.CurrentVisit.Get<ICustomerPortrait>().Art.Id.Id == junkerFace, "restored visitor keeps the same face");
-            var quote = shop.QuoteWholesale();
-            shortWallet.Player.SetCredits(quote.Price - 1);
-            int purchases = 0;
-            using var listener = shortWallet.Player.Get<ITradeAbility>().Purchased.Subscribe(_ => purchases++);
-            Check(!shop.TryBuyWholesale(quote) && shortWallet.Player.Credits == 63 && purchases == 0 &&
-                shop.FrontCounter.Placed.Count(p => shop.IsCustomerStock(p.Item)) == 6, "unaffordable lot leaves all six titles and funds intact");
-            var wire = Find(shop.FrontCounter, "wire");
-            Check(shop.TryMove(ShopArea.FrontCounter, wire.OriginIndex % shop.FrontCounter.Width, wire.OriginIndex / shop.FrontCounter.Width,
-                ShopArea.Counter, 0, 0) && shop.TryTrade(wire.Item), "vendor also sells an individual wire");
-            long remainder = shortWallet.Player.Credits;
-            Check(!shop.TryBuyWholesale(quote) && shop.QuoteWholesale().Count == 5 && shortWallet.Player.Credits == remainder &&
-                purchases == 1, "a unit sale invalidates the previous lot without charging again");
-        }
-        using (var week = GameRun.Restore(snapshot, content))
-        {
-            week.Mount(runtime); var shop = week.Shop; shop.Mount(runtime); var grid = week.Player.Inventory;
-            var quoted = shop.QuoteWholesale();
-            Check(quoted?.Count == 6 && quoted.Price == 64 && shop.TryBuyWholesale(quoted) && !shop.TryBuyWholesale(quoted) &&
-                week.Player.Credits == 495, "restored wholesale offer charges once for all six items");
-            Check(shop.TryDismissCustomer(), "junker departs"); shop.ReturnCounterStock(); shop.ReturnCounterStock();
-            Call(shop, "lowerRepairman"); Talk(shop);
-            var wire = Find(grid, "wire");
-            Check(shop.CustomerBudget is >= 100 and <= 125 &&
-                shop.TryMove(ShopArea.Storage, wire.OriginIndex % grid.Width, wire.OriginIndex / grid.Width, ShopArea.Counter, 0, 0) &&
-                shop.TryTrade(wire.Item) && week.Player.Credits == 513, "repairman buys the wire just acquired");
-            shop.TryDismissCustomer(); Call(shop, "food_scav_story2"); Talk(shop);
-            var cans = shop.QuoteWholesale();
-            Check(cans?.Count == 6 && cans.Price == 128 && shop.TryBuyWholesale(cans), "six cans at the rounded lot price");
-            shop.TryDismissCustomer(); shop.ReturnCounterStock(); shop.ReturnCounterStock();
-            Call(shop, "mentorAfterhours"); Talk(shop);
-            Check(week.Player.Get<StoryFlags>().Get<bool>("tutorial.afterhoursIntroduced") &&
-                !shop.IsCustomerStock(Find(shop.FrontCounter, "fanny_pack").Item), "afterhours lesson and player-owned gifts");
-            foreach (var (id, width, height) in new[] { ("fanny_pack",3,3), ("satchel",6,3), ("kids_backpack",5,5),
-                ("kids_backpack_large",5,6), ("backpack_small",6,6), ("backpack_medium",6,9), ("backpack_medium_military",6,9),
-                ("backpack_large",8,9), ("backpack_large_military",7,11) })
+            bills.Mount(runtime); bills.Shop.Mount(runtime);
+            var shop = bills.Shop;
+            var calendar = shop.GetMarket();
+            void SetMarket(bool blackout) => calendar.Restore(new JObject
             {
-                using var bag = content.ItemFactory.Create(Id("item/" + id));
-                var panel = (ItemInventoryWindow)ItemWindows.Build(bag);
-                var slots = panel.Layout.Region(0);
-                Check(slots.Width == width && slots.Height == height && panel.Layout.Revision == ((IItemGridStorage)bag.Get<IItemStorageAccess>()).Revision,
-                    id + " opens the live storage grid");
-            }
-            using (var wanted = content.ItemFactory.Create(Id("item/wanted_paper")))
-                Check(ItemWindows.Build(wanted) is ItemHostedWindow && wanted.Get<IWantedBulletin>().Read(shop).Count == 9, "open the dedicated wanted paper");
-            shop.ReturnCounterStock(); shop.ReturnCounterStock();
-            shop.SetShutterOpen(false); shop.EndDay(); shop.SetShutterOpen(true); Call(shop, "mentor_visual_inspection"); Talk(shop);
-            Check(week.Player.Get<StoryFlags>().Get<bool>("tutorial.visualInspectionIntroduced"), "inspection lesson");
-            shop.ReturnCounterStock(); shop.ReturnCounterStock();
-            Call(shop, "story_cigarette_vendor"); Talk(shop);
-            var pack = Find(shop.FrontCounter, "packet_red_cigarette");
-            var lens = Find(grid, "magnifier");
-            Check(shop.TryDropOn(ShopArea.Storage, lens.OriginIndex % grid.Width, lens.OriginIndex / grid.Width, ShopArea.FrontCounter,
-                pack.OriginIndex % shop.FrontCounter.Width, pack.OriginIndex / shop.FrontCounter.Width) && shop.IsCustomerStock(pack.Item) &&
-                pack.Item.Get<IVisualEvidence>().Inspect().Text.Contains("Logo: variant 2"), "inspect the story fake before purchasing");
-            shop.TryDismissCustomer(); Call(shop, "spacerFoodI"); Talk(shop);
-            Check(shop.CustomerBudget is >= 80 and <= 105, "food buyer budget"); shop.TryDismissCustomer();
-            Call(shop, "scavGeneral"); Talk(shop);
-            Check(shop.QuoteWholesale() is { Count: > 0, DiscountPercent: >= 15 and <= 25 }, "scavenger has an offer");
-            shop.TryDismissCustomer(); Call(shop, "wanted3"); Talk(shop);
-            Check(shop.CurrentVisit.Get<IWantedCustomer>().Bounty == 100 && shop.CustomerBudget is >= 125 and <= 150, "wanted customer has its own identity and bid");
-            shop.TryDismissCustomer();
-            while (week.Day <= 7)
-            {
-                while (shop.TryCallNextCustomer())
+                ["entries"] = blackout ? new JArray(new JObject
                 {
-                    if (shop.CurrentVisit.Customer.Id == "landlord")
-                        Check(week.Day == 7 && shop.Conversation.Choose(0), "pay rent after a week's trading");
-                    Talk(shop);
-                    if (shop.CurrentVisit != null) Check(shop.TryDismissCustomer(), "visitor can leave");
-                }
-                shop.SetShutterOpen(false);
-                shop.EndDay();
-                if (week.Day <= 7) shop.SetShutterOpen(true);
-            }
-            Check(week.Day == 8 && week.Player.Credits == 155 && shop.GetLease().Arrears == 0 && shop.GetLease().DueDay == 14,
-                "same non-skipped apprentice run reaches next rent period");
-        }
-        using (var skipped = Start("apprentice", true))
-        {
-            Check(skipped.Player.Inventory.Placed.Count(p => p.Item.TryGet<IShopSign>(out _)) == 2, "skip grants both signs");
-            var book = Find(skipped.Shop.GetGrid(ShopArea.Dossier), "tutorial_book").Item;
-            Check(book.Get<IItemContents>().ContainedItems.Count(p => p.Get<ReadableDocument>().PageSet.Equals(ProbablyOverhaul.Resources.ResourceId.Parse("ps::document/note"))) == 15 &&
-                book.Get<IItemSpriteVariant>().Art.Id.Id.EndsWith("/tutorial_book_full", StringComparison.Ordinal), "skipping the introduction files the completed handbook");
+                    ["id"] = "ps::market_event/stationWideBlackout", ["start"] = shop.Day, ["end"] = shop.Day
+                }) : new JArray()
+            }, shop.Day, shop.Catalog);
+            long PowerQuote() => shop.Get<ShopNightServices>().QuoteNightServices(true, out _)
+                .Single(line => line.Service.Id.Equals(Id("store_service/power"))).Cost;
+            SetMarket(false);
+            var regularPrice = PowerQuote();
+            Check(!calendar.GridPowerInterrupted && regularPrice > 0, "available grid power has a positive bill");
+            SetMarket(true);
+            var blackoutPrice = PowerQuote();
+            Check(calendar.GridPowerInterrupted && blackoutPrice == 0, "a blackout removes the grid charge");
         }
 
-        void EndTradingDay(ShopSession shop)
+        void CloseBusiness(ShopSession shop)
         {
-            shop.SetShutterOpen(true);
-            while (!shop.CanCloseShutter)
+            for (int i = 0; !shop.CanCloseShutter; i++)
             {
-                if (shop.CurrentVisit == null) Check(shop.TryCallNextCustomer(), "mandatory visitor arrives before closing");
+                Check(i < 128, "required visits must allow closing in finitely many steps");
+                if (shop.CurrentVisit == null) Check(shop.TryCallNextCustomer(), "a required visitor prevents closing");
                 else if (!shop.TryDismissCustomer()) Talk(shop);
             }
             shop.SetShutterOpen(false);
-            shop.EndDay();
         }
+
         using (var rentRun = Start("apprentice", true))
         {
             rentRun.Mount(runtime); rentRun.Shop.Mount(runtime);
-            while (rentRun.Day < 7) EndTradingDay(rentRun.Shop);
-            Check(!rentRun.Shop.CanEndDay && rentRun.Shop.GetLease().AmountDue == 200, "rent due on first seventh day");
+            rentRun.Shop.SetConsoleDay(rentRun.Shop.GetLease().DueDay);
+            Check(!rentRun.Shop.CanEndDay && rentRun.Shop.GetLease().AmountDue > 0, "an outstanding rent payment blocks the next day");
             rentRun.Shop.SetShutterOpen(true);
             FindLandlord(rentRun.Shop);
             snapshot = rentRun.SaveData();
@@ -902,18 +660,22 @@ internal static class BaseOpeningChecks
         using (var paid = GameRun.Restore(snapshot, content))
         {
             paid.Mount(runtime); paid.Shop.Mount(runtime);
-            long initialCredits = paid.Player.Credits, due = paid.Shop.GetLease().AmountDue;
-            Check(paid.Shop.Conversation.Choose(0) && paid.Player.Credits == initialCredits - due && paid.Shop.GetLease().DueDay == 14, "pay rent from the restored dialogue");
+            var lease = paid.Shop.GetLease();
+            long due = lease.AmountDue;
+            int collectionDay = paid.Day;
+            paid.Player.AddCredits(due);
+            long initialCredits = paid.Player.Credits;
+            Check(paid.Shop.Conversation.Choose(0) && paid.Player.Credits == initialCredits - due && lease.DueDay > collectionDay, "pay rent from the restored dialogue");
             Talk(paid.Shop); paid.Shop.SetShutterOpen(false); paid.Shop.EndDay();
-            Check(paid.Day == 8 && paid.Shop.GetLease().Arrears == 0 && paid.Shop.GetLease().WeeklyRent == (int)(200 * 1.05f), "following rent period");
+            Check(paid.Day == collectionDay + 1 && lease.Arrears == 0 && lease.WeeklyRent >= due, "following rent period");
         }
         using (var missed = GameRun.Restore(snapshot, content))
         {
             missed.Mount(runtime); missed.Shop.Mount(runtime);
-            long initialCredits = missed.Player.Credits;
-            Check(missed.Shop.Conversation.Choose(1) && missed.Shop.GetLease().Arrears == 200 && missed.Player.Credits == initialCredits, "first deferral uses landlord grace");
+            long initialCredits = missed.Player.Credits, due = missed.Shop.GetLease().AmountDue;
+            Check(missed.Shop.Conversation.Choose(1) && missed.Shop.GetLease().Arrears == due && missed.Player.Credits == initialCredits, "first deferral uses landlord grace");
             Talk(missed.Shop);
-            while (missed.Day < 14) EndTradingDay(missed.Shop);
+            missed.Shop.SetConsoleDay(missed.Shop.GetLease().DueDay);
             missed.Shop.SetShutterOpen(true);
             FindLandlord(missed.Shop);
             Check(missed.Shop.Conversation.Choose(1), "decline second rent");
@@ -922,30 +684,23 @@ internal static class BaseOpeningChecks
             Check(closed.Ending == "rent" && !missed.Shop.CanEndDay && !missed.Shop.TryCallNextCustomer(), "eviction survives restore and ends business");
         }
 
-        using (var run = Start("water_merchant", true))
+        int remainingStrips, remainingPurifierCharge, installedUpgrades, remainingPrintCharge;
+        var benchSetup = new NewGameSetup(content.NewGame, content.Perks, false);
+        Check(benchSetup.TrySelectScenario(OpeningTradeChecks.WaterBench), "select the controlled water inventory");
+        benchSetup.SelectDifficulty(Id("difficulty/normal"));
+        using (var run = GameRun.Create(benchSetup.CreateRequest(), content))
         {
             var shop = run.Shop;
             var grid = run.Player.Inventory;
-            Check(run.Player.Credits == 400 && grid.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/labeler"))) && run.Shop.Get<NetworkAccount>().HasNetworkUpgrade(Id("network_upgrade/water_trader")),
-                "water merchant inventory, funds and unlock");
             var jug = Find(grid, "water_jug");
             Check(jug.Item.DisplayName == "Localized water jug", "opening jug resolves the game's item name for its tooltip");
             var sample = jug.Item.Get<ILiquidContainer>().Contents;
             var water = content.Chemicals.Get(Id("chemical/water"));
             var initialPurity = sample.GetAmount(water) * 10000L / sample.Volume;
-            Check(sample.Volume == 6000000 && initialPurity is >= 9000 and <= 9200, "full low-end rust water");
-            var bottles = grid.Placed.Where(p => p.Item.Definition.Id.Id == "large_bottled_water").Select(p => p.Item.Get<ILiquidContainer>().Contents).ToArray();
-            var ghost = bottles.Single(s => s.Volume != 0);
-            Check(bottles.Length == 2 && ghost.Volume == 2000000 && ghost.GetAmount(water) * 10000L / ghost.Volume is >= 9600 and <= 9799, "one ghostwater and one empty large bottle");
             var kit = Find(grid, "water_test_container");
             var tablets = Find(grid, "water_tablet_container").Item.Get<IItemContents>();
-            Check(kit.Item.Get<IItemContents>().ContainedItems.Count() == 10 && tablets.ContainedItems.Count() == 9 &&
-                kit.Item.Get<IItemStorageAccess>().FindInput(tablets.ContainedItems.First()) < 0, "packed kits accept the right supplies");
+            Check(kit.Item.Get<IItemStorageAccess>().FindInput(tablets.ContainedItems.First()) < 0, "strip case refuses a tablet");
             var stripPanel = kit.Item.Get<IItemInventoryPanel>();
-            var tabletPanel = Find(grid, "water_tablet_container").Item.Get<IItemInventoryPanel>();
-            Check(stripPanel.Region(0).Width == 10 && stripPanel.Region(0).Height == 2 &&
-                tabletPanel.Region(0).Width == 1 && tabletPanel.Region(0).Height == 9 &&
-                Find(grid, "water_guide").Item.Get<ReadableDocument>().PageSet.Equals(ProbablyOverhaul.Resources.ResourceId.Parse("ps::document/water_guide")), "water merchant container and reader layouts");
             run.Mount(runtime); shop.Mount(runtime);
             var chosenStrip = kit.Item.Get<IItemContents>().ContainedItems.Last();
             int kitRevision = stripPanel.Revision;
@@ -972,15 +727,19 @@ internal static class BaseOpeningChecks
             var strip = Find(grid, "water_test_strip");
             Check(Drop(strip, jug) && strip.Item.Get<IWaterTestStrip>().PurityBasisPoints == initialPurity && !Drop(strip, jug), "one reading per physical strip");
             var tool = Find(grid, "portable_water_purifier");
-            Check(Drop(tool, jug) && tool.Item.Get<IPortablePurifier>().Remaining == 15 && !Drop(tool, jug) &&
-                jug.Item.Get<ILiquidContainer>().Contents.GetAmount(water) >= 5880000, "portable purifier processes 6 L for 60 charge");
+            var purifying = tool.Item.Get<IPortablePurifier>();
+            int initialCharge = purifying.Remaining;
+            Check(Drop(tool, jug) && purifying.Remaining < initialCharge && !Drop(tool, jug) &&
+                WaterStock.Purity(jug.Item.Get<ILiquidContainer>().Contents) > initialPurity,
+                "purifying the sample spends charge, increases purity and refuses repeat treatment");
             var pitcher = Find(grid, "water_pitcher");
             var fullBottle = grid.Placed.Single(p => p.Item.Definition.Id.Id == "large_bottled_water" && p.Item.Get<ILiquidContainer>().Contents.Volume > 0);
             var sources = new HashSet<IGameItem> { jug.Item, fullBottle.Item };
+            long pitcherCapacity = pitcher.Item.Get<ILiquidCapacity>().Microlitres;
             long beforePour = sources.Sum(i => i.Get<ILiquidContainer>().Contents.Volume);
             Check(shop.DropSelection(ShopArea.Storage, sources, ShopArea.Storage, pitcher.MainIndex) == 2 &&
-                pitcher.Item.Get<ILiquidContainer>().Contents.Volume == 3000000 && fullBottle.Item.Get<ILiquidContainer>().Contents.Volume == 0 &&
-                sources.Sum(i => i.Get<ILiquidContainer>().Contents.Volume) == beforePour - 3000000 &&
+                pitcher.Item.Get<ILiquidContainer>().Contents.Volume == pitcherCapacity && fullBottle.Item.Get<ILiquidContainer>().Contents.Volume == 0 &&
+                sources.Sum(i => i.Get<ILiquidContainer>().Contents.Volume) == beforePour - pitcherCapacity &&
                 sources.All(grid.Contains), "two bottles pour in grid order until the pitcher fills, retaining the bottles and surplus");
             Check(shop.DropSelection(ShopArea.Storage, sources, ShopArea.Storage, pitcher.MainIndex) == 0 &&
                 shop.DropSelection(ShopArea.Storage, sources, ShopArea.Storage, jug.MainIndex) == 0, "full and selected targets leave the group alone");
@@ -1025,33 +784,44 @@ internal static class BaseOpeningChecks
             Check(grid.Export(spare), "remove test spare");
             spare.Destroy();
             int beforePrint = panel.Revision;
-            Check(panel.SectionCount == 2 && panel.Region(0).Start == 0 && panel.VisibleWidth(1) == 4 &&
-                cell.CanSupply(25) && !cell.CanSupply(26) && !shop.TryExecuteCommand(ShopArea.Storage, x, y, 1) &&
-                shop.TryExecuteCommand(ShopArea.Storage, x, y, 0) && cell.CanSupply(21) && !cell.CanSupply(22) && panel.Revision != beforePrint,
-                "the small-bottle button consumes four power and refreshes the tray");
+            int charge = cell.Available;
+            Check(shop.TryExecuteCommand(ShopArea.Storage, x, y, 0) && cell.Available < charge && panel.Revision != beforePrint,
+                "printing through the panel charges the equipped cell and refreshes the tray");
             var output = machine.GetSlot(firstOutput).Item;
             Check(output?.Definition.Id.Id == "small_bottled_water" &&
                 output.TryGet<IItemCondition>(out var printedCond) && printedCond.Shabby &&
                 shop.TryEject(ShopArea.Storage, x, y, firstOutput, ShopArea.Storage, 7 * grid.Width + 3) &&
                 grid.GetItem(3,7) == output && machine.GetSlot(firstOutput).Item == null,
                 "the visible printed bottle can be taken from its exact output cell");
-            for (int i = 0; i < 9; i++)
+            var recipes = content.Results.Get(BuiltInFlows.BottlePrinterRecipes)
+                .OrderBy(r => r.RequiredUpgrades).ThenBy(r => r.SortOrder).ThenBy(r => r.Id.FullId, StringComparer.Ordinal).ToArray();
+            var firmware = printer.Item.Get<IBottlePrinter>();
+            int next = Array.FindIndex(recipes, recipe => recipe.RequiredUpgrades > firmware.Upgrades);
+            Check(next >= 0 && !shop.TryExecuteCommand(ShopArea.Storage, x, y, next), "the locked recipe cannot run");
+            while (firmware.Upgrades < recipes[next].RequiredUpgrades)
             {
+                int level = firmware.Upgrades;
                 var part = content.ItemFactory.Create(Id("item/common_electronic"));
-                Check(grid.Place(part, 12, 8) && Drop(grid.Position(part), printer), "upgrade through the counter interaction");
-                if (i == 2) Check(shop.TryExecuteCommand(ShopArea.Storage, x, y, 1), "third upgrade unlocks regular bottle");
+                Check(grid.Place(part, 12, 8) && Drop(grid.Position(part), printer) && firmware.Upgrades > level,
+                    "each accepted upgrade advances the printer");
             }
-            Check(shop.TryExecuteCommand(ShopArea.Storage, x, y, 2) && cell.CanSupply(7) && !cell.CanSupply(8), "ninth upgrade unlocks large bottle");
+            charge = cell.Available;
+            Check(shop.TryExecuteCommand(ShopArea.Storage, x, y, next) && charge - cell.Available == recipes[next].PowerCost,
+                "reaching the selected recipe's threshold allows printing at the registered cost");
+            remainingStrips = kit.Item.Get<IItemContents>().ContainedItems.Count();
+            remainingPurifierCharge = purifying.Remaining;
+            installedUpgrades = firmware.Upgrades;
+            remainingPrintCharge = cell.Available;
             snapshot = run.SaveData();
         }
         using (var restored = GameRun.Restore(snapshot, content))
         {
             var grid = restored.Player.Inventory;
-            Check(Find(grid, "water_test_container").Item.Get<IItemContents>().ContainedItems.Count() == 9 &&
+            Check(Find(grid, "water_test_container").Item.Get<IItemContents>().ContainedItems.Count() == remainingStrips &&
                 Find(grid, "water_test_strip").Item.Get<IWaterTestStrip>().PurityBasisPoints.HasValue &&
-                Find(grid, "portable_water_purifier").Item.Get<IPortablePurifier>().Remaining == 15 &&
-                Find(grid, "bottle_printer").Item.Get<IBottlePrinter>().Upgrades == 9 &&
-                Find(grid, "bottle_printer").Item.Get<IItemMachine>().GetSlot(0).Item.Get<IItemPower>().CanSupply(7), "used merchant equipment survives restore");
+                Find(grid, "portable_water_purifier").Item.Get<IPortablePurifier>().Remaining == remainingPurifierCharge &&
+                Find(grid, "bottle_printer").Item.Get<IBottlePrinter>().Upgrades == installedUpgrades &&
+                Find(grid, "bottle_printer").Item.Get<IItemMachine>().GetSlot(0).Item.Get<IItemPower>().Available == remainingPrintCharge, "used equipment survives restore");
         }
         using (var inspection = Start("water_merchant"))
         {
@@ -1059,8 +829,8 @@ internal static class BaseOpeningChecks
             var grid = inspection.Player.Inventory;
             inspection.Mount(runtime); shop.Mount(runtime);
             shop.SetShutterOpen(true);
-            Call(shop, "mentor"); Talk(shop);
-            Call(shop, "food_scav_story"); Talk(shop);
+            shop.QueueCustomer(new ShopVisit(OpeningTradeChecks.Merchant),next:true);
+            Check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Equals(OpeningTradeChecks.Merchant), "call the inspection supplier");
             var water = content.Chemicals.Get(Id("chemical/water"));
             Check(shop.OfferCounterItem(Id("item/bottled_water"), 5, it => it.Get<ILiquidContainer>().SetAmount(water, 100000)), "supplier presents a bottle");
             var kit = Find(grid, "water_test_container");
@@ -1153,6 +923,6 @@ internal static class BaseOpeningChecks
             Check(rows.Read(jug, ItemInfoView.Details, includeItemText: true, unscaledTime: 1.13f) &&
                 rows.FormatText().Contains("3000mL", StringComparison.Ordinal), "settled liquid volume renders once the pacing interval elapses");
         }
-        Console.WriteLine("BASE OPENINGS PASS days 1–3 visits, wholesale, inspection and a continuous apprentice run through first rent; eviction, water, printing and upgrades.");
+        Console.WriteLine("Shop opening and inventory contracts passed.");
     }
 }

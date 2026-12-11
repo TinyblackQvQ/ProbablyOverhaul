@@ -103,10 +103,12 @@ public class ItemRegistry : IItemRegistry, IEnumerable<ItemDefinition>
         ready = false;
         return draft;
     }
-    internal void Publish(ItemDefinitions completed)
+    internal ProbablyOverhaul.Content.FlowResults Content { get; private set; }
+    internal void Publish(ItemDefinitions completed, ProbablyOverhaul.Content.FlowResults content)
     {
         foreach (var definition in completed.Definitions) definition.Freeze();
         definitions = completed;
+        Content = content;
         ready = true;
     }
     internal ItemInfoRule[] InfoBuilders => definitions.InfoBuilders;

@@ -339,10 +339,8 @@ public static class TooltipBlocks
                 writer.Add(new ItemInfoEntry(ctx.Shop.Text("Mechanic", "mech_tooltip_locked"), null, ItemHintStyle.Warning));
             }
             bool locksSlots = ctx.Item.TryGet<Machines.IMachineWorkProgress>(out var machineWork) && machineWork.Required > 0 ||
-                ctx.Item.TryGet<Machines.IHydroponicMachine>(out _) &&
-                ctx.Item.TryGet<Machines.IWorkstationAccess>(out var hydroWork) &&
-                hydroWork.GetSlot(Machines.HydroponicDefinition.SeedSlot).Item?.TryGet<Machines.IItemHydroponicSeed>(out var growingSeed) == true &&
-                growingSeed.IsGrowing ||
+                ctx.Item.TryGet<Machines.IHydroponicMachine>(out var hydro) &&
+                hydro is Machines.IHydroponicModuleStatus { GrowingSeed.IsGrowing: true } ||
                 ctx.Item.TryGet<Manufacturing.IPrintJob>(out var printer) && printer.Product != null;
             if (locksSlots)
                 writer.Add(new ItemInfoEntry(ctx.Shop.Text("Mechanic", "mech_tooltip_locked_machine"), null, ItemHintStyle.Warning));

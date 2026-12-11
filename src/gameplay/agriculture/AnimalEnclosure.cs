@@ -55,9 +55,10 @@ public readonly struct AnimalEnclosure
 
     public void GrowOrMove(IGameItem item, int stage, int wanderChance)
     {
-        if (AgricultureFlows.EnclosureGrowOrMove is { } slot)
+        var content = item?.Components.Content;
+        if (content != null && content.Contains(AgricultureFlows.EnclosureMovement))
         {
-            slot.Value(new AnimalEnclosureMoveContext(this, item, stage, wanderChance));
+            content.Get(AgricultureFlows.EnclosureMovement).Value(new AnimalEnclosureMoveContext(this, item, stage, wanderChance));
             return;
         }
         GrowOrMoveCore(item, stage, wanderChance);

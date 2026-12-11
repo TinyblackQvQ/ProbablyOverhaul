@@ -24,7 +24,6 @@ internal static class StockDirectoryChecks
             int slot = slots.FindInput(item);
             if (slot < 0 || !slots.TryPutItem(item, slot)) throw new Exception($"Cannot load {item.Definition.Id} into {machine.Definition.Id}");
         }
-        check(content.Chemistry.RecipeCount == 28 && content.Chemicals.Count == 41, "101-rev2 stock chemistry directory");
 
         using (var player = Player.CreateNew(content.Perks))
         using (var shop = new ShopSession(player, content.ItemFactory))

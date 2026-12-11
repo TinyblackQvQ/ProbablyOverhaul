@@ -10,18 +10,24 @@ namespace ProbablyOverhaul.NewGame;
 
 public sealed class StartingScenarioDefinition : FunctionDefinition
 {
+    private ResourceId? icon;
+    private TextRef tag;
+    private IReadOnlyList<TextRef> startingDetails;
+    private bool includeStandardDossier = true;
+    private bool includeStandardSupplies = true;
+
     public TextRef Title { get; }
     public TextRef Description { get; }
     public bool IsAvailable { get; }
-    public ResourceId? Icon { get; set; }
-    public TextRef Tag { get; set; }
-    public IReadOnlyList<TextRef> StartingDetails { get; set; }
+    public ResourceId? Icon { get => icon; set { RequireEditable(); icon = value; } }
+    public TextRef Tag { get => tag; set { RequireEditable(); tag = value; } }
+    public IReadOnlyList<TextRef> StartingDetails { get => startingDetails; set { RequireEditable(); startingDetails = value == null ? null : new List<TextRef>(value).AsReadOnly(); } }
     public bool ForceSkipIntro { get; }
     public bool ConfirmOnFirstRun { get; }
     /// <summary>When true (default), base game opening grants the standard dossier documents (mentor contract, skip-intro cards and handbook).</summary>
-    public bool IncludeStandardDossier { get; set; } = true;
+    public bool IncludeStandardDossier { get => includeStandardDossier; set { RequireEditable(); includeStandardDossier = value; } }
     /// <summary>When true (default), base game opening grants standard starter tools, guides and cassettes (opted out by minimalist starts such as Rock Bottom).</summary>
-    public bool IncludeStandardSupplies { get; set; } = true;
+    public bool IncludeStandardSupplies { get => includeStandardSupplies; set { RequireEditable(); includeStandardSupplies = value; } }
     public HandlerSlot<Action<GameRun>> InitializeNew { get; }
     public HandlerSlot<Action<Player>> AssemblePlayer { get; }
 
@@ -44,80 +50,141 @@ public sealed class StartingScenarioDefinition : FunctionDefinition
 public class DifficultyDefinition : FunctionDefinition
 {
     private int retailMarkupPercent;
+    private ResourceId? icon;
+    private IReadOnlyList<TextRef> ruleDescriptions;
+    private int propertyBasePrice = 12000;
+    private decimal mortgageDownShare = .15m;
+    private int mortgageWeeks = 12;
+    private int mortgageInterest = 50;
+    private int propertyDailyStep = 50;
+    private int propertyIncreaseCap = 5000;
+    private decimal upgradePriceMultiplier = 1;
+    private int powerMultiplier = 1;
+    private int initialPowerBonus;
+    private int initialJanitorialBonus;
+    private int initialInsuranceBonus;
+    private int insuranceMultiplier = 1;
+    private int appraisalFeeMultiplier = 1;
+    private decimal appraisalProgressGain = 1;
+    private decimal appraisalProgressLoss = 1;
+    private bool impostorTell = true;
+    private int firstPurchaseDiscountPercent = 75;
+    private int inventorMarkup = 15;
+    private int retiredSupplierMarkup = 15;
+    private int scalperMarkupBase = 15;
+    private float scalperMarkupPerDay = 1f;
+    private decimal supplierMarkupMultiplier = 1;
+    private int merchantPurchaseDiscount = 15;
+    private int networkIntroFavor = 200;
+    private decimal tradeFavorRate = .05m;
+    private decimal serviceFavorRefund = .5m;
+    private int augKillPresenceDrop = 25;
+    private int augEscapePresenceRise = 10;
+    private int louDemandValue = 750;
+    private int businessPermitFee = 1500;
 
     public HandlerSlot<Action<RunEffectBinding>> BindEffects { get; }
     public HandlerSlot<Action<GameRun>> InitializeNew { get; }
     public TextRef Title { get; }
     public TextRef Description { get; }
 
-    public ResourceId? Icon { get; set; }
-    public IReadOnlyList<TextRef> RuleDescriptions { get; set; }
-    public int Order { get; set; }
-    public bool Unranked { get; set; }
-    public bool AchievementsDisabled { get; set; }
-    public bool HideEffectLines { get; set; }
-    public ResourceId? MatchedPresetId { get; set; }
-    public bool IsExactPresetMatch { get; set; }
-    public string CustomDisplayTitle { get; set; }
-    public string CustomDisplaySubtitle { get; set; }
+    public ResourceId? Icon { get => icon; set { RequireEditable(); icon = value; } }
+    public IReadOnlyList<TextRef> RuleDescriptions { get => ruleDescriptions; set { RequireEditable(); ruleDescriptions = value == null ? null : new List<TextRef>(value).AsReadOnly(); } }
+    private int order;
+    public int Order { get => order; set { RequireEditable(); order = value; } }
+    private bool unranked;
+    public bool Unranked { get => unranked; set { RequireEditable(); unranked = value; } }
+    private bool achievementsDisabled;
+    public bool AchievementsDisabled { get => achievementsDisabled; set { RequireEditable(); achievementsDisabled = value; } }
+    private bool hideEffectLines;
+    public bool HideEffectLines { get => hideEffectLines; set { RequireEditable(); hideEffectLines = value; } }
+    private ResourceId? matchedPresetId;
+    public ResourceId? MatchedPresetId { get => matchedPresetId; set { RequireEditable(); matchedPresetId = value; } }
+    private bool isExactPresetMatch;
+    public bool IsExactPresetMatch { get => isExactPresetMatch; set { RequireEditable(); isExactPresetMatch = value; } }
+    private string customDisplayTitle;
+    public string CustomDisplayTitle { get => customDisplayTitle; set { RequireEditable(); customDisplayTitle = value; } }
+    private string customDisplaySubtitle;
+    public string CustomDisplaySubtitle { get => customDisplaySubtitle; set { RequireEditable(); customDisplaySubtitle = value; } }
     public bool AchievementsDisabledForRun => AchievementsDisabled && !MatchedPresetId.HasValue;
     public bool IsAchievementsDisabledForRun(NewGameCatalog catalog) => AchievementsDisabled && Ranked(catalog) == null;
 
-    public int PropertyBasePrice { get; set; } = 12000;
-    public int PropertyPriceIncreaseStartDay { get; set; } = 50;
-    public decimal MortgageDownShare { get; set; } = .15m;
-    public int MortgageWeeks { get; set; } = 12;
-    public int MortgageInterest { get; set; } = 50;
-    public int PropertyDailyStep { get; set; } = 50;
-    public int PropertyIncreaseCap { get; set; } = 5000;
-    public decimal UpgradePriceMultiplier { get; set; } = 1m;
-    public int StartingRent { get; set; } = 200;
-    public float RentIncreaseMultiplier { get; set; } = 1.05f;
-    public bool LandlordGraceOwnedAtStart { get; set; } = true;
-    public double ReputationGainMultiplier { get; set; } = 1d;
-    public double ReputationLossMultiplier { get; set; } = 1d;
-    public int PowerMultiplier { get; set; } = 1;
-    public int InitialPowerBonus { get; set; }
-    public int InitialJanitorialBonus { get; set; }
-    public int InitialInsuranceBonus { get; set; }
-    public int InsuranceMultiplier { get; set; } = 1;
-    public decimal ServiceCostMultiplier { get; set; } = 1m;
-    public int AppraisalFeeMultiplier { get; set; } = 1;
-    public decimal AppraisalProgressGain { get; set; } = 1m;
-    public decimal AppraisalProgressLoss { get; set; } = 1m;
-    public bool ImpostorTell { get; set; } = true;
-    public int FirstPurchaseDiscountPercent { get; set; } = 75;
-    public int InventorMarkup { get; set; } = 15;
-    public int RetiredSupplierMarkup { get; set; } = 15;
-    public int ScalperMarkupBase { get; set; } = 15;
-    public float ScalperMarkupPerDay { get; set; } = 1f;
-    public decimal SupplierMarkupMultiplier { get; set; } = 1m;
-    public int MerchantPurchaseDiscount { get; set; } = 15;
-    public int StreetDealerDiscount { get; set; } = 15;
-    public decimal ContrabandMarkupMultiplier { get; set; } = 1m;
-    public int NetworkIntroFavor { get; set; } = 200;
-    public decimal TradeFavorRate { get; set; } = .05m;
-    public decimal ServiceFavorRefund { get; set; } = .5m;
-    public decimal WildFavorGainMultiplier { get; set; } = 1m;
-    public decimal CrimeGainMultiplier { get; set; } = 1m;
-    public decimal EvidenceGainMultiplier { get; set; } = 1m;
-    public decimal PermitBribeMultiplier { get; set; } = 1m;
-    public decimal InspectorBribeMultiplier { get; set; } = 1m;
-    public int AugKillPresenceDrop { get; set; } = 25;
-    public int AugEscapePresenceRise { get; set; } = 10;
-    public bool AugWarning { get; set; } = true;
-    public bool AugGameOverAtFullPresence { get; set; }
-    public int LouDemandValue { get; set; } = 750;
-    public int BusinessPermitFee { get; set; } = 1500;
-    public bool WildBailout { get; set; } = true;
-    public bool WildReminders { get; set; } = true;
-    public bool DisplayCaseTip { get; set; } = true;
-    public bool EventEndCountdown { get; set; } = true;
+    public int PropertyBasePrice { get => propertyBasePrice; set { RequireEditable(); propertyBasePrice = value; } }
+    private int propertyPriceIncreaseStartDay = 50;
+    public int PropertyPriceIncreaseStartDay { get => propertyPriceIncreaseStartDay; set { RequireEditable(); propertyPriceIncreaseStartDay = value; } }
+    public decimal MortgageDownShare { get => mortgageDownShare; set { RequireEditable(); mortgageDownShare = value; } }
+    public int MortgageWeeks { get => mortgageWeeks; set { RequireEditable(); mortgageWeeks = value; } }
+    public int MortgageInterest { get => mortgageInterest; set { RequireEditable(); mortgageInterest = value; } }
+    public int PropertyDailyStep { get => propertyDailyStep; set { RequireEditable(); propertyDailyStep = value; } }
+    public int PropertyIncreaseCap { get => propertyIncreaseCap; set { RequireEditable(); propertyIncreaseCap = value; } }
+    public decimal UpgradePriceMultiplier { get => upgradePriceMultiplier; set { RequireEditable(); upgradePriceMultiplier = value; } }
+    private int startingRent = 200;
+    public int StartingRent { get => startingRent; set { RequireEditable(); startingRent = value; } }
+    private float rentIncreaseMultiplier = 1.05f;
+    public float RentIncreaseMultiplier { get => rentIncreaseMultiplier; set { RequireEditable(); rentIncreaseMultiplier = value; } }
+    private bool landlordGraceOwnedAtStart = true;
+    public bool LandlordGraceOwnedAtStart { get => landlordGraceOwnedAtStart; set { RequireEditable(); landlordGraceOwnedAtStart = value; } }
+    private double reputationGainMultiplier = 1d;
+    public double ReputationGainMultiplier { get => reputationGainMultiplier; set { RequireEditable(); reputationGainMultiplier = value; } }
+    private double reputationLossMultiplier = 1d;
+    public double ReputationLossMultiplier { get => reputationLossMultiplier; set { RequireEditable(); reputationLossMultiplier = value; } }
+    public int PowerMultiplier { get => powerMultiplier; set { RequireEditable(); powerMultiplier = value; } }
+    public int InitialPowerBonus { get => initialPowerBonus; set { RequireEditable(); initialPowerBonus = value; } }
+    public int InitialJanitorialBonus { get => initialJanitorialBonus; set { RequireEditable(); initialJanitorialBonus = value; } }
+    public int InitialInsuranceBonus { get => initialInsuranceBonus; set { RequireEditable(); initialInsuranceBonus = value; } }
+    public int InsuranceMultiplier { get => insuranceMultiplier; set { RequireEditable(); insuranceMultiplier = value; } }
+    private decimal serviceCostMultiplier = 1m;
+    public decimal ServiceCostMultiplier { get => serviceCostMultiplier; set { RequireEditable(); serviceCostMultiplier = value; } }
+    public int AppraisalFeeMultiplier { get => appraisalFeeMultiplier; set { RequireEditable(); appraisalFeeMultiplier = value; } }
+    public decimal AppraisalProgressGain { get => appraisalProgressGain; set { RequireEditable(); appraisalProgressGain = value; } }
+    public decimal AppraisalProgressLoss { get => appraisalProgressLoss; set { RequireEditable(); appraisalProgressLoss = value; } }
+    public bool ImpostorTell { get => impostorTell; set { RequireEditable(); impostorTell = value; } }
+    public int FirstPurchaseDiscountPercent { get => firstPurchaseDiscountPercent; set { RequireEditable(); firstPurchaseDiscountPercent = value; } }
+    public int InventorMarkup { get => inventorMarkup; set { RequireEditable(); inventorMarkup = value; } }
+    public int RetiredSupplierMarkup { get => retiredSupplierMarkup; set { RequireEditable(); retiredSupplierMarkup = value; } }
+    public int ScalperMarkupBase { get => scalperMarkupBase; set { RequireEditable(); scalperMarkupBase = value; } }
+    public float ScalperMarkupPerDay { get => scalperMarkupPerDay; set { RequireEditable(); scalperMarkupPerDay = value; } }
+    public decimal SupplierMarkupMultiplier { get => supplierMarkupMultiplier; set { RequireEditable(); supplierMarkupMultiplier = value; } }
+    public int MerchantPurchaseDiscount { get => merchantPurchaseDiscount; set { RequireEditable(); merchantPurchaseDiscount = value; } }
+    private int streetDealerDiscount = 15;
+    public int StreetDealerDiscount { get => streetDealerDiscount; set { RequireEditable(); streetDealerDiscount = value; } }
+    private decimal contrabandMarkupMultiplier = 1m;
+    public decimal ContrabandMarkupMultiplier { get => contrabandMarkupMultiplier; set { RequireEditable(); contrabandMarkupMultiplier = value; } }
+    public int NetworkIntroFavor { get => networkIntroFavor; set { RequireEditable(); networkIntroFavor = value; } }
+    public decimal TradeFavorRate { get => tradeFavorRate; set { RequireEditable(); tradeFavorRate = value; } }
+    public decimal ServiceFavorRefund { get => serviceFavorRefund; set { RequireEditable(); serviceFavorRefund = value; } }
+    private decimal wildFavorGainMultiplier = 1m;
+    public decimal WildFavorGainMultiplier { get => wildFavorGainMultiplier; set { RequireEditable(); wildFavorGainMultiplier = value; } }
+    private decimal crimeGainMultiplier = 1m;
+    public decimal CrimeGainMultiplier { get => crimeGainMultiplier; set { RequireEditable(); crimeGainMultiplier = value; } }
+    private decimal evidenceGainMultiplier = 1m;
+    public decimal EvidenceGainMultiplier { get => evidenceGainMultiplier; set { RequireEditable(); evidenceGainMultiplier = value; } }
+    private decimal permitBribeMultiplier = 1m;
+    public decimal PermitBribeMultiplier { get => permitBribeMultiplier; set { RequireEditable(); permitBribeMultiplier = value; } }
+    private decimal inspectorBribeMultiplier = 1m;
+    public decimal InspectorBribeMultiplier { get => inspectorBribeMultiplier; set { RequireEditable(); inspectorBribeMultiplier = value; } }
+    public int AugKillPresenceDrop { get => augKillPresenceDrop; set { RequireEditable(); augKillPresenceDrop = value; } }
+    public int AugEscapePresenceRise { get => augEscapePresenceRise; set { RequireEditable(); augEscapePresenceRise = value; } }
+    private bool augWarning = true;
+    public bool AugWarning { get => augWarning; set { RequireEditable(); augWarning = value; } }
+    private bool augGameOverAtFullPresence;
+    public bool AugGameOverAtFullPresence { get => augGameOverAtFullPresence; set { RequireEditable(); augGameOverAtFullPresence = value; } }
+    public int LouDemandValue { get => louDemandValue; set { RequireEditable(); louDemandValue = value; } }
+    public int BusinessPermitFee { get => businessPermitFee; set { RequireEditable(); businessPermitFee = value; } }
+    private bool wildBailout = true;
+    public bool WildBailout { get => wildBailout; set { RequireEditable(); wildBailout = value; } }
+    private bool wildReminders = true;
+    public bool WildReminders { get => wildReminders; set { RequireEditable(); wildReminders = value; } }
+    private bool displayCaseTip = true;
+    public bool DisplayCaseTip { get => displayCaseTip; set { RequireEditable(); displayCaseTip = value; } }
+    private bool eventEndCountdown = true;
+    public bool EventEndCountdown { get => eventEndCountdown; set { RequireEditable(); eventEndCountdown = value; } }
     public int RetailMarkupPercent
     {
         get => retailMarkupPercent;
         set
         {
+            RequireEditable();
             if (value < 0) throw new ArgumentOutOfRangeException(nameof(value));
             retailMarkupPercent = value;
         }
@@ -243,6 +310,7 @@ public sealed class NewGameCatalog
     public IReadOnlyList<StartingScenarioDefinition> Scenarios { get; }
     public IReadOnlyList<DifficultyDefinition> Difficulties { get; }
     public bool IsReady { get; private set; }
+    public int StartingPerkLimit { get; internal set; } = NewGameSetup.BasePerkLimit;
     public int StartingPerkBudget { get; internal set; } = NewGameSetup.PointBudget;
 
     public Func<string, NewGameCatalog, bool, (DifficultyDefinition Resolved, string CanonicalCode)> CustomDifficultyResolver
@@ -304,5 +372,15 @@ public sealed class NewGameCatalog
         throw new KeyNotFoundException("New game definition not registered: " + id);
     }
 
-    internal void Publish() => IsReady = true;
+    internal NewGameCatalog CloseScenarios()
+    {
+        foreach (var definition in scenarios) definition.Freeze();
+        return this;
+    }
+
+    internal void Publish()
+    {
+        foreach (var definition in difficulties) definition.Freeze();
+        IsReady = true;
+    }
 }

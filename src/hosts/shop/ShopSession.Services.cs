@@ -47,7 +47,7 @@ public partial class ShopSession
     public bool TryDismissCustomer()
     {
         RequireServiceAccess();
-        if (HasMerchantCounters || !Catalog.VisitInteractive.Value(this) || !Conversation.AllowsDismiss || CurrentVisit?.TryGet<ICounterDismissal>(out var dismissal) == true && dismissal.Intercept(this,CurrentVisit)) return false;
+        if (settlingCounterBarter || HasMerchantCounters || !Catalog.VisitInteractive.Value(this) || !Conversation.AllowsDismiss || CurrentVisit?.TryGet<ICounterDismissal>(out var dismissal) == true && dismissal.Intercept(this,CurrentVisit)) return false;
         return Depart();
     }
 
@@ -200,7 +200,7 @@ public partial class ShopSession
     {
         using var possessionTransfer = ItemPossession.BeginTransfer();
         RequireServiceAccess();
-        if (!IsOutside || !abandonGroundItems && HasLooseOutingGroundItems) return false;
+        if (settlingCounterBarter || !IsOutside || !abandonGroundItems && HasLooseOutingGroundItems) return false;
         InvokeService(shop =>
         {
             CurrentDestination?.Return.Value(shop);

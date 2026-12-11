@@ -19,6 +19,29 @@ internal static class Program
         for (int i=0;i<32 && shop.Conversation.IsActive;i++) Require(shop.Conversation.Advance(),"conversation stopped");
         Require(!shop.Conversation.IsActive,"conversation did not finish");
     }
+    private static readonly ResourceId Customer = ResourceId.Parse("example::customer/appraisal");
+    private static void Call(ShopSession shop, ResourceId customer)
+    {
+        var visit = new ShopVisit(customer);
+        shop.QueueCustomer(visit, next: true);
+        Require(shop.TryCallNextCustomer() && shop.CurrentVisit == visit, "call " + customer);
+    }
+    private static void JoinGuild(ShopSession shop)
+    {
+        for (int guard = 0; guard < 64 && shop.Conversation.Current is { } line; guard++)
+        {
+            if (line.Choices.Count == 0) { Require(shop.Conversation.Advance(), "advance invitation"); continue; }
+            for (int i = 0; i < line.Choices.Count; i++)
+                if (line.Choices[i].Next == "join" && line.Choices[i].Available)
+                {
+                    Require(shop.Conversation.Choose(i), "select guild membership");
+                    Finish(shop);
+                    return;
+                }
+            break;
+        }
+        throw new Exception("Guild membership was not offered.");
+    }
     private sealed class Hallmark : ItemComponent,IInspectionLayers
     {
         public void Compose(IInspectionLayerWriter writer)
@@ -32,6 +55,17 @@ internal static class Program
         internal SampleMod() : base("example","ps") { }
         public override void ConfigureRegistration(RegistrationPlan plan)
         {
+            plan.OnRegister(BuiltInFlows.Customers, w =>
+            {
+                var visitor = CustomerDefinition.Invited(Customer, "Appraisal client", shop =>
+                {
+                    for (int i = 0; i < 2; i++)
+                        Require(shop.PlaceCustomerProperty(shop.ItemFactory.Create(Id("item/hand"))), "place a commission");
+                });
+                visitor.Trade = new CustomerTrade { AllowsBargaining = false };
+                visitor.Extend(visit => visit.Set<IAppraisalClient>(new AppraisalClient(visit)));
+                w.Register(visitor);
+            });
             plan.OnRegister(BuiltInFlows.InspectionGraphics,w=>
             {
                 foreach (string name in new[]{"hallmark","paper"}) w.Register(new InspectionGraphic(
@@ -82,15 +116,15 @@ internal static class Program
             ItemWindows.Build(glass) is ItemHostedWindow, "magnifier opens independent mod evidence on an ordinary item");
         guide.Destroy();
         glass.Destroy();
-        shop.SetConsoleDay(8);
-        using (shop.GeneratingCustomers.Subscribe(day=>day.Enqueue(new ShopVisit(Id("customer/appraisalBoardIntro")),next:true))) shop.SetShutterOpen(true);
-        Require(shop.TryCallNextCustomer(),"invite");
-        for (int i=0;i<7;i++) Require(shop.Conversation.Advance(),"guild introduction");
-        Require(shop.Conversation.Choose(2),"join guild"); Finish(shop);
-        Require(shop.OwnedItems().Any(it=>it.Definition.Id.Equals(Id("item/cert1"))),"certificate issued");
-        shop.SetConsoleDay(9);
-        using (shop.GeneratingCustomers.Subscribe(day=>day.Enqueue(new ShopVisit(Id("customer/scavAppraisal")),next:true))) shop.SetShutterOpen(true);
-        Require(shop.TryCallNextCustomer(),"commission visit"); Finish(shop);
+        shop.Player.Properties.Set(ShopPlayerProperties.AppraisalEnrollmentCost, 29);
+        long fee = 29 * shop.Difficulty.AppraisalFeeMultiplier;
+        shop.Player.SetCredits(fee + 10);
+        shop.SetShutterOpen(true);
+        Call(shop, Id("customer/appraisalBoardIntro"));
+        JoinGuild(shop);
+        Require(shop.Player.Credits == 10 && shop.OwnedItems().Any(it => it.TryGet<IAppraisalCertificate>(out _)),
+            "enrollment charges the configured fee and issues an owned certificate");
+        Call(shop, Customer);
         var hands=shop.CustomerStock.ToArray();
         Require(hands.Length==2,"initial commission");
         var layerIds=ItemInspection.Compose(hands[0]).Select(l=>l.Artwork.Value).ToArray();
@@ -100,17 +134,26 @@ internal static class Program
         var external=layerIds.Where(id=>id.Source=="example");
         Require(external.All(id=>content.Shop.Results.Get(BuiltInFlows.InspectionGraphics).ContainsKey(id)),"graphics registration");
         var before=run.Player.Credits;
-        Require(shop.Get<ShopAppraisal>().TrySubmitEstimate(hands[0],hands[0].Get<IAppraisalValue>().TrueValue),"submit first");
+        var appraiser = shop.Get<ShopAppraisal>();
+        int estimate = hands[0].Get<IAppraisalValue>().TrueValue;
+        Require(appraiser.TryPreviewEstimate(hands[0], estimate, out var first) && first.Accepted &&
+            first.TotalPayout > 0 && appraiser.TrySubmitEstimate(hands[0], estimate), "submit first");
         var paid=run.Player.Credits;
-        Require(paid>before && !shop.Get<ShopAppraisal>().TrySubmitEstimate(hands[0],1),"no duplicate fee");
+        Require(paid==before+first.TotalPayout && !shop.Get<ShopAppraisal>().TrySubmitEstimate(hands[0],1),"no duplicate fee");
         using var resumed=GameRun.Restore(run.SaveData(),content);
         resumed.Mount(runtime); resumed.Shop.Mount(runtime);
         Require(resumed.Shop.Conversation.IsActive,"resume actual acceptance response");
         var remaining=resumed.Shop.CustomerStock.Single();
-        Require(resumed.Player.Credits==paid && resumed.Shop.Get<ShopAppraisal>().TrySubmitEstimate(remaining,0),"quote the second item during the first acceptance response");
+        var resumedAppraiser = resumed.Shop.Get<ShopAppraisal>();
+        Require(resumed.Player.Credits == paid && resumedAppraiser.TryPreviewEstimate(remaining, 0, out var refused) &&
+            !refused.Accepted && resumedAppraiser.TrySubmitEstimate(remaining, 0),
+            "quote the second item during the first acceptance response");
         Finish(resumed.Shop);
         Require(resumed.Shop.IsCustomerStock(remaining) && resumed.Player.Credits==paid,"retained commission");
-        Require(resumed.Shop.Get<ShopAppraisal>().TrySubmitEstimate(remaining,remaining.Get<IAppraisalValue>().TrueValue),"accept re-estimate");
+        estimate = remaining.Get<IAppraisalValue>().TrueValue;
+        Require(resumedAppraiser.TryPreviewEstimate(remaining, estimate, out var second) && second.Accepted &&
+            second.TotalPayout > 0 && resumedAppraiser.TrySubmitEstimate(remaining, estimate) &&
+            resumed.Player.Credits == paid + second.TotalPayout, "accept re-estimate and pay the quoted fee");
         Require(remaining.Lifecycle==ItemLifecycle.Destroyed && resumed.Shop.Conversation.IsActive &&
             resumed.Shop.FrontCounter.Placed.Count(p=>p.Item.Definition.Id.Id=="slip" && p.Item.Get<ISlipText>().Body.Length>0)==2,
             "the accepted object is removed and its slip is issued before the response finishes");

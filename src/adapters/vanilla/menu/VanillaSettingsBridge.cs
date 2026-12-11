@@ -19,7 +19,7 @@ internal sealed class VanillaSettingsBridge : IDisposable
 {
     private const string BridgeSource = "probablyoverhaul";
 
-    private sealed class BoundModEntry
+    internal sealed class BoundModEntry
     {
         internal Setting Setting;
         internal ConfigEntry Entry;
@@ -27,9 +27,8 @@ internal sealed class VanillaSettingsBridge : IDisposable
         internal Func<string> ResolveSection;
         internal Func<float, string> FormatSliderValue;
         internal Func<float, float> SnapSliderValue;
-        internal Action PullFromConfig;
+        internal Func<bool> PullFromConfig;
         internal Action PushToConfig;
-        internal Action OnSettingChanged;
     }
 
     private readonly InstalledGameContent installed;
@@ -40,6 +39,14 @@ internal sealed class VanillaSettingsBridge : IDisposable
     private readonly Dictionary<string, List<BoundModEntry>> modConfigs = new(StringComparer.Ordinal);
     private readonly List<string> bridgedModIds = new();
     private bool registered, syncing;
+    private readonly Dictionary<string, WindowBinding> openWindows = new(StringComparer.Ordinal);
+
+    private sealed class WindowBinding
+    {
+        internal readonly CustomUIWindow Window;
+        internal Action Unbind;
+        internal WindowBinding(CustomUIWindow window) => Window = window;
+    }
 
     internal IReadOnlyList<string> BridgedModIds => bridgedModIds;
 
@@ -95,6 +102,7 @@ internal sealed class VanillaSettingsBridge : IDisposable
         }
 
         ModHook.OnModConfigApplied += OnModConfigApplied;
+        content.Settings.ChangesCommitted += PushCommittedValues;
     }
 
     private void RegisterModConfigEntry(Setting setting)
@@ -121,7 +129,7 @@ internal sealed class VanillaSettingsBridge : IDisposable
         Func<string> resolveSection = () => ModConfigSectionTitle(setting);
         Func<float, string> formatSliderValue = null;
         Func<float, float> snapSliderValue = null;
-        Action pull = null;
+        Func<bool> pull = null;
         Action push = null;
 
         if (setting is Setting<bool> b)
@@ -129,15 +137,12 @@ internal sealed class VanillaSettingsBridge : IDisposable
             var typed = config.Define(key, b.DefaultValue, section, label, tip, setting.RequiresRestart);
             entry = typed;
             typed.Set(b.ConfiguredValue);
-            pull = () =>
-            {
-                if (b.SetValue(typed.Value)) saveSettings();
-            };
+            pull = () => b.SetValue(typed.Value);
             push = () => typed.Set(b.ConfiguredValue);
         }
         else if (setting.AllowedBoxedValues is { Count: > 0 } choices)
         {
-            var choiceData = (setting.Slot as SettingSlot<ChoiceSetting>)?.Data;
+            var choiceData = setting.Slot?.BoxedData as ChoiceSetting;
             string FormatOption(object v) => choiceData?.FormatOption != null
                 ? choiceData.FormatOption(v)
                 : v?.ToString() ?? "";
@@ -163,16 +168,16 @@ internal sealed class VanillaSettingsBridge : IDisposable
                     if (string.Equals(lbl, selected, StringComparison.Ordinal) ||
                         string.Equals(labels[i], selected, StringComparison.Ordinal))
                     {
-                        if (setting.TrySetBoxedValue(choices[i])) saveSettings();
-                        break;
+                        return setting.TrySetBoxedValue(choices[i]);
                     }
                 }
+                throw new FormatException($"Unknown choice '{selected}' for {setting.Id}.");
             };
             push = () => typed.Set(CurrentChoice());
         }
         else if (setting is Setting<int> intSetting)
         {
-            var data = (setting.Slot as SettingSlot<IntSetting>)?.Data;
+            var data = setting.Slot?.BoxedData as IntSetting;
             bool isSlider = data is { HasProgressBarSlider: true };
             int? min = isSlider ? data.Min : null;
             int? max = isSlider ? Math.Max(data.Min + 1, data.Max) : null;
@@ -189,14 +194,15 @@ internal sealed class VanillaSettingsBridge : IDisposable
             pull = () =>
             {
                 int v = data != null ? (isSlider ? SnapInt(data, typed.Value) : Mathf.Clamp(typed.Value, Math.Min(data.Min, data.Max), Math.Max(data.Min, data.Max))) : typed.Value;
-                if (intSetting.SetValue(v)) saveSettings();
+                bool changed = intSetting.SetValue(v);
                 if (typed.Value != v) typed.Set(v);
+                return changed;
             };
             push = () => typed.Set(intSetting.ConfiguredValue);
         }
         else if (setting is Setting<float> floatSetting)
         {
-            var data = (setting.Slot as SettingSlot<FloatSetting>)?.Data;
+            var data = setting.Slot?.BoxedData as FloatSetting;
             bool isSlider = data is { HasProgressBarSlider: true };
             float? min = isSlider ? data.Min : null;
             float? max = isSlider ? Math.Max(data.Min + 0.01f, data.Max) : null;
@@ -213,8 +219,9 @@ internal sealed class VanillaSettingsBridge : IDisposable
             pull = () =>
             {
                 float v = data != null ? (isSlider ? (float)SnapReal(data, typed.Value) : Mathf.Clamp(typed.Value, Math.Min(data.Min, data.Max), Math.Max(data.Min, data.Max))) : typed.Value;
-                if (floatSetting.SetValue(v)) saveSettings();
+                bool changed = floatSetting.SetValue(v);
                 if (Math.Abs(typed.Value - v) > 0.0001f) typed.Set(v);
+                return changed;
             };
             push = () => typed.Set(floatSetting.ConfiguredValue);
         }
@@ -224,49 +231,86 @@ internal sealed class VanillaSettingsBridge : IDisposable
             var typed = config.Define(key, initial, section, label, null, tip, setting.RequiresRestart);
             entry = typed;
             typed.Set(initial);
-            pull = () =>
-            {
-                if (ApplyInputValue(setting, typed.Value)) saveSettings();
-            };
+            pull = () => ApplyInputValue(setting, typed.Value, rejectMalformed: true);
             push = () => typed.Set(ReadInputValue(setting));
         }
 
         if (entry == null) return;
 
-        Action onSettingChanged = () =>
-        {
-            if (syncing) return;
-            syncing = true;
-            try { push?.Invoke(); }
-            finally { syncing = false; }
-        };
         var bound = new BoundModEntry
         {
             Setting = setting, Entry = entry, SectionKey = entry.Section,
             ResolveSection = resolveSection, FormatSliderValue = formatSliderValue, SnapSliderValue = snapSliderValue,
-            PullFromConfig = pull, PushToConfig = push,
-            OnSettingChanged = onSettingChanged
+            PullFromConfig = pull, PushToConfig = push
         };
         list.Add(bound);
-        setting.BoxedChanged += onSettingChanged;
+    }
+
+    private void PushCommittedValues()
+    {
+        if (syncing) return;
+        syncing = true;
+        try
+        {
+            foreach (var entries in modConfigs.Values)
+                foreach (var item in entries)
+                    item.PushToConfig();
+        }
+        finally { syncing = false; }
     }
 
     private void OnModConfigApplied(string modId)
     {
         if (syncing || string.IsNullOrEmpty(modId) || !modConfigs.TryGetValue(modId, out var entries)) return;
         syncing = true;
-        try
-        {
-            foreach (var item in entries)
-                item.PullFromConfig?.Invoke();
-        }
+        try { ApplyModConfigEntries(entries, saveSettings); }
         finally { syncing = false; }
     }
 
-    internal void EnhanceModConfigWindow(string modId, CustomUIWindow window)
+    internal static void ApplyModConfigEntries(IReadOnlyList<BoundModEntry> entries, Action save)
     {
-        if (window == null || !window.IsAlive || string.IsNullOrEmpty(modId) || !modConfigs.TryGetValue(modId, out var entries))
-            return;
+        bool changed = false;
+        List<Exception> errors = null;
+        foreach (var item in entries)
+        {
+            try { changed |= item.PullFromConfig(); }
+            catch (Exception error)
+            {
+                (errors ??= new()).Add(new InvalidOperationException($"Cannot apply native setting {item.Setting.Id}.", error));
+                // The native window has already saved the rejected value to disk.
+                try { item.PushToConfig(); }
+                catch (Exception repair) { errors.Add(new InvalidOperationException($"Cannot restore native setting {item.Setting.Id}.", repair)); }
+            }
+        }
+        // A change handler can throw after assigning the new configured value.
+        if (changed || errors != null)
+        {
+            try { save(); }
+            catch (Exception error) { (errors ??= new()).Add(error); }
+        }
+        if (errors != null) throw new AggregateException("Applying native mod settings failed.", errors);
+    }
+
+    internal bool BindWindow(string modId, CustomUIWindow window)
+    {
+        if (!modConfigs.TryGetValue(modId, out var entries)) return false;
+        if (openWindows.TryGetValue(modId, out var previous))
+        {
+            if (window != null && window.IsAlive && ReferenceEquals(previous.Window, window)) return false;
+            openWindows.Remove(modId);
+            previous.Unbind?.Invoke();
+        }
+        if (window == null || !window.IsAlive) return false;
+        var binding = new WindowBinding(window);
+        try { EnhanceModConfigWindow(modId, entries, binding); }
+        catch { binding.Unbind?.Invoke(); throw; }
+        openWindows.Add(modId, binding);
+        return true;
+    }
+
+    private static void EnhanceModConfigWindow(string modId, List<BoundModEntry> entries, WindowBinding binding)
+    {
+        var window = binding.Window;
 
         var updatedSections = new HashSet<string>(StringComparer.Ordinal);
         List<Action> refreshSliders = null;
@@ -299,6 +343,7 @@ internal sealed class VanillaSettingsBridge : IDisposable
             }
             UpdateLabel(slider.value);
             slider.onValueChanged.AddListener(UpdateLabel);
+            binding.Unbind += () => { if (slider != null) slider.onValueChanged.RemoveListener(UpdateLabel); };
             (refreshSliders ??= new List<Action>()).Add(() =>
             {
                 if (slider == null) return;
@@ -314,18 +359,17 @@ internal sealed class VanillaSettingsBridge : IDisposable
 
         if (refreshSliders != null)
         {
-            var reset = window.Get("reset");
-            if (reset?.button != null)
-                reset.button.onClick.AddListener(() =>
-                {
-                    for (int i = 0; i < refreshSliders.Count; i++) refreshSliders[i]();
-                });
-            var apply = window.Get("apply");
-            if (apply?.button != null)
-                apply.button.onClick.AddListener(() =>
-                {
-                    for (int i = 0; i < refreshSliders.Count; i++) refreshSliders[i]();
-                });
+            void Refresh()
+            {
+                for (int i = 0; i < refreshSliders.Count; i++) refreshSliders[i]();
+            }
+            foreach (var id in new[] { "reset", "apply" })
+            {
+                var button = window.Get(id)?.button;
+                if (button == null) continue;
+                button.onClick.AddListener(Refresh);
+                binding.Unbind += () => { if (button != null) button.onClick.RemoveListener(Refresh); };
+            }
         }
     }
 
@@ -454,7 +498,7 @@ internal sealed class VanillaSettingsBridge : IDisposable
 
         if (setting.AllowedBoxedValues is { Count: > 0 } choices)
         {
-            var choiceData = (setting.Slot as SettingSlot<ChoiceSetting>)?.Data;
+            var choiceData = setting.Slot?.BoxedData as ChoiceSetting;
             EnsureNativeSection(setting, sectionId);
             ModHelper.AddGameOptionDropdown(BridgeSource, sectionId, optId, label,
                 () =>
@@ -484,7 +528,7 @@ internal sealed class VanillaSettingsBridge : IDisposable
 
         if (setting is Setting<int> intSetting)
         {
-            var data = (setting.Slot as SettingSlot<IntSetting>)?.Data;
+            var data = setting.Slot?.BoxedData as IntSetting;
             if (data != null && !data.HasProgressBarSlider && data.HasTextInput) return false;
             int min = data?.Min ?? 0;
             int max = Math.Max(min + 1, data?.Max ?? 100);
@@ -522,7 +566,7 @@ internal sealed class VanillaSettingsBridge : IDisposable
     private bool RegisterRealSlider(Setting setting, string sectionId, string optId, Func<string> label, Func<string> tip,
         Func<float> read, Func<double, bool> write)
     {
-        var data = (setting.Slot as SettingSlot<FloatSetting>)?.Data;
+        var data = setting.Slot?.BoxedData as FloatSetting;
         if (data != null && !data.HasProgressBarSlider && data.HasTextInput) return false;
         float min = data?.Min ?? 0f;
         float max = Math.Max(min + 0.01f, data?.Max ?? 10f);
@@ -622,11 +666,14 @@ internal sealed class VanillaSettingsBridge : IDisposable
         _ => ""
     };
 
-    private static bool ApplyInputValue(Setting setting, string raw)
+    internal static bool ApplyInputValue(Setting setting, string raw, bool rejectMalformed = false)
     {
+        bool Malformed() => rejectMalformed
+            ? throw new FormatException($"Invalid {setting.ValueType.Name} value for {setting.Id}.")
+            : false;
         if (setting is Setting<string> str)
         {
-            var data = (setting.Slot as SettingSlot<TextSetting>)?.Data;
+            var data = setting.Slot?.BoxedData as TextSetting;
             string value = raw ?? "";
             if (data != null && data.MaxLength > 0 && value.Length > data.MaxLength)
                 value = value.Substring(0, data.MaxLength);
@@ -634,29 +681,29 @@ internal sealed class VanillaSettingsBridge : IDisposable
         }
         if (setting is Setting<int> intSetting)
         {
-            if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed)) return false;
-            var data = (setting.Slot as SettingSlot<IntSetting>)?.Data;
-            if (data != null) parsed = Mathf.Clamp(parsed, Math.Min(data.Min, data.Max), Math.Max(data.Min, data.Max));
+            if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed)) return Malformed();
+            var data = setting.Slot?.BoxedData as IntSetting;
+            if (data != null) parsed = Math.Clamp(parsed, Math.Min(data.Min, data.Max), Math.Max(data.Min, data.Max));
             return intSetting.SetValue(parsed);
         }
         if (setting is Setting<float> fSetting)
         {
-            if (!float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed)) return false;
-            var data = (setting.Slot as SettingSlot<FloatSetting>)?.Data;
-            if (data != null) parsed = Mathf.Clamp(parsed, Math.Min(data.Min, data.Max), Math.Max(data.Min, data.Max));
+            if (!float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed)) return Malformed();
+            var data = setting.Slot?.BoxedData as FloatSetting;
+            if (data != null) parsed = Math.Clamp(parsed, Math.Min(data.Min, data.Max), Math.Max(data.Min, data.Max));
             return fSetting.SetValue(parsed);
         }
         if (setting is Setting<double> dSetting)
         {
-            if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)) return false;
-            var data = (setting.Slot as SettingSlot<FloatSetting>)?.Data;
+            if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)) return Malformed();
+            var data = setting.Slot?.BoxedData as FloatSetting;
             if (data != null) parsed = Math.Clamp(parsed, Math.Min(data.Min, data.Max), Math.Max(data.Min, data.Max));
             return dSetting.SetValue(parsed);
         }
         if (setting is Setting<decimal> mSetting)
         {
-            if (!decimal.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal parsed)) return false;
-            var data = (setting.Slot as SettingSlot<FloatSetting>)?.Data;
+            if (!decimal.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal parsed)) return Malformed();
+            var data = setting.Slot?.BoxedData as FloatSetting;
             if (data != null) parsed = Math.Clamp(parsed, (decimal)Math.Min(data.Min, data.Max), (decimal)Math.Max(data.Min, data.Max));
             return mSetting.SetValue(parsed);
         }
@@ -667,11 +714,10 @@ internal sealed class VanillaSettingsBridge : IDisposable
     {
         if (!registered) return;
         registered = false;
+        foreach (var binding in openWindows.Values) binding.Unbind?.Invoke();
+        openWindows.Clear();
         ModHook.OnModConfigApplied -= OnModConfigApplied;
-        foreach (var entries in modConfigs.Values)
-            foreach (var item in entries)
-                if (item.Setting != null && item.OnSettingChanged != null)
-                    item.Setting.BoxedChanged -= item.OnSettingChanged;
+        content.Settings.ChangesCommitted -= PushCommittedValues;
         textInputSettings.Clear();
         groupSections.Clear();
         modConfigs.Clear();

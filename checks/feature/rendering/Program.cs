@@ -19,6 +19,8 @@ internal static class Program
 {
     private static void Main(string[] args)
     {
+        Check(typeof(ItemRenderBinding).GetConstructor(new[] { typeof(IGameItem), typeof(ItemRenderQueue),
+            typeof(Func<IPrefixCompositor>) }) != null, "compiled mods can resolve the three-argument compositor constructor");
         if (args.Length != 1) throw new ArgumentException("Provide the local RAS animation PNG.");
         using var sheet = File.OpenRead(args[0]);
         Span<byte> header = stackalloc byte[24];
@@ -43,6 +45,11 @@ internal static class Program
         Check(ReferenceEquals(assets.Layers[0].Content, addon.Clip), "Mod replaced body through SetContent(IRenderable)");
         baseMod.Visuals.Layer("body").SetContent(new StaticLayer());
         Check(ReferenceEquals(assets.Layers[0].Content, addon.Clip), "published queue is independent of subsequent builder edits");
+
+        var layers = new[] { assets.Layers[0] };
+        var explicitAssets = new ItemVisualBuilder.RenderAssets(layers);
+        layers[0] = assets.Layers[1];
+        Check(ReferenceEquals(explicitAssets.Layers[0], assets.Layers[0]), "direct render assets own the published layer sequence");
 
         var queue = new ItemRenderQueue();
         using var firstView = new ItemRenderBinding(first, queue);

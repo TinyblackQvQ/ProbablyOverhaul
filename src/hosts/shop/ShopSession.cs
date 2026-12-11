@@ -386,15 +386,16 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
                 if (ReferenceEquals(Player.Carry[Hand(pocket)], item)) return new ShopWindowTarget(pocket, item);
             return null;
         }
-        if (holder is not IItemOwnedComponent { Owner: { } parent } || parent.Storage is not { } storage) return null;
-        int slot = -1;
-        if (item.Slots()?.TryGetPlacement(item, out var placement) == true) slot = placement.MainIndex;
-        else if (storage is IItemMachine machine)
+        if (holder is not IItemOwnedComponent { Owner: { } parent }) return null;
+        var storage = holder as IItemStorageAccess ?? parent.Storage;
+        if (storage == null) return null;
+        int slot = item.HolderIndex();
+        if (slot < 0 && storage is IItemMachine machine)
         {
             for (int i = 0; i < machine.SlotCount; i++)
                 if (ReferenceEquals(machine.GetSlot(i)?.Item, item)) { slot = i; break; }
         }
-        else if (storage is ISocketStorage && ReferenceEquals(storage.GetSlot(0)?.Item, item))
+        else if (slot < 0 && storage is ISocketStorage && ReferenceEquals(storage.GetSlot(0)?.Item, item))
             slot = 0;
         if (slot < 0 || ResolveTarget(parent) is not { } parentTarget) return null;
         return new ShopWindowTarget(parentTarget, storage, slot, item);
@@ -412,9 +413,10 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
                 if (ReferenceEquals(Player.Carry[Hand(pocket)],item)) return new ShopWindowTarget(pocket,item);
             return null;
         }
-        if (holder is not IItemOwnedComponent { Owner: { } parent } || parent.Storage is not { } storage ||
-            item.Slots()?.TryGetPlacement(item,out var p) != true || HeldToolPosition(parent) is not { } path) return null;
-        return new ShopWindowTarget(path,storage,p.MainIndex,item);
+        if (holder is not IItemOwnedComponent { Owner: { } parent } || HeldToolPosition(parent) is not { } path) return null;
+        var storage = holder as IItemStorageAccess ?? parent.Storage;
+        int slot = item.HolderIndex();
+        return slot < 0 || storage == null ? null : new ShopWindowTarget(path,storage,slot,item);
     }
 
     internal bool UseHeldWriter<T>(IReadOnlyList<IGameItem> tools,ShopWindowTarget target,bool execute) where T : class,IItemTargetTool
@@ -1041,10 +1043,12 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         _ => true
     });
 
+    internal bool IsDossierItem(IGameItem item) => item.Categories.Contains(dossierItems);
+
     internal bool Accepts(IGameItem item, ShopArea destination) =>
         item != null && destination != ShopArea.Facilities &&
         (destination == ShopArea.FrontCounter || destination == ShopArea.Counter || !IsCustomerStock(item)) &&
-        (destination == ShopArea.Dossier && item.Categories.Contains(dossierItems) || Catalog.AreaAdmission(destination).Value(item));
+        Catalog.AdmitAreaItem.Value((this, destination, item));
 
     internal bool CanMoveGroup(ShopArea source, ShopArea destination, ISet<IGameItem> items, int dx, int dy, ShopFormation formation = default)
     {
@@ -1234,11 +1238,19 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         return data;
     }
 
+    /// <summary>Refresh derived state once the shop has restored its counters, visit, services and shutter.</summary>
+    public event Action SnapshotRestored;
+
     public void ReadData(JObject data)
         => factory.WithSharedReferences(snapshot => { ReadData(data, snapshot); return true; });
     internal void ReadData(JObject data, IItemFactory snapshot)
     {
-        using var possessionTransfer = ItemPossession.BeginTransfer();
+        using (ItemPossession.BeginTransfer()) RestoreContents(data, snapshot);
+        SnapshotRestored?.Invoke();
+    }
+
+    private void RestoreContents(JObject data, IItemFactory snapshot)
+    {
         RequireAccess();
         if (runtime != null) throw new InvalidOperationException("Restore before mounting the shop.");
         if (!(data?["counter"] is JObject))

@@ -97,7 +97,7 @@ internal static class SalvageContent
             Add("scratcher","Scratch Ticket",20,"Items/items_misc","scratch",2,2,b =>
             {
                 var ticket = new ScratchTicket(openHint,redeemHint);
-                b.Add<ScratchTicket>(ticket); b.Add<IItemUnitValue>(ticket); b.Add<IItemWindow>(ticket); b.Add<IItemWindowHint>(ticket);
+                b.Add<IScratchTicket>(ticket); b.Add<IItemUnitValue>(ticket); b.Add<IItemWindow>(ticket); b.Add<IItemWindowHint>(ticket);
             },"lottery","document");
         });
     }

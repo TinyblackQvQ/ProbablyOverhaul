@@ -10,8 +10,10 @@ public sealed class RefrigeratedProductRule : FunctionDefinition
 {
     public ResourceId? TargetItemId { get; }
     public ResourceId? TargetCategoryId { get; }
-    public ColdCondition ChillCondition { get; set; }
-    public ColdCondition FreezeCondition { get; set; }
+    private ColdCondition chillCondition;
+    public ColdCondition ChillCondition { get => chillCondition; set { RequireEditable(); chillCondition = value; } }
+    private ColdCondition freezeCondition;
+    public ColdCondition FreezeCondition { get => freezeCondition; set { RequireEditable(); freezeCondition = value; } }
     public HandlerSlot<Func<ItemDefinition, CategoryRegistry, int>> MatchSpecificityHandler { get; }
     public HandlerSlot<Func<ColdCondition, int>> PriceBonusHandler { get; }
 

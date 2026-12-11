@@ -8,6 +8,8 @@ namespace ProbablyOverhaul.Items;
 /// <summary>Exact contract lookup; no construction, scanning, reflection or notification during reads.</summary>
 public sealed partial class ItemComponents
 {
+    /// <summary>Published flows from the registry that assembled the item. Standalone factories have no content flows.</summary>
+    public ProbablyOverhaul.Content.FlowResults Content { get; internal set; }
     internal bool IsReferenceTarget;
     private readonly Dictionary<Type, IItemComponent> bindings;
     internal IEnumerable<KeyValuePair<Type, IItemComponent>> Contracts => bindings;
@@ -16,6 +18,7 @@ public sealed partial class ItemComponents
     private ItemInfoSource[] defaultInfoProviders;
     // A slot storage or the inventory retaining a child until it can be placed.
     private object inventoryHolder;
+    internal bool ChangingInventory { get; set; }
     internal object InventoryHolder
     {
         get => inventoryHolder;
@@ -68,6 +71,11 @@ public sealed partial class ItemComponents
             if (Storage != null) bindings.Add(typeof(IItemStorageAccess), Storage);
         }
         if (bindings.TryGetValue(typeof(IItemContents), out var contents)) Contents = (IItemContents)contents;
+        else if (Storage is IIndependentItemStorage independent)
+        {
+            Contents = independent;
+            bindings.Add(typeof(IItemContents), independent);
+        }
         if (TryGet<IItemDestinationRule>(out var rule)) DestinationRule = rule;
         if (TryGet<IItemTemperature>(out var temperature)) HeatExchange = new ItemHeatExchange(temperature);
         Instances = instances;
@@ -117,7 +125,7 @@ public sealed partial class ItemComponents
         valueModifiers?.Release();
         valueModifiers = null;
         ActiveHeldEffects = null;
-        HeatExchange?.Release();
+        var heat = HeatExchange;
         HeatExchange = null;
         DestinationRule = null;
         holderChange?.Dispose();
@@ -129,6 +137,11 @@ public sealed partial class ItemComponents
         bindings.Clear();
         Instances = Array.Empty<IItemComponent>();
         InfoProviders = defaultInfoProviders = Array.Empty<ItemInfoSource>();
-        NotifyInformationChanged();
+        try { heat?.Release(); }
+        finally
+        {
+            try { NotifyInformationChanged(); }
+            finally { InformationChanged = null; }
+        }
     }
 }

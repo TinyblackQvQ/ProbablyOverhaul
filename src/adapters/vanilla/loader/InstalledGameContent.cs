@@ -9,6 +9,7 @@ using UnityEngine;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.I18n;
+using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Adapters.Vanilla;
 
@@ -37,6 +38,8 @@ public sealed class InstalledGameContent
             VanillaRuinedMachineLayouts.Configure(plan, reportError);
             plan.OnRegister(BuiltInFlows.Items, static (_, results) =>
                 results.Get(BuiltInFlows.GunModPlacements).AttachEnvironment(new VanillaGunModSourceAdapter()));
+            plan.OnRegister(BuiltInFlows.Customers, writer =>
+                writer.OnShopCreated(shop => shop.Set<ICounterBarterDelivery>(new VanillaBarterDelivery())));
         }, BindOpeningText, catalog.Assets));
     }
 

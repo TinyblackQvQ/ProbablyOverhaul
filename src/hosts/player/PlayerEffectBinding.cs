@@ -50,12 +50,14 @@ public abstract class RuntimeEffectBinding
     {
         open = false;
         if (effects == null) return;
-        while (effects.Count != 0)
+        List<Exception> errors = null;
+        for (int i = effects.Count - 1; i >= 0; i--)
         {
-            int last = effects.Count - 1;
-            effects[last].Dispose();
-            effects.RemoveAt(last);
+            try { effects[i].Dispose(); }
+            catch (Exception error) { (errors ??= new()).Add(error); continue; }
+            effects.RemoveAt(i);
         }
+        if (errors != null) throw new AggregateException("Some effects still require cleanup.", errors);
     }
 }
 

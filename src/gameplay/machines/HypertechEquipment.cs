@@ -53,7 +53,7 @@ internal static class HypertechEquipment
         AccumulatingBooster.Register(w,false); AccumulatingBooster.Register(w,true);
     }
 }
-internal sealed class LimitedOutputCell : ItemComponent,IItemDropTarget,IItemPower,IItemUnitValue,IItemInfoProvider,IItemStateComponent
+internal sealed class LimitedOutputCell : ItemComponent,IItemDropTarget,IReservableItemPower,IItemUnitValue,IItemInfoProvider,IItemStateComponent
 {
     private int upgrades;
     private long value;
@@ -82,6 +82,11 @@ internal sealed class LimitedOutputCell : ItemComponent,IItemDropTarget,IItemPow
     public int Available => Owner?.Lifecycle == ItemLifecycle.Alive ? Output : 0;
     public bool CanSupply(int amount) => Owner?.Lifecycle == ItemLifecycle.Alive && (uint)amount <= Output;
     public bool TrySupply(int amount) => CanSupply(amount);
+    public PowerReservation ReserveUpTo(int maximum)
+    {
+        int draw = TrySupplyUpTo(maximum);
+        return draw > 0 ? new PowerReservation(draw, static _ => { }) : null;
+    }
     public int TrySupplyUpTo(int maxAmount)
     {
         if (maxAmount < 0) throw new ArgumentOutOfRangeException(nameof(maxAmount));

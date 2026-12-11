@@ -23,28 +23,75 @@ public interface IStoredItemPower : IItemPower
 
 public static class PowerSupply
 {
-    /// <summary>Atomically draw <paramref name="amount"/> across multiple power sources, only deducting if combined availability suffices.</summary>
+    /// <summary>Draw once from each distinct source, committing only when the full request is covered.
+    /// Reservable sources can split a draw. A source offering only TrySupply can cover the whole draw in one operation.</summary>
     public static bool TrySupplyAcross(IReadOnlyList<IItemPower> sources, int amount)
     {
         if (sources == null) throw new ArgumentNullException(nameof(sources));
         if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
         if (amount == 0) return true;
-        long total = 0;
-        for (int i = 0; i < sources.Count; i++)
-        {
-            var src = sources[i];
-            if (src != null) total += src.Available;
-            if (total >= amount) break;
-        }
-        if (total < amount) return false;
+        var reservations = new List<PowerReservation>();
+        var contributing = new List<IReservableItemPower>();
+        var seen = new HashSet<IItemPower>(PowerIdentity.Instance);
         int remaining = amount;
-        for (int i = 0; i < sources.Count && remaining > 0; i++)
+        try
         {
-            var src = sources[i];
-            if (src == null) continue;
-            remaining -= src.TrySupplyUpTo(remaining);
+            for (int i = 0; i < sources.Count; i++)
+            {
+                var source = sources[i];
+                if (source == null || !seen.Add(source)) continue;
+                if (source is IReservableItemPower reservable && Reserve(reservable))
+                {
+                    if (remaining == 0) break;
+                    contributing.Add(reservable);
+                    continue;
+                }
+
+                // An external exact draw can notify synchronously. It must run with no other source held or debited.
+                Release();
+                if (source.CanSupply(amount) && source.TrySupply(amount)) return true;
+                foreach (var previous in contributing)
+                {
+                    Reserve(previous);
+                    if (remaining == 0) break;
+                }
+                if (remaining == 0) break;
+            }
+            if (remaining > 0) return false;
+            var notifications = new List<Action>(reservations.Count);
+            foreach (var hold in reservations)
+                if (hold.Resolve(true) is { } notify) notifications.Add(notify);
+            List<Exception> errors = null;
+            foreach (var notify in notifications)
+                try { notify(); } catch (Exception e) { (errors ??= new()).Add(e); }
+            if (errors != null) throw new AggregateException("Power was supplied, but notifications failed.", errors);
+            return true;
         }
-        return remaining == 0;
+        finally { Release(); }
+
+        bool Reserve(IReservableItemPower source)
+        {
+            var hold = source.ReserveUpTo(remaining);
+            if (hold == null) return false;
+            reservations.Add(hold);
+            if (hold.Amount > remaining) throw new InvalidOperationException("A power source reserved more than requested.");
+            remaining -= hold.Amount;
+            return true;
+        }
+
+        void Release()
+        {
+            for (int i = reservations.Count - 1; i >= 0; i--) reservations[i].Dispose();
+            reservations.Clear();
+            remaining = amount;
+        }
+    }
+
+    private sealed class PowerIdentity : IEqualityComparer<IItemPower>
+    {
+        internal static readonly PowerIdentity Instance = new();
+        public bool Equals(IItemPower x, IItemPower y) => ReferenceEquals(x, y);
+        public int GetHashCode(IItemPower source) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(source);
     }
 }
 

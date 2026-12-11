@@ -189,7 +189,9 @@ public partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShap
         (!item.TryGet<IShopFixture>(out var fixture) || fixture.CanRelocate);
     internal bool CanPlace(IGameItem item, int x, int y) => item != null && GroundAdmission?.Invoke(item) != false && (!Contains(item) || CanLift(item)) && grid.Contains(x, y) &&
         slots.CanPutGrid(item, grid, x, y, item.Shape.Rotation);
-    internal bool Place(IGameItem item, int x, int y) => item != null && GroundAdmission?.Invoke(item) != false && (!Contains(item) || CanLift(item)) && grid.Contains(x, y) &&
+    internal bool Place(IGameItem item, int x, int y) =>
+        item != null && GroundAdmission?.Invoke(item) != false && PlaceAdmitted(item, x, y);
+    private bool PlaceAdmitted(IGameItem item, int x, int y) => (!Contains(item) || CanLift(item)) && grid.Contains(x, y) &&
         slots.TryPutGrid(item, grid, x, y, item.Shape.Rotation);
     internal bool Export(int x, int y, out IGameItem item)
     {
@@ -265,9 +267,10 @@ public partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShap
     }
     internal bool PlaceInFirstSpace(IGameItem item)
     {
+        if (item == null || GroundAdmission?.Invoke(item) == false) return false;
         for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
-                if (Place(item, x, y)) return true;
+                if (PlaceAdmitted(item, x, y)) return true;
         return false;
     }
     internal void OnFixedUpdate(double elapsedSeconds)
@@ -380,7 +383,7 @@ public partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShap
             for (int i = 0; i < items.Count; i++)
                 if (cells[i] is { } cell)
                 {
-                    if (cell.Page != 0 && Session?.IsPricedStock(items[i]) != true)
+                    if (cell.Page != 0 && Session?.IsPagedStock(items[i]) != true)
                         throw new ArgumentException("A merchant page requires offered merchandise.");
                     AddPending(items[i], cell.X, cell.Y, false, cell.Page);
                 }

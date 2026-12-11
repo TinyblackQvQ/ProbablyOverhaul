@@ -216,6 +216,7 @@ public static class GunOrderItemReward
             item.Destroy();
             return 0;
         }
+        OrderRewardStock.For(shop.CurrentVisit).Track(item);
         return value;
     }
 
@@ -248,15 +249,15 @@ public static class GunOrderItemReward
 
     public static long GetBulkStockValue(ShopSession shop)
     {
-        if (shop == null) return 0;
+        if (shop?.CurrentVisit == null || !shop.CurrentVisit.TryGet<OrderRewardStock>(out var rewards)) return 0;
         var bulkIds = new HashSet<ResourceId>();
         var pool = ActiveBulkGoods(shop);
         for (int i = 0; i < pool.Count; i++) bulkIds.Add(pool[i].ItemId);
         long total = 0;
-        foreach (var item in shop.CustomerStock)
+        foreach (var item in rewards.Offered)
         {
             if (item == null || item.Lifecycle != ItemLifecycle.Alive || ReferenceEquals(item, shop.CommissionWorkpiece)) continue;
-            if (bulkIds.Contains(item.Definition.Id))
+            if (shop.IsCustomerStock(item) && bulkIds.Contains(item.Definition.Id))
                 total += GetGoodsValue(item);
         }
         return total;

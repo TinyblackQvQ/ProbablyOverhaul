@@ -33,7 +33,12 @@ public class ToolboxDefinition : WorkstationDefinition
     public HashSet<ResourceId> AcceptedItems { get; } = new();
     public List<ResourceId> StartingTools { get; } = new();
     public ResourceId ExpandMaterialId { get; set; }
-    public int MaxSlots { get; set; } = 9;
+    private int maxSlots = 9;
+    public int MaxSlots
+    {
+        get => maxSlots;
+        set { RequireEditable(); if (value < 1) throw new ArgumentOutOfRangeException(nameof(value)); maxSlots = value; }
+    }
     public HandlerSlot<Func<ToolboxExpandCheck, bool>> CanExpandHandler { get; }
 
     public ToolboxDefinition(ResourceId id, ShapeGrid body, ResourceId expandMaterialId,
@@ -62,19 +67,20 @@ public class Toolbox : Workstation, ISocketStorage, IQuickToolSlots, IItemDropTa
     private readonly ToolboxDefinition toolboxDef;
     private readonly TextRef[] labels;
     private readonly FarmPanel panel;
-    private int unlocked = 3;
+    private int unlocked;
     private long upgrades;
     public ItemDropHandlers OnDropItem { get; }
     public ItemDropResult UseMaterial(IGameItem material, ItemDropPhase phase) => OnDropItem.Invoke(material,phase);
     public int UnlockedCount => unlocked;
 
     protected Toolbox(ToolboxDefinition def, ItemBuilder b, TextRef[] labels)
-        : base(def, b.Factory, 9, (item, _) => def.IsCompatibleItem(item))
+        : base(def, b.Factory, def.MaxSlots, (item, _) => def.IsCompatibleItem(item))
     {
         toolboxDef = def;
+        unlocked = Math.Min(3, def.MaxSlots);
         this.labels = labels;
         OnDropItem = new ItemDropHandlers(this, Expand, CanExpand);
-        var sections = new FarmPanel.Section[9];
+        var sections = new FarmPanel.Section[def.MaxSlots];
         var icon = HeavyEquipment.Sprite("screwdriver");
         for (int i = 0; i < sections.Length; i++) sections[i] = new FarmPanel.Section(FarmPanel.Socket(i), i.ToString(), icon);
         panel = new FarmPanel(() => Storage, sections);
@@ -124,8 +130,9 @@ public class Toolbox : Workstation, ISocketStorage, IQuickToolSlots, IItemDropTa
                     int slot = WorkstationSlots.FindInput((IItemMachine)box, placed);
                     if (slot < 0 || !((IItemMachine)box).TryPutItem(placed, slot))
                     {
-                        placed.Destroy();
-                        throw new InvalidOperationException("Toolbox has no room for starting tool: " + tool);
+                        var overflow = shop.GetGrid(ShopArea.Storage);
+                        if (!shop.Accepts(placed, ShopArea.Storage)) throw new InvalidOperationException("Starting tool cannot be stored: " + tool);
+                        if (!overflow.PlaceInFirstSpace(placed)) overflow.KeepForNextSpace(placed);
                     }
                 }
                 catch { if (placed.Lifecycle == ItemLifecycle.Alive && !placed.IsHeld()) placed.Destroy(); throw; }
@@ -134,7 +141,7 @@ public class Toolbox : Workstation, ISocketStorage, IQuickToolSlots, IItemDropTa
     });
 
     public override ISlotBase GetSlot(int index) => IsSlotUsable(index) ? base.GetSlot(index) : null;
-    public bool IsSocketSlot(int index) => (uint)index < 9;
+    public bool IsSocketSlot(int index) => (uint)index < (uint)SlotCount;
     protected override bool IsSlotUsable(int index) => (uint)index < (uint)unlocked;
     private bool CanExpand(IGameItem item)
     {
@@ -176,9 +183,18 @@ public class Toolbox : Workstation, ISocketStorage, IQuickToolSlots, IItemDropTa
             int index = int.Parse(key, System.Globalization.CultureInfo.InvariantCulture);
             return index < unlocked ? labels[0].Format(index+1) : labels[1].Value;
         }
-        MachineSection[] Row(int start) => new[] { MachineSection.Inventory(panel, start),
-            MachineSection.Inventory(panel, start+1), MachineSection.Inventory(panel,start+2) };
-        return new ItemInventoryWindow(panel,null,Label, c => WindowUI.Column(c.SectionRow(Row(0)),c.SectionRow(Row(3)),c.SectionRow(Row(6))));
+        return new ItemInventoryWindow(panel, null, Label, c =>
+        {
+            var rows = new WindowElement[(SlotCount - 1) / 3 + 1];
+            for (int row = 0; row < rows.Length; row++)
+            {
+                int start = row * 3;
+                var sections = new MachineSection[Math.Min(3, SlotCount - start)];
+                for (int column = 0; column < sections.Length; column++) sections[column] = MachineSection.Inventory(panel, start + column);
+                rows[row] = c.SectionRow(sections);
+            }
+            return WindowUI.Column(rows);
+        });
     }
     public override JObject SaveData(IItemFactory f)
     {
@@ -186,7 +202,7 @@ public class Toolbox : Workstation, ISocketStorage, IQuickToolSlots, IItemDropTa
     }
     public override void ReadData(JObject data, int version, IItemFactory f)
     {
-        if (data?["unlocked"]?.Type != JTokenType.Integer || (int)data["unlocked"] < 3 || (int)data["unlocked"] > toolboxDef.MaxSlots ||
+        if (data?["unlocked"]?.Type != JTokenType.Integer || (int)data["unlocked"] < Math.Min(3, toolboxDef.MaxSlots) || (int)data["unlocked"] > toolboxDef.MaxSlots ||
             data["addedValue"]?.Type != JTokenType.Integer || (long)data["addedValue"] < 0)
             throw new ArgumentException("Invalid toolbox.");
         int previous = unlocked; unlocked = (int)data["unlocked"];

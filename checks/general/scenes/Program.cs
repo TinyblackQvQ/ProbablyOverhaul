@@ -18,6 +18,22 @@ static class Program
     { try { action(); } catch (T) { checks++; return; } throw new Exception("Expected " + typeof(T).Name); }
     static void Main()
     {
+        string selected = Environment.GetEnvironmentVariable("PO_CHECK_CASE");
+        if (string.IsNullOrEmpty(selected)) selected = "all";
+        switch (selected)
+        {
+            case "all": CheckSceneHost(true); NewGameChecks.Run(); ShopChecks.Run(); break;
+            case "host": CheckSceneHost(false); break;
+            case "opening": NewGameChecks.Run(); break;
+            case "shop": ShopChecks.Run(); break;
+            case "dispatch-performance": CheckSceneHost(true); break;
+            default: throw new ArgumentException("Unknown general/scenes case: " + selected);
+        }
+        Console.WriteLine($"SCENE PASS: {selected}.");
+    }
+
+    private static void CheckSceneHost(bool measureDispatch)
+    {
         var log = new List<string>();
         using var bus = new EventBus(error => throw error);
         var content = new ContentRegistration(new ItemRegistry(), bus);
@@ -98,22 +114,23 @@ static class Program
         host.OnUpdate(.75);
         current = (Probe)host.Active;
         Check(current.FrameLog.Count != 0 && current.FrameSeconds == 0, "a scene opened inside the frame queue receives no time from the previous scene");
-        for (int i = 0; i < 10000; i++) host.OnFixedUpdate(0.02);
-        var watch = new Stopwatch();
-        long allocated = GC.GetAllocatedBytesForCurrentThread();
-        watch.Start();
-        for (int i = 0; i < 1000000; i++) host.OnFixedUpdate(0.02);
-        watch.Stop();
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
-        Check(bytes == 0, "repeated bound frame dispatch allocates nothing");
-        Console.WriteLine($"SCENE PERF 1000000 bound updates: {watch.Elapsed.TotalMilliseconds:F3} ms, {bytes} B. One no-op scene hook; offline .NET7, no Unity/FPS claim.");
+        if (measureDispatch)
+        {
+            for (int i = 0; i < 10000; i++) host.OnFixedUpdate(0.02);
+            var watch = new Stopwatch();
+            long allocated = GC.GetAllocatedBytesForCurrentThread();
+            watch.Start();
+            for (int i = 0; i < 1000000; i++) host.OnFixedUpdate(0.02);
+            watch.Stop();
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
+            Check(bytes == 0, "repeated bound frame dispatch allocates nothing");
+            Console.WriteLine($"SCENE PERF 1000000 bound updates: {watch.Elapsed.TotalMilliseconds:F3} ms, {bytes} B. One no-op scene hook; offline {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}, no Unity/FPS claim.");
+        }
         host.Dispose();
         Check(current.Exits == 1, "Dispose exits once");
         host.Dispose();
         Throws<ObjectDisposedException>(() => host.Open(definition));
-        NewGameChecks.Run();
-        ShopChecks.Run();
-        Console.WriteLine($"SCENE PASS {checks} assertions. Internal core only; real startup/old API/Unity input tested separately.");
+        Console.WriteLine($"SCENE HOST PASS {checks} assertions. Offline only.");
     }
     sealed class Base : ContentMod
     {

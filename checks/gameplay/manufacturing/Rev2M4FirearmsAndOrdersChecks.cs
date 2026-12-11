@@ -275,6 +275,9 @@ internal static class Rev2M4FirearmsAndOrdersChecks
         check(rewardOrder.IsRewardPickOpen && rewardOrder.RewardAllowance > 0, "reward pick opens on delivery");
         check(!shop.CurrentCustomer.Trade.AllowsBargainingOn(rewardVisit), "bargaining stays disabled during reward pick");
         var firstGood = shop.CustomerStock.First(i => GunOrderItemReward.GetGoodsValue(i) <= rewardOrder.RewardAllowance);
+        using var unrelated = factory.Create(StockItem.Item("scrap_metal"));
+        check(shop.TryPlacePagedCustomerProperty(unrelated) && !rewardOrder.TryTakeRewardItems(new[] { unrelated }),
+            "Independent counter stock cannot be claimed as the order's reward.");
         long beforeAllow = rewardOrder.RewardAllowance;
         long goodVal = GunOrderItemReward.GetGoodsValue(firstGood);
         check(rewardOrder.TryTakeRewardItems(new[] { firstGood }) && rewardOrder.RewardAllowance == beforeAllow - goodVal,
@@ -291,8 +294,20 @@ internal static class Rev2M4FirearmsAndOrdersChecks
             ["budget"] = 300
         };
         while (shop.Conversation.IsActive) shop.Conversation.Advance();
-        bool stayed = ((ICounterDismissal)rewardOrder).Intercept(shop, rewardVisit);
-        check(stayed && !rewardOrder.IsRewardPickOpen && !shop.CustomerStock.Any(), "dismissing reward pick removes leftover stock and triggers follow-up");
+        using (var restoredRun = GameRun.Restore(run.SaveData(), content))
+        {
+            var restoredRuntime = new ProbablyOverhaul.Runtime.ItemRuntimeContext(bus);
+            restoredRun.Mount(restoredRuntime);
+            var reopened = restoredRun.Shop;
+            reopened.Mount(restoredRuntime);
+            var order = reopened.CurrentVisit.Get<IEquipmentOrder>();
+            check(order.IsRewardPickOpen && order.RewardAllowance == rewardOrder.RewardAllowance, "Open reward pick survives save and load.");
+            reopened.CurrentVisit.Get<ICounterDismissal>().Intercept(reopened, reopened.CurrentVisit);
+            check(reopened.CustomerStock.Single().Definition.Id.Equals(unrelated.Definition.Id), "Restored commission withdraws its own physical rewards.");
+        }
+        bool stayed = rewardVisit.Get<ICounterDismissal>().Intercept(shop, rewardVisit);
+        check(stayed && !rewardOrder.IsRewardPickOpen && shop.CustomerStock.Single() == unrelated, "dismissing reward pick removes leftover stock and triggers follow-up");
+        check(shop.TryWithdrawCustomerProperty(unrelated), "Independent stock remains available to its original owner.");
         check(shop.CurrentCustomer.Trade.AllowsBargainingOn(rewardVisit), "bargaining enables after reward pick transitions to follow-up");
         var grenadeRound = factory.Create(StockItem.Item("grenade_ammo"));
         var knife = factory.Create(StockItem.Item("combat_knife"));

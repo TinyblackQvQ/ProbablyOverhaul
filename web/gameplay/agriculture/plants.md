@@ -70,6 +70,14 @@ items.Register(seedDef);
 
 ---
 
+### 修改单株作物与收获物成分
+
+从内置种子查询 `IEditableHydroponicSeed`，通过 `SetBaseCrop` 修改单株的基础作物。普通数值随种子存档。自定义采收函数对应的 `HydroponicCrop` 应先在 `AgricultureFlows.HydroponicCrops` 中登记为 `HydroponicCropDefinition`，读档时按 `hydroponic_crop` 资源 ID 恢复。模组移除该资源后，读档错误会显示缺失的 ID。
+
+从收获物查询 `IHarvestCompositionModifiers`，通过 `SetModifier(source, edit)` 提交成分调整。回调使用 `LiquidReaction` 的公开方法修改工作样本。保留同一个来源对象可替换贡献，`RemoveModifier(source)` 可单独撤回。物品保存自定义基础成分；模组在自身装配或效果恢复时重新安装行为修正。
+
+实现 `IHydroponicModuleStatus` 的水培机可为界面提供当前 `GrowingSeed` 和模块总效率、性能、质量。内置实现按物品信息版本缓存模块读数，外部组件未通知时，下一次读取最迟一秒重新采样。实际生产周期每次读取已安装模块。
+
 ## 二、植物基因 API 参考
 
 ### 1. 注册入口（`ProbablyOverhaul.Agriculture`）

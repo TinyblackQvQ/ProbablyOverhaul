@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Chemistry;
+using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Agriculture;
 using ProbablyOverhaul.Resources;
 
@@ -18,6 +19,19 @@ public interface IGrowingPlantCategoryTreatment : IItemComponent
 }
 
 public interface IHydroponicPerformanceModule : IHydroponicModule { int PerformancePercent { get; } }
+
+/// <summary>Identifies crop behaviour that a saved individual can recover from the current content batch.</summary>
+public sealed class HydroponicCropDefinition : IContentDefinition
+{
+    public ResourceId Id { get; }
+    public HydroponicCrop Crop { get; }
+    public HydroponicCropDefinition(ResourceId id, HydroponicCrop crop)
+    {
+        if (id.Kind != "hydroponic_crop") throw new ArgumentException("Expected a hydroponic_crop ID.", nameof(id));
+        Id = id;
+        Crop = crop ?? throw new ArgumentNullException(nameof(crop));
+    }
+}
 
 /// <summary>Published effective plant stats and harvest rules.</summary>
 public sealed class HydroponicCrop
@@ -166,9 +180,15 @@ public interface IItemHydroponicSeed : IItemComponent
     void Refruit();
 }
 
-public sealed class ItemHydroponicSeed : ItemComponent, IItemHydroponicSeed, IItemInfoProvider, IItemStateComponent
+public interface IEditableHydroponicSeed : IItemHydroponicSeed
+{
+    void SetBaseCrop(HydroponicCrop crop);
+}
+
+public sealed class ItemHydroponicSeed : ItemComponent, IEditableHydroponicSeed, IItemInfoProvider, IItemStateComponent
 {
     private int target;
+    private readonly HydroponicCrop initialCrop;
     private HydroponicCrop definition;
     private readonly IPlantGeneHost genome;
     private HydroponicCrop effective;
@@ -176,7 +196,11 @@ public sealed class ItemHydroponicSeed : ItemComponent, IItemHydroponicSeed, IIt
     public HydroponicCrop BaseCrop => definition;
     public void SetBaseCrop(HydroponicCrop crop)
     {
-        definition = crop ?? throw new ArgumentNullException(nameof(crop));
+        Owner?.Runtime?.RequireMainThread();
+        if (crop == null) throw new ArgumentNullException(nameof(crop));
+        if (Owner?.Components.Content != null && crop.Harvest != null && crop.Harvest != initialCrop.Harvest && FindRegisteredCrop(crop) == null)
+            throw new ArgumentException("Register custom harvest behaviour in AgricultureFlows.HydroponicCrops before assigning it.", nameof(crop));
+        definition = crop;
         effective = null;
         revision = -1;
         MarkDataChanged();
@@ -204,7 +228,7 @@ public sealed class ItemHydroponicSeed : ItemComponent, IItemHydroponicSeed, IIt
     public int SchemaVersion => 1;
 
     public ItemHydroponicSeed(HydroponicCrop crop, IPlantGeneHost genome = null)
-    { definition = crop ?? throw new ArgumentNullException(nameof(crop)); this.genome = genome; }
+    { initialCrop = definition = crop ?? throw new ArgumentNullException(nameof(crop)); this.genome = genome; }
 
     public void Grow(int progress, int healthPoints)
     {
@@ -237,9 +261,53 @@ public sealed class ItemHydroponicSeed : ItemComponent, IItemHydroponicSeed, IIt
         MarkDataChanged();
     }
 
-    public JObject SaveData() => new JObject {
-        ["target"] = target, ["progress"] = Progress, ["established"] = IsEstablished, ["health"] = HealthPoints
-    };
+    private HydroponicCropDefinition FindRegisteredCrop(HydroponicCrop crop)
+    {
+        var content = Owner?.Components.Content;
+        if (content?.Contains(AgricultureFlows.HydroponicCrops) == true)
+            foreach (var species in content.Get(AgricultureFlows.HydroponicCrops))
+                if (ReferenceEquals(species.Crop, crop)) return species;
+        return null;
+    }
+
+    public JObject SaveData()
+    {
+        var data = new JObject { ["target"] = target, ["progress"] = Progress, ["established"] = IsEstablished, ["health"] = HealthPoints };
+        if (ReferenceEquals(initialCrop, definition)) return data;
+        if (FindRegisteredCrop(definition) is { } species) data["species"] = species.Id.FullId;
+        else
+        {
+            var c = definition;
+            if (c.Harvest != null && c.Harvest != initialCrop.Harvest)
+                throw new InvalidOperationException("The seed's custom harvest behaviour is missing from AgricultureFlows.HydroponicCrops.");
+            data["crop"] = new JObject {
+                ["item"] = c.HarvestItem.FullId, ["growth"] = c.GrowthRequired, ["count"] = c.HarvestCount,
+                ["waterMl"] = c.WaterPerNight / 1000, ["limit"] = c.CustomHarvestLimit, ["nutrient"] = c.NutrientLevel,
+                ["range"] = c.NutrientRange, ["mineral"] = c.MineralUsePerStep, ["health"] = c.StartingHealth,
+                ["contaminant"] = c.ContaminantEffect, ["sensitivity"] = c.ContaminantSensitivity, ["refruit"] = c.RefruitRequired,
+                ["seeds"] = c.ReturnsSeeds, ["durable"] = c.ProducesDurableGoods, ["speciesHarvest"] = c.Harvest != null
+            };
+        }
+        return data;
+    }
+
+    private HydroponicCrop ReadCrop(JObject data)
+    {
+        if (data["species"] is { } registered)
+        {
+            var id = ResourceId.Parse((string)registered);
+            var content = Owner?.Components.Content;
+            if (content?.Contains(AgricultureFlows.HydroponicCrops) == true &&
+                content.Get(AgricultureFlows.HydroponicCrops).TryGet(id, out var species)) return species.Crop;
+            throw new ArgumentException("The saved crop definition is unavailable: " + id, nameof(data));
+        }
+        if (data["crop"] == null) return initialCrop;
+        var c = (JObject)data["crop"];
+        return new HydroponicCrop(ResourceId.Parse((string)c["item"]), (int)c["growth"], (int)c["count"], (int)c["waterMl"],
+            (bool)c["speciesHarvest"] ? initialCrop.Harvest : null, (int)c["limit"], (int)c["nutrient"], (int)c["range"],
+            (int)c["mineral"], (int)c["health"], (double)c["contaminant"], (double)c["sensitivity"], (int)c["refruit"],
+            (bool)c["seeds"], (bool)c["durable"]);
+    }
 
     public void ReadData(JObject data, int schemaVersion)
     {
@@ -253,6 +321,9 @@ public sealed class ItemHydroponicSeed : ItemComponent, IItemHydroponicSeed, IIt
         if (savedTarget < 0 || savedProgress < 0 || savedProgress > savedTarget || savedHealth > 10000 ||
             (savedTarget == 0 && (established || savedHealth != 0)))
             throw new ArgumentException("Invalid hydroponic seed state.", nameof(data));
+        definition = ReadCrop(data);
+        effective = null;
+        revision = -1;
         target = savedTarget;
         Progress = savedProgress;
         IsEstablished = established;

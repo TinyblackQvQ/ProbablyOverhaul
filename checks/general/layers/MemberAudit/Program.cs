@@ -17,11 +17,14 @@ var paths = new[] { "core", "base", "feature", "hosts", "gameplay" }
 var trees = paths.Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), path: path)).ToArray();
 // Local enum and delegate declarations and CLR scalar types resolve without loading game or Unity assemblies.
 var compilation = CSharpCompilation.Create("MemberAudit", trees, new[] { MetadataReference.CreateFromFile(typeof(object).Assembly.Location) });
+ArchitectureExamples.Verify();
+var architecture = new ArchitectureAudit(compilation);
 foreach (var syntax in trees)
 {
     string path = syntax.FilePath;
     var parts = Path.GetRelativePath("src", path).Split(Path.DirectorySeparatorChar);
     var layer = parts[0];
+    architecture.Check(syntax, violations);
     if (layer == "base" || layer == "feature") continue;
     string group = parts.Length > 2 ? layer + "/" + parts[1] : layer;
     if (!counts.TryGetValue(group, out var count)) counts[group] = count = new Counts();

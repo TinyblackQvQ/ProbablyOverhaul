@@ -15,6 +15,12 @@ namespace ProbablyOverhaul.Manufacturing;
 
 public enum BottleSize { Small, Normal, Large }
 
+/// <summary>Queries the printing rule without making a product or drawing power.</summary>
+public interface IBottlePrintAvailability
+{
+    bool CanPrint(int recipeIndex);
+}
+
 public interface IBottlePrinter : IItemComponent
 {
     int Upgrades { get; }
@@ -71,14 +77,22 @@ public readonly struct BottlePrinterExpandCheck
 
 public sealed class BottlePrinterRecipeDefinition : FunctionDefinition
 {
-    public ResourceId ProductId { get; set; }
-    public int PowerCost { get; set; }
-    public int RequiredUpgrades { get; set; }
-    public int SortOrder { get; set; }
-    public string TooltipField { get; set; }
-    public string TooltipFallback { get; set; }
-    public string ButtonKey { get; set; }
-    public string ButtonFallback { get; set; }
+    private ResourceId productId;
+    public ResourceId ProductId { get => productId; set { RequireEditable(); productId = value; } }
+    private int powerCost;
+    public int PowerCost { get => powerCost; set { RequireEditable(); powerCost = value; } }
+    private int requiredUpgrades;
+    public int RequiredUpgrades { get => requiredUpgrades; set { RequireEditable(); requiredUpgrades = value; } }
+    private int sortOrder;
+    public int SortOrder { get => sortOrder; set { RequireEditable(); sortOrder = value; } }
+    private string tooltipField;
+    public string TooltipField { get => tooltipField; set { RequireEditable(); tooltipField = value; } }
+    private string tooltipFallback;
+    public string TooltipFallback { get => tooltipFallback; set { RequireEditable(); tooltipFallback = value; } }
+    private string buttonKey;
+    public string ButtonKey { get => buttonKey; set { RequireEditable(); buttonKey = value; } }
+    private string buttonFallback;
+    public string ButtonFallback { get => buttonFallback; set { RequireEditable(); buttonFallback = value; } }
     public HandlerSlot<Func<BottlePrintRecipeContext, IGameItem>> CreateBottleHandler { get; }
 
     public BottlePrinterRecipeDefinition(ResourceId id, ResourceId productId, int powerCost, int requiredUpgrades,
@@ -153,7 +167,8 @@ public class BottlePrinterDefinition : MachineDefinition, IDeclaresSharedCompone
     private readonly I18n.TextRef upgradeHint;
 
     public IReadOnlyList<BottlePrinterRecipeDefinition> Recipes => recipes;
-    public int MaxUpgrades { get; set; }
+    private int maxUpgrades;
+    public int MaxUpgrades { get => maxUpgrades; set { RequireEditable(); maxUpgrades = value; } }
     public HandlerSlot<Func<BottlePrinterPrintCheck, bool>> PrintHandler { get; }
     public HandlerSlot<Func<BottlePrinterExpandCheck, bool>> TryExpandHandler { get; }
     public HandlerSlot<Func<WorkstationInputCheck, bool>> AcceptsInputHandler { get; }
@@ -169,8 +184,8 @@ public class BottlePrinterDefinition : MachineDefinition, IDeclaresSharedCompone
     public BottlePrinterDefinition(IReadOnlyList<BottlePrinterRecipeDefinition> recipes, I18n.TextRef[] recipeHints, I18n.TextRef upgradeHint)
         : base(StockItem.Item("bottle_printer"), ShapeGrid.Rectangle(2, 3))
     {
-        this.recipes = recipes ?? throw new ArgumentNullException(nameof(recipes));
-        this.recipeHints = recipeHints ?? throw new ArgumentNullException(nameof(recipeHints));
+        this.recipes = Array.AsReadOnly((recipes ?? throw new ArgumentNullException(nameof(recipes))).ToArray());
+        this.recipeHints = (I18n.TextRef[])(recipeHints ?? throw new ArgumentNullException(nameof(recipeHints))).Clone();
         this.upgradeHint = upgradeHint ?? throw new ArgumentNullException(nameof(upgradeHint));
         MaxUpgrades = Math.Max(9, recipes.Count > 0 ? recipes.Max(r => r.RequiredUpgrades) : 0);
         PrintHandler = CreateHandler<Func<BottlePrinterPrintCheck, bool>>("bottle_printer/can_print", static c => c.CanPrint);
@@ -276,7 +291,7 @@ public class BottleTrays : Workstation, ISocketStorage, IItemPutReceiver
     }
 }
 
-public class BottlePrinter : ItemComponent, IBottlePrinter, IManualMachineAction, IItemDropTarget, IItemStateComponent, IItemInfoProvider
+public class BottlePrinter : ItemComponent, IBottlePrinter, IBottlePrintAvailability, IManualMachineAction, IItemDropTarget, IItemStateComponent, IItemInfoProvider
 {
     public ItemDropHandlers OnDropItem { get; }
     private readonly BottlePrinterDefinition definition;
@@ -338,18 +353,29 @@ public class BottlePrinter : ItemComponent, IBottlePrinter, IManualMachineAction
     }
 
     public bool Activate() => Print(0);
-    public bool Print(BottleSize size) => Print((int)size);
+    public bool Print(BottleSize size)
+    {
+        string name = size switch { BottleSize.Small => "small", BottleSize.Normal => "normal", BottleSize.Large => "large", _ => null };
+        if (name == null) return false;
+        var id = new ResourceId(ResourceId.VanillaSource, "bottle_recipe", name);
+        for (int i = 0; i < recipes.Count; i++)
+            if (recipes[i].Id.Equals(id)) return Print(i);
+        return false;
+    }
+
+    public bool CanPrint(int index)
+    {
+        if (printing || (uint)index >= (uint)recipes.Count) return false;
+        var recipe = recipes[index];
+        if (trays.GetSlot(0).Item?.TryGet<IItemPower>(out var power) != true || !power.CanSupply(recipe.PowerCost)) return false;
+        return definition.PrintHandler.Value(new BottlePrinterPrintCheck(this, recipe, index, recipe.RequiredUpgrades <= Upgrades));
+    }
 
     public bool Print(int index)
     {
         Owner.Runtime?.RequireMainThread();
-        if ((uint)index >= (uint)recipes.Count) return false;
+        if (!CanPrint(index)) return false;
         var recipe = recipes[index];
-        bool baseReady = !printing && recipe.RequiredUpgrades <= Upgrades &&
-            trays.GetSlot(0).Item is IGameItem cell &&
-            cell.TryGet<IItemPower>(out var power) &&
-            power.CanSupply(recipe.PowerCost);
-        if (!definition.PrintHandler.Value(new BottlePrinterPrintCheck(this, recipe, index, baseReady))) return false;
         if (printing || trays.GetSlot(0).Item is not IGameItem verifiedCell ||
             !verifiedCell.TryGet<IItemPower>(out var verifiedPower) || !verifiedPower.CanSupply(recipe.PowerCost))
             return false;
@@ -408,11 +434,19 @@ public class BottlePrinter : ItemComponent, IBottlePrinter, IManualMachineAction
     }
 }
 
-public class BottlePrinterPanel : ItemComponent, IMachineInventoryPanel, IMachineSectionLayout, IItemPanelCommands, IItemPanelCommandRevision
+public class BottlePrinterPanel : ItemComponent, IMachineInventoryPanel, IMachineSectionLayout, IItemContentBinding, IItemPanelCommands, IItemPanelCommandRevision
 {
     private readonly BottleTrays trays;
     private readonly IReadOnlyList<BottlePrinterRecipeDefinition> recipes;
     private MachineSectionLayout sectionLayout;
+    private Content.PublishedDefinitions<MachineSectionType> sectionTypes;
+    void IItemContentBinding.BindContent(Content.FlowResults content)
+    {
+        sectionTypes = content.Get(Content.BuiltInFlows.MachineSectionTypes);
+        sectionLayout = null;
+    }
+    private MachineSectionType Resolve(MachineSectionType type) =>
+        sectionTypes != null && sectionTypes.TryGet(type.Id, out var registered) ? registered : type;
 
     public BottlePrinterPanel(BottleTrays trays, IReadOnlyList<BottlePrinterRecipeDefinition> recipes)
     {
@@ -422,8 +456,8 @@ public class BottlePrinterPanel : ItemComponent, IMachineInventoryPanel, IMachin
 
     private MachineSectionLayout EnsureLayout() => sectionLayout ??= new MachineSectionLayout(new SlotsHandler[]
     {
-        new GridSlotsHandler(() => trays.Slots, new SlotGrid(0, 1, 1), MachineSectionTypes.Power, null, () => trays),
-        new GridSlotsHandler(() => trays.Slots, BottleTrays.Output, MachineSectionTypes.Output, null, () => trays)
+        new GridSlotsHandler(() => trays.Slots, new SlotGrid(0, 1, 1), Resolve(MachineSectionTypes.Power), null, () => trays),
+        new GridSlotsHandler(() => trays.Slots, BottleTrays.Output, Resolve(MachineSectionTypes.Output), null, () => trays)
     });
 
     public IReadOnlyDictionary<MachineSectionType, SlotsHandler> Sections => EnsureLayout().Sections;
@@ -444,11 +478,20 @@ public class BottlePrinterPanel : ItemComponent, IMachineInventoryPanel, IMachin
     public int Revision => unchecked(trays.Slots.Version + CommandRevision);
     public bool TryGetPlacement(IGameItem item, out SlotPlacement placement) => trays.Slots.TryGetPlacement(item, out placement);
 
-    public int CommandRevision => Owner.Get<IBottlePrinter>().Upgrades;
+    public int CommandRevision
+    {
+        get
+        {
+            var cell = trays.GetSlot(0).Item;
+            int charge = cell?.TryGet<IItemPower>(out var power) == true ? power.Available : -1;
+            return HashCode.Combine(Owner.Components.InformationVersion, cell?.Components.InformationVersion ?? 0, charge);
+        }
+    }
     public int Count => recipes.Count;
     public string TitleKey => "mech_bottle_printer_label_control";
     public string LabelKey(int index) => (uint)index < (uint)recipes.Count ? recipes[index].ButtonKey : null;
-    public bool CanExecute(int index) => (uint)index < (uint)recipes.Count && recipes[index].RequiredUpgrades <= CommandRevision;
+    public bool CanExecute(int index) => (uint)index < (uint)recipes.Count &&
+        (Owner.Get<IBottlePrinter>() is IBottlePrintAvailability printer ? printer.CanPrint(index) : recipes[index].RequiredUpgrades <= Owner.Get<IBottlePrinter>().Upgrades);
     public string Label(int index) => (uint)index < (uint)recipes.Count ? recipes[index].ButtonFallback : null;
     public bool Execute(int index) => Owner.Get<IBottlePrinter>().Print(index);
 }

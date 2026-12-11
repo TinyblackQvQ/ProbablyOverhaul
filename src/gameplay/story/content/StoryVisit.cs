@@ -73,7 +73,7 @@ internal sealed class StoryVisit
             conversation.Binding = shop.Conversation.Open(model, () =>
             {
                 onEnd?.Invoke(shop, scope);
-                if (trade == null) shop.TryDismissCustomer();
+                if (ReferenceEquals(shop.CurrentVisit, visit) && shop.CurrentCustomer.Trade == null) shop.TryDismissCustomer();
                 if (!recurring) scope.Finish();
             });
         }

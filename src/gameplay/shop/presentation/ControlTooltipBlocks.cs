@@ -148,7 +148,9 @@ public static class ControlTooltipBlocks
         }
     }
 
-    internal static IReadOnlyList<ControlTooltipBlockDefinition> Defaults { get; } = Array.AsReadOnly(new[]
+    internal static IReadOnlyList<ControlTooltipBlockDefinition> Defaults { get; } = CreateDefaults();
+
+    private static IReadOnlyList<ControlTooltipBlockDefinition> CreateDefaults() => Array.AsReadOnly(new[]
     {
         new ControlTooltipBlockDefinition(Default, 100, static (ctx, writer) =>
         {
@@ -164,7 +166,7 @@ public static class ControlTooltipBlocks
     {
         plan.OnRegister(BuiltInFlows.ControlTooltipBlocks, static writer =>
         {
-            foreach (var block in Defaults) writer.Register(block);
+            foreach (var block in CreateDefaults()) writer.Register(block);
         });
     }
 

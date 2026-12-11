@@ -155,6 +155,8 @@ public static class ContentEdits
 
 需要改一个函数时，`writer.ReplaceMain(definition.Handler, callback)` 替换主函数，`writer.Edit(definition.Handler).RegBefore(...)` 和 `RegAfter(...)` 在同一函数上登记有序钩子。已被替换或移除的定义不能再编辑。
 
+当物品装配取决于其他注册流的函数槽时，可在 `ItemWriter.BindPublishedDefinitions` 登记一次匹配操作。该操作在所有函数的前置、主函数及后置回调绑定后，逐一接收最终的物品定义；可对匹配的定义调用 `Extend`。例如冷藏规则在这个阶段选择商品，后续每个商品实例直接执行已选中的装配操作。
+
 ### 特性自动收集（`ContentEntryAttribute` & `IContentEntryAdapter<T>`）
 
 ```csharp

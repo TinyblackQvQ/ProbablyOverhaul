@@ -15,23 +15,23 @@ internal static class MarketContent
             writer.Edit(writer.Shop.SupplierMarketAdjustment).RegAfter(static (ref FunctionCall<SupplierQuote, decimal> call) =>
             {
                 var quote = call.Arguments;
-                call.Result += quote.Shop.GetMarket()?.PricePercent(quote.Item, quote.Explain) ?? 0;
+                call.Result += quote.Shop.GetMarketPrices()?.PricePercent(quote.Item, quote.Explain) ?? 0;
             }));
         plan.OnRegister(BuiltInFlows.OutsideDestinations, writer =>
             writer.Edit(writer.Shop.OpenTransit).RegBefore(static (ref FunctionCall<ShopSession, bool> call) =>
             {
-                if (call.Arguments.GetMarket()?.TransitClosed == true) call.Return(false);
+                if (call.Arguments.GetMarketEvents()?.TransitClosed == true) call.Return(false);
             }));
         plan.OnRegister(BuiltInFlows.OutsideDestinations, writer =>
             writer.Edit(writer.Shop.EnterDestination).RegBefore(static (ref FunctionCall<(ShopSession Shop, OutsideDestinationDefinition Destination), bool> call) =>
             {
                 var (shop, destination) = call.Arguments;
-                if (shop.GetMarket()?.ActiveOutings(shop, destination.Id).Any(e => e.ClosesDestination) == true) call.Return(false);
+                if (shop.GetOutingEvents()?.ActiveOutings(shop, destination.Id).Any(e => e.ClosesDestination) == true) call.Return(false);
             }));
         plan.OnRegister(BuiltInFlows.MarketEvents, writer => writer.OnShopCreated(shop =>
-            shop.Events.Subscribe<OpeningMarketDay>(day => shop.Get<ShopCalendar>().LearnMarketDates(day.Calendar))));
+            shop.Events.Subscribe<OpeningMarketDay>(day => shop.Get<ShopCalendar>().LearnMarketDates(day.Events))));
         plan.OnRegister(BuiltInFlows.MarketEvents, writer => writer.OnShopCreated(shop =>
-            shop.GeneratingMarketVisitors += static (s, queue) => s.GetMarket()?.GenerateVisitors(s, queue)));
+            shop.GeneratingMarketVisitors += static (s, queue) => s.GetMarketEvents()?.GenerateVisitors(s, queue)));
         WorldMarketCalendar.RegisterWorld(plan);
         MarketVisitors.Register(plan);
         MarketTradeGuests.Register(plan);

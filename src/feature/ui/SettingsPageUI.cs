@@ -39,46 +39,53 @@ public class SettingControlContext
     }
 
     public string Text(string key, string fallback) => Translate?.Invoke("UI", key) ?? fallback;
+
+    /// <summary>Refresh this row while it is visible, including after a hidden page reopens.</summary>
+    public void Watch(Setting setting, Action refresh)
+    {
+        if (setting == null) throw new ArgumentNullException(nameof(setting));
+        if (refresh == null) throw new ArgumentNullException(nameof(refresh));
+        Row.gameObject.AddComponent<SettingRowBinding>().Bind(setting, refresh);
+    }
 }
 
 public delegate void SettingSlotRenderer(SettingControlContext context);
 public delegate void SettingSlotRenderer<in TData>(SettingControlContext context, TData data);
 
-/// <summary>Global type-indexed registry mapping <see cref="SettingSlot{TData}"/> descriptors and value types to UI controls.</summary>
+/// <summary>Register controls from the active settings flow. Standalone registries expose their own Controls.</summary>
 public static class SettingControlRegistry
 {
-    private static readonly Dictionary<Type, SettingSlotRenderer> ByDescriptor = new();
-    private static readonly Dictionary<Type, SettingSlotRenderer> ByValueType = new();
-    private static readonly object Sync = new();
+    [ThreadStatic] internal static SettingControlBindings Current;
+    private static SettingControlBindings Active => Current ?? throw new InvalidOperationException(
+        "Register controls in the settings flow or use the owning SettingsRegistry.Controls.");
+    public static void Register<TData>(SettingSlotRenderer<TData> render) => Active.Register(render);
+    public static void RegisterValueType<TValue>(SettingSlotRenderer render) => Active.RegisterValueType<TValue>(render);
+}
 
-    public static void Register<TData>(SettingSlotRenderer<TData> render)
+/// <summary>Control renderers belonging to one settings catalogue.</summary>
+public sealed class SettingControlBindings
+{
+    private readonly SettingsRegistry owner;
+    private readonly Dictionary<Type, SettingSlotRenderer> descriptors = new();
+    private readonly Dictionary<Type, SettingSlotRenderer> values = new();
+    internal SettingControlBindings(SettingsRegistry owner) => this.owner = owner;
+
+    public void Register<TData>(SettingSlotRenderer<TData> render)
     {
+        owner.RequireOpen();
         if (render == null) throw new ArgumentNullException(nameof(render));
-        lock (Sync)
-            ByDescriptor[typeof(TData)] = ctx =>
-            {
-                if (ctx.Setting.Slot is SettingSlot<TData> typed) render(ctx, typed.Data);
-                else if (ctx.Setting.Slot?.BoxedData is TData data) render(ctx, data);
-            };
+        descriptors[typeof(TData)] = context => render(context, (TData)context.Setting.Slot.BoxedData);
     }
 
-    public static void RegisterValueType<TValue>(SettingSlotRenderer render)
+    public void RegisterValueType<TValue>(SettingSlotRenderer render)
     {
-        if (render == null) throw new ArgumentNullException(nameof(render));
-        lock (Sync) ByValueType[typeof(TValue)] = render;
+        owner.RequireOpen();
+        values[typeof(TValue)] = render ?? throw new ArgumentNullException(nameof(render));
     }
 
-    internal static bool TryGetDescriptorRenderer(Type dataType, out SettingSlotRenderer renderer)
-    {
-        if (dataType == null) { renderer = null; return false; }
-        lock (Sync) return ByDescriptor.TryGetValue(dataType, out renderer);
-    }
-
-    internal static bool TryGetValueRenderer(Type valueType, out SettingSlotRenderer renderer)
-    {
-        if (valueType == null) { renderer = null; return false; }
-        lock (Sync) return ByValueType.TryGetValue(valueType, out renderer);
-    }
+    internal bool TryResolve(Setting setting, out SettingSlotRenderer renderer) =>
+        (setting.Slot?.DataType is Type type && descriptors.TryGetValue(type, out renderer))
+        || values.TryGetValue(setting.ValueType, out renderer);
 }
 
 /// <summary>Auto-generated scrollable settings window backed by <see cref="SettingsRegistry"/> and <see cref="ISettingSlot"/>.</summary>
@@ -259,7 +266,11 @@ public static class SettingsPageUI
 
         var resolvedFont = font ?? TMP_Settings.defaultFontAsset;
         for (int i = contentRoot.childCount - 1; i >= 0; i--)
-            UnityEngine.Object.Destroy(contentRoot.GetChild(i).gameObject);
+        {
+            var child = contentRoot.GetChild(i).gameObject;
+            child.SetActive(false);
+            UnityEngine.Object.Destroy(child);
+        }
 
         SettingGroup currentGroup = null;
         string currentSource = null;
@@ -376,37 +387,33 @@ public static class SettingsPageUI
     private static void RenderControl(SettingControlContext ctx)
     {
         var setting = ctx.Setting;
-        if (setting.Slot != null && SettingControlRegistry.TryGetDescriptorRenderer(setting.Slot.DataType, out var custom))
+        if (ctx.Registry.Controls.TryResolve(setting, out var custom))
         {
             custom(ctx);
             return;
         }
-        if (SettingControlRegistry.TryGetValueRenderer(setting.ValueType, out var valueCustom))
-        {
-            valueCustom(ctx);
-            return;
-        }
 
-        if (setting.Slot is SettingSlot<IntSetting> intSlot && setting is Setting<int> intSetting)
+        if (TryRenderAllowedChoices(ctx, setting, explicitOnly: true)) return;
+        if (setting.Slot?.BoxedData is IntSetting intSlot && setting is Setting<int> intSetting)
         {
-            RenderIntSetting(ctx, intSetting, intSlot.Data);
+            RenderIntSetting(ctx, intSetting, intSlot);
             return;
         }
-        if (setting.Slot is SettingSlot<FloatSetting> floatSlot)
+        if (setting.Slot?.BoxedData is FloatSetting floatSlot)
         {
-            if (setting is Setting<float> f) { RenderFloatSetting(ctx, f, floatSlot.Data); return; }
-            if (setting is Setting<double> d) { RenderDoubleSetting(ctx, d, floatSlot.Data); return; }
-            if (setting is Setting<decimal> m) { RenderDecimalSetting(ctx, m, floatSlot.Data); return; }
+            if (setting is Setting<float> f) { RenderFloatSetting(ctx, f, floatSlot); return; }
+            if (setting is Setting<double> d) { RenderDoubleSetting(ctx, d, floatSlot); return; }
+            if (setting is Setting<decimal> m) { RenderDecimalSetting(ctx, m, floatSlot); return; }
         }
-        if (setting is Setting<bool> b) { RenderBoolSetting(ctx, b, (setting.Slot as SettingSlot<BoolSetting>)?.Data); return; }
+        if (setting is Setting<bool> b) { RenderBoolSetting(ctx, b, setting.Slot?.BoxedData as BoolSetting); return; }
         if (setting is Setting<int> plainInt) { RenderIntSetting(ctx, plainInt, new IntSetting { Min = 0, Max = 100, HasProgressBarSlider = false, HasTextInput = true }); return; }
         if (setting is Setting<float> plainFloat) { RenderFloatSetting(ctx, plainFloat, new FloatSetting { Min = 0f, Max = 1f, Step = 0.05f, HasProgressBarSlider = true, HasTextInput = true }); return; }
         if (setting is Setting<double> plainDouble) { RenderDoubleSetting(ctx, plainDouble, new FloatSetting { Min = 0f, Max = 10f, Step = 0.1f, HasProgressBarSlider = false, HasTextInput = true }); return; }
         if (setting is Setting<decimal> plainDecimal) { RenderDecimalSetting(ctx, plainDecimal, new FloatSetting { Min = 0f, Max = 10f, Step = 0.1f, HasProgressBarSlider = false, HasTextInput = true }); return; }
-        if (setting is Setting<KeyCode> keySetting) { RenderKeySetting(ctx, keySetting, (setting.Slot as SettingSlot<KeySetting>)?.Data ?? new KeySetting()); return; }
-        if (setting is Setting<string> strSetting) { RenderTextSetting(ctx, strSetting, (setting.Slot as SettingSlot<TextSetting>)?.Data ?? new TextSetting()); return; }
+        if (setting is Setting<KeyCode> keySetting) { RenderKeySetting(ctx, keySetting, (setting.Slot?.BoxedData as KeySetting) ?? new KeySetting()); return; }
+        if (setting is Setting<string> strSetting) { RenderTextSetting(ctx, strSetting, (setting.Slot?.BoxedData as TextSetting) ?? new TextSetting()); return; }
 
-        if (TryRenderAllowedChoices(ctx, setting)) return;
+        if (TryRenderAllowedChoices(ctx, setting, explicitOnly: false)) return;
         CreateReadoutLabel(ctx.ControlHost, ctx.Font, setting.ValueType.Name, 120);
     }
 
@@ -425,8 +432,7 @@ public static class SettingsPageUI
             label.text = on ? (data?.OnLabel ?? ctx.Text("on", "ON")) : (data?.OffLabel ?? ctx.Text("off", "OFF"));
             face.color = on ? AccentFill : ControlBackground;
         }
-        Sync();
-        setting.Changed += _ => { if (btn != null) Sync(); };
+        ctx.Watch(setting, Sync);
     }
 
     private static void RenderIntSetting(SettingControlContext ctx, Setting<int> setting, IntSetting data)
@@ -486,8 +492,7 @@ public static class SettingsPageUI
         if (!data.HasTextInput || data.Format != null || !string.IsNullOrEmpty(data.Suffix))
             readout = CreateReadoutLabel(ctx.ControlHost, ctx.Font, FormatInt(setting.ConfiguredValue), 58);
 
-        Sync(setting.ConfiguredValue);
-        setting.Changed += v => { if (!syncing && ctx.ControlHost != null) Sync(v); };
+        ctx.Watch(setting, () => { if (!syncing) Sync(setting.ConfiguredValue); });
     }
 
     private static void RenderFloatSetting(SettingControlContext ctx, Setting<float> setting, FloatSetting data) =>
@@ -580,11 +585,9 @@ public static class SettingsPageUI
         if (!data.HasTextInput || data.FormatValue != null || !string.IsNullOrEmpty(data.Suffix))
             readout = CreateReadoutLabel(ctx.ControlHost, ctx.Font, FormatFloat(toFloat(setting.ConfiguredValue)), 56);
 
-        Sync(setting.ConfiguredValue);
-        UpdateInteractable();
         if (inheritSetting != null)
-            inheritSetting.Changed += _ => { if (ctx.ControlHost != null) UpdateInteractable(); };
-        setting.Changed += v => { if (!syncing && ctx.ControlHost != null) Sync(v); };
+            ctx.Watch(inheritSetting, UpdateInteractable);
+        ctx.Watch(setting, () => { if (!syncing) Sync(setting.ConfiguredValue); });
     }
 
     private static void RenderTextSetting(SettingControlContext ctx, Setting<string> setting, TextSetting data)
@@ -595,7 +598,10 @@ public static class SettingsPageUI
         {
             if (setting.SetValue(val ?? "")) ctx.OnValueEdited?.Invoke();
         });
-        setting.Changed += v => { if (input != null && input.text != v) input.SetTextWithoutNotify(v ?? ""); };
+        ctx.Watch(setting, () =>
+        {
+            if (input.text != setting.ConfiguredValue) input.SetTextWithoutNotify(setting.ConfiguredValue ?? "");
+        });
     }
 
     private static void RenderKeySetting(SettingControlContext ctx, Setting<KeyCode> setting, KeySetting data)
@@ -619,15 +625,12 @@ public static class SettingsPageUI
         capture.AllowMouse = data.AllowMouse;
         capture.AllowJoystick = data.AllowJoystick;
         capture.ClearOnEscape = data.ClearOnEscape;
-        setting.Changed += v => { if (label != null && !capture.Capturing) label.text = v.ToString(); };
+        ctx.Watch(setting, () => { if (!capture.Capturing) label.text = setting.ConfiguredValue.ToString(); });
     }
 
-    private static bool TryRenderAllowedChoices(SettingControlContext ctx, Setting setting)
+    private static bool TryRenderAllowedChoices(SettingControlContext ctx, Setting setting, bool explicitOnly)
     {
-        var list = setting.AllowedBoxedValues;
-        if (list == null || list.Count == 0) return false;
-
-        var choiceData = (setting.Slot as SettingSlot<ChoiceSetting>)?.Data;
+        if (!ChoiceSetting.TryRead(setting, explicitOnly, out var list, out var choiceData)) return false;
         var btn = CreateActionButton(ctx.ControlHost, ctx.Font, "", 150, 28, () =>
         {
             var cur = setting.BoxedConfiguredValue;
@@ -643,8 +646,7 @@ public static class SettingsPageUI
             var cur = setting.BoxedConfiguredValue;
             label.text = choiceData?.FormatOption != null ? choiceData.FormatOption(cur) : cur?.ToString() ?? "";
         }
-        Sync();
-        setting.BoxedChanged += () => { if (label != null) Sync(); };
+        ctx.Watch(setting, Sync);
         return true;
     }
 

@@ -166,8 +166,7 @@ public static class LiquidTransfer
             }
             if (hasLabel)
             {
-                int emptyPurity = label is WaterQualityLabel customLabel ? customLabel.DefaultDeclaredPurity : 9850;
-                if (remaining.Volume == 0) label.SetLabel(emptyPurity, false);
+                if (remaining.Volume == 0) label.ResetAfterEmpty();
                 else label.StripTested = tested && (exposed || WaterQualityLabel.MatchesPurity(from.Contents, declared));
             }
             if (source.Definition is LiquidBottleDefinition sourceDef || target.Definition is LiquidBottleDefinition)

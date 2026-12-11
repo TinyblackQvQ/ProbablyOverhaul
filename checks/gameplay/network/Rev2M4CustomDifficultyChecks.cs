@@ -24,6 +24,7 @@ internal static class Rev2M4CustomDifficultyChecks
         {
             plan.OnRegister(BuiltInFlows.Difficulties, w =>
             {
+                w.Get(CustomDifficultyContent.NormalDifficultyId).TradeFavorRate = 0.08m;
                 var preset = w.Get(ResourceId.Parse("ps::difficulty/normal")).CloneWithId(ResourceId.Parse("testmod::difficulty/normal"));
                 preset.Order = 210;
                 preset.StartingRent = 330;
@@ -369,7 +370,6 @@ internal static class Rev2M4CustomDifficultyChecks
         Assert(code.Contains(";lou_demand=1400", StringComparison.Ordinal), "mod setting exported in PSD1");
         var imported = CustomDifficultyContent.CreateState(content.NewGame, content.Results);
         Assert(imported.TryImport(code) && imported.BuildDefinition().LouDemandValue == 1400, "mod setting round-trips and writes rule");
-        content.NewGame.GetDifficulty(CustomDifficultyContent.NormalDifficultyId).TradeFavorRate = 0.08m;
         imported.ResetToPreset("hard");
         imported.SetValue("trade_favor", 1f);
         Assert(imported.BuildDefinition().TradeFavorRate == 0.08m, "enabling trade_favor reads normal preset TradeFavorRate dynamically");

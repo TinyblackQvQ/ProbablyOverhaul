@@ -24,6 +24,7 @@ public abstract class FunctionWriter
 
     public void ReplaceMain<T>(HandlerSlot<T> slot, T main) where T : Delegate
     {
+        slot = slot?.ForWriter(this);
         RequireFunction(slot);
         if (main == null) throw new ArgumentNullException(nameof(main));
         RecordReplacement(slot);
@@ -57,6 +58,7 @@ public abstract class FunctionWriter
         Func<T, Func<TArgs, TResult>> unpack, Func<Func<TArgs, TResult>, T> pack) where T : Delegate
     {
         if (unpack == null || pack == null) throw new ArgumentNullException(unpack == null ? nameof(unpack) : nameof(pack));
+        slot = slot?.ForWriter(this);
         RequireFunction(slot);
         return new FunctionRegistration<TArgs, TResult>((hook, order) =>
         {

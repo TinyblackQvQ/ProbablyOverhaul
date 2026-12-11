@@ -27,9 +27,10 @@ public sealed class PlayerOuting : IHostStateComponent, IHostComponentLifetime
     public bool IsOnGround(IGameItem item) => Ground != null && ReferenceEquals(ItemRootHolder(item), Ground);
     internal static ISlotStorageOwner ItemRootHolder(IGameItem item)
     {
-        while (item?.Components.InventoryHolder is SlotStorage storage)
+        while (item?.Components.InventoryHolder is SlotStorage or IIndependentItemStorage)
         {
-            if (storage.Holder is not IItemOwnedComponent nested) return storage.Holder;
+            var holder = item.ImmediateHolder();
+            if (holder is not IItemOwnedComponent nested) return holder;
             item = nested.Owner;
         }
         return null;

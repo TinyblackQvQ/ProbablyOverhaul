@@ -11,6 +11,8 @@ static class SlotReviewChecks
     { try { action(); } catch (T) { assertions++; return; } throw new Exception("Expected " + typeof(T).Name); }
     internal static void Run()
     {
+        var constructor = typeof(SlotPlacement).GetConstructor(new[] { typeof(IGameItem), typeof(int), typeof(int), typeof(bool) });
+        Check(constructor != null, "an external inventory can construct a public slot placement");
         var registry = new ItemRegistry(); var factory = new ItemFactory(registry);
         var moduleId = new ResourceId("review", "item", "module");
         var singleId = new ResourceId("review", "item", "single");

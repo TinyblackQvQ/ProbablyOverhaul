@@ -196,7 +196,7 @@ public sealed class ItemFactory : IItemFactory
     }
     private GameItem Construct(ItemDefinition definition, JObject restoredData, Action<IGameItem> initialize = null)
     {
-        var item = definition.Assemble(registry.AllocateInstanceId(), this, registry.AssemblyFor(definition), registry.InfoBuilders, registry.CategoriesFor(definition));
+        var item = definition.Assemble(registry.AllocateInstanceId(), this, registry.AssemblyFor(definition), registry.InfoBuilders, registry.CategoriesFor(definition), registry.Content);
         try
         {
             if (restoredData == null) definition.InitializeNewItem(item);
@@ -262,10 +262,10 @@ public sealed class ItemFactory : IItemFactory
         var changes = item.Categories.ParseChanges(data["categoryChanges"]);
         var customName = ReadOptionalText(data, "customName");
         var customDescription = ReadOptionalText(data, "customDescription");
-        if (item is GameItem concrete)
+        if (item is IItemValueOverride editableValue)
         {
             if (data["customUnitValue"] is { Type: not JTokenType.Integer }) throw new ArgumentException("Expected an integer customUnitValue.");
-            concrete.CustomUnitValue = data.Value<long?>("customUnitValue");
+            editableValue.CustomUnitValue = data.Value<long?>("customUnitValue");
         }
         item.CustomName = customName;
         item.CustomDescription = customDescription;

@@ -39,7 +39,7 @@
 
 ### 1. 构建主工程与 Mod 发布包
 
-需要 **.NET SDK 7.0**（`7.0.401`）以及本机安装好的《Probably Stolen》。复制仓库根目录的 `.env.example` 为 `.env` 并填写 `GAME_DIR`（也可通过环境变量 `GAME_DIR` / `MANAGED_DIR` 或 `-p:GameDir=<目录>` / `-p:ManagedDir=<目录>` 显式指定）：
+需要 **.NET SDK 10.0.405**（仓库 `global.json` 固定）以及本机安装好的《Probably Stolen》。复制仓库根目录的 `.env.example` 为 `.env` 并填写 `GAME_DIR`（也可通过环境变量 `GAME_DIR` / `MANAGED_DIR` 或 `-p:GameDir=<目录>` / `-p:ManagedDir=<目录>` 显式指定）：
 
 ```powershell
 # 编译独立辅助工程

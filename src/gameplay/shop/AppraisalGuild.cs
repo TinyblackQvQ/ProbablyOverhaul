@@ -100,7 +100,7 @@ internal static class AppraisalGuild
             if (AppraisalClient.Rank(shop)>=rank) return;
             shop.Player.AddCredits(-price);
             flags.Set("appraisal.rank",rank); flags.Set("appraisal.progress",0); flags.Set("appraisal.promotionDay",0);
-            var certificates=shop.OwnedItems().Where(i=>i.TryGet<IDisplayVisitor>(out var rule) && rule is AppraisalCertificate).ToArray();
+            var certificates=shop.OwnedItems().Where(i=>i.TryGet<IAppraisalCertificate>(out _)).ToArray();
             var area=ShopArea.Storage;
             if (certificates.Length>0)
                 foreach (var location in new[]{ShopArea.DisplayCase,ShopArea.Counter,ShopArea.FrontCounter,ShopArea.Dossier})

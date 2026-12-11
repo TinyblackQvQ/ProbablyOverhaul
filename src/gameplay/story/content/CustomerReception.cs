@@ -102,7 +102,6 @@ public static class CustomerReception
         if (customer.Id.Equals(Arthur)) customer.RandomWarrant = ArthurNotice;
         if (!vanillaProfiles.TryGetValue(customer.Id, out var baseline)) baseline = CustomerReceptionProfile.Ordinary;
         customer.RequiresVisitBeforeClosing = baseline.Required;
-        if (baseline.FixedPrices && customer.Trade != null) customer.Trade.AllowsBargaining = false;
         customer.Extend((shop, visit) =>
         {
             if (shop?.Catalog?.Results != null &&

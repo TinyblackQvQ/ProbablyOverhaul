@@ -122,7 +122,7 @@ static class Program
         MeasurePopulation();
         item.Destroy(); item.OnFixedUpdate(100);
         Expect<ObjectDisposedException>(() => component.SetTemperature(30));
-        Console.WriteLine($"PASS {assertions} core/gameplay assertions. Offline .NET7; no native API replacement or Unity frame-rate claim.");
+        Console.WriteLine($"PASS {assertions} core/gameplay assertions. offline {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}; no native API replacement or Unity frame-rate claim.");
     }
 
     static void CheckSlots(ItemFactory factory, IGameItem item, LiquidContainer liquid, ProbablyOverhaul.Chemistry.Chemical a)

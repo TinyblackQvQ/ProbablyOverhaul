@@ -77,9 +77,15 @@ public sealed class RegistrationPlan
         {
             var reg = writer is ContentContext ctx ? ctx.Registration : null;
             var prev = reg?.CurrentMod;
+            var previousControls = Presentation.SettingControlRegistry.Current;
+            Presentation.SettingControlRegistry.Current = (writer as SettingsWriter)?.Settings.Controls;
             if (reg != null) reg.CurrentMod = module;
             try { action(writer, results); }
-            finally { if (reg != null) reg.CurrentMod = prev; }
+            finally
+            {
+                Presentation.SettingControlRegistry.Current = previousControls;
+                if (reg != null) reg.CurrentMod = prev;
+            }
         };
     }
     public void OnRegister<TWriter, TResult>(ContentFlow<TWriter, TResult> key, Action<TWriter> action)

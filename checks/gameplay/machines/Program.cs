@@ -14,6 +14,7 @@ using ProbablyOverhaul.NewGame;
 using ProbablyOverhaul.Resources;
 
 using var bus = new EventBus(error => throw error);
+RetailPowerChecks.Run(bus);
 var content = new ContentRegistration(new ItemRegistry(), bus);
 var mod = new EffectContributor();
 content.Load(new ContentMod[] { new BaseGameContent(), mod });

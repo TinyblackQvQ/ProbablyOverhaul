@@ -9,6 +9,7 @@ using ProbablyOverhaul.Players;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Shop;
 
+CassettePlaybackChecks.Run();
 using var events = new EventBus(error => throw error);
 var content = new ContentRegistration(new ItemRegistry(), events);
 var fixture = new Services();

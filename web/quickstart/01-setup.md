@@ -3,7 +3,7 @@
 ProbablyOverhaul 模组使用标准 C# 类库（目标框架 `netstandard2.1`）编写，不需要安装 Unity 编辑器。
 
 你需要准备：
-- **.NET SDK 7.0**（推荐使用 `7.0.401`，项目目标框架为 `netstandard2.1`）
+- **.NET SDK 10.0.405**（由仓库 `global.json` 固定；Mod 仍以 `netstandard2.1` 为目标）
 - 本机安装好的《Probably Stolen》
 - 已安装的 **ProbablyOverhaul** 模组包（位于游戏目录的 `Mods/ProbablyOverhaul/`）
 

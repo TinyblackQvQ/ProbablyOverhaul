@@ -8,7 +8,6 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 // New core contracts only. Sample capabilities below do not convert any native TagState API.
-CheckModifiableProperty();
 var id = new ResourceId("example", "item", "test_item");
 var registry = new ItemRegistry();
 var factory = new ItemFactory(registry);
@@ -269,39 +268,9 @@ void Measure(bool extras)
     for (int i = 0; i < 1000; i++) measuredFactory.Create(measured.Id).Destroy();
     timer.Stop();
     long creationBytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
-    Console.WriteLine($"Offline .NET 7: components={target.Components.Count}; firstCreateMs={firstMs:F4}, firstCreateBytes={firstBytes}; " +
+    Console.WriteLine($"offline {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}: components={target.Components.Count}; firstCreateMs={firstMs:F4}, firstCreateBytes={firstBytes}; " +
         $"hitReads=200000, misses=200000, queryMs={queryMs:F3}, queryBytes={queryBytes}; " +
         $"createDestroyCycles=1000, cycleMs={timer.Elapsed.TotalMilliseconds:F3}, cycleBytes={creationBytes}");
-}
-
-static void CheckModifiableProperty()
-{
-    int reductions = 0, changes = 0;
-    var stat = new ModifiableProperty<int>(1, (total, digit) => { reductions++; return checked(total * 10 + digit); });
-    stat.Changed += (previous, current) => { Check(stat.Value == current && previous != current, "notify after commit"); changes++; };
-    IWritableBaseProperty<int> writable = stat;
-    IModifiableProperty<int> view = writable;
-    var first = new object();
-    var second = new object();
-    view.SetModifier(first, 2);
-    view.SetModifier(second, 3);
-    view.SetModifier(first, 4);
-    writable.SetBase(2);
-    Check(view.Value == 243 && changes == 4, "replace one source in place and change base under active contributions");
-    Expect<OverflowException>(() => view.SetModifier(first, int.MaxValue));
-    Expect<OverflowException>(() => writable.SetBase(int.MaxValue));
-    view.RemoveModifier(new object());
-    Check(writable.BaseValue == 2 && view.Value == 243 && changes == 4, "failed writes preserve sources, base and result");
-    long start = GC.GetAllocatedBytesForCurrentThread();
-    int calls = reductions, sum = 0;
-    for (int i = 0; i < 100_000; i++) sum += view.Value;
-    long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
-    Check(sum == 24_300_000 && calls == reductions && bytes == 0, "reads use the cached value without allocation");
-    view.RemoveModifier(second);
-    Check(view.Value == 24, "prior rejected replacement left the original source intact");
-    view.RemoveModifier(first);
-    writable.SetBase(2);
-    Check(view.Value == 2 && changes == 6, "last removal returns to base, unchanged result is silent");
 }
 
 static void Check(bool condition, string contract) { if (!condition) throw new Exception(contract); }

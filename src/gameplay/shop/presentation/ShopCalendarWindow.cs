@@ -280,8 +280,8 @@ public class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWindow, IWi
         }
         var ordinary = MarketColor(0);
         var innate = new Color32(68,70,76,255);
-        if (shop.GetMarket() != null)
-            foreach (var active in shop.GetMarket().Entries)
+        if (shop.GetMarketEvents() != null)
+            foreach (var active in shop.GetMarketEvents().Entries)
             {
                 if (!shop.Get<ShopCalendar>().ShowsMarketEvent(active) || active.Definition.Cosmetic || active.End < start || active.Start >= start+14) continue;
                 var def = active.Definition;

@@ -20,7 +20,7 @@ public sealed class NewGameSetup
     public string CustomDifficultyCode { get; private set; }
     public IReadOnlyList<PerkDefinition> SelectedPerks { get; }
     public long UsedPoints { get; private set; }
-    public long PerkLimit { get; private set; } = BasePerkLimit;
+    public long PerkLimit { get; private set; }
     public long RemainingPoints => (long)catalog.StartingPerkBudget - UsedPoints;
     public bool CanContinueFromPerks => Scenario != null && RemainingPoints >= 0 && selected.Count <= PerkLimit;
     public bool SkipIntro => Scenario?.ForceSkipIntro == true || skipIntroChoice;
@@ -32,6 +32,7 @@ public sealed class NewGameSetup
         this.perks = perks ?? throw new ArgumentNullException(nameof(perks));
         if (!catalog.IsReady || !perks.IsReady) throw new InvalidOperationException("Publish content before starting new game setup.");
         FirstRun = firstRun;
+        PerkLimit = catalog.StartingPerkLimit;
         SelectedPerks = selected.AsReadOnly();
     }
 

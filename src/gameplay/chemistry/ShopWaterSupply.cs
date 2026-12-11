@@ -262,7 +262,7 @@ public class ShopWaterSupply : IHostStateComponent, IShopWaterSourceSelector
                 var bottle = item.Get<ILiquidContainer>();
                 if (!bottle.SetContents(new GameLiquid(bottle.Contents.Catalog,bottle.Contents.Temperature))) return false;
             }
-            if (item.TryGet<IWaterQualityLabel>(out var label)) label.SetLabel(9850,false);
+            if (item.TryGet<IWaterQualityLabel>(out var label)) label.ResetAfterEmpty();
             ItemSound.Play(item,Sound);
             return true;
         }

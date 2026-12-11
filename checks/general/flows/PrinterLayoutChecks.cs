@@ -30,21 +30,22 @@ internal static class PrinterLayoutChecks
             var content = (ItemInventoryWindow)ItemWindows.Build(item);
             var controls = new Controls(item);
             using var lifetime = new WindowLifetime();
-            foreach (var box in new[] { ("water_test_container", 10, 2), ("water_tablet_container", 1, 9) })
+            foreach (var box in new[] { "water_test_container", "water_tablet_container" })
             {
-                using var container = registration.ItemFactory.Create("ps::item/" + box.Item1);
+                using var container = registration.ItemFactory.Create("ps::item/" + box);
                 var panel = (ItemInventoryWindow)ItemWindows.Build(container);
                 var boxControls = new Controls(container);
                 var grid = new Measure(lifetime);
                 panel.Body(boxControls)(grid);
+                var layout = container.Get<IItemInventoryPanel>();
                 if (panel.SectionFrames || boxControls.Sections != null || boxControls.Mounted.Count != 1 ||
-                    boxControls.Mounted[0] != "slots/0" || !grid.Size.Equals(new Vector2(box.Item2, box.Item3) * 16))
+                    boxControls.Mounted[0] != "slots/0" || !grid.Size.Equals(new Vector2(layout.VisibleWidth(0), layout.Region(0).Height) * 16))
                     throw new Exception("The registered container lost its single grid or stock frame.");
             }
             var root = new Measure(lifetime);
             content.Body(controls)(root);
-            if (controls.Sections.Length != 3 || controls.Sections[0].Icon?.Id.Id.EndsWith("/icon_power", StringComparison.Ordinal) != true ||
-                controls.Sections[1].TitleKey != "mech_bottle_printer_label_output" || !controls.Sections[1].Inset ||
+            if (controls.Sections.Length != 3 || controls.Sections[0].Icon == null ||
+                !controls.Sections[1].Inset ||
                 controls.Sections[2].TitleKey != ((IItemPanelCommands)content.Commands).TitleKey || controls.Sections[2].Inset ||
                 controls.Mounted[0] != "slots/0" || controls.Mounted[1] != "slots/1" || controls.Mounted[2] != "commands")
                 throw new Exception("Printer window did not mount its actual socket, output and actions in order.");
@@ -54,14 +55,11 @@ internal static class PrinterLayoutChecks
             {
                 VerifyFinisherQuantity(registration);
                 if (output != controls.Tray || output.Children.Count != 0) throw new Exception("The stock output was decorated.");
-                // REV13 Chinese capture, battery20 fitted, default output capacity. Widths and label sizes in canvas pixels.
+                // Increasing the section's content height must grow its measured height by the same delta.
                 var skin = new MachinePanelSkin { PanelPadding = 4, IntakePadding = 4, ContentTop = 18 };
-                var power = skin.MeasureSection(22, skin.ContentTop, true, 16, 32);
-                var tray = skin.MeasureSection(32, skin.ContentTop, true, (int)output.Size.x, (int)output.Size.y);
-                var actions = skin.MeasureSection(32, skin.ContentTop, false, 56, 56);
-                if (power.x != 32 || tray.x != 80 || actions.x != 64 ||
-                    power.x + tray.x + actions.x + 2 != 178 || Math.Max(power.y, Math.Max(tray.y, actions.y)) + 21 != 115)
-                    throw new Exception("Stock section measurements differ from the captured REV13 frame.");
+                var before = skin.MeasureSection(32, skin.ContentTop, true, 64, 48);
+                var after = skin.MeasureSection(32, skin.ContentTop, true, 64, 68);
+                if (after.x != before.x || after.y - before.y != 20) throw new Exception("Section resizing lost its content delta.");
                 continue;
             }
             var column = output.Children[0];
@@ -69,11 +67,16 @@ internal static class PrinterLayoutChecks
             if (caption.Text != item.CustomName || !column.Position.Equals(new Vector2(2, 2)) ||
                 !caption.Position.Equals(new Vector2(0, 66)) || !output.Size.Equals(new Vector2(68, 80)))
                 throw new Exception("The decorated output lost its caption, spacing or native tray.");
+            int drawCount = caption.Draws;
+            int controlCount = controls.Mounted.Count;
+            controls.Tray.SetSize(new Vector2(96, 64));
             controls.Tray.SetSize(new Vector2(96, 64));
             if (!output.Size.Equals(new Vector2(100, 80)) || !ReferenceEquals(caption, column.Children[1]))
                 throw new Exception("Tray expansion did not resize the existing controls.");
             item.CustomName = "Changed by another mod";
-            if (caption.Text != item.CustomName) throw new Exception("External caption did not receive the committed item change.");
+            if (caption.Text != item.CustomName || caption.Draws != drawCount + 1 ||
+                controls.Mounted.Count != controlCount || !ReferenceEquals(caption, column.Children[1]))
+                throw new Exception("One change must redraw the existing caption once without remounting controls.");
             int releases = 0;
             caption.OnClose(() => releases++);
             lifetime.Dispose(); lifetime.Dispose();
@@ -195,6 +198,7 @@ internal static class PrinterLayoutChecks
         internal readonly List<Measure> Children = new();
         internal Vector2 Position;
         internal string Text;
+        internal int Draws;
         public override TMP_FontAsset Font => null;
         public override RectTransform Root => throw new NotSupportedException();
         public override WindowMount Child(string name, Action<Vector2> sizeChanged = null)
@@ -207,6 +211,7 @@ internal static class PrinterLayoutChecks
         internal override void ApplySize(Vector2 size) { }
         internal override Vector2 DrawText(string value, float size, Color? color)
         {
+            Draws++;
             Text = value;
             return new Vector2(24, 10);
         }

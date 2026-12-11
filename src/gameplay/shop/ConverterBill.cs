@@ -21,13 +21,13 @@ public interface IShopElectricityAccount : IComponent
     bool CanRecord(int units, decimal unitRate);
     int MaxRecordableUnits(decimal unitRate);
     bool TryRecord(int units, decimal unitRate);
-    long PreviewEnergyOffset(long availableUnits, out long offsetUnits);
-    long ApplyEnergyOffset(long availableUnits);
+    long PreviewEnergyOffset(long availableUnits, out long offsetUnits) { offsetUnits = 0; return AmountDue; }
+    long ApplyEnergyOffset(long availableUnits) => 0;
     void Settle(bool paid);
 }
 
 /// <summary>Actual grid energy delivered since the previous closing payment. The applied rate is fixed at delivery.</summary>
-internal sealed class ConverterBill : IShopElectricityAccount, IHostStateComponent, IHostComponentLifetime
+internal sealed class ConverterBill : IReservableElectricityAccount, IHostStateComponent, IHostComponentLifetime
 {
     private ShopSession shop;
     internal ConverterBill(ShopSession shop) => this.shop = shop;
@@ -44,21 +44,46 @@ internal sealed class ConverterBill : IShopElectricityAccount, IHostStateCompone
     public bool Suspended => OverdueCredits > 0;
     private readonly SortedDictionary<decimal, decimal> rateBuckets = new();
     private decimal accrued;
+    private decimal reservedCost;
+    private long reservedDayUnits, reservedNightUnits;
+    private bool HasReservations => reservedDayUnits != 0 || reservedNightUnits != 0;
     public long AmountDue => OverdueCredits + (long)decimal.Ceiling(accrued);
 
     public bool CanRecord(int units, decimal rate) =>
-        shop != null && !shop.Get<ShopNightServices>().GridBlackedOut && !Suspended && units >= 0 && rate >= 0 && (shop.Get<ShopNightServices>().IsOvernightProcessing ? NightUnits : DayUnits) <= long.MaxValue - units &&
-        (units == 0 || rate <= long.MaxValue && rate * units <= long.MaxValue - accrued);
+        shop != null && !shop.Get<ShopNightServices>().GridBlackedOut && !Suspended && units >= 0 && rate >= 0 &&
+        units <= MaxRecordableUnits(rate);
 
     public int MaxRecordableUnits(decimal rate)
     {
         if (shop == null || shop.Get<ShopNightServices>().GridBlackedOut || Suspended || rate < 0) return 0;
-        long recorded = shop.Get<ShopNightServices>().IsOvernightProcessing ? NightUnits : DayUnits;
+        long recorded = shop.Get<ShopNightServices>().IsOvernightProcessing ? NightUnits + reservedNightUnits : DayUnits + reservedDayUnits;
         long byCount = Math.Max(0, long.MaxValue - recorded);
         if (rate == 0) return (int)Math.Min(int.MaxValue, byCount);
-        if (rate > long.MaxValue || accrued >= long.MaxValue) return 0;
-        long byAccrued = (long)((long.MaxValue - accrued) / rate);
-        return (int)Math.Min(int.MaxValue, Math.Min(byCount, byAccrued));
+        if (rate > long.MaxValue) return 0;
+        int limit = (int)Math.Min(int.MaxValue, byCount);
+        decimal budget = long.MaxValue - accrued - reservedCost;
+        if (rate * limit <= budget) return limit;
+        return (int)(budget / rate);
+    }
+
+    public Machines.PowerReservation ReserveUpTo(int maximum, decimal rate)
+    {
+        if (maximum < 0) throw new ArgumentOutOfRangeException(nameof(maximum));
+        shop?.RequireSessionThread();
+        int units = Math.Min(maximum, MaxRecordableUnits(rate));
+        if (units <= 0) return null;
+        bool night = shop.Get<ShopNightServices>().IsOvernightProcessing;
+        decimal cost = rate * units;
+        reservedCost += cost;
+        if (night) reservedNightUnits += units; else reservedDayUnits += units;
+        return new Machines.PowerReservation(units, commit =>
+        {
+            reservedCost -= cost;
+            if (night) reservedNightUnits -= units; else reservedDayUnits -= units;
+            if (!commit) return;
+            accrued += cost;
+            if (night) NightUnits += units; else DayUnits += units;
+        }, () => shop?.Get<ShopNightServices>().InvalidateNightServiceQuotes());
     }
 
     public bool TryRecord(int units, decimal rate)
@@ -135,6 +160,7 @@ internal sealed class ConverterBill : IShopElectricityAccount, IHostStateCompone
     public void Settle(bool paid)
     {
         Host.RequireSessionThread();
+        if (HasReservations) throw new InvalidOperationException("Cannot settle an electricity bill with outstanding power reservations.");
         OverdueCredits = paid ? 0 : AmountDue;
         NightUnits = DayUnits = 0;
         accrued = 0;
@@ -162,6 +188,7 @@ internal sealed class ConverterBill : IShopElectricityAccount, IHostStateCompone
     public void RestoreState(JObject row, IItemFactory factory)
     {
         Host.RequireSessionThread();
+        if (HasReservations) throw new InvalidOperationException("Cannot restore an electricity bill with outstanding power reservations.");
         if (row == null || row["night"]?.Type != JTokenType.Integer || row["day"]?.Type != JTokenType.Integer || row["overdue"]?.Type != JTokenType.Integer ||
             row["accrued"]?.Type != JTokenType.String ||
             !decimal.TryParse((string)row["accrued"], NumberStyles.Number, CultureInfo.InvariantCulture, out decimal cost))

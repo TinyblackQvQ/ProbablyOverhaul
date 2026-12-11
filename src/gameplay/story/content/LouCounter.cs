@@ -104,7 +104,7 @@ internal static partial class LouVisits
             Stop();
             Stamp(shop, "reveal");
             v.Data["revealed"] = true;
-            if (v.TryGet<CounterBarter>(out var pendingBarter)) pendingBarter.Cancel();
+            if (v.TryGet<ICounterBarter>(out var pendingBarter) && pendingBarter is ICounterBarterOffer offer) offer.Cancel();
             v.DisplayName = shop.Texts.Bind(LouName, "name");
             EnableDonations(v);
             v.RequireVariety = false;

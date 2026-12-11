@@ -81,19 +81,11 @@ public partial class UnityShopScene
         var point = PointerPoint(Input.mousePosition);
         var request = new ShopTooltipRequest(
             ShopTooltipTargetKind.Control, shop, tooltip,
-            () =>
-            {
-                if (built.FollowPointer)
-                    tooltip.ShowInfo(built.Info, point, built.PointerOffset, version, scrollDelta);
-                else
-                    tooltip.ShowControlInfo(built.Info, built.PlainHint, version, scrollDelta);
-                if (!built.ScrollConsumed && scrollDelta != 0)
-                    tooltip.Scroll(scrollDelta);
-            },
             controlId: controlId, plainHint: built.PlainHint, modifiers: modifiers, scrollDelta: scrollDelta,
             screenPoint: point, pointerOffset: built.PointerOffset, followPointer: built.FollowPointer,
             extra: built.Info, extraVersion: version);
         PresentTooltip(request);
+        if (request.DefaultRendered && !built.ScrollConsumed && scrollDelta != 0) tooltip.Scroll(scrollDelta);
     }
     private ShopGridPointer hoverSurface;
     private ShopInnerSlot hoverInnerSlot;
@@ -177,7 +169,7 @@ public partial class UnityShopScene
         var point = PointerPoint(screenPoint);
         var request = new ShopTooltipRequest(
             ShopTooltipTargetKind.Item, shop, tooltip,
-            () => tooltip.Show(item, ItemInfoView.Details, point, unpaid, extra.Tooltip, extra.Version, scrollDelta),
+
             item: item, view: ItemInfoView.Details, unpaid: unpaid, modifiers: ShopItemTooltip.ReadModifiers(false),
             scrollDelta: scrollDelta, screenPoint: point, pointerOffset: visuals.ItemTooltipOffset, followPointer: true,
             extra: extra.Tooltip, extraVersion: extra.Version);
@@ -254,7 +246,7 @@ public partial class UnityShopScene
                 float scrollDelta = scrollConsumedFrame == Time.frameCount ? 0f : Input.mouseScrollDelta.y;
                 var request = new ShopTooltipRequest(
                     ShopTooltipTargetKind.Control, shop, tooltip,
-                    () => tooltip.ShowInfo(control.Tooltip, point, visuals.ItemTooltipOffset, control.Version, scrollDelta),
+
                     controlId: controlId, modifiers: ShopItemTooltip.ReadModifiers(false), scrollDelta: scrollDelta,
                     screenPoint: point, pointerOffset: visuals.ItemTooltipOffset, followPointer: true,
                     extra: control.Tooltip, extraVersion: control.Version);
@@ -273,7 +265,7 @@ public partial class UnityShopScene
             string hint = hoverControlHint;
             var request = new ShopTooltipRequest(
                 ShopTooltipTargetKind.Control, shop, tooltip,
-                () => tooltip.ShowControlHint(hint),
+
                 plainHint: hint, modifiers: ShopItemTooltip.ReadModifiers(false), scrollDelta: scrollDelta,
                 screenPoint: point, pointerOffset: visuals.ItemTooltipOffset, followPointer: false);
             PresentTooltip(request);
@@ -321,7 +313,7 @@ public partial class UnityShopScene
                 float scrollDelta = scrollConsumedFrame == Time.frameCount ? 0f : Input.mouseScrollDelta.y;
                 var request = new ShopTooltipRequest(
                     ShopTooltipTargetKind.Customer, shop, tooltip,
-                    () => tooltip.ShowInfo(customerInfo, point, visuals.ItemTooltipOffset, version, scrollDelta),
+
                     visit: hoveredVisit, modifiers: modifiers, scrollDelta: scrollDelta, screenPoint: point,
                     pointerOffset: visuals.ItemTooltipOffset, followPointer: true, extra: customerInfo, extraVersion: version);
                 PresentTooltip(request);
@@ -348,7 +340,7 @@ public partial class UnityShopScene
         float scrollDelta = scrollConsumedFrame == Time.frameCount ? 0f : Input.mouseScrollDelta.y;
         var request = new ShopTooltipRequest(
             ShopTooltipTargetKind.Control, shop, tooltip,
-            () => tooltip.ShowInfo(empty.Tooltip, point, visuals.ItemTooltipOffset, empty.Version, scrollDelta),
+
             modifiers: ShopItemTooltip.ReadModifiers(false), scrollDelta: scrollDelta,
             screenPoint: point, pointerOffset: visuals.ItemTooltipOffset, followPointer: true,
             extra: empty.Tooltip, extraVersion: empty.Version);

@@ -156,7 +156,7 @@ public partial class FishStock : IItemInfoProvider
     }
 
     private bool IsPelletProof =>
-        Owner != null && Owner.TryGet<IHarvestableStock>(out var harvest) && harvest is FishHarvest fh && fh.PelletProof;
+        Owner != null && Owner.TryGet<IHarvestableStock>(out var harvest) && harvest is IAquaticHarvestTraits { PelletProof: true };
 
     private void WriteStatusBadges(IGameItem item, FishTexts texts, IItemInfoWriter output)
     {
@@ -172,11 +172,12 @@ public partial class FishStock : IItemInfoProvider
             output.Add(new ItemInfoEntry(badges.ToString().TrimEnd()));
             return;
         }
-        RasMachine tank = item.Components.InventoryHolder is SlotStorage { Holder: RasMachine ras } ? ras : null;
-        bool inTank = tank != null;
+        var enclosure = AnimalEnclosure.Of(item);
+        bool inTank = enclosure.TryGetHost<IAquaticHabitat>(out var habitat) && habitat.Enclosure.Contains(item);
         bool hasWaterTank = true, powered = true;
         float waterRatio = 1f, wastePercent = 0f;
-        if (inTank) tank.GetTankCondition(out hasWaterTank, out waterRatio, out wastePercent, out powered);
+        if (inTank && habitat is IAquaticHabitatConditions conditions)
+            conditions.GetTankCondition(out hasWaterTank, out waterRatio, out wastePercent, out powered);
 
         bool willSuffocate = inTank ? !powered : Form != FishForm.Roe;
         AddBadge(willSuffocate, texts.StatusSuffocating, "#E87070");
@@ -334,7 +335,7 @@ public partial class FishStock : IItemInfoProvider
         if (Species.IgnoresWaste) output.Add(new ItemInfoEntry(texts.TraitIgnoresWaste.Value));
         else if (Species.WasteSensitivity > 1f) output.Add(new ItemInfoEntry(texts.TraitSensitiveWaste.Value));
         if (Species.Remediation > 0) output.Add(new ItemInfoEntry(texts.TraitAbsorbsContaminants.Value));
-        if (Owner != null && Owner.TryGet<IHarvestableStock>(out var harvest) && harvest is FishHarvest fh && fh.PelletProof)
+        if (IsPelletProof)
             output.Add(new ItemInfoEntry(texts.TraitPelletProof.Value));
         if (Species.MeatGrowthBonus > 0)
             output.Add(new ItemInfoEntry(texts.TraitMeatGrowth.Format(AnimalChance.Round(Species.MeatGrowthBonus * 100f))));

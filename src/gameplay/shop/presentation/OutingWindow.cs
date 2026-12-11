@@ -15,7 +15,10 @@ namespace ProbablyOverhaul.Unity;
 
 public interface IOutingWindow : IWindow { void ConfirmLeave(); }
 
-internal sealed class OutingWindow : IOutingWindow, Runtime.IUpdatable
+/// <summary>An outing window that lets the escape action dismiss its open confirmation.</summary>
+public interface IOutingConfirmationWindow : IOutingWindow { bool CancelConfirmation(); }
+
+internal sealed class OutingWindow : IOutingConfirmationWindow, Runtime.IUpdatable
 {
     private readonly UnityShopScene scene;
     private ShopSession Shop => scene.Session;
@@ -472,7 +475,7 @@ internal sealed class OutingWindow : IOutingWindow, Runtime.IUpdatable
         Remove(marquee); marquee = null; selecting = false;
         Remove(preview); preview = null; previewCells.Clear(); dragged = null; pointer = null; lastTarget = null;
     }
-    internal bool CancelConfirmation()
+    public bool CancelConfirmation()
     {
         if (!confirmation) return false;
         Remove(confirmation); confirmation = null; return true;

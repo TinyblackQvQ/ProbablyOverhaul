@@ -151,7 +151,6 @@ internal static partial class LouVisits
                             innerObserver: innerObserver,
                             innerConversation: innerConversation);
                         reward.Attach();
-                        v.Set(reward);
                     }
                 });
         }
@@ -183,7 +182,7 @@ internal static partial class LouVisits
             if (cursor == "gift")
                 return new DialogueLine(lou, Say(s, "lou_box_gift"), null, () =>
                 {
-                    if (v.TryGet<CounterBarter>(out var reward)) reward.InstantiateOffer();
+                    if (v.TryGet<ICounterBarter>(out var reward) && reward is ICounterBarterOffer offer) offer.InstantiateOffer();
                 });
             if (cursor == "gift_taken") return Line("lou_box_gift_accept", "goodbye");
             if (cursor == "goodbye") return Line(v.Data.Value<string>("box") == "peeked" ? "lou_box_peeked_4" : "lou_box_see_you");
