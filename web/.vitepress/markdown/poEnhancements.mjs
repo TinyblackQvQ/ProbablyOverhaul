@@ -244,20 +244,25 @@ export function poEnhancementsPlugin(md, { glossary = [], vars = {} } = {}) {
           continue
         }
 
-        if (child.type === 'code_inline' && interactiveFree && tableCellDepth === 0) {
-          const entry = index.exactAlias.get(child.content.trim())
-          if (entry && !seenTerms.has(entry.id) && (!entry.link || entry.link !== pageUrl)) {
-            seenTerms.add(entry.id)
-            next.push(
-              makeHtmlToken(
-                state.Token,
-                `<span class="po-term po-term-code" data-term="${escapeAttr(entry.id)}" tabindex="0">`
+        if (child.type === 'code_inline') {
+          child.content = expandVars(child.content, vars)
+          if (interactiveFree && tableCellDepth === 0) {
+            const entry = index.exactAlias.get(child.content.trim())
+            if (entry && !seenTerms.has(entry.id) && (!entry.link || entry.link !== pageUrl)) {
+              seenTerms.add(entry.id)
+              next.push(
+                makeHtmlToken(
+                  state.Token,
+                  `<span class="po-term po-term-code" data-term="${escapeAttr(entry.id)}" tabindex="0">`
+                )
               )
-            )
-            next.push(child)
-            next.push(makeHtmlToken(state.Token, '</span>'))
-            continue
+              next.push(child)
+              next.push(makeHtmlToken(state.Token, '</span>'))
+              continue
+            }
           }
+          next.push(child)
+          continue
         }
 
         next.push(child)
