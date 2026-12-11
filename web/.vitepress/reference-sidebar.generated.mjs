@@ -159,7 +159,7 @@ export const referenceSidebar = [
         "link": "/reference/hosts/player"
       },
       {
-        "text": "ShopSession (33)",
+        "text": "ShopSession (35)",
         "link": "/reference/hosts/shop-session"
       },
       {
@@ -315,7 +315,7 @@ export const referenceSidebar = [
         "link": "/reference/api/probablyoverhaul-settings"
       },
       {
-        "text": "Shop (306)",
+        "text": "Shop (309)",
         "link": "/reference/api/probablyoverhaul-shop"
       },
       {

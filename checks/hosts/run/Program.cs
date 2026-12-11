@@ -37,6 +37,19 @@ using (var run = GameRun.Restore(data, content))
 }
 if (provider.Removals != 2) throw new Exception("Run did not release its components");
 
+using (var run = GameRun.Create(setup.CreateRequest(), content))
+{
+    var shop = run.Shop;
+    var night = new AlternateNight();
+    using var replacement = shop.Override<IShopNightCycle>(night);
+    shop.Mount(new ItemRuntimeContext(bus));
+    shop.SetShutterOpen(true);
+    shop.SetShutterOpen(false);
+    shop.EndDay();
+    if (night.Nights != 1 || run.Day != 2)
+        throw new Exception("Closing the day must use the night cycle mounted on this shop.");
+}
+
 var alice = ResourceId.Parse("fixture::owner/alice");
 var bob = ResourceId.Parse("fixture::owner/bob");
 var request = setup.CreateRequest();
@@ -89,6 +102,12 @@ sealed class RunLink : IHostStateComponent, IHostComponentLifetime
     public JObject SaveState(IItemFactory snapshot) => new() { ["target"] = snapshot.WriteReference(Target ?? Link?.Target) };
     public void RestoreState(JObject data, IItemFactory snapshot) => Link = snapshot.ReadReference(data["target"]);
     public void OnRemoved() => removed();
+}
+
+sealed class AlternateNight : IShopNightCycle
+{
+    public int Nights { get; private set; }
+    public void ProcessNight() => Nights++;
 }
 
 sealed class Fixture : ContentMod

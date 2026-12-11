@@ -215,7 +215,7 @@ static class Program
         Check(!processor.CheckProcess(ItemProcessTrigger.Overnight).CanRun &&
             machine.TryPutItem(battery, PurifierDefinition.BatteryIndex) && machine.TryPutItem(bottle, PurifierDefinition.ContainerIndex) &&
             processor.CheckProcess(ItemProcessTrigger.Overnight).CanRun, "stock inputs clear the machine's preflight");
-        shop.ProcessNightItems();
+        shop.Get<IShopNightCycle>().ProcessNight();
         Check(machine.LastRemovedMicroliters == 5100 && liquid.Contents.GetAmount(dirt) == 1900 &&
             liquid.Contents.GetAmount(mineral) == 8000 && ((ItemPower)battery.Components.Get<IItemPower>()).Charge == 96,
             "shop night processes the published purifier once, before delayed minerals");
@@ -228,7 +228,7 @@ static class Program
         var loadedLiquid = loaded.GetSlot(PurifierDefinition.ContainerIndex).Item.Components.Get<ILiquidContainer>();
         Check(loaded.LastRemovedMicroliters == 5100 && loadedBattery.Charge == 96 &&
             loadedLiquid.Contents.Volume == 1000000 && loadedLiquid.Contents.GetAmount(water) == 990100, "restore the nested shop stock");
-        restored.ProcessNightItems();
+        restored.Get<IShopNightCycle>().ProcessNight();
         Check(loaded.LastRemovedMicroliters == 0 && loadedBattery.Charge == 96, "a capped second night consumes no charge");
     }
 

@@ -93,7 +93,7 @@ public sealed class ShopNightServices : IHostStateComponent
     /// <summary>Include grid power without a nightly fee and maintain supply during a grid outage.</summary>
     public IModifiableProperty<bool> IncludedGridPower { get; }
     public long NightServiceBillingDay => (long)ownerShop.Day + (serviceSettlementDay == ownerShop.Day ? 1 : 0);
-    public bool IsOvernightProcessing => ownerShop.IsProcessingNight || ownerShop.IsSettlingDay && serviceSettlementDay == ownerShop.Day;
+    public bool IsOvernightProcessing => ownerShop.Get<ShopNightPhases>().IsProcessing || ownerShop.IsSettlingDay && serviceSettlementDay == ownerShop.Day;
     internal long NightServiceQuoteRevision { get; private set; }
     /// <summary>Signal that an open closing statement needs new prices or line items.</summary>
     public void InvalidateNightServiceQuotes()

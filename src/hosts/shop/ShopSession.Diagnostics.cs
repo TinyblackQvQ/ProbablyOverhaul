@@ -11,7 +11,7 @@ public partial class ShopSession
     internal void SetConsoleDay(int day)
     {
         RequireAccess();
-        if (run == null || CurrentVisit != null || IsSettlingDay || IsProcessingNight) throw new InvalidOperationException("Close the current visit before setting the day.");
+        if (run == null || CurrentVisit != null || IsSettlingDay || Get<ShopNightPhases>().IsProcessing) throw new InvalidOperationException("Close the current visit before setting the day.");
         if (day == Day) return;
         run.SetDay(day);
         ResetMorning();

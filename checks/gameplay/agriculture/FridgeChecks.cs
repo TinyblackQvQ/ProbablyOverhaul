@@ -83,11 +83,11 @@ internal static class FridgeChecks
         var modifier = new object();
         var price = dessert.UnitPrice;
         price.SetModifier(modifier, 10);
-        shop.ProcessNightItems();
+        shop.Get<IShopNightCycle>().ProcessNight();
         check(dessert.UnitValue == 44 && soda.UnitValue == 15, "unpowered night preserves only the independent contribution");
         using var battery = factory.Create("ps::item/energy_credit");
         check(slots.TryPutItem(battery, 0), "power the refrigerator");
-        shop.ProcessNightItems();
+        shop.Get<IShopNightCycle>().ProcessNight();
         check(premium.UnitValue == 390 && soda.UnitValue == 18 && dessert.UnitValue == 54 && TradeValue.Of(dessert) == 54 &&
             TradeValue.Estimate(dessert).Basis == 40, "frozen and external percentages add on the original base for both item and trade");
         var priceTimer = new Stopwatch();
@@ -108,7 +108,7 @@ internal static class FridgeChecks
                 "a product restores just its own durable cold effect");
         price.RemoveModifier(modifier);
         check(dessert.UnitValue == 50 && slots.TryExportItem(46, out _) && shop.Counter.Place(dessert, 0, 0), "withdraw just the addon and take dessert to the counter");
-        shop.ProcessNightItems();
+        shop.Get<IShopNightCycle>().ProcessNight();
         check(dessert.UnitValue == 40 && TradeValue.Of(dessert) == 40 && soda.UnitValue == 18, "next night expires only the ambient product's cold price");
 
         using var bottle = factory.Create("ps::item/small_bottled_water");
@@ -244,11 +244,11 @@ internal static class FridgeChecks
         other.Mount(runtime);
         check(shop.Player.Carry.TryUnequip(CarrySlot.Backpack, out _) && other.Storage.Place(bag, 0, 0),
             "transfer the filled bag between two shops sharing the runtime");
-        shop.ProcessNightItems();
+        shop.Get<IShopNightCycle>().ProcessNight();
         check(solidTemp.Temperature == 26, "the former shop releases its overnight registration");
         other.OnFixedUpdate(1);
         check(solidTemp.Temperature == 18, "the new shop supplies its own ambient");
-        other.ProcessNightItems();
+        other.Get<IShopNightCycle>().ProcessNight();
         check(solidTemp.Temperature == 10, "overnight exchange also advances ordinary items");
 
         using var wine = factory.Create("ps::item/wine_bottle");
@@ -270,7 +270,7 @@ internal static class FridgeChecks
                 new[] { new ChemicalAmount(water, 100_000) })).Register(b)));
         shop.EnvironmentTemperature = new AmbientTemperature(26);
         check(shop.Counter.Place(probe, 10, 0), "place the reactive sample on the counter");
-        shop.ProcessNightItems();
+        shop.Get<IShopNightCycle>().ProcessNight();
         check(reactedAt >= 11 && reactedAt < 11.4 && probe.Get<ILiquidContainer>().Contents.Volume == 0,
             "a warming sample reacts on its first threshold crossing during the 360-second night");
     }
@@ -326,7 +326,7 @@ internal static class FridgeChecks
         changes = 0;
         start = GC.GetAllocatedBytesForCurrentThread();
         timer.Restart();
-        shop.ProcessNightItems();
+        shop.Get<IShopNightCycle>().ProcessNight();
         timer.Stop();
         long nightBytes = GC.GetAllocatedBytesForCurrentThread() - start;
         check(changes == 45 * 45 + 27 * 43, "each stocked zone reaches its target with no duplicate writes at equilibrium");

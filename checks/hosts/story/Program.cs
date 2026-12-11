@@ -52,7 +52,7 @@ static class Program
                 "successful purchase reaches the other mod even after a failing listener");
             Check(run.Get<StoryProgress>().Status(PermitStory.Visit) == StoryStatus.Active && !Offered(shop), "queued for a future day");
             Check(run.Get<StoryProgress>().Status(OutsideEvent) == StoryStatus.Active && observer.OutsideMounts == 0, "deferred across scenes");
-            shop.ProcessNightItems();
+            shop.Get<IShopNightCycle>().ProcessNight();
             Check(run.Day == 1, "machine processing is independent of day advancement");
             savedRun = run.SaveData();
 

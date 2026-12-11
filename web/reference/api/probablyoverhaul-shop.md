@@ -2,7 +2,7 @@
 
 # `ProbablyOverhaul.Shop`
 
-本命名空间共 **306** 个公开类型。
+本命名空间共 **309** 个公开类型。
 
 ## `IAlarmTransmitter` {#ialarmtransmitter}
 
@@ -1045,6 +1045,19 @@ public interface IShopItemCommands : IItemCommands
 | 分类 | 签名 | 说明 |
 | :--- | :--- | :--- |
 | `method` | `bool Execute(int index, ShopItemCommandContext context)` | — |
+
+## `IShopNightCycle` {#ishopnightcycle}
+
+Coordinates overnight item processing for one shop.
+
+```csharp
+public interface IShopNightCycle : IComponent
+```
+<small>类型：interface · 源码：<code>src/hosts/shop/IShopNightCycle.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `method` | `void ProcessNight()` | — |
 
 ## `IShopRunStatistics` {#ishoprunstatistics}
 
@@ -3278,6 +3291,33 @@ public sealed class ShopMarketDay : IHostStateComponent
 | :--- | :--- | :--- |
 | `prop` | `int Day { get; private set; }` | — |
 
+## `ShopNightCycle` {#shopnightcycle}
+
+```csharp
+public sealed class ShopNightCycle : IShopNightCycle
+```
+<small>类型：class · 源码：<code>src/gameplay/shop/ShopNightCycle.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `ctor` | `ShopNightCycle(ShopSession shop)` | — |
+| `method` | `void ProcessNight()` | — |
+
+## `ShopNightPhases` {#shopnightphases}
+
+Runs the registered item phases and thermal simulation in one shop's execution scope.
+
+```csharp
+public sealed class ShopNightPhases : IComponent
+```
+<small>类型：class · 源码：<code>src/hosts/shop/ShopNightPhases.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `prop` | `bool IsProcessing { get; private set; }` | — |
+| `method` | `void AdvanceTemperature(int seconds)` | — |
+| `method` | `void RunPhase(NightPhase phase)` | — |
+
 ## `ShopNightSchedule` {#shopnightschedule}
 
 Frozen per catalog. Each phase receives the items owned at the start of that phase.
@@ -3674,7 +3714,6 @@ public class ShopSession : StatefulComponentHost, IFixedUpdatable
 | `prop` | `IInventoryPlacementPolicy InventoryPlacement { get; set; }` | — |
 | `prop` | `bool IsOutside { get; }` | — |
 | `prop` | `bool IsPosterRaised { get; private set; }` | — |
-| `prop` | `bool IsProcessingNight { get; private set; }` | — |
 | `prop` | `bool IsSettlingDay { get; private set; }` | — |
 | `prop` | `bool IsShutterOpen { get; private set; }` | — |
 | `prop` | `IItemFactory ItemFactory { get; }` | — |
@@ -3768,7 +3807,6 @@ public class ShopSession : StatefulComponentHost, IFixedUpdatable
 | `method` | `bool PlaceCommissionWorkpiece(IGameItem item)` | — |
 | `method` | `bool PlaceCustomerProperty(IGameItem item)` | — |
 | `method` | `bool PlaceCustomerProperty(IGameItem item, bool nearCenter)` | — |
-| `method` | `void ProcessNightItems()` | Collect ownership afresh for each phase. A child born or moved during a phase never runs twice in that phase. |
 | `method` | `void QueueCustomer(ShopVisit visit, bool next = false)` | — |
 | `method` | `WholesaleQuote QuoteWeighedPurchase()` | — |
 | `method` | `WholesaleQuote QuoteWholesale()` | — |
@@ -3780,9 +3818,6 @@ public class ShopSession : StatefulComponentHost, IFixedUpdatable
 | `method` | `void RestoreItem(IGameItem item, ShopArea target = Counter)` | Accept a detached live instance. A full target owns it until a fitting cell is free. Repeating the return to the same target is harmless. May be called from a shop item action. |
 | `method` | `void RestoreItems(IReadOnlyList<IGameItem> items, ShopArea target = Counter)` | Return each instance in order, including after a placement observer reports a failure. |
 | `method` | `void ReturnToShop(IGameItem item)` | Place a detached returning item on the home counter, in storage, then in the display. If all are full, storage retains it until space opens. |
-| `method` | `void RunNightEarly()` | — |
-| `method` | `void RunNightLate()` | — |
-| `method` | `void RunNightNormal()` | — |
 | `method` | `JObject SaveData()` | — |
 | `method` | `void SetLastOutingDay(int day)` | — |
 | `method` | `void SetPosterRaised(bool raised)` | — |
@@ -4483,6 +4518,7 @@ public readonly struct CompletedNightPhase
 
 | 分类 | 签名 | 说明 |
 | :--- | :--- | :--- |
+| `ctor` | `CompletedNightPhase(ShopSession shop, NightPhase phase)` | — |
 | `prop` | `NightPhase Phase { get; }` | — |
 | `prop` | `ShopSession Shop { get; }` | — |
 
@@ -4842,6 +4878,7 @@ public readonly struct StartingShopNight
 
 | 分类 | 签名 | 说明 |
 | :--- | :--- | :--- |
+| `ctor` | `StartingShopNight(ShopSession shop)` | — |
 | `prop` | `ShopSession Shop { get; }` | — |
 
 ## `SupplierQuote` {#supplierquote}

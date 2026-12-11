@@ -236,7 +236,7 @@ internal static class BatchFourChecks
                 copy.Get<IAnimalGeneHost>().TryGetTrait(Rat.Immunity, out var copiedTrait);
                 check(Math.Abs(copiedTrait.Value/natural-1.35f)<.001, "restore derives both serum contributions from saved doses exactly once");
             }
-            shop.ProcessNightItems();
+            shop.Get<IShopNightCycle>().ProcessNight();
             check(body.Amount(green.Get<ILivestockSerum>().Drug) == 15 && body.Amount(red.Get<ILivestockSerum>().Drug) == 15,
                 "the live overnight animal simulation metabolizes each dose once");
             for (int i=0;i<3;i++) body.AdvanceDay();

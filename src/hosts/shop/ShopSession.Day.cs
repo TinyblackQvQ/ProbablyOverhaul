@@ -283,7 +283,7 @@ public partial class ShopSession
     }
     public bool HasDayCycle => run != null;
     public bool CanEndDay => !EndingPending && ClosedForDay && !IsOutside && HasDayCycle && runtime != null && Ending == null && Catalog.CanSettleDay.Value(this) &&
-        Conversation.AllowsDismiss && !IsSettlingDay && !IsProcessingNight && !committingTrade && !reviewingSales;
+        Conversation.AllowsDismiss && !IsSettlingDay && !Get<ShopNightPhases>().IsProcessing && !committingTrade && !reviewingSales;
 
     internal bool BelongsTo(GameRun owner) => ReferenceEquals(run, owner);
 
@@ -330,7 +330,7 @@ public partial class ShopSession
             if (Day == int.MaxValue) throw new InvalidOperationException("Run day limit reached.");
             DayClosing?.Invoke(this);
             NightStarting?.Invoke(this);
-            ProcessNightItems();
+            Get<IShopNightCycle>().ProcessNight();
             NightItemsCompleted?.Invoke(this);
             shopEvents.Publish(new ShopNightSettling(this));
             if (Ending != null) return;

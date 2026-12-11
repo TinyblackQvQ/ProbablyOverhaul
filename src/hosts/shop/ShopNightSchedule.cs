@@ -10,13 +10,13 @@ public enum NightPhase { Early, Normal, Late }
 public readonly struct StartingShopNight
 {
     public ShopSession Shop { get; }
-    internal StartingShopNight(ShopSession shop) => Shop = shop;
+    public StartingShopNight(ShopSession shop) => Shop = shop;
 }
 public readonly struct CompletedNightPhase
 {
     public ShopSession Shop { get; }
     public NightPhase Phase { get; }
-    internal CompletedNightPhase(ShopSession shop, NightPhase phase) { Shop = shop; Phase = phase; }
+    public CompletedNightPhase(ShopSession shop, NightPhase phase) { Shop = shop; Phase = phase; }
 }
 
 /// <summary>Frozen per catalog. Each phase receives the items owned at the start of that phase.</summary>

@@ -27,6 +27,11 @@ public static class ShopRegistration
         plan.OnRegister(BuiltInFlows.NightServices, writer =>
         {
             catalog.Night = new ShopNightSchedule(writer);
+            writer.OnShopCreated(shop =>
+            {
+                shop.Set(new ShopNightPhases(shop));
+                shop.Set<IShopNightCycle>(new ShopNightCycle(shop));
+            });
             catalog.TryRouteOverflow = writer.DeclareFunction<Func<ShopGrid, Items.IGameItem, bool>>(static (_, _) => false, nameof(catalog.TryRouteOverflow));
         });
         plan.OnRegister(BuiltInFlows.PlayerProperties, writer => writer.OnPlayerCreated(player => player.Set(catalog)));

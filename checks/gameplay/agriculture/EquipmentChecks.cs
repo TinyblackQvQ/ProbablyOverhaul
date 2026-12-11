@@ -45,7 +45,7 @@ internal static class EquipmentChecks
         using (var markedCopy = factory.Restore(factory.Save(rat)))
             check(markedCopy.Get<IAnimalMark>().Ink == AnimalInk.Purple && markedCopy.Get<IHarvestProtection>().Protected,
                 "each marked animal retains its own ink");
-        shop.RunNightLate();
+        shop.Get<ShopNightPhases>().RunPhase(NightPhase.Late);
         check(cutter.LastCount == 0 && cage.Enclosure.Contains(rat), "default settings preserve stock");
         var config = cutter.CopySettings();
         config.Land.Mode = HarvestMode.Carcasses;
@@ -59,7 +59,7 @@ internal static class EquipmentChecks
         pen.Get<IMarkingPen>().Select(null);
         check(shop.TryUseOn(penSource, nestedRat) && rat.Get<IAnimalMark>().Ink == null, "eraser clears any ink");
         pen.Destroy();
-        shop.RunNightLate();
+        shop.Get<ShopNightPhases>().RunPhase(NightPhase.Late);
         var cuts = cutter.Tray.Residents();
         check(cutter.LastCount == 1 && player.Properties.Get(HarvestLedger.Total) == 1 && cuts.Count == 3 &&
             cuts.Select(i => i.Definition.Id.Id).OrderBy(id=>id).SequenceEqual(new[]{"raw_meat","small_morsel","small_raw_meat"}) &&
@@ -105,7 +105,7 @@ internal static class EquipmentChecks
         var empty = Item("tilapia_roe"); var fertile = Item("tilapia_roe"); fertile.Get<FishStock>().State.Fertilized = true;
         check(aquatic.TryPlace(empty) && aquatic.TryPlace(fertile),"stock both kinds of roe");
         config = wc.CopySettings(); config.CollectRoe = true; wc.ApplySettings(config);
-        shop.RunNightLate();
+        shop.Get<ShopNightPhases>().RunPhase(NightPhase.Late);
         check(wc.LastRoe == 1 && wc.LastCount == 0 && wc.Tray.Contains(empty) && aquatic.Contains(fertile), "collect unfertilized roe with harvest switched off");
         var fish = Item("sturgeon"); var fishState = fish.Get<FishStock>().State;
         fishState.Age = 18; fishState.EggGrams = 150; fishState.Eaten = 2000; fishState.PelletKcal = 501;
@@ -177,7 +177,7 @@ internal static class EquipmentChecks
         eel.Dead = true; eel.CarcassKcal = 875;
         check(shop.Storage.Place(stray,10,0), "place standalone carcass");
         config = standalone.CopySettings(); config.Water.Mode = HarvestMode.Carcasses; standalone.ApplySettings(config);
-        shop.RunNightLate();
+        shop.Get<ShopNightPhases>().RunPhase(NightPhase.Late);
         check(standalone.LastCount == 1 && standalone.Tray.Residents().Select(i=>i.Definition.Id.Id).OrderBy(id=>id)
             .SequenceEqual(new[]{"eel_fillet","fish_scrap","raw_meat","small_eel_fillet","tiny_fish_fillet"}), "standalone late pass uses its own inventory and eel-specific portions");
     }

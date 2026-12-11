@@ -243,7 +243,7 @@ using (var shop = new ShopSession(player, factory))
     var waste = Item("feces_small");
     var remote = Item("feces_medium");
     shop.RestoreItem(robot); shop.RestoreItem(waste); shop.RestoreItem(remote, ShopArea.Storage);
-    shop.RunNightLate();
+    shop.Get<ShopNightPhases>().RunPhase(NightPhase.Late);
     Check(robot.Get<IItemContents>().ContainedItems.Single() == waste && shop.Storage.Contains(remote), "robot collects only inside its own grid");
     var farm = Item("hydroponic");
     var sample = Item("gene_scanner");
@@ -272,7 +272,7 @@ using (var shop = new ShopSession(player, factory))
     robot.Get<IItemContextActions>().GetActions(robot, player, actions);
     actions.Single().Execute();
     var next = Item("feces_large"); shop.RestoreItem(next);
-    shop.RunNightLate();
+    shop.Get<ShopNightPhases>().RunPhase(NightPhase.Late);
     Check(robot.Get<IItemContents>().ContainedItems.Single() == next, "switching the incinerator off keeps collected waste");
 }
 var runtime=new ItemRuntimeContext(bus);
@@ -292,17 +292,17 @@ using(var shop=new ShopSession(player,factory))
     var neighbor=Item("energy_credit"); var adjacent=(ItemPower)neighbor.Components.Get<IItemPower>();
     Check(shop.Storage.Place(machine,0,0) && shop.Storage.Place(neighbor,4,0) && ras.TryPutItem(cell,0) && ras.TryPutItem(waterTank,1),"place mounted RAS equipment");
     battery.TrySupply(10); adjacent.TrySupply(20);
-    shop.RunNightNormal();
+    shop.Get<ShopNightPhases>().RunPhase(NightPhase.Normal);
     Check(battery.Charge==90,"empty tank draws no power");
     var eel=Item("electric_eel");
     Check(tank.TryPlace(eel),"stock electric eel");
-    shop.RunNightEarly();
+    shop.Get<ShopNightPhases>().RunPhase(NightPhase.Early);
     Check(battery.Charge==91 && adjacent.Charge==81,"early eel output charges installed and edge-adjacent batteries once");
-    shop.RunNightNormal();
+    shop.Get<ShopNightPhases>().RunPhase(NightPhase.Normal);
     var fish=eel.Get<FishStock>();
     Check(!fish.State.Dead && fish.State.Age==1 && battery.Charge==91-ras.PowerUse && water.Contents.GetAmount(organic)>0,"one powered growth step and waste");
     Check(ras.TryExportItem(0,out var detachedBattery),"remove power source");
-    shop.RunNightNormal();
+    shop.Get<ShopNightPhases>().RunPhase(NightPhase.Normal);
     Check(Math.Abs(fish.State.Health-120*.66f)<.001f && fish.State.Age==2,"unpowered tank ages stock and costs 34 percent health");
     Check(ras.TryPutItem(detachedBattery,0),"restore power");
     Check(!TurboBoost.IsEligible(machine) && !machine.Components.Get<IItemProcessor>().ProcessOnce(ItemProcessTrigger.TurboBoost),"RAS declines turbo");
@@ -315,7 +315,7 @@ using(var shop=new ShopSession(player,factory))
     Check(!TurboBoost.IsEligible(cageItem),"cage declines turbo");
     var stray=Item("tilapia"); var fry=Item("tilapia_fry"); var roe=Item("tilapia_roe");
     Check(cage.Enclosure.TryPlace(stray) && cage.Enclosure.TryPlace(fry) && cage.Enclosure.TryPlace(roe),"stock fish in a cage through normal admission");
-    shop.RunNightNormal();
+    shop.Get<ShopNightPhases>().RunPhase(NightPhase.Normal);
     Check(stray.Get<FishStock>().State.Dead && fry.Lifecycle==ItemLifecycle.Destroyed &&
         cage.Enclosure.Contains(roe) && !roe.Get<FishStock>().State.Fertilized && cage.Health==100,"outside tank fish dies, fry disappears, roe persists without cage wear");
 
@@ -333,7 +333,7 @@ using(var shop=new ShopSession(player,factory))
     PrepareParent(mother,true); PrepareParent(father,false);
     Check(shop.Storage.Place(mother,0,0) && shop.Storage.Place(father,4,0),"place free-ranging rats");
     Check(shop.TryMove(ShopArea.Storage,0,0,ShopArea.Counter,0,0) && shop.TryMove(ShopArea.Counter,0,0,ShopArea.Storage,0,0),"cross-holder transfer of tracked animal");
-    shop.RunNightNormal();
+    shop.Get<ShopNightPhases>().RunPhase(NightPhase.Normal);
     var pregnancy=mother.Components.Get<Rat>().State;
     Check(!pregnancy.Dead && pregnancy.Age==4 && pregnancy.PregnancyDays==1 && pregnancy.PartnerAlleles!=null,"free-ranging rats mate in storage");
     father.Destroy();
@@ -342,7 +342,7 @@ using(var shop=new ShopSession(player,factory))
     mother.Destroy();
     var cageItem=Item("animal_cage");
     Check(shop.Counter.Place(cageItem,0,0) && cageItem.Components.Get<IRatCage>().Enclosure.TryPlace(restored),"pregnant animal restored into another holder");
-    shop.ProcessNightItems(); shop.ProcessNightItems();
+    shop.Get<IShopNightCycle>().ProcessNight(); shop.Get<IShopNightCycle>().ProcessNight();
     var newborns=cageItem.Components.Get<IRatCage>().Enclosure.Residents().Where(i => i!=restored && i.Components.TryGet<Rat>(out _)).ToArray();
     Check(restored.Components.Get<Rat>().State.PartnerAlleles==null && newborns.Length>=1,"third-day birth survives removal of sire and relocation");
     foreach(var child in newborns)
@@ -352,7 +352,7 @@ using(var shop=new ShopSession(player,factory))
     }
     var looseMother=factory.Restore(savedMother);
     Check(shop.Storage.Place(looseMother,8,0),"restore the same pregnancy into an open shop grid");
-    shop.RunNightNormal(); shop.RunNightNormal();
+    shop.Get<ShopNightPhases>().RunPhase(NightPhase.Normal); shop.Get<ShopNightPhases>().RunPhase(NightPhase.Normal);
     Check(shop.Storage.Placed.Any(p=>p.Item!=looseMother && p.Item.Components.TryGet<Rat>(out var pup) && pup.State.Age==0) &&
         looseMother.Components.Get<Rat>().State.PartnerAlleles==null,"pregnancy completes outside the cage");
 }
@@ -369,19 +369,19 @@ using(var shop=new ShopSession(player,factory))
     Check(shop.Storage.Place(machine,0,0) && ras.TryPutItem(water,1) && ras.TryPutItem(Item("energy_credit"),0) && pool.TryPlace(female),"install broodstock");
     var feederItem=Item("livestock_feed_dispenser"); var feeder=feederItem.Components.Get<LivestockFeedDispenser>();
     Check(feeder.TryLoad(Item("industrial_fish_feed")) && ras.TryPutItem(feederItem,ras.SlotsDefinition.DispenserIndex),"load and install dispenser");
-    shop.RunNightNormal();
+    shop.Get<ShopNightPhases>().RunPhase(NightPhase.Normal);
     var eggs=pool.Residents().Single(i=>i.Definition.Id.Id=="tilapia_roe");
     Check(!eggs.Get<FishStock>().State.Fertilized,"female lays without male");
     stock.Species.BreedChance=0;
     var male=Item("tilapia");
     var dad=male.Get<FishStock>().State; dad.Age=8; dad.Female=false; dad.Hunger=700;
     Check(pool.TryPlace(male),"introduce matching male");
-    shop.RunNightNormal();
+    shop.Get<ShopNightPhases>().RunPhase(NightPhase.Normal);
     Check(eggs.Get<FishStock>().State.Fertilized && eggs.Get<FishStock>().State.Age==0,"fertilization defers hatching");
-    shop.RunNightNormal();
+    shop.Get<ShopNightPhases>().RunPhase(NightPhase.Normal);
     var fry=pool.Residents().Single(i=>i.Definition.Id.Id=="tilapia_fry");
     Check(fry.Get<FishStock>().State.Count==6 && eggs.Lifecycle==ItemLifecycle.Destroyed,"one fertilized clutch hatches into a group");
-    for(int day=0;day<4 && fry.Lifecycle==ItemLifecycle.Alive;day++) shop.RunNightNormal();
+    for(int day=0;day<4 && fry.Lifecycle==ItemLifecycle.Alive;day++) shop.Get<ShopNightPhases>().RunPhase(NightPhase.Normal);
     Check(fry.Lifecycle==ItemLifecycle.Destroyed && pool.Residents().Count(i=>i.Definition.Id.Id=="tilapia")>2 &&
         feeder.Total<5000,"fed fry mature into juveniles in free tank cells");
     using var savedFeeder=factory.Restore(factory.Save(feederItem));

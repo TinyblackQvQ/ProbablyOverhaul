@@ -34,7 +34,7 @@ int baseMoney = player.Properties.Get(myPropertyKey);
 | [`PlayerProperties`](/reference/api/probablyoverhaul-players#playerproperties) | `PlayerProperties` | hosts/player · `Player.cs:49` | Per-player base values and derived effects. Reads use prebound keys and cached effective values. |
 | [`PlayerReputation`](/reference/api/probablyoverhaul-players#playerreputation) | `PlayerReputation` | gameplay/registration · `PlayerPropertyRegistration.cs:29` | — |
 | [`ScavengingRisk`](/reference/api/probablyoverhaul-scavenging#scavengingrisk) | `ScavengingRisk` | gameplay/scavenging · `ScavengingContent.cs:52` | Per-player search rules. The personal limit is evaluated before destination bonuses and before spent attempts. |
-| [`ShopCatalog`](/reference/api/probablyoverhaul-shop#shopcatalog) | `ShopCatalog` | gameplay/registration · `ShopRegistration.cs:32` | Published definitions shared by shop sessions in the same content registration. |
+| [`ShopCatalog`](/reference/api/probablyoverhaul-shop#shopcatalog) | `ShopCatalog` | gameplay/registration · `ShopRegistration.cs:37` | Published definitions shared by shop sessions in the same content registration. |
 | [`StoryFlags`](/reference/api/probablyoverhaul-story#storyflags) | `StoryFlags` | gameplay/registration · `StoryRegistration.cs:15` | Saved player flags. Any contributor can read or write the same key. |
 | [`TreatableAddictions`](/reference/api/probablyoverhaul-nutrition#treatableaddictions) | `TreatableAddictions` | gameplay/nutrition · `TreatableAddictions.cs:46` | Derived from the effects attached to this player. Each source registers on attachment and unregisters on detachment, including when its treatment succeeds. |
 

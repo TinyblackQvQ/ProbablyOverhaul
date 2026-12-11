@@ -23,7 +23,7 @@ if (shop.TryGet<ISupplyLedger>(out var ledger))
 
 完整挂载步骤见 [6. 宿主服务与事件协作](/guide/getting-started/events-and-hosts)。
 
-## 默认挂载的公开契约 · 33
+## 默认挂载的公开契约 · 35
 
 <TableFilter placeholder="搜索契约、实现类型或所属模块...">
 
@@ -40,6 +40,7 @@ if (shop.TryGet<ISupplyLedger>(out var ledger))
 | [`ICounterSecurityRules`](/reference/api/probablyoverhaul-shop#icountersecurityrules) | `DefaultCounterSecurityRules` | gameplay/shop · `CounterSecurity.cs:233` | Shop-wide evidence and settlement. A visitor may bind its own rules for that visit. |
 | [`ICounterShotDialogue`](/reference/api/probablyoverhaul-shop#icountershotdialogue) | `CounterShotDialogue` | gameplay/shop · `ShopPublicServices.cs:22` | Common officer arrival and verdict for a shop. Return null for a stage without dialogue. A visitor's IShotConversation takes precedence for its verdict. The session persists the active line. |
 | [`IShopElectricityAccount`](/reference/api/probablyoverhaul-shop#ishopelectricityaccount) | `ConverterBill` | gameplay/shop · `NightServices.cs:309` | The shop's electricity account, shared by all metered sources held by its player. |
+| [`IShopNightCycle`](/reference/api/probablyoverhaul-shop#ishopnightcycle) | `ShopNightCycle` | gameplay/registration · `ShopRegistration.cs:33` | Coordinates overnight item processing for one shop. |
 | [`IShopRunStatistics`](/reference/api/probablyoverhaul-shop#ishoprunstatistics) | `ShopRunStatistics` | gameplay/shop · `ShopRunStatisticsRegistration.cs:15` | One shop's operating history. Content providers record completed business at its source. |
 | [`IShopSeizureRules`](/reference/api/probablyoverhaul-shop#ishopseizurerules) | `StockSeizureRules` | gameplay/shop · `NightServices.cs:308` | Shop policy for burglary and repossession. A protected branch is never searched. The shop enforces physical access before consulting this policy. |
 | [`NetworkAccount`](/reference/api/probablyoverhaul-shop#networkaccount) | `NetworkAccount` | gameplay/shop · `NetworkUpgrade.cs:183` | — |
@@ -52,6 +53,7 @@ if (shop.TryGet<ISupplyLedger>(out var ledger))
 | [`ShopFacilities`](/reference/api/probablyoverhaul-shop#shopfacilities) | `ShopFacilities` | gameplay/shop · `RetailFacilityContent.cs:117` | An installed facility is a shop-owned physical item with the same storage and window contracts as other items. |
 | [`ShopInvestigation`](/reference/api/probablyoverhaul-shop#shopinvestigation) | `ShopInvestigation` | gameplay/shop · `ShopInvestigation.cs:225` | Evidence from shop transactions. Each incident contributes to one crime's outstanding value. |
 | [`ShopMarketDay`](/reference/api/probablyoverhaul-shop#shopmarketday) | `ShopMarketDay` | gameplay/shop · `WorldMarketCalendar.cs:40` | Tracks delivery of a shared world's daily market to this particular shop. |
+| [`ShopNightPhases`](/reference/api/probablyoverhaul-shop#shopnightphases) | `ShopNightPhases` | gameplay/registration · `ShopRegistration.cs:32` | Runs the registered item phases and thermal simulation in one shop's execution scope. |
 | [`ShopNightServices`](/reference/api/probablyoverhaul-shop#shopnightservices) | `ShopNightServices` | gameplay/shop · `NightServices.cs:265` | — |
 | [`ShopOrderBoard`](/reference/api/probablyoverhaul-shop#shoporderboard) | `ShopOrderBoard` | gameplay/shop · `ShopOrders.cs:94` | — |
 | [`ShopPromotion`](/reference/api/probablyoverhaul-shop#shoppromotion) | `ShopPromotion` | gameplay/shop · `ShopImprovements.cs:23` | — |

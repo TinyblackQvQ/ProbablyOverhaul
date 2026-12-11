@@ -7,45 +7,6 @@ namespace ProbablyOverhaul.Shop;
 
 public partial class ShopSession
 {
-    /// <summary>Collect ownership afresh for each phase. A child born or moved during a phase never runs twice in that phase.</summary>
-    public void ProcessNightItems()
-    {
-        Events.Publish(new StartingShopNight(this));
-        RunNightEarly();
-        IsProcessingNight = true;
-        try { Temperatures.AdvanceSeconds(360); }
-        finally { IsProcessingNight = false; }
-        Events.Publish(new CompletedNightPhase(this, NightPhase.Early));
-        RunNightNormal();
-        Events.Publish(new CompletedNightPhase(this, NightPhase.Normal));
-        RunNightLate();
-        Events.Publish(new CompletedNightPhase(this, NightPhase.Late));
-    }
-
-    public void RunNightEarly() => RunPhase(NightPhase.Early);
-    public void RunNightNormal() => RunPhase(NightPhase.Normal);
-    public void RunNightLate() => RunPhase(NightPhase.Late);
-
-    public bool IsProcessingNight { get; private set; }
-    private void RunPhase(NightPhase phase)
-    {
-        RequireAccess();
-        if (IsProcessingNight) throw new InvalidOperationException("Night processing cannot be reentered.");
-        IsProcessingNight = true;
-        try
-        {
-            var items = OwnedItems();
-            var rules = Catalog.Night;
-            switch (phase)
-            {
-                case NightPhase.Early: rules.Early.Value(this, items); break;
-                case NightPhase.Normal: rules.Normal.Value(this, items); break;
-                case NightPhase.Late: rules.Late.Value(this, items); break;
-            }
-        }
-        finally { IsProcessingNight = false; }
-    }
-
     /// <summary>One snapshot for a player command. Visits accessible shop containers once, including nested contents.
     /// Use Player.HeldItems counts and notifications for per-frame ownership checks.</summary>
     public IReadOnlyList<IGameItem> AccessibleHeldItems()

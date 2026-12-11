@@ -65,7 +65,7 @@ using (var shop = new ShopSession(player, factory))
     Check(shop.TryDropOn(area, bottleCell % shop.Storage.Width, bottleCell / shop.Storage.Width, ShopArea.Counter, 0, 0) &&
         shop.TryDropOn(ShopArea.Counter, 5, 0, ShopArea.Counter, 0, 0), "put blended sample and power into purifier");
     int mush = liquid.Contents.GetAmount(Substance("coffee_mush")), clean = liquid.Contents.GetAmount(Substance("water"));
-    shop.RunNightNormal();
+    shop.Get<ShopNightPhases>().RunPhase(NightPhase.Normal);
     Check(liquid.Contents.GetAmount(Substance("coffee_mush")) < mush && liquid.Contents.GetAmount(Substance("water")) > clean,
         "overnight purifier converts large particles from blended coffee");
 }
@@ -243,7 +243,7 @@ using (var machine = Item("printer"))
     using var player = Player.CreateNew(content.Perks);
     using var shop = new ShopSession(player, factory, 20, 12, 20, 8);
     Check(shop.Storage.Place(machine, 0, 0), "put printer with paused output in shop");
-    shop.RunNightNormal();
+    shop.Get<ShopNightPhases>().RunPhase(NightPhase.Normal);
     Check(shop.Counter.Placed.Any(p => p.Item.Definition.Id.Id == "crate") && power.Charge == 92, "route overflow into shop on next night");
 }
 using (var player = Player.CreateNew(content.Perks))
