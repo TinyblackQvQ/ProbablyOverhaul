@@ -27,6 +27,7 @@ internal sealed class SupplierSign : IDisplayVisitor, ISharableComponent
     });
     internal static void Stock(ShopSession shop, string kind, bool thief)
     {
+        if (shop.CurrentVisit?.TryGet<ICustomerStock>(out var goods) != true) return;
         int standing=(int)shop.Player.Reputation.ForFaction(thief ? FactionRanks.Market : FactionRanks.Lower).Amount;
         bool large = thief && kind != "Food";
         int chance = (large ? 50 : 25) + Math.Max(large ? -25 : -15, standing/2);
@@ -41,11 +42,11 @@ internal sealed class SupplierSign : IDisplayVisitor, ISharableComponent
                 if (id == "packed_food")
                 {
                     var food = shop.Catalog.Results.Get(ShopLoot.Tables)[ShopLoot.PackedFood].Roll(CrateLoot.Context(shop));
-                    try { shop.OfferCounterItem(food, queueWhenFull: true); }
+                    try { goods.TryOffer(food, queueWhenFull: true); }
                     finally { if (!shop.FrontCounter.Owns(food)) food.Destroy(); }
                     continue;
                 }
-                shop.OfferCounterItem(StockItem.Item(id), item =>
+                goods.TryOffer(StockItem.Item(id), item =>
                 {
                     if (stolen ?? thief) item.Get<IStolenGoods>().SetStolen(true);
                     switch (id)

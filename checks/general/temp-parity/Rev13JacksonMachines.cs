@@ -45,11 +45,11 @@ internal static partial class Rev13ReviewChecks
                 Check(shop.TryCallNextCustomer() && shop.CurrentVisit == visit, "Jackson did not arrive");
             }
             finally { random.SetValue(null, previous); }
-            var offer = shop.CustomerStock.SingleOrDefault(it => it.Definition.Id.Equals(Id("item/mirage_projector")));
+            var offer = VisitTradeStock.Items(shop.CurrentVisit).SingleOrDefault(it => it.Definition.Id.Equals(Id("item/mirage_projector")));
             Check((offer != null) == projector, $"Projector stock on day {day}, roll {roll}, owned {owns}");
             if (offer != null)
                 Check(offer.Components.Contents.PhysicalChildren.Single().Definition.Id.Equals(Id("item/postit")), "Jackson supplies the projector with its instructions");
-            Check(shop.CustomerStock.Count(it => it.Definition.Id.Equals(Id("item/storage_coordinator"))) == (coordinator ? 1 : 0),
+            Check(VisitTradeStock.Items(shop.CurrentVisit).Count(it => it.Definition.Id.Equals(Id("item/storage_coordinator"))) == (coordinator ? 1 : 0),
                 $"Coordinator stock on day {day}, roll {roll}, owned {owns}");
         }
         Console.WriteLine("REV13 Jackson projector and coordinator supply checks passed.");

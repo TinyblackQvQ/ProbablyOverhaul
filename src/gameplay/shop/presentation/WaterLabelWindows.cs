@@ -1,3 +1,4 @@
+using ProbablyOverhaul.Shop;
 using System;
 using System.Linq;
 using System.Text;
@@ -76,7 +77,7 @@ internal sealed class WaterScannerWindow : ItemToolSheet, Runtime.IUpdatable
     }
     public void OnUpdate(double elapsed)
     {
-        if (version != target.Components.InformationVersion || visit != scene.Session.CurrentVisit || customerStock != scene.Session.IsCustomerStock(target) ||
+        if (version != target.Components.InformationVersion || visit != scene.Session.CurrentVisit || customerStock != VisitTradeStock.Contains(scene.Session.CurrentVisit, target) ||
             mayDiscuss != (scene.Session.CanDiscussTrade && !scene.Session.Conversation.IsActive)) Refresh();
     }
     private void Refresh()
@@ -105,7 +106,7 @@ internal sealed class WaterScannerWindow : ItemToolSheet, Runtime.IUpdatable
         Slot("composition").GetComponent<TMP_Text>().text = lines.ToString();
         Slot("match").gameObject.SetActive(scanner.CanMatch(target, shop));
         Slot("confront").gameObject.SetActive(scanner.CanConfront(target,shop));
-        version = target.Components.InformationVersion; visit = shop.CurrentVisit; customerStock = shop.IsCustomerStock(target);
+        version = target.Components.InformationVersion; visit = shop.CurrentVisit; customerStock = VisitTradeStock.Contains(shop.CurrentVisit, target);
         mayDiscuss = shop.CanDiscussTrade && !shop.Conversation.IsActive;
     }
 }

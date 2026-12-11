@@ -129,24 +129,24 @@ internal static class MarketVisitors
     private static void Fruit(ShopSession shop)
     {
         int count = 5 + GameplayRandom.Current.Next(2) + GameplayRandom.Current.Next(2);
-        for (int i = 0; i < count; i++) shop.OfferCounterItem(StockItem.Item("nutrifruit"));
+        for (int i = 0; i < count; i++) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("nutrifruit"));
     }
     private static void Household(ShopSession shop)
     {
         foreach (var entry in new[] { ("toothpaste", 3), ("shampoo", 3), ("toilet_paper", 2) })
             for (int i = 0; i < entry.Item2; i++)
-                if (GameplayRandom.Current.Next(2) == 0) shop.OfferCounterItem(StockItem.Item(entry.Item1));
-        shop.OfferCounterItem(StockItem.Item("toilet_paper"));
+                if (GameplayRandom.Current.Next(2) == 0) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item(entry.Item1));
+        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("toilet_paper"));
     }
     private static void WaterBottles(ShopSession shop)
     {
-        shop.OfferCounterItem(StockItem.Item("bottled_water"));
-        shop.OfferCounterItem(StockItem.Item("large_bottled_water"));
+        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("bottled_water"));
+        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("large_bottled_water"));
     }
     private static void SmallBottles(ShopSession shop)
     {
-        shop.OfferCounterItem(StockItem.Item("small_bottled_water"));
-        shop.OfferCounterItem(StockItem.Item("bottled_water"));
+        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("small_bottled_water"));
+        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("bottled_water"));
     }
     private static void Ice(ShopSession shop)
     {
@@ -162,15 +162,15 @@ internal static class MarketVisitors
             if (!container.SetContents(mix)) throw new InvalidOperationException("The ice miner's bottle refused its contents.");
             if (item.TryGet<IWaterQualityLabel>(out var label)) label.SetLabel((int)(10000L*water/mix.Volume),false);
         }
-        shop.OfferCounterItem(StockItem.Item("large_bottled_water"),Fill);
+        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("large_bottled_water"),Fill);
         int count = GameplayRandom.Current.Next(2) + (shop.Day >= 15 ? 1 : 0) + (shop.Day >= 45 ? 1 : 0);
-        for (int i = 0; i < count; i++) shop.OfferCounterItem(StockItem.Item("bottled_water"),Fill);
+        for (int i = 0; i < count; i++) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("bottled_water"),Fill);
     }
     private static void Clinic(ShopSession shop)
     {
         double standing = shop.Player.Reputation.ForFaction(new ResourceId("ps","faction","lower_level")).Amount;
         int count = 2;
         foreach (int threshold in new[] { 33,66,99,149 }) if (standing >= threshold) count++;
-        for (int i = 0; i < count; i++) shop.OfferCounterItem(StockItem.Item("pure_white_injector"),0);
+        for (int i = 0; i < count; i++) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("pure_white_injector"),0);
     }
 }

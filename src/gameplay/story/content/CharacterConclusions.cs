@@ -73,7 +73,7 @@ internal static class CharacterConclusions
             {
                 var item = shop.Catalog.Results.Get(ShopLoot.Tables)[i < 4 ? DumpingGroundLoot.Junk : DumpingGroundLoot.Material].Roll(ctx);
                 if (item == null) continue;
-                try { shop.OfferCounterItem(item, queueWhenFull: true); }
+                try { ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(item, queueWhenFull: true); }
                 finally { if (!shop.FrontCounter.Owns(item)) item.Destroy(); }
             }
         });
@@ -213,7 +213,7 @@ internal static class CharacterConclusions
         {
             new StoryVisit("lun/" + id, id, name, null, StoryVisit.Lines(speaker, prefix, lines), onEnd: (shop, _) =>
             {
-                foreach (var item in stock) shop.OfferCounterItem(Item(item));
+                foreach (var item in stock) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item(item));
             }, trade: new CustomerTrade(), dismissable: true, assemble: visit =>
             {
                 visit.Set<IWholesaleOffer>(new WholesaleOffer(discount));

@@ -423,7 +423,7 @@ public abstract class ItemAppraisal : ItemComponent, IItemAppraisal, IInspection
     public IReadOnlyList<ItemAppraisalOption> Options => ClaimedState == "genuine" ? InspectionItems :
         ClaimedState != null && CanAffirm ? affirm : Array.Empty<ItemAppraisalOption>();
     public bool MayChallenge(ShopSession shop) => !Confronted && Options.Count != 0 && shop != null &&
-        shop.TradingCounterOpen && shop.CanDiscussTrade && shop.IsCustomerStock(Owner);
+        shop.TradingCounterOpen && shop.CanDiscussTrade && VisitTradeStock.Contains(shop.CurrentVisit, Owner);
 
     protected virtual string CorrectChallengeLine => "ins_cig_confront_correct";
     protected virtual string DiscountLine => "ins_cig_confront_lower_price";
@@ -464,12 +464,12 @@ public abstract class ItemAppraisal : ItemComponent, IItemAppraisal, IInspection
 
         void Apply()
         {
-            if (shop.CurrentVisit != visit || !shop.IsCustomerStock(Owner)) return;
+            if (shop.CurrentVisit != visit || !VisitTradeStock.Contains(shop.CurrentVisit, Owner)) return;
             if (correct)
             {
                 Confronted = true;
                 Reveal();
-                shop.TryConsign(Owner, Trading.TradeValue.Of(Owner), applyMarket: true, adjustmentPercent: -15, adjustmentReason: Trading.TradePriceReasons.InspectionId);
+                VisitTradeStock.Find(shop.CurrentVisit)?.TryConsign(Owner, Trading.TradeValue.Of(Owner), applyMarket: true, adjustmentPercent: -15, adjustmentReason: Trading.TradePriceReasons.InspectionId);
             }
             if (dispute == correct) return;
             var standing = visit.TryGet<ICustomerFaction>(out var affiliation) ? affiliation.GetStanding(shop.Player) :

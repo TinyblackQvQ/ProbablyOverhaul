@@ -205,7 +205,7 @@ internal sealed partial class InputScenarios : MonoBehaviour
         Check(shop.CanDiscussTrade,"Jackson is open for trade on arrival");
         yield return CaptureJackson(shop);
         for(int n=0;n<128 && shop.MerchantStockPageCount<2;n++)
-            Check(shop.OfferCounterItem(Item("animal_cage")),"offer a stock fixture");
+            Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(Item("animal_cage")),"offer a stock fixture");
         Check(shop.MerchantStockPageCount>=2,"stock overflows the first page");
         yield return null; yield return null;
         var layer=Scene.TravelLayer;
@@ -247,7 +247,7 @@ internal sealed partial class InputScenarios : MonoBehaviour
         var actions=Scene.WindowRoot.GetComponentsInChildren<Button>().Where(b=>b.transform.parent.name=="Actions" && b.interactable).ToList();
         Check(actions.Count>0,"checkout action enabled");
         yield return pointer.Click(actions[0]);
-        Check(shop.Player.Credits==balance-quote.Price && !shop.IsCustomerStock(offer.Item),"one checkout click pays the quote and transfers the actual item");
+        Check(shop.Player.Credits==balance-quote.Price && !VisitTradeStock.Contains(shop.CurrentVisit, offer.Item),"one checkout click pays the quote and transfers the actual item");
         yield return new WaitForEndOfFrame();
         VerifyJacksonControls(shop,area);
         Scene.Windows.Close(ShopWindows.Trade);

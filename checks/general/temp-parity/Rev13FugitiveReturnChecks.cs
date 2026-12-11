@@ -76,11 +76,11 @@ internal static partial class Rev13ReviewChecks
             var note = gifts.Single(i => i.Definition.Id.Equals(Id("item/handnote")));
             var document = note.Get<ReadableDocument>();
             var (body, signature) = document.ReadText(note);
-            Check(note.UnitValue == 400 && !shop.IsCustomerStock(note) && body.Split('\n').Length == 11 &&
+            Check(note.UnitValue == 400 && !VisitTradeStock.Contains(shop.CurrentVisit, note) && body.Split('\n').Length == 11 &&
                 !string.IsNullOrEmpty(signature) && !string.IsNullOrEmpty(document.ReadTitle(note)) && document.ReadTitle(note) != note.CustomName,
                 "The owned formula note has its own heading, five sections, appendix and signature");
             var injectors = gifts.Where(i => i.Definition.Id.Equals(Id("item/pink_alt_injector"))).ToArray();
-            Check(injectors.Length == 2 && injectors.All(i => !shop.IsCustomerStock(i) && i.Get<IFinishedChemical>() is var p &&
+            Check(injectors.Length == 2 && injectors.All(i => !VisitTradeStock.Contains(shop.CurrentVisit, i) && i.Get<IFinishedChemical>() is var p &&
                 p.Composition.Volume == 4000 && p.Composition.GetAmount(p.ActiveIngredient) is >= 3960 and < 4000), "Two owned high-purity rewards");
         }
 
@@ -134,7 +134,7 @@ internal static partial class Rev13ReviewChecks
         OpenOn(bailey, 64, "wanted1_return", false);
         OpenOn(bailey, 65, "wanted1_return");
         foreach (int n in new[] { 1, 2, 3 }) Say(market, "line_" + n);
-        var stock = market.CustomerStock.ToArray();
+        var stock = VisitTradeStock.Items(market.CurrentVisit).ToArray();
         int Count(string key) => stock.Count(i => i.Definition.Id.Equals(Id("item/" + key)));
         Check(stock.Single(i => i.Definition.Id.Equals(Id("item/glock_receiver"))).Get<IEquipmentGrade>().Grade == EquipmentGrade.Fair &&
             Count("stun_baton") == 1 && Count("sec_keycard") == 1 && Count("sec_box") + Count("evidence_box") == 1 &&

@@ -1079,7 +1079,7 @@ internal static class InteractionFlowChecks
 
         var storage = shop.GetGrid(ShopArea.Storage);
         IGameItem customerGoods = null;
-        foreach (var offer in shop.CustomerStock) { customerGoods = offer; break; }
+        foreach (var offer in VisitTradeStock.Items(shop.CurrentVisit)) { customerGoods = offer; break; }
         if (customerGoods == null)
             throw new InvalidOperationException("Expected customer stock on front counter after seller visit.");
 
@@ -1418,7 +1418,7 @@ partial class Program
             throw new InvalidOperationException("Failed to call appraisal visitor.");
         for (int i = 0; i < 8 && shop.Conversation.IsActive; i++) shop.Conversation.Advance();
         IGameItem commission = null;
-        foreach (var item in shop.CustomerStock) { commission = item; break; }
+        foreach (var item in VisitTradeStock.Items(shop.CurrentVisit)) { commission = item; break; }
         if (commission == null || !commission.TryGet<IAppraisalValue>(out var appraisalVal))
             throw new InvalidOperationException("Appraisal visitor did not supply an inspectable commission item.");
         if (!shop.Get<ShopAppraisal>().TryPreviewEstimate(commission, appraisalVal.TrueValue, out var preview) ||

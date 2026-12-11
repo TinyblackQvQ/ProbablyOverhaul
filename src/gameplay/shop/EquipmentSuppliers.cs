@@ -161,7 +161,7 @@ internal static class EquipmentSuppliers
     {
         var random = GameplayRandom.Current;
         var id = tier switch { 0 => handmade, 1 => random.Next(100) < 25 ? revolver : heavy, _ => random.Next(100) < 75 ? service : automatic };
-        shop.OfferCounterItem(id, item =>
+        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(id, item =>
         {
             item.Get<IEquipmentGrade>().Grade = random.Next(2) == 0 ? EquipmentGrade.Poor : EquipmentGrade.Fair;
             if (!id.Equals(automatic)) return;
@@ -170,7 +170,7 @@ internal static class EquipmentSuppliers
         });
         foreach (var rule in supplies[tier])
             for (int i = 0; i < rule.Rolls; i++)
-                if (random.Next(100) < rule.Chance) shop.OfferCounterItem(rule.Item);
+                if (random.Next(100) < rule.Chance) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(rule.Item);
     }
     private static void Fit(IItemFactory factory, IGameItem equipment, ResourceId id)
     {

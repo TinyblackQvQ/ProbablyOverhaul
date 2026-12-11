@@ -80,12 +80,12 @@ internal static class HeavyEquipment
     internal static void OfferReactor(ShopSession shop, ItemDefinition reactor)
     {
         if (shop.Get<ShopNightServices>().UsesLocalPower && shop.Player.HeldItems.Count(reactor) == 0)
-            shop.OfferCounterItem(reactor.Id, item => ((IItemValueOverride)item).CustomUnitValue = 150);
+            ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(reactor.Id, item => ((IItemValueOverride)item).CustomUnitValue = 150);
     }
     internal static void OfferPair(ShopSession shop)
     {
-        shop.OfferCounterItem(HopperContent.Intake);
-        shop.OfferCounterItem(HopperContent.Outlet);
+        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(HopperContent.Intake);
+        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(HopperContent.Outlet);
     }
 
     internal static void ReturnProduct(IGameItem device, ShopSession shop, IGameItem product)

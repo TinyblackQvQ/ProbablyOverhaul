@@ -47,7 +47,7 @@ public partial class ShopSession
             var distinct = new HashSet<IGameItem>(ItemReferenceComparer.Instance);
             foreach (var item in payments)
             {
-                if (item?.Lifecycle != ItemLifecycle.Alive || IsCustomerStock(item) || !Counter.Contains(item) ||
+                if (item?.Lifecycle != ItemLifecycle.Alive || VisitTradeStock.Contains(CurrentVisit, item) || !Counter.Contains(item) ||
                     !ShopGrid.CanLift(item) || !distinct.Add(item)) return false;
                 long value = TradeValue.Of(item);
                 if (value < 0) return false;
@@ -65,7 +65,7 @@ public partial class ShopSession
             foreach (var reward in rewards)
                 if (!IsBarterGood(reward)) return false;
             foreach (var entry in staged)
-                if (IsCustomerStock(entry.Receipt.Item) || !Counter.Contains(entry.Receipt.Item) ||
+                if (VisitTradeStock.Contains(CurrentVisit, entry.Receipt.Item) || !Counter.Contains(entry.Receipt.Item) ||
                     Counter.Position(entry.Receipt.Item).OriginIndex != entry.Origin) return false;
 
             var frontRewards = moveToCounter ? rewards.FindAll(FrontCounter.Contains) : null;
@@ -81,7 +81,8 @@ public partial class ShopSession
                 if (exported)
                 {
                     foreach (var entry in staged) visit.Receive(entry.Receipt.Item, entry.Receipt.Price, Day);
-                    foreach (var reward in rewards) RemoveStockTitle(reward);
+                    var stock = visit.Get<VisitTradeStock>();
+                    foreach (var reward in rewards) stock.Release(reward);
                     settlement.Complete();
                     committed = true;
                     foreach (var entry in staged) entry.Receipt.Item.TransferOwnership(visit.OwnerId);
@@ -90,7 +91,7 @@ public partial class ShopSession
                     {
                         var frontItems = new List<IGameItem>();
                         foreach (var placement in FrontCounter.Placed)
-                            if (!IsCustomerStock(placement.Item)) frontItems.Add(placement.Item);
+                            if (!VisitTradeStock.Contains(CurrentVisit, placement.Item)) frontItems.Add(placement.Item);
                         foreach (var item in frontItems)
                             Attempt(() => MoveBarterItem(FrontCounter, Counter, item));
                         foreach (var reward in frontRewards)
@@ -104,8 +105,8 @@ public partial class ShopSession
                 if (!committed)
                 {
                     foreach (var reward in rewards)
-                        if (!IsCustomerStock(reward) && reward.Lifecycle == ItemLifecycle.Alive)
-                            Attempt(() => SetStock(reward, null));
+                        if (!VisitTradeStock.Contains(CurrentVisit, reward) && reward.Lifecycle == ItemLifecycle.Alive)
+                            Attempt(() => visit.Get<VisitTradeStock>().SetTerms(reward, default));
                     for (int i = attemptedPayments - 1; i >= 0; i--)
                     {
                         var entry = staged[i];

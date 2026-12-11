@@ -180,8 +180,8 @@ public partial class UnityShopScene
             foreach (var item in items)
             {
                 if (from.Storage is IItemExportPolicy policy && !policy.CanExportItem(item)) continue;
-                if (shop.IsCustomerStock(item) || to.Window != null && !shop.CanOpenWindow(to.Window, readOnly: true)) continue;
-                bool inspecting = shop.IsCustomerStock(occupant) || to.Window != null && shop.IsCustomerStock(to.Window.Root);
+                if (VisitTradeStock.Contains(shop.CurrentVisit, item) || to.Window != null && !shop.CanOpenWindow(to.Window, readOnly: true)) continue;
+                bool inspecting = VisitTradeStock.Contains(shop.CurrentVisit, occupant) || to.Window != null && VisitTradeStock.Contains(shop.CurrentVisit, to.Window.Root);
                 if (inspecting && shop.TryCommissionWork(occupant, item, out _) && ShopSession.MayDropOn(item, occupant)) { usable = true; break; }
                 if (!inspecting && checkExchange && put.Accepted)
                 {

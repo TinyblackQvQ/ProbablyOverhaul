@@ -34,7 +34,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
         shop.RestoreItem(loose, ShopArea.FrontCounter);
         Check(shop.PlaceCustomerProperty(frontCustody), "place unrelated stock before introduction");
         shop.RestoreItem(backCustody, ShopArea.Counter);
-        Check(shop.TryTakeCustody(backCustody), "take custody of another instance of the same definition");
+        Check(shop.CurrentVisit.Get<VisitTradeStock>().TryTakeCustody(backCustody), "take custody of another instance of the same definition");
         AdvanceAll(shop);
         var goods = CounterBarterGoods.For(shop, shop.CurrentVisit);
         Check(goods.Items.Count == 2 && goods.Items.All(item => item.Definition.Id.Equals(blood)) &&
@@ -46,7 +46,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
             goods.Items.Count == 2 && goods.Items.All(item => item.Definition.Id.Equals(blood) && !first.Contains(item)),
             "cycling rebuilds the vanilla offer with new physical items");
         Check(shop.FrontCounter.Contains(frontCustody) && shop.Counter.Contains(backCustody) &&
-            shop.IsCustomerStock(frontCustody) && shop.IsCustomerStock(backCustody),
+            VisitTradeStock.Contains(shop.CurrentVisit, frontCustody) && VisitTradeStock.Contains(shop.CurrentVisit, backCustody),
             "introduction and cycling preserve unrelated items under custody on both counters");
         var previous = goods.Items.ToArray();
         CheckBarterAdmissionRollback(content, goods, shop, frontCustody, backCustody, previous);
@@ -73,7 +73,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
         var blood = frontCustody.Definition.Id;
         var candidate = content.ItemFactory.Create(blood);
         Check(!goods.TryShow(new[] { candidate, candidate }) && !goods.TryShow(new[] { candidate, backCustody }) &&
-            goods.Items.SequenceEqual(previous) && shop.IsCustomerStock(backCustody) &&
+            goods.Items.SequenceEqual(previous) && VisitTradeStock.Contains(shop.CurrentVisit, backCustody) &&
             candidate.Lifecycle == ItemLifecycle.Alive && !candidate.IsHeld(),
             "duplicate or already-held offer items leave the previous bundle and the caller's items intact");
         var second = content.ItemFactory.Create(blood);
@@ -95,8 +95,8 @@ internal static partial class BarterAndOutputDragRegressionChecks
             error is AggregateException aggregate && aggregate.Flatten().InnerExceptions.Contains(placementError)) { }
         finally { shop.FrontCounter.LayoutChanged -= FailPlacement; }
         Check(injected && goods.Items.SequenceEqual(previous) && previous.All(shop.FrontCounter.Contains) &&
-            !shop.IsCustomerStock(candidate) && !shop.IsCustomerStock(second) &&
-            shop.IsCustomerStock(frontCustody) && shop.IsCustomerStock(backCustody),
+            !VisitTradeStock.Contains(shop.CurrentVisit, candidate) && !VisitTradeStock.Contains(shop.CurrentVisit, second) &&
+            VisitTradeStock.Contains(shop.CurrentVisit, frontCustody) && VisitTradeStock.Contains(shop.CurrentVisit, backCustody),
             "failed replacement keeps every previous reward, cleans provisional titles and preserves unrelated custody");
         if (candidate.Lifecycle == ItemLifecycle.Alive) candidate.Destroy();
         if (second.Lifecycle == ItemLifecycle.Alive) second.Destroy();
@@ -124,7 +124,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
         var heldBack = restored.Counter.Placed.Single(p => p.Item.CustomName == backName).Item;
         var rewards = restoredGoods.Items.ToArray();
         Check(restoredBarter.Pending && restoredBarter.OfferIndex == 0 && rewards.Length == 2 &&
-            rewards.All(item => shown.Contains(item) && restored.IsCustomerStock(item)) &&
+            rewards.All(item => shown.Contains(item) && VisitTradeStock.Contains(restored.CurrentVisit, item)) &&
             rewards.Contains(shown.Single(item => item.CustomName == "selected reward")) &&
             !rewards.Contains(heldFront) && !rewards.Contains(heldBack),
             "resaving before mount preserves exact shared reward references and per-instance data");
@@ -146,7 +146,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
                 observed++;
                 Check(ReferenceEquals(buyer, visit) && ReferenceEquals(receipt.Item, payment) &&
                     !restoredBarter.Pending && restoredGoods.Completed && rewards.All(run.Player.HeldItems.Contains) &&
-                    restored.IsCustomerStock(heldFront) && restored.IsCustomerStock(heldBack),
+                    VisitTradeStock.Contains(restored.CurrentVisit, heldFront) && VisitTradeStock.Contains(restored.CurrentVisit, heldBack),
                     "receipt sees all selected rewards handed over and both unrelated items still in custody");
             };
             Check(restoredBarter.TryAccept() && observed == 1, "accept restored bundle once");
@@ -163,7 +163,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
                 "cancel withdraws all and only the displayed rewards");
         }
         Check(restored.FrontCounter.Contains(heldFront) && restored.Counter.Contains(heldBack) &&
-            restored.IsCustomerStock(heldFront) && restored.IsCustomerStock(heldBack) &&
+            VisitTradeStock.Contains(restored.CurrentVisit, heldFront) && VisitTradeStock.Contains(restored.CurrentVisit, heldBack) &&
             !run.Player.HeldItems.Contains(heldFront) && !run.Player.HeldItems.Contains(heldBack),
             "neither acceptance nor cancellation changes title or placement of ordinary visitor custody");
     }
@@ -206,8 +206,8 @@ internal static partial class BarterAndOutputDragRegressionChecks
         var barter = shop.CurrentVisit.Get<ICounterBarter>();
         var terminalPayment = content.ItemFactory.Create(ResourceId.Parse("ps::item/processed_meat"));
         shop.RestoreItem(terminalPayment, ShopArea.Counter);
-        Check(barter.CanAccept && shop.TryReleaseCustody(previous[0]), "externally release one displayed reward");
-        Check(!barter.TryAccept() && shop.IsCustomerStock(previous[1]) && shop.Counter.Contains(terminalPayment),
+        Check(barter.CanAccept && shop.CurrentVisit.Get<VisitTradeStock>().TryReleaseCustody(previous[0]), "externally release one displayed reward");
+        Check(!barter.TryAccept() && VisitTradeStock.Contains(shop.CurrentVisit, previous[1]) && shop.Counter.Contains(terminalPayment),
             "losing title to one exact reward prevents a partial exchange");
         using var incomplete = RestoreBarterRun(original.SaveData(), content);
         var incompleteShop = incomplete.Shop;

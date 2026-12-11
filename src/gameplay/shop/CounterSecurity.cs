@@ -247,7 +247,7 @@ public class DefaultCounterSecurityRules : ICounterSecurityRules
         decimal reward = policy?.BaseReportReward ?? 50;
         decimal stolenRate = policy?.StolenGoodsRewardRate ?? .04m;
         bool illegal = false;
-        foreach (var root in shop.CustomerStock) Inspect(root);
+        foreach (var root in VisitTradeStock.Items(shop.CurrentVisit)) Inspect(root);
         var defaultEvidence = new CounterReportEvidence(illegal, (long)Math.Min(long.MaxValue, reward), highest);
         return policy != null
             ? policy.EvaluateEvidenceHandler.Value(new CounterEvidenceContext(shop, visit, defaultEvidence))
@@ -466,7 +466,7 @@ public sealed class CounterSecuritySession : ProbablyOverhaul.Components.ICompon
     public bool TryArrestForStolenGoods(ShopVisit visitor, IGameItem evidence)
     {
         ownerShop.RequireServiceAccess();
-        if (visitor == null || ownerShop.CurrentVisit != visitor || evidence == null || !ownerShop.IsCustomerStock(evidence) ||
+        if (visitor == null || ownerShop.CurrentVisit != visitor || evidence == null || !VisitTradeStock.Contains(ownerShop.CurrentVisit, evidence) ||
             !ownerShop.IsShutterOpen || ownerShop.IsOutside || ownerShop.Ending != null ||
             !visitor.TryGet<ICounterSecuritySubject>(out var subject)) return false;
         var interaction = new CounterInteraction(ownerShop, visitor, CounterAction.Report);

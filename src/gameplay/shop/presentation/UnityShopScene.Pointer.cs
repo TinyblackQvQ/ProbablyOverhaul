@@ -280,7 +280,7 @@ public partial class UnityShopScene
                     ? new ShopWindowTarget(hoverInnerSlot.Target, inv.Storage, hoverInnerSlot.MainIndex, hoverInnerSlot.Item)
                     : hoverInnerSlot.Target;
                 ShowItemHover(hoverInnerSlot.Item, hoverInnerSlot.Icon, hoverPointer.position,
-                    shop.IsCustomerStock(hoverInnerSlot.Target.Root), innerTarget);
+                    VisitTradeStock.Contains(shop.CurrentVisit, hoverInnerSlot.Target.Root), innerTarget);
                 return;
             }
             ShowEmptyQuickToolHover(hoverPointer.position);
@@ -295,7 +295,7 @@ public partial class UnityShopScene
             var item = view.Grid.GetItem(cell.x, cell.y);
             if (item?.Lifecycle == ItemLifecycle.Alive && view.ItemImages.TryGetValue(item, out var icon))
             {
-                ShowItemHover(item, icon, point, shop.IsCustomerStock(item), new ShopWindowTarget(hoverSurface.Area, item));
+                ShowItemHover(item, icon, point, VisitTradeStock.Contains(shop.CurrentVisit, item), new ShopWindowTarget(hoverSurface.Area, item));
                 return;
             }
             ShowEmptyQuickToolHover(point);
@@ -510,7 +510,7 @@ public partial class UnityShopScene
         if (shop.DispatchItemInput(target, new Gameplay.ItemInputEvent(item, Gameplay.ItemInputKind.PointerDown,
             pointerButton: 0, screenX: pointer.pressPosition.x, screenY: pointer.pressPosition.y,
             shift: ModifierShift, control: ModifierCtrl, alt: ModifierAlt,
-            target: Gameplay.ToolTarget.ForItem(item, shop.IsCustomerStock(item)))) == Gameplay.ItemInputResult.Block)
+            target: Gameplay.ToolTarget.ForItem(item, VisitTradeStock.Contains(shop.CurrentVisit, item)))) == Gameplay.ItemInputResult.Block)
         {
             longPressConsumed = true;
             return;
@@ -542,7 +542,7 @@ public partial class UnityShopScene
         {
             var target = new ShopWindowTarget(area, item);
             if (DispatchPointerInteraction(target, Gameplay.ItemInteractionKind.DragBegin,
-                Gameplay.ToolTarget.ForItem(item, shop.IsCustomerStock(item)), 0, 1, pointer.pressPosition,
+                Gameplay.ToolTarget.ForItem(item, VisitTradeStock.Contains(shop.CurrentVisit, item)), 0, 1, pointer.pressPosition,
                 !shop.CanInteractWith(target)) != Gameplay.ItemInteractionResult.Pass) return;
             if (area != groupArea || !group.Contains(item))
             {
@@ -564,7 +564,7 @@ public partial class UnityShopScene
         if (toolTarget == null) return false;
         bool sticky = quickToolSticky;
         bool self = ReferenceEquals(toolTarget.Item, hit?.Item);
-        var targetInfo = hit == null ? Gameplay.ToolTarget.Empty : Gameplay.ToolTarget.ForItem(hit.Item, shop.IsCustomerStock(hit.Item));
+        var targetInfo = hit == null ? Gameplay.ToolTarget.Empty : Gameplay.ToolTarget.ForItem(hit.Item, VisitTradeStock.Contains(shop.CurrentVisit, hit.Item));
         var dispatch = DispatchPointerInteraction(toolTarget, Gameplay.ItemInteractionKind.EquipUse, targetInfo, 0, 1, Input.mousePosition);
         if (dispatch != Gameplay.ItemInteractionResult.Pass)
         {
@@ -630,7 +630,7 @@ public partial class UnityShopScene
     {
         var item = target.Item;
         if (DispatchPointerInteraction(target, Gameplay.ItemInteractionKind.DoubleClick,
-            Gameplay.ToolTarget.ForItem(item, shop.IsCustomerStock(target.Root)),
+            Gameplay.ToolTarget.ForItem(item, VisitTradeStock.Contains(shop.CurrentVisit, target.Root)),
             0, 2, screenPoint ?? Input.mousePosition, !shop.CanInteractWith(target)) != Gameplay.ItemInteractionResult.Pass) return;
         if (item.TryGet<IItemWindow>(out var window) && window is ITargetToolWindow && SetQuickTool(target, sticky: false)) return;
         if (ToggleItemWindow(target, anchor, screenPoint)) return;
@@ -676,7 +676,7 @@ public partial class UnityShopScene
             return;
         }
         if (clicked != null && DispatchPointerInteraction(new ShopWindowTarget(area, clicked),
-            Gameplay.ItemInteractionKind.Click, Gameplay.ToolTarget.ForItem(clicked, shop.IsCustomerStock(clicked)),
+            Gameplay.ItemInteractionKind.Click, Gameplay.ToolTarget.ForItem(clicked, VisitTradeStock.Contains(shop.CurrentVisit, clicked)),
             0, pointer.clickCount, pointer.position, !shop.CanInteractWith(new ShopWindowTarget(area, clicked))) != Gameplay.ItemInteractionResult.Pass)
             return;
         EventSystem.current.SetSelectedGameObject(view.Cells[cell.x, cell.y].gameObject, pointer);
@@ -781,9 +781,9 @@ public partial class UnityShopScene
             var draggedSource = new ShopWindowTarget(groupArea, draggedSingle);
             var endTarget = Gameplay.ToolTarget.Empty;
             if (drop.HasValue && GetView(drop.Value.Area).Grid.GetItem(drop.Value.Cell.x, drop.Value.Cell.y) is { } cellOcc && !ReferenceEquals(cellOcc, draggedSingle))
-                endTarget = Gameplay.ToolTarget.ForItem(cellOcc, shop.IsCustomerStock(cellOcc));
+                endTarget = Gameplay.ToolTarget.ForItem(cellOcc, VisitTradeStock.Contains(shop.CurrentVisit, cellOcc));
             else if (dropSlot?.Item != null && !ReferenceEquals(dropSlot.Item, draggedSingle))
-                endTarget = Gameplay.ToolTarget.ForItem(dropSlot.Item, shop.IsCustomerStock(dropSlot.Target.Root));
+                endTarget = Gameplay.ToolTarget.ForItem(dropSlot.Item, VisitTradeStock.Contains(shop.CurrentVisit, dropSlot.Target.Root));
             else if (dropFixture != null)
                 endTarget = Gameplay.ToolTarget.ForControl(dropFixture.ControlKey);
 

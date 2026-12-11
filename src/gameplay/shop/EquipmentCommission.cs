@@ -185,7 +185,7 @@ internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, 
         catch { item.Destroy(); throw; }
     }
     private static readonly ResourceId Shotgun = StockItem.Item("shotgun");
-    private IGameItem Workpiece => service && Pending ? shop.CommissionWorkpiece : null;
+    private IGameItem Workpiece => service && Pending ? VisitTradeStock.Find(shop.CurrentVisit)?.CommissionWorkpiece : null;
     public IGameItem Candidate
     {
         get
@@ -194,7 +194,7 @@ internal sealed class EquipmentCommission : IEquipmentOrder, ICounterDismissal, 
             if (service) return Workpiece;
             IGameItem first = null;
             foreach (var placement in shop.Counter.Placed)
-                if (!shop.IsCustomerStock(placement.Item) && placement.Item.TryGet<IEquipmentRatings>(out _))
+                if (!VisitTradeStock.Contains(shop.CurrentVisit, placement.Item) && placement.Item.TryGet<IEquipmentRatings>(out _))
                 {
                     first ??= placement.Item;
                     if (Quote(placement.Item) is > 0) return placement.Item;

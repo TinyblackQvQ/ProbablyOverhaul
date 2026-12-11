@@ -372,10 +372,10 @@ internal static partial class Program
             using var sampleToken = shop.ItemFactory.Create(Id("item/scav_token"));
             var offerPresence = new List<bool>();
             using var onOffer = run.Player.HeldItems.Observe(sampleToken.Definition, offerPresence.Add);
-            Check(shop.OfferCounterItem(Id("item/scav_token"), 35) && shop.OfferCounterItem(Id("item/scav_token"), 0), "two distinct offers");
+            Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(Id("item/scav_token"), 35) && shop.CurrentVisit.Get<ICustomerStock>().TryOffer(Id("item/scav_token"), 0), "two distinct offers");
             Check(!shop.TryMove(ShopArea.FrontCounter, 0, 0, ShopArea.Storage, 0, 0), "unpaid stock stays in shop custody");
             Check(shop.TryMove(ShopArea.FrontCounter, 0, 0, ShopArea.Counter, 0, 0), "weigh item");
-            Check(shop.TryTakeCustody(shop.Counter.GetItem(0, 0)), "visitor can hold an item without selling it");
+            Check(shop.CurrentVisit.Get<VisitTradeStock>().TryTakeCustody(shop.Counter.GetItem(0, 0)), "visitor can hold an item without selling it");
             Check(offerPresence.SequenceEqual(new[] { false }), "visitor offers and weighing never grant title to the player");
             Check(updates == 4, "successful placements, moves and custody changes emit one event each");
             Save(run, shop);
@@ -386,8 +386,8 @@ internal static partial class Program
             var titleChanges = new List<bool>();
             using var titleWatch = run.Player.HeldItems.Observe(bought, titleChanges.Add);
             Check(!run.Player.HeldItems.Contains(unsold) && !run.Player.HeldItems.Contains(bought), "restored visitor stock excluded from possession");
-            Check(shop.IsCustomerStock(bought) && shop.IsCustomerStock(unsold), "both titles survive restore");
-            Check(!shop.TryTrade(bought) && shop.TryReleaseCustody(bought) && shop.TryConsign(bought, 35), "custody survives loading and can be released without payment");
+            Check(VisitTradeStock.Contains(shop.CurrentVisit, bought) && VisitTradeStock.Contains(shop.CurrentVisit, unsold), "both titles survive restore");
+            Check(!shop.TryTrade(bought) && shop.CurrentVisit.Get<VisitTradeStock>().TryReleaseCustody(bought) && shop.CurrentVisit.Get<VisitTradeStock>().TryConsign(bought, 35), "custody survives loading and can be released without payment");
             int events = 0;
             int playerBuys = 0, playerSells = 0, customerBuys = 0;
             using var onBuy = run.Player.Get<ITradeAbility>().Purchased.Subscribe(_ => playerBuys++);
@@ -398,9 +398,9 @@ internal static partial class Program
                 Check(!shop.TryTrade(bought), "no duplicate commit inside receipt");
             });
             run.Player.SetCredits(34);
-            Check(!shop.TryTrade(bought) && shop.IsCustomerStock(bought) && events == 0, "declined purchase changes nothing");
+            Check(!shop.TryTrade(bought) && VisitTradeStock.Contains(shop.CurrentVisit, bought) && events == 0, "declined purchase changes nothing");
             run.Player.SetCredits(100);
-            Check(shop.TryTrade(bought) && !shop.IsCustomerStock(bought) && shop.Player.Credits == 65, "purchased item transferred");
+            Check(shop.TryTrade(bought) && !VisitTradeStock.Contains(shop.CurrentVisit, bought) && shop.Player.Credits == 65, "purchased item transferred");
             Check(!shop.TryTrade(bought) && shop.CustomerBudget == 92 && events == 1, "full-price sale exceeds budget");
             Check(shop.TryTrade(bought, true) && shop.Player.Credits == 157 && shop.CustomerBudget == 0 && events == 2, "confirmed lower sale");
             Check(titleChanges.SequenceEqual(new[] { false, true, false, true, false }),
@@ -538,11 +538,11 @@ internal static partial class Program
             for (int i = 0; i < 4; i++)
                 Check(shop.Storage.Place(shop.ItemFactory.Create(TestCase), i, 0), "own a mod crate using supply access");
             CallScheduled(shop, "inventor");
-            Check(shop.CustomerStock.Count(i => i.Definition.Id.Equals(Id("item/crypto_module_sup"))) == 1 &&
-                shop.CustomerStock.Count(i => i.Definition.Id.Equals(Id("item/blank_keycard"))) >= 4 &&
-                shop.CustomerStock.Any(i => i.Definition.Id.Equals(Id("item/desequencer"))),
+            Check(VisitTradeStock.Items(shop.CurrentVisit).Count(i => i.Definition.Id.Equals(Id("item/crypto_module_sup"))) == 1 &&
+                VisitTradeStock.Items(shop.CurrentVisit).Count(i => i.Definition.Id.Equals(Id("item/blank_keycard"))) >= 4 &&
+                VisitTradeStock.Items(shop.CurrentVisit).Any(i => i.Definition.Id.Equals(Id("item/desequencer"))),
                 "Jackson guarantees one chip per missing access type and enough blanks for four sealed crates");
-            Check(shop.CustomerStock.Any(item => item.Definition.Id.Equals(Id("item/fridge"))),
+            Check(VisitTradeStock.Items(shop.CurrentVisit).Any(item => item.Definition.Id.Equals(Id("item/fridge"))),
                 "Dr. Jackson offers an unowned fridge through normal consignment");
             Check(shop.TryDismissCustomer(), "dismiss the scheduled inventor");
             CallScheduled(shop, "officerLunShot"); Step(shop, 4);
@@ -602,7 +602,7 @@ internal static partial class Program
             Check(!shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/luxury_supply_crate"))), "crate not offered early");
             Step(shop, 1);
             var crate = shop.FrontCounter.Placed.Single(p => p.Item.Definition.Id.Equals(Id("item/luxury_supply_crate")));
-            Check(shop.IsCustomerStock(crate.Item), "one consigned crate");
+            Check(VisitTradeStock.Contains(shop.CurrentVisit, crate.Item), "one consigned crate");
             Save(run, shop);
         });
         Play(saved, counter, (run, shop) => {

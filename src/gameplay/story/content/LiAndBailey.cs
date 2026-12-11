@@ -161,13 +161,13 @@ internal static partial class OccasionalVisitors
         visit.Data["stockDelivered"] = true;
         var random = GameplayRandom.Current;
         int chance = (int)Math.Min(100, 35L + shop.Day);
-        shop.OfferCounterItem(StockItem.Item("stun_baton"));
-        if (random.Next(100) < chance) shop.OfferCounterItem(StockItem.Item("glock_receiver"), it => it.Get<IEquipmentGrade>().Grade = EquipmentGrade.Fair);
-        if (random.Next(100) < chance) shop.OfferCounterItem(StockItem.Item("sec_keycard"));
+        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("stun_baton"));
+        if (random.Next(100) < chance) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("glock_receiver"), it => it.Get<IEquipmentGrade>().Grade = EquipmentGrade.Fair);
+        if (random.Next(100) < chance) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("sec_keycard"));
         if (random.Next(100) < chance) CrateLoot.Offer(shop, random.Next(2) == 0 ? "security" : "evidence", stolen: false);
-        if (random.Next(100) < chance) shop.OfferCounterItem(StockItem.Item("stun_gun"));
+        if (random.Next(100) < chance) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("stun_gun"));
         int ammo = random.Next(3, 7);
-        for (int i = 0; i < ammo; i++) shop.OfferCounterItem(StockItem.Item("heavy_pistol_ammo"));
+        for (int i = 0; i < ammo; i++) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("heavy_pistol_ammo"));
     }
 
     private static string LiThanks(ShopVisit visit)

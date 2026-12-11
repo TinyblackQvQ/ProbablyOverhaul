@@ -15,7 +15,7 @@ internal static class RegularGuestStock
     private static bool Roll(int chance) => GameplayRandom.Current.Next(100) < chance;
     private static void Give(ShopSession s, string id, int n = 1)
     {
-        for (int i = 0; i < n; i++) s.OfferCounterItem(StockItem.Item(id));
+        for (int i = 0; i < n; i++) ICustomerStock.Find(s.CurrentVisit)?.TryOffer(StockItem.Item(id));
     }
     internal static void Junk(ShopSession s)
     {
@@ -31,8 +31,8 @@ internal static class RegularGuestStock
         int price = (int)item.Definition.DefaultUnitValue;
         int n = GameplayRandom.Current.Next(5, 7) + (s.Day >= 20 ? 1 : 0) + (price <= 10 ? 1 : 0) + (price <= 16 ? 1 : 0);
         var id = item.Definition.Id;
-        s.OfferCounterItem(item);
-        for (int i = 1; i < n; i++) s.OfferCounterItem(id);
+        ICustomerStock.Find(s.CurrentVisit)?.TryOffer(item);
+        for (int i = 1; i < n; i++) ICustomerStock.Find(s.CurrentVisit)?.TryOffer(id);
     }
     internal static void Marked(ShopSession s)
     {
@@ -41,9 +41,9 @@ internal static class RegularGuestStock
         if (flags.Get<bool>(ShopStoryContent.StampsIntroduced) && s.Player.Properties.Get(ShopPlayerProperties.CommissaryAccess))
             stock.Add(() => InspectionSupplies.OfferStamp(s));
         if (flags.Get<bool>("tutorial.visualInspectionIntroduced"))
-            stock.Add(() => s.OfferCounterItem(StockItem.Item("packet_red_cigarette"), it => OpeningVisitors.RandomPacket(it.Get<ICigaretteMarkings>(), true)));
+            stock.Add(() => ICustomerStock.Find(s.CurrentVisit)?.TryOffer(StockItem.Item("packet_red_cigarette"), it => OpeningVisitors.RandomPacket(it.Get<ICigaretteMarkings>(), true)));
         if (flags.Get<bool>(InspectionSupplies.InjectorsIntroduced))
-            stock.Add(() => s.OfferCounterItem(StockItem.Item("large_purple_injector"), Immunivax.RandomOffer));
+            stock.Add(() => ICustomerStock.Find(s.CurrentVisit)?.TryOffer(StockItem.Item("large_purple_injector"), Immunivax.RandomOffer));
         if (stock.Count == 0) { Give(s, "nutrifruit", 5); return; }
         var add = stock[GameplayRandom.Current.Next(stock.Count)];
         add(); if (s.Day >= 15) add(); if (s.Day >= 40) add(); if (s.Day >= 75) add();
@@ -51,7 +51,7 @@ internal static class RegularGuestStock
     internal static void Water(ShopSession s)
     {
         bool network = WaterMerchants.HasNetwork(s);
-        void Bottle(string id) => s.OfferCounterItem(StockItem.Item(id), network ? it => WaterStock.Fill(it, GameplayRandom.Current.Next(2, 5)) : null);
+        void Bottle(string id) => ICustomerStock.Find(s.CurrentVisit)?.TryOffer(StockItem.Item(id), network ? it => WaterStock.Fill(it, GameplayRandom.Current.Next(2, 5)) : null);
         int baseCount = 1 + (s.Day >= 20 ? 1 : 0) + (s.Day >= 50 ? 1 : 0);
         for (int i = 0; i < baseCount; i++) Bottle(network ? "large_bottled_water" : "water_ration");
         for (int i = 0; i < (network ? 3 : 5); i++)
@@ -68,7 +68,7 @@ internal static class RegularGuestStock
         foreach (var group in stock)
         {
             if (GameplayRandom.Current.NextDouble() >= .1428) continue;
-            foreach (string id in group) s.OfferCounterItem(StockItem.Item(id), it =>
+            foreach (string id in group) ICustomerStock.Find(s.CurrentVisit)?.TryOffer(StockItem.Item(id), it =>
             {
                 if (it.TryGet<IModuleLootRoll>(out var module)) module.Roll(GameplayRandom.Current, s.SkipIntro || s.Day >= 21);
             });

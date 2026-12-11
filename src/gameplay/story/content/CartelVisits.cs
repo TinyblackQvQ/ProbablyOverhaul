@@ -107,11 +107,11 @@ internal static class CartelVisits
                 s.Texts.Bind(s.CurrentVisit.Customer, "line_" + key), key == "1" ? "2" : null),
             onEnd: (s, _) =>
             {
-                for (int i = 0; i < 2; i++) s.OfferCounterItem(StockItem.Item("dream_cap"), it => it.Get<Agriculture.ISizedProduce>().SetSize(Agriculture.ProduceSize.Small));
-                s.OfferCounterItem(StockItem.Item("dream_cap"));
+                for (int i = 0; i < 2; i++) ICustomerStock.Find(s.CurrentVisit)?.TryOffer(StockItem.Item("dream_cap"), it => it.Get<Agriculture.ISizedProduce>().SetSize(Agriculture.ProduceSize.Small));
+                ICustomerStock.Find(s.CurrentVisit)?.TryOffer(StockItem.Item("dream_cap"));
                 foreach (string id in new[] { "dream_cap", "dream_cap", "coffee_bean", "coffee_bean", "kotton_fabric", "nightmare_cap" })
-                    if (GameplayRandom.Current.Next(100) < 75) s.OfferCounterItem(StockItem.Item(id));
-                for (int i = 0; i < 2; i++) s.OfferCounterItem(StockItem.Item("nutrifruit"), it => it.Get<Agriculture.ISizedProduce>().SetSize(Agriculture.ProduceSize.Normal));
+                    if (GameplayRandom.Current.Next(100) < 75) ICustomerStock.Find(s.CurrentVisit)?.TryOffer(StockItem.Item(id));
+                for (int i = 0; i < 2; i++) ICustomerStock.Find(s.CurrentVisit)?.TryOffer(StockItem.Item("nutrifruit"), it => it.Get<Agriculture.ISizedProduce>().SetSize(Agriculture.ProduceSize.Normal));
             }, trade: new CustomerTrade(), recurring: true, dismissable: true).Register(plan, CustomerPortraits.Farmer, (s,v) => Trading(s,v,farmer,true,false));
         Buyer("cartelWoundedSoldier", "name_cartel_soldier", "dialog_cartel_soldier_", 4, "medical", s => s.Day is 9 or 18 or 27, _ => 150);
     }
@@ -127,7 +127,7 @@ internal static class CartelVisits
             new DialogueChoice(StoryVisit.Text("dialog_cartel_weekly_choice_continue"), "receipt", () =>
             {
                 var goods = shop.Counter.Placed.Concat(shop.FrontCounter.Placed).Select(p => p.Item).Where(i =>
-                    !shop.IsCustomerStock(i) && i.Definition.Id.Equals(StockItem.Item("dream_dust"))).ToArray();
+                    !VisitTradeStock.Contains(shop.CurrentVisit, i) && i.Definition.Id.Equals(StockItem.Item("dream_dust"))).ToArray();
                 double total = 0;
                 foreach (var item in goods)
                 {

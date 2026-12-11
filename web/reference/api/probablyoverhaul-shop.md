@@ -2,7 +2,7 @@
 
 # `ProbablyOverhaul.Shop`
 
-本命名空间共 **309** 个公开类型。
+本命名空间共 **314** 个公开类型。
 
 ## `IAlarmTransmitter` {#ialarmtransmitter}
 
@@ -439,6 +439,22 @@ public interface ICustomerSaleInspection : IComponent
 | :--- | :--- | :--- |
 | `method` | `bool Inspect(ShopSession shop, ShopVisit buyer, IGameItem offer)` | — |
 | `method` | `void Resume(ShopSession shop, ShopVisit buyer)` | — |
+
+## `ICustomerStock` {#icustomerstock}
+
+Offers goods for one visit. A replacement uses the same VisitTradeStock and physical counters.
+
+```csharp
+public interface ICustomerStock : IComponent
+```
+<small>类型：interface · 源码：<code>src/hosts/trade/ICustomerStock.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `static` | `ICustomerStock Find(ShopVisit visit)` | — |
+| `method` | `bool TryOffer(IGameItem item, bool queueWhenFull = true)` | — |
+| `method` | `bool TryOffer(ResourceId id, Action<IGameItem> prepare = null, bool nearCenter = false)` | — |
+| `method` | `bool TryOffer(ResourceId id, long price, Action<IGameItem> prepare = null, bool nearCenter = false)` | — |
 
 ## `IDebrisPile` {#idebrispile}
 
@@ -1798,6 +1814,19 @@ public sealed class CounterSecuritySubject : CounterSecurityProfile, ICounterSec
 | `method` | `void OnResolved(CounterInteraction interaction)` | — |
 | `method` | `IConversation OpenArrest(ShopSession shop, ShopVisit visit, SecurityOutcome outcome, string cursor)` | — |
 
+## `CounterStockPlacement` {#counterstockplacement}
+
+Places a priced offer on the active counter and publishes the purchase opportunity. The active visit supplies the stock ledger, including when a mod supplies its own implementation.
+
+```csharp
+public static class CounterStockPlacement
+```
+<small>类型：static class · 源码：<code>src/gameplay/trade/CounterStockPlacement.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `static` | `static bool TryOffer(ShopSession shop, ShopVisit visit, IGameItem item, long? fixedPrice = null, bool nearCenter = false, bool queueWhenFull = true)` | — |
+
 ## `CrateKeycard` {#cratekeycard}
 
 ```csharp
@@ -1951,6 +1980,22 @@ public class CustomerPurchases
 | `prop` | `ResourceId Customer { get; }` | — |
 | `prop` | `int Day { get; }` | — |
 | `prop` | `IReadOnlyList<ShopSale> Sales { get; }` | — |
+
+## `CustomerStock` {#customerstock}
+
+Default offer behavior for a visit. Its counter goods live in VisitTradeStock.
+
+```csharp
+public class CustomerStock : ICustomerStock
+```
+<small>类型：class · 源码：<code>src/gameplay/trade/CustomerStock.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `ctor` | `CustomerStock(ShopSession shop, ShopVisit visit)` | — |
+| `method` | `virtual bool TryOffer(IGameItem item, bool queueWhenFull = true)` | — |
+| `method` | `bool TryOffer(ResourceId id, Action<IGameItem> prepare = null, bool nearCenter = false)` | — |
+| `method` | `bool TryOffer(ResourceId id, long price, Action<IGameItem> prepare = null, bool nearCenter = false)` | — |
 
 ## `CustomerTrade` {#customertrade}
 
@@ -3056,6 +3101,7 @@ public class ShopCatalog : IComponent
 | `slot` | `HandlerSlot<Func<ShopSession, IGameItem, bool>> AllowsNewOffer { get; internal set; }` | — |
 | `slot` | `HandlerSlot<Func<ShopSession, bool>> CanSettleDay { get; internal set; }` | — |
 | `slot` | `HandlerSlot<Func<ShopSession, IGameItem, bool>> CollectBarterReward { get; internal set; }` | Whether to move a newly purchased barter item from the counter to inventory. |
+| `slot` | `HandlerSlot<Func<ShopSession, ShopVisit, ICustomerStock>> CreateCustomerStock { get; internal set; }` | — |
 | `slot` | `HandlerSlot<Func<CustomerBudgetContext, long>> CustomerBudgetAdjustment { get; internal set; }` | — |
 | `prop` | `IReadOnlyList<CustomerDefinition> Customers { get; private set; }` | — |
 | `slot` | `HandlerSlot<Func<ShopSession, OutsideDestinationDefinition, bool>> EnterDestination { get; internal set; }` | — |
@@ -3481,6 +3527,7 @@ public static class ShopRegistration
 | `static` | `static void OnPreparedVisit(DefinitionWriter<CustomerDefinition> writer, Action<VisitAssembly> assemble)` | Inspect or extend the assembled visit before its saved component state is read. |
 | `static` | `static void OnPreparingVisit(DefinitionWriter<CustomerDefinition> writer, Action<VisitAssembly> assemble)` | Install shared abilities before each customer's own assembly, on creation and restoration. |
 | `static` | `static void RegisterVisitState<T>(DefinitionWriter<CustomerDefinition> writer, ResourceId id, Func<ShopVisit, T> create) where T : class, IHostStateComponent` | Restore an optional component from its own section as soon as a queued or active visit is loaded. |
+| `static` | `static void RegisterVisitState<T>(DefinitionWriter<CustomerDefinition> writer, ResourceId id, Func<ShopSession, ShopVisit, T> create) where T : class, IHostStateComponent` | Restore a visit capability that also interacts with its shop. |
 
 ## `ShopReputationProperties` {#shopreputationproperties}
 
@@ -3684,7 +3731,6 @@ public class ShopSession : StatefulComponentHost, IFixedUpdatable
 | `prop` | `bool CanOpenTransit { get; }` | — |
 | `prop` | `ShopCatalog Catalog { get; }` | — |
 | `prop` | `bool ClosedForDay { get; private set; }` | — |
-| `prop` | `IGameItem CommissionWorkpiece { get; private set; }` | The customer-owned workpiece on the current commission, including while it awaits space on the counter. |
 | `prop` | `DialogueSession Conversation { get; }` | — |
 | `prop` | `ShopGrid Counter { get; }` | — |
 | `prop` | `CustomerDefinition CurrentCustomer { get; }` | — |
@@ -3695,7 +3741,6 @@ public class ShopSession : StatefulComponentHost, IFixedUpdatable
 | `prop` | `long? CustomerBudget { get; }` | — |
 | `prop` | `IReadOnlyList<CustomerDefinition> CustomerChoices { get; private set; }` | — |
 | `prop` | `IEventSource<ShopCustomerDeparted> CustomerDeparted { get; }` | — |
-| `prop` | `IEnumerable<IGameItem> CustomerStock { get; }` | — |
 | `prop` | `int Day { get; }` | — |
 | `prop` | `ShopDialogueHistory DialogueHistory { get; }` | — |
 | `prop` | `string Ending { get; }` | — |
@@ -3708,7 +3753,6 @@ public class ShopSession : StatefulComponentHost, IFixedUpdatable
 | `prop` | `int GarbageLevel { get; internal set; }` | — |
 | `prop` | `IEventSource<GenerateShopCustomers> GeneratingCustomers { get; }` | — |
 | `prop` | `IEventSource<OpeningShopCustomers> GeneratingOpeningCustomers { get; }` | — |
-| `prop` | `bool HasCustomerGoods { get; }` | — |
 | `prop` | `bool HasDayCycle { get; }` | — |
 | `prop` | `bool HasMerchantCounters { get; }` | — |
 | `prop` | `IInventoryPlacementPolicy InventoryPlacement { get; set; }` | — |
@@ -3734,7 +3778,6 @@ public class ShopSession : StatefulComponentHost, IFixedUpdatable
 | `prop` | `bool SkipIntro { get; }` | — |
 | `prop` | `IReadOnlyList<ResourceId> StartingPerks { get; }` | — |
 | `prop` | `ResourceId? StartingScenarioId { get; }` | — |
-| `prop` | `IEventSource<ShopStockOffer> StockOffered { get; }` | — |
 | `prop` | `ShopGrid Storage { get; }` | — |
 | `prop` | `StoryEventHost StoryEvents { get; private set; }` | — |
 | `prop` | `IEventSource<ShopTradeCompleted> TradeCompleted { get; }` | — |
@@ -3792,15 +3835,10 @@ public class ShopSession : StatefulComponentHost, IFixedUpdatable
 | `method` | `bool HasPhoneUpgrade(ResourceId id)` | — |
 | `method` | `void IntroduceService(ResourceId service)` | — |
 | `method` | `void InvalidatePlacementPolicy()` | Call after changing external placement preferences without replacing the policy. |
-| `method` | `bool IsCustomerStock(IGameItem item)` | — |
 | `method` | `bool IsServiceIntroduced(ResourceId service)` | — |
 | `method` | `bool IsServiceUnlocked(ResourceId service)` | — |
 | `method` | `int MissedDisplayVisits(ResourceId customer)` | — |
 | `method` | `void Mount(ItemRuntimeContext context)` | — |
-| `method` | `bool OfferCounterItem(ResourceId id)` | — |
-| `method` | `bool OfferCounterItem(IGameItem item, bool queueWhenFull = true)` | Offer a detached instance. A rejected placement leaves ownership with the caller. |
-| `method` | `bool OfferCounterItem(ResourceId id, Action<IGameItem> prepare, bool nearCenter = false)` | — |
-| `method` | `bool OfferCounterItem(ResourceId id, long price, Action<IGameItem> prepare = null, bool nearCenter = false)` | — |
 | `method` | `void OnFixedUpdate(double elapsedSeconds)` | — |
 | `method` | `IEnumerable<IGameItem> OutingItems()` | Enumerate accessible equipment, nested contents and ground at this destination on demand. |
 | `method` | `IDisposable PickItems(IGameItem source, Action<IGameItem> select, Action ended = null)` | Claim item clicks until the window closes or the player cancels. Dispose the returned handle on close. |
@@ -3831,7 +3869,6 @@ public class ShopSession : StatefulComponentHost, IFixedUpdatable
 | `method` | `bool TryBuyWholesale(WholesaleQuote quote)` | — |
 | `method` | `bool TryCallNextCustomer()` | — |
 | `method` | `bool TryCollectGroundItem(IGameItem item)` | — |
-| `method` | `bool TryConsign(IGameItem item, long price, bool applyMarket = false, int adjustmentPercent = 0, ResourceId? adjustmentReason = null)` | Transfer title to this visitor at an agreed price. A free offer still requires acceptance. |
 | `method` | `bool TryDismissCustomer()` | — |
 | `method` | `bool TryDoOutingActivity()` | — |
 | `method` | `bool TryDropCarriedItem(IGameItem item)` | — |
@@ -3844,7 +3881,6 @@ public class ShopSession : StatefulComponentHost, IFixedUpdatable
 | `method` | `bool TryMoveOutingItem(IGameItem item, OutingPocket to, int x = 0, int y = 0)` | — |
 | `method` | `bool TryQuoteTrade(IGameItem item, out TradeDirection direction, out long price, bool acceptRemainingBudget = false)` | Quote one physical item on the weighing counter; re-evaluate at commit. Under-budget sales require an explicit lower offer. |
 | `method` | `bool TryReleaseCommissionWorkpiece(out IGameItem item)` | — |
-| `method` | `bool TryReleaseCustody(IGameItem item)` | Return the actual item to the player without a sale or a trade receipt. |
 | `method` | `bool TryResumeEnding(string expectedEnding)` | — |
 | `method` | `bool TryRetrieveCarrySlot(CarrySlot slot, ShopArea target, int x, int y)` | Place an equipped item on a visiting merchant's active trade counter. |
 | `method` | `bool TryReturnFromOutside()` | — |
@@ -3852,7 +3888,6 @@ public class ShopSession : StatefulComponentHost, IFixedUpdatable
 | `method` | `bool TrySettleCounterBarter(Func<IReadOnlyList<IGameItem>> selectPayments, bool moveToCounter = true)` | Evaluate the visitor's payment conditions inside the same guarded transaction. Return null to decline, an empty list for a free reward, or the distinct payment instances to exchange. |
 | `method` | `bool TryShowMerchantStockPage(int page)` | — |
 | `method` | `bool TryStow(ShopArea source, int x, int y, ShopArea destination)` | — |
-| `method` | `bool TryTakeCustody(IGameItem item)` | Place an item from either counter into the visitor's custody without offering it for sale. |
 | `method` | `bool TryTrade(IGameItem item, bool acceptRemainingBudget = false)` | — |
 | `method` | `bool TryTradeAt(IGameItem item, TradeDirection direction, long price, bool acceptRemainingBudget = false)` | — |
 | `method` | `bool TryTravelTo(ResourceId id)` | — |
@@ -3882,12 +3917,12 @@ public class ShopSpriteReference : ISharableComponent
 
 ## `ShopStockOffer` {#shopstockoffer}
 
-One newly placed offer. A subscriber may purchase it at an agreed price during this callback.
+A purchase opportunity valid during the synchronous offer notification.
 
 ```csharp
-public class ShopStockOffer
+public sealed class ShopStockOffer
 ```
-<small>类型：class · 源码：<code>src/hosts/shop/ShopTrade.cs</code></small>
+<small>类型：class · 源码：<code>src/gameplay/trade/ShopStockOffer.cs</code></small>
 
 | 分类 | 签名 | 说明 |
 | :--- | :--- | :--- |
@@ -4270,6 +4305,37 @@ public sealed class VendingGoodsRule : IContentDefinition
 | `prop` | `Predicate<IGameItem> Matches { get; }` | — |
 | `prop` | `int Priority { get; }` | — |
 
+## `VisitTradeStock` {#visittradestock}
+
+The physical goods committed to one customer visit, shared by its live trade sessions and stock providers.
+
+```csharp
+public sealed class VisitTradeStock : IHostStateComponent, IHostComponentLifetime
+```
+<small>类型：class · 源码：<code>src/hosts/trade/VisitTradeStock.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `static prop` | `static ResourceId Id { get; }` | — |
+| `prop` | `IGameItem CommissionWorkpiece { get; private set; }` | — |
+| `prop` | `IReadOnlyDictionary<IGameItem, CustomerStockTerms> Entries { get; }` | — |
+| `prop` | `bool HasPricedGoods { get; }` | — |
+| `prop` | `ResourceId StateId { get; }` | — |
+| `static` | `static bool Contains(ShopVisit visit, IGameItem item)` | — |
+| `static` | `static VisitTradeStock Find(ShopVisit visit)` | — |
+| `static` | `static bool IsPriced(ShopVisit visit, IGameItem item)` | — |
+| `static` | `static IEnumerable<IGameItem> Items(ShopVisit visit)` | — |
+| `method` | `void OnRemoved()` | — |
+| `method` | `bool Release(IGameItem item)` | — |
+| `method` | `void RestoreState(JObject state, IItemFactory factory)` | — |
+| `method` | `JObject SaveState(IItemFactory factory)` | — |
+| `method` | `void SetTerms(IGameItem item, CustomerStockTerms terms, bool commission = false)` | — |
+| `method` | `bool TryConsign(IGameItem item, long price, bool applyMarket = false, int adjustmentPercent = 0, ResourceId? adjustmentReason = null)` | List or reprice an item already on either counter. Settlement transfers title. |
+| `method` | `bool TryReceive(IGameItem item, CustomerStockTerms terms, Action place)` | Record custody while placing a detached item. Its physical location determines success. |
+| `method` | `bool TryReleaseCustody(IGameItem item)` | Release a displayed item from the visit without a sale. |
+| `method` | `bool TryTakeCustody(IGameItem item)` | Take custody of a displayed item without assigning a price or changing its owner. |
+| `method` | `void WithdrawAll()` | Withdraw outstanding listings at this visit's counters. Unsold player property stays in place. |
+
 ## `WantedBulletin` {#wantedbulletin}
 
 A document with an explicitly authored list of notice IDs.
@@ -4581,6 +4647,23 @@ public readonly struct CustomerBudgetContext
 | `prop` | `long Basis { get; }` | — |
 | `prop` | `ShopSession Shop { get; }` | — |
 | `prop` | `ShopVisit Visit { get; }` | — |
+
+## `CustomerStockTerms` {#customerstockterms}
+
+Agreed listing terms. A null basis denotes custody without an asking price.
+
+```csharp
+public readonly struct CustomerStockTerms
+```
+<small>类型：struct · 源码：<code>src/hosts/trade/CustomerStockTerms.cs</code></small>
+
+| 分类 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `ctor` | `CustomerStockTerms(long? basis, bool market = false, int adjustment = 0, ResourceId? reason = null)` | — |
+| `prop` | `int Adjustment { get; }` | — |
+| `prop` | `long? Basis { get; }` | — |
+| `prop` | `bool Market { get; }` | — |
+| `prop` | `ResourceId? Reason { get; }` | — |
 
 ## `EquipmentOrderDefinition.Requirement` {#equipmentorderdefinition-requirement}
 

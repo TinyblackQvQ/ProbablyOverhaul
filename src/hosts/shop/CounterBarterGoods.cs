@@ -75,7 +75,7 @@ public sealed class CounterBarterGoods : ICounterBarterGoods, IReadOnlyList<IGam
             foreach (var item in items)
             {
                 if (item?.Lifecycle != ItemLifecycle.Alive || item.IsHeld() || item.IsMounted || !ShopGrid.CanLift(item) ||
-                    item.Components.Possession != null || shop.IsCustomerStock(item) || !distinct.Add(item)) return false;
+                    item.Components.Possession != null || VisitTradeStock.Contains(shop.CurrentVisit, item) || !distinct.Add(item)) return false;
                 next.Add(ItemReference.To(item));
             }
 
@@ -121,7 +121,7 @@ public sealed class CounterBarterGoods : ICounterBarterGoods, IReadOnlyList<IGam
                         try { shop.RemoveBarterGood(next[i].Target, destroy: false); }
                         catch (Exception error) { (errors ??= new()).Add(error); }
                     foreach (var old in parked)
-                        if (!old.Item.IsHeld() && shop.IsCustomerStock(old.Item))
+                        if (!old.Item.IsHeld() && VisitTradeStock.Contains(shop.CurrentVisit, old.Item))
                             try { shop.RestoreParkedBarterGood(old.Grid, old.Item, old.Origin); }
                             catch (Exception error) { (errors ??= new()).Add(error); }
                     if (errors != null)

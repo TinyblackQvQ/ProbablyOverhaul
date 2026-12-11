@@ -121,12 +121,12 @@ internal static class ArmorStock
                         var rng = GameplayRandom.Current;
                         foreach (var tool in tools)
                         {
-                            if (rng.Next(100) < 50) shop.OfferCounterItem(tool);
-                            if (rng.Next(100) < (abundant ? 50 : 25)) shop.OfferCounterItem(tool);
+                            if (rng.Next(100) < 50) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(tool);
+                            if (rng.Next(100) < (abundant ? 50 : 25)) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(tool);
                         }
                         for (int i = 0; i < (abundant ? 3 : 2); i++)
-                            if (rng.Next(100) < 50) shop.OfferCounterItem(lining);
-                        shop.OfferCounterItem(kitchenKnife);
+                            if (rng.Next(100) < 50) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(lining);
+                        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(kitchenKnife);
                     }), true));
             });
             w.Register(visitor);

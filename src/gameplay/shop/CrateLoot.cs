@@ -201,7 +201,7 @@ internal static class CrateLoot
         try
         {
             if (stolen) item.Get<IStolenGoods>().SetStolen(true);
-            shop.OfferCounterItem(item, queueWhenFull: true);
+            ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(item, queueWhenFull: true);
         }
         finally { if (item.Lifecycle == ItemLifecycle.Alive && !item.IsHeld()) item.Destroy(); }
     }

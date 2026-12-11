@@ -43,7 +43,7 @@ internal static class OpeningVisitors
         new StoryVisit("opening/cigarette_vendor", "story_cigarette_vendor", "Scavenger", null,
             StoryVisit.Lines("name_scavenger", "dialog_story_cig_vendor_", 3, (line, shop, _) =>
             {
-                if (line == 3) shop.OfferCounterItem(Item("packet_red_cigarette"), it => it.Get<ICigaretteMarkings>().SetMarks(1, 2, 0, 0, true), nearCenter: true);
+                if (line == 3) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item("packet_red_cigarette"), it => it.Get<ICigaretteMarkings>().SetMarks(1, 2, 0, 0, true), nearCenter: true);
             }), trade: new CustomerTrade(), dismissable: true).Register(plan, CustomerPortraits.Scavenger);
 
         IItemRegistry items = null;
@@ -74,7 +74,7 @@ internal static class OpeningVisitors
         {
             new StoryVisit("opening/" + id, id, label, null, StoryVisit.Lines(speaker, prefix, count, (line, shop, _) =>
             {
-                if (line == count) foreach (var name in stock) shop.OfferCounterItem(Item(name));
+                if (line == count) foreach (var name in stock) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item(name));
             }), trade: new CustomerTrade(), dismissable: true,
                 assemble: visit => visit.Set<IWholesaleOffer>(new WholesaleOffer(discount))).Register(plan, CustomerPortraits.Scavenger);
         }
@@ -103,6 +103,7 @@ internal static class OpeningVisitors
     };
     internal static void OfferScavengerStock(ShopSession shop, IItemRegistry items, IItemFactory factory, IItemLootTable packedFood)
     {
+        if (shop.CurrentVisit?.TryGet<ICustomerStock>(out var goods) != true) return;
         bool any = false;
         void Roll(string id, int chance, int count = 1, Action<IGameItem> prepare = null)
         {
@@ -110,14 +111,14 @@ internal static class OpeningVisitors
             if (!items.TryGet(key, out _)) return;
             for (int i = 0; i < count; i++)
                 if (GameplayRandom.Current.Next(100) < chance)
-                    any |= shop.OfferCounterItem(key, prepare);
+                    any |= goods.TryOffer(key, prepare);
         }
         for (int i = 0; i < 4; i++)
         {
             if (GameplayRandom.Current.Next(100) >= (i == 3 ? 25 : 15)) continue;
             var food = packedFood.Roll(new ItemLootContext(factory, GameplayRandom.Current, shop.Day, shop.SkipIntro, shop.Player.Properties.Get(ShopPlayerProperties.Luck)));
             if (food == null) continue;
-            try { any |= shop.OfferCounterItem(food); }
+            try { any |= goods.TryOffer(food); }
             finally { if (food.Lifecycle == ItemLifecycle.Alive && !food.IsHeld()) food.Destroy(); }
         }
         foreach (var entry in Goods) Roll(entry.Item, entry.Chance, entry.Rolls);
@@ -153,7 +154,7 @@ internal static class OpeningVisitors
         }
         if (farmer && winemaker && GameplayRandom.Current.Next(100) < 15) Roll("bloomberry_seed", 100, 2);
         if (winemaker) { Roll("wine_bottle", 50, 2); Roll("wine_yeast", 50, 2); }
-        if (!any) shop.OfferCounterItem(Item("nutrifruit"));
+        if (!any) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item("nutrifruit"));
     }
 
     internal static void RandomPacket(ICigaretteMarkings packet, bool introduced)

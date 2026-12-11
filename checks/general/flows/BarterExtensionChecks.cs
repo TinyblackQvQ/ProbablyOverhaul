@@ -78,7 +78,7 @@ internal static class BarterExtensionChecks
         {
             var goods = shop.CurrentVisit.Get<ICounterBarterGoods>();
             if (goods is not OrchardBarterGoods || goods.Items.Count != 2 || !goods.CanSettle ||
-                !active.TryCycleOffer(1) || goods.Items.Count != 3 || !shop.IsCustomerStock(unrelated))
+                !active.TryCycleOffer(1) || goods.Items.Count != 3 || !VisitTradeStock.Contains(shop.CurrentVisit, unrelated))
                 throw new Exception("Built-in offer did not use the external holder to display and cycle the stock.");
             int draws = contributor.StockDraws;
             if (active.OfferCount != 3 || !active.TryCycleOffer(1) || goods.Items.Count != 1 ||
@@ -106,7 +106,7 @@ internal static class BarterExtensionChecks
             bool? nested = null;
             externalGoods.BeforeRead = () => nested = restoredShop.TryAcceptCounterBarter();
             if (!restoredShop.TryAcceptCounterBarter(new[] { payment }) || nested != false ||
-                !receiptSawCommit || !restoredShop.CustomerStock.Any(item =>
+                !receiptSawCommit || !VisitTradeStock.Items(restoredShop.CurrentVisit).Any(item =>
                 item.Definition.Id.Equals(BarterReplacement.Marker)))
                 throw new Exception("Settlement did not use the external holder's exact items and completion state.");
             var originalHolder = (OrchardBarterGoods)goods;
@@ -115,10 +115,10 @@ internal static class BarterExtensionChecks
             using var watch = run.Player.HeldItems.Observe(reusable, owned => acquired |= owned);
             var retained = originalHolder.TakeBack(reusable);
             if (!ReferenceEquals(retained, reusable) || retained.Lifecycle != ItemLifecycle.Alive ||
-                retained.IsHeld() || shop.IsCustomerStock(retained) || shop.FrontCounter.Contains(retained) ||
+                retained.IsHeld() || VisitTradeStock.Contains(shop.CurrentVisit, retained) || shop.FrontCounter.Contains(retained) ||
                 !originalHolder.TryShow(new[] { retained }) || !ReferenceEquals(originalHolder.Items.Single(), reusable) ||
                 reusable.CustomName != "restored external stock" || !shop.FrontCounter.Contains(reusable) ||
-                !shop.IsCustomerStock(reusable) || acquired)
+                !VisitTradeStock.Contains(shop.CurrentVisit, reusable) || acquired)
                 throw new Exception("An external holder must be able to withdraw and reoffer the same living instance without giving it to the player.");
             var departing = goods.Items.ToArray();
             int previousVersion = goods.Version;
@@ -129,13 +129,13 @@ internal static class BarterExtensionChecks
         }
         var offer = (BarterReplacement.Offer)active;
         if (!offer.CanAccept || offer.Reward == null || !shop.FrontCounter.Contains(offer.Reward) ||
-            !shop.IsCustomerStock(offer.Reward) || shop.CustomerStock.Count() != 2)
+            !VisitTradeStock.Contains(shop.CurrentVisit, offer.Reward) || VisitTradeStock.Items(shop.CurrentVisit).Count() != 2)
             throw new Exception("The actual story introduction must call the external barter lifecycle exactly once.");
         int observed = 0;
         shop.DealAccepted += (_, _) =>
         {
             observed++;
-            if (offer.Pending || !run.Player.HeldItems.Contains(offer.Reward) || !shop.IsCustomerStock(unrelated))
+            if (offer.Pending || !run.Player.HeldItems.Contains(offer.Reward) || !VisitTradeStock.Contains(shop.CurrentVisit, unrelated))
                 throw new Exception("External offer completion and reward ownership must precede notifications.");
         };
         if (!offer.TryAccept() || observed != 1 || contributor.CollectCalls != 1 ||

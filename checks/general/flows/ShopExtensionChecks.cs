@@ -225,12 +225,12 @@ internal static class ShopExtensionChecks
                 if (!shop.Conversation.Advance()) shop.Conversation.Choose(0);
             }
             // The receipt is the input to this story. Give the controlled sale room on both counters.
-            foreach (var stock in shop.CustomerStock.ToArray()) stock.Destroy();
+            foreach (var stock in VisitTradeStock.Items(shop.CurrentVisit).ToArray()) stock.Destroy();
             int counterX = shop.Counter.Width;
             shop.Counter.Expand(counterX + 1, shop.Counter.Height);
             shop.FrontCounter.Expand(shop.FrontCounter.Width + 1, shop.FrontCounter.Height);
             IGameItem goods = null;
-            Check(shop.OfferCounterItem(saleItem, 400, item => goods = item), "Could not offer Eleanor's sale.");
+            Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(saleItem, 400, item => goods = item), "Could not offer Eleanor's sale.");
             Check(shop.FrontCounter.TryGetPlacement(goods, out var placement) &&
                 shop.TryMove(ShopArea.FrontCounter, placement.MainIndex % shop.FrontCounter.Width,
                     placement.MainIndex / shop.FrontCounter.Width, ShopArea.Counter, counterX, 0),

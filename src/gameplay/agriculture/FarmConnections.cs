@@ -124,7 +124,7 @@ internal static class FarmConnections
         });
         Supplier(Farmer, static access => access.Crops.Value,"retired_farmer","Retired Farmer",5,shop =>
         {
-            shop.OfferCounterItem(Item("hydroponic"),item => MachineInstructions.Install(shop.ItemFactory,item));
+            ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item("hydroponic"),item => MachineInstructions.Install(shop.ItemFactory,item));
             Stock(shop,"hydroponic_guide","plant_analyser","aquascan","water_filter");
             Stock(shop,"dream_cap_seed",3); Stock(shop,"kotton_seed",3); Stock(shop,"coffee_bean",2);
             Stock(shop,"nutrient_tablet",3); Stock(shop,"fillerweed_seed",2); Stock(shop,"hydroreed_seed",2); Stock(shop,"bloomberry_seed",2);
@@ -132,15 +132,15 @@ internal static class FarmConnections
         Supplier(Rancher, static access => access.Livestock.Value,"retired_rancher","Retired Rancher",5,shop =>
         {
             Stock(shop,"animal_cage","livestock_feed_dispenser","auto_butcher","marking_pen","kitchen_cleaver","labeler_blue","vacuum_robot","serum_red","serum_green","gene_scanner");
-            foreach (var sex in new[] { false,true }) shop.OfferCounterItem(Item("rat"),it => { it.Get<Rat>().PrepareStock(5,sex,false); ((IItemValueOverride)it).CustomUnitValue = 120; });
+            foreach (var sex in new[] { false,true }) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item("rat"),it => { it.Get<Rat>().PrepareStock(5,sex,false); ((IItemValueOverride)it).CustomUnitValue = 120; });
         });
         Supplier(Water, static access => access.Water.Value, "retired_water_merchant", "Retired Water Merchant", 3, shop =>
         {
-            void Manual(string id) => shop.OfferCounterItem(Item(id), it => MachineInstructions.Install(shop.ItemFactory, it));
+            void Manual(string id) => ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item(id), it => MachineInstructions.Install(shop.ItemFactory, it));
             void Pack(string boxId, string itemId, int count, int chance = 100)
             {
                 if (chance < 100 && GameplayRandom.Current.Next(100) >= chance) return;
-                shop.OfferCounterItem(Item(boxId), box => StockItem.Fill(shop.ItemFactory, box.Get<IItemStorageAccess>(), itemId, count));
+                ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item(boxId), box => StockItem.Fill(shop.ItemFactory, box.Get<IItemStorageAccess>(), itemId, count));
             }
             Manual("water_purifier");
             Manual("moisture_farm");
@@ -157,11 +157,11 @@ internal static class FarmConnections
         Supplier(Aqua, static access => access.Fish.Value,"retired_aquafarmer","Retired Aquafarmer",2,shop =>
         {
             bool StockEquipment() => !shop.Offers(static access => access.AdvancedFish.Value) || GameplayRandom.Current.Next(100) < 25;
-            if (StockEquipment()) shop.OfferCounterItem(Item("ras"),it => Install(shop.ItemFactory,it,"ras_water_tank"));
+            if (StockEquipment()) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item("ras"),it => Install(shop.ItemFactory,it,"ras_water_tank"));
             foreach (var id in new[] { "livestock_feed_dispenser","auto_butcher","marking_pen" })
                 if (StockEquipment()) Stock(shop,id);
             Stock(shop,"water_filter","industrial_fish_feed");
-            shop.OfferCounterItem(Item("tilapia_roe"),Fertilize);
+            ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item("tilapia_roe"),Fertilize);
         });
         void Supplier(ResourceId upgrade, Func<SupplierAccess, bool> available, string id,string title,int weekday,Action<ShopSession> stock,bool nextDay = true)
         {
@@ -181,7 +181,7 @@ internal static class FarmConnections
             void OfferStolen(string id,int chance)
             {
                 if (GameplayRandom.Current.NextDouble() * 100 < chance * multiplier)
-                    shop.OfferCounterItem(Item(id),it => {
+                    ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item(id),it => {
                         if (stolenIntroduced) it.Get<IStolenGoods>().SetStolen(true);
                         if (it.TryGet<IPlayerItemUse>(out var use) && use is IScratchTicketStack stack)
                             stack.SetSpawnLuck(shop.Player.Properties.Get(ShopPlayerProperties.Luck));
@@ -201,16 +201,16 @@ internal static class FarmConnections
             }
             OfferStolen("crypto_module_sec",5); OfferStolen("crypto_module_cmd",2); OfferStolen("crypto_module_med",7);
             OfferStolen("crypto_module_eng",7); OfferStolen("crypto_module_ser",10);
-            if (!shop.CustomerStock.Any())
+            if (!VisitTradeStock.Items(shop.CurrentVisit).Any())
             {
                 var common = Item(GameplayRandom.Current.Next(2) == 0 ? "common_chemical" : "common_medical");
-                for (int i = 0; i < 3; i++) shop.OfferCounterItem(common, it => { if (stolenIntroduced) it.Get<IStolenGoods>().SetStolen(true); });
+                for (int i = 0; i < 3; i++) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(common, it => { if (stolenIntroduced) it.Get<IStolenGoods>().SetStolen(true); });
             }
         }),trade:new CustomerTrade(),dismissable:true,recurring:true).Register(plan,CustomerPortraits.BlackMarket, revisitDays: 2);
     }
 
     internal static void OfferManipulator(ShopSession shop) =>
-        shop.OfferCounterItem(Item("plant_dna_manipulator"),it => MachineInstructions.Install(shop.ItemFactory,it));
+        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item("plant_dna_manipulator"),it => MachineInstructions.Install(shop.ItemFactory,it));
 
     private static void OldHydroponic(IItemFactory factory, IGameItem it, Func<string,string,string> text)
     {
@@ -319,6 +319,6 @@ internal static class FarmConnections
         Fill(factory,machine.Get<IWorkstationAccess>(),id,1,prepare);
     private static void Fertilize(IGameItem item) => item.Get<FishStock>().State.Fertilized = true;
     private static void HalfCharge(IGameItem cell) => cell.Get<IItemPower>().TrySupply(50);
-    private static void Stock(ShopSession shop, params string[] ids) { foreach (var id in ids) shop.OfferCounterItem(Item(id)); }
-    private static void Stock(ShopSession shop,string id,int count) { for (int i=0;i<count;i++) shop.OfferCounterItem(Item(id)); }
+    private static void Stock(ShopSession shop, params string[] ids) { foreach (var id in ids) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item(id)); }
+    private static void Stock(ShopSession shop,string id,int count) { for (int i=0;i<count;i++) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item(id)); }
 }

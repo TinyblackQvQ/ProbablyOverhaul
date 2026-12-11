@@ -101,7 +101,7 @@ internal static partial class OccasionalVisitors
                                 void Sell(string item,int min,int max)
                                 {
                                     for(int i=0;i<max;i++) if (i<min || GameplayRandom.Current.Next(100)<chance)
-                                        shop.OfferCounterItem(StockItem.Item(item),it=> { if(it.TryGet<IStolenGoods>(out var goods)) goods.SetStolen(true); });
+                                        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item(item),it=> { if(it.TryGet<IStolenGoods>(out var goods)) goods.SetStolen(true); });
                                 }
                             }
                             if (key=="sawyerButcherOffer")

@@ -30,7 +30,7 @@ internal static class OpeningSuppliers
                 void Stolen(string id,int count,Action<IGameItem> prepare = null)
                 {
                     for (int i=0;i<count;i++)
-                        shop.OfferCounterItem(Item(id), item => {
+                        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item(id), item => {
                             prepare?.Invoke(item);
                             if (flags.Get<bool>("tutorial.stolenIntroduced")) item.Get<IStolenGoods>().SetStolen(true);
                         });
@@ -87,6 +87,6 @@ internal static class OpeningSuppliers
     private static int Range(int low, int high) => GameplayRandom.Current.Next(low, high + 1);
     private static void Offer(ShopSession shop, string id, int count)
     {
-        for (int i = 0; i < count; i++) shop.OfferCounterItem(Item(id));
+        for (int i = 0; i < count; i++) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item(id));
     }
 }

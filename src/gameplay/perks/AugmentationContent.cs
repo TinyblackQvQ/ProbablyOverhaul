@@ -86,7 +86,7 @@ internal static class AugmentationContent
         {
             int index = GameplayRandom.Current.Next(remaining.Count);
             var item = remaining[index];
-            shop.OfferCounterItem(item);
+            ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(item);
             if (item.Equals(goods[3]) || item.Equals(goods[4]) || item.Equals(goods[5])) remaining.RemoveAt(index);
         }
     }

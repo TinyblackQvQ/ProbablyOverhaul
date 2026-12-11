@@ -29,7 +29,7 @@ internal static class TradeReportChecks
         shop.Conversation.Close();
         var goods = content.ItemFactory.Create(ResourceId.Parse("ps::item/portable_water_purifier"));
         goods.Get<IStolenGoods>().SetHeat(100);
-        Check(shop.Counter.PlaceInFirstSpace(goods) && shop.TryConsign(goods,325,true),"weigh screenshot's 325-credit purifier");
+        Check(shop.Counter.PlaceInFirstSpace(goods) && shop.CurrentVisit.Get<VisitTradeStock>().TryConsign(goods,325,true),"weigh screenshot's 325-credit purifier");
         var quote = new ShopTabletQuote(shop,true,goods);
         Check(quote.Rows.Single(r => r.Item == goods).Price == 244,"325 credits minus the fourth heat tier rounds to 244");
         var shortage = shop.Catalog.Results.Get(BuiltInFlows.MarketEvents).Single(e => e.Id.Id == "scheduled_treatment_maintenance");
@@ -96,7 +96,7 @@ internal static class TradeReportChecks
         Check(resale.Details.Any(l => l.Percentage && l.Amount == 15 && l.Label.ResolveIn(content.Texts) ==
             (string)locales["en"]["Mechanic:item_feature_variety_buyer_bonus"]), "variety buyer's real premium on player goods");
         medical.Get<IStolenGoods>().SetHeat(100);
-        Check(shop.TryConsign(medical,50), "customer takes title to stolen evidence");
+        Check(shop.CurrentVisit.Get<VisitTradeStock>().TryConsign(medical,50), "customer takes title to stolen evidence");
         long earned = 50 + (long)decimal.Round(medical.UnitValue * .04m);
         double standing = doctor.Get<ICustomerFaction>().GetStanding(run.Player).Amount;
         wallet = run.Player.Credits;

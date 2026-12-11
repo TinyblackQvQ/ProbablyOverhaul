@@ -49,13 +49,13 @@ internal static class EleanorRelief
         }
         public void OnCounterItem(ShopSession shop, ShopVisit visit, IGameItem item)
         {
-            if (!item.Definition.Id.Equals(crate) || shop.IsCustomerStock(item) ||
-                visit.Data["arrest.line"] != null || !shop.TryTakeCustody(item)) return;
+            if (!item.Definition.Id.Equals(crate) || VisitTradeStock.Contains(shop.CurrentVisit, item) ||
+                visit.Data["arrest.line"] != null || !visit.Get<VisitTradeStock>().TryTakeCustody(item)) return;
             visit.Data["eleanor.crateEvidence"] = true;
             if (!shop.Get<CounterSecuritySession>().TryArrestForStolenGoods(visit, item))
             {
                 visit.Data.Remove("eleanor.crateEvidence");
-                shop.TryReleaseCustody(item);
+                visit.Get<VisitTradeStock>().TryReleaseCustody(item);
                 return;
             }
             var flags = shop.Player.Get<StoryFlags>();

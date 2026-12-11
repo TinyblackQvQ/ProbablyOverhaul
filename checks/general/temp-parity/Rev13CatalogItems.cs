@@ -57,15 +57,15 @@ internal static partial class Rev13ReviewChecks
             resumed.Mount(runtime);
             var shop = resumed.Shop;
             shop.Mount(runtime);
-            Check(shop.TryCallNextCustomer() && !shop.CustomerStock.Any(), "Supplier stock before dialogue");
+            Check(shop.TryCallNextCustomer() && !VisitTradeStock.Items(shop.CurrentVisit).Any(), "Supplier stock before dialogue");
             for (int line = 0; line < (day == 7 ? 3 : 2); line++)
                 Check(shop.Conversation.Advance(), "Supplier dialogue");
-            var tapes = shop.CustomerStock.Where(it => it.TryGet<IMusicCassette>(out _)).ToArray();
-            Check(tapes.Any(it => it.Definition.Id.Id.EndsWith("d")) && shop.CustomerStock.Count(it => it.Definition.Id.Id == "printer_plastic") == 4,
+            var tapes = VisitTradeStock.Items(shop.CurrentVisit).Where(it => it.TryGet<IMusicCassette>(out _)).ToArray();
+            Check(tapes.Any(it => it.Definition.Id.Id.EndsWith("d")) && VisitTradeStock.Items(shop.CurrentVisit).Count(it => it.Definition.Id.Id == "printer_plastic") == 4,
                 "Supplier stock after dialogue");
             if (day == 126)
             {
-                var stock = shop.CustomerStock.ToLookup(it => it.Definition.Id.Id);
+                var stock = VisitTradeStock.Items(shop.CurrentVisit).ToLookup(it => it.Definition.Id.Id);
                 Check(tapes.Length == 3 && stock["wine_bottle"].Count() == 3 && stock["50ml_cylinder"].Count() == 1,
                     "Late supplier stock with all four connections");
                 Check(stock["water_test_container"].Count() == 2 &&

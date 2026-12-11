@@ -16,13 +16,13 @@ public partial class UnityShopScene
         if (visuals.QuickMove?.Invoke() is not { } command) return false;
         lastClickedItem = null;
         var preferred = command switch { ShopQuickMove.Inventory => ShopArea.Storage, ShopQuickMove.Showcase => ShopArea.DisplayCase, _ => ShopArea.Counter };
-        if (shop.IsOutside && (from.Outing || from.Window != null || command == ShopQuickMove.Inventory && !shop.IsCustomerStock(item)))
+        if (shop.IsOutside && (from.Outing || from.Window != null || command == ShopQuickMove.Inventory && !VisitTradeStock.Contains(shop.CurrentVisit, item)))
         {
             if (shop.QuickTransferOutside(from,item)) Moved();
             return true;
         }
         var selection = new HashSet<IGameItem>(ItemReferenceComparer.Instance) {item};
-        bool owned = !shop.IsCustomerStock(item);
+        bool owned = !VisitTradeStock.Contains(shop.CurrentVisit, item);
         if (from.Window == null && from.Area == preferred && owned)
         {
             InventoryWindow active = null;

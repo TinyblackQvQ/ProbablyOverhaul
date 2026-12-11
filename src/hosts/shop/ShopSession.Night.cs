@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using ProbablyOverhaul.Gameplay;
 using ProbablyOverhaul.Items;
@@ -52,7 +51,7 @@ public partial class ShopSession
         }
         foreach (var entry in grids)
             foreach (var placement in entry.Grid.Placed)
-                if (!IsCustomerStock(placement.Item)) Visit(placement.Item);
+                if (!VisitTradeStock.Contains(CurrentVisit, placement.Item)) Visit(placement.Item);
         return items;
     }
 }

@@ -55,21 +55,21 @@ internal static class GeorgioVisits
         void OfferDisguised(ShopSession shop, string id)
         {
             for (int i = 0; i < 4; i++)
-                shop.OfferCounterItem(Item(id), item => item.Get<GeorgioGoods>().Disguise());
+                ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item(id), item => item.Get<GeorgioGoods>().Disguise());
         }
         Seller("georgio1", "dialog_georgio_intro_", 5, 15, shop => OfferDisguised(shop, "scrap_metal"));
         Seller("georgio1_1", "dialog_georgio_intro2_", 5, 75, shop => OfferDisguised(shop, "large_bottled_water"));
-        Seller("georgio_backpack", "dialog_georgio_backpack_", 3, 40, shop => shop.OfferCounterItem(Item("kids_backpack_large")));
+        Seller("georgio_backpack", "dialog_georgio_backpack_", 3, 40, shop => ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item("kids_backpack_large")));
         Seller("georgio2", "dialog_georgio2_", 4, 25, shop =>
         {
-            shop.OfferCounterItem(Item("packet_red_cigarette"), it => it.Get<ICigaretteMarkings>().SetMarks(1, 3, 0, 0, true));
-            shop.OfferCounterItem(Item("packet_red_cigarette"), it => it.Get<ICigaretteMarkings>().SetMarks(-1, -1, -1, 1, true, damagedBox: true));
+            ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item("packet_red_cigarette"), it => it.Get<ICigaretteMarkings>().SetMarks(1, 3, 0, 0, true));
+            ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item("packet_red_cigarette"), it => it.Get<ICigaretteMarkings>().SetMarks(-1, -1, -1, 1, true, damagedBox: true));
         });
         Seller("georgio3", "dialog_georgio3_", 5, 25, shop =>
         {
             foreach (var id in new[] { "birth_control_pill", "birth_control_pill", "birth_control_pill", "box_tampon", "shampoo",
                 "toilet_paper", "toilet_paper", "toilet_paper", "toothpaste" })
-                shop.OfferCounterItem(Item(id), it => it.Get<IStolenGoods>().SetStolen(true));
+                ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item(id), it => it.Get<IStolenGoods>().SetStolen(true));
         }, 3, 4, 100);
         Seller("georgio4", "dialog_georgio4_", 8, 0, shop => CrateLoot.Offer(shop, "evidence"), 4, 5, 100);
         new StoryVisit("georgio/luck_gift", "georgio_luck_intro", "Georgio", null,
@@ -77,7 +77,7 @@ internal static class GeorgioVisits
                 shop.GiveCounterItem(Item("liquid_luck"), ShopArea.FrontCounter)).Register(plan, CustomerPortraits.Fixed("george"), GeorgioVisits.TrackVisit);
         Seller("georgio_luck_sale", "dialog_georgio_luck_sale_", 2, 20, shop =>
         {
-            for (int i = 0; i < 3; i++) shop.OfferCounterItem(Item("liquid_luck"));
+            for (int i = 0; i < 3; i++) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Item("liquid_luck"));
         });
         new StoryVisit("georgio/assistance", "georgio_assistance", "Georgio", null, (shop, _, key) =>
         {

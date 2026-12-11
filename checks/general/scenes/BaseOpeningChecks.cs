@@ -130,7 +130,7 @@ internal static class BaseOpeningChecks
             shop.QueueCustomer(new ShopVisit(OpeningTradeChecks.Merchant), next:true);
             Check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Equals(OpeningTradeChecks.Merchant),
                 "the selected supplier meets the player");
-            Check(shop.OfferCounterItem(Id("item/aquascan"), 13), "offer an inspection instrument");
+            Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(Id("item/aquascan"), 13), "offer an inspection instrument");
             Talk(shop);
             SlotPlacement Browse(string name)
             {
@@ -139,7 +139,7 @@ internal static class BaseOpeningChecks
                 {
                     Check(shop.TryShowMerchantStockPage(page), "open inventor stock page " + page);
                     foreach (var placed in shop.FrontCounter.Placed)
-                        if (placed.Item.Definition.Id.Equals(id) && shop.IsCustomerStock(placed.Item)) return placed;
+                        if (placed.Item.Definition.Id.Equals(id) && VisitTradeStock.Contains(shop.CurrentVisit, placed.Item)) return placed;
                 }
                 throw new InvalidOperationException("Missing merchant offer across all pages: " + name);
             }
@@ -152,7 +152,7 @@ internal static class BaseOpeningChecks
                 shop.OwnedItems().Contains(offered.Item), "weigh and buy the same offered instrument");
             var consignment = content.ItemFactory.Create(Id("item/bottled_water"));
             WaterStock.Fill(consignment,3,claim:9990);
-            Check(shop.OfferCounterItem(consignment), "merchant offers an incorrectly labelled bottle");
+            Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(consignment), "merchant offers an incorrectly labelled bottle");
             var instrument = (WaterScanner)offered.Item.Get<IItemInspectionTool>();
             Check(instrument.TryInspect(consignment) && consignment.Get<IWaterQualityLabel>().DisplayPurity == 9990 &&
                 !instrument.Match(consignment,shop) && instrument.Confront(consignment,shop) && shop.Conversation.IsActive &&
@@ -843,7 +843,7 @@ internal static class BaseOpeningChecks
             shop.QueueCustomer(new ShopVisit(OpeningTradeChecks.Merchant),next:true);
             Check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Equals(OpeningTradeChecks.Merchant), "call the inspection supplier");
             var water = content.Chemicals.Get(Id("chemical/water"));
-            Check(shop.OfferCounterItem(Id("item/bottled_water"), 5, it => it.Get<ILiquidContainer>().SetAmount(water, 100000)), "supplier presents a bottle");
+            Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(Id("item/bottled_water"), 5, it => it.Get<ILiquidContainer>().SetAmount(water, 100000)), "supplier presents a bottle");
             var kit = Find(grid, "water_test_container");
             Check(shop.TryEject(ShopArea.Storage, kit.OriginIndex % grid.Width, kit.OriginIndex / grid.Width), "take a strip for inspection");
             var strip = Find(grid, "water_test_strip");
@@ -851,7 +851,7 @@ internal static class BaseOpeningChecks
             bool Apply(SlotPlacement tool) => shop.TryDropOn(ShopArea.Storage, tool.OriginIndex % grid.Width, tool.OriginIndex / grid.Width,
                 ShopArea.FrontCounter, bottle.OriginIndex % shop.FrontCounter.Width, bottle.OriginIndex / shop.FrontCounter.Width);
             Check(Apply(strip) && strip.Item.Get<IWaterTestStrip>().PurityBasisPoints == 10000 &&
-                !Apply(Find(grid, "portable_water_purifier")) && shop.IsCustomerStock(bottle.Item), "inspect consigned stock and preserve ownership");
+                !Apply(Find(grid, "portable_water_purifier")) && VisitTradeStock.Contains(shop.CurrentVisit, bottle.Item), "inspect consigned stock and preserve ownership");
         }
         using (var run = Start("apprentice"))
         {

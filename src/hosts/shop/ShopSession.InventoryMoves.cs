@@ -161,7 +161,7 @@ public partial class ShopSession
             }
             return Reachable(from) && Reachable(to) && (from.Window == null || from.Window.CanTake()) &&
                 (from.Storage is not IItemExportPolicy export || export.CanExportItem(item)) &&
-                !(to.Outing && OutingBag != null && to.Storage == OutingBag && item == Player.Carry[Players.CarrySlot.Backpack]) && !IsCustomerStock(item) && ShopGrid.CanLift(item) &&
+                !(to.Outing && OutingBag != null && to.Storage == OutingBag && item == Player.Carry[Players.CarrySlot.Backpack]) && !VisitTradeStock.Contains(CurrentVisit, item) && ShopGrid.CanLift(item) &&
                 (to.Storage != null || (to.Outing ? MayLeaveOnGround(item) : Accepts(item,to.Area))) &&
                 to.Window?.Includes(item) != true && (to.Storage is not IStorageInputFilter admission || admission.AcceptsInput(item));
         }
@@ -170,7 +170,7 @@ public partial class ShopSession
         if (!CanAccess(from.Area) || !CanAccess(to.Area) || (to.Window == null && !Accepts(item, to.Area))) return false;
         if (from.Window != null && !CanOpenWindow(from.Window)) return false;
         if (to.Window == null) return true;
-        if (!CanOpenWindow(to.Window) || IsCustomerStock(item) || to.Window.Includes(item)) return false;
+        if (!CanOpenWindow(to.Window) || VisitTradeStock.Contains(CurrentVisit, item) || to.Window.Includes(item)) return false;
         return to.Storage is not IStorageInputFilter filter || filter.AcceptsInput(item);
     }
 

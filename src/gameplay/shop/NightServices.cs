@@ -79,14 +79,14 @@ public sealed class ShopNightServices : IHostStateComponent
     {
         foreach (var area in InsuredAreas)
             foreach (var placed in ownerShop.HomeGrid(area).Placed)
-                if (!ownerShop.IsCustomerStock(placed.Item)) yield return placed.Item;
+                if (!VisitTradeStock.Contains(ownerShop.CurrentVisit, placed.Item)) yield return placed.Item;
         foreach (var placed in ownerShop.HomeGrid(ShopArea.Facilities).Placed)
         {
             var fixture = placed.Item;
-            if (ownerShop.IsCustomerStock(fixture) || fixture.Storage is ILockableStorage { IsLocked: true } ||
+            if (VisitTradeStock.Contains(ownerShop.CurrentVisit, fixture) || fixture.Storage is ILockableStorage { IsLocked: true } ||
                 fixture.Components.Contents is not { } contents) continue;
             foreach (var child in contents.ContainedItems)
-                if (!ownerShop.IsCustomerStock(child) && (child.ImmediateHolder() is not IItemExportPolicy policy || policy.CanExportItem(child)))
+                if (!VisitTradeStock.Contains(ownerShop.CurrentVisit, child) && (child.ImmediateHolder() is not IItemExportPolicy policy || policy.CanExportItem(child)))
                     yield return child;
         }
     }
@@ -479,7 +479,7 @@ public sealed class ShopNightServices : IHostStateComponent
         if (!ownerShop.TryGet<IShopSeizureRules>(out var rules)) return candidates;
         foreach (var item in InsuredStock()) Gather(item);
         foreach (var slot in ShopSession.ReturnSlots)
-            if (ownerShop.Player.Carry[slot] is { } held && !ownerShop.IsCustomerStock(held)) Gather(held);
+            if (ownerShop.Player.Carry[slot] is { } held && !VisitTradeStock.Contains(ownerShop.CurrentVisit, held)) Gather(held);
         return candidates;
 
         void Gather(IGameItem item)

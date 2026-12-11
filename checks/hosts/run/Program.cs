@@ -80,9 +80,9 @@ JObject BuyAndSave(GameRun run, ResourceId buyer)
     var shop = run.Shop;
     shop.Mount(new ItemRuntimeContext(bus));
     shop.SetShutterOpen(true);
-    if (!shop.TryWelcomeCustomer(Fixture.Merchant) || !shop.OfferCounterItem(Fixture.Item, 1))
+    if (!shop.TryWelcomeCustomer(Fixture.Merchant) || !shop.CurrentVisit.Get<ICustomerStock>().TryOffer(Fixture.Item, 1))
         throw new Exception("Could not offer the item.");
-    var item = shop.CustomerStock.Single();
+    var item = VisitTradeStock.Items(shop.CurrentVisit).Single();
     int cell = shop.FrontCounter.Position(item).MainIndex;
     if (!shop.TryStow(ShopArea.FrontCounter, cell % shop.FrontCounter.Width, cell / shop.FrontCounter.Width, ShopArea.Counter) ||
         !shop.TryTrade(item) || !buyer.Equals(item.OwnerId))

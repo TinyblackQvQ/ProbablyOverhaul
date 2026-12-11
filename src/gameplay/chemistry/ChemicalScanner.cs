@@ -77,7 +77,7 @@ internal sealed class ChemicalScanner : WaterInspectionTool, IMeasuredLabelTool,
     internal bool Correct(IGameItem target,ShopSession shop) => CanCorrect(target,shop) &&
         (target.TryGet<IFinishedChemical>(out var product) ? product.MatchLabel() : Match(target,shop));
     internal bool CanChallenge(IGameItem target,ShopSession shop) => target.TryGet<IFinishedChemical>(out var product)
-        ? shop.IsCustomerStock(target) && shop.CanDiscussTrade && !shop.Conversation.IsActive && !product.PurityExposed && product.LabelGrade != product.ActualGrade
+        ? VisitTradeStock.Contains(shop.CurrentVisit, target) && shop.CanDiscussTrade && !shop.Conversation.IsActive && !product.PurityExposed && product.LabelGrade != product.ActualGrade
         : CanConfront(target,shop);
     internal bool Challenge(IGameItem target,ShopSession shop)
     {
@@ -93,7 +93,7 @@ internal sealed class ChemicalScanner : WaterInspectionTool, IMeasuredLabelTool,
             : new DialogueLine(speaker,Text[reason+"_customer"])));
         product.MatchLabel();
         if (higher && visit.TryGet<ICustomerFaction>(out var faction)) faction.GetStanding(shop.Player)?.Change(3);
-        shop.TryConsign(target,Trading.TradeValue.Of(target), applyMarket: true, adjustmentPercent: -15, adjustmentReason: Trading.TradePriceReasons.InspectionId);
+        VisitTradeStock.Find(shop.CurrentVisit)?.TryConsign(target,Trading.TradeValue.Of(target), applyMarket: true, adjustmentPercent: -15, adjustmentReason: Trading.TradePriceReasons.InspectionId);
         return true;
     }
     internal void Describe(IGameItem target,Action<string,string> label,Action<string,string> effect)

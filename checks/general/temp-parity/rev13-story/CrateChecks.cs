@@ -105,7 +105,7 @@ internal static partial class Program
         var pass = factory.Create(TestCard);
         Check(shop.Storage.Place(wrong, 0, 0) && shop.Storage.Place(pass, 2, 0), "place actual cards");
         IGameItem crate = null;
-        Check(shop.OfferCounterItem(Id("item/med_box"), 0, box => crate = box), "visitor offers sealed crate");
+        Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(Id("item/med_box"), 0, box => crate = box), "visitor offers sealed crate");
         var sounds = new System.Collections.Generic.List<ResourceId>();
         using var audio = crate.Runtime.Events.Subscribe<ItemSound>(e => sounds.Add(e.Clip));
         var at = shop.FrontCounter.Position(crate).OriginIndex;

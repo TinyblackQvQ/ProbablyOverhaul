@@ -44,7 +44,7 @@ public sealed class ShopRunStatistics : IShopRunStatistics, IHostStateComponent,
 
         void AddOwned(IGameItem item)
         {
-            if (shop.Player.HeldItems.Contains(item) && !shop.IsCustomerStock(item))
+            if (shop.Player.HeldItems.Contains(item) && !VisitTradeStock.Contains(shop.CurrentVisit, item))
                 total += shop.CurrentStockValue(item);
         }
         return (long)Math.Clamp(total, 0, long.MaxValue);

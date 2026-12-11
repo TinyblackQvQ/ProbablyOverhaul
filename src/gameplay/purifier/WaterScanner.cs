@@ -28,7 +28,7 @@ public abstract class WaterInspectionTool : ItemComponent
         return true;
     }
     public virtual bool CanConfront(IGameItem item,ShopSession shop) =>
-        Mismatched(item) && shop.IsCustomerStock(item) && shop.CanDiscussTrade && !shop.Conversation.IsActive;
+        Mismatched(item) && VisitTradeStock.Contains(shop.CurrentVisit, item) && shop.CanDiscussTrade && !shop.Conversation.IsActive;
     public virtual bool Confront(IGameItem item,ShopSession shop)
     {
         if (!CanConfront(item,shop)) return false;
@@ -43,7 +43,7 @@ public abstract class WaterInspectionTool : ItemComponent
             : new DialogueLine(speaker,new DialogueText("Mechanic","water_"+(reason=="base"?"ghost":reason)+"_client"))));
         label.SetLabel(actual,true);
         if (higher && visit.TryGet<ICustomerFaction>(out var faction)) faction.GetStanding(shop.Player)?.Change(3);
-        shop.TryConsign(item,Trading.TradeValue.Of(item), applyMarket: true, adjustmentPercent: -15, adjustmentReason: Trading.TradePriceReasons.InspectionId);
+        VisitTradeStock.Find(shop.CurrentVisit)?.TryConsign(item,Trading.TradeValue.Of(item), applyMarket: true, adjustmentPercent: -15, adjustmentReason: Trading.TradePriceReasons.InspectionId);
         return true;
     }
 }

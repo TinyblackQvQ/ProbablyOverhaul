@@ -248,8 +248,8 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         var from = GetGrid(source);
         foreach (var item in selection)
         {
-            if (!from.Contains(item) || IsCustomerStock(item)) continue;
-            if (IsCustomerStock(target))
+            if (!from.Contains(item) || VisitTradeStock.Contains(CurrentVisit, item)) continue;
+            if (VisitTradeStock.Contains(CurrentVisit, target))
             {
                 if (TryCommissionWork(target, item, out _) && MayDropOn(item, target)) return true;
                 if (item.TryGet<IItemInspectionTool>(out var inspection) && inspection.CanInspect(target)) return true;
@@ -469,8 +469,8 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         if (targetItem == null || ReferenceEquals(item, targetItem)) return false;
 
         bool customer = itemTarget != null
-            ? IsCustomerStock(itemTarget.Item) || IsCustomerStock(itemTarget.Root)
-            : IsCustomerStock(targetItem);
+            ? VisitTradeStock.Contains(CurrentVisit, itemTarget.Item) || VisitTradeStock.Contains(CurrentVisit, itemTarget.Root)
+            : VisitTradeStock.Contains(CurrentVisit, targetItem);
         bool commissioned = customer && itemTarget != null &&
             ReferenceEquals(itemTarget.Item, itemTarget.Root) && TryCommissionWork(itemTarget.Item, item, out _);
         bool readOnly = target.IsReadOnly || customer && !commissioned;
@@ -594,7 +594,7 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
             target.Includes(source.Item) || source.Includes(target.Item)) return false;
         var item = source.Item;
         ICounterCommission commission = null;
-        bool customer = IsCustomerStock(target.Item) || IsCustomerStock(target.Root);
+        bool customer = VisitTradeStock.Contains(CurrentVisit, target.Item) || VisitTradeStock.Contains(CurrentVisit, target.Root);
         if (customer && ReferenceEquals(target.Item, target.Root) && TryCommissionWork(target.Item, item, out var approved))
             commission = approved;
         var tool = selectedTool ?? TargetTool(item, out _);
@@ -671,7 +671,7 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         changing = true;
         try
         {
-            if (IsCustomerStock(target.Root) || IsCustomerStock(target.Item))
+            if (VisitTradeStock.Contains(CurrentVisit, target.Root) || VisitTradeStock.Contains(CurrentVisit, target.Item))
             {
                 if (ReferenceEquals(target.Root, target.Item) && TryCommissionWork(target.Item, item, out var commission))
                 {
@@ -857,8 +857,8 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         if (window != null && (window.Area != area || !ReferenceEquals(root, window.Root) || !CanOpenWindow(window))) return false;
         var host = window?.Item ?? root;
         var grid = GetGrid(destination);
-        if (host == null || IsCustomerStock(host) && !TryCommissionWork(host, null, out _) || host.Storage is ILockableStorage { IsLocked: true }) return false;
-        var retainedBy = IsCustomerStock(host) ? Player.HeldItems : null;
+        if (host == null || VisitTradeStock.Contains(CurrentVisit, host) && !TryCommissionWork(host, null, out _) || host.Storage is ILockableStorage { IsLocked: true }) return false;
+        var retainedBy = VisitTradeStock.Contains(CurrentVisit, host) ? Player.HeldItems : null;
         var socket = fromSlot.HasValue ? null : FindSocket(host, null, skipPinned, retainedBy);
         var machine = host.Storage;
         int slot = fromSlot ?? (socket?.Installed == null ? (skipPinned ? NextUnpinned(machine) : machine?.NextExport() ?? -1) : -1);
@@ -975,7 +975,7 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
     {
         RequireAccess();
         var item = CanAccess(area) ? GetGrid(area).GetItem(x, y) : null;
-        if (item == null || IsCustomerStock(item) || index < 0) return false;
+        if (item == null || VisitTradeStock.Contains(CurrentVisit, item) || index < 0) return false;
         item.TryGet<IItemCommands>(out var commands);
         int count = commands?.Count ?? 0;
         changing = true;
@@ -1034,7 +1034,7 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
     public bool CanInteractWith(ShopWindowTarget window, bool readOnly = false) =>
         window != null &&
         (window.IsBoundHome ? Ending == null && window.HasOwnedPath(this) : window.Pocket.HasValue ? Ending == null : CanAccess(window.Area)) && window.IsPresent(this) &&
-        (readOnly || !IsCustomerStock(window.Root) && !IsCustomerStock(window.Item));
+        (readOnly || !VisitTradeStock.Contains(CurrentVisit, window.Root) && !VisitTradeStock.Contains(CurrentVisit, window.Item));
 
     internal bool CanOrganize(ShopArea area) => CanAccess(area) && area != ShopArea.Facilities;
     public bool CanAccess(ShopArea area) => Ending == null && (IsOutside ? HasMerchantCounters && IsTradeArea(area) : area switch
@@ -1048,7 +1048,7 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
 
     internal bool Accepts(IGameItem item, ShopArea destination) =>
         item != null && destination != ShopArea.Facilities &&
-        (destination == ShopArea.FrontCounter || destination == ShopArea.Counter || !IsCustomerStock(item)) &&
+        (destination == ShopArea.FrontCounter || destination == ShopArea.Counter || !VisitTradeStock.Contains(CurrentVisit, item)) &&
         Catalog.AdmitAreaItem.Value((this, destination, item));
 
     internal bool CanMoveGroup(ShopArea source, ShopArea destination, ISet<IGameItem> items, int dx, int dy, ShopFormation formation = default)
@@ -1163,7 +1163,7 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
     internal bool AllowsGridArrangement(ShopArea area, IGameItem item, int from, int to)
     {
         var grid = GetGrid(area);
-        return CanAccess(area) && !IsCustomerStock(item) && Accepts(item, area) && grid.Grid.ContainsIndex(to) &&
+        return CanAccess(area) && !VisitTradeStock.Contains(CurrentVisit, item) && Accepts(item, area) && grid.Grid.ContainsIndex(to) &&
             AllowsMove(item, area, from % grid.Width, from / grid.Width, area, to % grid.Width, to / grid.Width);
     }
 
@@ -1223,17 +1223,17 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
     {
         RequireAccess();
         var data = new JObject { ["shutterOpen"] = IsShutterOpen, ["closedForDay"] = ClosedForDay, ["posterRaised"] = IsPosterRaised };
+        WriteVisits(data, snapshot);
         data["dialogueHistory"] = DialogueHistory.Save();
         foreach (var holder in grids)
-            if (holder.Grid != Storage) data[holder.Key] = holder.Grid.Save(snapshot, holder.Grid == Counter || holder.Grid == FrontCounter ? WriteStock : null);
+            if (holder.Grid != Storage) data[holder.Key] = holder.Grid.Save(snapshot);
         if (HasMerchantCounters)
-            data["destinationCounters"] = new JObject { ["counter"] = awayCounter.Save(snapshot, WriteStock), ["stock"] = awayStock.Save(snapshot, WriteStock) };
+            data["destinationCounters"] = new JObject { ["counter"] = awayCounter.Save(snapshot), ["stock"] = awayStock.Save(snapshot) };
         WriteServices(data);
         data["baseAttractiveness"] = AttractionBase.BaseValue;
         data["garbageLevel"] = GarbageLevel;
         WriteInvitations(data);
         WritePendingEnding(data);
-        WriteVisits(data, snapshot);
         WritePastSales(data, snapshot);
         WriteComponentState(data, snapshot);
         return data;
@@ -1258,6 +1258,7 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
             throw new ArgumentException("A shop snapshot requires a counter.", nameof(data));
         foreach (var holder in grids)
             if (holder.Grid != Storage && !holder.Grid.IsEmpty) throw new InvalidOperationException("Restore into an empty shop.");
+        var placements = new List<ShopGrid.PreparedPlacement>();
         changing = true;
         try
         {
@@ -1269,26 +1270,33 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
                 var saved = data[holder.Key];
                 if (saved == null) continue;
                 if (!(saved is JObject state)) throw new ArgumentException("Invalid shop holder: " + holder.Key, nameof(data));
-                holder.Grid.Restore(snapshot, state, holder.Grid == Counter || holder.Grid == FrontCounter ? ReadStock : null);
+                if (holder.Grid == HomeGrid(ShopArea.Counter) || holder.Grid == HomeGrid(ShopArea.FrontCounter))
+                    placements.Add(holder.Grid.PrepareRestore(snapshot, state));
+                else holder.Grid.Restore(snapshot, state);
             }
             AttractionBase.SetBase((int)data["baseAttractiveness"]);
             GarbageLevel = Math.Clamp(data.Value<int>("garbageLevel"), 0, 10);
             DialogueHistory.Restore(data["dialogueHistory"] as JArray);
             ReadInvitations(data);
             ReadServices(data);
-            ReadComponentState(data["components"], snapshot);
             ReadPastSales(data, snapshot);
             ReadPendingEnding(data);
-            ReadVisits(data, snapshot);
             if (CurrentDestination?.Merchant is {} merchant)
             {
-                if (data["destinationCounters"] is not JObject counters || CurrentVisit?.Customer.Equals(merchant.Customer) != true)
+                if (data["destinationCounters"] is not JObject counters)
                     throw new ArgumentException("Invalid merchant destination visit.");
                 CreateMerchantCounters(merchant);
-                awayCounter.Restore(snapshot, (JObject)counters["counter"], ReadStock);
-                awayStock.Restore(snapshot, (JObject)counters["stock"], ReadStock);
+                placements.Add(awayCounter.PrepareRestore(snapshot, (JObject)counters["counter"]));
+                placements.Add(awayStock.PrepareRestore(snapshot, (JObject)counters["stock"]));
             }
-            if (consigned.Count != 0 && CurrentVisit == null) throw new ArgumentException("Customer stock requires a visit.");
+            ReadVisits(data, snapshot);
+            if (CurrentDestination?.Merchant is { } destinationMerchant && CurrentVisit?.Customer.Equals(destinationMerchant.Customer) != true)
+                throw new ArgumentException("Invalid merchant destination visit.");
+            foreach (var placement in placements) placement.Apply();
+            ReadComponentState(data["components"], snapshot);
+            foreach (var item in VisitTradeStock.Items(CurrentVisit))
+                if (!Counter.Owns(item) && !FrontCounter.Owns(item))
+                    throw new ArgumentException("Customer stock requires an item on this visit's counters.");
             if (CurrentVisit != null && CurrentCustomer == null)
             {
                 ReleaseVisitorGoods();
@@ -1301,7 +1309,6 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
         }
         catch (Exception error)
         {
-            ClearStockTitles();
             try
             {
                 ReleaseMerchantCounters();
@@ -1315,7 +1322,11 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
             catch (Exception cleanup) { throw new AggregateException(error, cleanup); }
             throw;
         }
-        finally { changing = false; }
+        finally
+        {
+            try { foreach (var placement in placements) placement.Dispose(); }
+            finally { changing = false; }
+        }
     }
 
     private void ReleaseRuntime()
@@ -1382,7 +1393,6 @@ public partial class ShopSession : StatefulComponentHost, IFixedUpdatable
                 for (int i = grids.Length - 1; i > 0; i--) grids[i].Grid.DestroyContents();
                 Player.HeldItems.ReportListenerError = null;
                 shopEvents.Dispose();
-                ClearStockTitles();
                 CurrentVisit?.Purchases?.Release();
                 ReleaseSales(pastSales);
                 ClearWaiting();

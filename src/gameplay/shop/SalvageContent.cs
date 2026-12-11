@@ -167,13 +167,13 @@ internal static class SalvageContent
         public bool CanUseOn(IGameItem target)
         {
             var shop = ShopHolder(Owner)?.Session;
-            return shop != null && TurboBoost.CheckTarget(Owner, target, item => !shop.IsCustomerStock(item),
+            return shop != null && TurboBoost.CheckTarget(Owner, target, item => !VisitTradeStock.Contains(shop.CurrentVisit, item),
                 item => !item.TryGet<ITurboPowerAdmission>(out var supply) || supply.AllowsBoost).CanRun;
         }
         public bool TryUseOn(IGameItem target)
         {
             var shop = ShopHolder(Owner)?.Session;
-            if (shop == null || !TurboBoost.TryProcessTarget(Owner,target,item => !shop.IsCustomerStock(item),
+            if (shop == null || !TurboBoost.TryProcessTarget(Owner,target,item => !VisitTradeStock.Contains(shop.CurrentVisit, item),
                 item => !item.TryGet<ITurboPowerAdmission>(out var supply) || supply.AllowsBoost)) return false;
             Owner.Destroy(); return true;
         }

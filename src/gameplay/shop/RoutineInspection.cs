@@ -112,7 +112,7 @@ internal static class RoutineInspection
         {
             if (personality == 2 && area == ShopArea.Trash) continue;
             foreach (var root in shop.GetGrid(area).Placed)
-                if (!shop.IsCustomerStock(root.Item)) Visit(root.Item, area == ShopArea.HiddenStash && !shop.IsPosterRaised);
+                if (!VisitTradeStock.Contains(shop.CurrentVisit, root.Item)) Visit(root.Item, area == ShopArea.HiddenStash && !shop.IsPosterRaised);
         }
         void Visit(IGameItem item, bool covered)
         {

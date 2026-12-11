@@ -94,7 +94,7 @@ public class InspectionWindow : IWindow, IWindowFocus, IPositionedWindow
             Draw(detail,true);
             lens.gameObject.AddComponent<InspectionLensDrag>().Bind(Surface,lens,mask,detail);
         }
-        if (target != null && art.EstimateForm != null && scene.Session.IsCustomerStock(target) &&
+        if (target != null && art.EstimateForm != null && VisitTradeStock.Contains(scene.Session.CurrentVisit, target) &&
             scene.Session.CurrentVisit?.TryGet<Shop.IAppraisalClient>(out _) == true && target.TryGet<Shop.IAppraisalValue>(out var value))
             MountEstimate(art,scene,host,value);
         MountItemControls(host);

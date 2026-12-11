@@ -12,7 +12,7 @@ public partial class ShopSession
         IEnumerable<(IGameItem, InventorySurface, SlotPlacement)> Walk(InventorySurface source, SlotPlacement placement, ShopWindowTarget target)
         {
             var item = placement.Item;
-            if (!visited.Add(item) || item.Lifecycle != ItemLifecycle.Alive || IsCustomerStock(item)) yield break;
+            if (!visited.Add(item) || item.Lifecycle != ItemLifecycle.Alive || VisitTradeStock.Contains(CurrentVisit, item)) yield break;
             if (item.Categories.Contains(PlayerCarryInventory.BackpackCategory)) yield return (item, source, placement);
             if (!item.TryGet<IItemContents>(out var contents) || item.Storage is not { } storage) yield break;
             item.TryGet<IItemInventoryPanel>(out var panel);

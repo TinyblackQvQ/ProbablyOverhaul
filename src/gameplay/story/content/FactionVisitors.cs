@@ -149,7 +149,7 @@ internal static class FactionVisitors
     private static void Offer(ShopSession shop, string id, int count = 1, bool stolen = false, bool module = false)
     {
         for (int i = 0; i < count; i++)
-            shop.OfferCounterItem(StockItem.Item(id), item =>
+            ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item(id), item =>
             {
                 if (stolen) item.Get<IStolenGoods>().SetStolen(true);
                 if (module && item.TryGet<IModuleLootRoll>(out var roll)) roll.Roll(GameplayRandom.Current, shop.SkipIntro || shop.Day >= 21);
@@ -186,7 +186,7 @@ internal static class FactionVisitors
         {
             foreach (var chance in chances)
                 if (chance == 100 || Roll(chance * multiplier))
-                    shop.OfferCounterItem(StockItem.Item(id), item => item.Get<IStolenGoods>().SetHeat(25));
+                    ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item(id), item => item.Get<IStolenGoods>().SetHeat(25));
         }
         Stock("galaxy_blend", 15, 10, 8);
         Stock("processed_milk", 8, 8, 12, 10);
@@ -208,7 +208,7 @@ internal static class FactionVisitors
                 if (!guaranteed && !Roll(chance)) continue;
                 var item = shop.Catalog.Results.Get(ShopLoot.Tables)[table].Roll(ctx);
                 if (item == null) continue;
-                try { item.Get<IStolenGoods>().SetStolen(true); shop.OfferCounterItem(item, queueWhenFull: true); }
+                try { item.Get<IStolenGoods>().SetStolen(true); ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(item, queueWhenFull: true); }
                 finally { if (!shop.FrontCounter.Owns(item)) item.Destroy(); }
             }
         }

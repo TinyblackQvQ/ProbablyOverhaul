@@ -222,12 +222,12 @@ public sealed class ShopAppraisal : IComponent
     {
         preview = default;
         return shop.CurrentVisit?.TryGet<IAppraisalClient>(out var client) == true &&
-            shop.IsCustomerStock(item) &&
+            VisitTradeStock.Contains(shop.CurrentVisit, item) &&
             client.TryPreview(shop, item, estimate, out preview);
     }
 
     public bool TrySubmitEstimate(IGameItem item, int estimate) =>
-        shop.CurrentVisit?.TryGet<IAppraisalClient>(out var client) == true && shop.IsCustomerStock(item) &&
+        shop.CurrentVisit?.TryGet<IAppraisalClient>(out var client) == true && VisitTradeStock.Contains(shop.CurrentVisit, item) &&
         client.Submit(shop, item, estimate);
 }
 
@@ -312,7 +312,7 @@ public sealed class AppraisalClient : IAppraisalClient
     public bool TryPreview(ShopSession shop, IGameItem item, int estimate, out AppraisalEstimatePreview preview)
     {
         preview = default;
-        if (shop == null || item == null || shop.CurrentVisit != owner || !shop.IsCustomerStock(item) ||
+        if (shop == null || item == null || shop.CurrentVisit != owner || !VisitTradeStock.Contains(shop.CurrentVisit, item) ||
             !item.TryGet<IAppraisalValue>(out var evidence)) return false;
         int trueValue = evidence.TrueValue;
         if (trueValue <= 0) return false;
@@ -379,7 +379,7 @@ public sealed class AppraisalClient : IAppraisalClient
             shop.Get<ShopDocuments>().IssueDocument(IssuedDocuments.GeneralSlip,T("Mechanic","appraisal_slip_name"),body);
             item.Destroy();
             shop.Player.AddCredits(evaluation.TotalPayout);
-            leaving = !shop.CustomerStock.Any();
+            leaving = !VisitTradeStock.Items(shop.CurrentVisit).Any();
             response = grade switch {
                 0 => new[]{"appraisal_accept_perfect_1","appraisal_accept_thanks"}, 1 => new[]{"appraisal_accept_great","appraisal_accept_thanks"},
                 2 => new[]{"appraisal_accept_good","appraisal_accept_thanks"},

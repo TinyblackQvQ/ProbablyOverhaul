@@ -326,7 +326,7 @@ internal static partial class Rev13ReviewChecks
             shop.QueueCustomer(guest, next: true);
             Check(shop.TryCallNextCustomer() && shop.CurrentVisit == guest, visitor + " arrived");
             while (shop.Conversation.IsActive) Check(shop.Conversation.Advance(), visitor + " opens trading");
-            var stock = shop.CustomerStock.ToArray();
+            var stock = VisitTradeStock.Items(shop.CurrentVisit).ToArray();
             long total = 0;
             foreach (var item in stock)
             {
@@ -338,7 +338,7 @@ internal static partial class Rev13ReviewChecks
             long before = run.Player.Credits;
             Check(stock.Length > 0 && quote?.DiscountPercent == discount && quote.Price == expected &&
                 shop.TryBuyWholesale(quote) && run.Player.Credits == before - expected &&
-                stock.All(item => !shop.IsCustomerStock(item)), visitor + " paid the discounted lot and conveyed every item");
+                stock.All(item => !VisitTradeStock.Contains(shop.CurrentVisit, item)), visitor + " paid the discounted lot and conveyed every item");
             Console.WriteLine($"{visitor}: {stock.Length} items, total {total}, {discount}% discount, paid {before - run.Player.Credits}.");
         }
     }

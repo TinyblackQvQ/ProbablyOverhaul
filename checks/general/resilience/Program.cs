@@ -609,7 +609,7 @@ internal static class Program
         var seller = shop.CurrentVisit.OwnerId;
         var item = content.ItemFactory.Create(ResilienceMod.ModSmallBattery);
         item.TransferOwnership(seller);
-        Check(shop.OfferCounterItem(item, queueWhenFull: false), "offer a titled external merchant item");
+        Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(item, queueWhenFull: false), "offer a titled external merchant item");
         var origin = shop.FrontCounter.Position(item).OriginIndex;
         Check(shop.TryMove(ShopArea.FrontCounter, origin % shop.FrontCounter.Width, origin / shop.FrontCounter.Width,
                 ShopArea.Counter, 0, 0) && shop.TryQuoteTrade(item, out var direction, out long price) &&
@@ -790,7 +790,7 @@ internal static class Program
         shop.QueueCustomer(llBuyer, next: true);
         Check(shop.TryCallNextCustomer(), "welcome lower level buyer");
         using var illegal = content.ItemFactory.Create(Id("item/sec_box"));
-        Check(!shop.OfferCounterItem(illegal, queueWhenFull: false) && !shop.IsCustomerStock(illegal) &&
+        Check(!shop.CurrentVisit.Get<ICustomerStock>().TryOffer(illegal, queueWhenFull: false) && !VisitTradeStock.Contains(shop.CurrentVisit, illegal) &&
             !shop.FrontCounter.Contains(illegal) && !shop.TryQuoteTrade(illegal, out _, out _),
             "A distrustful Lower supplier keeps its contraband off the counter");
     }
@@ -977,7 +977,7 @@ internal static class Program
                 var guestBottle = content.ItemFactory.Create(Id("item/bottled_water"));
                 guestBottle.Get<ILiquidContainer>().SetContents(dirty);
                 var guestStrip = content.ItemFactory.Create(Id("item/water_test_strip"));
-                Check(rShop.Storage.PlaceInFirstSpace(guestStrip) && rShop.OfferCounterItem(guestBottle, queueWhenFull: false),
+                Check(rShop.Storage.PlaceInFirstSpace(guestStrip) && rShop.CurrentVisit.Get<ICustomerStock>().TryOffer(guestBottle, queueWhenFull: false),
                     "offer customer bottle");
                 Check(guestStrip.Get<IWaterTestStrip>().TryInspect(guestBottle) &&
                     !guestBottle.Get<IWaterQualityLabel>().Exposed &&
@@ -1019,7 +1019,7 @@ internal static class Program
             Check(shop.TryCallNextCustomer(), "welcome ordinary fugitive customer");
             while (shop.Conversation.IsActive) shop.Conversation.Advance();
             var contraband = content.ItemFactory.Create(Id("item/dream_dust"));
-            Check(shop.OfferCounterItem(contraband, queueWhenFull: false), "offer contraband for arrest trigger");
+            Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(contraband, queueWhenFull: false), "offer contraband for arrest trigger");
             Check(fugitive.TryGet<IArrestConversation>(out _) && shop.Get<CounterSecuritySession>().TryAct(tutorial.Player, fugitive, CounterAction.Report) && shop.Conversation.IsActive,
                 "Ordinary customer uses the explicitly installed arrest conversation");
         }
@@ -1357,14 +1357,14 @@ internal static class Program
                 "open the test merchant's visit");
             int displayCells = shop.FrontCounter.Width * shop.FrontCounter.Height;
             for (int i = 0; i <= displayCells; i++)
-                if (!shop.OfferCounterItem(ResilienceMod.ModSmallBattery, 1))
+                if (!shop.CurrentVisit.Get<ICustomerStock>().TryOffer(ResilienceMod.ModSmallBattery, 1))
                     throw new InvalidOperationException("Could not offer the test merchant's stock.");
             Check(shop.MerchantStockPage == 1 && shop.MerchantStockPageCount >= 2 &&
                   !shop.TryShowMerchantStockPage(0) &&
                   !shop.TryShowMerchantStockPage(shop.MerchantStockPageCount + 1),
                 "MerchantStockPages starts on page 1 with >=2 pages and rejects out-of-range pages");
 
-            var p1Offer = shop.FrontCounter.Placed.First(p => shop.IsCustomerStock(p.Item));
+            var p1Offer = shop.FrontCounter.Placed.First(p => VisitTradeStock.Contains(shop.CurrentVisit, p.Item));
             int p1X = p1Offer.MainIndex % shop.FrontCounter.Width, p1Y = p1Offer.MainIndex / shop.FrontCounter.Width;
             Check(shop.TryMove(ShopArea.FrontCounter, p1X, p1Y, ShopArea.Counter, 0, 0),
                 "move page 1 item onto Counter");
@@ -1374,7 +1374,7 @@ internal static class Program
                   shop.FrontCounter.Contains(playerItem) && shop.Counter.Contains(p1Offer.Item),
                 "Switching to page 2 preserves player item on FrontCounter and page 1 item on Counter");
 
-            var p2Offer = shop.FrontCounter.Placed.First(p => shop.IsCustomerStock(p.Item));
+            var p2Offer = shop.FrontCounter.Placed.First(p => VisitTradeStock.Contains(shop.CurrentVisit, p.Item));
             int p2X = p2Offer.MainIndex % shop.FrontCounter.Width, p2Y = p2Offer.MainIndex / shop.FrontCounter.Width;
             Check(shop.TryMove(ShopArea.FrontCounter, p2X, p2Y, ShopArea.Counter, 1, 0) &&
                   shop.TryQuoteTrade(p1Offer.Item, out var dir1, out long price1) && dir1 == TradeDirection.PlayerBuys &&
@@ -1388,11 +1388,11 @@ internal static class Program
                 var rShop = restored.Shop;
                 rShop.Mount(runtime);
                 Check(rShop.MerchantStockPage == 2 && rShop.MerchantStockPageCount == pageCountBefore &&
-                      rShop.Counter.Placed.Count(p => rShop.IsCustomerStock(p.Item)) == 2 &&
+                      rShop.Counter.Placed.Count(p => VisitTradeStock.Contains(rShop.CurrentVisit, p.Item)) == 2 &&
                       rShop.TryShowMerchantStockPage(1) &&
-                      rShop.FrontCounter.Placed.Any(p => rShop.IsCustomerStock(p.Item)),
+                      rShop.FrontCounter.Placed.Any(p => VisitTradeStock.Contains(rShop.CurrentVisit, p.Item)),
                     "Save/restore preserves active merchant page, page count, Counter picks and hidden page-1 stock");
-                var buys = rShop.Counter.Placed.Where(p => rShop.IsCustomerStock(p.Item)).Select(p => p.Item).ToArray();
+                var buys = rShop.Counter.Placed.Where(p => VisitTradeStock.Contains(rShop.CurrentVisit, p.Item)).Select(p => p.Item).ToArray();
                 Check(buys.Length == 2 && buys.All(item => item.OwnerId == null && rShop.TryTrade(item) &&
                     rShop.Player.OwnerId.Equals(item.OwnerId)),
                     "Cross-page picked merchant items check out cleanly after restore");
@@ -1490,8 +1490,8 @@ internal static class Program
                   vShop.Storage.Contains(bottle) && !shelf.Contains(bottle),
                 "DropIntoFacility moves eligible items to vending_machine shelf and leaves ineligible items in storage");
             Check(vShop.TryCallNextCustomer(), "welcome visitor before offering customer stock");
-            vShop.OfferCounterItem(Id("item/metal_ingot"));
-            var customerIngot = vShop.CustomerStock.First();
+            vShop.CurrentVisit.Get<ICustomerStock>().TryOffer(Id("item/metal_ingot"));
+            var customerIngot = VisitTradeStock.Items(vShop.CurrentVisit).First();
             var frontSelection = new HashSet<IGameItem>(ItemReferenceComparer.Instance) { customerIngot };
             Check(vShop.DropIntoFacility(new InventorySurface(vShop, ShopArea.FrontCounter), frontSelection, Id("item/vending_machine")) == 0 &&
                   !shelf.Contains(customerIngot),
@@ -1582,12 +1582,12 @@ internal static class Program
                 "Welcome deterministic firearm service commission customer");
             while (gShop.Conversation.IsActive) gShop.Conversation.Advance();
 
-            var gun = gShop.CommissionWorkpiece;
+            var gun = VisitTradeStock.Find(gShop.CurrentVisit)?.CommissionWorkpiece;
             using var silencer = content.ItemFactory.Create(Id("item/silencer"));
             using var extraSilencer = content.ItemFactory.Create(Id("item/silencer"));
             var nonCommissionGun = content.ItemFactory.Create(Id("item/handmade_pistol"));
             using var sealedCrate = content.ItemFactory.Create(Id("item/sec_box"));
-            Check(gun != null && gShop.IsCustomerStock(gun) &&
+            Check(gun != null && VisitTradeStock.Contains(gShop.CurrentVisit, gun) &&
                   gShop.FrontCounter.Contains(gun) &&
                   !(gShop.FrontCounter as IItemExportPolicy).CanExportItem(gun) &&
                   (gShop.FrontCounter as IItemShapePolicy).CanChangeItemShape(gun),
@@ -1628,7 +1628,7 @@ internal static class Program
             var cargo = content.ItemFactory.Create(content.Items.Get(Id("item/eng_box")), box =>
                 Check(box.Storage.TryPutItem(customerCard, 0) && box.Storage.TryPutItem(battery, 4),
                     "Prepare the customer's supply crate with individually identifiable contents"));
-            Check(gShop.OfferCounterItem(cargo) && security.EvaluateEvidence(gShop, gShop.CurrentVisit).Reward == 75,
+            Check(gShop.CurrentVisit.Get<ICustomerStock>().TryOffer(cargo) && security.EvaluateEvidence(gShop, gShop.CurrentVisit).Reward == 75,
                 "The legal sealed crate conceals its restricted credentials and stolen battery");
             using var key = content.ItemFactory.Create(Id("item/cmd_keycard"));
             Check(cargo.Get<IItemDropTarget>().OnDropItem.Invoke(key, ItemDropPhase.Use) == ItemDropResult.Accept,
@@ -1638,7 +1638,7 @@ internal static class Program
             int cardLevel = customerCard.LevelFor(null);
             var expectedReward = 75 + (cardLevel == 2 ? 25 : cardLevel == 3 ? 40 : cardLevel == 4 ? 60 : 0) +
                 (long)decimal.Round((cargo.UnitValue + customerCard.UnitValue) * .04m);
-            Check(gShop.TryConsign(cargo, 31) && gRun.Player.HeldItems.Contains(battery) &&
+            Check(gShop.CurrentVisit.Get<VisitTradeStock>().TryConsign(cargo, 31) && gRun.Player.HeldItems.Contains(battery) &&
                   cardLevel >= 2 && security.EvaluateEvidence(gShop, gShop.CurrentVisit).Reward == expectedReward,
                 "An opened stolen crate exposes the customer's card and excludes the player's stolen battery from evidence and reward");
 
@@ -1648,7 +1648,7 @@ internal static class Program
             using (var restored = GameRun.Restore(gRun.SaveData(), content))
             {
                 var restoredShop = restored.Shop;
-                var restoredGun = restoredShop.CommissionWorkpiece;
+                var restoredGun = VisitTradeStock.Find(restoredShop.CurrentVisit)?.CommissionWorkpiece;
                 var restoredParts = restoredGun.Get<IItemSockets>().Sockets.Select(s => s.Installed).Where(p => p != null).ToArray();
                 var ownPart = restoredParts.Single(p => p.Definition.Id.Equals(silencer.Definition.Id));
                 var customerPart = restoredParts.Single(p => p.Definition.Id.Equals(sight.Definition.Id));
@@ -1657,7 +1657,7 @@ internal static class Program
                 restored.Mount(runtime);
                 restoredShop.Mount(runtime);
                 var restoredVisit = restoredShop.CurrentVisit;
-                var restoredCargo = restoredShop.CustomerStock.Single(item => item.Definition.Id.Equals(cargo.Definition.Id));
+                var restoredCargo = VisitTradeStock.Items(restoredShop.CurrentVisit).Single(item => item.Definition.Id.Equals(cargo.Definition.Id));
                 var restoredBattery = restoredCargo.Components.Contents.ContainedItems.Single(item => item.Definition.Id.Equals(battery.Definition.Id));
                 var restoredEvidence = restoredShop.Get<CounterSecuritySession>().SecurityRulesFor(restoredVisit).EvaluateEvidence(restoredShop, restoredVisit);
                 var credits = restored.Player.Credits;
@@ -1674,7 +1674,7 @@ internal static class Program
                     "Report pays once, returns the player's physical attachment and retained cargo, and refunds one consumed spare");
             }
 
-            Check(gShop.TryReleaseCustody(cargo) && gRun.Player.HeldItems.Contains(cargo),
+            Check(gShop.CurrentVisit.Get<VisitTradeStock>().TryReleaseCustody(cargo) && gRun.Player.HeldItems.Contains(cargo),
                 "Releasing the entire offered cargo to the player removes its evidence");
             cargo.Destroy();
 

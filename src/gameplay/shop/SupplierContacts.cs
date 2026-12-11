@@ -120,7 +120,7 @@ internal static class SupplierContacts
                     Action<IGameItem> prepare = pack == null ? null : box => pack(shop, box);
                     for (int j = 0; j < count; j++)
                         if (free) shop.GiveCounterItem(StockItem.Item(product), ShopArea.FrontCounter, prepare: prepare);
-                        else shop.OfferCounterItem(productId, prepare);
+                        else ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(productId, prepare);
                 }, recurring: true, dismissable: true, trade: free ? null : market)
                     .Register(plan, id switch { "chemist" => CustomerPortraits.Fixed("maleBM3"), "pharma" => CustomerPortraits.BlackMarket, _ => CustomerPortraits.Fixed("courrier") },
                         configure: (shop, visit) => { if (!free) visit.Set<IWholesaleOffer>(new WholesaleOffer(Terms(shop).WholesaleDiscount.Value)); });

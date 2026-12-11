@@ -176,9 +176,9 @@ internal static class MarketTradeGuests
             if (id == "packed_food")
             {
                 var item = shop.Catalog.Results.Get(ShopLoot.Tables)[ShopLoot.PackedFood].Roll(CrateLoot.Context(shop));
-                if (item != null) shop.OfferCounterItem(item, queueWhenFull: true);
+                if (item != null) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(item, queueWhenFull: true);
             }
-            else shop.OfferCounterItem(StockItem.Item(id));
+            else ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item(id));
         }
         switch (visitor)
         {

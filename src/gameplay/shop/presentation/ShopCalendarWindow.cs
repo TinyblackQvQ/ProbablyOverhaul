@@ -315,7 +315,7 @@ public class ShopCalendarWindow : IShopCalendarWindow, IMorningReportWindow, IWi
         decimal estimate = shop.Player.Credits;
         foreach (var area in new[] { ShopArea.Storage, ShopArea.Counter, ShopArea.FrontCounter, ShopArea.DisplayCase, ShopArea.Dossier, ShopArea.Trash })
             foreach (var placed in shop.GetGrid(area).Placed)
-                if (!shop.IsCustomerStock(placed.Item)) estimate += Trading.TradeValue.Of(placed.Item);
+                if (!VisitTradeStock.Contains(shop.CurrentVisit, placed.Item)) estimate += Trading.TradeValue.Of(placed.Item);
         string unit = " " + Text("mech_credits");
         SetStatus(shop.Player.Credits + unit, estimate + unit);
     }

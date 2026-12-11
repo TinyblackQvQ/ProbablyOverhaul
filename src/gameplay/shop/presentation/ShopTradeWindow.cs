@@ -127,9 +127,9 @@ public class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow
             DismissConfirmation();
             frame.sectionHeader.text = T("ui_nego_title_barter");
             float infoHeight = string.IsNullOrEmpty(activeBarter.Prompt) ? 0f : frame.InfoLine(0f, "", activeBarter.Prompt);
-            foreach (var item in shop.CustomerStock)
+            foreach (var item in VisitTradeStock.Items(shop.CurrentVisit))
             {
-                if (item.Lifecycle != Items.ItemLifecycle.Alive || ReferenceEquals(item, shop.CommissionWorkpiece) || shop.IsPricedStock(item))
+                if (item.Lifecycle != Items.ItemLifecycle.Alive || ReferenceEquals(item, VisitTradeStock.Find(shop.CurrentVisit)?.CommissionWorkpiece) || VisitTradeStock.IsPriced(shop.CurrentVisit, item))
                     continue;
                 observed.Add(item.Components);
                 item.Components.InformationChanged += InvalidateQuote;
@@ -139,7 +139,7 @@ public class ShopTradeWindow : IShopTradeWindow, IWindowFocus, IPositionedWindow
             {
                 foreach (var placement in shop.Counter.Placed)
                 {
-                    if (shop.IsCustomerStock(placement.Item)) continue;
+                    if (VisitTradeStock.Contains(shop.CurrentVisit, placement.Item)) continue;
                     observed.Add(placement.Item.Components);
                     placement.Item.Components.InformationChanged += InvalidateQuote;
                 }

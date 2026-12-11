@@ -71,7 +71,7 @@ internal static class CustomerTrades
         }, onEnd: (shop, _) =>
         {
             foreach (var id in new[] { "bottled_water_premium", "box_tampon", "neuroactive_perfume" })
-                shop.OfferCounterItem(StockItem.Item(id));
+                ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item(id));
         },
             trade: new CustomerTrade(), dismissable: true,
             assemble: visit => visit.Set<IWholesaleOffer>(new WholesaleOffer(50))).Register(plan, CustomerPortraits.Fixed("eleanor2"));
@@ -90,7 +90,7 @@ internal static class CustomerTrades
             {
                 if (line != 2) return;
                 foreach (var id in new[] { "galaxy_blend", "galaxy_blend", "cat_bar", "soda_red", "soda_red" })
-                    shop.OfferCounterItem(new ResourceId("ps", "item", id));
+                    ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(new ResourceId("ps", "item", id));
             }), trade: new CustomerTrade(), dismissable: true).Register(plan, CustomerPortraits.Scavenger);
         Buyer("opening/spacer_variety", "spacerFoodStory2", "Spacer", CustomerPortraits.Citizen, "name_spacer", "dialog_story_food_buyer2_", 5, 75, new[] { "food", "brevage" }, variety: true, extraBudget: 25, budgetLine: 2);
         Buyer("opening/off_duty_officer", "offDutyOfficerStoryTreat", "Off-duty Officer", CustomerPortraits.OffDuty, "name_off_duty_officer", "dialog_off_duty_officer_", 4, 100,
@@ -99,7 +99,7 @@ internal static class CustomerTrades
         new StoryVisit("eleanor/uncle", "eleanorUncle", "Eleanor's Uncle", null,
             StoryVisit.Lines("name_eleanor_uncle", "dialog_eleanor_uncle_", 7, (line, shop, _) =>
             {
-                if (line == 2) shop.OfferCounterItem(Crate, 0, item => item.Get<IStolenGoods>().SetStolen(true), nearCenter: true);
+                if (line == 2) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(Crate, 0, item => item.Get<IStolenGoods>().SetStolen(true), nearCenter: true);
             }), trade: new CustomerTrade()).Register(plan, CustomerPortraits.Fixed("maleBM5"));
 
         Buyer("showcase/hungrySpacer", "hungrySpacer", "Hungry Spacer", CustomerPortraits.Citizen, "name_hungry_spacer", "dialog_hungry_spacer_", 2, 80,
@@ -185,7 +185,7 @@ internal static class CustomerTrades
                 var text = n == budgetLine ? StoryVisit.Text(lines + key, shop.CustomerBudget) : StoryVisit.Text(lines + key);
                 return new DialogueLine(who, text, n < count ? (n + 1).ToString(CultureInfo.InvariantCulture) : null, n == count && stock != null ? () =>
                 {
-                    foreach (var product in stock) shop.OfferCounterItem(StockItem.Item(product));
+                    foreach (var product in stock) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item(product));
                 } : null);
             }, trade: terms, dismissable: true, recurring: recurring, assemble: visit =>
             {

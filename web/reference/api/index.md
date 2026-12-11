@@ -2,7 +2,7 @@
 
 # 公开 API 参考
 
-共收录 **`1388`** 个公开类型，分布于 **`32`** 个命名空间。
+共收录 **`1393`** 个公开类型，分布于 **`32`** 个命名空间。
 
 | 命名空间 | 接口 | 类 | 结构 | 枚举 | 委托 | 合计 |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -31,7 +31,7 @@
 | [`ProbablyOverhaul.Scavenging`](/reference/api/probablyoverhaul-scavenging) | 2 | 6 | 3 | 0 | 0 | 11 |
 | [`ProbablyOverhaul.Scenes`](/reference/api/probablyoverhaul-scenes) | 5 | 5 | 1 | 0 | 0 | 11 |
 | [`ProbablyOverhaul.Settings`](/reference/api/probablyoverhaul-settings) | 1 | 13 | 0 | 0 | 1 | 15 |
-| [`ProbablyOverhaul.Shop`](/reference/api/probablyoverhaul-shop) | 102 | 149 | 38 | 15 | 5 | 309 |
+| [`ProbablyOverhaul.Shop`](/reference/api/probablyoverhaul-shop) | 103 | 152 | 39 | 15 | 5 | 314 |
 | [`ProbablyOverhaul.Story`](/reference/api/probablyoverhaul-story) | 1 | 8 | 1 | 1 | 0 | 11 |
 | [`ProbablyOverhaul.Story.Content`](/reference/api/probablyoverhaul-story-content) | 1 | 6 | 2 | 0 | 0 | 9 |
 | [`ProbablyOverhaul.Trading`](/reference/api/probablyoverhaul-trading) | 13 | 8 | 7 | 1 | 0 | 29 |

@@ -143,8 +143,8 @@ internal static class SpecialtyVisitors
             StoryVisit.Lines("name_nellis", "dialog_nellis3_", 3, (line, shop, _) =>
             {
                 if (line != 3) return;
-                for (int i = 0; i < 3; i++) shop.OfferCounterItem(StockItem.Item("system_module_corrupt"));
-                for (int i = 0; i < 2; i++) shop.OfferCounterItem(StockItem.Item("system_module_ruined"));
+                for (int i = 0; i < 3; i++) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("system_module_corrupt"));
+                for (int i = 0; i < 2; i++) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("system_module_ruined"));
             }),
             trade: new CustomerTrade(), dismissable: true,
             assemble: visit => visit.Set<IWholesaleOffer>(new WholesaleOffer(50)))
@@ -175,7 +175,7 @@ internal static class SpecialtyVisitors
                 string prefix = first ? "dialog_scalper_first_" : "dialog_scalper_";
                 return new DialogueLine(StoryVisit.Name("name_scalper"), StoryVisit.Text(prefix + key),
                     key == "1" ? "2" : null,
-                    key == "2" ? () => shop.OfferCounterItem(StockItem.Item("large_purple_injector"),
+                    key == "2" ? () => ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("large_purple_injector"),
                         item => item.Get<IImmunivax>().SetCondition(InjectorCondition.Genuine)) : null);
             },
             trade: scalperTrade, dismissable: true, recurring: true)
@@ -229,7 +229,7 @@ internal static class SpecialtyVisitors
         internal FoodiePlacedObserver(CustomerInterests interests) => this.interests = interests;
         public void OnCounterItem(ShopSession shop, ShopVisit visit, IGameItem item)
         {
-            if (!shop.Counter.Contains(item) || shop.IsCustomerStock(item) || shop.Conversation.IsActive ||
+            if (!shop.Counter.Contains(item) || VisitTradeStock.Contains(shop.CurrentVisit, item) || shop.Conversation.IsActive ||
                 ReferenceEquals(lastReacted, item) || !interests.Accepts(item)) return;
             lastReacted = item;
             shop.Conversation.Open(new Conversation("0", _ => new DialogueLine(

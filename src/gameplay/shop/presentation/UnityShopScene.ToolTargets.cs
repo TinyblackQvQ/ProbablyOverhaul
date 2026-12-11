@@ -270,9 +270,9 @@ public partial class UnityShopScene
         if (fixtureHint != null && hoverInnerSlot == null && hoverSurface == null)
             return ToolTarget.ForControl(fixtureHint.ControlKey);
         if (hoverInnerSlot?.Item?.Lifecycle == ItemLifecycle.Alive)
-            return ToolTarget.ForItem(hoverInnerSlot.Item, shop.IsCustomerStock(hoverInnerSlot.Target.Root));
+            return ToolTarget.ForItem(hoverInnerSlot.Item, VisitTradeStock.Contains(shop.CurrentVisit, hoverInnerSlot.Target.Root));
         if (hoverSurface != null && HoveredItem() is { Lifecycle: ItemLifecycle.Alive } item)
-            return ToolTarget.ForItem(item, shop.IsCustomerStock(item));
+            return ToolTarget.ForItem(item, VisitTradeStock.Contains(shop.CurrentVisit, item));
         return ToolTarget.Empty;
     }
 
@@ -363,7 +363,7 @@ public partial class UnityShopScene
                 openInventories.TryGetValue(inner.Target.Item, out var inv))
             {
                 itemTarget = new ShopWindowTarget(inner.Target, inv.Storage, inner.MainIndex, inner.Item);
-                target = ToolTarget.ForItem(inner.Item, shop.IsCustomerStock(inner.Target.Root));
+                target = ToolTarget.ForItem(inner.Item, VisitTradeStock.Contains(shop.CurrentVisit, inner.Target.Root));
             }
         }
         else if (DropCell(pointer) is { } cellDrop)
@@ -372,7 +372,7 @@ public partial class UnityShopScene
             if (hitItem?.Lifecycle == ItemLifecycle.Alive && !ReferenceEquals(hitItem, draggedItem))
             {
                 itemTarget = new ShopWindowTarget(cellDrop.Area, hitItem);
-                target = ToolTarget.ForItem(hitItem, shop.IsCustomerStock(hitItem));
+                target = ToolTarget.ForItem(hitItem, VisitTradeStock.Contains(shop.CurrentVisit, hitItem));
             }
         }
         else if (hitGo?.GetComponentInParent<ShopFixtureDrop>() is { } fixture)

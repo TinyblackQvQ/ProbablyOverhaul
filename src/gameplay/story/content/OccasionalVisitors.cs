@@ -124,7 +124,7 @@ internal static partial class OccasionalVisitors
                             {
                                 if ((bool?)visit.Data["wasteTaken"] == true) return;
                                 visit.Data["wasteTaken"] = true;
-                                shop.WithdrawStock();
+                                VisitTradeStock.Find(shop.CurrentVisit)?.WithdrawAll();
                                 for (int i=0;i<barrels;i++) shop.RestoreItem(shop.ItemFactory.Create(StockItem.Item("nuclear_waste")),ShopArea.FrontCounter);
                                 shop.Player.AddCredits(barrels*100);
                             });
@@ -146,7 +146,7 @@ internal static partial class OccasionalVisitors
                             for (int i=0;i<entry.Count;i++)
                             {
                                 if (key == "wanted7" && i > 0 && GameplayRandom.Current.Next(100) >= 25L + shop.Day*2L) continue;
-                                shop.OfferCounterItem(entry.Id,it =>
+                                ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(entry.Id,it =>
                                 {
                                     PrepareFugitiveStock(shop,key,it);
                                     if ((key == "wanted7" || key == "nurseMinor" && shop.Player.Get<StoryFlags>().Get<bool>("tutorial.stolenIntroduced")) &&

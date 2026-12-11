@@ -104,7 +104,7 @@ public sealed class CommissaryInventory : IHostStateComponent
     internal void RecordCommissaryBurglary()
     {
         bool lost = false;
-        foreach (var item in ownerShop.CustomerStock)
+        foreach (var item in VisitTradeStock.Items(ownerShop.CurrentVisit))
         {
             var id = item.Definition.Id;
             if (provisions.TryGetValue(id, out var n) && n > 0) { provisions[id] = n - 1; lost = true; }

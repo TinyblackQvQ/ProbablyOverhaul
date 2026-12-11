@@ -71,9 +71,9 @@ internal static class Rev13BaseOpening
             var goods = new HashSet<IGameItem> { cat.Item };
             Check(!shop.CanOpenTransit && shop.DropSelection(ShopArea.FrontCounter, goods, ShopArea.Trash) == 0,
                 "open shop blocks travel and unpaid stock cannot be discarded");
-            Check(shop.FrontCounter.Placed.Count(p => shop.IsCustomerStock(p.Item)) == 5 &&
+            Check(shop.FrontCounter.Placed.Count(p => VisitTradeStock.Contains(shop.CurrentVisit, p.Item)) == 5 &&
                 shop.TryMove(ShopArea.FrontCounter, cat.OriginIndex % shop.FrontCounter.Width, cat.OriginIndex / shop.FrontCounter.Width, ShopArea.Counter, 0, 0) &&
-                shop.TryBuyWeighed(shop.QuoteWeighedPurchase()) && run.Player.Credits == 535 && !shop.IsCustomerStock(cat.Item), "first supplier's actual stock and purchase");
+                shop.TryBuyWeighed(shop.QuoteWeighedPurchase()) && run.Player.Credits == 535 && !VisitTradeStock.Contains(shop.CurrentVisit, cat.Item), "first supplier's actual stock and purchase");
             Check(shop.DropSelection(ShopArea.Counter, goods, ShopArea.Trash) == 1 &&
                 shop.GetGrid(ShopArea.Trash).Contains(cat.Item), "the same goods can enter the trash after payment");
             Check(shop.TryMove(ShopArea.Trash, 0, 0, ShopArea.Counter, 0, 0), "recover the purchase before closing");
@@ -88,7 +88,7 @@ internal static class Rev13BaseOpening
             for (int i = 0; i < 4; i++) shop.Conversation.Advance();
             Check(!shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Id == "wanted_paper"), "notice waits for line five");
             shop.Conversation.Advance();
-            Check(!shop.IsCustomerStock(Find(shop.FrontCounter, "wanted_paper").Item), "Lun gives the player the notice");
+            Check(!VisitTradeStock.Contains(shop.CurrentVisit, Find(shop.FrontCounter, "wanted_paper").Item), "Lun gives the player the notice");
             Talk(shop);
             shop.SetShutterOpen(false);
             Check(shop.ClosedForDay && !shop.IsShutterOpen && !shop.CanOpenTransit &&
@@ -121,7 +121,7 @@ internal static class Rev13BaseOpening
             Call(shop, "junker2");
             junkerFace = shop.CurrentVisit.Get<ICustomerPortrait>().Art.Id.Id;
             shop.Conversation.Advance(); shop.Conversation.Advance();
-            Check(shop.QuoteWholesale() == null && !shop.FrontCounter.Placed.Any(p => shop.IsCustomerStock(p.Item)), "no offer before the junker's third line");
+            Check(shop.QuoteWholesale() == null && !shop.FrontCounter.Placed.Any(p => VisitTradeStock.Contains(shop.CurrentVisit, p.Item)), "no offer before the junker's third line");
             shop.Conversation.Advance();
             snapshot = secondDay.SaveData();
         }
@@ -136,7 +136,7 @@ internal static class Rev13BaseOpening
             int purchases = 0;
             using var listener = shortWallet.Player.Get<ITradeAbility>().Purchased.Subscribe(_ => purchases++);
             Check(!shop.TryBuyWholesale(quote) && shortWallet.Player.Credits == 63 && purchases == 0 &&
-                shop.FrontCounter.Placed.Count(p => shop.IsCustomerStock(p.Item)) == 6, "unaffordable lot leaves all six titles and funds intact");
+                shop.FrontCounter.Placed.Count(p => VisitTradeStock.Contains(shop.CurrentVisit, p.Item)) == 6, "unaffordable lot leaves all six titles and funds intact");
             var wire = Find(shop.FrontCounter, "wire");
             Check(shop.TryMove(ShopArea.FrontCounter, wire.OriginIndex % shop.FrontCounter.Width, wire.OriginIndex / shop.FrontCounter.Width,
                 ShopArea.Counter, 0, 0) && shop.TryTrade(wire.Item), "vendor also sells an individual wire");
@@ -162,7 +162,7 @@ internal static class Rev13BaseOpening
             shop.TryDismissCustomer(); shop.ReturnCounterStock(); shop.ReturnCounterStock();
             Call(shop, "mentorAfterhours"); Talk(shop);
             Check(week.Player.Get<StoryFlags>().Get<bool>("tutorial.afterhoursIntroduced") &&
-                !shop.IsCustomerStock(Find(shop.FrontCounter, "fanny_pack").Item), "afterhours lesson and player-owned gifts");
+                !VisitTradeStock.Contains(shop.CurrentVisit, Find(shop.FrontCounter, "fanny_pack").Item), "afterhours lesson and player-owned gifts");
             foreach (var (id, width, height) in new[] { ("fanny_pack",3,3), ("satchel",6,3), ("kids_backpack",5,5),
                 ("kids_backpack_large",5,6), ("backpack_small",6,6), ("backpack_medium",6,9), ("backpack_medium_military",6,9),
                 ("backpack_large",8,9), ("backpack_large_military",7,11) })
@@ -183,7 +183,7 @@ internal static class Rev13BaseOpening
             var pack = Find(shop.FrontCounter, "packet_red_cigarette");
             var lens = Find(grid, "magnifier");
             Check(shop.TryDropOn(ShopArea.Storage, lens.OriginIndex % grid.Width, lens.OriginIndex / grid.Width, ShopArea.FrontCounter,
-                pack.OriginIndex % shop.FrontCounter.Width, pack.OriginIndex / shop.FrontCounter.Width) && shop.IsCustomerStock(pack.Item) &&
+                pack.OriginIndex % shop.FrontCounter.Width, pack.OriginIndex / shop.FrontCounter.Width) && VisitTradeStock.Contains(shop.CurrentVisit, pack.Item) &&
                 pack.Item.Get<IVisualEvidence>().Inspect().Text.Contains("Logo: variant 2"), "inspect the story fake before purchasing");
             shop.TryDismissCustomer(); Call(shop, "spacerFoodI"); Talk(shop);
             Check(shop.CustomerBudget is >= 80 and <= 105, "food buyer budget"); shop.TryDismissCustomer();

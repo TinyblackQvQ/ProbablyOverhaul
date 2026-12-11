@@ -1,3 +1,4 @@
+using System;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Gameplay;
@@ -17,15 +18,27 @@ internal static class VisitTradeRegistration
         plan.OnRegister(BuiltInFlows.Customers, writer =>
         {
             writer.RegisterVisitState<ICounterBarterGoods>(CounterBarterGoods.Id, static visit => new CounterBarterGoods(visit));
+            var stock = writer.DeclareFunction<Func<ShopSession, ShopVisit, ICustomerStock>>(
+                static (shop, visit) => new CustomerStock(shop, visit), nameof(ShopCatalog.CreateCustomerStock));
+            writer.Shop.CreateCustomerStock = stock;
+            writer.RegisterVisitState(VisitTradeStock.Id, AssembleStock);
             writer.OnPreparingVisit(Prepare);
             writer.OnPreparedVisit(Finish);
         });
+    }
+
+    private static VisitTradeStock AssembleStock(ShopSession shop, ShopVisit visit)
+    {
+        if (!visit.TryGet<VisitTradeStock>(out var state)) visit.Set(state = new VisitTradeStock(shop, visit));
+        if (!visit.TryGet<ICustomerStock>(out _)) visit.Set(shop.Catalog.CreateCustomerStock.Value(shop, visit));
+        return state;
     }
 
     private static void Prepare(VisitAssembly assembly)
     {
         var shop = assembly.Shop;
         var visit = assembly.Visit;
+        AssembleStock(shop, visit);
         var trade = assembly.Customer.Trade;
         if (trade == null) return;
         if (assembly.Fresh) visit.InitializeBudget(assembly.Customer.StartingBudget.Value(shop), trade.RequireVariety);
@@ -68,7 +81,7 @@ internal static class VisitTradeRegistration
         public void OnCounterItem(ShopSession shop, ShopVisit visit, IGameItem item)
         {
             inner?.OnCounterItem(shop, visit, item);
-            if (!shop.Counter.Contains(item) || shop.IsCustomerStock(item) || shop.Conversation.IsActive ||
+            if (!shop.Counter.Contains(item) || VisitTradeStock.Contains(shop.CurrentVisit, item) || shop.Conversation.IsActive ||
                 ReferenceEquals(lastReacted, item) || !CustomerTradeAbility.RefusesLuxuryItem(visit, item)) return;
             lastReacted = item;
             var speaker = shop.CurrentCustomerName;

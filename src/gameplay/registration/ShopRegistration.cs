@@ -50,13 +50,21 @@ public static class ShopRegistration
     public static void RegisterVisitState<T>(this DefinitionWriter<CustomerDefinition> writer, ResourceId id,
         Func<ShopVisit, T> create) where T : class, IHostStateComponent
     {
+        if (create == null) throw new ArgumentNullException(nameof(create));
+        RegisterVisitState(writer, id, (_, visit) => create(visit));
+    }
+
+    /// <summary>Restore a visit capability that also interacts with its shop.</summary>
+    public static void RegisterVisitState<T>(this DefinitionWriter<CustomerDefinition> writer, ResourceId id,
+        Func<ShopSession, ShopVisit, T> create) where T : class, IHostStateComponent
+    {
         writer.RequireActive();
         if (id.Kind != "component") throw new ArgumentException("Expected a component ID.", nameof(id));
         if (create == null) throw new ArgumentNullException(nameof(create));
         writer.Record(id, id, nameof(RegisterVisitState));
-        writer.Shop.VisitStateReaders[id.FullId] = (visit, data, factory) =>
+        writer.Shop.VisitStateReaders[id.FullId] = (shop, visit, data, factory) =>
         {
-            var component = create(visit);
+            var component = create(shop, visit);
             if (component == null || !component.StateId.Equals(id)) throw new InvalidOperationException("Mismatched visit component: " + id);
             visit.Set(component);
             component.RestoreState(data, factory);

@@ -241,7 +241,7 @@ internal sealed class FirearmLicensing : Components.IComponent
         var permits = shop.Player.Get<ITradePermits>();
         foreach (var entry in securityStock)
             if (permits.Has(guns, entry.Level) && GameplayRandom.Current.Next(100) < entry.Chance)
-                shop.OfferCounterItem(entry.Id, entry.Grade is EquipmentGrade grade ? item => item.Get<IEquipmentGrade>().Grade = grade : null);
+                ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(entry.Id, entry.Grade is EquipmentGrade grade ? item => item.Get<IEquipmentGrade>().Grade = grade : null);
     }
 
     private static readonly ResourceId handmade = StockItem.Item("handmade_pistol"), heavy = StockItem.Item("heavy_handmade_pistol"),
@@ -251,28 +251,28 @@ internal sealed class FirearmLicensing : Components.IComponent
         var random = GameplayRandom.Current;
         void Offer(ResourceId id, int chance, EquipmentGrade grade)
         {
-            if (random.Next(100) < chance) shop.OfferCounterItem(id, item => item.Get<IEquipmentGrade>().Grade = grade);
+            if (random.Next(100) < chance) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(id, item => item.Get<IEquipmentGrade>().Grade = grade);
         }
-        shop.OfferCounterItem(handmade);
+        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(handmade);
         Offer(heavy, 33, EquipmentGrade.Good); Offer(heavy, 33, EquipmentGrade.Poor);
         Offer(handmade, 33, EquipmentGrade.Good); Offer(handmade, 33, EquipmentGrade.Poor); Offer(revolver, 15, EquipmentGrade.Good);
         for (int i = 0; i < 4; i++)
         {
-            if (random.Next(100) < 50) shop.OfferCounterItem(lightAmmo);
-            if (random.Next(100) < 50) shop.OfferCounterItem(heavyAmmo);
+            if (random.Next(100) < 50) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(lightAmmo);
+            if (random.Next(100) < 50) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(heavyAmmo);
         }
     }
 
     private void Stock()
     {
         var rng = GameplayRandom.Current;
-        shop.OfferCounterItem(StockItem.Item("printer"), item => Machines.MachineInstructions.Install(shop.ItemFactory,item));
-        foreach (var item in guaranteed) shop.OfferCounterItem(item);
-        foreach (var chip in earlyChips) if (rng.Next(100) < (shop.Day >= 20 ? 40 : 15)) shop.OfferCounterItem(chip);
-        if (shop.Day >= 20 && rng.Next(100) < 25) shop.OfferCounterItem(doubleChip);
+        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("printer"), item => Machines.MachineInstructions.Install(shop.ItemFactory,item));
+        foreach (var item in guaranteed) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(item);
+        foreach (var chip in earlyChips) if (rng.Next(100) < (shop.Day >= 20 ? 40 : 15)) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(chip);
+        if (shop.Day >= 20 && rng.Next(100) < 25) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(doubleChip);
         var permissions = shop.Player.Get<ITradePermits>();
         int bonus = (permissions.Has(guns, 2) ? 1 : 0) + (permissions.Has(guns, 3) ? 1 : 0);
         foreach (var entry in rotating)
-            if (rng.Next(100) < entry.Chance + entry.Bonus * bonus) shop.OfferCounterItem(entry.Item);
+            if (rng.Next(100) < entry.Chance + entry.Bonus * bonus) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(entry.Item);
     }
 }

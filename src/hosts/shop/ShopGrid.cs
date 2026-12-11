@@ -59,7 +59,7 @@ public partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShap
 
     private readonly ItemPossession personalOwner;
     ItemPossession IItemPossessionSource.GetPossession(IGameItem item) => OwnerOf(item);
-    private ItemPossession OwnerOf(IGameItem item) => Session?.IsCustomerStock(item) == true ? null : personalOwner ?? Session?.Player.HeldItems;
+    private ItemPossession OwnerOf(IGameItem item) => VisitTradeStock.Contains(Session?.CurrentVisit, item) ? null : personalOwner ?? Session?.Player.HeldItems;
 
     internal ShopGrid(int width, int height, ItemPossession personalOwner = null, Players.Player outingTraveller = null)
     {
@@ -198,9 +198,9 @@ public partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShap
         item = null;
         return grid.Contains(x,y) && CanLift(GetItem(x,y)) && slots.TryExport(grid.Index(x,y),out item);
     }
-    bool IItemExportPolicy.CanExportItem(IGameItem item) => CanLift(item) && Session?.IsCustomerStock(item) != true;
+    bool IItemExportPolicy.CanExportItem(IGameItem item) => CanLift(item) && !VisitTradeStock.Contains(Session?.CurrentVisit, item);
     bool IEquipmentWorkPolicy.AllowsEquipmentWork(IGameItem heldItem, IGameItem equipment, IGameItem supply, IGameItem removing) =>
-        Session?.IsCustomerStock(heldItem) != true || ReferenceEquals(heldItem, equipment) && Session.TryCommissionWork(equipment, supply, out _) &&
+        !VisitTradeStock.Contains(Session?.CurrentVisit, heldItem) || ReferenceEquals(heldItem, equipment) && Session.TryCommissionWork(equipment, supply, out _) &&
         (removing == null || Session.Player.HeldItems.Contains(removing));
     bool IItemShapePolicy.CanChangeItemShape(IGameItem item) => CanLift(item);
     ISlotBase IItemSlotTransfer.GetSlot(int index) => slots.GetSlot(index);
@@ -321,7 +321,7 @@ public partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShap
         return true;
     }
 
-    internal JObject Save(IItemFactory factory, Func<IReadOnlyList<IGameItem>, IItemFactory, JArray> writeOffers = null)
+    internal JObject Save(IItemFactory factory)
     {
         var positions = new JArray();
         var items = new List<IGameItem>(slots.ItemCount + pending.Count);
@@ -336,18 +336,24 @@ public partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShap
                 item.Anywhere ? JValue.CreateNull() : new JArray(item.X, item.Y));
             items.Add(item.Item);
         }
-        var offers = writeOffers?.Invoke(items,factory);
         var data = new JObject { ["width"] = Width, ["height"] = Height, ["positions"] = positions, ["items"] = factory.SaveMany(items) };
         if (StockPageCount > 1)
         {
             data["stockPage"] = StockPage;
             data["stockPageCount"] = StockPageCount;
         }
-        if (offers != null) data["offers"] = offers;
         return data;
     }
 
-    internal void Restore(IItemFactory factory, JObject data, Action<IReadOnlyList<IGameItem>, JArray, IItemFactory> readOffers = null)
+    internal void Restore(IItemFactory factory, JObject data)
+    {
+        using var placement = PrepareRestore(factory, data);
+        placement.Apply();
+    }
+
+    // A visit can reference an item on either counter. Decode roots in the common reference
+    // scope before assigning custody and applying page-dependent physical placements.
+    internal PreparedPlacement PrepareRestore(IItemFactory factory, JObject data)
     {
         using var possessionTransfer = ItemPossession.BeginTransfer();
         if (!IsEmpty) throw new InvalidOperationException("Restore into an empty holder.");
@@ -357,7 +363,7 @@ public partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShap
         if (data["width"] != null && data["height"] != null) Expand((int)data["width"], (int)data["height"]);
         StockPageCount = data.Value<int?>("stockPageCount") ?? 1;
         StockPage = data.Value<int?>("stockPage") ?? 1;
-        if (StockPage < 1 || StockPage > StockPageCount || StockPageCount > 1 && readOffers == null)
+        if (StockPage < 1 || StockPage > StockPageCount || StockPageCount > 1 && (Session == null || Area is not (ShopArea.Counter or ShopArea.FrontCounter)))
             throw new ArgumentException("Invalid merchant stock page.");
         var cells = new (int X, int Y, int Page)?[positions.Count];
         for (int i = 0; i < cells.Length; i++)
@@ -371,29 +377,46 @@ public partial class ShopGrid : IRearrangeableGrid, IItemExportPolicy, IItemShap
                 throw new ArgumentException("Invalid saved stock location.");
             cells[i] = (cell[0].Value<int>(), cell[1].Value<int>(), page);
         }
-        var items = factory.RestoreMany(document);
-        slots.Start();
-        try
+        if (data["offers"] != null) throw new ArgumentException("This snapshot uses the old counter offer format.");
+        return new PreparedPlacement(this, cells, factory.RestoreMany(document));
+    }
+
+    internal sealed class PreparedPlacement : IDisposable
+    {
+        private readonly ShopGrid grid;
+        private readonly (int X, int Y, int Page)?[] cells;
+        private IReadOnlyList<IGameItem> items;
+
+        internal PreparedPlacement(ShopGrid grid, (int X, int Y, int Page)?[] cells, IReadOnlyList<IGameItem> items)
         {
-            if (data["offers"] != null)
-            {
-                if (readOffers == null || data["offers"] is not JArray offers) throw new ArgumentException("Unexpected shop offers.");
-                readOffers(items, offers, factory);
-            }
+            this.grid = grid;
+            this.cells = cells;
+            this.items = items;
+        }
+
+        internal void Apply()
+        {
+            using var transfer = ItemPossession.BeginTransfer();
+            grid.slots.Start();
             for (int i = 0; i < items.Count; i++)
+            {
                 if (cells[i] is { } cell)
                 {
-                    if (cell.Page != 0 && Session?.IsPricedStock(items[i]) != true)
+                    if (cell.Page != 0 && !VisitTradeStock.IsPriced(grid.Session?.CurrentVisit, items[i]))
                         throw new ArgumentException("A merchant page requires offered merchandise.");
-                    AddPending(items[i], cell.X, cell.Y, false, cell.Page);
+                    grid.AddPending(items[i], cell.X, cell.Y, false, cell.Page);
                 }
-                else KeepForNextSpace(items[i]);
-            RetryPending();
+                else grid.KeepForNextSpace(items[i]);
+            }
+            grid.RetryPending();
+            items = null;
         }
-        catch
+
+        public void Dispose()
         {
-            foreach (var item in items) if (!Owns(item)) item.Destroy();
-            throw;
+            if (items == null) return;
+            foreach (var item in items) if (!grid.Owns(item)) item.Destroy();
+            items = null;
         }
     }
 

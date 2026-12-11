@@ -16,7 +16,7 @@ internal static partial class WaterMerchants
     private static readonly string[] jacksonSigns = { "sign_water", "sign_food", "sign_medical", "sign_household", "sign_material" };
 
     private static void OfferJacksonModule(ShopSession shop, string id) =>
-        shop.OfferCounterItem(StockItem.Item(id), module => module.Get<IModuleLootRoll>().Roll(GameplayRandom.Current,
+        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item(id), module => module.Get<IModuleLootRoll>().Roll(GameplayRandom.Current,
             shop.SkipIntro || shop.Day >= 21));
 
     private static void OfferJacksonModules(ShopSession shop, string[] pool, int chance)
@@ -32,17 +32,17 @@ internal static partial class WaterMerchants
             .Select(p => p.Item.Definition.Id);
         var missing = tapes.Where(id => !owned.Contains(StockItem.Item(id))).ToArray();
         var choices = missing.Length == 0 ? tapes : missing;
-        shop.OfferCounterItem(StockItem.Item(choices[Draw(0, choices.Length - 1)]));
+        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item(choices[Draw(0, choices.Length - 1)]));
     }
 
     private static void OfferNetworkEquipment(ShopSession shop, IItemRegistry catalog, bool first, bool second,
         ItemDefinition scanner, ItemDefinition printer, ItemDefinition analyser, ItemDefinition genetics)
     {
         bool Owns(string id) => shop.Player.HeldItems.Count(catalog.Get(StockItem.Item(id))) > 0;
-        void Offer(string id, Action<IGameItem> prepare = null) => shop.OfferCounterItem(StockItem.Item(id), prepare);
+        void Offer(string id, Action<IGameItem> prepare = null) => ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item(id), prepare);
         void Stock(ItemDefinition definition)
         {
-            if (definition != null && shop.Player.HeldItems.Count(definition) == 0) shop.OfferCounterItem(definition.Id);
+            if (definition != null && shop.Player.HeldItems.Count(definition) == 0) ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(definition.Id);
         }
         void Missing(string id, int chance = 100)
         {

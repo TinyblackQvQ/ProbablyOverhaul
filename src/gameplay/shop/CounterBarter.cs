@@ -68,7 +68,7 @@ public sealed class CounterBarter : ICounterBarterOffer, ICounterItemObserver, I
 
     public bool AcceptsPayment(IGameItem item)
     {
-        if (IsFreeReward || item == null || item.Lifecycle != ItemLifecycle.Alive || shop.IsCustomerStock(item) || !ShopGrid.CanLift(item))
+        if (IsFreeReward || item == null || item.Lifecycle != ItemLifecycle.Alive || VisitTradeStock.Contains(shop.CurrentVisit, item) || !ShopGrid.CanLift(item))
             return false;
         for (int i = 0; i < conditions.Count; i++)
             if (conditions[i](item)) return true;
@@ -173,7 +173,7 @@ public sealed class CounterBarter : ICounterBarterOffer, ICounterItemObserver, I
             innerObserver?.OnCounterItem(activeShop, activeVisit, item);
             return;
         }
-        if (item == null || activeVisit != visit || !activeShop.Counter.Contains(item) || activeShop.IsCustomerStock(item))
+        if (item == null || activeVisit != visit || !activeShop.Counter.Contains(item) || VisitTradeStock.Contains(activeShop.CurrentVisit, item))
             return;
         activeShop.RequestTradeTablet();
         if (IsFreeReward) return;
@@ -318,7 +318,7 @@ public sealed class CounterBarter : ICounterBarterOffer, ICounterItemObserver, I
             foreach (var placement in shop.Counter.Placed)
             {
                 var candidate = placement.Item;
-                if (candidate == null || candidate.Lifecycle != ItemLifecycle.Alive || shop.IsCustomerStock(candidate) || !ShopGrid.CanLift(candidate))
+                if (candidate == null || candidate.Lifecycle != ItemLifecycle.Alive || VisitTradeStock.Contains(shop.CurrentVisit, candidate) || !ShopGrid.CanLift(candidate))
                     continue;
                 if (ContainsRef(used, candidate)) continue;
                 if (condition(candidate))

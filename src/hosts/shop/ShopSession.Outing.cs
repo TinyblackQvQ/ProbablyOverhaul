@@ -52,7 +52,7 @@ public partial class ShopSession
         InvokeService(activity.Perform);
         return true;
     }
-    internal bool MayLeaveOnGround(IGameItem item) => item != null && !IsCustomerStock(item) &&
+    internal bool MayLeaveOnGround(IGameItem item) => item != null && !VisitTradeStock.Contains(CurrentVisit, item) &&
         (item.Components.Possession is not {} owner || owner == Player.HeldItems) &&
         Catalog.GroundAdmission.Value(this, item);
     public bool DropOnOutingGround(IGameItem unheldItem)

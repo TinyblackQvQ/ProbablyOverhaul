@@ -114,9 +114,9 @@ public class CustomerBargaining : IBargaining, IBargainForecast, IVisitPressure,
             allowed = offer switch
             {
                 BargainOffer.Discount or BargainOffer.Markup => terms.BuysItems && !Used(BargainOffer.Discount) && !Used(BargainOffer.Markup) && (offer == BargainOffer.Markup || !pressured),
-                BargainOffer.BuyingDiscount or BargainOffer.BuyingMarkup => shop.HasCustomerGoods && !Used(BargainOffer.BuyingDiscount) && !Used(BargainOffer.BuyingMarkup) && (offer == BargainOffer.BuyingDiscount || !pressured),
-                BargainOffer.Blackmail => (terms.BuysItems || shop.HasCustomerGoods) && !officer && !Used(offer),
-                BargainOffer.Threaten => (terms.BuysItems || shop.HasCustomerGoods) && !officer && !Used(offer) && shop.Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.AugIntroduced),
+                BargainOffer.BuyingDiscount or BargainOffer.BuyingMarkup => (VisitTradeStock.Find(shop.CurrentVisit)?.HasPricedGoods == true) && !Used(BargainOffer.BuyingDiscount) && !Used(BargainOffer.BuyingMarkup) && (offer == BargainOffer.BuyingDiscount || !pressured),
+                BargainOffer.Blackmail => (terms.BuysItems || (VisitTradeStock.Find(shop.CurrentVisit)?.HasPricedGoods == true)) && !officer && !Used(offer),
+                BargainOffer.Threaten => (terms.BuysItems || (VisitTradeStock.Find(shop.CurrentVisit)?.HasPricedGoods == true)) && !officer && !Used(offer) && shop.Player.Get<StoryFlags>().Get<bool>(ShopStoryContent.AugIntroduced),
                 _ => false
             };
         }

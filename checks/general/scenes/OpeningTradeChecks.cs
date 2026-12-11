@@ -69,14 +69,14 @@ internal sealed class OpeningTradeChecks : ContentMod
         var history = shop.Get<IShopRunStatistics>().Snapshot();
         Check(history.CustomersServed == 1, "record the one actual arrival");
         int[] prices = { 11, 19, 23 };
-        foreach (int price in prices) Check(shop.OfferCounterItem(Stock,price), "offer the test lot");
+        foreach (int price in prices) Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(Stock,price), "offer the test lot");
         var snapshot = original.SaveData();
 
         using (var restored = GameRun.Restore(snapshot,content))
         {
             restored.Mount(runtime); restored.Shop.Mount(runtime);
             var market = restored.Shop;
-            var stock = market.FrontCounter.Placed.Where(p => market.IsCustomerStock(p.Item)).ToArray();
+            var stock = market.FrontCounter.Placed.Where(p => VisitTradeStock.Contains(market.CurrentVisit, p.Item)).ToArray();
             var quote = market.QuoteWholesale();
             Check(quote.Count == prices.Length && stock.Length == quote.Count, "restore all consigned goods");
             long funds = quote.Price - 1;
@@ -84,7 +84,7 @@ internal sealed class OpeningTradeChecks : ContentMod
             int purchases = 0;
             using var listener = restored.Player.Get<ITradeAbility>().Purchased.Subscribe(_ => purchases++);
             Check(!market.TryBuyWholesale(quote) && restored.Player.Credits == funds && purchases == 0 &&
-                stock.All(p => market.IsCustomerStock(p.Item)), "unaffordable lot preserves funds and title");
+                stock.All(p => VisitTradeStock.Contains(market.CurrentVisit, p.Item)), "unaffordable lot preserves funds and title");
             var unit = stock.First();
             Check(market.TryMove(ShopArea.FrontCounter, unit.OriginIndex % market.FrontCounter.Width,
                 unit.OriginIndex / market.FrontCounter.Width, ShopArea.Counter, 0, 0) && market.TryTrade(unit.Item), "purchase one consigned unit");
@@ -97,7 +97,7 @@ internal sealed class OpeningTradeChecks : ContentMod
                 restored.Player.Credits == after && purchases == 1, "selling one unit invalidates the old lot quote without a second charge");
         }
         var entire = shop.QuoteWholesale();
-        var items = shop.CustomerStock.ToArray();
+        var items = VisitTradeStock.Items(shop.CurrentVisit).ToArray();
         original.Player.SetCredits(entire.Price);
         Check(shop.TryBuyWholesale(entire) && !shop.TryBuyWholesale(entire) && original.Player.Credits == 0 &&
             items.All(original.Player.HeldItems.Contains), "one exact-balance payment transfers every original item once");

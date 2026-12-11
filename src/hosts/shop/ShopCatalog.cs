@@ -238,6 +238,7 @@ public class ShopCatalog : ProbablyOverhaul.Components.IComponent
     public HandlerSlot<Func<ShopSession, bool>> VisitInteractive { get; internal set; }
     /// <summary>Whether to move a newly purchased barter item from the counter to inventory.</summary>
     public HandlerSlot<Func<ShopSession, Items.IGameItem, bool>> CollectBarterReward { get; internal set; }
+    public HandlerSlot<Func<ShopSession, ShopVisit, ICustomerStock>> CreateCustomerStock { get; internal set; }
     public HandlerSlot<Func<ShopSession, Items.IGameItem, bool>> AllowsNewOffer { get; internal set; }
     public HandlerSlot<Func<SupplierQuote, decimal>> SupplierMarketAdjustment { get; internal set; }
     public HandlerSlot<Func<SupplierQuote, int>> SupplierPlayerAdjustment { get; internal set; }
@@ -248,7 +249,7 @@ public class ShopCatalog : ProbablyOverhaul.Components.IComponent
     internal Action<VisitAssembly> PreparingVisit { get; set; }
     internal Action<VisitAssembly> PreparedVisit { get; set; }
 
-    internal Dictionary<string, Action<ShopVisit, Newtonsoft.Json.Linq.JObject, Items.IItemFactory>> VisitStateReaders { get; } = new(StringComparer.Ordinal);
+    internal Dictionary<string, Action<ShopSession, ShopVisit, Newtonsoft.Json.Linq.JObject, Items.IItemFactory>> VisitStateReaders { get; } = new(StringComparer.Ordinal);
 
     private Action<ShopSession> assembleShop;
     internal void OnShopCreated(Action<ShopSession> assemble) => assembleShop += assemble;

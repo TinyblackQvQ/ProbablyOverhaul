@@ -95,7 +95,7 @@ internal sealed class ShopBargainingWindow : IShopTradeWindow
     {
         if (visitor != Shop.CurrentVisit || !visitor.TryGet(out terms)) { host.Close(this); return; }
         buyer = Shop.CurrentCustomer?.Trade?.BuysItems == true;
-        seller = Shop.HasCustomerGoods;
+        seller = (VisitTradeStock.Find(Shop.CurrentVisit)?.HasPricedGoods == true);
         int index = 0;
         foreach (var (offer,row) in rows)
         {

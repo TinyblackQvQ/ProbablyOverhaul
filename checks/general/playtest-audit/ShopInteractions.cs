@@ -284,7 +284,7 @@ internal static class ShopInteractions
             for (int i=0;i<8 && shop.Conversation.IsActive;i++) shop.Conversation.Advance();
         }
         finally { random.SetValue(null,previous); }
-        var offers = shop.CustomerStock.ToArray();
+        var offers = VisitTradeStock.Items(shop.CurrentVisit).ToArray();
         Check(offers.Length == 3 && offers.All(it => it.Definition == offers[0].Definition && !it.Get<IStolenGoods>().IsStolen) &&
             offers[0].Definition.Id.Id is "common_medical" or "common_chemical","three ordinary goods before stolen tutorial after all thief rolls miss");
         var stolen = offers[0].Get<IStolenGoods>();
@@ -304,7 +304,7 @@ internal static class ShopInteractions
 
         var box = factory.Create(StockItem.Item("water_test_container"));
         StockItem.Fill(factory,box.Storage,"water_test_strip",1);
-        Check(shop.OfferCounterItem(box) && shop.FrontCounter.Contains(box),"customer container on visible counter");
+        Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(box) && shop.FrontCounter.Contains(box),"customer container on visible counter");
         var outer = new ShopWindowTarget(ShopArea.FrontCounter,box);
         var strip = box.Storage.GetSlot(0).Item;
         var inner = new ShopWindowTarget(outer,box.Storage,0,strip);

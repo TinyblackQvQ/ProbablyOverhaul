@@ -35,7 +35,7 @@ internal sealed class ShopTabletQuote
         foreach (var placement in shop.Counter.Placed)
         {
             var item = placement.Item;
-            if (shop.IsCustomerStock(item) != merchant) continue;
+            if (VisitTradeStock.Contains(shop.CurrentVisit, item) != merchant) continue;
             bool selected = ReferenceEquals(expanded,item);
             if (selected) Details.Add(new TradePriceLine(TradeQuoteText.Basis, TradeValue.Estimate(item).Basis, false));
             var price = shop.CounterListPrice(item, selected ? Details.Add : null);

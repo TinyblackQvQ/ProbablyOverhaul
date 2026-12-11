@@ -139,7 +139,7 @@ internal static class Program
         Require(shop.Player.Credits == 10 && shop.OwnedItems().Any(it => it.TryGet<IAppraisalCertificate>(out _)),
             "enrollment charges the configured fee and issues an owned certificate");
         Call(shop, Customer);
-        var hands=shop.CustomerStock.ToArray();
+        var hands=VisitTradeStock.Items(shop.CurrentVisit).ToArray();
         Require(hands.Length==2,"initial commission");
         var layerIds=ItemInspection.Compose(hands[0]).Select(l=>l.Artwork.Value).ToArray();
         Require(layerIds.First().Source=="example" && layerIds.Skip(1).Any(id=>id.Source==ResourceId.VanillaSource) &&
@@ -157,13 +157,13 @@ internal static class Program
         using var resumed=GameRun.Restore(run.SaveData(),content);
         resumed.Mount(runtime); resumed.Shop.Mount(runtime);
         Require(resumed.Shop.Conversation.IsActive,"resume actual acceptance response");
-        var remaining=resumed.Shop.CustomerStock.Single();
+        var remaining=VisitTradeStock.Items(resumed.Shop.CurrentVisit).Single();
         var resumedAppraiser = resumed.Shop.Get<ShopAppraisal>();
         Require(resumed.Player.Credits == paid && resumedAppraiser.TryPreviewEstimate(remaining, 0, out var refused) &&
             !refused.Accepted && resumedAppraiser.TrySubmitEstimate(remaining, 0),
             "quote the second item during the first acceptance response");
         Finish(resumed.Shop);
-        Require(resumed.Shop.IsCustomerStock(remaining) && resumed.Player.Credits==paid,"retained commission");
+        Require(VisitTradeStock.Contains(resumed.Shop.CurrentVisit, remaining) && resumed.Player.Credits==paid,"retained commission");
         estimate = remaining.Get<IAppraisalValue>().TrueValue;
         Require(resumedAppraiser.TryPreviewEstimate(remaining, estimate, out var second) && second.Accepted &&
             second.TotalPayout > 0 && resumedAppraiser.TrySubmitEstimate(remaining, estimate) &&

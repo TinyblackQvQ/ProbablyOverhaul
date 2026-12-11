@@ -100,7 +100,7 @@ public class ShopVisit : StatefulComponentHost
         }
         return result;
     }
-    internal static ShopVisit Read(JToken value, IItemFactory factory, ShopCatalog catalog)
+    internal static ShopVisit Read(JToken value, IItemFactory factory, ShopSession shop)
     {
         if (value is not JObject obj || obj["customer"]?.Type != JTokenType.String || obj["data"] is not JObject state)
             throw new ArgumentException("Invalid shop visit data.");
@@ -117,10 +117,10 @@ public class ShopVisit : StatefulComponentHost
                 if (components is not JObject) throw new ArgumentException("Invalid customer components.");
                 foreach (var section in ((JObject)components).Properties())
                 {
-                    if (catalog.VisitStateReaders.TryGetValue(section.Name, out var restore))
+                    if (shop.Catalog.VisitStateReaders.TryGetValue(section.Name, out var restore))
                     {
                         if (section.Value is not JObject data) throw new ArgumentException("Invalid visit state: " + section.Name);
-                        restore(visit, data, factory);
+                        restore(shop, visit, data, factory);
                     }
                     else (visit.pendingComponents ??= new JObject()).Add(section.Name, section.Value.DeepClone());
                 }
@@ -218,7 +218,7 @@ public partial class ShopSession
             BeginTrade(visit);
             InvokeService(entry.Arrive.Value);
         }
-        catch { CloseTrade(); Conversation.Close(); WithdrawStock(); CurrentVisit = null; throw; }
+        catch { CloseTrade(); Conversation.Close(); VisitTradeStock.Find(CurrentVisit)?.WithdrawAll(); CurrentVisit = null; throw; }
     }
 
     private void NotifyArrival(ShopVisit visit)
@@ -279,12 +279,17 @@ public partial class ShopSession
                 foreach (var entry in entries)
                 {
                     if (entry is JObject queued && queued["purchases"] != null) throw new ArgumentException("A waiting customer cannot own purchases.");
-                    var visit = ShopVisit.Read(entry, factory, Catalog);
+                    var visit = ShopVisit.Read(entry, factory, this);
+                    if (VisitTradeStock.Find(visit)?.Entries.Count > 0)
+                    {
+                        visit.Dispose();
+                        throw new ArgumentException("A queued visit cannot hold counter items.");
+                    }
                     visit.Admitted = true;
                     queue.AddLast(visit);
                 }
             }
-            current = data["visit"] == null ? null : ShopVisit.Read(data["visit"], factory, Catalog);
+            current = data["visit"] == null ? null : ShopVisit.Read(data["visit"], factory, this);
             if (current != null) current.Admitted = true;
         }
         catch (Exception error)

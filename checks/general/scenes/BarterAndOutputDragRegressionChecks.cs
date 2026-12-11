@@ -89,17 +89,17 @@ internal static partial class BarterAndOutputDragRegressionChecks
         AdvanceAll(shop);
         Check(barter.Introduced && barter.Pending && !barter.IsFreeReward, "normalFoodBarter active after intro");
         Check(barter.OfferCount == 3 && barter.OfferIndex == 0, "normalFoodBarter has 3 offer sets starting at 0");
-        Check(shop.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Id == "blood_bag" && shop.IsCustomerStock(p.Item)) == 2,
+        Check(shop.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Id == "blood_bag" && VisitTradeStock.Contains(shop.CurrentVisit, p.Item)) == 2,
             "set 0 places 2 unpriced blood bags on FrontCounter");
         Check(!barter.CanAccept, "cannot accept without food on weighing counter");
 
         // Cycle forward and backward (wrap-around)
         Check(barter.TryCycleOffer(1) && barter.OfferIndex == 1, "cycle to set 1");
-        Check(shop.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Id == "scrap_metal" && shop.IsCustomerStock(p.Item)) == 3 &&
+        Check(shop.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Id == "scrap_metal" && VisitTradeStock.Contains(shop.CurrentVisit, p.Item)) == 3 &&
               !shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Id == "blood_bag"),
             "set 1 swaps to 3 scrap metal and withdraws old blood bags");
         Check(barter.TryCycleOffer(-2) && barter.OfferIndex == 2, "wrap-around cycle to set 2");
-        Check(shop.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Id == "scratcher" && shop.IsCustomerStock(p.Item)) == 2,
+        Check(shop.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Id == "scratcher" && VisitTradeStock.Contains(shop.CurrentVisit, p.Item)) == 2,
             "set 2 places 2 scratchers");
 
         // Reject non-food item and allow trade while reaction bubble is active
@@ -125,7 +125,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
         Check(s2.CurrentVisit != null && s2.CurrentVisit.TryGet(out rb) &&
               rb.Introduced && rb.Pending && rb.OfferIndex == 2 && rb.OfferCount == 3,
             "reloaded barter preserves index and pending state");
-        Check(s2.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Id == "scratcher" && s2.IsCustomerStock(p.Item)) == 2,
+        Check(s2.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Id == "scratcher" && VisitTradeStock.Contains(s2.CurrentVisit, p.Item)) == 2,
             "reloaded barter does not duplicate offered items");
 
         // Place valid food item and accept
@@ -142,8 +142,8 @@ internal static partial class BarterAndOutputDragRegressionChecks
         Check(!rb.Pending && s2Sales == 1, "barter completed and recorded sale evidence");
         Check(!s2.Counter.Contains(meat), "payment item removed from counter");
         Check(s2.Counter.Placed.Any(p => p.Item.Definition.Id.Id == "wire"), "unrelated player item remains untouched");
-        int ownedScratchers = s2.Counter.Placed.Count(p => p.Item.Definition.Id.Id == "scratcher" && !s2.IsCustomerStock(p.Item) && s2.Player.HeldItems.Contains(p.Item)) +
-            s2.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Id == "scratcher" && !s2.IsCustomerStock(p.Item) && s2.Player.HeldItems.Contains(p.Item));
+        int ownedScratchers = s2.Counter.Placed.Count(p => p.Item.Definition.Id.Id == "scratcher" && !VisitTradeStock.Contains(s2.CurrentVisit, p.Item) && s2.Player.HeldItems.Contains(p.Item)) +
+            s2.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Id == "scratcher" && !VisitTradeStock.Contains(s2.CurrentVisit, p.Item) && s2.Player.HeldItems.Contains(p.Item));
         Check(ownedScratchers == 2, "offered scratchers transferred to player ownership");
         AdvanceAll(s2);
         Check(s2.CurrentVisit == null, "barter visitor departs after accept/done dialogue");
@@ -166,10 +166,10 @@ internal static partial class BarterAndOutputDragRegressionChecks
             AdvanceAll(shop);
             Check(shop.CurrentVisit.TryGet<ICounterBarter>(out var b) && b.Pending && b.OfferCount > 0,
                 id + " registered with a usable barter offer");
-            Check(shop.FrontCounter.Placed.Any(p => shop.IsCustomerStock(p.Item)),
+            Check(shop.FrontCounter.Placed.Any(p => VisitTradeStock.Contains(shop.CurrentVisit, p.Item)),
                 id + " places physical items on FrontCounter");
             Check(shop.TryDismissCustomer(), "dismiss " + id);
-            Check(!shop.CustomerStock.Any(), id + " clears customer stock on dismiss");
+            Check(!VisitTradeStock.Items(shop.CurrentVisit).Any(), id + " clears customer stock on dismiss");
         }
     }
 
@@ -200,11 +200,11 @@ internal static partial class BarterAndOutputDragRegressionChecks
             if (offer.OfferCount > 1)
             {
                 var original = holder.Items.ToArray();
-                Check(offer.TryCycleOffer(1) && original.All(item => !shop.IsCustomerStock(item)),
+                Check(offer.TryCycleOffer(1) && original.All(item => !VisitTradeStock.Contains(shop.CurrentVisit, item)),
                     "switching bundles withdraws the former reward");
             }
             var current = holder.Items.ToArray();
-            Check(current.Length > 0 && current.All(shop.IsCustomerStock) && offer.CanAccept && offer.TryAccept(),
+            Check(current.Length > 0 && current.All(item => VisitTradeStock.Contains(shop.CurrentVisit, item)) && offer.CanAccept && offer.TryAccept(),
                 "accept the actual displayed rewards without a payment");
             AdvanceAll(shop);
             Check(shop.CurrentVisit == null && current.All(shop.Player.HeldItems.Contains),
@@ -406,7 +406,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
             "move junk2 while external conversation is active must not throw");
         Check(shop.CurrentVisit.TryGet<ICounterBarter>(out var cb) && cb.Pending, "barter still pending");
         ((ICounterBarterOffer)cb).Cancel();
-        Check(!cb.Pending && !shop.FrontCounter.Placed.Any(p => shop.IsCustomerStock(p.Item)), "Cancel withdraws pending offer and clears Pending");
+        Check(!cb.Pending && !shop.FrontCounter.Placed.Any(p => VisitTradeStock.Contains(shop.CurrentVisit, p.Item)), "Cancel withdraws pending offer and clears Pending");
     }
 
     private sealed class SyntheticOutputMod : ContentMod

@@ -182,7 +182,7 @@ public partial class UnityShopScene
         if (!shop.CanInteractWith(target, readOnly: true)) return;
         var item = target.Item;
         if (shop.DispatchItemInteraction(target, new Gameplay.ItemInteractionEvent(
-            item, Gameplay.ItemInteractionKind.RightClick, Gameplay.ToolTarget.ForItem(item, shop.IsCustomerStock(target.Root)),
+            item, Gameplay.ItemInteractionKind.RightClick, Gameplay.ToolTarget.ForItem(item, VisitTradeStock.Contains(shop.CurrentVisit, target.Root)),
             pointerButton: 1, clickCount: 1, screenX: position.x, screenY: position.y,
             isReadOnly: !shop.CanInteractWith(target))) != Gameplay.ItemInteractionResult.Pass) return;
         if (ShowBatchMenu(target,position)) return;

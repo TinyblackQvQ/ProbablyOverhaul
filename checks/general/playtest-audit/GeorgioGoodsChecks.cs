@@ -38,10 +38,10 @@ internal static class GeorgioGoodsChecks
             Require(shop.TryCallNextCustomer() && shop.CurrentVisit == visit, visitor + " arrived");
             for (int line = 1; line <= 5; line++)
             {
-                Require(!shop.CustomerStock.Any() && shop.Conversation.IsActive, visitor + " before line " + line);
+                Require(!VisitTradeStock.Items(shop.CurrentVisit).Any() && shop.Conversation.IsActive, visitor + " before line " + line);
                 shop.Conversation.Advance();
             }
-            var offers = shop.CustomerStock.ToArray();
+            var offers = VisitTradeStock.Items(shop.CurrentVisit).ToArray();
             var id = StockItem.Item(stock);
             Require(offers.Length == 4 && offers.All(item => item.Definition.Id.Equals(id)), "four original items after dialogue");
             using var ordinary = content.ItemFactory.Create(id);

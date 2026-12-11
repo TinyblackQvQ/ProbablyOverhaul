@@ -23,7 +23,6 @@ public partial class ShopSession
         return true;
     }
 
-    internal bool IsPricedStock(IGameItem item) => consigned.TryGetValue(item, out var price) && price.HasValue;
 }
 
 public partial class ShopGrid
@@ -81,7 +80,7 @@ public partial class ShopGrid
                     if (!shape.Contains(dx, dy, rot)) continue;
                     if (occupied[grid.Index(x + dx, y + dy)]) return false;
                     var fixedItem = GetItem(x + dx, y + dy);
-                    if (fixedItem != null && !Session.IsPricedStock(fixedItem)) return false;
+                    if (fixedItem != null && !VisitTradeStock.IsPriced(Session.CurrentVisit, fixedItem)) return false;
                 }
             return true;
         }
@@ -104,7 +103,7 @@ public partial class ShopGrid
         foreach (var placement in visible)
         {
             var item = placement.Item;
-            if (!Session.IsPricedStock(item) || !slots.ContainsItem(item)) continue;
+            if (!VisitTradeStock.IsPriced(Session.CurrentVisit, item) || !slots.ContainsItem(item)) continue;
             try { slots.TryExport(placement.MainIndex, out _); }
             finally
             {

@@ -54,7 +54,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
         Check(barter.Pending && completions == 0 && visit.Purchases?.Sales.Count is null or 0 &&
             payments.All(item => run.Player.OwnerId.Equals(item.OwnerId)) && reward.OwnerId == null &&
             payments.Select(item => shop.Counter.Position(item).OriginIndex).SequenceEqual(origins) &&
-            shop.IsCustomerStock(reward), "failure during export restores both exact positions and leaves the offer pending");
+            VisitTradeStock.Contains(shop.CurrentVisit, reward), "failure during export restores both exact positions and leaves the offer pending");
 
         var saleError = new InvalidOperationException("sale listener");
         var changedError = new InvalidOperationException("trade item listener");
@@ -68,7 +68,7 @@ internal static partial class BarterAndOutputDragRegressionChecks
             notified.Add(receipt.Item);
             Check(ReferenceEquals(buyer, visit) && !barter.Pending && visit.Purchases.Sales.Count == 2 &&
                 payments.All(item => visit.OwnerId.Equals(item.OwnerId)) && run.Player.OwnerId.Equals(reward.OwnerId) &&
-                run.Player.HeldItems.Contains(reward) && !shop.IsCustomerStock(reward),
+                run.Player.HeldItems.Contains(reward) && !VisitTradeStock.Contains(shop.CurrentVisit, reward),
                 "each receipt sees both payments, player reward and terminal barter state");
             Check(!barter.TryAccept() && !shop.TryAcceptCounterBarter() && !shop.TryDismissCustomer(),
                 "receipt listeners cannot duplicate an acceptance or dismiss the original visitor mid-batch");

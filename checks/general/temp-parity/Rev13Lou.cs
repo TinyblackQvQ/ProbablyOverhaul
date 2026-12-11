@@ -70,10 +70,10 @@ internal static partial class Rev13ReviewChecks
                 s.CurrentVisit.Data.Value<string>("box") == "untouched" &&
                 s.Player.Get<StoryFlags>().Get<int>("probablystolen::story_flag/lou/captured") == 16 &&
                 s.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/small_pistol_ammo"))) &&
-                s.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/turbo_booster_adv")) && s.IsCustomerStock(p.Item)),
+                s.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/turbo_booster_adv")) && VisitTradeStock.Contains(s.CurrentVisit, p.Item)),
                 "Capture through the box, return foreign goods and place first reward offer on counter");
             Check(gift.TryCycleOffer(3) &&
-                s.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Equals(Id("item/module_bay_expansion_kit")) && s.IsCustomerStock(p.Item)) == 2 &&
+                s.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Equals(Id("item/module_bay_expansion_kit")) && VisitTradeStock.Contains(s.CurrentVisit, p.Item)) == 2 &&
                 !s.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Equals(Id("item/turbo_booster_adv"))),
                 "Cycle counter reward offer to two module kits");
             Check(gift.TryAccept(), "Accept two module kits through barter tablet");

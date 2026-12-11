@@ -289,13 +289,13 @@ internal static class BatchFourChecks
             }
             check(FarmerWaiting(2) && !FarmerWaiting(3) && FarmerWaiting(5),"the farmer visits after purchase and on the weekly schedule");
             var queued = shop.SaveData()["waiting"].Single(v => (string)v["customer"] == ResourceId.Parse("ps::customer/retired_farmer").FullId);
-            shop.QueueCustomer(ShopVisit.Read(queued,factory,shop.Catalog),next:true);
+            shop.QueueCustomer(ShopVisit.Read(queued,factory,shop),next:true);
             check(shop.TryCallNextCustomer() && shop.CurrentVisit.Customer.Id == "retired_farmer","call the scheduled farmer first");
             while (shop.Conversation.IsActive && shop.Conversation.Advance()) { }
             check(shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Id == "plant_analyser"),"the farmer puts the plant analyser on the counter");
             IGameItem last = null;
-            for (int i=0;i<45;i++) check(shop.OfferCounterItem(StockItem.Item("plant_dna_disk"), item => last = item),"queue merchant stock");
-            check(shop.FrontCounter.PendingCount > 0 && shop.IsCustomerStock(last) && !player.HeldItems.Contains(last),"overflow stock remains with the supplier");
+            for (int i=0;i<45;i++) check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(StockItem.Item("plant_dna_disk"), item => last = item),"queue merchant stock");
+            check(shop.FrontCounter.PendingCount > 0 && VisitTradeStock.Contains(shop.CurrentVisit, last) && !player.HeldItems.Contains(last),"overflow stock remains with the supplier");
             check(shop.TryDismissCustomer() && last.Lifecycle == ItemLifecycle.Destroyed && shop.FrontCounter.PendingCount == 0 &&
                 player.HeldItems.Count(content.Items.Get(StockItem.Item("plant_dna_disk"))) == 4,"departure withdraws all pending merchant goods and preserves purchased rewards");
         }

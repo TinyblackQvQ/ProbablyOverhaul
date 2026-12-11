@@ -207,7 +207,7 @@ public partial class UnityShopScene
     {
         if (inspected == null || inspected.Lifecycle != ItemLifecycle.Alive) return false;
         if (ReferenceEquals(host, inspected)) return true;
-        return shop.Player.HeldItems.Contains(inspected) || (shop.CanAccess(ShopArea.FrontCounter) && shop.IsCustomerStock(inspected));
+        return shop.Player.HeldItems.Contains(inspected) || (shop.CanAccess(ShopArea.FrontCounter) && VisitTradeStock.Contains(shop.CurrentVisit, inspected));
     }
 
     public bool PresentItemWindow(ShopWindowTarget target, RectTransform anchor = null, WindowPlacement? placement = null,
@@ -577,7 +577,7 @@ public partial class UnityShopScene
         {
             var slotTarget = new ShopWindowTarget(slot.Target, view.Storage, slot.MainIndex, slot.Item);
             if (DispatchPointerInteraction(slotTarget, Gameplay.ItemInteractionKind.DragBegin,
-                Gameplay.ToolTarget.ForItem(slot.Item, shop.IsCustomerStock(slot.Target.Root)),
+                Gameplay.ToolTarget.ForItem(slot.Item, VisitTradeStock.Contains(shop.CurrentVisit, slot.Target.Root)),
                 0, 1, data.pressPosition, !shop.CanInteractWith(slotTarget)) != Gameplay.ItemInteractionResult.Pass) return;
             if (!CanExportFromInventory(view, slot.Item)) return;
         }
@@ -748,7 +748,7 @@ public partial class UnityShopScene
                 if (draggedSource != null)
                 {
                     var endTarget = occupied != null && !view.Selection.Contains(occupied)
-                        ? Gameplay.ToolTarget.ForItem(occupied, shop.IsCustomerStock(occupied))
+                        ? Gameplay.ToolTarget.ForItem(occupied, VisitTradeStock.Contains(shop.CurrentVisit, occupied))
                         : fixture != null ? Gameplay.ToolTarget.ForControl(fixture.ControlKey)
                         : Gameplay.ToolTarget.Empty;
                     if (DispatchPointerInteraction(draggedSource, Gameplay.ItemInteractionKind.DragEnd, endTarget,
@@ -1045,7 +1045,7 @@ internal sealed class ShopInnerSlot : MonoBehaviour, IPointerDownHandler, IBegin
         if (itemTarget == null) return;
         if (Scene.Session.DispatchItemInput(itemTarget, new Gameplay.ItemInputEvent(Item, Gameplay.ItemInputKind.PointerDown,
             pointerButton: 0, screenX: data.pressPosition.x, screenY: data.pressPosition.y,
-            target: Gameplay.ToolTarget.ForItem(Item, Scene.Session.IsCustomerStock(Target.Root)))) == Gameplay.ItemInputResult.Block)
+            target: Gameplay.ToolTarget.ForItem(Item, VisitTradeStock.Contains(Scene.Session.CurrentVisit, Target.Root)))) == Gameplay.ItemInputResult.Block)
             return;
         Scene.BeginLongPress(itemTarget, data.pressPosition);
     }
@@ -1058,7 +1058,7 @@ internal sealed class ShopInnerSlot : MonoBehaviour, IPointerDownHandler, IBegin
             if (data.clickCount == 2) Read?.Invoke(this, data.position);
             else if (Item != null && Scene.ResolveInnerTarget(this) is { } itemTarget)
                 Scene.DispatchPointerInteraction(itemTarget, Gameplay.ItemInteractionKind.Click,
-                    Gameplay.ToolTarget.ForItem(Item, Scene.Session.IsCustomerStock(Target.Root)),
+                    Gameplay.ToolTarget.ForItem(Item, VisitTradeStock.Contains(Scene.Session.CurrentVisit, Target.Root)),
                     0, data.clickCount, data.position, !Scene.Session.CanInteractWith(itemTarget));
         }
     }

@@ -34,5 +34,5 @@ if (shop.TryGet<ISupplyLedger>(out var ledger))
 | [GameRun 单局运行宿主](/reference/hosts/game-run) | 1 | 贯穿整局游戏存档；容纳开局配置、难度、日历与全局运行组件。 |
 | [Player 玩家宿主](/reference/hosts/player) | 14 | 绑定单个玩家实例；容纳类型化属性、特质、随身背包、外出与声望组件。 |
 | [ShopSession 店铺宿主](/reference/hosts/shop-session) | 35 | 绑定单家店铺会话；容纳网格基础设施及各玩法挂载的店铺级服务组件。 |
-| [ShopVisit 单次来访宿主](/reference/hosts/shop-visit) | 34 | 绑定顾客单次进店来访；容纳对话、议价、易货、委托与治安等来访级组件。 |
+| [ShopVisit 单次来访宿主](/reference/hosts/shop-visit) | 36 | 绑定顾客单次进店来访；容纳对话、议价、易货、委托与治安等来访级组件。 |
 | [IGameItem 物品组件能力](/reference/hosts/game-item) | 262 | 单个物品实例；支持显式能力契约与自动收集的被动钩子接口。 |

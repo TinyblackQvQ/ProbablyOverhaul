@@ -207,14 +207,14 @@ internal static class Offline
             if ((index = ids.IndexOf(id,index+1)) < 0) throw new InvalidOperationException("Missing or misplaced normal stock: "+id);
         Check(!ids.Contains("intake_hopper") && !ids.Contains("outlet_hopper"),"Jackson's early normal stock follows REV13 order and excludes day-21 hoppers");
         for(int i=0;i<128 && shop.MerchantStockPageCount<2;i++)
-            if(!shop.OfferCounterItem(Item("animal_cage")))throw new Exception("could not add stock");
+            if(!shop.CurrentVisit.Get<ICustomerStock>().TryOffer(Item("animal_cage")))throw new Exception("could not add stock");
         Check(shop.MerchantStockPageCount>=2 && !shop.TryShowMerchantStockPage(0),"overflow available and page 0 rejected");
-        var first=shop.FrontCounter.Placed.Where(p=>shop.IsCustomerStock(p.Item)).Select(p=>p.Item).ToHashSet();
+        var first=shop.FrontCounter.Placed.Where(p=>VisitTradeStock.Contains(shop.CurrentVisit, p.Item)).Select(p=>p.Item).ToHashSet();
         Check(first.Count>0 && shop.TryShowMerchantStockPage(2) && shop.FrontCounter.Placed.Any(p=>!first.Contains(p.Item)),
             "second page displays other registered stock");
-        Check(shop.TryShowMerchantStockPage(1) && first.SetEquals(shop.FrontCounter.Placed.Where(p=>shop.IsCustomerStock(p.Item)).Select(p=>p.Item)),
+        Check(shop.TryShowMerchantStockPage(1) && first.SetEquals(shop.FrontCounter.Placed.Where(p=>VisitTradeStock.Contains(shop.CurrentVisit, p.Item)).Select(p=>p.Item)),
             "return to the first page restores the same lot");
-        var offer=shop.FrontCounter.Placed.First(p=>shop.IsCustomerStock(p.Item) && p.Item.Shape.Grid.Width * p.Item.Shape.Grid.Height > 1 && shop.Counter.FindInput(p.Item)>=0);
+        var offer=shop.FrontCounter.Placed.First(p=>VisitTradeStock.Contains(shop.CurrentVisit, p.Item) && p.Item.Shape.Grid.Width * p.Item.Shape.Grid.Height > 1 && shop.Counter.FindInput(p.Item)>=0);
         var shelf = new InventorySurface(shop, ShopArea.FrontCounter);
         Check(shop.TryOutingSurface(OutingPocket.Ground, out var marketGround) &&
             !shop.MayTransfer(shelf, marketGround, offer.Item) && !shop.MayTransfer(shelf, bagSurface, offer.Item),
@@ -222,18 +222,23 @@ internal static class Offline
         int target=shop.Counter.FindInput(offer.Item);
         Check(shop.MayTransfer(shelf, counterSurface, offer.Item) && shop.TryPlaceSelection(shelf, counterSurface,
             new HashSet<IGameItem>{offer.Item}, default, target%shop.Counter.Width - offer.OriginIndex%shop.FrontCounter.Width,
-            target/shop.Counter.Width - offer.OriginIndex/shop.FrontCounter.Width) && shop.IsCustomerStock(offer.Item),
+            target/shop.Counter.Width - offer.OriginIndex/shop.FrontCounter.Width) && VisitTradeStock.Contains(shop.CurrentVisit, offer.Item),
             "weigh the selected Jackson offer through the drag path, retaining merchant title");
         var quote=new ShopTabletQuote(shop,shop.ShowingCustomerOffer());
         Check(quote.Merchant && quote.Weighed.Count==1 && quote.Weighed.Price>0,"actual tablet quote recognises the single item");
         long funds=shop.Player.Credits;
-        Check(quote.Exchange(false) && shop.Player.Credits==funds-quote.Weighed.Price && !shop.IsCustomerStock(offer.Item) &&
+        Check(quote.Exchange(false) && shop.Player.Credits==funds-quote.Weighed.Price && !VisitTradeStock.Contains(shop.CurrentVisit, offer.Item) &&
             !quote.Exchange(false),"one checkout settles price, transfers ownership and rejects the stale quote");
         var purchased = offer.Item;
         var small = Item("small_morsel");
-        Check(shop.OfferCounterItem(small) && shop.PurchaseOfferedItem(shop.CurrentVisit, small, 1),
-            "buy one small item with the rest of the personal inventory full");
-        var unpaid = shop.FrontCounter.Placed.First(p => shop.IsCustomerStock(p.Item)).Item;
+        bool boughtSmall = false;
+        using (shop.Events.Subscribe<ShopStockOffer>(listing =>
+        {
+            if (ReferenceEquals(listing.Item, small)) boughtSmall = listing.TryPurchase(1);
+        }))
+            Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(small) && boughtSmall,
+                "buy one small item with the rest of the personal inventory full");
+        var unpaid = shop.FrontCounter.Placed.First(p => VisitTradeStock.Contains(shop.CurrentVisit, p.Item)).Item;
         Check(shop.TryMoveOutingItem(carried,OutingPocket.Ground,0,0) && !shop.TryReturnFromOutside() &&
             shop.OutingGround.Contains(carried), "goods left on Jackson's ground require the destination's return confirmation");
         Check(shop.TryReturnFromOutside(true) && carried.Lifecycle == ItemLifecycle.Alive && shop.Player.HeldItems.Contains(carried) &&
@@ -268,7 +273,7 @@ internal static class Offline
         for (int page=1;page<=shop.MerchantStockPageCount;page++)
         {
             if (!shop.TryShowMerchantStockPage(page)) throw new InvalidOperationException("Cannot inspect Jackson stock page "+page);
-            items.AddRange(shop.FrontCounter.ContainedItems.Where(shop.IsCustomerStock));
+            items.AddRange(shop.FrontCounter.ContainedItems.Where(item => VisitTradeStock.Contains(shop.CurrentVisit, item)));
         }
         shop.TryShowMerchantStockPage(1);
         return items.OrderBy(item=>item.InstanceId).Select(item=>item.Definition.Id.Id).ToList();

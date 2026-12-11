@@ -27,10 +27,11 @@ internal static class WeeklySupplier
 
     private static void OfferStock(ShopSession shop)
     {
+        if (shop.CurrentVisit?.TryGet<ICustomerStock>(out var goods) != true) return;
         void Offer(string id, int count = 1, Action<IGameItem> prepare = null)
         {
             var item = StockItem.Item(id);
-            for (int i = 0; i < count; i++) shop.OfferCounterItem(item, prepare);
+            for (int i = 0; i < count; i++) goods.TryOffer(item, prepare);
         }
         void Box(string id, int count, string contents, int units) =>
             Offer(id, count, box => StockItem.Fill(shop.ItemFactory, box.Storage, contents, units));

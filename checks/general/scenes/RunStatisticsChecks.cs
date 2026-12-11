@@ -54,7 +54,7 @@ internal static class RunStatisticsChecks
         Check(shop.TryCallNextCustomer(), "welcome the controlled buyer");
         IGameItem item = null;
         long originalWorth = stats.EstimateNetWorth(shop);
-        Check(shop.OfferCounterItem(OpeningTradeChecks.Stock, 7, entry =>
+        Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(OpeningTradeChecks.Stock, 7, entry =>
         {
             ((IItemValueOverride)entry).CustomUnitValue = 19;
             item = entry;

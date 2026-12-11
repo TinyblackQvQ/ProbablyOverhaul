@@ -21,8 +21,8 @@ using var other = new ShopSession(otherOwner, content.ItemFactory, content.Shop)
 
 Require(fixture.Created == 2 && !ReferenceEquals(shop.Get<Ledger>(), other.Get<Ledger>()), "shop component per owner");
 shop.SetShutterOpen(true);
-Require(shop.TryWelcomeCustomer(Services.Customer) && shop.OfferCounterItem(Services.Item), "external merchant offers stock");
-Require(shop.TryGetCustomerAsk(shop.CustomerStock.Single(), out var price) && price == 120, "quote goes through the registered adjustment");
+Require(shop.TryWelcomeCustomer(Services.Customer) && shop.CurrentVisit.Get<ICustomerStock>().TryOffer(Services.Item), "external merchant offers stock");
+Require(shop.TryGetCustomerAsk(VisitTradeStock.Items(shop.CurrentVisit).Single(), out var price) && price == 120, "quote goes through the registered adjustment");
 Require(shop.TryDismissCustomer(), "merchant departure");
 shop.SetShutterOpen(false);
 Require(shop.TryTravelTo(Services.Destination) && shop.TryReturnFromOutside(), "standalone destination round trip");

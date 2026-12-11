@@ -98,8 +98,8 @@ internal static class CalendarExtensionChecks
         var visit = new ShopVisit(customer);
         shop.QueueCustomer(visit, next: true);
         Check(shop.TryCallNextCustomer() && shop.CurrentVisit == visit, "Could not call the test merchant.");
-        Check(shop.OfferCounterItem(sample), "The merchant did not offer the test item.");
-        var offered = shop.CustomerStock.Single(item => item.Definition.Id.Equals(sample));
+        Check(shop.CurrentVisit.Get<ICustomerStock>().TryOffer(sample), "The merchant did not offer the test item.");
+        var offered = VisitTradeStock.Items(shop.CurrentVisit).Single(item => item.Definition.Id.Equals(sample));
         using var unlisted = registration.ItemFactory.Create(sample);
         visit.Set<IAppraisalClient>(new CommunityAppraiser());
         var appraisal = shop.Get<ShopAppraisal>();

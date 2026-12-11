@@ -134,14 +134,14 @@ public class ShopDocumentWindow : IWindow, IWindowFocus, Presentation.IPositione
         if (strip == null) return;
         var target = strip.TestedContainer;
         if (target != bottle || (target?.Components.InformationVersion ?? 0) != bottleVersion ||
-            owned != shop.Player.HeldItems.Contains(target) || customerStock != shop.IsCustomerStock(target) ||
+            owned != shop.Player.HeldItems.Contains(target) || customerStock != VisitTradeStock.Contains(shop.CurrentVisit, target) ||
             mayDiscuss != (shop.CanDiscussTrade && !shop.Conversation.IsActive)) RefreshLabel();
     }
     private void RefreshLabel()
     {
         bottle = strip.TestedContainer;
         owned = shop.Player.HeldItems.Contains(bottle);
-        customerStock = shop.IsCustomerStock(bottle);
+        customerStock = VisitTradeStock.Contains(shop.CurrentVisit, bottle);
         mayDiscuss = shop.CanDiscussTrade && !shop.Conversation.IsActive;
         bottleVersion = bottle?.Components.InformationVersion ?? 0;
         view.Label.text = bottle?.TryGet<IWaterQualityLabel>(out var label) == true ?

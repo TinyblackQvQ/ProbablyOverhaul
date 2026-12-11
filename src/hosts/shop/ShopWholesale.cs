@@ -45,9 +45,9 @@ public partial class ShopSession
         if (discount > 100) return null;
         var quote = new WholesaleQuote(ActiveTrade, discount, weighedOnly);
         decimal subtotal = 0;
-        foreach (var entry in consigned)
+        foreach (var entry in CurrentVisit.Get<VisitTradeStock>().Entries)
         {
-            if (!entry.Value.HasValue || weighedOnly && !Counter.Contains(entry.Key)) continue;
+            if (!entry.Value.Basis.HasValue || weighedOnly && !Counter.Contains(entry.Key)) continue;
             TryGetCustomerAsk(entry.Key, out var adjusted);
             subtotal += adjusted.Value;
             decimal total = subtotal - decimal.Truncate(subtotal * discount / 100);
@@ -76,7 +76,8 @@ public partial class ShopSession
         return FinishDeal(CurrentVisit, TradeDirection.PlayerBuys, ActiveTrade.TryBuyLot(receipts, () =>
         {
             if (!StillOffered()) return false;
-            foreach (var line in quote.Lines) RemoveStockTitle(line.Item);
+            var stock = CurrentVisit.Get<VisitTradeStock>();
+            foreach (var line in quote.Lines) stock.Release(line.Item);
             // The first receipt observer can inspect every item in the committed lot.
             foreach (var line in quote.Lines) line.Item.TransferOwnership(Player.OwnerId);
             return true;
@@ -87,8 +88,8 @@ public partial class ShopSession
             if (!CanDiscussTrade || !TradingCounterOpen) return false;
             if (!quote.WeighedOnly && (!CurrentVisit.TryGet<IWholesaleOffer>(out var terms) || terms.DiscountPercent != quote.DiscountPercent)) return false;
             int count = 0;
-            foreach (var offer in consigned)
-                if (offer.Value.HasValue && (!quote.WeighedOnly || Counter.Contains(offer.Key))) count++;
+            foreach (var offer in CurrentVisit.Get<VisitTradeStock>().Entries)
+                if (offer.Value.Basis.HasValue && (!quote.WeighedOnly || Counter.Contains(offer.Key))) count++;
             if (count != quote.Count) return false;
             foreach (var line in quote.Lines)
                 if (!TryGetCustomerAsk(line.Item, out var price) || price != line.Ask || quote.WeighedOnly && !Counter.Contains(line.Item)) return false;

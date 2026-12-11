@@ -169,7 +169,7 @@ internal static class InspectionSupplies
     internal static void OfferStamp(ShopSession shop)
     {
         var rng = GameplayRandom.Current;
-        shop.OfferCounterItem(StockItem.Item("food_stamp"), item =>
+        ICustomerStock.Find(shop.CurrentVisit)?.TryOffer(StockItem.Item("food_stamp"), item =>
         {
             bool real = rng.Next(100) < 75;
             int amount = 40;
