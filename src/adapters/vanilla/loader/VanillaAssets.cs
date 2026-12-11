@@ -66,7 +66,20 @@ internal sealed class VanillaAssets : UnityAssetHost
         if (!contributors.TryGetValue(source, out var manifest))
             throw new InvalidOperationException("No installed Mod owns asset source " + source);
         if (!mods.TryGetValue(manifest, out var mod)) throw new InvalidOperationException("Missing asset owner " + manifest);
-        return OpenLocal(mod.FolderPath, relativePath);
+        return OpenPackageFile(mod.FolderPath, mod.Manifest.ActiveBuild?.Folder, relativePath);
+    }
+
+    internal static Func<Stream> OpenPackageFile(string root, string build, string relativePath)
+    {
+        var common = OpenLocal(root, relativePath);
+        if (string.IsNullOrEmpty(build)) return common;
+        var specific = OpenLocal(root, Path.Combine(build, relativePath));
+        return () =>
+        {
+            try { return specific(); }
+            catch (FileNotFoundException) { return common(); }
+            catch (DirectoryNotFoundException) { return common(); }
+        };
     }
     public override object FindGraphic(ResourceId id)
     {
