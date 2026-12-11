@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.I18n;
@@ -87,6 +88,25 @@ public class TextCatalog : ITextLookup
         if (!table.TryAdd(to, value)) return false;
         Revision++;
         return true;
+    }
+
+    internal static Dictionary<string, string> ReadCsv(TextReader reader, string label)
+    {
+        if (reader == null) throw new ArgumentNullException(nameof(reader));
+        var entries = new Dictionary<string, string>(StringComparer.Ordinal);
+        while (reader.ReadLine() is string line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            int comma = line.IndexOf(',');
+            if (comma < 1) throw new InvalidDataException("Invalid text entry in " + label + ": " + line);
+            string key = line.Substring(0, comma).Trim();
+            if (key.Length == 0) throw new InvalidDataException("Empty text key in " + label + ": " + line);
+            string value = line.Substring(comma + 1).Trim();
+            if (value.Length >= 2 && value[0] == '"' && value[value.Length - 1] == '"')
+                value = value.Substring(1, value.Length - 2).Replace("\"\"", "\"");
+            entries.Add(key, value.Replace("\\n", "\n"));
+        }
+        return entries;
     }
 
     internal bool TryGetExact(string locale, string key, out string value)

@@ -18,6 +18,17 @@ public sealed class AssetWriter : ContentContext
         Assets.Set(id, kind, Source, path, value);
         Record(id, id, "Asset", true);
     }
+    /// <summary>Resolve the convention relative path (<c>assets/drawable/&lt;id&gt;.png</c>) for a sprite or texture identifier.</summary>
+    public static string DefaultDrawablePath(ResourceId id)
+    {
+        if (string.IsNullOrEmpty(id.Id)) throw new ArgumentException("A resource ID path is required.", nameof(id));
+        return "assets/drawable/" + id.Id + ".png";
+    }
+
+    /// <summary>Register a sprite from its convention path <c>assets/drawable/&lt;id&gt;.png</c>.</summary>
+    public void RegisterSprite(ResourceId id) => RegisterSprite(id, DefaultDrawablePath(id));
+    /// <summary>Register a texture from its convention path <c>assets/drawable/&lt;id&gt;.png</c>.</summary>
+    public void RegisterTexture(ResourceId id) => RegisterTexture(id, DefaultDrawablePath(id));
     public void RegisterSprite(ResourceId id, string path) => Set(id, "sprite", path, null);
     public void RegisterTexture(ResourceId id, string path) => Set(id, "texture", path, null);
     public void RegisterSprite(ResourceId id, Sprite sprite) => Set(id, "sprite", null, sprite ?? throw new ArgumentNullException(nameof(sprite)));

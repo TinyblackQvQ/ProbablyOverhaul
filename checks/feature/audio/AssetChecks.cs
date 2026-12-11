@@ -14,6 +14,8 @@ using ProbablyOverhaul.Resources;
 internal static class AssetChecks
 {
     private static readonly ResourceId Icon = ResourceId.Parse("ps::sprite/Items/example/icon");
+    private static readonly ResourceId ConventionSprite = ResourceId.Parse("example::sprite/crates/mini");
+    private static readonly ResourceId ConventionTexture = ResourceId.Parse("example::texture/panels/bench");
     private static readonly ResourceId IconAlias = ResourceId.Parse("example::sprite/Items/example/alias1");
     private static readonly ResourceId IconChainedAlias = ResourceId.Parse("example::sprite/Items/example/alias2");
     private static readonly ResourceId Paper = ResourceId.Parse("example::texture/Paper/note");
@@ -35,6 +37,7 @@ internal static class AssetChecks
             owners["orchard"] == "Author.Orchard" && owners[ResourceId.VanillaSource] == InstalledGameContent.ModId,
             "only registered PO sources resolve and explicit package owners take precedence");
         Check(!owners.ContainsKey("pairs") && warnings.Count == 1, "ambiguous package names are reported and skipped");
+        VerifyPackageTextImport();
         using var events = new EventBus(e => throw e);
         var host = new Host();
         using var assets = new AssetCatalog(host);
@@ -46,11 +49,11 @@ internal static class AssetChecks
         Check(ReferenceEquals(assets.Resolve(Icon), host.Uploaded[Icon]) &&
             ReferenceEquals(assets.Resolve(IconAlias), host.Uploaded[Icon]) &&
             ReferenceEquals(assets.Resolve(IconChainedAlias), host.Uploaded[Icon]) &&
-            host.Uploaded.Count == 2 && host.LookupCount == 0 &&
+            host.Uploaded.Count == 4 && host.LookupCount == 0 &&
             assets.TryGetSource(Icon, out var iconSource) && iconSource == "example" &&
             assets.TryGetSource(IconAlias, out var aliasSource) && aliasSource == "example" &&
             assets.TryGetAliasTarget(IconChainedAlias, out var aliasTarget) && aliasTarget.Equals(IconAlias) &&
-            host.Paths.OrderBy(s => s).SequenceEqual(new[] { "example/override.png", "example/paper.png" }), "winning file uses contributor's directory, aliases reuse upload, and precedes native lookup");
+            host.Paths.OrderBy(s => s).SequenceEqual(new[] { "example/assets/drawable/crates/mini.png", "example/assets/drawable/panels/bench.png", "example/override.png", "example/paper.png" }), "winning file uses contributor's directory, convention drawables derive assets/drawable/<id>.png, aliases reuse upload, and precedes native lookup");
         Check(registration.Conflicts.Any(c => c.TargetId.Equals(Icon) && c.WinningSource == "example"), "override reported");
         using (var table = new StreamReader(assets.OpenRead(Data)))
             Check(table.ReadToEnd() == "example/overrides/table.tsv" &&
@@ -146,6 +149,53 @@ internal static class AssetChecks
         Console.WriteLine($"11-min Ogg: {new FileInfo(path).Length} encoded bytes; {(long)clip.Frames * clip.Channels * 4} potential PCM bytes; {allocated} B allocated probing; {StreamedPcm.BufferFrames} ring frames per voice; metadata/two cursors/seek {clock.Elapsed.TotalMilliseconds:F1} ms offline.");
     }
 
+    private static void VerifyPackageTextImport()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), "po-i18n-check-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string baseDir = Path.Combine(tempRoot, "assets", "i18n");
+            string buildDir = Path.Combine(tempRoot, "builds", "rev", "assets", "i18n");
+            Directory.CreateDirectory(baseDir);
+            Directory.CreateDirectory(buildDir);
+            var utf8Bom = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+            File.WriteAllText(Path.Combine(baseDir, "zh-CN.csv"),
+                "item/bar:name,\"能量棒，\"\"强化\"\"\\n二代\"\nExampleMod::item/bar:desc,来自 assets/i18n\nitem/bar:build,基础版本\n",
+                utf8Bom);
+            File.WriteAllText(Path.Combine(buildDir, "zh-CN.csv"),
+                "item/bar:build,构建覆盖版本\n",
+                System.Text.Encoding.UTF8);
+            File.WriteAllText(Path.Combine(baseDir, "pt_BR.csv"),
+                "item/bar:name,Barra\n",
+                System.Text.Encoding.UTF8);
+
+            using var i18n = new ProbablyOverhaul.I18n.I18n();
+            var catalog = i18n.ForSource("examplemod");
+            catalog.Register("zh-CN", new Dictionary<string, string>
+            {
+                ["item/bar:legacy"] = "旧目录保留项",
+                ["item/bar:desc"] = "旧目录待覆盖项"
+            });
+
+            VanillaModIds.ImportPackageTextFiles(tempRoot, "builds/rev", "ExampleMod", catalog);
+            Check(i18n.SetLocale("zh-CN"), "switch to zh-CN");
+            Check(catalog.Get("item/bar:legacy") == "旧目录保留项", "non-colliding legacy localization entry preserved");
+            Check(catalog.Get("item/bar:name") == "能量棒，\"强化\"\n二代", "CSV parses BOM, quotes, commas, and newline escape");
+            Check(catalog.Get("item/bar:desc") == "来自 assets/i18n", "assets/i18n overrides colliding legacy localization and strips manifest prefix");
+            Check(catalog.Get("item/bar:build") == "构建覆盖版本", "ActiveBuild assets/i18n overrides root assets/i18n");
+            Check(i18n.SetLocale("pt-BR") && catalog.Get("item/bar:name") == "Barra", "locale stem normalized on import");
+
+            bool rejectedTraversal = false;
+            try { VanillaModIds.ImportPackageTextFiles(tempRoot, "../escape", "ExampleMod", catalog); }
+            catch (ArgumentException) { rejectedTraversal = true; }
+            Check(rejectedTraversal, "activeBuild folder traversal rejected");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
     private sealed class Mod : ContentMod
     {
         private readonly bool extension;
@@ -158,6 +208,8 @@ internal static class AssetChecks
                 if (extension)
                 {
                     writer.RegisterTexture(Paper, "paper.png");
+                    writer.RegisterSprite(ConventionSprite);
+                    writer.RegisterTexture(ConventionTexture);
                     writer.RegisterAlias(IconAlias, Icon);
                     writer.RegisterAlias(IconChainedAlias, IconAlias);
                     writer.RegisterAlias(DataAlias, Data);
@@ -173,7 +225,7 @@ internal static class AssetChecks
     {
         internal readonly List<string> Paths = new();
         internal readonly Dictionary<ResourceId, object> Uploaded = new();
-        internal readonly CountdownEvent Started = new(2);
+        internal readonly CountdownEvent Started = new(4);
         internal readonly ManualResetEventSlim Release = new();
         internal int LookupCount;
         internal bool Disposed, RejectUpload;

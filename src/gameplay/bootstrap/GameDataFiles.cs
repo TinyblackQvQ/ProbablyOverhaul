@@ -49,17 +49,10 @@ internal static class GameDataFiles
         if (!localeFiles.TryGetValue(code, out var file)) return;
         using var reader = new StreamReader(assets.OpenRead(file));
         var entries = new Dictionary<string, string>(StringComparer.Ordinal);
-        while (reader.ReadLine() is string line)
+        foreach (var pair in TextCatalog.ReadCsv(reader, file.ToString()))
         {
-            if (string.IsNullOrWhiteSpace(line)) continue;
-            int comma = line.IndexOf(',');
-            if (comma < 1) throw new InvalidDataException("Invalid text entry in " + file + ": " + line);
-            string key = line.Substring(0, comma).Trim();
-            if (texts.TryGetExact(code, key, out var localized) && !string.IsNullOrEmpty(localized)) continue;
-            string value = line.Substring(comma + 1).Trim();
-            if (value.Length >= 2 && value[0] == '"' && value[value.Length - 1] == '"')
-                value = value.Substring(1, value.Length - 2).Replace("\"\"", "\"");
-            entries.Add(key, value.Replace("\\n", "\n"));
+            if (texts.TryGetExact(code, pair.Key, out var localized) && !string.IsNullOrEmpty(localized)) continue;
+            entries.Add(pair.Key, pair.Value);
         }
         texts.Register(code, entries);
     }

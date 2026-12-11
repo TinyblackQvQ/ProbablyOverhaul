@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using ProbablyOverhaul.I18n;
 using ProbablyOverhaul.Resources;
 
 namespace ProbablyOverhaul.Adapters.Vanilla;
@@ -28,11 +31,38 @@ internal static class VanillaModIds
         }
     }
 
-    internal static void ImportTexts(LoadedMod mod, string source, I18n.I18n texts)
+    internal static void ImportTexts(LoadedMod mod, string source, I18n.I18n texts, string activeBuildFolder = null)
     {
         var target = texts.ForSource(source);
         foreach (var language in mod.Localization)
             target.Register(language.Key, Entries(language.Value, mod.Manifest.ID));
+        ImportPackageTextFiles(mod.FolderPath, activeBuildFolder, mod.Manifest.ID, target);
+    }
+
+    internal static void ImportPackageTextFiles(string packageRoot, string activeBuildFolder, string manifestId, TextCatalog target)
+    {
+        if (string.IsNullOrEmpty(packageRoot) || target == null) return;
+        ImportDirectoryTextFiles(Path.Combine(packageRoot, "assets", "i18n"), manifestId, target);
+        if (!string.IsNullOrWhiteSpace(activeBuildFolder))
+        {
+            AssetCatalog.CheckPath(activeBuildFolder);
+            ImportDirectoryTextFiles(Path.Combine(packageRoot, activeBuildFolder, "assets", "i18n"), manifestId, target);
+        }
+    }
+
+    private static void ImportDirectoryTextFiles(string directory, string manifestId, TextCatalog target)
+    {
+        if (!System.IO.Directory.Exists(directory)) return;
+        string[] files = System.IO.Directory.GetFiles(directory, "*.csv", SearchOption.TopDirectoryOnly);
+        Array.Sort(files, StringComparer.Ordinal);
+        foreach (string file in files)
+        {
+            string locale = Path.GetFileNameWithoutExtension(file);
+            if (string.IsNullOrWhiteSpace(locale)) continue;
+            using var reader = new StreamReader(file, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            var parsed = TextCatalog.ReadCsv(reader, file);
+            target.Register(locale, Entries(parsed, manifestId));
+        }
     }
     private static IEnumerable<KeyValuePair<string, string>> Entries(Dictionary<string, string> table, string manifest)
     {

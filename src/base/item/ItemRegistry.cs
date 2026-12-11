@@ -106,6 +106,7 @@ public class ItemRegistry : IItemRegistry
         ready = true;
     }
     internal ItemInfoRule[] InfoBuilders => definitions.InfoBuilders;
+    internal IEnumerable<ItemDefinition> Definitions => definitions.Definitions;
     internal SharedItemComponents AssemblyFor(ItemDefinition definition)
     {
         var shared = definitions.AssemblyFor(definition);
