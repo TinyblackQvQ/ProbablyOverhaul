@@ -43,11 +43,14 @@ public sealed class AssetWriter : ContentContext
 
 | 分类 | 签名 | 说明 |
 | :--- | :--- | :--- |
+| `static` | `static string DefaultDrawablePath(ResourceId id)` | Resolve the convention relative path (`assets/drawable/<id>.png`) for a sprite or texture identifier. |
 | `method` | `bool IsRegistered(ResourceId id)` | — |
 | `method` | `void RegisterAlias(ResourceId alias, ResourceId target)` | Share the published asset resolved for `target` under `alias` without re-uploading. |
 | `method` | `void RegisterFile(ResourceId id, string path)` | Bind a data resource to a file relative to the contributing package root. |
+| `method` | `void RegisterSprite(ResourceId id)` | Register a sprite from its convention path `assets/drawable/<id>.png`. |
 | `method` | `void RegisterSprite(ResourceId id, string path)` | — |
 | `method` | `void RegisterSprite(ResourceId id, Sprite sprite)` | — |
+| `method` | `void RegisterTexture(ResourceId id)` | Register a texture from its convention path `assets/drawable/<id>.png`. |
 | `method` | `void RegisterTexture(ResourceId id, string path)` | — |
 | `method` | `void RegisterTexture(ResourceId id, Texture2D texture)` | — |
 | `method` | `bool TryGetAliasTarget(ResourceId id, out ResourceId target)` | — |

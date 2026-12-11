@@ -12,7 +12,22 @@ namespace ProbablyOverhaul.DocGen;
 
 internal static class CatalogExtractor
 {
-    public sealed record CatalogCounts(int Items, int Categories, int Chemicals, int Customers, int Perks, int Scenarios, int Difficulties, int PlayerProperties, int Factions, int Scenes);
+    public sealed record CatalogCounts(
+        int Items,
+        int Categories,
+        int Chemicals,
+        int Customers,
+        int Perks,
+        int Scenarios,
+        int Difficulties,
+        int PlayerProperties,
+        int Factions,
+        int Scenes,
+        int NetworkUpgrades,
+        int NightServices,
+        int PhoneContacts,
+        int PhoneServices,
+        int OutsideDestinations);
 
     public static (CatalogCounts Counts, SidebarGroup Sidebar) Generate(
         string gameVersion,
@@ -39,6 +54,7 @@ internal static class CatalogExtractor
         var allScenes = content.Scenes.Definitions.OrderBy(s => s.Id.FullId, StringComparer.Ordinal).ToList();
         var propCount = content.PlayerProperties.Count;
 
+        var worldSummary = RenderShopServicesAndScenes(content, allScenes, output);
         var counts = new CatalogCounts(
             allItems.Count,
             allCategories.Count,
@@ -49,9 +65,13 @@ internal static class CatalogExtractor
             allDifficulties.Count,
             propCount,
             allFactions.Count,
-            allScenes.Count);
+            allScenes.Count,
+            worldSummary.Network,
+            worldSummary.Night,
+            worldSummary.Contacts,
+            worldSummary.Services,
+            worldSummary.Destinations);
 
-        var worldSummary = RenderShopServicesAndScenes(content, allScenes, output);
         RenderHub(gameVersion, counts, worldSummary, output);
         RenderItems(allItems, allCategories, content.ItemFactory, publicApiKeys, output);
         RenderCategories(allCategories, allItems, output);
@@ -77,21 +97,24 @@ internal static class CatalogExtractor
         return (counts, sidebar);
     }
 
-    private static void RenderHub(string gameVersion, CatalogCounts c, (int Total, string Detail) world, OutputSet output)
+    private static void RenderHub(string gameVersion, CatalogCounts c, (int Total, string Detail, int Network, int Night, int Contacts, int Services, int Destinations) world, OutputSet output)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("# 内置内容目录（RID 速查）");
+        sb.AppendLine("# 内置内容目录");
         sb.AppendLine();
-        sb.AppendLine($"以下清单通过离线加载 `BaseGameContent`（基线 **`{gameVersion}`**）自动生成。可直接使用站点右上角本地搜索按 ID 或英文默认名检索。代码中 `ps::` 与 `probablystolen::` 等价。");
+        string prefixTip = MarkdownFormat.Tip("ps::", "内置来源 probablystolen:: 的简写形式");
+        sb.AppendLine($"以下清单从 `BaseGameContent` 离线加载生成，对应基线 **`{gameVersion}`**，可通过右上角搜索按 RID 或英文默认名检索。内置条目前缀统一写作 {prefixTip}。");
         sb.AppendLine();
         sb.AppendLine("| 目录 | 数量 | 说明 |");
         sb.AppendLine("| :--- | ---: | :--- |");
-        sb.AppendLine($"| [物品（Items）](/reference/catalog/items) | {c.Items} | RID、默认名、占格、基础价值、分类与公开挂载能力 |");
-        sb.AppendLine($"| [物品分类（Categories）](/reference/catalog/categories) | {c.Categories} | 全部内置分类 ID 及归属物品计数 |");
-        sb.AppendLine($"| [化学品与反应（Chemicals）](/reference/catalog/chemicals) | {c.Chemicals} | 化学品 ID、相变温度、默认粒径与扫描属性 |");
-        sb.AppendLine($"| [顾客与访客（Customers）](/reference/catalog/customers) | {c.Customers} | 顾客 ID、默认名、再访间隔与邀请/次要标记 |");
-        sb.AppendLine($"| [开局、难度、特性与属性](/reference/catalog/player-and-run) | {c.Scenarios + c.Difficulties + c.Perks + c.PlayerProperties + c.Factions} | 开局 {c.Scenarios} · 难度 {c.Difficulties} · 特性 {c.Perks} · 玩家属性 {c.PlayerProperties} · 派系 {c.Factions} |");
-        sb.AppendLine($"| [网络、服务、外出与场景](/reference/catalog/world-and-services) | {world.Total} | {world.Detail} |");
+        sb.AppendLine($"| [物品](/reference/catalog/items) | {c.Items} | 简写 RID、默认名、占格、基础价值、分类与公开挂载能力 |");
+        sb.AppendLine($"| [物品分类](/reference/catalog/categories) | {c.Categories} | 内置分类 ID 及归属物品计数 |");
+        sb.AppendLine($"| [化学品与反应](/reference/catalog/chemicals) | {c.Chemicals} | 化学品 ID、相变温度、默认粒径与扫描属性 |");
+        sb.AppendLine($"| [顾客与访客](/reference/catalog/customers) | {c.Customers} | 顾客 ID、默认名、再访间隔与邀请或次要标记 |");
+        int runTotal = c.Scenarios + c.Difficulties + c.Perks + c.PlayerProperties + c.Factions;
+        string runDetail = $"开局 {c.Scenarios} · 难度 {c.Difficulties} · 特性 {c.Perks} · 玩家属性 {c.PlayerProperties} · 派系 {c.Factions}";
+        sb.AppendLine($"| [开局、难度、特性与属性](/reference/catalog/player-and-run) | {MarkdownFormat.Tip(runTotal.ToString(), runDetail)} | {runDetail} |");
+        sb.AppendLine($"| [网络、服务、外出与场景](/reference/catalog/world-and-services) | {MarkdownFormat.Tip(world.Total.ToString(), world.Detail)} | {world.Detail} |");
         output.AddMarkdown("web/reference/catalog/index.md", sb.ToString());
     }
 
@@ -128,9 +151,12 @@ internal static class CatalogExtractor
 
         var grouped = rows.GroupBy(r => r.Group, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
         var sb = new StringBuilder();
-        sb.AppendLine($"# 内置物品（{allItems.Count}）");
+        sb.AppendLine($"# 内置物品 · {allItems.Count}");
         sb.AppendLine();
-        sb.AppendLine("按首个字母序分类分组；`公开能力` 列来自离线实例化 `ItemFactory.Create(def)` 后读取的 `IGameItem` 公开契约键（省略所有物品共有的 `IItemShape`）。");
+        string capTip = MarkdownFormat.Tip("公开能力", "离线调用 ItemFactory.Create(def) 读取的公开契约键，已省略所有物品共有的 IItemShape");
+        sb.AppendLine($"按首个字母序分类分组，{capTip}列展示各物品默认挂载的 `IGameItem` 契约。");
+        sb.AppendLine();
+        sb.AppendLine("<div class=\"po-dense-links\">");
         sb.AppendLine();
         sb.AppendLine("| 简写 RID | 默认名 | 占格 | 基础价 | 分类 | 公开能力 |");
         sb.AppendLine("| :--- | :--- | :---: | ---: | :--- | :--- |");
@@ -147,6 +173,8 @@ internal static class CatalogExtractor
                 sb.AppendLine($"| {MarkdownFormat.Code(shortRid)} | {name} | {size} | {price} | {cats} | {caps} |");
             }
         }
+        sb.AppendLine();
+        sb.AppendLine("</div>");
         output.AddMarkdown("web/reference/catalog/items.md", sb.ToString());
     }
 
@@ -279,7 +307,7 @@ internal static class CatalogExtractor
         output.AddMarkdown("web/reference/catalog/player-and-run.md", sb.ToString());
     }
 
-    private static (int Total, string Detail) RenderShopServicesAndScenes(ContentRegistration content, List<Scenes.SceneDefinition> scenes, OutputSet output)
+    private static (int Total, string Detail, int Network, int Night, int Contacts, int Services, int Destinations) RenderShopServicesAndScenes(ContentRegistration content, List<Scenes.SceneDefinition> scenes, OutputSet output)
     {
         var sb = new StringBuilder();
         sb.AppendLine("# 网络升级、服务、外出与场景");
@@ -298,7 +326,7 @@ internal static class CatalogExtractor
         output.AddMarkdown("web/reference/catalog/world-and-services.md", sb.ToString());
         int total = scenes.Count + network.Count + night.Count + contacts.Count + services.Count + destinations.Count;
         string detail = $"场景 {scenes.Count} · 网络升级 {network.Count} · 夜间服务 {night.Count} · 电话联系人 {contacts.Count} · 电话服务 {services.Count} · 外出目的地 {destinations.Count}";
-        return (total, detail);
+        return (total, detail, network.Count, night.Count, contacts.Count, services.Count, destinations.Count);
     }
 
     private static void AppendIdList(StringBuilder sb, string title, IEnumerable<ResourceId> ids)

@@ -276,6 +276,24 @@ internal static class MarkdownFormat
         return sb.ToString().Trim();
     }
 
+    public static string Tip(string label, string tip)
+    {
+        if (string.IsNullOrEmpty(tip)) return Cell(label);
+        string safeTip = tip
+            .Replace("&", "&amp;")
+            .Replace("\"", "&quot;")
+            .Replace("<", "&lt;")
+            .Replace(">", "&gt;")
+            .Replace("{", "&#123;")
+            .Replace("}", "&#125;")
+            .Replace("|", "\\|")
+            .Replace("\r\n", " ")
+            .Replace('\n', ' ')
+            .Trim();
+        string safeLabel = Cell(label);
+        return $"<span class=\"po-tip\" data-tip=\"{safeTip}\" tabindex=\"0\">{safeLabel}</span>";
+    }
+
     public static string RelPath(string repoRoot, ISymbol symbol)
     {
         var loc = symbol?.Locations.FirstOrDefault(l => l.IsInSource);

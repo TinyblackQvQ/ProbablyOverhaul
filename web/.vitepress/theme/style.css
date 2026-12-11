@@ -1,0 +1,174 @@
+:root {
+  --po-link-color: #1d4ed8;
+  --po-link-color-hover: #1e40af;
+  --po-link-underline: rgba(29, 78, 216, 0.58);
+  --po-term-color: #0f766e;
+  --po-term-color-hover: #115e59;
+  --po-term-underline: rgba(15, 118, 110, 0.58);
+  --po-card-bg: var(--vp-c-bg-elv, #ffffff);
+  --po-card-border: var(--vp-c-divider, #e2e8f0);
+  --po-card-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+  --po-ico-link: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.5 9.5l3-3'/%3E%3Cpath d='M8.5 4.5l1-1a2.12 2.12 0 1 1 3 3l-1 1'/%3E%3Cpath d='M7.5 11.5l-1 1a2.12 2.12 0 1 1-3-3l1-1'/%3E%3C/svg%3E");
+  --po-ico-external: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.5 3.5H4a1 1 0 0 0-1 1V12a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V9.5'/%3E%3Cpath d='M9.5 3h3.5v3.5'/%3E%3Cpath d='M13 3L7.5 8.5'/%3E%3C/svg%3E");
+}
+
+.dark {
+  --po-link-color: #60a5fa;
+  --po-link-color-hover: #93c5fd;
+  --po-link-underline: rgba(96, 165, 250, 0.62);
+  --po-term-color: #2dd4bf;
+  --po-term-color-hover: #5eead4;
+  --po-term-underline: rgba(45, 212, 191, 0.62);
+  --po-card-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* Content hyperlinks: dotted underline + color + leading icon */
+.vp-doc a[href]:not(.header-anchor):not(.vp-button):not(.VPButton):not(.no-link-ico) {
+  color: var(--po-link-color);
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1.25px;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--po-link-underline);
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.vp-doc a[href]:not(.header-anchor):not(.vp-button):not(.VPButton):not(.no-link-ico):hover {
+  color: var(--po-link-color-hover);
+  text-decoration-color: currentColor;
+}
+
+.vp-doc a[href]:not(.header-anchor):not(.vp-button):not(.VPButton):not(.no-link-ico)::before {
+  content: '';
+  display: inline-block;
+  width: 0.86em;
+  height: 0.86em;
+  margin-right: 0.2em;
+  vertical-align: -0.1em;
+  background-color: currentColor;
+  -webkit-mask: var(--po-ico-link) no-repeat center / contain;
+  mask: var(--po-ico-link) no-repeat center / contain;
+}
+
+.vp-doc a[href][target='_blank']:not(.header-anchor):not(.vp-button):not(.VPButton):not(.no-link-ico)::before {
+  -webkit-mask-image: var(--po-ico-external);
+  mask-image: var(--po-ico-external);
+}
+
+/* Remove VitePress default trailing external arrow so only the leading icon renders */
+.vp-doc a[href][target='_blank']::after {
+  display: none !important;
+}
+
+.vp-doc a[href]:not(.header-anchor) > code {
+  color: inherit;
+  text-decoration: inherit;
+}
+
+/* Compact leading icon inside high-density link tables (e.g. catalog/items.md) */
+.vp-doc .po-dense-links a[href]::before {
+  width: 0.72em;
+  height: 0.72em;
+  margin-right: 0.12em;
+  vertical-align: -0.07em;
+}
+
+/* Hover-only concepts & inline notes: distinct accent, dotted underline, no icon */
+.vp-doc .po-term,
+.vp-doc .po-tip {
+  color: var(--po-term-color);
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1.25px;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--po-term-underline);
+  cursor: help;
+  border-radius: 2px;
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.vp-doc .po-term:hover,
+.vp-doc .po-term:focus-visible,
+.vp-doc .po-tip:hover,
+.vp-doc .po-tip:focus-visible {
+  color: var(--po-term-color-hover);
+  text-decoration-color: currentColor;
+  outline: none;
+}
+
+.vp-doc .po-term:focus-visible,
+.vp-doc .po-tip:focus-visible {
+  box-shadow: 0 0 0 2px var(--po-term-underline);
+}
+
+.vp-doc .po-term-code > code {
+  color: inherit;
+  text-decoration: inherit;
+}
+
+/* Shared global floating card */
+.po-hover-card {
+  position: fixed;
+  z-index: 60;
+  max-width: min(340px, calc(100vw - 24px));
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--po-card-border);
+  background: var(--po-card-bg);
+  box-shadow: var(--po-card-shadow);
+  color: var(--vp-c-text-1);
+  font-size: 13px;
+  line-height: 1.55;
+  pointer-events: auto;
+}
+
+.po-hover-card__title {
+  font-weight: 600;
+  margin-bottom: 4px;
+  color: var(--po-term-color);
+}
+
+.po-hover-card__body {
+  color: var(--vp-c-text-1);
+  word-break: break-word;
+}
+
+.po-hover-card__link {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--po-link-color);
+  text-decoration: underline dotted var(--po-link-underline);
+  text-underline-offset: 2px;
+}
+
+.po-hover-card__link::before {
+  content: '';
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 0.2em;
+  vertical-align: -0.1em;
+  background-color: currentColor;
+  -webkit-mask: var(--po-ico-link) no-repeat center / contain;
+  mask: var(--po-ico-link) no-repeat center / contain;
+}
+
+.po-hover-fade-enter-active,
+.po-hover-fade-leave-active {
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+.po-hover-fade-enter-from,
+.po-hover-fade-leave-to {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .po-hover-fade-enter-active,
+  .po-hover-fade-leave-active {
+    transition: none;
+  }
+}

@@ -295,9 +295,12 @@ internal static class FlowExtractor
         // 5. Render hub page web/reference/flows/index.md.
         int aliasCount = flows.Sum(f => f.Aliases.Count);
         var hub = new StringBuilder();
-        hub.AppendLine("# 注册流索引（Flows）");
+        hub.AppendLine("# 注册流索引");
         hub.AppendLine();
-        hub.AppendLine($"当前分支基线 **`{gameVersion}`** 共注册 **`{flows.Count}`** 个去重 `ContentFlow<TWriter, TResult>`（含 `{aliasCount}` 个兼容别名），按 **9 大功能域及子板块** 分页索引。无独立注册流的子板块仅在下表标明，不生成空页。");
+        string flowSummary = aliasCount > 0
+            ? MarkdownFormat.Tip($"{flows.Count} 个去重注册流", $"另含 {aliasCount} 个兼容别名，类型均为 ContentFlow<TWriter, TResult>")
+            : MarkdownFormat.Tip($"{flows.Count} 个去重注册流", "类型均为 ContentFlow<TWriter, TResult>");
+        hub.AppendLine($"当前分支基线 **`{gameVersion}`** 共注册 **{flowSummary}**，按 **9 大功能域及子板块** 分页索引，包含独立流的板块各自生成详情页。");
         hub.AppendLine();
         hub.AppendLine("## 按功能域导航");
         hub.AppendLine();
@@ -308,18 +311,21 @@ internal static class FlowExtractor
             int rootCount = byBucket.TryGetValue(domain.Id, out var rootList) ? rootList.Count : 0;
             int totalDomain = rootCount + domain.Subdomains.Sum(s => byBucket.TryGetValue(domain.Id + "/" + s.Id, out var sl) ? sl.Count : 0);
             string domainTitle = rootCount > 0
-                ? $"[**{domain.Title}** (`{domain.Id}`)]({DomainCatalog.BucketToLink(domain.Id)})"
-                : $"**{domain.Title}** (`{domain.Id}`)";
-            hub.AppendLine($"| {domainTitle} | {(rootCount > 0 && domain.Subdomains.Count > 0 ? $"{rootCount}（域共 {totalDomain}）" : totalDomain.ToString())} | {MarkdownFormat.EscapeInlineText(domain.Summary)} |");
+                ? $"[**{domain.Title}**]({DomainCatalog.BucketToLink(domain.Id)})"
+                : $"**{MarkdownFormat.Tip(domain.Title, $"域标识：{domain.Id}")}**";
+            string domainCountText = rootCount > 0 && domain.Subdomains.Count > 0
+                ? MarkdownFormat.Tip(rootCount.ToString(), $"域共 {totalDomain} 个注册流")
+                : totalDomain.ToString();
+            hub.AppendLine($"| {domainTitle} | {domainCountText} | {MarkdownFormat.EscapeInlineText(domain.Summary)} |");
             foreach (var sub in domain.Subdomains)
             {
                 string key = domain.Id + "/" + sub.Id;
                 int count = byBucket.TryGetValue(key, out var subList) ? subList.Count : 0;
                 string label = count > 0
-                    ? $"└─ [{sub.Title} (`{key}`)]({DomainCatalog.BucketToLink(key)})"
-                    : $"└─ {sub.Title} (`{key}`)";
-                string desc = count > 0 ? sub.Summary : sub.Summary + " *(当前分支无独立流)*";
-                hub.AppendLine($"| {label} | {count} | {MarkdownFormat.EscapeInlineText(desc)} |");
+                    ? $"└─ [{sub.Title}]({DomainCatalog.BucketToLink(key)})"
+                    : $"└─ {MarkdownFormat.Tip(sub.Title, $"子板块标识：{key}")}";
+                string countText = count > 0 ? count.ToString() : MarkdownFormat.Tip("0", "当前分支暂无独立注册流");
+                hub.AppendLine($"| {label} | {countText} | {MarkdownFormat.EscapeInlineText(sub.Summary)} |");
             }
         }
 

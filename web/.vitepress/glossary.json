@@ -1,0 +1,169 @@
+[
+  {
+    "id": "rid",
+    "title": "ResourceId（RID）",
+    "summary": "全局资源标识符，格式为 source::kind/id；内置来源 probablystolen 简写为 ps。",
+    "link": "/reference/api/probablyoverhaul-resources#resourceid",
+    "aliases": ["简写 RID", "ResourceId", "RID"]
+  },
+  {
+    "id": "content-flow",
+    "title": "注册流（ContentFlow）",
+    "summary": "按依赖顺序执行的内容注册阶段；每个流提供专属写入器，阶段结束后发布只读结果。",
+    "link": "/reference/flows/",
+    "aliases": ["注册流", "ContentFlow"]
+  },
+  {
+    "id": "handler-slot",
+    "title": "HandlerSlot",
+    "summary": "允许多个来源挂载并按顺序协作的回调槽位，用于扩展业务规则。",
+    "link": "/reference/api/probablyoverhaul-content#handlerslot",
+    "aliases": ["HandlerSlot"]
+  },
+  {
+    "id": "modifiable-property",
+    "title": "ModifiableProperty",
+    "summary": "支持外部来源叠加数值修正项的属性类型，读取时汇总基础值与生效修正。",
+    "link": "/reference/api/probablyoverhaul-components#modifiableproperty-2",
+    "aliases": ["ModifiableProperty"]
+  },
+  {
+    "id": "host",
+    "title": "宿主（Host）",
+    "summary": "按作用域承载组件能力的容器，涵盖 GameRun、Player、ShopSession 与 ShopVisit。",
+    "link": "/reference/hosts/",
+    "aliases": ["运行时宿主", "宿主"]
+  },
+  {
+    "id": "exact-contract-match",
+    "title": "精确契约匹配",
+    "summary": "Get<T>() 与 TryGet<T>() 按注册时的准确类型 typeof(T) 检索组件；需要多个查询入口时逐一登记。",
+    "link": "/reference/hosts/",
+    "aliases": ["精确接口类型匹配", "精确契约匹配"]
+  },
+  {
+    "id": "passive-hook",
+    "title": "被动钩子接口",
+    "summary": "实现生命周期、持久化或更新接口的组件挂入物品后，由框架自动纳入对应管线。",
+    "link": "/reference/hosts/game-item",
+    "aliases": ["被动钩子接口", "被动钩子"]
+  },
+  {
+    "id": "base-game-content",
+    "title": "BaseGameContent",
+    "summary": "框架自带的基础游戏内容注册包，汇总内置物品、化学品、顾客、特性与店铺服务定义。",
+    "link": "/reference/catalog/",
+    "aliases": ["BaseGameContent"]
+  },
+  {
+    "id": "game-run",
+    "title": "GameRun",
+    "summary": "贯穿整局存档的运行宿主，容纳开局配置、难度、日历与全局运行组件。",
+    "link": "/reference/hosts/game-run",
+    "aliases": ["GameRun"]
+  },
+  {
+    "id": "player",
+    "title": "Player",
+    "summary": "单个玩家实例的宿主，容纳类型化属性、特性、随身背包、外出与声望组件。",
+    "link": "/reference/hosts/player",
+    "aliases": ["Player"]
+  },
+  {
+    "id": "shop-session",
+    "title": "ShopSession",
+    "summary": "单家店铺会话的宿主，容纳网格基础设施与店铺级服务组件。",
+    "link": "/reference/hosts/shop-session",
+    "aliases": ["ShopSession"]
+  },
+  {
+    "id": "shop-visit",
+    "title": "ShopVisit",
+    "summary": "顾客单次来访的宿主，容纳对话、议价、易货、委托与治安等来访组件。",
+    "link": "/reference/hosts/shop-visit",
+    "aliases": ["ShopVisit"]
+  },
+  {
+    "id": "game-item",
+    "title": "IGameItem",
+    "summary": "单个物品实例的公开契约，通过组件集合提供占格、容器、价值与玩法能力。",
+    "link": "/reference/hosts/game-item",
+    "aliases": ["IGameItem"]
+  },
+  {
+    "id": "item-builder",
+    "title": "ItemBuilder",
+    "summary": "物品实例化装配器，用于在定义回调中为单个物品实例绑定组件。",
+    "link": "/reference/api/probablyoverhaul-items#itembuilder",
+    "aliases": ["ItemBuilder"]
+  },
+  {
+    "id": "item-writer",
+    "title": "ItemWriter",
+    "summary": "Items 注册流的写入器，用于注册物品定义、扩展既有物品与设置共享组件。",
+    "link": "/reference/api/probablyoverhaul-content#itemwriter",
+    "aliases": ["ItemWriter"]
+  },
+  {
+    "id": "asset-writer",
+    "title": "AssetWriter",
+    "summary": "Assets 注册流的写入器，用于登记精灵、贴图、别名与数据文件路径。",
+    "link": "/reference/api/probablyoverhaul-resources#assetwriter",
+    "aliases": ["AssetWriter"]
+  },
+  {
+    "id": "audio-writer",
+    "title": "AudioWriter",
+    "summary": "Audio 注册流的写入器，用于登记音效文件、频道与音频解码器。",
+    "link": "/reference/api/probablyoverhaul-audio#audiowriter",
+    "aliases": ["AudioWriter"]
+  },
+  {
+    "id": "text-ref",
+    "title": "TextRef",
+    "summary": "本地化词条的动态引用句柄，读取 Value 时按当前激活语言返回对应文本。",
+    "link": "/reference/api/probablyoverhaul-i18n#textref",
+    "aliases": ["TextRef"]
+  },
+  {
+    "id": "text-catalog",
+    "title": "TextCatalog",
+    "summary": "按来源隔离的本地化词典，支持分语言注册词条与绑定 TextRef。",
+    "link": "/reference/api/probablyoverhaul-i18n#textcatalog",
+    "aliases": ["TextCatalog"]
+  },
+  {
+    "id": "state-key",
+    "title": "StateKey",
+    "summary": "有状态物品组件的持久化键名，与 SchemaVersion 搭配读写存档快照。",
+    "link": "/reference/api/probablyoverhaul-items#iitemstatecomponent",
+    "aliases": ["StateKey"]
+  },
+  {
+    "id": "event-bus",
+    "title": "EventBus",
+    "summary": "用于在模块间发布与订阅运行时事件的事件总线。",
+    "link": "/reference/api/probablyoverhaul-events#eventbus",
+    "aliases": ["EventBus"]
+  },
+  {
+    "id": "content-mod",
+    "title": "ContentMod",
+    "summary": "内容注册入口基类，通过重写 ConfigureRegistration 向各注册流提交定义。",
+    "link": "/reference/api/probablyoverhaul-content#contentmod",
+    "aliases": ["ContentMod"]
+  },
+  {
+    "id": "registration-plan",
+    "title": "RegistrationPlan",
+    "summary": "单次加载批次的注册计划，用于挂载各流的 OnRegister 回调。",
+    "link": "/reference/api/probablyoverhaul-content#registrationplan",
+    "aliases": ["RegistrationPlan"]
+  },
+  {
+    "id": "active-build",
+    "title": "ActiveBuild",
+    "summary": "清单中当前启用的构建子目录，同名资源文件可在此覆盖 Mod 根目录版本。",
+    "aliases": ["ActiveBuild"]
+  }
+]

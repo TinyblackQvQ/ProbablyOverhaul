@@ -129,9 +129,9 @@ internal static class HostExtractor
 
         // Hub page.
         var hub = new StringBuilder();
-        hub.AppendLine("# 宿主与物品能力索引（Hosts）");
+        hub.AppendLine("# 宿主与物品能力索引");
         hub.AppendLine();
-        hub.AppendLine("框架的所有运行时宿主与物品均采用**精确接口类型匹配**（`Get<T>()` / `TryGet<T>()` 按 `typeof(T)` 索引）。以下表格由 Roslyn 直接扫描 `src/` 中全部挂载调用生成，并列出挂载来源。");
+        hub.AppendLine("运行时宿主与物品均采用**精确契约匹配**。以下表格由 Roslyn 直接扫描 `src/` 中的挂载调用生成，并标注挂载来源。");
         hub.AppendLine();
         hub.AppendLine("| 宿主 | 公开挂载契约数 | 内部契约数 | 作用域说明 |");
         hub.AppendLine("| :--- | ---: | ---: | :--- |");
@@ -195,9 +195,10 @@ internal static class HostExtractor
         var priv = records.Where(r => !IsPubliclyAccessible(r.Contract)).OrderBy(r => r.Contract.Name, StringComparer.Ordinal).ToList();
 
         var sb = new StringBuilder();
-        sb.AppendLine("# IGameItem（物品组件能力）");
+        sb.AppendLine("# IGameItem 物品组件能力");
         sb.AppendLine();
-        sb.AppendLine("物品组件分为两类：**显式能力契约**（必须经 `ItemBuilder.Add<T>` / `Set<T>` 或 `ItemWriter.SetSharedComponent<T>` 登记后才能用 `item.TryGet<T>()` 查到）与**被动钩子接口**（只要实例通过任意绑定进入物品，即由框架自动收集）。");
+        string explicitTip = MarkdownFormat.Tip("显式能力契约", "经 ItemBuilder.Add<T>、Set<T> 或 ItemWriter.SetSharedComponent<T> 登记后，通过 item.TryGet<T>() 检索");
+        sb.AppendLine($"物品组件分为两类：**{explicitTip}**与**被动钩子接口**。");
         sb.AppendLine();
         sb.AppendLine($"## 1. 需显式注册的公开能力契约（{pub.Count}）");
         sb.AppendLine();

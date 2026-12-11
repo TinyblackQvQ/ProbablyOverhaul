@@ -1,6 +1,11 @@
 import { defineConfig } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
+import { readFileSync } from 'node:fs'
 import { referenceSidebar } from './reference-sidebar.generated.mjs'
+import { docsVars } from './vars.mjs'
+import { poEnhancementsPlugin } from './markdown/poEnhancements.mjs'
+
+const glossary = JSON.parse(readFileSync(new URL('./glossary.json', import.meta.url), 'utf8'))
 
 export default withMermaid(defineConfig({
   lang: 'zh-CN',
@@ -8,6 +13,11 @@ export default withMermaid(defineConfig({
   description: 'ProbablyOverhaul 模组开发手册与 API 参考',
   cleanUrls: true,
   lastUpdated: false,
+  markdown: {
+    config(md) {
+      md.use(poEnhancementsPlugin, { glossary, vars: docsVars })
+    }
+  },
   vite: {
     optimizeDeps: {
       include: [
