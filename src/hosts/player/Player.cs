@@ -19,7 +19,9 @@ public sealed class Player : StatefulComponentHost
     private readonly List<PerkBinding> bindings = new List<PerkBinding>();
     private IItemFactory inventoryFactory;
     private PlayerEffectBinding runtimeEffects;
-    public ResourceId OwnerId { get; } = new(ResourceId.VanillaSource, "owner", "player");
+    public static ResourceId DefaultOwnerId { get; } = new(ResourceId.VanillaSource, "owner", "player");
+    /// <summary>Persistent identity used when this player acquires an item.</summary>
+    public ResourceId OwnerId { get; }
     /// <summary>Active holdings across personal and shop inventories, including nested items and equipment.</summary>
     public ItemPossession HeldItems { get; }
     /// <summary>Personal storage. Viewing another shop leaves this holder attached to its player.</summary>
@@ -37,8 +39,10 @@ public sealed class Player : StatefulComponentHost
     public ItemRuntimeContext Runtime { get; private set; }
     public bool IsMounted => Runtime != null && !changing && !faulted;
 
-    private Player(PerkRegistry catalog)
+    private Player(PerkRegistry catalog, ResourceId ownerId)
     {
+        if (ownerId.Kind != "owner") throw new ArgumentException("Expected an owner ID.", nameof(ownerId));
+        OwnerId = ownerId;
         HeldItems = new ItemPossession(this);
         this.catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         if (!catalog.IsReady) throw new InvalidOperationException("Publish perk definitions before creating a player.");
@@ -46,9 +50,9 @@ public sealed class Player : StatefulComponentHost
         Perks = perks.AsReadOnly();
     }
 
-    internal static Player Assemble(PerkRegistry catalog, IEnumerable<ResourceId> startingPerks, Action<Player> assemble)
+    internal static Player Assemble(PerkRegistry catalog, ResourceId ownerId, IEnumerable<ResourceId> startingPerks, Action<Player> assemble)
     {
-        var player = new Player(catalog);
+        var player = new Player(catalog, ownerId);
         try
         {
             if (startingPerks != null)
@@ -80,8 +84,11 @@ public sealed class Player : StatefulComponentHost
     }
 
     public static Player CreateNew(PerkRegistry catalog, IEnumerable<ResourceId> startingPerks = null)
+        => CreateNew(catalog, DefaultOwnerId, startingPerks);
+
+    public static Player CreateNew(PerkRegistry catalog, ResourceId ownerId, IEnumerable<ResourceId> startingPerks = null)
     {
-        var player = Assemble(catalog, startingPerks, null);
+        var player = Assemble(catalog, ownerId, startingPerks, null);
         try
         {
             player.changing = true;
@@ -93,9 +100,12 @@ public sealed class Player : StatefulComponentHost
     }
 
     public static Player CreateNew(IRunContent content, int inventoryWidth = 24, int inventoryHeight = 10)
+        => CreateNew(content, DefaultOwnerId, inventoryWidth, inventoryHeight);
+
+    public static Player CreateNew(IRunContent content, ResourceId ownerId, int inventoryWidth = 24, int inventoryHeight = 10)
     {
         if (content == null) throw new ArgumentNullException(nameof(content));
-        var player = CreateNew(content.Perks);
+        var player = CreateNew(content.Perks, ownerId);
         player.GetOrCreateInventory(inventoryWidth, inventoryHeight, content.ItemFactory);
         return player;
     }
@@ -123,8 +133,14 @@ public sealed class Player : StatefulComponentHost
                 yield return ResourceId.Parse(id.Value<string>());
             }
         }
+        var ownerId = data["ownerId"] switch
+        {
+            null => DefaultOwnerId,
+            { Type: JTokenType.String } value => ResourceId.Parse((string)value),
+            _ => throw new ArgumentException("Expected a player owner ID.", nameof(data))
+        };
         Dictionary<string, IHostStateComponent> alreadyRead = null;
-        var restored = Assemble(catalog, ReadIds(), player =>
+        var restored = Assemble(catalog, ownerId, ReadIds(), player =>
         {
             player.inventoryFactory = factory;
             assemble?.Invoke(player);
@@ -152,7 +168,7 @@ public sealed class Player : StatefulComponentHost
         RequireChange();
         var ids = new JArray();
         foreach (var perk in perks) ids.Add(perk.Id.FullId);
-        var data = new JObject { ["perks"] = ids, ["credits"] = Credits };
+        var data = new JObject { ["ownerId"] = OwnerId.FullId, ["perks"] = ids, ["credits"] = Credits };
         WriteComponentState(data, snapshot);
         if (Inventory != null)
         {

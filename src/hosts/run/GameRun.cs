@@ -73,6 +73,11 @@ public sealed class GameRun : Components.StatefulComponentHost
         => Create(request, content, createShop, null);
 
     public static GameRun Create(NewGameRequest request, IRunContent content, Func<GameRun, ShopSession> createShop, IRunWorldCalendar sharedCalendar)
+        => Create(request, content, Player.DefaultOwnerId, createShop, sharedCalendar);
+
+    /// <summary>Create a run whose player uses the supplied identity from assembly through save and restore.</summary>
+    public static GameRun Create(NewGameRequest request, IRunContent content, ResourceId ownerId,
+        Func<GameRun, ShopSession> createShop = null, IRunWorldCalendar sharedCalendar = null)
     {
         if (request == null) throw new ArgumentNullException(nameof(request));
         if (content == null) throw new ArgumentNullException(nameof(content));
@@ -82,7 +87,7 @@ public sealed class GameRun : Components.StatefulComponentHost
             throw new ArgumentException("Opening choices must come from this content registry.", nameof(request));
         if (sharedCalendar != null && sharedCalendar.Day != 1) throw new ArgumentException("A new store starts on day one.", nameof(sharedCalendar));
         var calendar = sharedCalendar ?? content.NewGame.CreateCalendar?.Invoke();
-        var player = Player.Assemble(content.Perks, request.Perks, scenario.AssemblePlayer.Value);
+        var player = Player.Assemble(content.Perks, ownerId, request.Perks, scenario.AssemblePlayer.Value);
         var run = new GameRun(scenario, difficulty, request.SkipIntro, request.Endless, player, calendar)
         { StartingPerks = Array.AsReadOnly(request.Perks.ToArray()) };
         try
