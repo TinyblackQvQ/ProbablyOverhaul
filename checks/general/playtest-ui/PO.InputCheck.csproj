@@ -5,7 +5,7 @@
     <EnableDefaultItems>false</EnableDefaultItems>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="UiInputProbe.cs;PointerDevice.cs;ViewCapture.cs;*Scenarios.cs" />
+    <Compile Include="UiInputProbe.cs;PointerDevice.cs;ViewCapture.cs;SummaryCapture.cs;*Scenarios.cs" />
     <ProjectReference Include="../../../mod/ProbablyOverhaul.Runtime.csproj" Private="false" />
     <Reference Include="Assembly-CSharp;Assembly-CSharp-firstpass;UnityEngine.CoreModule;UnityEngine.UIModule;UnityEngine.UI;UnityEngine.Physics2DModule;UnityEngine.InputLegacyModule;UnityEngine.AudioModule;UnityEngine.ScreenCaptureModule;UnityEngine.ImageConversionModule;Unity.TextMeshPro;Newtonsoft.Json">
       <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>

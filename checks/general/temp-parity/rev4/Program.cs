@@ -12,6 +12,9 @@ void Check(bool condition, string message)
     assertions++;
 }
 
+foreach (var layout in new[] { (0,120f,28f), (8,120f,28f), (9,120f,15f), (10,112f,8f), (20,64f,8f) })
+    Check(ProbablyOverhaul.Unity.ShopRunSummary.PerkRowMetrics(layout.Item1) == (layout.Item2, layout.Item3),
+        "rev4 summary perk rows use the reference width and spacing");
 Rev4ParityChecks.Run(Check);
 Rev2DifficultyParity.Run(Check);
 using var bus = new EventBus(e => throw e);

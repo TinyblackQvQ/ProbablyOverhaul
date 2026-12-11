@@ -7,6 +7,13 @@
     "path": "checks/general/playtest-audit/resource_contracts.py"
   },
   {
+    "id": "general/package",
+    "module": "general/package",
+    "lane": "managed",
+    "driver": "project",
+    "path": "checks/general/package/PackageChecks.csproj"
+  },
+  {
     "id": "general/layers",
     "module": "general/layers",
     "lane": "public",

@@ -237,14 +237,16 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
         EventSystem.current.SetSelectedGameObject(shop.IsOutside ? null : storage.Cells[0, 0].gameObject);
         foreach (var view in views) RefreshItems(view);
         RefreshSidearm();
-        shop.TimedEndingReached += ShowEnding;
-        if (shop.Ending != null) ShowEnding();
+        shop.RunEnded += ShowEnding;
+        // Scene extensions install or replace window factories after Mount returns.
+        if (shop.Ending != null) deferredUi.Add(ShowEnding);
         languageRoot = shop.Texts.MountRoot(this);
         SceneMounted?.Invoke(this);
     }
 
     private void UpdatePointerAndCounter()
     {
+        if (Windows.IsOpen(ShopWindows.RunSummary)) return;
         bool editorOpen = gunModEditor != null && gunModEditor.IsOpen;
         bool keyboardConsumed = !editorOpen && !shop.IsOutside && !console.Visible && shop.PendingConfirmation == null &&
             !Windows.IsOpen(ShopWindows.Pause) && HandleWindowKeyboard();
@@ -409,32 +411,11 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
         return keys.ToArray();
     }
 
-    private RectTransform endingOverlay;
-
     private void ShowEnding()
     {
-        if (endingOverlay != null) return;
-        var overlay = endingOverlay = WindowUI.Stretch(root, "Shop ending");
-        overlay.gameObject.AddComponent<Image>().color = new Color(0, 0, 0, .94f);
-        string description = null;
-        if (shop.Ending.Contains("::"))
-        {
-            var ending = Resources.ResourceId.Parse(shop.Ending);
-            shop.Texts.ForSource(ending.Source).TryGet(ending.LocalId + ":description", out description);
-        }
-        var column = WindowUI.Column(overlay, "Ending", 460, string.IsNullOrEmpty(description) ? 200 : 315);
-        string key = "mech_end_" + shop.Ending + "_reason";
-        string reason = shop.Ending.Contains("::") ? shop.Texts.Bind(ProbablyOverhaul.Resources.ResourceId.Parse(shop.Ending), "reason").Value :
-            visuals.Translate?.Invoke("Mechanic", key) ?? shop.Ending;
-        WindowUI.Text(column, visuals.Font, reason, 20, 80);
-        if (!string.IsNullOrEmpty(description)) WindowUI.Text(column, visuals.Font, description, 16, 115);
-        if (shop.CanResumeAfterPurchase())
-            AddAction(column, "Continue playing", () =>
-            {
-                if (shop.ResumeAfterPurchase()) UnityEngine.Object.Destroy(overlay.gameObject);
-            });
-        var back = AddAction(column, "Return to main menu", leave);
-        EventSystem.current.SetSelectedGameObject(back.gameObject);
+        if (Windows.IsOpen(ShopWindows.RunSummary)) return;
+        if (shop.TryGet<ShopCassettePlayer>(out var deck) && deck.State == CassettePlayback.Playing) deck.TogglePlay();
+        Windows.Open(ShopWindows.RunSummary);
     }
 
     private GridView AddGrid(ShopArea area, string title, float opacity, bool framed, Sprite gridSprite = null, ShopGrid model = null, RectTransform parent = null)
@@ -773,7 +754,7 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
     {
         SceneUnmounting?.Invoke(this);
         UnbindStorageRoots();
-        shop.TimedEndingReached -= ShowEnding;
+        shop.RunEnded -= ShowEnding;
         if (root == null) { deferredUi.Clear(); runtime = null; return; }
         shop.Get<CounterSecuritySession>().ShotStarted -= OnShotStarted;
         if (counterMode != CounterViewMode.Shop) SetCounterView(CounterViewMode.Shop);

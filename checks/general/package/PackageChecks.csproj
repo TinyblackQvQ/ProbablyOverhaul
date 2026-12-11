@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RunArguments>"$(MSBuildThisFileDirectory)../../../dist/packages/ProbablyOverhaul" "$(ManagedDir)"</RunArguments>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../mod/ProbablyOverhaul.Mod.csproj" ReferenceOutputAssembly="false" />
+    <Reference Include="Assembly-CSharp;DseCecil;UnityEngine.CoreModule">
+      <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>

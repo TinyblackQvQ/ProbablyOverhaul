@@ -232,7 +232,7 @@ public partial class UnityShopScene
     internal bool IsPointerOccludedByUi(Vector2 screenPoint)
     {
         if (console?.Visible == true || shop.PendingConfirmation != null ||
-            Windows.IsOpen(ShopWindows.Pause) || Windows.IsOpen(ShopWindows.ItemMenu) || endingOverlay != null)
+            Windows.IsOpen(ShopWindows.Pause) || Windows.IsOpen(ShopWindows.ItemMenu) || Windows.IsOpen(ShopWindows.RunSummary))
             return true;
         if (EventSystem.current == null) return false;
         occlusionHits.Clear();

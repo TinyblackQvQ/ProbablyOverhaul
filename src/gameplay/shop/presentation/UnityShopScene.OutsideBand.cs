@@ -93,7 +93,7 @@ public partial class UnityShopScene
     private bool CanStartOutsideBand(Vector2 screenPoint)
     {
         if (console?.Visible == true || shop.PendingConfirmation != null ||
-            Windows.IsOpen(ShopWindows.Pause) || Windows.IsOpen(ShopWindows.ItemMenu) || endingOverlay != null)
+            Windows.IsOpen(ShopWindows.Pause) || Windows.IsOpen(ShopWindows.ItemMenu) || Windows.IsOpen(ShopWindows.RunSummary))
             return false;
         if (EventSystem.current == null) return false;
         outsideBandHits.Clear();

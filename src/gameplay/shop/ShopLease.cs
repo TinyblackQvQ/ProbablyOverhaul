@@ -7,6 +7,7 @@ namespace ProbablyOverhaul.Shop;
 /// <summary>The shop's weekly contract. The payer supplies the wallet at settlement.</summary>
 public sealed class ShopLease
 {
+    internal static readonly Resources.ResourceId Buyout = new("ps", "ending", "buyout");
     internal static readonly Resources.ResourceId MortgagePaid = new("ps", "ending", "buyout_mortgage");
     internal static readonly Resources.ResourceId Repossessed = new("ps", "ending", "repo");
     internal ShopSession Shop { get; set; }
