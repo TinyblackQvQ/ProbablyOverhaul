@@ -25,6 +25,16 @@ internal static class ContainerChecks
         var grit = catalog.Get(ResourceId.Parse("ps::chemical/organic_waste"));
         var category = content.Categories.Get(ResourceId.Parse("ps::category/water"));
         var household = content.Categories.Get(ResourceId.Parse("ps::category/household_good"));
+        using (var independent = factory.Create("add::item/graded_bottle"))
+        using (var recipient = factory.Create("ps::item/mini_bottle"))
+        {
+            var provider = independent.Get<IWaterQualityLabel>();
+            provider.SetLabel(8000, false);
+            independent.Get<ILiquidContainer>().SetAmount(water, 100_000);
+            check(independent.UnitValue == 12, "The replaced grading rule triples the four-credit contents.");
+            check(LiquidTransfer.Pour(independent, recipient) == 100_000 && provider.DisplayPurity == 7123,
+                "Emptying an independently graded bottle restores its own declaration.");
+        }
         foreach (var (id, millilitres, width, height) in new[]
         {
             ("bottled_water", 750, 1, 4), ("small_bottled_water", 450, 1, 3), ("mini_bottle", 250, 1, 2),
@@ -72,6 +82,17 @@ internal static class ContainerChecks
         var filterState = (IItemStateComponent)cartridge.Components.Get<IInletWaterFilter>();
         using var player = Player.CreateNew(content.Perks);
         using var shop = new ShopSession(player, factory);
+        using (var drain = factory.Create("ps::item/drain"))
+        using (var independent = factory.Create("add::item/graded_bottle"))
+        {
+            var grade = independent.Get<IWaterQualityLabel>();
+            grade.SetLabel(8000, false);
+            independent.Get<ILiquidContainer>().SetAmount(water, 1000);
+            check(shop.Storage.Place(drain,0,0) && shop.Storage.Place(independent,0,2) &&
+                shop.TryDropOn(ShopArea.Storage,0,2,ShopArea.Storage,0,0) &&
+                grade.DisplayPurity == 7123 && independent.Get<ILiquidContainer>().Contents.Volume == 0,
+                "The working shop drain resets the independent label when it empties the bottle.");
+        }
         shop.Storage.Place(bottle, 0, 0);
         shop.Storage.Place(cartridge, 2, 0);
         shop.Storage.Place(pitcher, 4, 0);
@@ -127,11 +148,15 @@ internal static class ContainerChecks
         check(shop.Storage.Export(bottle) && machine.TryPutItem(bottle,PurifierDefinition.ContainerIndex) && art.Art.Id.Id.EndsWith("/purifier_w") &&
             machine.TryPutItem(factory.Create("ps::item/energy_credit"),PurifierDefinition.BatteryIndex), "insert a real bottle and power cell");
         var rows = new ShopItemInfoRows();
+        content.Texts.ForSource("ps").Register(content.Texts.Locale, new System.Collections.Generic.Dictionary<string,string> {
+            ["machine/purifier:max_purity"] = "purity({0})", ["machine/purifier:removed"] = "removed({0})"
+        });
         rows.Read(root, ItemInfoView.Details);
-        check(rows.FormatText().Contains("99.01%") && !rows.FormatText().Contains("Removed last cycle"), "empty treatment history and stock purity ceiling");
+        check(rows.FormatText().Contains("purity(" + (PurifierRules.GetMaximumPurity(0)/100m).ToString("0.##") + ")") &&
+            !rows.FormatText().Contains("removed(") && machine.LastRemovedMicroliters == 0, "empty treatment history and stock purity ceiling");
         int removed = machine.RunNightlyCycle();
         rows.Read(root, ItemInfoView.Details);
-        check(removed > 0 && rows.FormatText().Contains((removed/1000m).ToString("0.#") + " mL"), "actual treatment volume in millilitres");
+        check(removed > 0 && rows.FormatText().Contains("removed(" + (removed/1000m).ToString("0.#") + ")"), "actual treatment volume in millilitres");
         long before = GC.GetAllocatedBytesForCurrentThread();
         int redraws = 0;
         for (int i = 0; i < 1000; i++) if (rows.Read(root,ItemInfoView.Details)) redraws++;
@@ -149,9 +174,23 @@ internal static class ContainerChecks
                 var catalog = items.Chemicals;
                 var water = catalog.Get(ResourceId.Parse("ps::chemical/water"));
                 var waste = catalog.Get(ResourceId.Parse("ps::chemical/organic_waste"));
+                var graded = LiquidContainerContent.DefineBottle(items, new WaterBottleOptions(ResourceId.Parse("add::item/graded_bottle"),
+                    ShapeGrid.SingleCell, 100, "test", "bottle"));
+                graded.Extend(b => b.Set<IWaterQualityLabel>(new ExternalGrade()));
+                items.Register(graded);
                 items.Register(new ItemDefinition(ResourceId.Parse("add::item/sealed"), ShapeGrid.SingleCell, builder => builder.Add<ILiquidContainer>(
                     new SealedLiquid(new GameLiquid(catalog, 20, new[] { new ChemicalAmount(water, 10_000), new ChemicalAmount(waste, 1000) })))));
             });
+    }
+    private sealed class ExternalGrade : IGradedWaterQualityLabel
+    {
+        private readonly WaterQualityGrade grade = new("external", 0, 7123, 200);
+        public int DefaultDeclaredPurity => 7123;
+        public WaterQualityGrade ResolveGrade(int purity) => grade;
+        public int DisplayPurity { get; private set; }
+        public bool Exposed { get; private set; }
+        public bool StripTested { get; set; }
+        public void SetLabel(int purity, bool exposed) { DisplayPurity = purity; Exposed = exposed; }
     }
     private sealed class SealedLiquid : ILiquidContainer
     {

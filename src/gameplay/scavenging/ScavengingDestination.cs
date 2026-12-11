@@ -39,13 +39,23 @@ public readonly struct SearchFind
     public Random Random { get; }
     private readonly Func<ResourceId, bool> drop;
     private readonly Action roll;
-    internal SearchFind(ShopSession shop, Random random, Func<ResourceId, bool> drop, Action roll)
-    { Shop = shop; Random = random; this.drop = drop; this.roll = roll; }
+    public SearchFind(ShopSession shop, Random random, Func<ResourceId, bool> drop, Action roll)
+    {
+        Shop = shop ?? throw new ArgumentNullException(nameof(shop));
+        Random = random ?? throw new ArgumentNullException(nameof(random));
+        this.drop = drop ?? throw new ArgumentNullException(nameof(drop));
+        this.roll = roll ?? throw new ArgumentNullException(nameof(roll));
+    }
     public bool DropItem(ResourceId id) => drop(id);
     public void RollItem() => roll();
 }
 
-public sealed class ScavengingDestination : OutsideDestinationDefinition
+public interface IScavengingToolDrops
+{
+    HandlerSlot<Action<SearchFind>> ToolDrops { get; }
+}
+
+public sealed class ScavengingDestination : OutsideDestinationDefinition, IScavengingToolDrops
 {
     public HandlerSlot<Func<ShopSession, SearchPreview>> Preview { get; }
 

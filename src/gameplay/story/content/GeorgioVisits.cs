@@ -76,8 +76,8 @@ internal static class GeorgioVisits
                 new DialogueChoice(StoryVisit.Text("dialog_georgio_assist_choice_accept", 50), "yes", () =>
                 {
                     shop.Player.AddCredits(-50);
-                    shop.GetMarket().StartOutingEvent(shop.Catalog.Results.Get(BuiltInFlows.OutingEvents)[OutingEvents.Key("georgio_assistance")], 3);
-                }, () => shop.Player.Credits >= 50),
+                    shop.GetOutingEvents().StartOutingEvent(shop.Catalog.Results.Get(BuiltInFlows.OutingEvents)[OutingEvents.Key("georgio_assistance")], 3);
+                }, () => shop.Player.Credits >= 50 && shop.GetOutingEvents() != null),
                 new DialogueChoice(StoryVisit.Text("dialog_georgio_loan_choice_decline"), "no") });
             if (key == "no") return new DialogueLine(Georgio, StoryVisit.Text("dialog_georgio_assist_decline_1"));
             if (key == "yes" || key == "paid") return new DialogueLine(Georgio,

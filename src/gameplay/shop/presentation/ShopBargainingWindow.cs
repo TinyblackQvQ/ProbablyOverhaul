@@ -93,7 +93,7 @@ internal sealed class ShopBargainingWindow : IShopTradeWindow
     }
     public void Refresh()
     {
-        if (visitor != Shop.CurrentVisit) { host.Close(this); return; }
+        if (visitor != Shop.CurrentVisit || !visitor.TryGet(out terms)) { host.Close(this); return; }
         buyer = Shop.CurrentCustomer?.Trade?.BuysItems == true;
         seller = Shop.HasCustomerGoods;
         int index = 0;
@@ -114,15 +114,16 @@ internal sealed class ShopBargainingWindow : IShopTradeWindow
     private void Hover(BargainOffer? offer,int percent)
     {
         bool hadHover = hovered.HasValue;
+        if (!visitor.TryGet(out terms)) { hovered = null; scene.SetControlHint(null); return; }
         hovered = offer.HasValue && terms.CanOffer(offer.Value) ? offer : null;
         hoveredRate = percent;
         ShowReputation(hovered,percent);
         if (hovered is not { } kind || terms is not IBargainForecast forecast) { if (hadHover) scene.SetControlHint(null); return; }
         string Format(string key, params object[] args) => Shop.Texts.Bind(words,key).Format(args);
-        if (kind is BargainOffer.Discount or BargainOffer.BuyingMarkup) { scene.SetControlHint(Format("always_accepted")); return; }
         var (success, leave) = forecast.Odds(kind,percent);
+        if (success == 100 && kind is (BargainOffer.Discount or BargainOffer.BuyingMarkup)) { scene.SetControlHint(Format("always_accepted")); return; }
         string hint = Format("accepts",success) + "\n" + Format("refuses",100 - success - leave);
-        if (kind is BargainOffer.Markup or BargainOffer.BuyingDiscount) hint += "\n" + Format("walks_out",leave);
+        if (leave > 0 || kind is BargainOffer.Markup or BargainOffer.BuyingDiscount) hint += "\n" + Format("walks_out",leave);
         if (visitor.GetBargainBonus() is > 0 && Shop.CurrentCustomer.Trade?.AlwaysRejectBadBargain != true)
             hint += "\n\n" + Format("deal_maker_bonus",visitor.GetBargainBonus().Value);
         scene.SetControlHint(hint);

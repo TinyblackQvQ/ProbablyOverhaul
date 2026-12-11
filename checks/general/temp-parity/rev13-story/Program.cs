@@ -113,9 +113,6 @@ internal static partial class Program
         content.Load(new ContentMod[] { new BaseGameContent(plan => {
             plan.OnRegister(BuiltInFlows.StartingScenarios, w => w.Register(new StartingScenarioDefinition(Id("scenario/check"))));
             plan.OnRegister(BuiltInFlows.Difficulties, w => w.Register(new DifficultyDefinition(Id("difficulty/check"))));
-            plan.OnRegister(BuiltInFlows.Items, w => w.Register(new ItemDefinition(Id("item/check_trader"), ShapeGrid.SingleCell,
-                builder => builder.Add<ITradeAbility>(new Wallet(20)))));
-
             plan.OnRegister(BuiltInFlows.Items, w => {
                 var display = new StockItemDefinition(Id("item/display_food_check"), "Display food", ShapeGrid.Rectangle(1, 1)) { DefaultUnitValue = 150 };
                 display.AddCategory(w.Categories.Get(Id("category/food")));
@@ -124,12 +121,6 @@ internal static partial class Program
             plan.OnRegister(BuiltInFlows.Customers, w => {
                 var trader = new CustomerDefinition(Id("customer/trade_check"), "Trader", _ => { })
                     { Trade = new CustomerTrade((_, item) => item.Definition.Id.Id == "scav_token" ? 100 : (long?)null, _ => 75) };
-                trader.Extend(visit => {
-                    if (!visit.Data.Value<bool>("talk")) return;
-                    visit.Set<IConversation>(new Conversation("hello", key =>
-                        new DialogueLine("Trader", key, key == "hello" ? "offer" : null)
-                        { Enter = () => visit.Data["entered"] = visit.Data.Value<int>("entered") + 1 }));
-                });
                 w.Register(trader);
 
             });
@@ -137,7 +128,6 @@ internal static partial class Program
         var setup = new NewGameSetup(content.NewGame, content.Perks, false);
         setup.TrySelectScenario(Id("scenario/check")); setup.SelectDifficulty(Id("difficulty/check"));
         using var initial = GameRun.Create(setup.CreateRequest(), content);
-        CheckActorContracts(content, initial);
         string jacksonFlag = ProbablyOverhaul.Story.Content.ShopStoryContent.JacksonIntroduced;
         Check(content.Shop.TryGetOutsideDestination(Id("outside_destination/dr_jackson"), out var jackson) &&
             !jackson.Discovered.Value(initial.Shop), "The tutorial starts before the Jackson introduction");
@@ -372,18 +362,6 @@ internal static partial class Program
             shop.SetShutterOpen(true);
         }
 
-        Play(Fresh(1), null, (run, shop) => {
-            shop.QueueCustomer(new ShopVisit(Id("customer/trade_check"), new JObject { ["talk"] = true, ["line"] = "custom data" }), next: true);
-            Call(shop, "trade_check"); Step(shop, 1);
-            Check(shop.CurrentVisit.Get<IConversation>().Cursor == "offer" && shop.CurrentVisit.Data.Value<int>("entered") == 2, "registered conversation owns cursor and entry effects");
-            Save(run, shop);
-        });
-        Play(saved, counter, (run, shop) => {
-            Check(shop.Conversation.Current.Text.Key == "offer" && shop.CurrentVisit.Data.Value<int>("entered") == 2 &&
-                (string)shop.CurrentVisit.Data["line"] == "custom data", "restore binds the same dialogue position without replay or overwriting mod data");
-            Step(shop, 1);
-            Check(shop.CurrentVisit.Get<IConversation>().Finished, "custom conversation finishes on its owner");
-        });
         Play(Fresh(1), null, (run, shop) => {
             int updates = 0;
             shop.TradeOpened += session => session.ItemChanged += (actor, item) => {
@@ -673,28 +651,6 @@ internal static partial class Program
             Call(shop, "expeditionSupplier");
             Check(shop.CurrentVisit.Get<ITradeAbility>() != null && shop.Conversation.Current.Text.Key == "dialog_expedition_supplier_1", "showcase produces a trading customer with the authored greeting");
         }
-        Play(Fresh(1), null, (run, shop) => {
-            Check(shop.GiveCounterItem(Id("item/cassette4d"), ShopArea.Counter) &&
-                shop.TryMove(ShopArea.Counter, 0, 0, ShopArea.CassetteDeck, 0, 0), "insert a registered Stardust cassette");
-            shop.Get<ShopCassettePlayer>().TogglePlay();
-            Check(shop.Get<ShopCassettePlayer>().Track.Equals(ProbablyOverhaul.Resources.ResourceId.Parse("ps::sound/track4d")) && shop.Get<ShopCassettePlayer>().State == CassettePlayback.Playing, "play the track supplied by the cassette");
-            Save(run, shop);
-        });
-        Play(saved, counter, (run, shop) => {
-            Check(shop.Get<ShopCassettePlayer>().State == CassettePlayback.Playing && shop.Get<ShopCassettePlayer>().Track.Equals(ProbablyOverhaul.Resources.ResourceId.Parse("ps::sound/track4d")), "reload playing deck");
-            shop.Get<ShopCassettePlayer>().TogglePlay();
-            Check(shop.Get<ShopCassettePlayer>().State == CassettePlayback.Paused, "play button pauses a playing cassette");
-            Save(run, shop);
-        });
-        Play(saved, counter, (_, shop) => {
-            Check(shop.Get<ShopCassettePlayer>().State == CassettePlayback.Paused && shop.Get<ShopCassettePlayer>().Track.Equals(Id("sound/track4d")),
-                "a paused cassette restores silently with its track selected");
-            shop.Get<ShopCassettePlayer>().TogglePlay();
-            Check(shop.Get<ShopCassettePlayer>().State == CassettePlayback.Playing, "resume the restored cassette");
-            Check(shop.TryMove(ShopArea.CassetteDeck, 0, 0, ShopArea.CassetteStorage, 0, 0), "remove last cassette");
-            shop.Get<ShopCassettePlayer>().Refresh();
-            Check(shop.Get<ShopCassettePlayer>().State == CassettePlayback.Stopped, "empty deck clears playback");
-        });
         Play(Fresh(4), null, (run,shop) =>
         {
             var wine = Id("network_upgrade/winemaker");

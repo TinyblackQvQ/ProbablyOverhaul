@@ -8,9 +8,11 @@ namespace ProbablyOverhaul.Shop;
 /// <summary>A directory call may open directly at the service choices.</summary>
 public class PhoneContactDefinition : FunctionDefinition
 {
+    private DialogueText directoryName;
+
     public long Number { get; }
     public HandlerSlot<Func<ShopSession, bool, IConversation>> Answer { get; }
-    public DialogueText DirectoryName { get; set; }
+    public DialogueText DirectoryName { get => directoryName; set { RequireEditable(); directoryName = value; } }
     /// <summary>Days until ready after a successful call. Null hides the contact from the directory.</summary>
     public HandlerSlot<Func<ShopSession, int?>> DirectoryCooldown { get; }
     private readonly string dialedKey;

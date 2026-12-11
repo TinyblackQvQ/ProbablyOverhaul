@@ -34,12 +34,18 @@ static class NewGameChecks
         var custom = new ContentRegistration(new ItemRegistry(),bus);
         var extension = new WaterOpeningMod(plan =>
         {
-            plan.OnPostRegister(BuiltInFlows.StartingScenarios,w => w.SetStartingPerkBudget(2));
+            plan.OnPostRegister(BuiltInFlows.StartingScenarios, w =>
+            {
+                w.SetStartingPerkBudget(2);
+                w.SetStartingPerkLimit(2);
+            });
             plan.OnRegister(BuiltInFlows.Perks,w => w.Register(new PerkDefinition(ResourceId.Parse("sample::perk/refund"),
                 null,null,new StartingPerkOption(-1))));
         });
         custom.Load(new ContentMod[] { new OpeningContent(),extension });
         var customDraft = new NewGameSetup(custom.NewGame,custom.Perks,false);
+        Check(customDraft.PerkLimit == 2 && new NewGameSetup(content.NewGame, content.Perks, false).PerkLimit == 4,
+            "perk slots follow the published catalog for this draft");
         customDraft.TrySelectScenario(Apprentice); customDraft.SelectDifficulty(Hard);
         Check(customDraft.TryTogglePerk(Costly) && customDraft.RemainingPoints == -1 && !customDraft.CanContinueFromPerks,"registered budget blocks overspend");
         try { customDraft.CreateRequest(); throw new Exception("Over-budget request accepted"); } catch (InvalidOperationException) { }
@@ -131,7 +137,7 @@ static class NewGameChecks
                 {
                     Check(run.Shop.IsServiceIntroduced(service), "difficulty initializes the actual shop before starting stock");
                     order.Add("stock");
-                    run.Player.AddCredits(-200);
+                    run.Player.SetCredits(400);
                     void GiveWater(ResourceId id, int volume, int pure)
                     {
                         run.Shop.AddStartingItem(id, prepare: item => {
@@ -207,7 +213,12 @@ static class NewGameChecks
             plan.OnRegister(BuiltInFlows.Difficulties, RegisterDifficulties);
         }
 
-        private void RegisterStartingScenarios(DefinitionWriter<StartingScenarioDefinition> context) => context.Register(new StartingScenarioDefinition(Apprentice));
+        private void RegisterStartingScenarios(DefinitionWriter<StartingScenarioDefinition> context)
+        {
+            context.SetStartingPerkBudget(3);
+            context.SetStartingPerkLimit(4);
+            context.Register(new StartingScenarioDefinition(Apprentice));
+        }
         private void PostStartingScenarioRegister(DefinitionWriter<StartingScenarioDefinition> context) =>
             context.Register(new StartingScenarioDefinition(Skip, title: null, description: null,
                 isAvailable: true, forceSkipIntro: true, confirmOnFirstRun: true,

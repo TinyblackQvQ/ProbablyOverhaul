@@ -17,7 +17,7 @@ internal sealed class ShowcaseVisitors
     private static readonly string[] materials = { "lowerRepairman", "scrap_byer", "maintenanceWorker" };
     private static readonly string[] household = { "spacerHouseholdItem", "youngSpacerHousehold", "familyMother" };
     private readonly ItemCategoryDefinition[] categories = new ItemCategoryDefinition[majorTypes.Length];
-    private readonly ItemCategoryDefinition energy, ration;
+    private readonly ItemCategoryDefinition energy, ration, document;
 
     internal ShowcaseVisitors(CategoryRegistry registry)
     {
@@ -25,6 +25,7 @@ internal sealed class ShowcaseVisitors
         for (int i = 0; i < categories.Length; i++) categories[i] = Find(majorTypes[i]);
         energy = Find("energy_cell");
         ration = Find("water_ration");
+        document = Find("document");
     }
 
     internal ItemCategoryDefinition LeadingCategory(ShopSession shop, out decimal stockValue)
@@ -96,6 +97,7 @@ internal sealed class ShowcaseVisitors
 
     private void AddVisitor(ShopSession shop, GenerateShopCustomers morning, ItemCategoryDefinition leading, decimal stockValue,bool display=true)
     {
+        if (leading.Id.Source != ResourceId.VanillaSource) return;
         string kind = leading.Id.Id;
         bool high = morning.Day >= 14 && stockValue >= (kind == "household_good" ? 300 : 350);
         bool medium = stockValue >= 145 || shop.Attractiveness >= 400;
@@ -123,7 +125,7 @@ internal sealed class ShowcaseVisitors
         foreach (var p in shop.Storage.Placed)
             foreach (var category in p.Item.Categories.Enumerate())
             {
-                if (category.Id.Id == "document") continue;
+                if (category.Id.Source != ResourceId.VanillaSource || ReferenceEquals(category, document)) continue;
                 counts.TryGetValue(category,out int count);
                 counts[category]=count+1;
             }

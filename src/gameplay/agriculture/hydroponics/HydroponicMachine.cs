@@ -76,6 +76,15 @@ public sealed class HydroponicDefinition : MachineDefinition
 
 public enum HydroponicNightResult { NoSeed, NoPower, NoWater, OutputBlocked, Growing, Harvested, WaterDeclined, NoProgress }
 
+/// <summary>Derived values for the actual installed modules and the current growing seed.</summary>
+public interface IHydroponicModuleStatus
+{
+    long ModuleEfficiency { get; }
+    long ModulePerformance { get; }
+    long ModuleQuality { get; }
+    IItemHydroponicSeed GrowingSeed { get; }
+}
+
 public interface IHydroponicMachine : IItemMachine
 {
     bool HasGrowingSupplies { get; }
@@ -95,7 +104,7 @@ public interface IHydroponicMachine : IItemMachine
 /// once per ripe cycle with an output maximum declared by its crop. One blocked harvest batch
 /// pauses subsequent cycles. Unplaced items are retried on night entry or when the holder exports an item. No frame scan or file I/O.
 /// </remarks>
-public sealed class HydroponicMachine : ItemMachine, IMachinePowerDraw, IModuleBreakdownReceiver, IHydroponicMachine, IWorkstationAccess, ISocketStorage, IItemDocumentStateComponent, ICheckedItemProcessor, ITurboBoostTarget, IRechargeableMachine, IItemInfoProvider
+public sealed class HydroponicMachine : ItemMachine, IMachinePowerDraw, IModuleBreakdownReceiver, IHydroponicMachine, IHydroponicModuleStatus, IWorkstationAccess, ISocketStorage, IItemDocumentStateComponent, ICheckedItemProcessor, ITurboBoostTarget, IRechargeableMachine, IItemInfoProvider
 {
     bool IModuleBreakdownReceiver.TryReplaceModule(IGameItem installed, IGameItem product) =>
         Storage.TryGetPlacement(installed, out var position) && HydroponicDefinition.Modules.ContainsIndex(position.OriginIndex) &&
@@ -235,6 +244,25 @@ public sealed class HydroponicMachine : ItemMachine, IMachinePowerDraw, IModuleB
         }
         return (efficiency, performance, quality);
     }
+    private int statusRevision = -1;
+    private long sampledAt;
+    private (long Efficiency, long Performance, long Quality) moduleStatus;
+    private (long Efficiency, long Performance, long Quality) ReadModuleStatus()
+    {
+        int version = Owner.Components.InformationVersion;
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (version != statusRevision || now - sampledAt >= System.Diagnostics.Stopwatch.Frequency)
+        {
+            moduleStatus = ModuleTotals();
+            sampledAt = now;
+            statusRevision = version;
+        }
+        return moduleStatus;
+    }
+    public long ModuleEfficiency => ReadModuleStatus().Efficiency;
+    public long ModulePerformance => ReadModuleStatus().Performance;
+    public long ModuleQuality => ReadModuleStatus().Quality;
+    public IItemHydroponicSeed GrowingSeed => GetSeed(out _) is { IsGrowing: true } seed ? seed : null;
     public int PowerDraw => RequiredPower(ModuleTotals().Efficiency);
     public int ProcessingSpeed => CalculateSteps(ModuleTotals().Performance);
     private int CalculateSteps(long performance) => (int)Math.Clamp(

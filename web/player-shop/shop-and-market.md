@@ -109,7 +109,7 @@ public readonly struct ShopPlacementRequest
 | 放置策略 | `IInventoryPlacementPolicy InventoryPlacement { get; set; }`、`bool FollowStorageLayout { get; set; }`、`InvalidatePlacementPolicy()` |
 | 交互与确认 | `RequestConfirmation(DialogueText, Func<bool>)`、`PickItems(source, select, ended)` |
 
-**按所有者查询玩法。** 房价由 `shop.Get<ShopTenancy>().PropertyPrice` 计算，租约可用 `shop.GetLease()` 查询。调查、订单、网络升级和发放文书分别通过 `ShopInvestigation`、`ShopOrderBoard`、`NetworkAccount` 和 `ShopDocuments` 组件访问。可选提供者用 `TryGet<T>` 查询。市场玩法提供 `shop.GetMarket()`，同一世界中的店铺共享这一实例。
+**按所有者查询玩法。** 房价由 `shop.Get<ShopTenancy>().PropertyPrice` 计算，租约可用 `shop.GetLease()` 查询。调查、订单、网络升级和发放文书分别通过 `ShopInvestigation`、`ShopOrderBoard`、`NetworkAccount` 和 `ShopDocuments` 组件访问。可选提供者用 `TryGet<T>` 查询。同一世界中的店铺通过 `GetMarketPrices()`、`GetMarketEvents()` 和 `GetOutingEvents()` 使用共享日历提供的能力。
 
 **注册和存读。** 在内容流中用 `writer.OnShopCreated(shop => shop.Set(new MyComponent()))` 装配每店实例。需要存档的组件实现 `IHostStateComponent`，以自己的规范资源 ID 标识状态段。店铺在装配后把对应段交给该组件读取。在顾客流用 `RegisterVisitState` 提供可选组件的构造函数。加载时只有快照内存在该组件的数据段才会构造它。等候队列和当前来访者走同一入口。
 
@@ -229,6 +229,18 @@ public sealed partial class WorldMarketCalendar
     public int CategoryPricePercent(ResourceId category);
 }
 ```
+
+### 独立世界日历
+
+在 `BuiltInFlows.StartingScenarios` 中用 `SetWorldCalendar` 注册 `IRunWorldCalendar` 工厂。每个世界的日历实例负责推进日期和读写自己的存档。店铺按需读取该实例提供的能力。
+
+| 店铺入口 | 接口 | 用途 |
+| --- | --- | --- |
+| `GetMarketPrices()` | `IMarketPrices` | 报价和委托使用当前实例的物品及类别行情，显示明细时传入回调收集各项调整。 |
+| `GetMarketEvents()` | `IMarketEventCalendar` | 提供 `MarketOccurrence` 的定义和起止日期，供报纸、店铺日历和订单使用。也接收传闻排期、市场访客生成及封路停电查询。 |
+| `GetOutingEvents()` | `IOutingEventCalendar` | 按店铺和目的地查询生效事件、剩余天数。修改条件的模组调用 `NotifyOutingConditionsChanged()` 通知日历，各店按自己的条件更新拾荒修正。 |
+
+三个接口可以单独实现。已有存档首次安装日历时，框架将空状态和存档日期传给 `Restore`，日历据此初始化自己的数据。新店在同一世界共享日历，各店分别保存当天是否已经补货和发放订单。恢复同一天的店铺不会再次发放当日订单。营业日通知通过 `OpeningMarketDay.Events` 和 `OpenedMarketDay.Events` 提供可选市场事件。兼容入口 `GetMarket()` 可用于显式读取内置日历。
 
 ### 网络升级的持续权益
 

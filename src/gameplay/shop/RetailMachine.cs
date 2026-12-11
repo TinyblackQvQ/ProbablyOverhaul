@@ -128,19 +128,33 @@ internal sealed class RetailMachine : Workstation, IMachinePowerDraw, IRetailFac
     public void Install(int charge)
     {
         if (Storage.GetSlot(1).Item!=null) throw new InvalidOperationException("This facility already has a core.");
-        var core=factory.Create(def.Core);
-        try { if (!Storage.TryPutSingle(core,1)) throw new InvalidOperationException("Cannot install the facility core."); }
-        finally { if (!core.IsHeld()) core.Destroy(); }
-        if (charge<=0) return;
-        var cell=factory.Create(StockItem.Item("energy_credit"));
+        using var transfer = ItemPossession.BeginTransfer();
+        var core = factory.Create(def.Core);
+        IGameItem cell = null;
         try
         {
-            var power=cell.Get<IItemPower>();
-            if (power is StoredItemPower supply && !power.TrySupply(supply.Charge-Math.Min(charge,supply.Charge)))
-                throw new InvalidOperationException("Cannot prepare starting power.");
-            if (!TryPutItem(cell,0)) throw new InvalidOperationException("Cannot install the starting power cell.");
+            if (charge > 0)
+            {
+                cell = factory.Create(StockItem.Item("energy_credit"));
+                var power = cell.Get<IItemPower>();
+                int available = power.Available;
+                if (available > charge && !power.TrySupply(available - charge))
+                    throw new InvalidOperationException("Cannot prepare starting power.");
+            }
+            if (!Storage.TryPutSingle(core,1)) throw new InvalidOperationException("Cannot install the facility core.");
+            if (cell != null && !TryPutItem(cell,0)) throw new InvalidOperationException("Cannot install the starting power cell.");
         }
-        finally { if (!cell.IsHeld()) cell.Destroy(); }
+        catch
+        {
+            if (cell != null && ReferenceEquals(Storage.GetSlot(0).Item, cell)) Storage.TryExport(0, out _);
+            if (ReferenceEquals(Storage.GetSlot(1).Item, core)) Storage.TryExport(1, out _);
+            throw;
+        }
+        finally
+        {
+            if (cell != null && !cell.IsHeld()) cell.Destroy();
+            if (!core.IsHeld()) core.Destroy();
+        }
     }
     public bool CanUpgrade(bool capacity)=>!Busy && (capacity ? !def.Fountain && Rows<12 : Appeal<100);
     public bool Upgrade(bool capacity,IGameItem part)

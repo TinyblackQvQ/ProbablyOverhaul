@@ -7,15 +7,17 @@ namespace ProbablyOverhaul.Shop;
 
 public readonly struct OpeningMarketDay
 {
-    public WorldMarketCalendar Calendar { get; }
+    public IMarketEventCalendar Events { get; }
+    public WorldMarketCalendar Calendar => Events as WorldMarketCalendar;
     public bool FirstDay { get; }
-    internal OpeningMarketDay(WorldMarketCalendar calendar, bool firstDay) { Calendar = calendar; FirstDay = firstDay; }
+    internal OpeningMarketDay(IMarketEventCalendar calendar, bool firstDay) { Events = calendar; FirstDay = firstDay; }
 }
 
 public readonly struct OpenedMarketDay
 {
-    public WorldMarketCalendar Calendar { get; }
-    internal OpenedMarketDay(WorldMarketCalendar calendar) => Calendar = calendar;
+    public IMarketEventCalendar Events { get; }
+    public WorldMarketCalendar Calendar => Events as WorldMarketCalendar;
+    internal OpenedMarketDay(IMarketEventCalendar calendar) => Events = calendar;
 }
 
 /// <summary>Tracks delivery of a shared world's daily market to this particular shop.</summary>
@@ -29,7 +31,7 @@ public sealed class ShopMarketDay : IHostStateComponent
     internal ShopMarketDay(ShopSession owner) => this.owner = owner;
     JObject IHostStateComponent.SaveState(IItemFactory factory) => new JObject { ["day"] = Day };
     void IHostStateComponent.RestoreState(JObject data, IItemFactory factory) => Day = (int)data["day"];
-    internal void Begin(WorldMarketCalendar calendar)
+    internal void Begin(IMarketEventCalendar calendar)
     {
         if (Day >= owner.Day) return;
         owner.Events.Publish(new OpeningMarketDay(calendar, Day == 0));

@@ -53,7 +53,7 @@ public sealed partial class RasMachine : IRechargeableMachine, ICheckedItemProce
 
     public void Recharge(int amount) => PowerCharging.ChargeBattery(GetSlot(0).Item, amount);
     public AnimalEnclosure Enclosure => new AnimalEnclosure(Storage, SlotsDefinition.Tank);
-    internal void GetTankCondition(out bool hasWaterTank, out float waterRatio, out float wastePercent, out bool powered)
+    public void GetTankCondition(out bool hasWaterTank, out float waterRatio, out float wastePercent, out bool powered)
     {
         var waterItem = GetSlot(1).Item;
         hasWaterTank = waterItem != null;
@@ -100,7 +100,7 @@ public sealed partial class RasMachine : IRechargeableMachine, ICheckedItemProce
         finally { processing = false; }
     }
 
-    internal ProcessCheck ProcessTank(bool execute)
+    public ProcessCheck ProcessTank(bool execute)
     {
         bool hasStock = false, hasLive = false;
         float carcassWaste = 0;
@@ -156,7 +156,7 @@ public sealed partial class RasMachine : IRechargeableMachine, ICheckedItemProce
             var load = fish.WaterLoad;
             waste += load.WasteMl;
             if (fish.Dead) continue;
-            if (fish is not FishStock fishStock || fishStock.Species.UsesStandardRemediation)
+            if (fish.UsesStandardRemediation)
                 remediation += load.RemediationMl;
             demand += load.WaterDemandMl;
         }
@@ -197,17 +197,29 @@ public static class RasWaterCycle
                 writer.Register(new RasRemediationRule(rule.Id, rule.ChemicalId, rule.FloorBasisPoints, rule.Priority));
         });
 
-    private static RasRemediationRule Rule(string name, int floor, int priority) =>
-        new(new ResourceId(ResourceId.VanillaSource, "ras_remediation", name), Id(name), floor, priority);
+    private static RasRemediationRule Rule(string name, int floor, int priority)
+    {
+        var rule = new RasRemediationRule(new ResourceId(ResourceId.VanillaSource, "ras_remediation", name), Id(name), floor, priority);
+        rule.Freeze();
+        return rule;
+    }
 
     private static ResourceId Id(string name) => new ResourceId(ResourceId.VanillaSource, "chemical", name);
 
     public static float Treat(RasTreatmentContext context) =>
-        Treat(context.Liquid, context.WasteMl, context.RemediationMl, (RasMachine)context.Machine,
-            context.Powered, context.TankCapacityMicrolitres, context.Residents);
+        Treat(context, context.Machine is IItemOwnedComponent { Owner.Definition: RasDefinition definition }
+            ? definition.RemediationRules : DefaultRules);
+
+    internal static float Treat(RasTreatmentContext context, IReadOnlyList<RasRemediationRule> rules) => context.Liquid == null ? 0 :
+        Treat(context.Liquid, context.WasteMl, context.RemediationMl, context.Machine, context.Powered,
+            context.TankCapacityMicrolitres, context.Residents, rules);
 
     public static float Treat(ILiquidContainer liquid, float wasteMl, float remediationMl, RasMachine machine,
-        bool powered, int tankCapacity, IReadOnlyList<IGameItem> residents = null)
+        bool powered, int tankCapacity, IReadOnlyList<IGameItem> residents = null) =>
+        Treat(new RasTreatmentContext(machine, liquid, wasteMl, remediationMl, powered, tankCapacity, residents));
+
+    private static float Treat(ILiquidContainer liquid, float wasteMl, float remediationMl, IRasMachine machine,
+        bool powered, int tankCapacity, IReadOnlyList<IGameItem> residents, IReadOnlyList<RasRemediationRule> rules)
     {
         var current = liquid.Contents;
         var catalog = current.Catalog;
@@ -228,7 +240,6 @@ public static class RasWaterCycle
         int extra = Math.Min(produced - converted, tankCapacity - sample.GetAmount(waste));
         if (extra > 0) sample.SetAmount(waste, sample.GetAmount(waste) + extra);
         int clean = sample.GetAmount(water), capacity = AnimalChance.Round(remediationMl * 1000);
-        var rules = ((RasDefinition)machine.Definition).RemediationRules;
         if (capacity > 0 && clean > 0)
             for (int i = 0; i < rules.Count; i++)
             {
@@ -243,14 +254,13 @@ public static class RasWaterCycle
             }
         if (residents != null)
             for (int i = 0; i < residents.Count; i++)
-                if (residents[i].TryGet<FishStock>(out var fishStock) && !fishStock.Dead)
-                    fishStock.Species.TankTreatHandler.Value(new FishTankTreatmentContext(
-                        fishStock, sample, Convert, powered, tankCapacity));
+                if (residents[i].TryGet<IAquaticStock>(out var resident) && !resident.Dead)
+                    resident.TreatWater(sample, Convert, powered, tankCapacity);
         Action consumeFilterWear = null;
         if (powered)
             for (int i = 0; i < machine.SlotsDefinition.FilterCount; i++)
             {
-                var item = machine.GetSlot(2 + i).Item;
+                var item = machine.GetSlot(machine.SlotsDefinition.Index(RasSlotRole.Filter, i))?.Item;
                 if (item == null || !item.TryGet<IWaterFilter>(out var filter)) continue;
                 consumeFilterWear += filter.Prepare(sample, (substance, amount) => Convert(substance, water, amount));
             }

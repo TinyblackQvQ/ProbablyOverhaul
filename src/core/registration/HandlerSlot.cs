@@ -9,7 +9,13 @@ public abstract class FunctionDefinition : IContentDefinition
     public ResourceId Id { get; }
     internal ContentFlow OwningFlow { get; private set; }
     internal object RegistrationBatch { get; private set; }
+    private bool frozen;
     protected FunctionDefinition(ResourceId id) => Id = id;
+    protected void RequireEditable()
+    {
+        if (frozen) throw new InvalidOperationException("The published definition cannot be edited: " + Id);
+    }
+    internal void Freeze() => frozen = true;
 
     internal void RequireRegistration(ContentFlow flow, object batch)
     {
@@ -43,9 +49,10 @@ public abstract class HandlerSlot
     { Owner = owner; Key = key; BindingOwner = bindingOwner; IsBound = isBound; Flow = flow; Batch = batch; }
 }
 
-public sealed class HandlerSlot<T> : HandlerSlot where T : Delegate
+public class HandlerSlot<T> : HandlerSlot where T : Delegate
 {
     public T Value { get; internal set; }
+    internal virtual HandlerSlot<T> ForWriter(FunctionWriter writer) => this;
     internal HandlerSlot(IContentDefinition owner, string key, T value, object bindingOwner = null, Func<bool> isBound = null)
         : base(owner, key, bindingOwner, isBound) { Value = value; }
     internal HandlerSlot(ContentFlow flow, object batch, string key, T value)

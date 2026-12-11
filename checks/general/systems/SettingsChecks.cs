@@ -5,8 +5,12 @@ using System.Threading;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Events;
 using ProbablyOverhaul.Items;
+using ProbablyOverhaul.Presentation;
+using ProbablyOverhaul.Scenes;
+using ProbablyOverhaul.Runtime;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Settings;
+using ProbablyOverhaul.Adapters.Vanilla;
 using Newtonsoft.Json.Linq;
 
 static class SettingsChecks
@@ -16,8 +20,142 @@ static class SettingsChecks
     internal static void Run()
     {
         int before = Verify.Count;
-        CheckLifecycle(); CheckValues(); CheckErrors();
+        CheckLifecycle(); CheckValues(); CheckErrors(); CheckCommitNotifications(); CheckNativeBatchFailure(); CheckRegistryIsolation(); CheckWindowRetry(); CheckSettingSlots();
         Console.WriteLine($"SETTINGS PASS {Verify.Count - before} assertions.");
+    }
+    sealed class ExternalSlot : ISettingSlot
+    {
+        public Type DataType => BoxedData.GetType();
+        public object BoxedData { get; }
+        internal ExternalSlot(object descriptor) => BoxedData = descriptor;
+    }
+    static void CheckSettingSlots()
+    {
+        var choices = new ExternalSlot(new ChoiceSetting { FormatOption = n => "[" + n + "]" });
+        var count = new Setting<int>(Id("test::setting/count"), 5, allowedValues: new[] { 5, 20 }) { Slot = choices };
+        var mode = new Setting<string>(Id("test::setting/mode"), "a", allowedValues: new[] { "a", "b" }) { Slot = choices };
+        foreach (var setting in new Setting[] { count, mode })
+        {
+            Verify.That(ChoiceSetting.TryRead(setting, true, out var values, out var descriptor) && values.Count == 2 &&
+                descriptor.FormatOption(values[0]) == "[" + setting.BoxedConfiguredValue + "]",
+                "the native integer/string defaults yield to the explicitly supplied choice and formatter");
+        }
+        var price = new Setting<decimal>(Id("test::setting/price"), 600m)
+        { Slot = new ExternalSlot(new FloatSetting { Min = 500, Max = 900 }) };
+        Verify.That(VanillaSettingsBridge.ApplyInputValue(price, "1000") && price.ConfiguredValue == 900,
+            "external slot enforces its range on the native numeric input");
+    }
+    sealed class TestScene : IWindowScene, IWindow
+    {
+        public WindowHost Windows { get; private set; }
+        public void Mount(ItemRuntimeContext runtime) { }
+        public void Mount(WindowHost host) => Windows = host;
+        public void Unmount() => Windows = null;
+    }
+    static void CheckWindowRetry()
+    {
+        var scene = new TestScene();
+        bool fail = true;
+        using var host = new WindowHost(scene, () => { if (fail) throw new InvalidOperationException("raise"); });
+        var id = Id("test::window/retry");
+        host.Register(id, () => scene);
+        Verify.Throws<InvalidOperationException>(() => host.Open(id));
+        Verify.That(!host.IsOpen(id) && host.Count == 0, "failed placement clears the named window");
+        fail = false;
+        Verify.That(ReferenceEquals(host.Open(id), scene) && ReferenceEquals(scene.Windows, host) && host.Close(id),
+            "retry really mounts the window and it can close");
+    }
+    static void CheckRegistryIsolation()
+    {
+        var first = new SettingsRegistry();
+        var second = new SettingsRegistry();
+        var group = first.RegisterGroup(Id("test::setting_group/root"));
+        var other = first.RegisterGroup(Id("test::setting_group/other"));
+        var setting = first.Register(new Setting<int>(Id("test::setting/shown"), 3));
+        var replaced = first.Register(new Setting<int>(setting.Id, 4, group: group) { ShowInGameOptions = true });
+        Verify.That(ReferenceEquals(replaced, setting) && setting.ShowInGameOptions, "stable setting handle takes the replacement visibility");
+        first.CompleteRegistration();
+        first.ApplyStartup();
+        setting.SetValue(27);
+        first.ApplyChanges();
+        Verify.Throws<InvalidOperationException>(() => second.Register(setting));
+        Verify.Throws<InvalidOperationException>(() => setting.Group = other);
+        Verify.Throws<InvalidOperationException>(() => group.Parent = other);
+        Verify.That(group.Settings.Count == 1 && other.Settings.Count == 0 && setting.ConfiguredValue == 27 && setting.AppliedValue == 27,
+            "rejected metadata and cross-registry writes preserve the published index and settings");
+        using var events = new EventBus(error => throw error);
+        var registryA = new ContentRegistration(new ItemRegistry(), events);
+        var registryB = new ContentRegistration(new ItemRegistry(), events);
+        var sequence = new List<string>();
+        Mod Renderer(string label) => new Mod("ps") { SettingsAction = writer => {
+            SettingControlRegistry.RegisterValueType<int>(_ => sequence.Add(label));
+        } };
+        registryA.Load(new[] { Renderer("A") });
+        registryB.Load(new[] { Renderer("B") });
+        Verify.That(registryA.Settings.Controls.TryResolve(setting, out var a) && registryB.Settings.Controls.TryResolve(setting, out _),
+            "legacy renderer registration resolves against the active settings callback");
+        registryB.Settings.Controls.TryResolve(setting, out var b);
+        a(null); b(null); a(null);
+        Verify.That(string.Join("", sequence) == "ABA", "each published registry keeps its own renderer");
+        Verify.Throws<InvalidOperationException>(() => registryA.Settings.Controls.RegisterValueType<int>(_ => { }));
+    }
+    static void CheckCommitNotifications()
+    {
+        var registry = new SettingsRegistry();
+        var restart = registry.Register(new Setting<bool>(Id("test::setting/restart_only"), false, requiresRestart: true));
+        registry.CompleteRegistration();
+        registry.ApplyStartup();
+        int commits = 0;
+        bool nativeValue = false;
+        registry.ChangesCommitted += () => { commits++; nativeValue = restart.ConfiguredValue; };
+        var snapshot = registry.SaveData();
+        restart.SetValue(true);
+        registry.ReadData(snapshot);
+        Verify.That(commits == 0 && !nativeValue && !restart.ConfiguredValue, "editing and cancelling leave the committed value untouched");
+        restart.SetValue(true);
+        Verify.That(registry.ApplyChanges() == 0 && !restart.AppliedValue && nativeValue && commits == 1,
+            "commit publishes restart-only values while leaving their live effects for the next launch");
+    }
+    static void CheckNativeBatchFailure()
+    {
+        var registry = new SettingsRegistry();
+        var first = registry.Register(new Setting<int>(Id("test::setting/first"), 1));
+        var middle = registry.Register(new Setting<int>(Id("test::setting/middle"), 2, validate: value => value < 10));
+        var last = registry.Register(new Setting<int>(Id("test::setting/last"), 3));
+        registry.CompleteRegistration();
+        registry.ApplyStartup();
+        var settings = new[] { first, middle, last };
+        var native = new[] { 4, 20, 6 };
+        var bindings = new VanillaSettingsBridge.BoundModEntry[settings.Length];
+        for (int i = 0; i < bindings.Length; i++)
+        {
+            int index = i;
+            var setting = settings[i];
+            bindings[i] = new VanillaSettingsBridge.BoundModEntry
+            {
+                Setting = setting,
+                PullFromConfig = () => setting.SetValue(native[index]),
+                PushToConfig = () => native[index] = setting.ConfiguredValue
+            };
+        }
+        JObject saved = null;
+        void Save() { registry.ApplyChanges(); saved = registry.SaveData(); }
+        try
+        {
+            VanillaSettingsBridge.ApplyModConfigEntries(bindings, Save);
+            throw new Exception("Missing rejected native setting error");
+        }
+        catch (AggregateException error)
+        {
+            Verify.That(error.InnerExceptions.Count == 1 && error.InnerException.InnerException is ArgumentException,
+                "native batch preserves the validation error");
+        }
+        Verify.That(native[1] == 2 && first.AppliedValue == 4 && last.AppliedValue == 6 &&
+            saved.Value<int>(first.Id.FullId) == 4 && saved.Value<int>(middle.Id.FullId) == 2 && saved.Value<int>(last.Id.FullId) == 6,
+            "invalid native input is corrected and surrounding valid values are applied and saved");
+        native[1] = 7;
+        VanillaSettingsBridge.ApplyModConfigEntries(bindings, Save);
+        Verify.That(middle.AppliedValue == 7 && saved.Value<int>(middle.Id.FullId) == 7, "a corrected native setting is retryable");
     }
     static void CheckLifecycle()
     {

@@ -393,7 +393,7 @@ def main():
         exports.append(str(path))
     subprocess.run(['dotnet','build','checks/Validation.csproj','-m:1','-nr:false','-c','Release','-p:CheckSuite=general/playtest-audit',
                     '-p:GameDir='+str(args.game_data.resolve().parent),'-v:q'],cwd=ROOT,check=True)
-    assembly = ROOT/'dist/bin/Validation/Release/general/playtest-audit/net7.0/ProbablyOverhaul.Validation.dll'
+    assembly = ROOT/'dist/bin/Validation/Release/general/playtest-audit/net10.0/ProbablyOverhaul.Validation.dll'
     subprocess.run(['dotnet',str(assembly),str(args.game_data/'Managed'),str(args.output/'content.json'),*exports],check=True)
     content = json.loads((args.output/'content.json').read_text(encoding='utf-8'))
     catalog_failures = write_coverage(args.rev13, evidence, registration_directories, content['items'], args.output)

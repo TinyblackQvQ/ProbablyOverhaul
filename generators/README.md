@@ -1,6 +1,6 @@
 # 用特性登记 Mod 内容
 
-在 Mod 的项目中照常引用 ProbablyOverhaul，再导入本目录的 `ContentEntries.props`。路径相对于 Mod 的项目文件。使用 `dotnet build` 时，项目会用本机 .NET SDK 的 Roslyn 编译并加载生成器。这里验证过的工具链是 .NET SDK 7.0.401、C# 10 和目标为 netstandard2.1 的 Mod。随游戏分发的仍是 Mod DLL 及其运行时依赖。
+在 Mod 的项目中照常引用 ProbablyOverhaul，再导入本目录的 `ContentEntries.props`。路径相对于 Mod 的项目文件。使用 `dotnet build` 时，项目会用本机 .NET SDK 的 Roslyn 编译并加载生成器。本仓库 CI 使用 `global.json` 固定的 .NET SDK 10.0.405 验证生成器；源码语言版本为 C# 10，Mod 目标仍是 netstandard2.1。随游戏分发的仍是 Mod DLL 及其运行时依赖。
 
 ```xml
 <Import Project="../ProbablyOverhaul/generators/ContentEntries.props" />

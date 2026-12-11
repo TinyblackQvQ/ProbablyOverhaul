@@ -6,7 +6,7 @@ using ProbablyOverhaul.Shop;
 namespace ProbablyOverhaul.Machines;
 
 /// <summary>REV13 power, module, process and manual sections, backed by the current machine inventory.</summary>
-public class MachineServicePanel : IMachineInventoryPanel, IMachineSectionLayout
+public class MachineServicePanel : IMachineInventoryPanel, IMachineSectionLayout, IItemContentBinding
 {
     private static readonly ShopSpriteReference PowerIcon = new("Window/machinery", "icon_power"), NoteIcon = new("Window/machinery", "icon_note");
     private static readonly ShopSpriteReference EmptyBattery = new("Items/items_tool", "battery100"), EmptyNote = new("Items/items_tool", "postit");
@@ -17,6 +17,14 @@ public class MachineServicePanel : IMachineInventoryPanel, IMachineSectionLayout
     private readonly ShopSpriteReference processBackdrop;
     private readonly MachineSectionType processType;
     private MachineSectionLayout sectionLayout;
+    private Content.PublishedDefinitions<MachineSectionType> sectionTypes;
+    void IItemContentBinding.BindContent(Content.FlowResults content)
+    {
+        sectionTypes = content.Get(Content.BuiltInFlows.MachineSectionTypes);
+        sectionLayout = null;
+    }
+    private MachineSectionType Resolve(MachineSectionType type) =>
+        sectionTypes != null && sectionTypes.TryGet(type.Id, out var registered) ? registered : type;
     public MachineServicePanel(Func<SlotStorage> storage, SlotGrid modules, SlotGrid process, int manual, string processLabel,
         ShopSpriteReference processBackdrop = null, MachineSectionType processType = null, Func<IItemSlotTransfer> transfer = null)
     {
@@ -34,10 +42,10 @@ public class MachineServicePanel : IMachineInventoryPanel, IMachineSectionLayout
 
     private MachineSectionLayout EnsureLayout() => sectionLayout ??= new MachineSectionLayout(new SlotsHandler[]
     {
-        new GridSlotsHandler(storage, new SlotGrid(0, 1, 1), MachineSectionTypes.Power, null, transfer),
-        new GridSlotsHandler(storage, modules, MachineSectionTypes.Modules, null, transfer),
-        new GridSlotsHandler(storage, process, processType ?? MachineSectionTypes.Infer(processLabel, process), null, transfer),
-        new GridSlotsHandler(storage, note, MachineSectionTypes.Manual, null, transfer)
+        new GridSlotsHandler(storage, new SlotGrid(0, 1, 1), Resolve(MachineSectionTypes.Power), null, transfer),
+        new GridSlotsHandler(storage, modules, Resolve(MachineSectionTypes.Modules), null, transfer),
+        new GridSlotsHandler(storage, process, Resolve(processType ?? MachineSectionTypes.Infer(processLabel, process)), null, transfer),
+        new GridSlotsHandler(storage, note, Resolve(MachineSectionTypes.Manual), null, transfer)
     });
 
     public IReadOnlyDictionary<MachineSectionType, SlotsHandler> Sections => EnsureLayout().Sections;

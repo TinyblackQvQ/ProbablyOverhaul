@@ -40,6 +40,14 @@ internal static class BatchFourChecks
         var factory = content.ItemFactory;
         IGameItem Item(string name) => factory.Create("ps::item/"+name);
         var genes = content.Results.Get(AgricultureFlows.PlantGenes);
+        content.Texts.ForSource("ps").Register(content.Texts.Locale, new System.Collections.Generic.Dictionary<string,string> {
+            ["plant_gene/unappetizing:name"] = "conflicting-gene",
+            ["localization/Mechanic:mech_dna_effect_sell_price"] = "sale({0})",
+            ["localization/Mechanic:mech_dna_trait_complexity"] = "cost({0})",
+            ["localization/Mechanic:mech_dna_block_both_filters"] = "incompatible-filters",
+            ["localization/Mechanic:mech_machine_required_work"] = "work",
+            ["item/plant_dna_manipulator:chance"] = "chance:{0}"
+        });
         var gene = genes[ResourceId.Parse("ps::plant_gene/fast_grower")];
         bool Cycle(IGameItem machine) => machine.Get<IItemProcessor>().ProcessOnce(ItemProcessTrigger.Overnight);
         using (var seed = Item("fillerweed_seed"))
@@ -87,10 +95,12 @@ internal static class BatchFourChecks
         }
         using (var disk = Item("plant_dna_disk"))
         {
-            check(disk.Get<IPlantDnaDisk>().TryWrite(genes[ResourceId.Parse("ps::plant_gene/delicious")],2,2),"write a rank II trait");
+            var taste = genes[ResourceId.Parse("ps::plant_gene/delicious")];
+            check(disk.Get<IPlantDnaDisk>().TryWrite(taste,2,2),"write a rank II trait");
             var lines = TooltipRows.Read(disk);
-            check(lines.Any(line => line.EndsWith(" II")) && lines.Any(line => line.Contains("25%")) &&
-                lines.Any(line => line.Contains("unappetizing")) && lines.Any(line => line.Contains("+3")),
+            var bonus = Math.Round(((IPlantAttributeGene)taste).Percent(PlantAttribute.Taste,2));
+            check(lines.Any(line => line.EndsWith(" II")) && lines.Contains($"sale({bonus:+0;-0;0}%)") &&
+                lines.Any(line => line.Contains("conflicting-gene")) && lines.Contains($"cost({taste.Complexity:+0;-0;+0})"),
                 "the disk describes its rank, ranked price contribution, complexity and conflicting gene");
         }
         using (var dna = Item("plant_dna_manipulator"))
@@ -146,7 +156,7 @@ internal static class BatchFourChecks
             check(!Cycle(machine) && charge.CanSupply(100),"negative filter cannot extract the only positive trait or spend a charge");
             int positive = Install(Item("dna_manipulator_module_positive_filter"));
             var blocked = TooltipRows.Read(machine);
-            check(blocked.Any(line => line.Contains("two extraction filters")) && !Cycle(machine) && charge.CanSupply(100),
+            check(blocked.Any(line => line.Contains("incompatible-filters")) && !Cycle(machine) && charge.CanSupply(100),
                 "preview and execution agree that opposing filters block extraction without drawing power");
             check(slots.TryExportItem(filter,out var removed),"idle negative filter can be removed");
             removed.Destroy();
@@ -166,7 +176,8 @@ internal static class BatchFourChecks
                 b => b.Add<IMachineModule>(new PrecisionPower()))));
             genome.SetRank(genes[ResourceId.Parse("ps::plant_gene/slow_grower")],1);
             var planned = TooltipRows.Read(machine);
-            check(planned.Any(line => line.Contains("Required work")) && planned.Any(line => line.Contains("Success chance")) &&
+            check(planned.Any(line => line.StartsWith("work ") && int.TryParse(line.Substring(5), out var work) && work > 0) &&
+                planned.Any(line => line.StartsWith("chance:") && int.TryParse(line.Substring(7), out var chance) && chance is > 0 and <= 100) &&
                 charge.CanSupply(100), "idle preview estimates work and chance without starting the job");
             var disk = blank.Get<IPlantDnaDisk>();
             for (int i = 0; i < 20 && disk.Gene == null; i++) check(Cycle(machine),"precision extraction makes progress");

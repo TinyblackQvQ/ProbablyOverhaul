@@ -8,7 +8,7 @@ namespace ProbablyOverhaul.Scavenging;
 public sealed class ScavengingConditions : IHostComponentLifetime
 {
     private readonly ShopSession shop;
-    private readonly WorldMarketCalendar calendar;
+    private readonly IOutingEventCalendar calendar;
     public IWritableBaseProperty<int> ExtraAttempts { get; } = new ModifiableProperty<int>(0, static (a, b) => checked(a + b));
     public IWritableBaseProperty<decimal> RiskMultiplier { get; } = new ModifiableProperty<decimal>(1m, static (a, b) => checked(a * b),
         static value => { if (value < 0) throw new ArgumentOutOfRangeException(nameof(value)); });
@@ -16,9 +16,10 @@ public sealed class ScavengingConditions : IHostComponentLifetime
     internal ScavengingConditions(ShopSession shop)
     {
         this.shop = shop;
-        calendar = shop.GetMarket();
+        calendar = shop.GetOutingEvents();
         if (calendar == null) return;
         calendar.OutingConditionsChanged += Refresh;
+        shop.SnapshotRestored += Refresh;
         try
         {
             access = shop.Events.Subscribe<NetworkAccessChanged>(_ => Refresh());
@@ -26,6 +27,7 @@ public sealed class ScavengingConditions : IHostComponentLifetime
         }
         catch
         {
+            shop.SnapshotRestored -= Refresh;
             calendar.OutingConditionsChanged -= Refresh;
             access?.Dispose();
             throw;
@@ -50,6 +52,7 @@ public sealed class ScavengingConditions : IHostComponentLifetime
     public void OnRemoved()
     {
         if (calendar == null) return;
+        shop.SnapshotRestored -= Refresh;
         calendar.OutingConditionsChanged -= Refresh;
         access.Dispose();
         ExtraAttempts.RemoveModifier(this);

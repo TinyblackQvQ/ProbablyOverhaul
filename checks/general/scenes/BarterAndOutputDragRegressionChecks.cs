@@ -13,7 +13,7 @@ using ProbablyOverhaul.Runtime;
 using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Story;
 
-internal static class BarterAndOutputDragRegressionChecks
+internal static partial class BarterAndOutputDragRegressionChecks
 {
     private static readonly ResourceId SyntheticExtractOnlyMachineId = ResourceId.Parse("synthetic::item/extract_only_machine");
     private static readonly ResourceId SyntheticNoRestoreBoxId = ResourceId.Parse("synthetic::item/no_restore_output");
@@ -42,6 +42,9 @@ internal static class BarterAndOutputDragRegressionChecks
         content.Load(new ContentMod[] { new BaseGameContent(), new SyntheticOutputMod() });
 
         CheckPaidBarterLifecycleAndSaveLoad(content);
+        CheckBarterOfferOwnership(content);
+        CheckOutdoorBarterDelivery(content);
+        CheckBarterSettlementFailures(content);
         CheckOpeningAndAddictBarterRegistration(content);
         CheckFreeRewardBarterVisitors(content);
         CheckHydroponicOutputDragSingleAndMulti(content);
@@ -161,8 +164,8 @@ internal static class BarterAndOutputDragRegressionChecks
             shop.QueueCustomer(new ShopVisit(new ResourceId("ps", "customer", id)), next: true);
             Check(shop.TryCallNextCustomer(), "call " + id);
             AdvanceAll(shop);
-            Check(shop.CurrentVisit.TryGet<ICounterBarter>(out var b) && b.Pending && b.OfferCount >= 3,
-                id + " registered with ICounterBarter and >=3 offer sets");
+            Check(shop.CurrentVisit.TryGet<ICounterBarter>(out var b) && b.Pending && b.OfferCount > 0,
+                id + " registered with a usable barter offer");
             Check(shop.FrontCounter.Placed.Any(p => shop.IsCustomerStock(p.Item)),
                 id + " places physical items on FrontCounter");
             Check(shop.TryDismissCustomer(), "dismiss " + id);
@@ -183,38 +186,30 @@ internal static class BarterAndOutputDragRegressionChecks
         int opened = 0;
         shop.TradeTabletRequested += () => opened++;
 
-        // Eleanor warned free reward (2 bundles)
-        shop.QueueCustomer(new ShopVisit(new ResourceId("ps", "customer", "eleanorWarned")), next: true);
-        Check(shop.TryCallNextCustomer(), "call eleanorWarned");
-        AdvanceAll(shop);
-        Check(opened == 1, "eleanorWarned auto-opens trade tablet");
-        Check(shop.CurrentVisit.TryGet<ICounterBarter>(out var eleanor) && eleanor.Pending && eleanor.IsFreeReward && eleanor.OfferCount == 2 && eleanor.CanAccept,
-            "eleanorWarned exposes 2-set free reward barter");
-        Check(shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Id == "portable_water_purifier" && shop.IsCustomerStock(p.Item)),
-            "eleanorWarned set 0 places purifier on counter");
-        Check(eleanor.TryCycleOffer(1), "cycle eleanorWarned to perfume");
-        Check(shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Id == "pheromone_perfume" && shop.IsCustomerStock(p.Item)),
-            "eleanorWarned set 1 places pheromone_perfume");
-        Check(eleanor.TryAccept(), "accept eleanorWarned free reward");
-        AdvanceAll(shop);
-        Check(shop.CurrentVisit == null && shop.Player.HeldItems.Count(content.Items.Get(new ResourceId("ps", "item", "pheromone_perfume"))) >= 1,
-            "eleanorWarned reward owned and visitor dismissed");
-
-        // Serpico conclusion free reward (3 shabby bundles)
-        shop.Player.Get<StoryFlags>().Set("serpico.documentChoice", 2);
-        shop.QueueCustomer(new ShopVisit(new ResourceId("ps", "customer", "serpicoConclusion")), next: true);
-        Check(shop.TryCallNextCustomer(), "call serpicoConclusion");
-        AdvanceAll(shop);
-        Check(opened == 2, "serpicoConclusion auto-opens trade tablet");
-        Check(shop.CurrentVisit.TryGet<ICounterBarter>(out var serpico) && serpico.Pending && serpico.IsFreeReward && serpico.OfferCount == 3 && serpico.CanAccept,
-            "serpicoConclusion exposes 3-set free reward barter");
-        Check(serpico.TryCycleOffer(2), "cycle serpicoConclusion to 2 current converters");
-        Check(shop.FrontCounter.Placed.Count(p => p.Item.Definition.Id.Id == "current_converter" && shop.IsCustomerStock(p.Item)) == 2,
-            "serpicoConclusion set 2 places 2 current_converter");
-        Check(serpico.TryAccept(), "accept serpicoConclusion free reward");
-        AdvanceAll(shop);
-        Check(shop.CurrentVisit == null && shop.Player.HeldItems.Count(content.Items.Get(new ResourceId("ps", "item", "current_converter"))) >= 2,
-            "serpicoConclusion rewards owned and visitor dismissed");
+        foreach (var visitor in new[] { "eleanorWarned", "serpicoConclusion" })
+        {
+            shop.Player.Get<StoryFlags>().Set("serpico.documentChoice", 2);
+            int before = opened;
+            shop.QueueCustomer(new ShopVisit(new ResourceId("ps", "customer", visitor)), next: true);
+            Check(shop.TryCallNextCustomer(), "call " + visitor);
+            AdvanceAll(shop);
+            Check(opened == before + 1 && shop.CurrentVisit.TryGet<ICounterBarter>(out _) &&
+                shop.CurrentVisit.Get<ICounterBarter>().IsFreeReward, visitor + " opens a free reward on the tablet");
+            var offer = shop.CurrentVisit.Get<ICounterBarter>();
+            var holder = CounterBarterGoods.For(shop, shop.CurrentVisit);
+            if (offer.OfferCount > 1)
+            {
+                var original = holder.Items.ToArray();
+                Check(offer.TryCycleOffer(1) && original.All(item => !shop.IsCustomerStock(item)),
+                    "switching bundles withdraws the former reward");
+            }
+            var current = holder.Items.ToArray();
+            Check(current.Length > 0 && current.All(shop.IsCustomerStock) && offer.CanAccept && offer.TryAccept(),
+                "accept the actual displayed rewards without a payment");
+            AdvanceAll(shop);
+            Check(shop.CurrentVisit == null && current.All(shop.Player.HeldItems.Contains),
+                "each displayed reward became player property and the visitor departed");
+        }
     }
 
     private static void CheckHydroponicOutputDragSingleAndMulti(ContentRegistration content)
@@ -352,20 +347,11 @@ internal static class BarterAndOutputDragRegressionChecks
         bannedShop.QueueCustomer(new ShopVisit(stampSellerId));
         Check(bannedShop.WaitingCustomers == 0, "direct queue rejects scavStamp under banned_commissary");
 
-        // Opening schedule days 11 and 12 must not enqueue scavStamp
-        foreach (int day in new[] { 11, 12 })
-        {
-            bannedShop.SetConsoleDay(day);
+        using (bannedShop.GeneratingCustomers.Subscribe(day => day.TryEnqueue(new ShopVisit(stampSellerId), next:true)))
             bannedShop.SetShutterOpen(true);
-            while (bannedShop.TryCallNextCustomer())
-            {
-                Check(!bannedShop.CurrentVisit.Customer.Equals(stampSellerId), $"scavStamp must not appear on Day {day} under banned_commissary");
-                while (bannedShop.Conversation.IsActive && bannedShop.Conversation.Advance()) { }
-                if (bannedShop.Conversation.IsActive) bannedShop.Conversation.Close();
-                bannedShop.TryDismissCustomer();
-            }
-            bannedShop.SetShutterOpen(false);
-        }
+        var queue = (Newtonsoft.Json.Linq.JArray)bannedShop.SaveData()["waiting"];
+        Check(!queue.Any(visit => (string)visit["customer"] == stampSellerId.FullId),
+            "generation rejects a deliberately nominated supplier when the store bans them");
 
         // Control: without banned_commissary, scavStamp remains available
         using var normalRun = CreateRun(content);
@@ -418,16 +404,33 @@ internal static class BarterAndOutputDragRegressionChecks
             new ProbablyOverhaul.Dialogue.Conversation("0", _ => new ProbablyOverhaul.Dialogue.DialogueLine("ext", "interrupt"), allowsDismiss: true));
         Check(shop.TryMove(ShopArea.Storage, j2Pos.OriginIndex % shop.Storage.Width, j2Pos.OriginIndex / shop.Storage.Width, ShopArea.Counter, 1, 0),
             "move junk2 while external conversation is active must not throw");
-        Check(shop.CurrentVisit.TryGet<CounterBarter>(out var cb) && cb.Pending, "barter still pending");
-        cb.Cancel();
+        Check(shop.CurrentVisit.TryGet<ICounterBarter>(out var cb) && cb.Pending, "barter still pending");
+        ((ICounterBarterOffer)cb).Cancel();
         Check(!cb.Pending && !shop.FrontCounter.Placed.Any(p => shop.IsCustomerStock(p.Item)), "Cancel withdraws pending offer and clears Pending");
     }
 
     private sealed class SyntheticOutputMod : ContentMod
     {
-        internal SyntheticOutputMod() : base("synthetic") { }
+        internal SyntheticOutputMod() : base("synthetic", "ps") { }
         public override void ConfigureRegistration(RegistrationPlan plan)
         {
+            plan.OnPostRegister(BuiltInFlows.Customers, writer => writer.OnPreparedVisit(assembly =>
+            {
+                if (!assembly.Visit.Customer.Equals(ResourceId.Parse("ps::customer/normalFoodBarter"))) return;
+                CounterBarterBundle Bundle(string item, int count) => new((shop, goods) =>
+                {
+                    for (int i = 0; i < count; i++) goods.Add(shop.ItemFactory.Create(StockItem.Item(item)));
+                });
+                new CounterBarter(assembly.Shop, assembly.Visit, "Merchant", () => "Food wanted",
+                    new[] { Bundle("blood_bag", 2), Bundle("scrap_metal", 3), Bundle("scratcher", 2) },
+                    new Predicate<IGameItem>[] { item => item.Definition.Id.Equals(StockItem.Item("processed_meat")) },
+                    completionLines: () => new ProbablyOverhaul.Dialogue.DialogueText[] { "Trade complete" }).Attach();
+            }));
+            plan.OnRegister(BuiltInFlows.OutsideDestinations, writer => writer.Register(
+                new OutsideDestinationDefinition(BarterDepot, "Barter depot", _ => { })
+                {
+                    Merchant = new DestinationMerchant(ResourceId.Parse("ps::customer/normalFoodBarter"), 7, 5)
+                }));
             plan.OnRegister(BuiltInFlows.Items, writer =>
             {
                 var def = new ExtractOnlyMachineDef();

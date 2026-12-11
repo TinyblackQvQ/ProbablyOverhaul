@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net7.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>ProbablyOverhaul.Validation</AssemblyName>
     <OutputPath>$(BaseOutputPath)$(Configuration)/$(CheckSuite)/</OutputPath>
     <EnableDefaultItems>false</EnableDefaultItems>
@@ -15,13 +15,13 @@
       <Private>true</Private>
     </Reference>
   </ItemGroup>
-  <ItemGroup Condition="'$(CheckSuite)'=='gameplay/appraisal' Or '$(CheckSuite)'=='feature/rendering' Or '$(CheckSuite)'=='general/flows' Or '$(CheckSuite)'=='gameplay/purifier' Or '$(CheckSuite)'=='general/item' Or '$(CheckSuite)'=='gameplay/agriculture' Or '$(CheckSuite)'=='gameplay/scavenging' Or '$(CheckSuite)'=='gameplay/manufacturing' Or '$(CheckSuite)'=='gameplay/machines' Or '$(CheckSuite)'=='general/story-rev13' Or '$(CheckSuite)'=='gameplay/wine' Or '$(CheckSuite)'=='general/scenes' Or '$(CheckSuite)'=='general/resilience' Or '$(CheckSuite)'=='general/temp-parity'">
+  <ItemGroup Condition="'$(CheckSuite)'=='gameplay/appraisal' Or '$(CheckSuite)'=='feature/rendering' Or '$(CheckSuite)'=='general/flows' Or '$(CheckSuite)'=='gameplay/purifier' Or '$(CheckSuite)'=='general/item' Or '$(CheckSuite)'=='gameplay/agriculture' Or '$(CheckSuite)'=='gameplay/scavenging' Or '$(CheckSuite)'=='gameplay/manufacturing' Or '$(CheckSuite)'=='gameplay/machines' Or '$(CheckSuite)'=='general/temp-parity/rev13-story' Or '$(CheckSuite)'=='gameplay/wine' Or '$(CheckSuite)'=='general/scenes' Or '$(CheckSuite)'=='general/resilience' Or '$(CheckSuite)'=='general/temp-parity'">
     <Reference Include="UnityEngine.CoreModule;UnityEngine.UI;UnityEngine.UIModule">
       <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
       <Private>true</Private>
     </Reference>
   </ItemGroup>
-  <ItemGroup Condition="'$(CheckSuite)'=='general/flows' Or '$(CheckSuite)'=='gameplay/purifier' Or '$(CheckSuite)'=='general/item' Or '$(CheckSuite)'=='gameplay/agriculture' Or '$(CheckSuite)'=='gameplay/scavenging' Or '$(CheckSuite)'=='gameplay/manufacturing' Or '$(CheckSuite)'=='gameplay/machines' Or '$(CheckSuite)'=='general/story-rev13' Or '$(CheckSuite)'=='gameplay/wine' Or '$(CheckSuite)'=='general/scenes' Or '$(CheckSuite)'=='general/resilience' Or '$(CheckSuite)'=='general/temp-parity'">
+  <ItemGroup Condition="'$(CheckSuite)'=='general/flows' Or '$(CheckSuite)'=='gameplay/purifier' Or '$(CheckSuite)'=='general/item' Or '$(CheckSuite)'=='gameplay/agriculture' Or '$(CheckSuite)'=='gameplay/scavenging' Or '$(CheckSuite)'=='gameplay/manufacturing' Or '$(CheckSuite)'=='gameplay/machines' Or '$(CheckSuite)'=='general/temp-parity/rev13-story' Or '$(CheckSuite)'=='gameplay/wine' Or '$(CheckSuite)'=='general/scenes' Or '$(CheckSuite)'=='general/resilience' Or '$(CheckSuite)'=='general/temp-parity'">
     <Reference Include="Unity.TextMeshPro"><HintPath>$(ManagedDir)/Unity.TextMeshPro.dll</HintPath><Private>true</Private></Reference>
   </ItemGroup>
   <ItemGroup Condition="'$(CheckSuite)'=='general/appraisal-parity' Or '$(CheckSuite)'=='gameplay/network'">
@@ -56,7 +56,9 @@
     <Error Condition="!Exists('$(MSBuildProjectDirectory)/$(CheckSuite)')" Text="Unknown check suite: $(CheckSuite). Use its checks-relative layer/module path." />
   </Target>
   <Target Name="RunChecks" DependsOnTargets="Build">
+    <Error Condition="'$(CheckCase)' != '' And ('$(CheckSuite)' != 'general/scenes' Or ('$(CheckCase)' != 'host' And '$(CheckCase)' != 'opening' And '$(CheckCase)' != 'shop' And '$(CheckCase)' != 'dispatch-performance'))"
+      Text="Unknown CheckCase. Use host, opening, shop or dispatch-performance with general/scenes." />
     <Message Text="Running $(CheckSuite) from $(TargetPath)" Importance="high" />
-    <Exec Command="dotnet &quot;$(TargetPath)&quot;" WorkingDirectory="$(MSBuildProjectDirectory)/.." />
+    <Exec Command="dotnet &quot;$(TargetPath)&quot;" WorkingDirectory="$(MSBuildProjectDirectory)/.." EnvironmentVariables="PO_CHECK_CASE=$(CheckCase)" />
   </Target>
 </Project>

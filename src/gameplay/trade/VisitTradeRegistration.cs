@@ -16,6 +16,7 @@ internal static class VisitTradeRegistration
             writer.Register(new BargainingRulesDefinition(BargainingRulesDefinition.DefaultId)));
         plan.OnRegister(BuiltInFlows.Customers, writer =>
         {
+            writer.RegisterVisitState<ICounterBarterGoods>(CounterBarterGoods.Id, static visit => new CounterBarterGoods(visit));
             writer.OnPreparingVisit(Prepare);
             writer.OnPreparedVisit(Finish);
         });
@@ -33,7 +34,7 @@ internal static class VisitTradeRegistration
         visit.Set<IBargaining>(bargaining);
         visit.Set<IBargainForecast>(bargaining);
         visit.Set<IVisitPressure>(bargaining);
-        var buyer = new CustomerTradeAbility(visit, shop.Day, assembly.Customer, shop.RetailMarkupPercent, shop.GetMarket());
+        var buyer = new CustomerTradeAbility(visit, shop.Day, assembly.Customer, shop.RetailMarkupPercent, shop.GetMarketPrices());
         visit.Set<ITradeAbility>(buyer);
         if (trade.AcceptsDonations) visit.Set<IDonationOffer>(buyer);
     }

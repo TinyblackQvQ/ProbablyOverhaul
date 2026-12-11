@@ -42,19 +42,24 @@ public sealed class RefrigeratedGoods : ItemComponent, IRefrigeratedProduct, IEa
         var id = StockItem.Item("fridge");
         var texts = writer.Texts.ForSource(id.Source);
         var labels = new[] { null, texts.Bind(id, "chilled", "Chilled"), texts.Bind(id, "frozen", "Frozen"), texts.Bind(id, "iceCold", "Ice Cold") };
-        foreach (var definition in ((ItemDefinitions)writer.Items).Definitions)
+        var categories = writer.Categories;
+        RefrigeratedProductRule Select(ItemDefinition definition)
         {
             RefrigeratedProductRule selected = null;
             int bestSpecificity = 0;
             for (int i = 0; i < rules.Count; i++)
             {
                 var rule = rules[i];
-                if (!rule.TryMatch(definition, writer.Categories, out int specificity) || specificity < bestSpecificity) continue;
+                if (!rule.TryMatch(definition, categories, out int specificity) || specificity < bestSpecificity) continue;
                 selected = rule;
                 bestSpecificity = specificity;
             }
-            if (selected == null) continue;
-            var resolved = selected;
+            return selected;
+        }
+        writer.BindPublishedDefinitions(definition =>
+        {
+            var resolved = Select(definition);
+            if (resolved == null) return;
             definition.Extend(b =>
             {
                 if (b.TryGet<IRefrigeratedProduct>(out _)) return;
@@ -63,7 +68,7 @@ public sealed class RefrigeratedGoods : ItemComponent, IRefrigeratedProduct, IEa
                 if (!b.TryGet<IEarlyItemProcessor>(out _)) b.Add<IEarlyItemProcessor>(product);
                 if (!b.TryGet<ILateNightProcessor>(out _)) b.Add<ILateNightProcessor>(product);
             });
-        }
+        });
     }
     public ColdCondition Condition { get; private set; }
     public ColdCondition KeepCold(RefrigeratorZone zone)

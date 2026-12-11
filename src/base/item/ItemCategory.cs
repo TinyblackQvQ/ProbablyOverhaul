@@ -9,10 +9,13 @@ namespace ProbablyOverhaul.Items;
 public sealed class ItemCategoryDefinition
 {
     public ResourceId Id { get; }
-    public Func<string> NameSource { get; set; }
+    private Func<string> nameSource;
+    private string tooltipColor = "#42A2AA";
+    private bool showInTooltip = true;
+    public Func<string> NameSource { get => nameSource; set => Registry.SetPresentation(ref nameSource, value); }
     public string DisplayName => NameSource?.Invoke() ?? Id.Id;
-    public string TooltipColor { get; set; } = "#42A2AA";
-    public bool ShowInTooltip { get; set; } = true;
+    public string TooltipColor { get => tooltipColor; set => Registry.SetPresentation(ref tooltipColor, value); }
+    public bool ShowInTooltip { get => showInTooltip; set => Registry.SetPresentation(ref showInTooltip, value); }
     internal CategoryRegistry Registry { get; }
     internal int Index { get; }
     internal ItemCategoryDefinition(ResourceId id, CategoryRegistry registry, int index)
@@ -24,6 +27,14 @@ public sealed class CategoryRegistry
     private readonly Dictionary<ResourceId, ItemCategoryDefinition> entries = new Dictionary<ResourceId, ItemCategoryDefinition>();
     private readonly List<ItemCategoryDefinition> byIndex = new();
     private bool closed;
+    internal int PresentationRevision { get; private set; }
+    internal void SetPresentation<T>(ref T field, T value)
+    {
+        RequireOpen();
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        field = value;
+        PresentationRevision++;
+    }
     private readonly bool managed;
     public CategoryRegistry() { }
     internal CategoryRegistry(bool managed) { this.managed = managed; }
@@ -36,7 +47,7 @@ public sealed class CategoryRegistry
     }
     internal ItemCategoryDefinition RegisterDefinition(ResourceId id)
     {
-        if (closed) throw new InvalidOperationException("Category registration is not open.");
+        RequireOpen();
         if (id.Kind != "category" || string.IsNullOrEmpty(id.Id)) throw new ArgumentException("A category ID is required.", nameof(id));
         if (!entries.TryGetValue(id, out var category))
         {
@@ -48,6 +59,8 @@ public sealed class CategoryRegistry
     }
     public ItemCategoryDefinition Get(ResourceId id) => entries[id];
     public bool TryGet(ResourceId id, out ItemCategoryDefinition category) => entries.TryGetValue(id, out category);
+    internal void RequireOpen()
+    { if (closed) throw new InvalidOperationException("Category registration is not open."); }
     internal void Close() => closed = true;
 }
 
@@ -64,8 +77,9 @@ public sealed class ItemCategories
         this.registry = registry ?? throw new ArgumentNullException(nameof(registry));
     }
     public bool Contains(ResourceId id) => registry.TryGet(id, out var category) && Contains(category);
+    private int membershipRevision;
+    internal int Revision => unchecked(membershipRevision + registry.PresentationRevision);
     /// <summary>Enumerates current membership in registration order. Use a bound category for single membership checks.</summary>
-    internal int Revision { get; private set; }
     public IEnumerable<ItemCategoryDefinition> Enumerate()
     {
         for (int i = 0; i < registry.Count; i++)
@@ -103,7 +117,7 @@ public sealed class ItemCategories
             if (present) changes[word].Added |= mask;
             else changes[word].Removed |= mask;
         }
-        Revision++;
+        membershipRevision++;
         owner.Components.NotifyInformationChanged();
         return true;
     }
@@ -147,7 +161,7 @@ public sealed class ItemCategories
     {
         if (changes == null && value == null) return;
         changes = value;
-        Revision++;
+        membershipRevision++;
         owner.Components.NotifyInformationChanged();
     }
     internal void Clear() => changes = null;

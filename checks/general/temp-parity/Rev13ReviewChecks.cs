@@ -32,6 +32,8 @@ internal static partial class Rev13ReviewChecks
 
     internal static void Run(ContentRegistration content, ItemRuntimeContext runtime)
     {
+        Rev13VisitorsAndTooltips.Run(content, runtime);
+        Rev13BaseOpening.Check(content, runtime);
         CheckCatalogItems(content, runtime);
         CheckLou(content, runtime);
         CheckJacksonMachines(content, runtime);
@@ -388,15 +390,18 @@ internal static partial class Rev13ReviewChecks
         run.Player.AddCredits(2_000);
         var insurance = Id("store_service/insurance");
         shop.IntroduceService(insurance);
-        StoredItemPower InstallAlarm()
+        (IGameItem Alarm, IItemPower Battery) InstallAlarm()
         {
             var alarm = content.ItemFactory.Create(Id("item/security_alarm"));
             var battery = content.ItemFactory.Create(Id("item/energy_credit"));
-            var transmitter = content.ItemFactory.Create(Id("item/alarm_module_transmitter"));
             Check(shop.Storage.PlaceInFirstSpace(alarm), "Place the alarm in store inventory");
             Check(alarm.Storage.TryPutItem(battery, 0), "Insert the alarm battery");
+            return (alarm, battery.Get<IItemPower>());
+        }
+        void FitTransmitter(IGameItem alarm)
+        {
+            var transmitter = content.ItemFactory.Create(Id("item/alarm_module_transmitter"));
             Check(alarm.Storage.TryPutItem(transmitter, alarm.Storage.FindInput(transmitter)), "Install the faction transmitter");
-            return (StoredItemPower)battery.Get<IItemPower>();
         }
         var first = InstallAlarm();
         var second = InstallAlarm();
@@ -405,30 +410,34 @@ internal static partial class Rev13ReviewChecks
             shop.SetShutterOpen(true);
             CloseForDay(shop);
         }
-        for (int night = 1; night <= 3; night++)
-        {
-            PrepareNight();
-            shop.EndDay();
-            Check(first.Charge + second.Charge == 200, "Grace nights do not draw alarm power");
-        }
-        PrepareNight();
-        var faction = run.Player.Reputation.ForFaction(FactionRanks.Security);
-        double before = faction.Amount;
-        shop.EndDay();
-        Check(first.Charge + second.Charge == 194 && faction.Amount == before + 1,
-            "One alarm draws six units and transmits once on its first duty night");
+        int Charge() => first.Battery.Available + second.Battery.Available;
 
         PrepareNight();
-        run.Player.Properties.Set(ShopPlayerProperties.CartelAccess, true);
-        shop.SetServiceUnlocked(insurance, false);
+        int initial = Charge();
         shop.EndDay();
-        var protection = content.Texts.Bind(Id("store_service/cartel_protection"), "protected").Value;
-        Check(first.Charge + second.Charge == 194 && shop.Get<ShopNightServices>().NightReportLines().Count(line => line == protection) == 1,
-            "Cartel protection is reported once and both alarm batteries keep their charge");
-        PrepareNight();
-        run.Player.Properties.Set(ShopPlayerProperties.CartelAccess, false);
-        shop.EndDay();
-        Check(first.Charge + second.Charge == 194, "Unavailable insurance does not trigger an alarm shift");
+        Check(Charge() == initial, "Ordinary alarms conserve power during burglary grace");
+
+        FitTransmitter(first.Alarm);
+        FitTransmitter(second.Alarm);
+        var faction = run.Player.Reputation.ForFaction(FactionRanks.Security);
+        foreach (bool protectedByCartel in new[] { false, true })
+        {
+            PrepareNight();
+            run.Player.Properties.Set(ShopPlayerProperties.CartelAccess, protectedByCartel);
+            if (protectedByCartel) shop.SetServiceUnlocked(insurance, false);
+            int charge = Charge();
+            int draw = first.Alarm.Get<IMachinePowerDraw>().PowerDraw;
+            double before = faction.Amount;
+            shop.EndDay();
+            Check(draw > 0 && Charge() == charge - draw && faction.Amount == before + 1,
+                "One transmitter draws its configured charge and sends one signal even when burglary cover is unnecessary");
+            if (protectedByCartel)
+            {
+                var protection = content.Texts.Bind(Id("store_service/cartel_protection"), "protected").Value;
+                Check(shop.Get<ShopNightServices>().NightReportLines().Count(line => line == protection) == 1,
+                    "Cartel protection appears once in the overnight report");
+            }
+        }
     }
 
     private static void CloseForDay(ShopSession shop)

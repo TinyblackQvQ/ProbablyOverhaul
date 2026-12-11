@@ -214,6 +214,30 @@ flowchart TD
     Swap --> Done
 ```
 
+### 自写库存如何交接实物
+
+自写的箱子可以实现 `IIndependentItemStorage`，并在物品装配时调用 `builder.Add<IIndependentItemStorage>(box)`。调用方通过 `item.Storage` 放入、取出物品。一次成功的交接会更新物品已有的持有记录，并把归属传给箱内的物品。店铺可以直接定位箱中的实物。
+
+| 库存实现的方法 | 职责 |
+| --- | --- |
+| `TryInsert` | 检查目标位置、锁、朝向和方向，将实物写入自己的格子或列表。 |
+| `PeekExport` | 返回当前位置允许取出的实物。锁住、越界或空位时返回 `null`。 |
+| `IndexOf` | 按实例返回主格编号。移除后返回 `-1`。 |
+| `RemoveStored` | 从本地数据移除指定实例，更新库存版本。销毁和失败回滚也会调用，此时仍须能移除锁内物品。 |
+
+`ContainedItems` 提供可交互的物品，`PhysicalChildren` 包括锁内的实物。默认交接负责防止重复收纳和循环嵌套，在装卸箱子时同步装卸其内容。库存负责保存布局、恢复内容、按需驱动内部物品的周期更新，并在自身销毁时处置剩余实物。自写网格若支持物品在格内改变形状，可以实现 `IItemFootprintStorage`，由网格检查空间并提交占格变化。
+
+外部调用示例中，`box` 是装配后的箱子，`part` 是待交接的同一件物品。
+
+```csharp
+var storage = box.Storage;
+int slot = storage.FindInput(part);
+if (slot >= 0 && storage.TryPutItem(part, slot))
+{
+    storage.TryExportItem(slot, out var original);
+}
+```
+
 ### `ShopGrid`、`ItemGridContainer` 与摆放策略（`ProbablyOverhaul.Shop`）
 
 - **`ItemGridContainer`**（`src/gameplay/shop/ItemStorage.cs`）：实现 `IRearrangeableGrid`、`IItemPutReceiver`、`IItemSlotAdmission`、`IStorageInputFilter`、`ITradeContents`、`IItemExportPolicy`、`IItemShapePolicy`、`IItemDocumentStateComponent`、`IItemRuntimeLifecycle`、`IFixedUpdatable`。

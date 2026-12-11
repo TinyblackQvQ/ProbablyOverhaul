@@ -27,7 +27,7 @@ internal sealed class ScavengingScannerDefinition : ItemDefinition, IDeclaresSha
         plan.OnRegister(BuiltInFlows.Items, writer => writer.Register(new ScavengingScannerDefinition(writer)));
         plan.OnPostRegister(BuiltInFlows.OutsideDestinations, writer =>
         {
-            if (!writer.TryGet(OutingEvents.Dump, out var route) || route is not Scavenging.ScavengingDestination dump) return;
+            if (!writer.TryGet(OutingEvents.Dump, out var route) || route is not Scavenging.IScavengingToolDrops dump) return;
             writer.Edit(dump.ToolDrops).RegAfter((ref FunctionCall<Scavenging.SearchFind, ValueTuple> call) =>
             {
                 var find = call.Arguments;

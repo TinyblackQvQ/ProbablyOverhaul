@@ -452,7 +452,7 @@ public partial class UnityShopScene : IUpdatable, IFixedUpdatable, ILateUpdatabl
             Windows.TryGetOpen(ShopWindows.Outing,out var inventory);
             if (!keyboardConsumed && Input.GetKeyDown(KeyCode.Escape) && shop.Ending == null)
             {
-                bool dismissed = inventory is OutingWindow ow && ow.CancelConfirmation();
+                bool dismissed = inventory is IOutingConfirmationWindow outing && outing.CancelConfirmation();
                 if (!dismissed && visuals.Pause?.CloseSettings?.Invoke() != true && !WindowUI.TryDismissDropdown() && !shop.CancelPicking() && !ClearQuickTool())
                 {
                     if (Windows.Top != null && Windows.Top != activityWindow && Windows.Top != inventory) Windows.CloseTop();

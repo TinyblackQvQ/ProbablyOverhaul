@@ -89,11 +89,23 @@ public sealed partial class TradeSession
         Deliver = deliver ?? throw new ArgumentNullException(nameof(deliver));
         PreparePurchase = preparePurchase;
     }
-    public void UpdateItem(IComponentHost actor, IGameItem item)
+    public void UpdateItem(IComponentHost actor, IGameItem item) => UpdateItem(actor, item, null);
+
+    internal void UpdateItem(IComponentHost actor, IGameItem item, Action<Exception> onListenerError)
     {
         if (IsClosed) return;
         if (!ReferenceEquals(actor, First) && !ReferenceEquals(actor, Second)) throw new ArgumentException("Expected a participant.", nameof(actor));
-        ItemChanged?.Invoke(actor, item);
+        if (onListenerError == null)
+        {
+            ItemChanged?.Invoke(actor, item);
+            return;
+        }
+        if (ItemChanged is { } changed)
+            foreach (Action<IComponentHost, IGameItem> listener in changed.GetInvocationList())
+            {
+                try { listener(actor, item); }
+                catch (Exception error) { onListenerError(error); }
+            }
     }
     private void Finish(TradeReceipt trade) => Completed?.Invoke(trade);
     public void Close()

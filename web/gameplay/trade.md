@@ -54,6 +54,16 @@ public sealed class SerialEvidenceComponent : ItemComponent, IInspectionLayers, 
 
 ## API 参考
 
+### 以物易物访客
+
+玩家可以在交易平板切换访客提供的实物选项。访客摆出当前选项后，`ICounterBarterGoods` 按实例记录每件货物。同一物品定义可以同时出现在报价、委托和其他组件的暂存物中。切换选项时，内置访客撤回当前报价并为新选项生成实物。切回原选项也会生成新的实例。保存并继续当前报价时则恢复原有实例及其状态。
+
+- **编辑报价选项。** 在 `BuiltInFlows.BarterStock` 按稳定的 `barter_stock` 资源 ID 登记 `BarterStockOption`，指定顾客、顺序、出现概率和物品。可在同一流的 Post 修改已有选项的顺序或概率。访客首次进场时调用 `ChooseItems` 和 `DrawState`，把抽中的物品 ID 和配置保存到这次来访。展示选项时，`ConfigureItem` 接收实际物品和该选项的配置副本。
+- **替换交互。** 在访客上以 `ICounterBarter` 登记自己的实现。需要由原有剧情触发摆货或取消时，同时实现 `ICounterBarterOffer`。平板和剧情读取当前登记的实例。
+- **替换货物持有方式。** 保留内置访客交互，在该访客上以 `ICounterBarterGoods` 登记自己的持有组件。组件负责展示、撤回和持久化自己的货物，每组选项使用独立的 `CounterBarterSettlement`。需要反复展示同一件实物时，调用 `shop.TryWithdrawCustomerProperty(item, destroy: false)` 收回原来的物品实例，由组件保管，稍后可原样摆回。柜台上的物品保存引用，单独保管的物品由持有组件保存其数据。用 `RegisterVisitState<ICounterBarterGoods>` 为组件自己的 `StateId` 登记读取函数，使存档在访客尚未重新装配时也能还原持有关系。
+- **结算。** 通过 `CounterBarterGoods.For(shop, visit)` 获取当前持有组件，将新建的实物传给 `TryShow`。使用 `shop.TrySettleCounterBarter(selectPayments)` 可在结算期间匹配支付物，返回 null 表示拒绝，空列表表示免费。已匹配支付物的调用方也可使用 `shop.TryAcceptCounterBarter(payments)`。宿主在发出收据前移交双方货物，并把当前选项的 `Settlement.Completed` 置为真。收据订阅者可直接读取结果或保存游戏。
+- **成交后的去向。** 前柜上已属于玩家的散件和刚成交的货物先尝试移到称重柜。启用游戏的“将买到的物品移入库存”设置后，只有刚从前柜买到的货物会继续尝试进入店内仓库或外出地点的地面。目的地放不下时，物品留在原位。模组可在店铺上登记 `ICounterBarterDelivery` 提供默认收纳策略。需要保留其他模组的处理并调整本次决定时，在 `BuiltInFlows.Customers` 上用 `writer.Edit(writer.Shop.CollectBarterReward)` 登记前后置回调。
+
 ### 一、顾客交易规则：`CustomerTrade`、`ICustomerInterests`、`ICounterItemObserver`
 
 命名空间：`ProbablyOverhaul.Shop`

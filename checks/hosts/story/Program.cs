@@ -3,6 +3,7 @@ using System.Linq;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Events;
+using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Integration;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.NewGame;
@@ -86,6 +87,7 @@ static class Program
             invitedRun = run.SaveData();
         }
 
+        JObject midConversation;
         using (var run = GameRun.Restore(invitedRun, content, r => ShopSession.ForRun(r, content, Shop)))
         using (var shop = run.Shop)
         {
@@ -96,8 +98,38 @@ static class Program
             Check(generations == 0 && Offered(shop), "same-day resume restores the original invitation list");
             Check(shop.TryWelcomeCustomer(PermitStory.Inspector) && !Offered(shop), "success consumes the invitation");
             Check(run.Get<StoryProgress>().Status(PermitStory.Visit) == StoryStatus.Finished, "completion on actual arrival");
-            shop.TryDismissCustomer(); shop.SetShutterOpen(false); shop.EndDay();
-            Check(!Offered(shop) && !shop.TryWelcomeCustomer(PermitStory.Inspector), "completed visit does not recur");
+            var visit = shop.CurrentVisit;
+            visit.Data["line"] = "participant data";
+            run.Player.Get<StoryFlags>().Set("fixture.stage", DayOfWeek.Tuesday);
+            Check((int?)visit.Data["entries"] == 1 && shop.Conversation.Advance() &&
+                visit.Get<IConversation>().Cursor == "acknowledge" && (int?)visit.Data["entries"] == 2,
+                "the custom conversation must enter each line once");
+            midConversation = run.SaveData();
+        }
+
+        using (var run = GameRun.Restore(midConversation, content, r => ShopSession.ForRun(r, content, Shop)))
+        using (var shop = run.Shop)
+        {
+            run.Mount(runtime);
+            shop.Mount(runtime);
+            var visit = shop.CurrentVisit;
+            Check(run.Player.Get<StoryFlags>().Get<DayOfWeek>("fixture.stage") == DayOfWeek.Tuesday &&
+                run.Get<StoryProgress>().Status(PermitStory.Visit) == StoryStatus.Finished &&
+                visit.Customer.Equals(PermitStory.Inspector) && visit.Get<IConversation>().Cursor == "acknowledge" &&
+                (int?)visit.Data["entries"] == 2 && (string)visit.Data["line"] == "participant data",
+                "restore the finished event and active dialogue without replaying entry effects or overwriting participant state");
+            Check(shop.Conversation.Advance() && visit.Get<IConversation>().Finished && (int?)visit.Data["entries"] == 2,
+                "the restored conversation must be able to finish");
+            if (shop.CurrentVisit != null) Check(shop.TryDismissCustomer(), "leave the completed conversation");
+            shop.SetShutterOpen(false);
+            shop.EndDay();
+            int openings = 0;
+            using var watch = shop.GeneratingCustomers.Subscribe(_ => openings++);
+            shop.SetShutterOpen(true);
+            Check(openings == 1 && !Offered(shop) && !shop.TryWelcomeCustomer(PermitStory.Inspector),
+                "a completed invitation must not be regenerated when the shop reopens");
+            Check(shop.TryWelcomeCustomer(Visitor), "other registered visitors must still be able to arrive");
+            Check(observer.Purchases == 1, "resuming the chain must not publish the permit purchase again");
         }
 
         savedRun.Remove("day");

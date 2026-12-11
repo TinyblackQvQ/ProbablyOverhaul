@@ -136,6 +136,9 @@ public sealed class AppraisalTypeDefinition : FunctionDefinition
 
 public interface IAppraisalClient : IComponent
 {
+    /// <summary>Compute the quote shown before submission, without changing the visit.</summary>
+    bool TryPreview(ShopSession shop, IGameItem item, int estimate, out AppraisalEstimatePreview preview)
+    { preview = default; return false; }
     bool Submit(ShopSession shop,IGameItem item,int estimate);
     void ResumeReply(ShopSession shop);
 }
@@ -220,8 +223,7 @@ public sealed class ShopAppraisal : IComponent
         preview = default;
         return shop.CurrentVisit?.TryGet<IAppraisalClient>(out var client) == true &&
             shop.IsCustomerStock(item) &&
-            client is AppraisalClient native &&
-            native.TryPreview(shop, item, estimate, out preview);
+            client.TryPreview(shop, item, estimate, out preview);
     }
 
     public bool TrySubmitEstimate(IGameItem item, int estimate) =>
@@ -307,7 +309,7 @@ public sealed class AppraisalClient : IAppraisalClient
     }
     internal static int Rank(ShopSession shop) => Math.Clamp(shop.Player.Get<StoryFlags>().Get<int>("appraisal.rank"),0,3);
 
-    internal bool TryPreview(ShopSession shop, IGameItem item, int estimate, out AppraisalEstimatePreview preview)
+    public bool TryPreview(ShopSession shop, IGameItem item, int estimate, out AppraisalEstimatePreview preview)
     {
         preview = default;
         if (shop == null || item == null || shop.CurrentVisit != owner || !shop.IsCustomerStock(item) ||

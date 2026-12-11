@@ -14,21 +14,34 @@ using ProbablyOverhaul.Story.Content;
 
 namespace ProbablyOverhaul.Shop;
 
-public sealed partial class WorldMarketCalendar
+/// <summary>Optional world calendar service shared by participating stores.</summary>
+public interface IWeeklyLotteryCalendar { IWorldLottery Lottery { get; } }
+
+public interface IWorldLottery
 {
+    long WinningNumbers { get; }
+    void Attach(ShopSession shop);
+    void Detach(ShopSession shop);
+    void Issue(ILotteryTicket ticket, int luck, Random random);
+    bool Draw(ShopSession shop);
+}
+
+public sealed partial class WorldMarketCalendar : IWeeklyLotteryCalendar
+{
+    IWorldLottery IWeeklyLotteryCalendar.Lottery => Lottery;
     public WeeklyLottery Lottery { get; } = new();
 }
 
 /// <summary>Issues unique six-number entries for the current edition. All stores in the world share one draw.</summary>
-public sealed class WeeklyLottery
+public sealed class WeeklyLottery : IWorldLottery
 {
     private readonly HashSet<long> issued = new();
     private readonly List<ShopSession> shops = new();
     public int Edition { get; private set; } = 1405;
     public long WinningNumbers { get; private set; }
     private int lastDrawDay;
-    internal void Attach(ShopSession shop) => shops.Add(shop);
-    internal void Detach(ShopSession shop) => shops.Remove(shop);
+    public void Attach(ShopSession shop) => shops.Add(shop);
+    public void Detach(ShopSession shop) => shops.Remove(shop);
 
     private const int PossibleEntries = 13983816;
     private const int MaxExtraDraws = 64;
@@ -69,7 +82,7 @@ public sealed class WeeklyLottery
         try { ticket.Issue(Edition, numbers, luck); }
         catch { issued.Remove(numbers); throw; }
     }
-    internal bool Draw(ShopSession closer)
+    public bool Draw(ShopSession closer)
     {
         if (lastDrawDay >= closer.Day || closer.Day % 7 != 5 || !shops.Exists(WeeklyLotteryContent.Unlocked)) return false;
         int luck = int.MinValue;
@@ -124,8 +137,8 @@ public sealed class WeeklyLottery
     internal static bool Valid(long bits) => bits > 0 && bits < 1L << 49 && Count(bits) == 6;
     public static string Display(long numbers) => string.Join(" ",Enumerable.Range(1,49)
         .Where(n => (numbers & 1L << (n-1)) != 0).Select(n => n.ToString("D2")));
-    internal JObject Save() => new() { ["edition"] = Edition, ["draw"] = WinningNumbers, ["day"] = lastDrawDay, ["issued"] = new JArray(issued) };
-    internal void Restore(JObject data)
+    public JObject Save() => new() { ["edition"] = Edition, ["draw"] = WinningNumbers, ["day"] = lastDrawDay, ["issued"] = new JArray(issued) };
+    public void Restore(JObject data)
     {
         if (data == null) return;
         int edition = data.Value<int>("edition"), day = data.Value<int>("day");

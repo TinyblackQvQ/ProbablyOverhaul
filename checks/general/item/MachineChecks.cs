@@ -136,7 +136,7 @@ static class MachineChecks
         using var restoredOwner = world.Factory.Restore(saved);
         stateTimer.Stop();
         long restoreBytes = GC.GetAllocatedBytesForCurrentThread() - stateBytes;
-        Console.WriteLine($"Offline .NET 7: RAS children=3, firstSaveMs={saveMs:F3}, saveBytes={saveBytes}, firstRestoreMs={stateTimer.Elapsed.TotalMilliseconds:F3}, restoreBytes={restoreBytes}");
+        Console.WriteLine($"offline {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}: RAS children=3, firstSaveMs={saveMs:F3}, saveBytes={saveBytes}, firstRestoreMs={stateTimer.Elapsed.TotalMilliseconds:F3}, restoreBytes={restoreBytes}");
         var restored = restoredOwner.Components.Get<IRasMachine>();
         var restoredFish = restored.GetSlot(restored.SlotsDefinition.Tank.Index(6, 2)).Item;
         Check(restored.WidthUpgrades == 1 && restored.SlotCount == 53 && restoredFish != null && !ReferenceEquals(restoredFish, fish), "machine and nested item state restore independently");
@@ -163,15 +163,15 @@ static class MachineChecks
         }
         for (int y = 0; y < 8; y++) for (int x = 0; x < 12; x++)
             Check(full.TryPutItem(world.Factory.Create("test::item/fish_one"), full.SlotsDefinition.Tank.Index(x, y)), "fill all 96 grid cells");
+        const int sweeps = 1000, expectedCells = 96;
+        for (int warm = 0; warm < 8; warm++) _ = ReadOccupiedSlots(full, sweeps);
+        long start = Stopwatch.GetTimestamp();
         long bytes = GC.GetAllocatedBytesForCurrentThread();
-        var timer = Stopwatch.StartNew();
-        // Stopwatch allocation is excluded below; no collection snapshots or UI simulation objects.
-        bytes = GC.GetAllocatedBytesForCurrentThread();
-        int mainItems = 0;
-        for (int pass = 0; pass < 1000; pass++) for (int slot = 0; slot < full.SlotCount; slot++) if (full.GetSlot(slot)?.Item != null) mainItems++;
-        timer.Stop();
+        int mainItems = ReadOccupiedSlots(full, sweeps);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - bytes;
-        Check(mainItems == 96000 && allocated == 0, "full-machine read sweeps allocate no memory");
+        double elapsedMs = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
+        Check(mainItems == sweeps * expectedCells, $"Full RAS: expected {sweeps * expectedCells} occupied cells across sweeps, observed {mainItems}.");
+        Check(allocated == 0, $"Full RAS read sweeps: expected 0 allocated bytes, observed {allocated}.");
         var infoRows = new ProbablyOverhaul.Unity.ShopItemInfoRows();
         bytes = GC.GetAllocatedBytesForCurrentThread();
         infoRows.Read(fullOwner, ItemInfoView.Summary);
@@ -181,7 +181,17 @@ static class MachineChecks
         long warmInfoBytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
         Check(warmInfoBytes == 0, "Reading the full RAS's component-owned status repeatedly allocates no memory.");
         Console.WriteLine($"Offline tooltip on a 96-cell full RAS: first read {firstInfoBytes} B, 59 subsequent queries {warmInfoBytes} B.");
-        Console.WriteLine($"Offline .NET 7: fullRAS=96 occupied cells, entries={full.SlotCount}, sweeps=1000, reads={1000 * full.SlotCount}, ms={timer.Elapsed.TotalMilliseconds:F3}, bytes={allocated}");
+        Console.WriteLine($"offline {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}: fullRAS=96 occupied cells, entries={full.SlotCount}, sweeps={sweeps}, reads={sweeps * full.SlotCount}, ms={elapsedMs:F3}, bytes={allocated}");
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static int ReadOccupiedSlots(IRasMachine machine, int sweeps)
+    {
+        int occupied = 0;
+        for (int pass = 0; pass < sweeps; pass++)
+            for (int slot = 0; slot < machine.SlotCount; slot++)
+                if (machine.GetSlot(slot)?.Item != null) occupied++;
+        return occupied;
     }
 
     private static void CheckRasUnplacedRestore()
@@ -255,7 +265,7 @@ static class MachineChecks
         long firstQueryBytes = GC.GetAllocatedBytesForCurrentThread(); firstQueryTimer.Start();
         upgrades.CollectUpgrades(junk, candidates);
         firstQueryTimer.Stop(); firstQueryBytes = GC.GetAllocatedBytesForCurrentThread() - firstQueryBytes;
-        Console.WriteLine($"Offline .NET 7: firstCandidateQueryMs={firstQueryTimer.Elapsed.TotalMilliseconds:F4}, bytes={firstQueryBytes}, results={candidates.Count}");
+        Console.WriteLine($"offline {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}: firstCandidateQueryMs={firstQueryTimer.Elapsed.TotalMilliseconds:F4}, bytes={firstQueryBytes}, results={candidates.Count}");
         Check(candidates.Count == 3 && world.FirstHandlerCalls == 0 && world.FinalHandlerCalls == 0 && world.DuplicateHandlerCalls == 0,
             "separate upgrades coexist as candidates without invoking any executor");
         var before = machine.SlotsDefinition;
@@ -299,7 +309,7 @@ static class MachineChecks
         timer.Stop();
         long allocated = GC.GetAllocatedBytesForCurrentThread() - bytes;
         Check(allocated == 0, "repeated candidates, cross-instance reads and geometry allocate no memory");
-        Console.WriteLine($"Offline .NET 7: mixedQueries=200000, upgrades={upgrades.Count}, entries={machine.SlotCount}/{peer.SlotCount}, ms={timer.Elapsed.TotalMilliseconds:F3}, bytes={allocated}");
+        Console.WriteLine($"offline {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}: mixedQueries=200000, upgrades={upgrades.Count}, entries={machine.SlotCount}/{peer.SlotCount}, ms={timer.Elapsed.TotalMilliseconds:F3}, bytes={allocated}");
         Expect<InvalidOperationException>(() => world.Registration.Load(Array.Empty<ContentMod>()));
     }
 

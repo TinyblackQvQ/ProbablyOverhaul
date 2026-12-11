@@ -27,79 +27,9 @@ using ProbablyOverhaul.Trading;
 using ProbablyOverhaul.Upgrades;
 using ProbablyOverhaul.Dialogue;
 
+Orchard.IndependentBox.VerifyTransfers();
+GameplayOpennessChecks.Run();
 using var bus = new EventBus(error => throw error);
-{
-    if (SaveCompatibility.CompareGameVersions("VERSION 100-Rev16", "VERSION 100-Rev13") != VersionRelation.Downgrade ||
-        SaveCompatibility.CompareGameVersions("VERSION 100-Rev13", "VERSION 100-Rev16") != VersionRelation.Upgrade ||
-        SaveCompatibility.CompareGameVersions("VERSION 100-Rev16", "VERSION 101-Rev2") != VersionRelation.Upgrade ||
-        SaveCompatibility.CompareGameVersions("100-Rev13", "VERSION 100-Rev13") != VersionRelation.Equal ||
-        SaveCompatibility.CompareGameVersions("1.0.2", "1.0.10") != VersionRelation.Upgrade ||
-        SaveCompatibility.CompareGameVersions("1.1.0-rev1", "1.0.0-rev13") != VersionRelation.Downgrade ||
-        SaveCompatibility.CompareGameVersions("custom-a", "custom-b") != VersionRelation.Different ||
-        SaveCompatibility.CompareGameVersions(null, "VERSION 100-Rev13") != VersionRelation.Unknown)
-        throw new Exception("SaveCompatibility.CompareGameVersions failed.");
-    if (SaveCompatibility.CompareSemVer("0.1.0+stable.100-rev13", "0.1.0+beta.100-rev16") != VersionRelation.Equal ||
-        SaveCompatibility.CompareSemVer("0.2.0", "0.2.0-beta.1") != VersionRelation.Downgrade ||
-        SaveCompatibility.CompareSemVer("0.2.0-beta.2", "0.2.0-beta.10") != VersionRelation.Upgrade ||
-        SaveCompatibility.CompareSemVer("0.2.0-nightly.20261209", "0.2.0-nightly.20261208") != VersionRelation.Downgrade ||
-        SaveCompatibility.CompareSemVer("0.1.2-hotfix.4", "0.1.2-hotfix.5") != VersionRelation.Upgrade ||
-        SaveCompatibility.CompareSemVer("", "0.1.0") != VersionRelation.Unknown)
-        throw new Exception("SaveCompatibility.CompareSemVer failed.");
-    string saveDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "po-save-compat-" + Guid.NewGuid().ToString("N"));
-    try
-    {
-        var lib = new RunSaveLibrary(saveDir);
-        var legacySlot = Guid.NewGuid();
-        var modernSlot = Guid.NewGuid();
-        var scenario = ResourceId.Parse("ps::scenario/apprentice");
-        lib.Save(legacySlot, new Newtonsoft.Json.Linq.JObject { ["day"] = 1 }, 1, 100, scenario, "VERSION 100-Rev16", "zh-CN", 2);
-        var currentRev16 = new SaveEnvironment("VERSION 100-Rev16", "0.2.0+beta.100-rev16",
-            new[] { new SavedModEntry("mod.a", "Mod A", "1.0.0") });
-        var legacyRev = lib.ListSlots().Single(s => s.Id == legacySlot).Latest;
-        if (legacyRev.Mods != null || SaveCompatibility.Compare(legacyRev.Environment, currentRev16).Severity != SaveCompatibilitySeverity.Compatible)
-            throw new Exception("Legacy save without poVersion/mods should remain compatible when game version matches.");
-        var currentRev13 = new SaveEnvironment("VERSION 100-Rev13", "0.2.0+stable.100-rev13", Array.Empty<SavedModEntry>());
-        if (SaveCompatibility.Compare(legacyRev.Environment, currentRev13).Severity != SaveCompatibilitySeverity.Danger)
-            throw new Exception("Game version downgrade on legacy save must report Danger.");
-        lib.Save(modernSlot, new Newtonsoft.Json.Linq.JObject { ["day"] = 2 }, 2, 250, scenario, "VERSION 100-Rev16", "zh-CN", 2,
-            "0.2.0-beta.1+beta.100-rev16", new[]
-            {
-                new SavedModEntry("mod.missing", "Missing Mod", "1.0.0"),
-                new SavedModEntry("mod.changed", "Old Name", "1.0.0"),
-                new SavedModEntry("mod.same", "Same", "2.0.0")
-            });
-        var modernRev = lib.ListSlots().Single(s => s.Id == modernSlot).Latest;
-        var currentModern = new SaveEnvironment("VERSION 101-Rev2", "0.2.0+beta.101-rev2", new[]
-        {
-            new SavedModEntry("mod.changed", "New Name", "1.1.0"),
-            new SavedModEntry("mod.same", "Same", "2.0.0"),
-            new SavedModEntry("mod.added", "Added Mod", "0.5.0")
-        });
-        var diff = SaveCompatibility.Compare(modernRev.Environment, currentModern);
-        if (diff.Severity != SaveCompatibilitySeverity.Notice ||
-            diff.GameVersion != VersionRelation.Upgrade ||
-            diff.FrameworkVersion != VersionRelation.Upgrade ||
-            diff.MissingMods.Count != 1 || diff.MissingMods[0].Id != "mod.missing" ||
-            diff.AddedMods.Count != 1 || diff.AddedMods[0].Id != "mod.added" ||
-            diff.ChangedMods.Count != 1 || diff.ChangedMods[0].DisplayName != "New Name" || diff.ChangedMods[0].Relation != VersionRelation.Upgrade)
-            throw new Exception("Modern save environment diff mismatch.");
-        var emptyModsSlot = Guid.NewGuid();
-        lib.Save(emptyModsSlot, new Newtonsoft.Json.Linq.JObject { ["day"] = 1 }, 1, 0, scenario, "VERSION 101-Rev2", "en", 1,
-            "0.2.0", Array.Empty<SavedModEntry>());
-        var emptyRev = lib.ListSlots().Single(s => s.Id == emptyModsSlot).Latest;
-        if (emptyRev.Mods == null || emptyRev.Mods.Count != 0 ||
-            SaveCompatibility.Compare(emptyRev.Environment, currentModern).AddedMods.Count != 3)
-            throw new Exception("Recorded empty mod list must stay distinct from missing legacy metadata.");
-        var metaA = new SaveEnvironment("VERSION 101-Rev2", "0.2.0", new[] { new SavedModEntry("mod.x", "X", "1.0.0+a") });
-        var metaB = new SaveEnvironment("VERSION 101-Rev2", "0.2.0", new[] { new SavedModEntry("mod.x", "X", "1.0.0+b") });
-        if (SaveCompatibility.Compare(metaA, metaB).Severity != SaveCompatibilitySeverity.Compatible)
-            throw new Exception("Build-metadata-only mod version change must compare as Compatible.");
-    }
-    finally
-    {
-        if (System.IO.Directory.Exists(saveDir)) System.IO.Directory.Delete(saveDir, true);
-    }
-}
 {
     var registration = new ContentRegistration(new ItemRegistry(), bus);
     var baseContent = new BaseGameContent(plan => plan.OnRegister(BuiltInFlows.Scenes, writer =>
@@ -265,12 +195,16 @@ CheckAquacultureAndAgricultureHooks(bus);
 CheckManufacturingAndMachineHooks(bus);
 CheckStoryTradeSecurityAndUiHooks(bus);
 CheckPlaytestRestorations(bus);
-CheckBatchAndVisitorRestorations(bus);
+
 CheckOpenFrameworkExtensionsBatch5(bus);
 CheckFailedPublication(bus);
 CheckItemWindows(bus);
 CheckDefinitionCatalogue(bus);
 PrinterLayoutChecks.Run(bus);
+BarterExtensionChecks.Run(bus);
+ShopExtensionChecks.Run(bus);
+CalendarExtensionChecks.Run(bus);
+OptionalCalendarChecks.Run(bus);
 {
     var batch = new ContentRegistration(new ItemRegistry(), bus);
     int created = 0;
@@ -2576,353 +2510,6 @@ partial class Program
         Console.WriteLine("Playtest restoration checks passed (budget-0 trade, trade feedback notes & returning client, wine_berry magnifier, export lock, latent heat clamp, TPS speedup).");
     }
 
-    private static void CheckBatchAndVisitorRestorations(EventBus bus)
-    {
-        var reg = new ContentRegistration(new ItemRegistry(), bus);
-        reg.Load(new ContentMod[] { new BaseGameContent() });
-        var runtime = new ItemRuntimeContext(bus, 50);
-
-        List<ItemInfoEntry> ReadEntries(IGameItem item, ItemInfoView view = ItemInfoView.Details)
-        {
-            var collector = new InfoCollector();
-            ItemInformation.Write(item, view, collector);
-            return collector.Rows;
-        }
-
-        // 1. MoistureFarm shared air desc, Blender content loss & action label, CurrentConverter connected draw, FishStock info
-        using (var farm = reg.ItemFactory.Create(StockItem.Item("moisture_farm")))
-        {
-            if (string.IsNullOrEmpty(farm.Description) || !farm.Description.Contains("decreases the output", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("MoistureFarm description missing shared_air_desc: " + farm.Description);
-        }
-
-        using (var blender = reg.ItemFactory.Create(StockItem.Item("blender")))
-        {
-            var modAccess = blender.Get<IWorkstationAccess>();
-            var loss0 = ReadEntries(blender);
-            if (!loss0.Any(e => e.Text.Contains("35%")))
-                throw new InvalidOperationException("Blender missing 35% content loss tooltip.");
-            using var m1 = reg.ItemFactory.Create(StockItem.Item("chem_module"));
-            if (!modAccess.TryPutItem(m1, 17))
-                throw new InvalidOperationException("Failed to place chem_module into blender module slot 17.");
-            if (!ReadEntries(blender).Any(e => e.Text.Contains("20%")))
-                throw new InvalidOperationException("Blender did not update content loss to 20% after 1 module.");
-            var actions = (IItemPanelCommands)blender.Get<IBlender>();
-            if (string.IsNullOrEmpty(actions.Label(0)))
-                throw new InvalidOperationException("Blender start action label missing.");
-        }
-
-        using (var converter = reg.ItemFactory.Create(StockItem.Item("current_converter")))
-        using (var furnace = reg.ItemFactory.Create(StockItem.Item("furnace")))
-        {
-            var slot = furnace.Get<IWorkstationAccess>();
-            if (!slot.TryPutItem(converter, 0))
-                throw new InvalidOperationException("Failed to socket CurrentConverter into furnace.");
-            if (!ReadEntries(converter).Any(e => e.Text.Contains("Connected") || e.Text.Contains("Electric Furnace")))
-                throw new InvalidOperationException("CurrentConverter connected nightly cost tooltip missing.");
-        }
-
-        using (var roe = reg.ItemFactory.Create(StockItem.Item("tilapia_roe")))
-        using (var fry = reg.ItemFactory.Create(StockItem.Item("tilapia_fry")))
-        using (var fish = reg.ItemFactory.Create(StockItem.Item("electric_eel")))
-        using (var sturgeon = reg.ItemFactory.Create(StockItem.Item("sturgeon")))
-        {
-            roe.Get<FishStock>().State.Fertilized = true;
-            var roeEntries = ReadEntries(roe);
-            if (!roeEntries.Any(e => e.Text.Contains("Fertilized")) ||
-                roeEntries.Any(e => e.Text.Contains("Suffocating")) ||
-                !roeEntries.Any(e => e.Text.Contains("Health:")))
-                throw new InvalidOperationException("Roe FishStock tooltip verification failed.");
-
-            var fryEntries = ReadEntries(fry);
-            if (!fryEntries.Any(e => e.Text.Contains("Suffocating")) ||
-                fryEntries.Any(e => e.Text.Contains("Raise only")))
-                throw new InvalidOperationException("Fry FishStock tooltip verification failed (H6).");
-
-            var eelStock = fish.Get<FishStock>();
-            eelStock.State.Age = eelStock.Species.Days[2]; // Stage 2 juvenile eel outputs 1 kJ/night
-            var eelEntries = ReadEntries(fish);
-            if (!eelEntries.Any(e => e.Text.Contains("Age:")) ||
-                !eelEntries.Any(e => e.Text.Contains("Power 1 kJ")) ||
-                !eelEntries.Any(e => e.Text.Contains("Suffocating")))
-                throw new InvalidOperationException("Juvenile electric_eel tooltip verification failed (H6).");
-
-            var stStock = sturgeon.Get<FishStock>();
-            stStock.State.Age = stStock.Species.Days[4]; // adult
-            stStock.State.Health = stStock.Species.MaxHealth * 0.5f;
-            var injuredSturgeon = ReadEntries(sturgeon);
-            if (!injuredSturgeon.Any(e => e.Text.Contains("Recovering")) ||
-                !injuredSturgeon.Any(e => e.Text.Contains("paused until healed")))
-                throw new InvalidOperationException("Injured adult sturgeon tooltip missing Recovering/paused state (H6).");
-            stStock.State.EggGrams = stStock.Species.Weights[4];
-            var gravidSturgeon = ReadEntries(sturgeon);
-            if (!gravidSturgeon.Any(e => e.Text.Contains("Gravid")) ||
-                !gravidSturgeon.Any(e => e.Text.Contains("full")))
-                throw new InvalidOperationException("Gravid sturgeon tooltip must show Gravid and EggsFull before paused (H6).");
-
-            stStock.State.Dead = true;
-            stStock.State.CarcassKcal = 120;
-            var deadEntries = ReadEntries(sturgeon);
-            if (!deadEntries.Any(e => e.Text.Contains("Dead")) ||
-                !deadEntries.Any(e => e.Text.Contains("Age:")) ||
-                !deadEntries.Any(e => e.Text.Contains("120")))
-                throw new InvalidOperationException("Carcass FishStock tooltip verification failed.");
-        }
-
-        // 2. Water luxury refusal (dialogue_no_luxury), PortablePurifier failure feedback, Sentinel Scalper, Ret. Water Merchant, Foodie, CaseEnjoyer, Nellis, Hitman, PoisonBuyer
-        var setup = new NewGameSetup(reg.NewGame, reg.Perks, false);
-        if (!setup.TrySelectScenario(ResourceId.Parse("ps::scenario/water_merchant")))
-            throw new InvalidOperationException("Failed to select water_merchant scenario.");
-        setup.SelectDifficulty(ResourceId.Parse("ps::difficulty/hard"));
-        if (!setup.TryTogglePerk(ResourceId.Parse("ps::perk/sentinel")))
-            throw new InvalidOperationException("Failed to toggle sentinel perk.");
-        using var run = GameRun.Create(setup.CreateRequest(), reg);
-        var shop = run.Shop;
-        run.Mount(runtime);
-        shop.Mount(runtime);
-        try
-        {
-            // PortablePurifier clean/low-charge warnings via Shop.Feedback without breaking CanUseOn == false
-            string lastFeedback = null;
-            shop.Feedback += (msg, _, _) => lastFeedback = msg.Fallback ?? msg.Key;
-            var waterChem = shop.Catalog.Results.Get(BuiltInFlows.Chemicals).Get(ResourceId.Parse("ps::chemical/water"));
-            using var cleanBottle = reg.ItemFactory.Create(StockItem.Item("bottled_water"));
-            WaterStock.Fill(cleanBottle, 0);
-            var purifier = shop.Storage.Placed.First(p => p.Item.Definition.Id.Id == "portable_water_purifier").Item;
-            if (!shop.Counter.PlaceInFirstSpace(cleanBottle)) throw new InvalidOperationException("Place clean bottle failed.");
-            var purifierTarget = new ShopWindowTarget(ShopArea.Storage, purifier);
-            var cleanTarget = new ShopWindowTarget(ShopArea.Counter, cleanBottle);
-            if (shop.TryUseOn(purifierTarget, cleanTarget))
-                throw new InvalidOperationException("PortablePurifier should still return false on already-clean water.");
-            if (string.IsNullOrEmpty(lastFeedback) || !lastFeedback.Contains("Basewater", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Expected PortablePurifier already-clean feedback, got: " + lastFeedback);
-
-            using var dirtyBottle = reg.ItemFactory.Create(StockItem.Item("water_jug"));
-            WaterStock.Fill(dirtyBottle, 4, startingRust: true);
-            purifier.Get<IPortablePurifier>().SetRemaining(1);
-            if (!shop.Counter.PlaceInFirstSpace(dirtyBottle)) throw new InvalidOperationException("Place dirty jug failed.");
-            lastFeedback = null;
-            if (shop.TryUseOn(purifierTarget, new ShopWindowTarget(ShopArea.Counter, dirtyBottle)))
-                throw new InvalidOperationException("PortablePurifier should fail when charge is insufficient.");
-            if (string.IsNullOrEmpty(lastFeedback) || !lastFeedback.Contains("charge", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Expected PortablePurifier low-charge feedback, got: " + lastFeedback);
-
-            shop.SetShutterOpen(true);
-
-            // Water luxury refusal: thirstySpacer vs waterStockpiler vs cluelessTouristBuyer
-            using var luxuryWater = reg.ItemFactory.Create(StockItem.Item("bottled_water_premium"));
-            if (!shop.Counter.PlaceInFirstSpace(luxuryWater))
-                throw new InvalidOperationException("Place premium water failed.");
-
-            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("thirstySpacer")), next: true);
-            shop.TryCallNextCustomer();
-            while (shop.Conversation.IsActive) shop.Conversation.Advance();
-            if (shop.TryQuoteTrade(luxuryWater, out _, out _, true))
-                throw new InvalidOperationException("Lower-level water buyer must refuse luxury_item.");
-            shop.ActiveTrade.UpdateItem(shop.Player, luxuryWater);
-            if (!shop.Conversation.IsActive || shop.Conversation.Current.Text.Key != "dialogue_no_luxury" || !shop.Conversation.Current.AllowsTrade)
-                throw new InvalidOperationException("Expected dialogue_no_luxury with AllowsTrade=true on counter luxury item.");
-            shop.Conversation.Close();
-            shop.TryDismissCustomer();
-
-            foreach (var allowedWaterGuest in new[] { "waterStockpiler", "cluelessTouristBuyer" })
-            {
-                shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer(allowedWaterGuest)), next: true);
-                shop.TryCallNextCustomer();
-                while (shop.Conversation.IsActive) shop.Conversation.Advance();
-                shop.ActiveTrade.UpdateItem(shop.Player, luxuryWater);
-                if (shop.Conversation.IsActive && shop.Conversation.Current.Text.Key == "dialogue_no_luxury")
-                    throw new InvalidOperationException(allowedWaterGuest + " should not trigger dialogue_no_luxury.");
-                if (!shop.TryQuoteTrade(luxuryWater, out _, out _, true))
-                    throw new InvalidOperationException(allowedWaterGuest + " must accept luxury water.");
-                shop.TryDismissCustomer();
-            }
-
-            // poisonBuyer
-            shop.QueueCustomer(new ShopVisit(OpeningSchedule.Customer("poisonBuyer")), next: true);
-            shop.TryCallNextCustomer();
-            while (shop.Conversation.IsActive) shop.Conversation.Advance();
-            using var poison = reg.ItemFactory.Create(StockItem.Item("zyanide_pill"));
-            using var reagent = reg.ItemFactory.Create(StockItem.Item("common_chemical"));
-            if (!shop.Counter.PlaceInFirstSpace(poison) || !shop.Counter.PlaceInFirstSpace(reagent) ||
-                !shop.TryQuoteTrade(poison, out _, out _, true) || !shop.TryQuoteTrade(reagent, out _, out _, true) ||
-                shop.TryQuoteTrade(luxuryWater, out _, out _, true))
-                throw new InvalidOperationException("poisonBuyer interest checks failed.");
-            shop.TryDismissCustomer();
-            foreach (var p in shop.Counter.Placed.ToArray()) p.Item.Destroy();
-            shop.Player.AddCredits(50000);
-
-            void FinishDialogue()
-            {
-                for (int step = 0; step < 64 && shop.Conversation.IsActive; step++)
-                {
-                    if (shop.Conversation.Advance()) continue;
-                    var current = shop.Conversation.Current;
-                    if (current?.Choices.Count > 0)
-                    {
-                        bool picked = false;
-                        for (int c = 0; c < current.Choices.Count; c++)
-                            if (shop.Conversation.Choose(c)) { picked = true; break; }
-                        if (!picked) { shop.Conversation.Close(); break; }
-                    }
-                    else { shop.Conversation.Close(); break; }
-                }
-            }
-
-            // Helper to advance shop day cleanly
-            void AdvanceToDay(int targetDay)
-            {
-                while (shop.Day < targetDay)
-                {
-                    shop.Player.Properties.Set(ShopPlayerProperties.DaysSinceInjection, 0);
-                    int guard = 0;
-                    while (shop.TryCallNextCustomer() && guard++ < 64)
-                    {
-                        FinishDialogue();
-                        shop.TryDismissCustomer();
-                    }
-                    if (shop.CurrentVisit != null)
-                    {
-                        FinishDialogue();
-                        if (shop.CurrentVisit != null && !shop.TryDismissCustomer())
-                            throw new InvalidOperationException($"Customer {shop.CurrentVisit?.Customer.Id} could not be dismissed on day {shop.Day} (conv={shop.Conversation.IsActive}, allowsDismiss={shop.Conversation.AllowsDismiss}, hasMerchants={shop.HasMerchantCounters}).");
-                    }
-                    shop.SetShutterOpen(false);
-                    shop.SetConsoleDay(shop.Day + 1);
-                    shop.SetShutterOpen(true);
-                }
-            }
-
-            // Day 2: CaseEnjoyer trigger (requires >= 2 access_card / supply_crate)
-            using var c1 = reg.ItemFactory.Create(StockItem.Item("sec_keycard"));
-            using var c2 = reg.ItemFactory.Create(StockItem.Item("eng_keycard"));
-            shop.Storage.PlaceInFirstSpace(c1);
-            shop.Storage.PlaceInFirstSpace(c2);
-            AdvanceToDay(2);
-            bool sawCaseEnjoyer = false;
-            while (shop.TryCallNextCustomer())
-            {
-                if (shop.CurrentVisit.Customer.Id == "caseEnjoyer") sawCaseEnjoyer = true;
-                FinishDialogue();
-                shop.TryDismissCustomer();
-            }
-            if (!sawCaseEnjoyer) throw new InvalidOperationException("caseEnjoyer did not appear on Day 2 with 2 keycards.");
-
-            // Day 3: retired_water_merchant (3 % 7 == 3, water_merchant start)
-            AdvanceToDay(3);
-            foreach (var clutter in shop.FrontCounter.Placed.ToArray()) clutter.Item.Destroy();
-            bool sawRetiredWater = false;
-            while (shop.TryCallNextCustomer())
-            {
-                if (shop.CurrentVisit.Customer.Id == "retired_water_merchant")
-                {
-                    sawRetiredWater = true;
-                    FinishDialogue();
-                    if (!shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Id == "water_purifier") ||
-                        !shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Id == "moisture_farm"))
-                        throw new InvalidOperationException($"retired_water_merchant missing purifiers/moisture farm. Placed=[{string.Join(",", shop.FrontCounter.Placed.Select(p => p.Item.Definition.Id.Id))}] Pending={shop.FrontCounter.PendingCount}");
-                }
-                else FinishDialogue();
-                shop.TryDismissCustomer();
-            }
-            if (!sawRetiredWater) throw new InvalidOperationException("retired_water_merchant did not appear on Day 3.");
-
-            // Day 6: scalper (Sentinel + 6 % 7 == 6, Genuine large_purple_injector)
-            AdvanceToDay(6);
-            bool sawScalper = false;
-            while (shop.TryCallNextCustomer())
-            {
-                if (shop.CurrentVisit.Customer.Id == "scalper")
-                {
-                    sawScalper = true;
-                    FinishDialogue();
-                    var vaxPos = shop.FrontCounter.Placed.Single(p => p.Item.Definition.Id.Id == "large_purple_injector");
-                    var vax = vaxPos.Item;
-                    bool moved = shop.TryMove(ShopArea.FrontCounter, vaxPos.OriginIndex % shop.FrontCounter.Width, vaxPos.OriginIndex / shop.FrontCounter.Width, ShopArea.Counter, 0, 0);
-                    bool quoted = shop.TryQuoteTrade(vax, out _, out long scalperPrice, true);
-                    if (!moved || vax.Get<IImmunivax>().Condition != InjectorCondition.Genuine || !quoted || scalperPrice < 160 * 125 / 100)
-                        throw new InvalidOperationException($"scalper check failed: moved={moved}, cond={vax.Get<IImmunivax>().Condition}, quoted={quoted}, price={scalperPrice}");
-                }
-                else FinishDialogue();
-                shop.TryDismissCustomer();
-            }
-            if (!sawScalper) throw new InvalidOperationException("scalper did not appear on Day 6 for Sentinel.");
-
-            // Day 9 (returnDay for caseEnjoyer = 2 + 7): caseEnjoyerReturning opening scene & glass_shard_shiv
-            AdvanceToDay(9);
-            foreach (var clutter in shop.FrontCounter.Placed.ToArray()) clutter.Item.Destroy();
-            bool sawCaseReturn = false;
-            while (shop.TryCallNextCustomer())
-            {
-                if (shop.CurrentVisit.Customer.Id == "caseEnjoyerReturning")
-                {
-                    sawCaseReturn = true;
-                    FinishDialogue();
-                    shop.TryDismissCustomer(); // triggers CaseOpeningScene
-                    FinishDialogue();
-                    if (!shop.FrontCounter.Placed.Any(p => p.Item.Definition.Id.Id == "glass_shard_shiv") &&
-                        !shop.Counter.Placed.Any(p => p.Item.Definition.Id.Id == "glass_shard_shiv"))
-                        throw new InvalidOperationException("caseEnjoyerReturning did not leave glass_shard_shiv.");
-                }
-                else
-                {
-                    FinishDialogue();
-                    shop.TryDismissCustomer();
-                }
-            }
-            if (!sawCaseReturn) throw new InvalidOperationException("caseEnjoyerReturning did not appear on Day 9.");
-
-            // Day 13 -> Day 15: foodieTourist -> foodieTouristReturning
-            AdvanceToDay(13);
-            bool sawFoodie = false;
-            while (shop.TryCallNextCustomer())
-            {
-                if (shop.CurrentVisit.Customer.Id == "foodieTourist") sawFoodie = true;
-                FinishDialogue();
-                shop.TryDismissCustomer();
-            }
-            if (!sawFoodie) throw new InvalidOperationException("foodieTourist did not appear on Day 13.");
-
-            AdvanceToDay(15);
-            bool sawFoodieReturn = false;
-            while (shop.TryCallNextCustomer())
-            {
-                if (shop.CurrentVisit.Customer.Id == "foodieTouristReturning") sawFoodieReturn = true;
-                FinishDialogue();
-                shop.TryDismissCustomer();
-            }
-            if (!sawFoodieReturn) throw new InvalidOperationException("foodieTouristReturning did not appear on Day 15.");
-
-            // Nellis storyline is unreachable in REV13 (CheckStoryLineNellis never called) and must remain unscheduled.
-            AdvanceToDay(21);
-            while (shop.TryCallNextCustomer())
-            {
-                if (shop.CurrentVisit.Customer.Id == "nellis1")
-                    throw new InvalidOperationException("nellis1 should stay disabled for REV13 parity.");
-                FinishDialogue();
-                shop.TryDismissCustomer();
-            }
-
-            // UL_HITMAN is unreachable in REV13 (omitted from CreatePerks("FACTION_UPPER_LEVEL")) and must remain disabled.
-            shop.Player.Reputation.ForFaction(FactionRanks.Upper).ChangeRaw(-200);
-            AdvanceToDay(22);
-            while (shop.TryCallNextCustomer())
-            {
-                if (shop.CurrentVisit.Customer.Id == "morningULHitman")
-                    throw new InvalidOperationException("morningULHitman should stay disabled for REV13 parity.");
-                FinishDialogue();
-                shop.TryDismissCustomer();
-            }
-            if (shop.Ending == "hitman")
-                throw new InvalidOperationException("hitman ending should stay disabled for REV13 parity.");
-        }
-        finally
-        {
-            run.Unmount();
-        }
-        Console.WriteLine("Batch tooltip, luxury water, portable purifier feedback, and Category 4 visitor checks passed.");
-    }
-
     private sealed class CustomExpandableTank : ExpandableWaterTank
     {
         public CustomExpandableTank(LiquidPourTarget pour) : base(pour, 10_000_000, 80_000_000) { }
@@ -3045,7 +2632,7 @@ partial class Program
             });
             plan.OnPostRegister(BuiltInFlows.Items, w =>
             {
-                w.Edit(AgricultureFlows.EnclosureGrowOrMove).RegBefore((ref FunctionCall<AnimalEnclosureMoveContext, ValueTuple> call) =>
+                w.Edit(w.Results.Get(AgricultureFlows.EnclosureMovement)).RegBefore((ref FunctionCall<AnimalEnclosureMoveContext, ValueTuple> call) =>
                     enclosureHooks++);
             });
             plan.OnRegister(BuiltInFlows.Customers, w =>
@@ -3203,6 +2790,9 @@ partial class Program
             var b2 = b2Item.Get<IItemPower>();
             b1.TrySupply(3); b2.TrySupply(5); // 7 and 5 left
             var pool = new[] { b1, b2 };
+            if (PowerSupply.TrySupplyAcross(new[] { b1, b1 }, 10) || b1.Available != 7)
+                throw new InvalidOperationException("A repeated source supplied its charge twice.");
+            PowerSupplyChecks.CheckLegacySource(b1);
             if (PowerSupply.TrySupplyAcross(pool, 15) || b1.Available != 7 || b2.Available != 5)
                 throw new InvalidOperationException("TrySupplyAcross leaked charge on insufficient total.");
             if (!PowerSupply.TrySupplyAcross(pool, 10) || b1.Available != 0 || b2.Available != 2)
@@ -3241,9 +2831,27 @@ partial class Program
             var genome = seedItem.Get<IPlantGeneHost>();
             var traitsCatalog = reg.Results.Get(AgricultureFlows.PlantGenes);
             var fastGrow = traitsCatalog[ResourceId.Parse("ps::plant_gene/fast_grower")];
+            var slowGrow = traitsCatalog[ResourceId.Parse("ps::plant_gene/slow_grower")];
+            genome.SetInitialRank(slowGrow, 1);
             genome.SetInitialRank(fastGrow, 2);
-            if (!genome.InitialTraits.Any(t => ReferenceEquals(t.Gene, fastGrow) && t.Rank == 2))
+            if (!genome.InitialTraits.Any(t => ReferenceEquals(t.Gene, fastGrow) && t.Rank == 2) ||
+                genome.InitialTraits.Any(t => t.Gene == slowGrow) || genome.Rank(slowGrow) != 0)
                 throw new InvalidOperationException("PlantGenome.SetInitialRank failed.");
+            genome.SetRank(fastGrow, 1);
+            using (var restoredSeed = factory.Restore(factory.Save(seedItem)))
+            {
+                var restored = restoredSeed.Get<IPlantGeneHost>();
+                if (!restored.InitialTraits.SequenceEqual(genome.InitialTraits) || restored.Rank(fastGrow) != 1 ||
+                    restored.Complexity != genome.Complexity || restored.Rank(slowGrow) != 0)
+                    throw new InvalidOperationException("The seed lost its innate or expressed ranks after restoration.");
+                var state = (PlantGenome)restored;
+                var legacy = state.SaveData();
+                legacy.Remove("initialRanks");
+                state.ReadData(legacy, 1);
+                using var fresh = factory.Create(BloomberryContent.SeedId);
+                if (!restored.InitialTraits.SequenceEqual(fresh.Get<IPlantGeneHost>().InitialTraits))
+                    throw new InvalidOperationException("Legacy genomes must use the definition's original innate ranks.");
+            }
             var seedComp = (ItemHydroponicSeed)seedItem.Get<IItemHydroponicSeed>();
             seedComp.SetBaseCrop(new HydroponicCrop(WineRecipes.Berry, 12, 4, 50));
             if (seedComp.BaseCrop.GrowthRequired != 12)
@@ -3255,9 +2863,34 @@ partial class Program
                 throw new InvalidOperationException("IHarvestBaseComposition.ModifyBaseComposition did not affect IBlendableIngredient.");
 
             var enclosure = tankItem.Get<IAquaticHabitat>().Enclosure;
-            if (enclosure.TryPlace(fishItem)) enclosure.GrowOrMove(fishItem, fishItem.Get<FishStock>().Stage, 0);
-            if (enclosureHooks == 0)
-                throw new InvalidOperationException("AgricultureFlows.EnclosureGrowOrMove HandlerSlot did not run.");
+            if (!enclosure.TryPlace(fishItem)) throw new InvalidOperationException("Cannot place test fish.");
+            int beforeMoves = enclosureHooks, otherHooks = 0, decoratedMoves = 0;
+            enclosure.GrowOrMove(fishItem, fishItem.Get<FishStock>().Stage, 0);
+            var other = new ContentRegistration(new ItemRegistry(), bus);
+            var otherMod = new Mod("other_habitat", plan => plan.OnPostRegister(BuiltInFlows.Items, writer =>
+            {
+                var previousMain = AgricultureFlows.EnclosureGrowOrMove.Value;
+                writer.ReplaceMain(AgricultureFlows.EnclosureGrowOrMove, context =>
+                {
+                    if (++decoratedMoves != 1) throw new InvalidOperationException("The saved movement delegate entered its replacement.");
+                    previousMain(context);
+                });
+                writer.Edit(AgricultureFlows.EnclosureGrowOrMove).RegBefore(
+                    (ref FunctionCall<AnimalEnclosureMoveContext, ValueTuple> call) => otherHooks++);
+            }));
+            other.Load(new ContentMod[] { new BaseGameContent(), otherMod });
+            try
+            {
+                AgricultureFlows.EnclosureGrowOrMove.Value(new AnimalEnclosureMoveContext(enclosure, fishItem, fishItem.Get<FishStock>().Stage, 0));
+                using var otherFish = other.ItemFactory.Create(ResourceId.Parse("ps::item/tilapia"));
+                using var otherTank = other.ItemFactory.Create(RasRules.RasId);
+                var otherEnclosure = otherTank.Get<IAquaticHabitat>().Enclosure;
+                if (!otherEnclosure.TryPlace(otherFish)) throw new InvalidOperationException("Cannot place second test fish.");
+                otherEnclosure.GrowOrMove(otherFish, otherFish.Get<FishStock>().Stage, 0);
+                if (enclosureHooks != beforeMoves + 2 || otherHooks != 1 || decoratedMoves != 1)
+                    throw new InvalidOperationException("Enclosure movement escaped the owning registry.");
+            }
+            finally { other.Runtime.Dispose(); }
         }
 
         // 9. Shop: GenerateShopCustomers.TryReplace/TryRemoveAt, OpenTransit multi-outing, TryUseOn(IGameItem,IGameItem), ShopKeyInput, UI.Icon, CustomerTooltipBlocks
@@ -3272,6 +2905,7 @@ partial class Program
         shop.Mount(runtime);
         try
         {
+            PowerSupplyChecks.CheckSharedAccount(shop, factory);
             shop.Events.Subscribe<GenerateShopCustomers>(q =>
             {
                 if (q.PendingCount > 0)

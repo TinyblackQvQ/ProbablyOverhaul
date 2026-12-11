@@ -12,19 +12,28 @@ public sealed class OutingEventDefinition : FunctionDefinition
 {
     public ResourceId Destination { get; }
     public DialogueText Title { get; }
-    public DialogueText Description { get; set; }
+    private DialogueText description;
+    public DialogueText Description { get => description; set { RequireEditable(); description = value; } }
     /// <summary>Each modifier's display text and direction from the traveller's perspective (-1, 0, +1).</summary>
-    public IReadOnlyList<(DialogueText Text,int Polarity)> Details { get; set; } = Array.Empty<(DialogueText,int)>();
-    public int Tone { get; set; }
+    private IReadOnlyList<(DialogueText Text,int Polarity)> details = Array.Empty<(DialogueText,int)>();
+    public IReadOnlyList<(DialogueText Text,int Polarity)> Details
+    {
+        get => details;
+        set { RequireEditable(); details = new List<(DialogueText,int)>(value).AsReadOnly(); }
+    }
+    private int tone;
+    public int Tone { get => tone; set { RequireEditable(); tone = value; } }
     public int Duration { get; }
     public DayOfWeek? Weekday { get; }
     public double DailyChance { get; }
     // The world owns the dates. Each visiting shop evaluates its own access and upgrades.
     public HandlerSlot<Func<ShopSession, bool>> Applies { get; }
-    public bool ClosesDestination { get; set; }
+    private bool closesDestination;
+    public bool ClosesDestination { get => closesDestination; set { RequireEditable(); closesDestination = value; } }
     public IReadOnlyDictionary<ResourceId, double> Effects { get; private set; }
     public void SetEffects(DefinitionWriter<OutingEventDefinition> writer, IReadOnlyDictionary<ResourceId, double> values)
     {
+        RequireEditable();
         if (!ReferenceEquals(writer.Get(Id), this)) throw new InvalidOperationException("Edit the registered outing event.");
         Effects = CopyEffects(values);
     }
@@ -90,12 +99,7 @@ public sealed partial class WorldMarketCalendar
                 e.Applies.Value(shop)) yield return e;
     }
     public double OutingModifier(ShopSession shop, ResourceId destination, ResourceId effect)
-    {
-        double sum = 0;
-        foreach (var e in ActiveOutings(shop, destination))
-            if (e.Effects != null && e.Effects.TryGetValue(effect, out double n)) sum += n;
-        return sum;
-    }
+        => ((IOutingEventCalendar)this).OutingModifier(shop, destination, effect);
 }
 
 internal static class OutingEvents
@@ -149,5 +153,5 @@ internal static class OutingEvents
             w.Texts.Bind(SpecialAccess, "title"), 1250, prerequisites: new[] { Agriculture.FarmConnections.Jackson2 },
             whileHeld: binding => binding.Contribute(binding.Shop.Get<SupplierAccess>().JacksonSpecialStock, true))));
     }
-    internal static double Modifier(ShopSession shop, ResourceId route, ResourceId key) => shop.GetMarket()?.OutingModifier(shop, route, key) ?? 0;
+    internal static double Modifier(ShopSession shop, ResourceId route, ResourceId key) => shop.GetOutingEvents()?.OutingModifier(shop, route, key) ?? 0;
 }

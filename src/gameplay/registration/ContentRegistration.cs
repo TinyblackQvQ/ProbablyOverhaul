@@ -38,8 +38,10 @@ public sealed class RegistrationConflict
 /// <summary>Composes the host services and loads the declared content flows once.</summary>
 public sealed class ContentRegistration : IRunContent, IRegistrationDomain<ContentMod, ContentContext>
 {
+    [ThreadStatic] internal static ContentRegistration Loading;
     private readonly ItemRegistry items;
     private ItemDefinitions draftItems;
+    internal readonly List<Action<ItemDefinition>> FinalItemBindings = new();
     internal ContentMod CurrentMod { get; set; }
     internal FunctionBatch Functions { get; } = new();
 
@@ -143,8 +145,13 @@ public sealed class ContentRegistration : IRunContent, IRegistrationDomain<Conte
     }
 
     internal void BeginRegistration(Func<JObject> readSettings, Func<ContentMod, bool> sharedPackage,
-        Action<IReadOnlyList<ContentMod>> initialize, IEnumerable<ContentMod> mods = null) =>
-        Runtime.Begin(schedule => BuiltInFlows.Define(schedule, this, readSettings()), ConfigureModule, mods, sharedPackage, initialize);
+        Action<IReadOnlyList<ContentMod>> initialize, IEnumerable<ContentMod> mods = null)
+    {
+        var previous = Loading;
+        Loading = this;
+        try { Runtime.Begin(schedule => BuiltInFlows.Define(schedule, this, readSettings()), ConfigureModule, mods, sharedPackage, initialize); }
+        finally { Loading = previous; }
+    }
 
     private static void ConfigureModule(FlowSchedule<ContentContext> schedule, ContentMod mod)
     {
@@ -167,8 +174,11 @@ public sealed class ContentRegistration : IRunContent, IRegistrationDomain<Conte
     void IRegistrationDomain<ContentMod, ContentContext>.Publish()
     {
         Functions.Publish(IsCurrentFunction);
+        foreach (var bind in FinalItemBindings)
+            foreach (var definition in draftItems.Definitions) bind(definition);
+        FinalItemBindings.Clear();
         registeredDefinitions = null;
-        items.Publish(draftItems);
+        items.Publish(draftItems, Results);
         draftItems = null;
         origins.Clear();
     }
@@ -184,6 +194,7 @@ public sealed class ContentRegistration : IRunContent, IRegistrationDomain<Conte
     {
         ItemEdits = null;
         draftItems = null;
+        FinalItemBindings.Clear();
         origins.Clear(); conflicts.Clear(); Functions.Clear(); registeredDefinitions = null;
         try { Assets.Dispose(); }
         finally { Texts.Dispose(); }

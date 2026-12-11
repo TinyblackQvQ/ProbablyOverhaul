@@ -4,7 +4,7 @@ using ProbablyOverhaul.Components;
 
 namespace ProbablyOverhaul.Items;
 
-/// <summary>Root inventories resolve title when accepting an item. Nested SlotStorage inherits the container's title.</summary>
+/// <summary>Root inventories resolve title when accepting an item. Nested inventories inherit the container's title.</summary>
 public interface IItemPossessionSource : ISlotStorageOwner
 {
     ItemPossession GetPossession(IGameItem item);
@@ -83,8 +83,8 @@ public sealed class ItemPossession
             if (!watch.Queued) { watch.Queued = true; (pending ??= new()).Add(watch.Flush); }
     }
 
-    /// <summary>Custom inventories call this at admission/export. A container transfers its current direct children recursively.
-    /// SlotStorage calls it automatically. Never call it during a read or from an inventory enumerator.</summary>
+    /// <summary>Changes title and propagates it to physical children. SlotStorage and IIndependentItemStorage call this on handoff.
+    /// Never call it during a read or from an inventory enumerator.</summary>
     public static void Transfer(IGameItem item, ItemPossession destination)
     {
         if (item == null) throw new ArgumentNullException(nameof(item));

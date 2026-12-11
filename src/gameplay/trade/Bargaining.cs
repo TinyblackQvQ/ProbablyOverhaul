@@ -105,7 +105,8 @@ public class CustomerBargaining : IBargaining, IBargainForecast, IVisitPressure,
     {
         bool allowed = false;
         if (!(shop.Player.Properties.TryGet(ShopPlayerProperties.AllowsNegotiation, out bool propAllowed) && !propAllowed) &&
-            !shop.IsOutside && shop.CurrentVisit == visit && shop.CanDiscussTrade && terms.AllowsBargainingOn(visit) &&
+            !shop.IsOutside && shop.CurrentVisit == visit && shop.CanDiscussTrade &&
+            shop.CurrentCustomer.BargainingEligibility.Value(visit, terms) &&
             shop.Player.Get<StoryFlags>().Get<bool>("tutorial.bargainingIntroduced"))
         {
             bool pressured = Coerced;
@@ -158,7 +159,11 @@ public class CustomerBargaining : IBargaining, IBargainForecast, IVisitPressure,
 
     public (int Accept, int Leave) ComputeDefaultOdds(BargainOffer offer, int percent)
     {
-        if (offer is BargainOffer.Discount or BargainOffer.BuyingMarkup or BargainOffer.Threaten) return (100,0);
+        if (offer is BargainOffer.Discount or BargainOffer.BuyingMarkup) return (100,0);
+        bool aug = visit.TryGet<ICustomerIdentity>(out var identity) && identity.IsAug;
+        if (offer == BargainOffer.Threaten) return aug ? (100,0) : (0,50);
+        if (offer == BargainOffer.Blackmail && (!visit.TryGet<IWantedCustomer>(out var wanted) || !wanted.IsWanted)) return (0,50);
+        if (offer != BargainOffer.Blackmail && aug) return (0,0);
         var standing = visit.TryGet<ICustomerFaction>(out var faction) ? faction.GetStanding(shop.Player) : null;
         int bonus = (int)(standing?.Amount ?? 0) / (offer == BargainOffer.Blackmail ? 4 : 6);
         if (bonus < 0) bonus *= 2;
@@ -183,9 +188,8 @@ public class CustomerBargaining : IBargaining, IBargainForecast, IVisitPressure,
         bool nice = offer is BargainOffer.Discount or BargainOffer.BuyingMarkup;
         bool aug = visit.TryGet<ICustomerIdentity>(out var identity) && identity.IsAug;
         bool falseClaim = offer == BargainOffer.Blackmail && (!visit.TryGet<IWantedCustomer>(out var wanted) || !wanted.IsWanted) || offer == BargainOffer.Threaten && !aug;
-        int roll = nice ? 0 : GameplayRandom.Current.Next(100);
-        bool accepted = !falseClaim && (nice || offer == BargainOffer.Threaten ||
-            (offer == BargainOffer.Blackmail || !aug) && roll < odds.Accept);
+        int roll = nice && odds.Accept == 100 ? 0 : GameplayRandom.Current.Next(100);
+        bool accepted = roll < odds.Accept;
         bool leave = false;
         bool budgetAdjusted = false;
         string reply;
@@ -203,12 +207,12 @@ public class CustomerBargaining : IBargaining, IBargainForecast, IVisitPressure,
         }
         else if (falseClaim)
         {
-            leave = roll < 50; standing?.Change(leave ? -10 : -7);
+            leave = roll - odds.Accept < odds.Leave; standing?.Change(leave ? -10 : -7);
             reply = offer == BargainOffer.Threaten ? "false_threaten" : "innocent_blackmail";
         }
         else
         {
-            leave = !pressure && !aug && roll >= 100 - odds.Leave;
+            leave = roll >= 100 - odds.Leave;
             if (leave || pressure) standing?.Change(leave ? -3 : -5);
             reply = leave ? "leave" : percent >= 50 ? "hard_reject" : "reject";
         }

@@ -9,7 +9,9 @@ namespace ProbablyOverhaul.Settings;
 public abstract class Setting
 {
     public ResourceId Id { get; }
-    public SettingGroup Group { get; set; }
+    internal SettingsRegistry Registry { get; set; }
+    private SettingGroup group;
+    public SettingGroup Group { get => group; set { Registry?.RequireOpen(); group = value; } }
     public TextRef Label { get; set; }
     public TextRef Description { get; set; }
     public ISettingSlot Slot { get; set; }
@@ -120,6 +122,7 @@ public class Setting<T> : Setting
         codec = other.codec; validate = other.validate; allowed = other.allowed; AllowedValues = other.AllowedValues;
         defaultValue = configured = applied = other.defaultValue; hasApplied = false;
         Application = other.Application; Group = other.Group; RequiresRestart = other.RequiresRestart;
+        ShowInGameOptions = other.ShowInGameOptions;
         Label = other.Label; Description = other.Description; Slot = other.Slot;
     }
 }

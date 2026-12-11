@@ -56,7 +56,7 @@ public static class ShopWindows
         if (settingsRegistry != null)
             windows.Register(ModSettings, () => new Presentation.ModSettingsWindow(
                 settingsRegistry, scene.WindowRoot, () => visuals.Font,
-                () => settingsRegistry.ApplyChanges(),
+                scene.SaveModSettings,
                 null, visuals.Translate));
         DefaultsRegistered?.Invoke(scene);
     }
@@ -69,6 +69,7 @@ public partial class UnityShopScene
         statusPanel.ShowMessage(shop.Texts.Bind(Shop.WeeklyLotteryContent.Ticket, "payout").Format(credits));
     internal void ShowOrderShortage() => statusPanel.ShowMessage(visuals.Ui("order_shortage"));
     internal void LeaveShop() => leave();
+    internal void SaveModSettings() => inventorySettings?.SaveSettings();
     internal void CommitTabletTrade(System.Func<bool> action) { PerformVisitAction(action); RememberQuote(); }
 
     private void ToggleWindow(ResourceId id)

@@ -57,6 +57,7 @@ public static class BuiltInFlows
     public static readonly ContentFlow<DefinitionWriter<AppraisalTypeDefinition>, IReadOnlyDictionary<ResourceId,AppraisalTypeDefinition>> AppraisalTypes = new(Id("appraisal_types"));
     public static readonly ContentFlow<DefinitionWriter<VendingGoodsRule>, IReadOnlyList<VendingGoodsRule>> VendingGoods = new(Id("vending_goods"));
     public static readonly ContentFlow<DefinitionWriter<FountainSale>, IReadOnlyList<FountainSale>> FountainSales = new(Id("fountain_sales"));
+    public static readonly ContentFlow<DefinitionWriter<EquipmentOrderDefinition>, PublishedDefinitions<EquipmentOrderDefinition>> EquipmentOrders = new(Id("equipment_orders"));
     public static readonly ContentFlow<DefinitionWriter<ShopOrderDefinition>, PublishedDefinitions<ShopOrderDefinition>> ShopOrders = new(Id("shop_orders"));
     public static readonly ContentFlow<DefinitionWriter<OutingEventDefinition>, IReadOnlyDictionary<ResourceId, OutingEventDefinition>> OutingEvents = new(Id("outing_events"));
     public static readonly ContentFlow<DefinitionWriter<CommissaryProduct>, IReadOnlyDictionary<ResourceId, CommissaryProduct>> CommissaryProducts = new(Id("commissary_products"));
@@ -65,6 +66,8 @@ public static class BuiltInFlows
     public static readonly ContentFlow<DefinitionWriter<WantedNotice>, PublishedDefinitions<WantedNotice>> WantedNotices = new(Id("wanted_notices"));
     public static readonly ContentFlow<DefinitionWriter<Players.FactionDefinition>, IReadOnlyList<Players.FactionDefinition>> Factions = new(Id("factions"));
     public static readonly ContentFlow<DefinitionWriter<PhoneContactDefinition>, IReadOnlyList<PhoneContactDefinition>> PhoneContacts = new(Id("phone_contacts"));
+    public static readonly ContentFlow<DefinitionWriter<BarterStockOption>, BarterStockCatalog> BarterStock =
+        new(Id("barter_stock"));
     public static readonly ContentFlow<DefinitionWriter<CustomerDefinition>, IReadOnlyList<CustomerDefinition>> Customers =
         new(Id("customers"));
     public static readonly ContentFlow<DefinitionWriter<NetworkUpgradeDefinition>, PublishedDefinitions<NetworkUpgradeDefinition>> NetworkUpgrades = new(Id("network_upgrades"));
@@ -184,7 +187,7 @@ public static class BuiltInFlows
         PlayerPropertyRegistration.RegisterPlayerReputation(plan);
         PlayerTrade.Register(plan);
         Definitions(Perks, content.Perks.Register, () => content.Perks, content.Perks.Publish);
-        Definitions(StartingScenarios, content.NewGame.Register, () => content.NewGame);
+        Definitions(StartingScenarios, content.NewGame.Register, content.NewGame.CloseScenarios);
         Definitions(Difficulties, content.NewGame.Register, () => content.NewGame, content.NewGame.Publish);
         Definitions(Factions, content.Shop.Register, content.Shop.CloseFactions);
         Definitions(PhoneContacts, content.Shop.Register, content.Shop.CloseContacts);
@@ -195,11 +198,13 @@ public static class BuiltInFlows
         InventoryWindowRegistration.Register(plan);
         Trading.VisitTradeRegistration.Configure(plan);
         InSequence(plan.DefineDefinitions(StoryCalendar));
+        InSequence(plan.DefineDefinitions(EquipmentOrders));
         InSequence(plan.DefineDefinitions(CustomerProfiles));
         InSequence(plan.DefineDefinitions(BargainingRules));
         InSequence(plan.DefineDefinitions(CounterSecurityPolicies));
         InSequence(plan.DefineDefinitions(AppraisalPolicies));
         InSequence(plan.DefineDefinitions(TradeFeedbackPolicies));
+        InSequence(plan.DefineDefinitions(BarterStock, static entries => new BarterStockCatalog(entries)));
         Definitions(Customers, content.Shop.Register, content.Shop.CloseCustomers);
         InSequence(ShopOrderBoard.DefineFlow(plan));
         InSequence(plan.DefineDefinitions(OutingEvents));

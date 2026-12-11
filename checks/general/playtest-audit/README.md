@@ -79,7 +79,7 @@ python checks/general/playtest-audit/audit.py --game-data "<GameDir>/Probably St
 
 ```powershell
 dotnet build checks/Validation.csproj -c Release -p:CheckSuite=general/playtest-audit
-dotnet dist/bin/Validation/Release/general/playtest-audit/net7.0/ProbablyOverhaul.Validation.dll "<GameDir>/Probably Stolen_Data/Managed" --shop-only dist/playtest-audit/en.json
+dotnet dist/bin/Validation/Release/general/playtest-audit/net10.0/ProbablyOverhaul.Validation.dll "<GameDir>/Probably Stolen_Data/Managed" --shop-only dist/playtest-audit/en.json
 ```
 
 | 物品或目标 | 已对照的可见状态 |

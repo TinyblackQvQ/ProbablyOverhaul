@@ -32,9 +32,8 @@ public class SettingsWriter : ContentContext
     public Setting<T> Register<T>(Setting<T> setting)
     {
         RequireActive();
-        if (setting != null && setting.OwnerModule == null)
-            setting.OwnerModule = Registration.CurrentMod;
         var current = Settings.RegisterDefinition(setting);
+        current.OwnerModule ??= Registration.CurrentMod;
         Record(current.Id, current.Id, "Setting");
         return current;
     }

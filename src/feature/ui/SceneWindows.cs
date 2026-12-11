@@ -81,7 +81,12 @@ public class WindowHost : IDisposable
         var window = create() ?? throw new InvalidOperationException("Empty window factory: " + id);
         if (Index(window) >= 0) throw new InvalidOperationException("This window instance is already mounted.");
         named.Add(id, window);
-        Mount(window);
+        try { Mount(window); }
+        catch
+        {
+            if (named.TryGetValue(id, out var pending) && ReferenceEquals(pending, window)) named.Remove(id);
+            throw;
+        }
         return window;
     }
 
@@ -161,6 +166,7 @@ public class WindowHost : IDisposable
             try { CloseTop(); } catch (Exception error) { (errors ??= new()).Add(error); }
         }
         factories.Clear();
+        Opened = null;
         Closed = null;
         disposed = true;
         disposing = false;

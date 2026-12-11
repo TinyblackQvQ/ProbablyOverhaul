@@ -22,10 +22,11 @@ public sealed class ShopCalendar : IHostStateComponent
 
     private readonly SortedDictionary<int, List<string>> calendarNotes = new();
     private readonly Dictionary<ResourceId, int> disclosedOperations = new();
-    internal bool ShowsMarketEvent(WorldMarketCalendar.Entry entry) => entry.Announced || entry.Start <= ownerShop.Day ||
+    internal bool ShowsMarketEvent(MarketOccurrence entry) => entry.Announced || entry.Start <= ownerShop.Day ||
         disclosedOperations.TryGetValue(entry.Definition.Id, out int start) && start == entry.Start;
-    internal void LearnMarketDates(WorldMarketCalendar market)
+    internal void LearnMarketDates(IMarketEventCalendar market)
     {
+        if (market == null) return;
         foreach (var entry in market.Entries)
             if (!entry.Announced && entry.Start > ownerShop.Day && entry.Definition.Operation?.CanDisclose.Value(ownerShop.Player) == true)
                 disclosedOperations[entry.Definition.Id] = entry.Start;
@@ -38,8 +39,8 @@ public sealed class ShopCalendar : IHostStateComponent
     public IReadOnlyList<string> CalendarNotes(int day)
     {
         var notes = calendarNotes.TryGetValue(day, out var local) ? new List<string>(local) : new List<string>();
-        if (ownerShop.GetMarket() != null)
-            foreach (var entry in ownerShop.GetMarket().Entries)
+        if (ownerShop.GetMarketEvents() != null)
+            foreach (var entry in ownerShop.GetMarketEvents().Entries)
                 if (ShowsMarketEvent(entry) && !entry.Definition.Cosmetic && entry.Start <= day && day <= entry.End)
                     notes.Add(entry.Definition.Title.Value);
         return notes;

@@ -52,6 +52,14 @@ public interface IItemShapePolicy
     bool CanChangeItemShape(IGameItem item);
 }
 
+/// <summary>Optional support for changing the footprint of an item in an independently managed grid.</summary>
+public interface IItemFootprintStorage
+{
+    bool CanResize(IGameItem item, ShapeGrid shape, int rotation, IGameItem vacating);
+    /// <summary>Update local occupancy and invoke commit once on success. A shrink offset is relative to the old footprint.</summary>
+    bool TryResize(IGameItem item, ShapeGrid shape, int rotation, (int X, int Y)? shrinkOffset, Action commit);
+}
+
 /// <summary>Quick insertion and extraction for a holder with real slots.</summary>
 public interface IItemStorageAccess : IItemSlotTransfer
 {
@@ -146,7 +154,7 @@ public readonly struct SlotPlacement
     public int MainIndex { get; }
     public int OriginIndex { get; }
     public bool IsGrid { get; }
-    internal SlotPlacement(IGameItem item, int mainIndex, int originIndex, bool isGrid)
+    public SlotPlacement(IGameItem item, int mainIndex, int originIndex, bool isGrid)
     { Item = item; MainIndex = mainIndex; OriginIndex = originIndex; IsGrid = isGrid; }
 }
 
@@ -158,6 +166,14 @@ public static class ItemPlacement
     public static ISlotStorageOwner ImmediateHolder(this IGameItem item) =>
         item?.Components.InventoryHolder is SlotStorage slots ? slots.Holder : item?.Components.InventoryHolder as ISlotStorageOwner;
 
+    /// <summary>Current main slot in a physical inventory, or -1 while unplaced.</summary>
+    public static int HolderIndex(this IGameItem item) => item?.Components.InventoryHolder switch
+    {
+        SlotStorage storage when storage.TryGetPlacement(item, out var place) => place.MainIndex,
+        IIndependentItemStorage storage => storage.IndexOf(item),
+        _ => -1
+    };
+
     /// <summary>Follows only the direct holder chain. Use on a business event, never per frame.</summary>
     public static T FindHolder<T>(this IGameItem item) where T : class
     {
@@ -166,33 +182,88 @@ public static class ItemPlacement
         return null;
     }
 
-    public static bool TryReplaceWith(this IGameItem current, IGameItem replacement) =>
-        current.Slots()?.ReplaceThroughHolder(current, replacement) == true;
+    public static bool TryReplaceWith(this IGameItem current, IGameItem replacement)
+    {
+        if (current?.Components.InventoryHolder is not IIndependentItemStorage store)
+            return current.Slots()?.ReplaceThroughHolder(current, replacement) == true;
+        if (replacement == null || replacement.Lifecycle == ItemLifecycle.Destroyed || replacement.IsHeld() ||
+            replacement.Runtime != null || store is IItemExportPolicy policy && !policy.CanExportItem(current)) return false;
+        int slot = store.IndexOf(current);
+        if (slot < 0 || SlotStorage.WouldContainItself(store, replacement)) return false;
+        var place = new SlotPlacement(current, slot, slot, false);
+        if (store is IItemGridStorage grid && !grid.TryGetPlacement(current, out place)) return false;
+        return ReplaceThroughTransfer(store, current, replacement, place, place.IsGrid ? current.Shape.Rotation : null);
+    }
+
+    internal static bool ReplaceThroughTransfer(IItemSlotTransfer transfer, IGameItem current, IGameItem next,
+        SlotPlacement place, int? rotation)
+    {
+        var originalHolder = current.Components.InventoryHolder;
+        var receiver = transfer as IItemPutReceiver;
+        if (receiver != null && !receiver.PreviewPut(new SlotPutRequest(next, place.OriginIndex, rotation,
+            allowReplacement: false, previewFootprint: place.IsGrid ? next.Shape.Grid : null), current).Accepted) return false;
+        bool Put(IGameItem item)
+        {
+            if (receiver != null) return receiver.TryPut(new SlotPutRequest(item, place.OriginIndex, rotation, allowReplacement: false)).Accepted;
+            return (transfer is not IItemSlotAdmission admission || admission.CanPutItem(item, place.OriginIndex, rotation)) &&
+                transfer.TryPutItem(item, place.OriginIndex, rotation);
+        }
+        using var possessionTransfer = ItemPossession.BeginTransfer();
+        try
+        {
+            return ReferenceEquals(transfer.GetSlot(place.MainIndex)?.Item, current) &&
+                transfer.TryExportItem(place.MainIndex, out _) && Put(next);
+        }
+        catch
+        {
+            if (ReferenceEquals(next.Components.InventoryHolder, originalHolder) && !transfer.TryExportItem(next.HolderIndex(), out _))
+                throw new InvalidOperationException("Holder refused to withdraw the failed replacement.");
+            throw;
+        }
+        finally
+        {
+            if (!ReferenceEquals(next.Components.InventoryHolder, originalHolder) && !current.IsHeld() &&
+                current.Lifecycle != ItemLifecycle.Destroyed && !Put(current))
+                throw new InvalidOperationException("Holder refused to restore the original item.");
+        }
+    }
 
     public static bool CanChangeShape(this IGameItem item, ShapeGrid shape, int rotation, IGameItem vacating = null)
     {
         var storage = item.Slots();
         if (shape == null) throw new ArgumentNullException(nameof(shape));
-        return item != null && item.Lifecycle != ItemLifecycle.Destroyed && (item.ImmediateHolder() is not IItemShapePolicy policy || policy.CanChangeItemShape(item)) &&
-            (storage?.GridOf(item) == null || storage.CanRefreshFootprint(item, shape, rotation, vacating));
+        if (item == null || item.Lifecycle == ItemLifecycle.Destroyed) return false;
+        var holder = item.ImmediateHolder();
+        if (holder is IItemShapePolicy policy && !policy.CanChangeItemShape(item)) return false;
+        if (holder is IIndependentItemStorage && holder is IItemGridStorage)
+            return holder is IItemFootprintStorage grid && grid.CanResize(item, shape, rotation, vacating);
+        return storage?.GridOf(item) == null || storage.CanRefreshFootprint(item, shape, rotation, vacating);
     }
 
     /// <summary>Release occupied cells. Offset locates the new origin in the old unrotated, unmirrored footprint.</summary>
-    public static bool TryShrinkShape(this IGameItem item, ShapeGrid shape, Action commit, (int X, int Y) offset = default)
-    {
-        var storage = item.Slots();
-        if (storage?.GridOf(item) != null) return storage.TryShrinkFootprint(item, shape, commit, offset);
-        return TryChangeShape(item, shape, item.Shape.Rotation, commit);
-    }
+    public static bool TryShrinkShape(this IGameItem item, ShapeGrid shape, Action commit, (int X, int Y) offset = default) =>
+        Resize(item, shape, item?.Shape?.Rotation ?? 0, commit, offset);
 
-    public static bool TryChangeShape(this IGameItem item, ShapeGrid shape, int rotation, Action commit)
+    public static bool TryChangeShape(this IGameItem item, ShapeGrid shape, int rotation, Action commit) =>
+        Resize(item, shape, rotation, commit, null);
+
+    private static bool Resize(IGameItem item, ShapeGrid shape, int rotation, Action commit, (int X, int Y)? offset)
     {
-        var storage = item.Slots();
         if (commit == null || shape == null) throw new ArgumentNullException(commit == null ? nameof(commit) : nameof(shape));
-        if (item == null || item.Lifecycle == ItemLifecycle.Destroyed || item.ImmediateHolder() is IItemShapePolicy policy && !policy.CanChangeItemShape(item)) return false;
+        if (item == null || item.Lifecycle == ItemLifecycle.Destroyed) return false;
         item.Runtime?.RequireMainThread();
-        if (storage?.GridOf(item) != null) return storage.TryChangeFootprint(item, shape, rotation, commit);
-        commit();
+        var storage = item.Slots();
+        var nativeGrid = storage?.GridOf(item);
+        if (nativeGrid != null && offset.HasValue)
+            return storage.TryShrinkFootprint(item, shape, commit, offset.Value);
+        var holder = item.ImmediateHolder();
+        if (holder is IItemShapePolicy policy && !policy.CanChangeItemShape(item)) return false;
+        if (nativeGrid != null) return storage.TryChangeFootprint(item, shape, rotation, commit);
+        if (holder is IIndependentItemStorage && holder is IItemGridStorage)
+        {
+            if (holder is not IItemFootprintStorage grid || !grid.TryResize(item, shape, rotation, offset, commit)) return false;
+        }
+        else commit();
         item.Components.NotifyInformationChanged();
         return true;
     }
@@ -247,15 +318,21 @@ public partial class SlotStorage : IFixedUpdatable
     }
     // Resolve the session only on a physical handoff. Children receive the resolved root while
     // keeping their own immediate holder and slot (e.g. a bottle inside a bag).
-    private ItemTemperatureScope FindTemperatureScope()
+    private ItemTemperatureScope FindTemperatureScope() => FindTemperatureScope(holder);
+
+    private static ItemTemperatureScope FindTemperatureScope(ISlotStorageOwner parent)
     {
-        var parent = holder;
-        while (parent is IItemOwnedComponent nested)
-        {
-            if (nested.Owner?.Components.InventoryHolder is not SlotStorage storage) return null;
-            parent = storage.holder;
-        }
+        while (parent is IItemOwnedComponent nested) parent = nested.Owner.ImmediateHolder();
         return (parent as IInventoryTemperatureRoot)?.TemperatureScope;
+    }
+
+    internal static void BindPlacement(IGameItem item, ISlotStorageOwner holder, int origin, ItemPossession detachedTitle = null)
+    {
+        var environment = (holder as IItemOwnedComponent)?.Owner ?? holder as IComponentHost ??
+            (holder as IInventoryTemperatureRoot)?.EnvironmentHost;
+        var title = holder == null ? detachedTitle : PossessionOf(holder, item);
+        try { BindTemperatureTree(item, environment, origin, FindTemperatureScope(holder)); }
+        finally { ItemPossession.Transfer(item, title); }
     }
 
     internal void RefreshTemperatures()
@@ -289,11 +366,15 @@ public partial class SlotStorage : IFixedUpdatable
             if (child.Components.InventoryHolder is SlotStorage storage && ReferenceEquals(storage.EnvironmentHost, item) &&
                 storage.TryGetPlacement(child, out var p))
                 BindTemperatureTree(child, item, p.OriginIndex, scope);
+            else if (child.Components.InventoryHolder is IIndependentItemStorage independent &&
+                independent is IItemOwnedComponent nested && ReferenceEquals(nested.Owner, item))
+                BindTemperatureTree(child, item, independent.IndexOf(child), scope);
         }
     }
 
-    private void UpdatePossession(IGameItem item) => ItemPossession.Transfer(item, holder is IItemPossessionSource root
-        ? root.GetPossession(item) : (holder as IItemOwnedComponent)?.Owner?.Components.Possession);
+    private static ItemPossession PossessionOf(ISlotStorageOwner holder, IGameItem item) => holder is IItemPossessionSource root
+        ? root.GetPossession(item) : (holder as IItemOwnedComponent)?.Owner?.Components.Possession;
+    private void UpdatePossession(IGameItem item) => ItemPossession.Transfer(item, PossessionOf(holder, item));
     /// <summary>Changes when the contents, layout or locks of this storage change.</summary>
     public int Version { get; private set; }
     internal void ContinueRevision(int previous) => Version = unchecked(previous + 1);
@@ -415,10 +496,12 @@ public partial class SlotStorage : IFixedUpdatable
     {
         using var transfer = ItemPossession.BeginTransfer();
         RequireMutationThread(item);
-        if (!CanReceive(item) || !CanPutSingle(item, index, usable)) return false;
+        int before = Version;
+        if (!IsLive(item) || item.Components.ChangingInventory || HeldElsewhere(item) || !CanPutSingle(item, index, usable) ||
+            Version != before || !CanReceive(item)) return false;
         RequireIncomingDetached(item);
         ReserveUpdateCapacity();
-        bool sameStorage = Remove(item, keepPossession: true);
+        bool sameStorage = Remove(item, moving: true);
         var slot = (BasicSlot)slots[index];
         slot.Item = item;
         placements.Add(item, new Placement { Item = item, Origin = index, Indices = new[] { index } });
@@ -438,7 +521,7 @@ public partial class SlotStorage : IFixedUpdatable
 
     internal bool CanPutGridAfterRemoval(IGameItem item, SlotGrid grid, int x, int y, int rotation, IGameItem vacating, Func<int, bool> usable = null, ShapeGrid previewFootprint = null)
     {
-        if (!IsLive(item) || item.Components.DestinationRule?.Allows(holder) == false) return false;
+        if (!IsLive(item) || item.Components.DestinationRule?.Allows(holder) == false || !IsLive(item)) return false;
         var footprint = previewFootprint ?? item.Shape.Grid;
         int width = footprint.GetWidth(rotation), height = footprint.GetHeight(rotation);
         if (!grid.Fits(x, y, width, height) ||
@@ -454,15 +537,20 @@ public partial class SlotStorage : IFixedUpdatable
     {
         using var transfer = ItemPossession.BeginTransfer();
         RequireMutationThread(item);
-        if (!CanReceive(item) || !CanPutGrid(item, grid, x, y, rotation, usable)) return false;
+        int before = Version;
+        if (!IsLive(item) || item.Components.ChangingInventory || HeldElsewhere(item) || !CanPutGrid(item, grid, x, y, rotation, usable) ||
+            Version != before || !CanReceive(item)) return false;
         RequireIncomingDetached(item);
         ReserveUpdateCapacity();
         var shape = item.Shape;
         var footprint = shape.Grid;
         int origin = grid.Index(x, y);
         var indices = GridIndices(footprint, rotation, grid, origin);
-        shape.Rotation = rotation;
-        bool sameStorage = Remove(item, keepPossession: true);
+        item.Components.ChangingInventory = true;
+        try { shape.Rotation = rotation; }
+        finally { item.Components.ChangingInventory = false; }
+        if (Version != before || !CanReceive(item)) return false;
+        bool sameStorage = Remove(item, moving: true);
         OccupyCells(item, indices);
         placements.Add(item, new Placement { Item = item, Origin = origin, Grid = grid,
             Footprint = footprint, Rotation = rotation, Usable = usable, Indices = indices });
@@ -651,32 +739,7 @@ public partial class SlotStorage : IFixedUpdatable
             int offset = p.Origin - grid.Start;
             if (!CanPutGridAfterRemoval(next, grid, offset % grid.Width, offset / grid.Width, p.Rotation, current, p.Usable)) return false;
         }
-        int? rotation = p.IsGrid ? p.Rotation : null;
-        var receiver = transfer as IItemPutReceiver;
-        if (receiver != null && !receiver.PreviewPut(new SlotPutRequest(next, p.Origin, rotation,
-            allowReplacement: false, previewFootprint: p.IsGrid ? next.Shape.Grid : null), current).Accepted) return false;
-        bool Put(IGameItem item)
-        {
-            if (receiver != null) return receiver.TryPut(new SlotPutRequest(item, p.Origin, rotation, allowReplacement: false)).Accepted;
-            return (transfer is not IItemSlotAdmission admission || admission.CanPutItem(item, p.Origin, rotation)) &&
-                transfer.TryPutItem(item, p.Origin, rotation);
-        }
-        using var possessionTransfer = ItemPossession.BeginTransfer();
-        try
-        {
-            return transfer.TryExportItem(p.Indices[0], out _) && Put(next);
-        }
-        catch
-        {
-            if (TryGetPlacement(next, out var failed) && !transfer.TryExportItem(failed.MainIndex, out _))
-                throw new InvalidOperationException("Holder refused to withdraw the failed replacement.");
-            throw;
-        }
-        finally
-        {
-            if (!ContainsItem(next) && !ContainsItem(current) && !Put(current))
-                throw new InvalidOperationException("Holder refused to restore the original item.");
-        }
+        return ItemPlacement.ReplaceThroughTransfer(transfer, current, next, p.View, p.IsGrid ? p.Rotation : null);
     }
 
     public bool TryExport(int index, out IGameItem item)
@@ -803,7 +866,9 @@ public partial class SlotStorage : IFixedUpdatable
         updateBuffer = Array.Empty<Placement>();
         if (errors != null) throw new AggregateException("Contained item cleanup failed.", errors);
     }
-    private bool Remove(IGameItem item, bool keepPossession = false)
+    private bool HeldElsewhere(IGameItem item) => item.Components.InventoryHolder != null && !ReferenceEquals(item.Components.InventoryHolder, this);
+
+    private bool Remove(IGameItem item, bool moving = false)
     {
         using var transfer = ItemPossession.BeginTransfer();
         if (!placements.TryGetValue(item, out var placement)) return false;
@@ -815,12 +880,15 @@ public partial class SlotStorage : IFixedUpdatable
             item.Destroyed -= onItemDestroyed;
             if (childInformationChanged != null) item.Components.InformationChanged -= childInformationChanged;
         }
-        item.Components.InventoryHolder = null;
-        if (!keepPossession)
+        if (moving)
         {
-            BindTemperatureTree(item, null, -1, null);
-            ItemPossession.Transfer(item, null);
+            // The new position is published by the caller in this transfer. Keep custody through the move.
+            item.Components.NotifyHolderChanged();
+            return true;
         }
+        item.Components.InventoryHolder = null;
+        BindTemperatureTree(item, null, -1, null);
+        ItemPossession.Transfer(item, null);
         item.Components.NotifyInformationChanged();
         NotifyHolderChanged();
         return true;
@@ -866,13 +934,18 @@ public partial class SlotStorage : IFixedUpdatable
     private static bool IsLive(IGameItem item) => item != null && item.Lifecycle != ItemLifecycle.Destroyed;
     private bool CanReceive(IGameItem item)
     {
-        if (!IsLive(item)) return false;
+        if (!IsLive(item) || item.Components.ChangingInventory) return false;
         if (item.Components.InventoryHolder != null) return ReferenceEquals(item.Components.InventoryHolder, this);
-        // Verify physical ancestry only on handoff. Placement previews never walk the inventory tree.
+        return !WouldContainItself(holder, item);
+    }
+
+    internal static bool WouldContainItself(ISlotStorageOwner holder, IGameItem item)
+    {
+        // Visit only the prospective parent's physical ancestry, on handoff.
         for (var parent = holder as IItemOwnedComponent; parent?.Owner is { } ancestor;
-             parent = (ancestor.Components.InventoryHolder as SlotStorage)?.holder as IItemOwnedComponent)
-            if (ReferenceEquals(item, ancestor)) return false;
-        return true;
+             parent = ancestor.ImmediateHolder() as IItemOwnedComponent)
+            if (ReferenceEquals(item, ancestor)) return true;
+        return false;
     }
 }
 

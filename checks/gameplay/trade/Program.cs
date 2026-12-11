@@ -10,6 +10,7 @@ using ProbablyOverhaul.Shop;
 using var bus = new EventBus(error => throw error);
 var content = new ContentRegistration(new ItemRegistry(), bus);
 content.Load(new[] { new TradeTools() });
+ActorSettlementChecks.Run(content.ItemFactory, TradeTools.Stock);
 using var owner = Player.CreateNew(content);
 using var shop = new ShopSession(owner, content.ItemFactory, content.Shop);
 var visit = new ShopVisit(TradeTools.Merchant);

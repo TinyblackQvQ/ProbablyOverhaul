@@ -1,4 +1,5 @@
 using ProbablyOverhaul.Content;
+using ProbablyOverhaul.Dialogue;
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Shop;
 using ProbablyOverhaul.Story;
@@ -22,7 +23,15 @@ internal static class PermitStory
     internal static void Register(RegistrationPlan plan, ResourceId scene, ResourceId permit)
     {
         plan.OnRegister(BuiltInFlows.Customers, writer =>
-            writer.Register(CustomerDefinition.Invited(Inspector, "Fixture permit inspector", _ => { })));
+        {
+            var inspector = CustomerDefinition.Invited(Inspector, "Fixture permit inspector", _ => { });
+            inspector.Extend(visit => visit.Set<IConversation>(new Conversation("inspect", key =>
+                new DialogueLine("Inspector", key, key == "inspect" ? "acknowledge" : null)
+                {
+                    Enter = () => visit.Data["entries"] = ((int?)visit.Data["entries"] ?? 0) + 1
+                })));
+            writer.Register(inspector);
+        });
         plan.OnRegister(BuiltInFlows.StoryEvents, writer =>
         {
             writer.Register(StoryEventDefinition.Create(Purchase, scene, () => new AcquirePermit(permit), initiallyActive: true));

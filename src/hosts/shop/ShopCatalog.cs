@@ -8,13 +8,18 @@ namespace ProbablyOverhaul.Shop;
 
 public class CustomerDefinition : FunctionDefinition
 {
+    private Dialogue.DialogueText localizedName;
+    private bool requiresVisitBeforeClosing;
+    private bool isMinorVisitor;
+    private ResourceId? randomWarrant;
+
     public string Name { get; }
     public HandlerSlot<Func<ShopSession, bool>> Available { get; }
     public HandlerSlot<Action<ShopSession>> Arrive { get; }
     public HandlerSlot<Action<ShopSession>> Depart { get; }
-    public Dialogue.DialogueText LocalizedName { get; set; }
+    public Dialogue.DialogueText LocalizedName { get => localizedName; set { RequireEditable(); localizedName = value; } }
     public bool RequiresInvitation { get; private set; }
-    public bool RequiresVisitBeforeClosing { get; set; }
+    public bool RequiresVisitBeforeClosing { get => requiresVisitBeforeClosing; set { RequireEditable(); requiresVisitBeforeClosing = value; } }
     public Components.IWritableBaseProperty<int> RevisitInterval { get; } = new Components.ModifiableProperty<int>(1,
         static (a, b) => checked(a + b), static value => { if (value < 1) throw new ArgumentOutOfRangeException(nameof(value)); });
     /// <summary>Earliest interval between regular draws, measured from admission to the shop queue.
@@ -25,9 +30,9 @@ public class CustomerDefinition : FunctionDefinition
         set => RevisitInterval.SetBase(value);
     }
     /// <summary>Draw once per player from the daily minor visitor pool.</summary>
-    public bool IsMinorVisitor { get; set; }
+    public bool IsMinorVisitor { get => isMinorVisitor; set { RequireEditable(); isMinorVisitor = value; } }
     /// <summary>Eligibility for the random warrant pool, keyed to the notice used for arrest records.</summary>
-    public ResourceId? RandomWarrant { get; set; }
+    public ResourceId? RandomWarrant { get => randomWarrant; set { RequireEditable(); randomWarrant = value; } }
     private CustomerTrade trade;
     private bool published;
     public CustomerTrade Trade
@@ -39,7 +44,13 @@ public class CustomerDefinition : FunctionDefinition
             trade = value;
         }
     }
-    internal void Seal() => published = true;
+    internal void Seal()
+    {
+        trade?.Freeze();
+        Freeze();
+        published = true;
+    }
+    public HandlerSlot<Func<ShopVisit, CustomerTrade, bool>> BargainingEligibility { get; }
     public HandlerSlot<Func<ShopVisit, IGameItem, long?>> Bid { get; }
     public HandlerSlot<Func<ShopVisit, IGameItem, long?>> AgreedPayment { get; }
     public HandlerSlot<Func<ShopSession, long?>> StartingBudget { get; }
@@ -69,6 +80,8 @@ public class CustomerDefinition : FunctionDefinition
         if (id.Kind != "customer" || string.IsNullOrEmpty(id.Id)) throw new ArgumentException("A customer resource ID is required.", nameof(id));
         Name = name ?? throw new ArgumentNullException(nameof(name));
         Assemble = DefineFunction<Action<ShopSession, ShopVisit>>((shop, visit) => assemble?.Invoke(shop, visit), nameof(Assemble));
+        BargainingEligibility = DefineFunction<Func<ShopVisit, CustomerTrade, bool>>(
+            static (visit, terms) => terms.AllowsBargainingOn(visit), nameof(BargainingEligibility));
         Bid = DefineFunction<Func<ShopVisit, IGameItem, long?>>((visit, item) => Trade?.Bid?.Invoke(visit, item), nameof(Bid));
         AgreedPayment = DefineFunction<Func<ShopVisit, IGameItem, long?>>((visit, item) => Trade?.AgreedPayment?.Invoke(visit, item), nameof(AgreedPayment));
         StartingBudget = DefineFunction<Func<ShopSession, long?>>(shop => Trade?.StartingBudget?.Invoke(shop), nameof(StartingBudget));
@@ -83,6 +96,8 @@ public class CustomerDefinition : FunctionDefinition
 
 public class PhoneServiceDefinition : FunctionDefinition
 {
+    private Dialogue.DialogueText localizedName;
+
     public string Name { get; }
     public string Description { get; }
     public string Group { get; }
@@ -94,7 +109,7 @@ public class PhoneServiceDefinition : FunctionDefinition
     public HandlerSlot<Func<ShopSession, bool>> Available { get; }
     public HandlerSlot<Action<ShopSession>> Apply { get; }
 
-    public Dialogue.DialogueText LocalizedName { get; set; }
+    public Dialogue.DialogueText LocalizedName { get => localizedName; set { RequireEditable(); localizedName = value; } }
     public PhoneServiceDefinition(ResourceId id, string name, Action<ShopSession> apply, long cost = 0,
         bool oneTime = false, IEnumerable<ResourceId> prerequisites = null, Func<ShopSession, bool> available = null,
         string group = null, string description = null) : base(id)
@@ -115,28 +130,42 @@ public class PhoneServiceDefinition : FunctionDefinition
 
 public class OutsideDestinationDefinition : FunctionDefinition
 {
+    private Dialogue.DialogueText title;
+    private Dialogue.DialogueText leaveWarning;
+    private ResourceId? sceneId;
+    private ResourceId? ambience;
+    private string imageKey;
+    private ResourceId? previewSprite;
+    private string stageArtwork;
+    private ResourceId? stageBackdropSprite;
+    private OutingActivity activity;
+    private DestinationMerchant merchant;
+    private ResourceId? activityWindow;
+    private bool allowsHazardousWaste;
+    private bool usesCarriedInventory = true;
+
     public string Name { get; }
     public HandlerSlot<Func<ShopSession, bool>> Available { get; }
-    public Dialogue.DialogueText Title { get; set; }
-    public Dialogue.DialogueText LeaveWarning { get; set; }
+    public Dialogue.DialogueText Title { get => title; set { RequireEditable(); title = value; } }
+    public Dialogue.DialogueText LeaveWarning { get => leaveWarning; set { RequireEditable(); leaveWarning = value; } }
     public HandlerSlot<Func<ShopSession, bool>> Discovered { get; }
-    public ResourceId? SceneId { get; set; }
+    public ResourceId? SceneId { get => sceneId; set { RequireEditable(); sceneId = value; } }
     /// <summary>Supply the travelling player to this particular scene instance before it mounts, including after loading a save.</summary>
     public HandlerSlot<Action<Scenes.IScene, Players.Player>> PrepareScene { get; }
-    public ResourceId? Ambience { get; set; }
-    public string ImageKey { get; set; }
+    public ResourceId? Ambience { get => ambience; set { RequireEditable(); ambience = value; } }
+    public string ImageKey { get => imageKey; set { RequireEditable(); imageKey = value; } }
     /// <summary>Optional registered preview sprite for the transit selection card.</summary>
-    public ResourceId? PreviewSprite { get; set; }
+    public ResourceId? PreviewSprite { get => previewSprite; set { RequireEditable(); previewSprite = value; } }
     /// <summary>Optional backdrop from the scene's transit artwork. A registered SceneId supplies its own scene.</summary>
-    public string StageArtwork { get; set; }
+    public string StageArtwork { get => stageArtwork; set { RequireEditable(); stageArtwork = value; } }
     /// <summary>Optional registered stage backdrop sprite overriding the scene backdrop when no custom SceneId is used.</summary>
-    public ResourceId? StageBackdropSprite { get; set; }
-    public OutingActivity Activity { get; set; }
-    public DestinationMerchant Merchant { get; set; }
+    public ResourceId? StageBackdropSprite { get => stageBackdropSprite; set { RequireEditable(); stageBackdropSprite = value; } }
+    public OutingActivity Activity { get => activity; set { RequireEditable(); activity = value; } }
+    public DestinationMerchant Merchant { get => merchant; set { RequireEditable(); merchant = value; } }
     /// <summary>Optional registered window for this destination’s actions and return control.</summary>
-    public ResourceId? ActivityWindow { get; set; }
-    public bool AllowsHazardousWaste { get; set; }
-    public bool UsesCarriedInventory { get; set; } = true;
+    public ResourceId? ActivityWindow { get => activityWindow; set { RequireEditable(); activityWindow = value; } }
+    public bool AllowsHazardousWaste { get => allowsHazardousWaste; set { RequireEditable(); allowsHazardousWaste = value; } }
+    public bool UsesCarriedInventory { get => usesCarriedInventory; set { RequireEditable(); usesCarriedInventory = value; } }
     public HandlerSlot<Action<ShopSession>> Enter { get; }
     public HandlerSlot<Action<ShopSession>> Return { get; }
 
@@ -185,9 +214,15 @@ public class ShopCatalog : ProbablyOverhaul.Components.IComponent
     }
 
     private readonly HandlerSlot<Func<Items.IGameItem, bool>>[] areaAdmission = new HandlerSlot<Func<Items.IGameItem, bool>>[(int)ShopArea.Facilities + 1];
+    /// <summary>Session-aware admission after the host has checked custody and protected areas.</summary>
+    public HandlerSlot<Func<(ShopSession Shop, ShopArea Area, Items.IGameItem Item), bool>> AdmitAreaItem { get; private set; }
+    /// <summary>Registration-time item classifications used by the default area policy.</summary>
     public HandlerSlot<Func<Items.IGameItem, bool>> AreaAdmission(ShopArea area) => areaAdmission[(int)area];
     internal void BindAreaAdmission(FunctionWriter writer)
     {
+        AdmitAreaItem = writer.DeclareFunction<Func<(ShopSession Shop, ShopArea Area, Items.IGameItem Item), bool>>(
+            static request => request.Shop.Catalog.AreaAdmission(request.Area).Value(request.Item) ||
+                request.Area == ShopArea.Dossier && request.Shop.IsDossierItem(request.Item), nameof(AdmitAreaItem));
         for (int i = 0; i < areaAdmission.Length; i++)
         {
             var area = (ShopArea)i;
@@ -198,6 +233,8 @@ public class ShopCatalog : ProbablyOverhaul.Components.IComponent
     }
     public HandlerSlot<Func<ShopSession, bool>> CanSettleDay { get; internal set; }
     public HandlerSlot<Func<ShopSession, bool>> VisitInteractive { get; internal set; }
+    /// <summary>Whether to move a newly purchased barter item from the counter to inventory.</summary>
+    public HandlerSlot<Func<ShopSession, Items.IGameItem, bool>> CollectBarterReward { get; internal set; }
     public HandlerSlot<Func<ShopSession, Items.IGameItem, bool>> AllowsNewOffer { get; internal set; }
     public HandlerSlot<Func<SupplierQuote, decimal>> SupplierMarketAdjustment { get; internal set; }
     public HandlerSlot<Func<SupplierQuote, int>> SupplierPlayerAdjustment { get; internal set; }
@@ -224,6 +261,7 @@ public class ShopCatalog : ProbablyOverhaul.Components.IComponent
     public IReadOnlyList<PhoneContactDefinition> PhoneContacts { get; private set; } = Array.Empty<PhoneContactDefinition>();
     internal IReadOnlyList<PhoneContactDefinition> CloseContacts()
     {
+        foreach (var contact in contacts.Values) contact.Freeze();
         foreach (var contact in contacts.Values)
             if (!numbers.TryAdd(contact.Number, contact)) throw new InvalidOperationException("Duplicate phone number " + contact.Number);
         return PhoneContacts = new List<PhoneContactDefinition>(contacts.Values).AsReadOnly();
@@ -261,11 +299,18 @@ public class ShopCatalog : ProbablyOverhaul.Components.IComponent
     internal IReadOnlyList<PhoneServiceDefinition> ClosePhoneServices()
     {
         var depths = new Dictionary<ResourceId, bool>();
-        foreach (var definition in services.Values) ValidatePrerequisites(definition, depths);
+        foreach (var definition in services.Values)
+        {
+            ValidatePrerequisites(definition, depths);
+            definition.Freeze();
+        }
         return PhoneServices = new List<PhoneServiceDefinition>(services.Values).AsReadOnly();
     }
-    internal IReadOnlyList<OutsideDestinationDefinition> CloseDestinations() =>
-        OutsideDestinations = new List<OutsideDestinationDefinition>(destinations.Values).AsReadOnly();
+    internal IReadOnlyList<OutsideDestinationDefinition> CloseDestinations()
+    {
+        foreach (var definition in destinations.Values) definition.Freeze();
+        return OutsideDestinations = new List<OutsideDestinationDefinition>(destinations.Values).AsReadOnly();
+    }
     internal void Publish() => IsReady = true;
 
     private void ValidatePrerequisites(PhoneServiceDefinition definition, Dictionary<ResourceId, bool> visited)

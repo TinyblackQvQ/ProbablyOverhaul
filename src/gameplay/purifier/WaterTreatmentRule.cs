@@ -55,6 +55,7 @@ public sealed class WaterTreatmentRule : FunctionDefinition
         get => particleSize;
         set
         {
+            RequireEditable();
             if (value < 0) throw new ArgumentOutOfRangeException(nameof(value));
             particleSize = value;
         }
@@ -65,20 +66,25 @@ public sealed class WaterTreatmentRule : FunctionDefinition
         get => purifierFloorBasisPoints;
         set
         {
+            RequireEditable();
             if ((uint)value > 10000) throw new ArgumentOutOfRangeException(nameof(value));
             purifierFloorBasisPoints = value;
         }
     }
 
-    public bool RemoveLast { get; set; }
-    public bool IncludedInPurifier { get; set; } = true;
-    public bool IncludedInStandardCartridges { get; set; } = true;
+    private bool removeLast;
+    public bool RemoveLast { get => removeLast; set { RequireEditable(); removeLast = value; } }
+    private bool includedInPurifier = true;
+    public bool IncludedInPurifier { get => includedInPurifier; set { RequireEditable(); includedInPurifier = value; } }
+    private bool includedInStandardCartridges = true;
+    public bool IncludedInStandardCartridges { get => includedInStandardCartridges; set { RequireEditable(); includedInStandardCartridges = value; } }
 
     public int CartridgeStep
     {
         get => cartridgeStep;
         set
         {
+            RequireEditable();
             if (value <= 0) throw new ArgumentOutOfRangeException(nameof(value));
             cartridgeStep = value;
         }
@@ -89,6 +95,7 @@ public sealed class WaterTreatmentRule : FunctionDefinition
         get => cartridgeCost;
         set
         {
+            RequireEditable();
             if (value < 0) throw new ArgumentOutOfRangeException(nameof(value));
             cartridgeCost = value;
         }
@@ -99,6 +106,7 @@ public sealed class WaterTreatmentRule : FunctionDefinition
         get => cartridgeFloor;
         set
         {
+            RequireEditable();
             if (double.IsNaN(value) || value < 0 || value > 1) throw new ArgumentOutOfRangeException(nameof(value));
             cartridgeFloor = value;
         }

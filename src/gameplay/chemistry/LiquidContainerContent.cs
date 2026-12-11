@@ -240,7 +240,7 @@ public sealed class WaterQualityGrade
     }
 }
 
-public sealed class WaterQualityLabel : ItemComponent, IWaterQualityLabel, IWaterScanRecord, IEditableItemLabel, IItemStateComponent, IItemInfoProvider
+public sealed class WaterQualityLabel : ItemComponent, IGradedWaterQualityLabel, IWaterScanRecord, IEditableItemLabel, IItemStateComponent, IItemInfoProvider
 {
     private static readonly ResourceId WaterId = ResourceId.Parse("ps::chemical/water");
     public static bool MatchesPurity(IItemLiquid sample, int declared) =>
@@ -396,7 +396,7 @@ public sealed class BottledLiquidTrade : ItemComponent, IItemUnitValue, Trading.
     private WaterQualityGrade ResolveGrade()
     {
         var label = Owner.Get<IWaterQualityLabel>();
-        if (label is WaterQualityLabel concrete) return concrete.ResolveGrade(label.DisplayPurity);
+        if (label is IGradedWaterQualityLabel graded) return graded.ResolveGrade(label.DisplayPurity);
         int index = WaterTestStrip.Band(label.DisplayPurity);
         return WaterQualityLabel.DefaultGrades[index];
     }

@@ -6,7 +6,7 @@ using ProbablyOverhaul.Shop;
 namespace ProbablyOverhaul.Agriculture;
 
 /// <summary>Sections resolve against the installed layout so cage and tank upgrades expand an open window.</summary>
-public class FarmPanel : IMachineInventoryPanel, IMachineSectionLayout
+public class FarmPanel : IMachineInventoryPanel, IMachineSectionLayout, IItemContentBinding
 {
     public readonly struct Section
     {
@@ -32,6 +32,14 @@ public class FarmPanel : IMachineInventoryPanel, IMachineSectionLayout
     private readonly Func<IItemSlotTransfer> transfer;
     private readonly Section[] sections;
     private MachineSectionLayout sectionLayout;
+    private Content.PublishedDefinitions<MachineSectionType> sectionTypes;
+    void IItemContentBinding.BindContent(Content.FlowResults content)
+    {
+        sectionTypes = content.Get(Content.BuiltInFlows.MachineSectionTypes);
+        sectionLayout = null;
+    }
+    private MachineSectionType Resolve(MachineSectionType type) =>
+        sectionTypes != null && sectionTypes.TryGet(type.Id, out var registered) ? registered : type;
     public FarmPanel(SlotStorage storage, params Section[] sections) : this(storage, null, sections) { }
     public FarmPanel(Func<SlotStorage> storage, params Section[] sections) : this(storage, null, sections) { }
     private FarmPanel(Func<SlotStorage> storage, Func<IItemSlotTransfer> transfer, Section[] sections)
@@ -61,7 +69,7 @@ public class FarmPanel : IMachineInventoryPanel, IMachineSectionLayout
         {
             var s = sections[i];
             var type = s.SectionType ?? MachineSectionTypes.Infer(s.Title, s.Region(), s.Backdrop?.Id.Id, s.Icon?.Id.Id);
-            list[i] = new GridSlotsHandler(storage, s.Region, type, s.Filter, transfer);
+            list[i] = new GridSlotsHandler(storage, s.Region, Resolve(type), s.Filter, transfer);
         }
         return sectionLayout = new MachineSectionLayout(list);
     }
