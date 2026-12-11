@@ -16,6 +16,14 @@ using ProbablyOverhaul.Trading;
 
 static class Rev2M3ManufacturingChecks
 {
+    private sealed class PausedPrintJob : ItemComponent, IPrintJob
+    {
+        public int WorkRemaining => 0;
+        public int ProductsRemaining => 0;
+        public ResourceId? Product => null;
+        public bool IsActive { get; set; }
+    }
+
     private sealed class SyntheticM3Mod : ContentMod
     {
         public static readonly ResourceId CustomGunId = new("rev2m3", "item", "test_carbine");
@@ -28,10 +36,14 @@ static class Rev2M3ManufacturingChecks
         public static readonly ResourceId CustomLockCardId = new("rev2m3", "item", "custom_lock_card");
         public bool ResolveSlotInvoked { get; private set; }
 
-        public SyntheticM3Mod() : base("rev2m3") { }
+        private readonly bool replacePrintJob;
+        public SyntheticM3Mod(bool replacePrintJob = false) : base("rev2m3") => this.replacePrintJob = replacePrintJob;
 
         public override void ConfigureRegistration(RegistrationPlan plan)
         {
+            if (replacePrintJob)
+                plan.OnPostRegister(BuiltInFlows.Items, writer => writer.Items.Get(StockItem.Item("printer"))
+                    .Extend(builder => builder.Set<IPrintJob>(new PausedPrintJob())));
             plan.OnRegister(BuiltInFlows.FirearmDisassemblyRecipes, w =>
             {
                 var recipe = new FirearmDisassemblyRecipe(
@@ -212,7 +224,7 @@ static class Rev2M3ManufacturingChecks
     {
         using var bus = new EventBus(e => throw e);
         var content = new ContentRegistration(new ItemRegistry(), bus);
-        content.Load(new ContentMod[] { new BaseGameContent(_ => { }), new SyntheticM3Mod() });
+        content.Load(new ContentMod[] { new BaseGameContent(_ => { }), new SyntheticM3Mod(replacePrintJob: true) });
         var f = content.ItemFactory;
         using var player = Player.CreateNew(content.Perks);
         using var shop = new ShopSession(player, f);
@@ -236,6 +248,14 @@ static class Rev2M3ManufacturingChecks
         check(prog.TryActivate(chip2.Definition.Id) && prog.ActiveChipId.Equals(chip2.Definition.Id),
             "switching active programmable recipe succeeds while idle");
         check(prog.TryActivate(chip1.Definition.Id), "switch back to first recipe");
+
+        check(shop.Storage.Export(progItem) && printer.Storage.TryPutItem(progItem, PrinterSlots.Chip),
+            "insert the active chip into the printer with a replacement job");
+        var heldJob = (PausedPrintJob)printer.Get<IPrintJob>();
+        heldJob.IsActive = true;
+        check(prog.IsBusy && !prog.TryActivate(chip2.Definition.Id), "a replacement job can hold the chip between work phases");
+        heldJob.IsActive = false;
+        check(!prog.IsBusy && prog.CanActivate(chip2.Definition.Id), "releasing the job unlocks its chip");
 
         // Unknown active recipe cleared on restore while preserved in memory.
         var saved = f.Save(progItem);

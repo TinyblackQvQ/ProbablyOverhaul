@@ -20,9 +20,10 @@ public class ScrapCompactor : MaterialCompactorTool
     {
         if (target.TryGet<IRuinedMachine>(out var machine))
             return machine.CanDismantleWith(SalvageContent.Welder) && RuinedMachineCircuit.SharesOwnership(target, Owner) && !RuinedMachineCircuit.IsInside(Owner, target);
-        if (target.TryGet<RuinedAccessPanel>(out var panel))
+        if (target.TryGet<IPryableAccessPanel>(out var panel))
             return panel.CanPryWith(Owner);
-        if (target.TryGet<RuinedMachinePart>(out var part) && part.Kind == RuinedPartKind.StructuralPanel)
+        if (target.TryGet<IPuzzleGridComponent>(out var gridPart) && gridPart.Kind == RuinedPartKind.StructuralPanel &&
+            target.TryGet<ISalvageTarget>(out var part))
             return part.CanSalvage(SalvageContent.Welder, Owner);
         return false;
     }
@@ -38,15 +39,16 @@ public class ScrapCompactor : MaterialCompactorTool
             ItemSound.Play(Owner, WelderSound);
             return true;
         }
-        if (target.TryGet<RuinedAccessPanel>(out var panel))
+        if (target.TryGet<IPryableAccessPanel>(out var panel))
         {
             if (!panel.TryPry(Owner)) return false;
             ItemSound.Play(Owner, GameAudio.Ratchet);
             return true;
         }
-        if (target.TryGet<RuinedMachinePart>(out var part) && part.Kind == RuinedPartKind.StructuralPanel)
+        if (target.TryGet<IPuzzleGridComponent>(out var gridPart) && gridPart.Kind == RuinedPartKind.StructuralPanel &&
+            target.TryGet<ISalvageTarget>(out var part))
         {
-            if (!part.TryCutPlating(Owner)) return false;
+            if (!part.TrySalvage(SalvageContent.Welder, Owner)) return false;
             ItemSound.Play(Owner, WelderSound);
             return true;
         }

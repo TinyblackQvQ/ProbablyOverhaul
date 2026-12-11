@@ -18,17 +18,20 @@ public class WireSpooler : MaterialCompactorTool
 
     protected override bool CanUseOnRuinedTarget(IGameItem target)
     {
-        if (target.TryGet<RuinedMachinePart>(out var part) && part.Kind == RuinedPartKind.Wire)
+        if (target.TryGet<IPuzzleGridComponent>(out var gridPart) && gridPart.Kind == RuinedPartKind.Wire &&
+            target.TryGet<ISalvageTarget>(out var part))
             return part.CanSalvage(SalvageContent.Cutter, Owner);
         return false;
     }
 
     protected override bool TryUseOnRuinedTarget(IGameItem target)
     {
-        if (target.TryGet<RuinedMachinePart>(out var part) && part.Kind == RuinedPartKind.Wire)
+        if (target.TryGet<IPuzzleGridComponent>(out var gridPart) && gridPart.Kind == RuinedPartKind.Wire &&
+            target.TryGet<ISalvageTarget>(out var part))
         {
+            if (!part.CanSalvage(SalvageContent.Cutter, Owner)) return false;
             bool cut = SingleWireMode
-                ? part.TryCutWire(Owner)
+                ? part.TrySalvage(SalvageContent.Cutter, Owner)
                 : RuinedMachineCircuit.TryFindHost(target, out var host, out _, out _) && host.OnWireSpoolerUsed(target, Owner);
             if (cut) ItemSound.Play(Owner, GameAudio.Ratchet);
             return cut;

@@ -91,6 +91,7 @@ public class PrinterTrays : Workstation, IModuleBreakdownReceiver
 
 public interface IPrintJob : IItemComponent
 {
+    bool IsActive => ProductsRemaining > 0 || WorkRemaining > 0;
     int WorkRemaining { get; }
     int ProductsRemaining { get; }
     ResourceId? Product { get; }

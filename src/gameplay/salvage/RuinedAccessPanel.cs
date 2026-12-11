@@ -8,7 +8,7 @@ using ProbablyOverhaul.Shop;
 namespace ProbablyOverhaul.Salvage;
 
 /// <summary>Removable hatch sealing either the Internal circuit compartment or the hidden Cache compartment.</summary>
-public class RuinedAccessPanel : RuinedMachinePart, IPlayerItemUse
+public class RuinedAccessPanel : RuinedMachinePart, IPlayerItemUse, IPryableAccessPanel
 {
     public RuinedAccessPanel(IItemFactory factory, string activeSpriteName, string removedSpriteName)
         : base(RuinedPartKind.AccessPanel, factory, activeSpriteName, removedSpriteName) { }

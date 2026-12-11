@@ -1,6 +1,7 @@
 # Publish source and the files required to build it. Keep development artifacts local.
 /*
 !/.gitignore
+!/.gitattributes
 !/.env.example
 /.env
 !/README.md

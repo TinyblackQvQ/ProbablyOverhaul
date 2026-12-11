@@ -109,6 +109,71 @@ foreach (var syntax in trees)
         }
     }
 }
+var boundContracts = new HashSet<string>(StringComparer.Ordinal) { "global::ProbablyOverhaul.Items.IDynamicItemShape" };
+var contractLookups = new List<(string Location, string Contract, bool Required)>();
+var implementedContracts = new HashSet<string>(StringComparer.Ordinal);
+var adapterPaths = Directory.Exists(Path.Combine("src", "adapters"))
+    ? Directory.EnumerateFiles(Path.Combine("src", "adapters"), "*.cs", SearchOption.AllDirectories).OrderBy(path => path, StringComparer.Ordinal)
+    : Enumerable.Empty<string>();
+var adapterTrees = adapterPaths.Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), path: path)).ToArray();
+var auditCompilation = CSharpCompilation.Create("MemberAuditContracts", trees.Concat(adapterTrees), compilation.References);
+var iComponent = auditCompilation.GetTypeByMetadataName("ProbablyOverhaul.Components.IComponent");
+foreach (var syntax in trees.Concat(adapterTrees))
+{
+    var model = auditCompilation.GetSemanticModel(syntax);
+    var root = syntax.GetRoot();
+    foreach (var typeDecl in root.DescendantNodes().OfType<TypeDeclarationSyntax>())
+    {
+        if (typeDecl is InterfaceDeclarationSyntax) continue;
+        if (model.GetDeclaredSymbol(typeDecl) is not INamedTypeSymbol declared || declared.IsAbstract) continue;
+        if (Implements(declared, iComponent))
+        {
+            implementedContracts.Add(ContractKey(declared));
+            foreach (var iface in declared.AllInterfaces)
+                if (Implements(iface, iComponent)) implementedContracts.Add(ContractKey(iface));
+            for (var b = declared.BaseType; b != null && Implements(b, iComponent); b = b.BaseType)
+                implementedContracts.Add(ContractKey(b));
+        }
+    }
+    foreach (var use in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+    {
+        var (nameSyntax, receiver) = use.Expression switch
+        {
+            MemberAccessExpressionSyntax access => (access.Name, access.Expression),
+            MemberBindingExpressionSyntax binding when use.Ancestors().OfType<ConditionalAccessExpressionSyntax>().FirstOrDefault() is { } conditional =>
+                (binding.Name, conditional.Expression),
+            SimpleNameSyntax simple => (simple, (ExpressionSyntax)null),
+            _ => (null, null)
+        };
+        if (nameSyntax == null) continue;
+        string methodName = nameSyntax.Identifier.ValueText;
+        bool isBind = methodName is "Add" or "Set" or "SetSharedComponent" or "Bind" or "SetWindowBuilder";
+        bool isLookup = methodName is "Get" or "TryGet";
+        if (!isBind && !isLookup) continue;
+        INamedTypeSymbol argType = null;
+        if (nameSyntax is GenericNameSyntax generic && generic.TypeArgumentList.Arguments.Count == 1)
+            argType = model.GetTypeInfo(generic.TypeArgumentList.Arguments[0]).Type as INamedTypeSymbol;
+        else if (model.GetSymbolInfo(use).Symbol is IMethodSymbol symbol && symbol.TypeArguments.Length == 1)
+            argType = symbol.TypeArguments[0] as INamedTypeSymbol;
+        if (argType == null || argType.TypeKind is TypeKind.TypeParameter or TypeKind.Error || !Implements(argType, iComponent)) continue;
+        var receiverType = receiver == null
+            ? model.GetEnclosingSymbol(use.SpanStart)?.ContainingType
+            : model.GetTypeInfo(receiver).Type as INamedTypeSymbol;
+        if (receiverType == null) continue;
+        if (isBind && IsBindingReceiver(receiverType))
+            boundContracts.Add(ContractKey(argType));
+        else if (isLookup && IsLookupReceiver(receiverType))
+            contractLookups.Add((Location(use), ContractKey(argType), methodName == "Get"));
+    }
+}
+var reportedContracts = new HashSet<string>(StringComparer.Ordinal);
+foreach (var entry in contractLookups)
+{
+    if (boundContracts.Contains(entry.Contract)) continue;
+    if (!entry.Required && !implementedContracts.Contains(entry.Contract)) continue;
+    if (reportedContracts.Add(entry.Contract))
+        violations.Add($"{entry.Location} component contract is queried via {(entry.Required ? "Get" : "TryGet")}<T> without any matching Add/Set registration in src/: {entry.Contract}");
+}
 Console.WriteLine("module | files | instance fields | public scalar properties | public instance methods | public function slots | public modifiable properties | direct public delegates");
 foreach (var (group, c) in counts)
     Console.WriteLine(group.StartsWith("core/", StringComparison.Ordinal)
@@ -132,6 +197,32 @@ static bool HasApiVisibility(SyntaxTokenList modifiers) =>
     modifiers.Any(SyntaxKind.PublicKeyword) || modifiers.Any(SyntaxKind.ProtectedKeyword);
 static string Location(SyntaxNode node) =>
     $"{node.SyntaxTree.FilePath}:{node.GetLocation().GetLineSpan().StartLinePosition.Line + 1}";
+
+static bool Implements(INamedTypeSymbol type, INamedTypeSymbol target) =>
+    target != null && (SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, target) ||
+        type.AllInterfaces.Any(i => SymbolEqualityComparer.Default.Equals(i.OriginalDefinition, target)));
+
+static string ContractKey(INamedTypeSymbol type) =>
+    type.OriginalDefinition.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+
+static bool IsBindingReceiver(INamedTypeSymbol type) =>
+    HasTypeOrBase(type, "ProbablyOverhaul.Items.ItemBuilder") ||
+    HasTypeOrBase(type, "ProbablyOverhaul.Items.SharedItemComponents") ||
+    HasTypeOrBase(type, "ProbablyOverhaul.Content.ItemWriter") ||
+    HasTypeOrBase(type, "ProbablyOverhaul.Components.ComponentHost");
+
+static bool IsLookupReceiver(INamedTypeSymbol type) =>
+    HasTypeOrBase(type, "ProbablyOverhaul.Items.ItemBuilder") ||
+    HasTypeOrBase(type, "ProbablyOverhaul.Items.ItemComponents") ||
+    HasTypeOrBase(type, "ProbablyOverhaul.Items.IGameItem") ||
+    HasTypeOrBase(type, "ProbablyOverhaul.Components.IComponentHost");
+
+static bool HasTypeOrBase(INamedTypeSymbol type, string fullName)
+{
+    for (var current = type; current != null; current = current.BaseType)
+        if (current.OriginalDefinition.ToDisplayString() == fullName) return true;
+    return type.AllInterfaces.Any(i => i.OriginalDefinition.ToDisplayString() == fullName);
+}
 
 sealed class Counts
 {

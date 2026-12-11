@@ -81,12 +81,14 @@ public static class RuinedMachinePartsContent
             var panel = new RuinedAccessPanel(b.Factory, "rm_access_panel", "rm_access_panel_base");
             AttachBasePart(b, panel);
             b.Add<IPlayerItemUse>(panel);
+            b.Add<IPryableAccessPanel>(panel);
         });
         Part("rm_access_panel_small", "Access Panel", "rm_access_panel_small", 2, 2, b =>
         {
             var panel = new RuinedAccessPanel(b.Factory, "rm_access_panel_small", "rm_access_panel_base_small");
             AttachBasePart(b, panel);
             b.Add<IPlayerItemUse>(panel);
+            b.Add<IPryableAccessPanel>(panel);
         });
         Part("rm_card_swiper", "Card Swiper", "rm_card_swiper_lock", 1, 2, b =>
         {

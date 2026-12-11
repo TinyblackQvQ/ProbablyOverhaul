@@ -17,15 +17,30 @@ using ProbablyOverhaul.Shop;
 
 internal static class Rev2M4RecyclingChecks
 {
+    private sealed class ExternalHatch : ItemComponent, IPryableAccessPanel
+    {
+        private bool opened;
+        public bool CanPryWith(IGameItem tool) => !opened && tool != null;
+        public bool TryPry(IGameItem tool)
+        {
+            if (!CanPryWith(tool)) return false;
+            opened = true;
+            return true;
+        }
+    }
+
     private sealed class CustomRecyclingMod : ContentMod
     {
         internal static readonly ResourceId RecipeId = new("testmod", "recycle_recipe", "flux_to_glass");
+        internal static readonly ResourceId HatchId = new("testmod", "item", "hatch");
         internal static readonly ResourceId FillerId = new("testmod", "item", "output_filler");
         internal CustomRecyclingMod() : base("testmod") { }
 
         public override void ConfigureRegistration(RegistrationPlan plan)
         {
             plan.OnRegister(BuiltInFlows.Items, w => w.Register(new ItemDefinition(FillerId, ShapeGrid.SingleCell, _ => { })));
+            plan.OnRegister(BuiltInFlows.Items, w => w.Register(new ItemDefinition(HatchId, ShapeGrid.SingleCell,
+                b => b.Add<IPryableAccessPanel>(new ExternalHatch()))));
             plan.OnRegister(BuiltInFlows.RecycleRecipes, static w =>
             {
                 var fluxId = StockItem.Item("flux_agent");
@@ -429,6 +444,15 @@ internal static class Rev2M4RecyclingChecks
         modSetup.SelectDifficulty(new ResourceId("ps", "difficulty", "normal"));
         using var modRun = GameRun.Create(modSetup.CreateRequest(), modContent);
         CheckLegacyStorageAndOverflow(modContent, modRun, check);
+        using (var hatch = modContent.ItemFactory.Create(CustomRecyclingMod.HatchId))
+        using (var tool = modContent.ItemFactory.Create(RecyclingContent.ScrapCompactorId))
+        {
+            ItemPossession.Transfer(hatch, modRun.Player.HeldItems);
+            ItemPossession.Transfer(tool, modRun.Player.HeldItems);
+            var pryingTool = tool.Get<IItemTargetTool>();
+            check(pryingTool.CanUseOn(hatch) && pryingTool.TryUseOn(hatch) && !pryingTool.CanUseOn(hatch),
+                "the compactor opens an independently registered hatch through its declared capability");
+        }
         var modRec = modContent.ItemFactory.Create(RecyclingContent.RecyclerId);
         using var quality = modContent.ItemFactory.Create(StockItem.Item("system_module_quality"));
         quality.Get<IConfigurableModuleStats>().SetBaseStats(new ModuleStats(0, 0, int.MaxValue));

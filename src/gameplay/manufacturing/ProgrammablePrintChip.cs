@@ -103,8 +103,7 @@ public class ProgrammablePrintChip : ItemComponent, IProgrammablePrintChip, IIte
             while (cursor?.Owner is { } ancestor)
             {
                 if (ancestor.Storage is ILockableStorage { IsLocked: true }) return true;
-                if (ancestor.TryGet<Printer>(out var printer) && printer.IsActive) return true;
-                if (ancestor.TryGet<IPrintJob>(out var job) && (job.ProductsRemaining > 0 || job.WorkRemaining > 0)) return true;
+                if (ancestor.TryGet<IPrintJob>(out var job) && job.IsActive) return true;
                 cursor = ancestor.ImmediateHolder() as IItemOwnedComponent;
             }
             return false;

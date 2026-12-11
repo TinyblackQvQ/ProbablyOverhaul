@@ -49,6 +49,13 @@ public interface IPuzzleGridComponent : IItemComponent
     void MarkRemoved();
 }
 
+/// <summary>A hatch that a tool can pry from a shared inventory.</summary>
+public interface IPryableAccessPanel : IItemComponent
+{
+    bool CanPryWith(IGameItem tool);
+    bool TryPry(IGameItem tool);
+}
+
 /// <summary>Tamper hazard connected to a Ruined Machine circuit (such as an anti-tamper device).</summary>
 public interface IPuzzleHazard : IItemComponent
 {
