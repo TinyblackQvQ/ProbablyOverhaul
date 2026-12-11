@@ -159,13 +159,20 @@ public class GunModLoadedMod
     public string Name { get; }
     public string FolderPath { get; }
     public bool IsLocal { get; }
+    public string ActiveBuildKey { get; }
+    public IReadOnlyList<string> GunModFolders { get; }
+    public Func<string, bool> IsReplacedByBuild { get; }
 
-    public GunModLoadedMod(string id, string name, string folderPath, bool isLocal)
+    public GunModLoadedMod(string id, string name, string folderPath, bool isLocal,
+        string activeBuildKey = null, IReadOnlyList<string> gunModFolders = null, Func<string, bool> isReplacedByBuild = null)
     {
         Id = id ?? string.Empty;
         Name = name ?? string.Empty;
         FolderPath = folderPath;
         IsLocal = isLocal;
+        ActiveBuildKey = activeBuildKey ?? string.Empty;
+        GunModFolders = gunModFolders;
+        IsReplacedByBuild = isReplacedByBuild;
     }
 }
 

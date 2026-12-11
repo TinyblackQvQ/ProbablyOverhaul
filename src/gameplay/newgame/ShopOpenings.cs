@@ -279,7 +279,8 @@ public static class ShopOpenings
             Property(Perk("unlucky"),-1,ShopPlayerProperties.Luck,-15,new[] { Perk("lucky") },null,15);
             Property(Perk("maimed"), -2, ShopPlayerProperties.CanScavenge, false,
                 new[] { Perk("proficient_scavenger"), Perk("degenerative_osteoarthritis"), Perk("careful_scavenger") });
-            Property(Perk("sawyer_crew"), 1, ShopPlayerProperties.JanitorialMembership, true, new[] { Perk("specialist") });
+            Property(Perk("sawyer_crew"), 1, ShopPlayerProperties.JanitorialMembership, true, Array.Empty<ResourceId>(),
+                run => Perks.SpecialistRules.GrantSawyerCrewExchangeIfEligible(run.Shop));
             Property(Perk("known_snitch"), -2, ShopPlayerProperties.PostedFugitivesVisit, false, Array.Empty<ResourceId>(), run =>
             {
                 run.Player.Reputation.ForFaction(ResourceId.Parse("ps::faction/revolution")).ChangeRaw(-10);
@@ -317,7 +318,7 @@ public static class ShopOpenings
             var specialistOption = new Perks.StartingPerkOption(0, extraSlots: Perks.SpecialistRules.ExtraPerkSlots,
                 title: w.Texts.ForSource(ResourceId.VanillaSource).Bind(specialist, "title", "Specialist"),
                 description: w.Texts.ForSource(ResourceId.VanillaSource).Bind(specialist, "description"),
-                incompatible: new[] { Perk("sawyer_crew"), Perk("working_pipes") })
+                incompatible: new[] { Perk("working_pipes") })
             {
                 Disposition = Perks.PerkDisposition.Neutral
             }.WithDescriptionArguments(
@@ -327,7 +328,11 @@ public static class ShopOpenings
                 Perks.SpecialistRules.FirstUnlockPricePercent + Perks.SpecialistRules.FirstUnlockPriceStepPercent * 2,
                 Perks.SpecialistRules.AppraisalJoinSurchargePercent);
             w.Register(new PropertyPerk<bool>(specialist, ShopPlayerProperties.Specialist, true, specialistOption,
-                run => run.Shop.AddStartingItem(OutOfStockSign.ItemId, prepare: Shabby)));
+                run =>
+                {
+                    run.Shop.AddStartingItem(OutOfStockSign.ItemId, prepare: Shabby);
+                    Perks.SpecialistRules.GrantSawyerCrewExchangeIfEligible(run.Shop);
+                }));
             var vanillaTexts = w.Texts.ForSource(ResourceId.VanillaSource);
             var secretStash = Perk("secret_stash");
             w.Register(new Perks.PerkDefinition(secretStash, null, null,

@@ -172,15 +172,8 @@ internal sealed class DumpingGroundActivity : OutingActivity
             }
             if (random.Next(100) == 0)
             {
-                var installed = new HashSet<ResourceId>();
-                foreach (var slot in shop.GetGrid(ShopArea.CassetteDeck).Placed) installed.Add(slot.Item.Definition.Id);
-                var remaining = new List<ResourceId>();
-                for (int i = 1; i <= 14; i++)
-                {
-                    var tape = StockItem.Item("cassette"+i+"d");
-                    if (!installed.Contains(tape) && items.TryGet(tape,out _)) remaining.Add(tape);
-                }
-                if (remaining.Count != 0) Spawn(remaining[random.Next(remaining.Count)]);
+                var tape = StockItem.Item(Shop.CassetteCatalog.PickOrRandomCassetteId(shop, Shop.CassetteCatalog.StateCorrupted, random));
+                if (items.TryGet(tape, out _)) Spawn(tape);
             }
             if (random.Next(100) == 0) Spawn(StockItem.Item("mouse_trap"));
             definition.ToolDrops.Value(new Scavenging.SearchFind(shop, random, Spawn, DropRolledItem));

@@ -1,4 +1,8 @@
 using System;
+using System.Globalization;
+using ProbablyOverhaul.Chemistry;
+using ProbablyOverhaul.I18n;
+using ProbablyOverhaul.Presentation;
 using ProbablyOverhaul.Shop;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
@@ -15,16 +19,26 @@ internal static class HusbandrySupplies
 {
     internal static void Register(ItemWriter writer, Action<ItemDefinition, string> register)
     {
-        void Feed(string id, string name, string sprite, bool industrial, int calories) =>
+        var organicWaste = writer.Chemicals.Get(new ResourceId(ResourceId.VanillaSource, "chemical", "organic_waste"));
+        var pelletId = Item("gutterflow_pellet");
+        var pelletBlendHint = writer.Texts.ForSource(writer.Source).Bind(pelletId, "blend",
+            "Blend to turn it back into Organic Waste, 1 mL per {0} kcal");
+        void Feed(string id, string name, string sprite, bool industrial, int calories, bool blendToOrganicWaste = false) =>
             StockItem.Define(writer, id, name, calories / (industrial ? 50 : 100), "Items/items_aquaculture", sprite, 2, 2, b =>
         {
             var feed = new FishFeed(industrial, calories);
             b.Add<IItemCalories>(feed);
             b.Add<IPortionedFishFeed>(feed);
             b.Add<IItemUnitValue>(feed);
+            if (blendToOrganicWaste)
+            {
+                var chemistry = new GutterflowPelletChemistry(feed, organicWaste, pelletBlendHint);
+                b.Add<IBlendableIngredient>(chemistry);
+                b.Add<IItemInfoProvider>(chemistry);
+            }
         });
         Feed("industrial_fish_feed", "Industrial Fish Feed", "fish_food2", true, 5000);
-        Feed("gutterflow_pellet", "Gutterflow Pellet", "fish_food", false, 4000);
+        Feed("gutterflow_pellet", "Gutterflow Pellet", "fish_food", false, 4000, blendToOrganicWaste: true);
         var dispenserId = Item("livestock_feed_dispenser");
         var dispenserTexts = FeedDispenserTexts.Bind(writer.Texts.ForSource(writer.Source), dispenserId);
         var dispenser = new HusbandryEquipmentDefinition(dispenserId, (b, definition) =>
@@ -127,6 +141,51 @@ internal static class HusbandrySupplies
     private sealed class SkinGraft : IHarvestProduct, ISharableComponent
     {
         public bool RouteToFishFeed => false;
+    }
+
+    public sealed class GutterflowPelletChemistry : ItemComponent, IBlendableIngredient, IItemInfoProvider
+    {
+        public static int KcalPerMilliliter => 20;
+        public static int GetOrganicWasteMicroliters(int kcal) =>
+            (int)Math.Min(int.MaxValue, Math.Max(0L, kcal) * 1000L / Math.Max(1, KcalPerMilliliter));
+
+        private readonly FishFeed feed;
+        private readonly Chemical organicWaste;
+        private readonly TextRef blendHint;
+        private GameLiquid composition;
+        private int cachedKcal = -1;
+
+        public GutterflowPelletChemistry(FishFeed feed, Chemical organicWaste, TextRef blendHint)
+        {
+            this.feed = feed ?? throw new ArgumentNullException(nameof(feed));
+            this.organicWaste = organicWaste ?? throw new ArgumentNullException(nameof(organicWaste));
+            this.blendHint = blendHint ?? throw new ArgumentNullException(nameof(blendHint));
+        }
+
+        public IComposableMatter Composition
+        {
+            get
+            {
+                int kcal = Math.Max(0, feed.Calories ?? 0);
+                if (composition == null) composition = new GameLiquid(organicWaste.Catalog);
+                if (cachedKcal != kcal)
+                {
+                    cachedKcal = kcal;
+                    composition.SetAmount(organicWaste, GetOrganicWasteMicroliters(kcal));
+                }
+                return composition;
+            }
+        }
+
+        public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
+        {
+            var shop = context.Host as ShopSession;
+            string raw = shop?.Text("Mechanic", "mech_gutterflow_pellet_blend");
+            string line = !string.IsNullOrEmpty(raw) && !string.Equals(raw, "mech_gutterflow_pellet_blend", StringComparison.Ordinal)
+                ? string.Format(CultureInfo.CurrentCulture, raw, KcalPerMilliliter)
+                : blendHint.Format(KcalPerMilliliter);
+            output.Add(new ItemInfoEntry(line, null, ItemHintStyle.Label));
+        }
     }
 
     public sealed class FishFeed : ItemComponent, IItemCalories, IPortionedFishFeed, IItemUnitValue, IItemStateComponent

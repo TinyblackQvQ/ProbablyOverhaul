@@ -15,16 +15,22 @@ using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Recycling;
 
-/// <summary>Overnight 3x4 workstation that safely strips and dismantles ruined machines, auto-packing yields into its 11x6 output grid.</summary>
+/// <summary>Overnight 3x4 workstation that safely strips and dismantles ruined machines, auto-packing yields into its 13x8 output grid.</summary>
 public class DeconstructorMachine : ProcessingWorkstation, IDeconstructorMachine
 {
+    private const int LegacyOutputWidth = 11;
+    private const int LegacyManualSlot = 126;
+
     public const int BatterySlot = 0;
     public static readonly SlotGrid Input = new(36, 6, 4);
-    public static readonly SlotGrid Output = new(60, 11, 6);
-    public const int ManualSlot = 126;
+    public static readonly SlotGrid Output = new(60, 13, 8);
+    public const int ManualSlot = 164;
 
     public static int BasePowerUse => 8;
     public static int BasePartsPerNight => 16;
+    public static int QualityPerYieldPoint => 2;
+
+    private static readonly ShopArea[] StoreSpillAreas = { ShopArea.Counter, ShopArea.Storage, ShopArea.DisplayCase, ShopArea.FrontCounter };
 
     private static readonly ResourceId NoteId = StockItem.Item("postit");
     private static readonly ResourceId MachineCategory = StockItem.Category("machine");
@@ -81,7 +87,7 @@ public class DeconstructorMachine : ProcessingWorkstation, IDeconstructorMachine
         get
         {
             var stats = ReadModuleStats();
-            return Math.Max(0, 100 + stats.Quality);
+            return Math.Max(0, 100 + stats.Quality / Math.Max(1, QualityPerYieldPoint));
         }
     }
 
@@ -132,6 +138,8 @@ public class DeconstructorMachine : ProcessingWorkstation, IDeconstructorMachine
         Output.ContainsIndex(index) || Input.ContainsIndex(index) && item.TryGet<IRuinedMachine>(out _) || base.AcceptsStoredItem(item, index);
 
     public override bool IsSocketSlot(int slot) => slot == BatterySlot || slot == ManualSlot;
+
+    protected override int InputPriority(IGameItem item, int slot) => Output.ContainsIndex(slot) ? 0 : 1;
 
     public static int RollUnits(float chancePercent, int yieldPercent, Random random = null)
     {
@@ -246,17 +254,26 @@ public class DeconstructorMachine : ProcessingWorkstation, IDeconstructorMachine
                 fastening.Stuck = false;
             using var transfer = ItemPossession.BeginTransfer();
             if (Owner?.Components.Possession != null) ItemPossession.Transfer(loot, Owner.Components.Possession);
-            if (compactors.TryGetByMaterial(loot.Definition.Id, out var kind) &&
-                MaterialCompactorCatalog.IsPackable(kind, loot, requireOwned: false) &&
-                TryPack(kind, MaterialCompactorCatalog.UnitValueOf(loot)))
+            bool packable = compactors.TryGetByMaterial(loot.Definition.Id, out var kind) &&
+                MaterialCompactorCatalog.IsPackable(kind, loot, requireOwned: false);
+            if (packable && TryPack(kind, MaterialCompactorCatalog.UnitValueOf(loot)))
             {
                 loot.Destroy();
                 absorbed = true;
                 return;
             }
             if (loot.IsHeld() && !MaterialCompactorCatalog.TryDetachFromHolder(loot)) return;
-            if (!TryPutInOutput(loot) && (OutingStashScope.IsPowerSuppressed(Owner) || !TryDeliverOverflow(loot)))
-                remaining.Add(0, loot);
+            if (!TryPutInOutput(loot))
+            {
+                if (packable && !OutingStashScope.IsPowerSuppressed(Owner) && TryPackSpill(kind, loot))
+                {
+                    loot.Destroy();
+                    absorbed = true;
+                    return;
+                }
+                if (OutingStashScope.IsPowerSuppressed(Owner) || !TryDeliverOverflow(loot))
+                    remaining.Add(0, loot);
+            }
         });
         return absorbed || loot.Lifecycle != ItemLifecycle.Alive || !ReferenceEquals(loot.ImmediateHolder(), previousHolder);
     }
@@ -271,8 +288,16 @@ public class DeconstructorMachine : ProcessingWorkstation, IDeconstructorMachine
             unit.Destroy();
             return;
         }
-        if (!TryPutInOutput(unit) && (OutingStashScope.IsPowerSuppressed(Owner) || !TryDeliverOverflow(unit)))
-            remaining.Add(0, unit);
+        if (!TryPutInOutput(unit))
+        {
+            if (kind != null && !OutingStashScope.IsPowerSuppressed(Owner) && TryPackSpill(kind, unit))
+            {
+                unit.Destroy();
+                return;
+            }
+            if (OutingStashScope.IsPowerSuppressed(Owner) || !TryDeliverOverflow(unit))
+                remaining.Add(0, unit);
+        }
     }
 
     private bool TryPack(MaterialCompactorKindDefinition kind, long unitValue)
@@ -294,6 +319,26 @@ public class DeconstructorMachine : ProcessingWorkstation, IDeconstructorMachine
             return false;
         }
         finally { producing = false; }
+    }
+
+    private bool TryPackSpill(MaterialCompactorKindDefinition kind, IGameItem unit)
+    {
+        if (kind == null || unit == null) return false;
+        long unitValue = MaterialCompactorCatalog.UnitValueOf(unit);
+        var possession = Owner?.Components.Possession;
+        if (HopperRoutes.TryOverflowInto(Owner, Storage, Output, unit, dest =>
+            MaterialCompactorCatalog.TryPackUnitInto(dest.Storage, dest.Grid, Factory, kind, unitValue, possession)))
+            return true;
+        var shopGrid = SalvageContent.ShopHolder(Owner);
+        var session = shopGrid?.Session ?? (possession?.Owner as Player)?.Inventory?.Session;
+        if (session == null) return false;
+        for (int i = 0; i < StoreSpillAreas.Length; i++)
+        {
+            var region = session.GetGrid(StoreSpillAreas[i]).InventoryRegion;
+            if (region.Storage != null && MaterialCompactorCatalog.TryPackUnitInto(region.Storage, region.Grid, Factory, kind, unitValue, possession))
+                return true;
+        }
+        return false;
     }
 
     private bool TryDeliverOverflow(IGameItem item)
@@ -328,6 +373,7 @@ public class DeconstructorMachine : ProcessingWorkstation, IDeconstructorMachine
     public override JObject SaveData(IItemFactory operation)
     {
         var data = base.SaveData(operation);
+        data["outputWidth"] = Output.Width;
         if (lastNightParts > 0) data["lastNightParts"] = lastNightParts;
         if (remaining.Count > 0)
         {
@@ -360,8 +406,9 @@ public class DeconstructorMachine : ProcessingWorkstation, IDeconstructorMachine
                 waitingArray.Add(entry);
             }
         }
+        var effectiveData = RemapLegacyLayoutIfNeeded(data);
         remaining.Restore(waitingArray, token => (0, operation.Restore((JObject)token)),
-            () => base.ReadData(data, version, operation));
+            () => base.ReadData(effectiveData, version, operation));
         cachedModuleVersion = -1;
         lastPendingRetryVersion = -1;
         lastNightParts = nextParts;
@@ -371,6 +418,47 @@ public class DeconstructorMachine : ProcessingWorkstation, IDeconstructorMachine
     {
         try { base.OnDestroyed(); }
         finally { remaining.Clear(); }
+    }
+
+    private static JObject RemapLegacyLayoutIfNeeded(JObject data)
+    {
+        var widthToken = data["outputWidth"];
+        if (widthToken != null)
+        {
+            if (widthToken.Type != JTokenType.Integer || widthToken.Value<long>() != Output.Width)
+                throw new ArgumentException("Invalid deconstructor outputWidth.");
+            return data;
+        }
+        var rawContents = (JArray)data["contents"];
+        var mapped = new JArray();
+        for (int i = 0; i < rawContents.Count; i++)
+        {
+            if (rawContents[i] is not JObject entry || entry["slot"]?.Type != JTokenType.Integer)
+            {
+                mapped.Add(rawContents[i]);
+                continue;
+            }
+            long rawSlot = entry["slot"].Value<long>();
+            if (rawSlot is < 0 or > LegacyManualSlot)
+                throw new ArgumentException("Invalid legacy deconstructor slot.");
+            int slot = (int)rawSlot;
+            int nextSlot = slot == LegacyManualSlot
+                ? ManualSlot
+                : slot >= Output.Start
+                    ? Output.Start + ((slot - Output.Start) / LegacyOutputWidth) * Output.Width + (slot - Output.Start) % LegacyOutputWidth
+                    : slot;
+            if (nextSlot == slot) mapped.Add(entry);
+            else
+            {
+                var copy = (JObject)entry.DeepClone();
+                copy["slot"] = nextSlot;
+                mapped.Add(copy);
+            }
+        }
+        var clone = new JObject();
+        foreach (var prop in data.Properties())
+            clone[prop.Name] = string.Equals(prop.Name, "contents", StringComparison.Ordinal) ? mapped : prop.Value.DeepClone();
+        return clone;
     }
 
     private static string Format(ShopSession shop, string key, string fallback, params object[] args)

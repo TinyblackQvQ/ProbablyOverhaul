@@ -13,6 +13,7 @@ public class GunModPlacementRegistry
     private readonly List<GunModPlacementSource> sources = new();
     private readonly Dictionary<string, Dictionary<string, GunModPlacement>> effective = new(StringComparer.Ordinal);
     private readonly Dictionary<string, GunModGunRule> gunRules = new(StringComparer.Ordinal);
+    private readonly HashSet<string> warnedBuildFiles = new(StringComparer.Ordinal);
     private readonly Func<string> embeddedVanillaLoader;
     private readonly Action<string> logWarning;
     private readonly Action<string> logError;
@@ -147,17 +148,31 @@ public class GunModPlacementRegistry
     {
         if (mod == null || string.IsNullOrEmpty(mod.Id) || string.IsNullOrEmpty(mod.FolderPath)) return;
         int removed = sources.RemoveAll(s => string.Equals(s.Id, mod.Id, StringComparison.Ordinal) && s.IsFileBacked);
-        string dir = Path.Combine(mod.FolderPath, GunModPlacementCodec.FolderName);
-        if (!System.IO.Directory.Exists(dir))
+        var folders = mod.GunModFolders;
+        var candidateFiles = new List<string>();
+        if (folders != null)
+        {
+            for (int f = 0; f < folders.Count; f++)
+            {
+                string folder = folders[f];
+                if (string.IsNullOrEmpty(folder) || !System.IO.Directory.Exists(folder)) continue;
+                AppendFolderFiles(folder, mod.IsReplacedByBuild, candidateFiles);
+            }
+        }
+        else
+        {
+            string dir = Path.Combine(mod.FolderPath, GunModPlacementCodec.FolderName);
+            if (System.IO.Directory.Exists(dir))
+                AppendFolderFiles(dir, mod.IsReplacedByBuild, candidateFiles);
+        }
+        if (candidateFiles.Count == 0)
         {
             if (removed > 0) NotifyChanged();
             return;
         }
-        string[] files = System.IO.Directory.GetFiles(dir, "*.json");
-        Array.Sort(files, StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < files.Length; i++)
+        for (int i = 0; i < candidateFiles.Count; i++)
         {
-            string file = files[i];
+            string file = candidateFiles[i];
             var source = new GunModPlacementSource
             {
                 Id = mod.Id,
@@ -175,7 +190,7 @@ public class GunModPlacementRegistry
             }
             sources.Add(source);
         }
-        if (removed > 0 || files.Length > 0) NotifyChanged();
+        if (removed > 0 || candidateFiles.Count > 0) NotifyChanged();
     }
 
     public GunModPlacement Register(string modId, GunModPlacement row)
@@ -247,6 +262,12 @@ public class GunModPlacementRegistry
             var s = sources[i];
             if (string.Equals(s.Id, mod.Id, StringComparison.Ordinal) && s.IsFileBacked && PathsEqual(s.FilePath, fullPath))
                 return s;
+        }
+        if (mod.IsReplacedByBuild?.Invoke(fullPath) == true)
+        {
+            if (warnedBuildFiles.Add(mod.Id))
+                logWarning?.Invoke($"[GunMods] {mod.Name}: the build for game {mod.ActiveBuildKey} ships its own GunMods/placements.json, so the Gun Mod Editor cannot edit this mod on this game version. Edit that build's file by hand, or run the editor on a game version that loads the mod's own file.");
+            return null;
         }
         var created = new GunModPlacementSource { Id = mod.Id, FilePath = fullPath };
         sources.Add(created);
@@ -445,6 +466,18 @@ public class GunModPlacementRegistry
 
     private static bool PathsEqual(string a, string b) =>
         string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+
+    private static void AppendFolderFiles(string dir, Func<string, bool> isReplacedByBuild, List<string> target)
+    {
+        string[] files = System.IO.Directory.GetFiles(dir, "*.json");
+        Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < files.Length; i++)
+        {
+            string file = files[i];
+            if (isReplacedByBuild?.Invoke(file) == true) continue;
+            target.Add(file);
+        }
+    }
 
     public static string LoadEmbeddedVanillaJson()
     {

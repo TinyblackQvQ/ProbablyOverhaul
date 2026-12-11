@@ -71,6 +71,8 @@ public sealed class WaterTreatmentRule : FunctionDefinition
     }
 
     public bool RemoveLast { get; set; }
+    /// <summary>When true, <see cref="PurifierRemovalMode.OthersThenPurifierOnly"/> defers this contaminant until non-exclusive contaminants finish within the cycle budget.</summary>
+    public bool PurifierOnly { get; set; }
     public bool IncludedInPurifier { get; set; } = true;
     public bool IncludedInStandardCartridges { get; set; } = true;
 
@@ -187,7 +189,7 @@ public sealed class WaterTreatmentCatalog : ReadOnlyCollection<WaterTreatmentRul
         {
             if (!rule.IncludedInPurifier || (filter != null && !filter(rule))) continue;
             if (!catalog.TryGet(rule.ChemicalId, out var chemical)) continue;
-            list.Add(new PurifierContaminant(chemical, rule.ParticleSize, rule.RemoveLast));
+            list.Add(new PurifierContaminant(chemical, rule.ParticleSize, rule.RemoveLast, rule.PurifierOnly));
         }
         return list;
     }

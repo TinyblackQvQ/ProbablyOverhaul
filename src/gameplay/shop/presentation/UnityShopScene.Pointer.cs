@@ -992,6 +992,12 @@ public partial class UnityShopScene
     {
         if (visuals.ReadDragKeys == null) return false;
         var keys = visuals.ReadDragKeys();
+        if (items.Count > 1 && visuals.ReadGroupScrollDelta != null)
+        {
+            int wheel = visuals.ReadGroupScrollDelta();
+            if (wheel != 0)
+                keys = (keys.CW || wheel < 0, keys.CCW || wheel > 0, false, keys.Reset);
+        }
         if (!keys.CW && !keys.CCW && !keys.Flip && !keys.Reset) return false;
         int turns = formation.Turns + (keys.CW ? 1 : 0) - (keys.CCW ? 1 : 0);
         bool flip = formation.Flip;

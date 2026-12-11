@@ -12,13 +12,15 @@ public readonly struct PurifierContaminant
     public Chemical Chemical { get; }
     public int ParticleSize { get; }
     public bool RemoveLast { get; }
+    public bool PurifierOnly { get; }
 
-    public PurifierContaminant(Chemical chemical, int particleSize, bool removeLast = false)
+    public PurifierContaminant(Chemical chemical, int particleSize, bool removeLast = false, bool purifierOnly = false)
     {
         Chemical = chemical ?? throw new ArgumentNullException(nameof(chemical));
         if (particleSize < 0) throw new ArgumentOutOfRangeException(nameof(particleSize));
         ParticleSize = particleSize;
         RemoveLast = removeLast;
+        PurifierOnly = purifierOnly;
     }
 
     internal (bool RemoveLast, int DescendingSize) Priority => (RemoveLast, -ParticleSize);
@@ -64,7 +66,9 @@ public enum PurifierRemovalMode
     /// <summary>Removes all eligible contaminants proportionally (101-rev2 default), assigning rounding remainders to the largest leftover amount.</summary>
     Proportional,
     /// <summary>Removes contaminants group-by-group ordered by <see cref="PurifierContaminant.RemoveLast"/> and descending <see cref="PurifierContaminant.ParticleSize"/>.</summary>
-    PriorityGroups
+    PriorityGroups,
+    /// <summary>Removes non-<see cref="PurifierContaminant.PurifierOnly"/> contaminants proportionally first, then allocates leftover budget proportionally to <see cref="PurifierContaminant.PurifierOnly"/> contaminants (used by vanilla <c>water_purifier</c> since 101-rev4).</summary>
+    OthersThenPurifierOnly
 }
 
 /// <summary>Prepared once by the definition. A productive cycle creates a detached replacement sample.</summary>
@@ -73,6 +77,8 @@ public class PurifierTreatment
     private readonly Chemical water;
     private readonly Chemical[][] groups;
     private readonly Chemical[] allContaminants;
+    private readonly Chemical[] primaryContaminants;
+    private readonly Chemical[] purifierOnlyContaminants;
     public PurifierRemovalMode RemovalMode { get; }
     public IReadOnlyList<Chemical> Contaminants => allContaminants;
 
@@ -85,6 +91,8 @@ public class PurifierTreatment
         var ordered = new SortedDictionary<(bool RemoveLast, int DescendingSize), List<Chemical>>();
         var exists = new bool[water.Catalog.Count];
         var flat = new List<Chemical>();
+        var primary = new List<Chemical>();
+        var exclusive = new List<Chemical>();
         foreach (var entry in contaminants)
         {
             var chemical = entry.Chemical;
@@ -92,12 +100,17 @@ public class PurifierTreatment
                 throw new ArgumentException("Purifier policy requires distinct non-water chemicals from the water catalog.", nameof(contaminants));
             exists[chemical.Index] = true;
             flat.Add(chemical);
+            (entry.PurifierOnly ? exclusive : primary).Add(chemical);
             if (!ordered.TryGetValue(entry.Priority, out var group))
                 ordered.Add(entry.Priority, group = new List<Chemical>());
             group.Add(chemical);
         }
         flat.Sort((a, b) => a.Index.CompareTo(b.Index));
+        primary.Sort((a, b) => a.Index.CompareTo(b.Index));
+        exclusive.Sort((a, b) => a.Index.CompareTo(b.Index));
         allContaminants = flat.ToArray();
+        primaryContaminants = primary.ToArray();
+        purifierOnlyContaminants = exclusive.ToArray();
         groups = ordered.Values.Select(group => group.OrderBy(chemical => chemical.Index).ToArray()).ToArray();
     }
 
@@ -129,64 +142,25 @@ public class PurifierTreatment
         if (waterAmount == int.MaxValue) return ProcessCheck.Blocked("The container has reached its water quantity limit.");
         long amount = Math.Min(Math.Min(limits.BudgetMicroliters, removable), int.MaxValue - waterAmount);
 
-        if (RemovalMode == PurifierRemovalMode.Proportional)
+        if (RemovalMode is PurifierRemovalMode.Proportional or PurifierRemovalMode.OthersThenPurifierOnly)
         {
-            long total = 0;
-            int activeCount = 0;
+            bool hasAny = false;
             for (int i = 0; i < allContaminants.Length; i++)
+                if (source.GetAmount(allContaminants[i]) > 0) { hasAny = true; break; }
+            if (hasAny)
             {
-                int quantity = source.GetAmount(allContaminants[i]);
-                if (quantity == 0) continue;
                 if (!prepare) return ProcessCheck.Ready();
-                total += quantity;
-                activeCount++;
-            }
-            if (total > 0)
-            {
-                var active = new Chemical[activeCount];
-                var present = new int[activeCount];
-                var take = new long[activeCount];
-                int idx = 0;
-                for (int i = 0; i < allContaminants.Length; i++)
-                {
-                    int quantity = source.GetAmount(allContaminants[i]);
-                    if (quantity == 0) continue;
-                    active[idx] = allContaminants[i];
-                    present[idx] = quantity;
-                    idx++;
-                }
-                long target = Math.Min(total, amount);
                 long converted = 0;
-                for (int i = 0; i < activeCount; i++)
+                if (RemovalMode == PurifierRemovalMode.Proportional)
                 {
-                    take[i] = present[i] * target / total;
-                    converted += take[i];
+                    converted = TakeInProportion(source, allContaminants, amount, ref next);
                 }
-                while (converted < target)
+                else
                 {
-                    int best = -1;
-                    long bestRemaining = -1;
-                    for (int i = 0; i < activeCount; i++)
-                    {
-                        long rem = present[i] - take[i];
-                        if (rem > 0 && rem > bestRemaining)
-                        {
-                            best = i;
-                            bestRemaining = rem;
-                        }
-                    }
-                    if (best < 0) break;
-                    take[best]++;
-                    converted++;
+                    converted = TakeInProportion(source, primaryContaminants, amount, ref next);
+                    converted += TakeInProportion(source, purifierOnlyContaminants, amount - converted, ref next);
                 }
-                if (converted > 0)
-                {
-                    next = new GameLiquid(source.Catalog, source.Temperature);
-                    next.CopyFrom(source);
-                    for (int i = 0; i < activeCount; i++)
-                        if (take[i] > 0) next.SetAmount(active[i], present[i] - (int)take[i]);
-                    removed = (int)converted;
-                }
+                removed = (int)converted;
             }
         }
         else
@@ -228,5 +202,67 @@ public class PurifierTreatment
         if (next == null) return ProcessCheck.Blocked("The purifier cannot remove the remaining substances.");
         next.SetAmount(water, waterAmount + removed);
         return ProcessCheck.Ready();
+    }
+
+    private static long TakeInProportion(IItemLiquid source, Chemical[] pool, long budget, ref GameLiquid next)
+    {
+        if (budget <= 0 || pool.Length == 0) return 0;
+        long total = 0;
+        int activeCount = 0;
+        for (int i = 0; i < pool.Length; i++)
+        {
+            int quantity = source.GetAmount(pool[i]);
+            if (quantity <= 0) continue;
+            total += quantity;
+            activeCount++;
+        }
+        if (total <= 0) return 0;
+        var active = new Chemical[activeCount];
+        var present = new int[activeCount];
+        var take = new long[activeCount];
+        int idx = 0;
+        for (int i = 0; i < pool.Length; i++)
+        {
+            int quantity = source.GetAmount(pool[i]);
+            if (quantity <= 0) continue;
+            active[idx] = pool[i];
+            present[idx] = quantity;
+            idx++;
+        }
+        long target = Math.Min(total, budget);
+        long converted = 0;
+        for (int i = 0; i < activeCount; i++)
+        {
+            take[i] = present[i] * target / total;
+            converted += take[i];
+        }
+        while (converted < target)
+        {
+            int best = -1;
+            long bestRemaining = -1;
+            for (int i = 0; i < activeCount; i++)
+            {
+                long rem = present[i] - take[i];
+                if (rem > 0 && rem > bestRemaining)
+                {
+                    best = i;
+                    bestRemaining = rem;
+                }
+            }
+            if (best < 0) break;
+            take[best]++;
+            converted++;
+        }
+        if (converted > 0)
+        {
+            if (next == null)
+            {
+                next = new GameLiquid(source.Catalog, source.Temperature);
+                next.CopyFrom(source);
+            }
+            for (int i = 0; i < activeCount; i++)
+                if (take[i] > 0) next.SetAmount(active[i], present[i] - (int)take[i]);
+        }
+        return converted;
     }
 }

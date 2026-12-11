@@ -16,6 +16,7 @@ public interface IMultiLockKeycard : IItemComponent
     int GetCharges(string lockId);
     bool CanOpen(CrateLockType lockType);
     bool TryConsumeFor(CrateLockType lockType, out CrateLockType usedType);
+    bool TryConsumeExact(string lockId);
     bool CanAbsorb(IGameItem disposableCard);
     bool TryAbsorb(IGameItem disposableCard);
     bool CanWriteOutput(ResourceId targetCardId);

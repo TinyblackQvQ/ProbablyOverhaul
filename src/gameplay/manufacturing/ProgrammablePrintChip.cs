@@ -141,36 +141,92 @@ public class ProgrammablePrintChip : ItemComponent, IProgrammablePrintChip, IIte
             return false;
         if (Owner.Components.Possession?.Owner is not Player player) return false;
         if (!IsEffectivelyOwnedBy(target, player)) return false;
-        if (target.TryGet<IProgrammablePrintChip>(out _)) return false;
+        var catalog = Catalog;
+        if (target.TryGet<IProgrammablePrintChip>(out var other))
+            return HasMissingRecipe(catalog, other) && catalog.AllowsScan(Owner, target);
         var chipId = target.Definition.Id;
         if (memory.Contains(chipId)) return false;
-        var catalog = Catalog;
         if (!catalog.TryGet(chipId, out var entry) || !entry.Scannable || entry.Program == null || entry.Program.Work <= 0)
             return false;
         return catalog.AllowsScan(Owner, target);
     }
 
+    private bool HasMissingRecipe(ProgrammableChipCatalog catalog, IProgrammablePrintChip other)
+    {
+        var otherMemory = other.Memory;
+        for (int i = 0; i < otherMemory.Count; i++)
+        {
+            var id = otherMemory[i];
+            if (memory.Contains(id)) continue;
+            if (catalog.TryGet(id, out var entry) && !entry.Scannable) continue;
+            return true;
+        }
+        return false;
+    }
+
+    private int CopyMemorySilent(ProgrammableChipCatalog catalog, IProgrammablePrintChip other)
+    {
+        var otherMemory = other.Memory;
+        List<ResourceId> missing = null;
+        for (int i = 0; i < otherMemory.Count; i++)
+        {
+            var id = otherMemory[i];
+            if (memory.Contains(id)) continue;
+            if (catalog.TryGet(id, out var entry) && !entry.Scannable) continue;
+            missing ??= new List<ResourceId>();
+            if (!missing.Contains(id)) missing.Add(id);
+        }
+        if (missing == null || missing.Count == 0) return 0;
+        memory.AddRange(missing);
+        if (!activeChipId.HasValue && !IsBusy)
+        {
+            if (other.ActiveChipId is { } srcActive && memory.Contains(srcActive) &&
+                catalog.TryGet(srcActive, out var srcEntry) && srcEntry.Program is { Work: > 0 })
+            {
+                activeChipId = srcActive;
+                activeProgram = srcEntry.Program;
+            }
+            else
+            {
+                for (int i = 0; i < missing.Count; i++)
+                {
+                    if (catalog.TryGet(missing[i], out var entry) && entry.Program is { Work: > 0 })
+                    {
+                        activeChipId = missing[i];
+                        activeProgram = entry.Program;
+                        break;
+                    }
+                }
+            }
+        }
+        MarkDataChanged();
+        return missing.Count;
+    }
+
     public bool TryScan(IGameItem target)
     {
-        if (!TryScanSilent(target)) return false;
+        if (TryScanCountSilent(target) <= 0) return false;
         ItemSound.Play(Owner, GameAudio.Scan);
         NotifyChanged();
         return true;
     }
 
-    private bool TryScanSilent(IGameItem target)
+    private int TryScanCountSilent(IGameItem target)
     {
         Owner?.Runtime?.RequireMainThread();
-        if (!CanScan(target)) return false;
+        if (!CanScan(target)) return 0;
+        var catalog = Catalog;
+        if (target.TryGet<IProgrammablePrintChip>(out var other))
+            return CopyMemorySilent(catalog, other);
         var chipId = target.Definition.Id;
         memory.Add(chipId);
-        if (!activeChipId.HasValue && !IsBusy && Catalog.TryGet(chipId, out var entry))
+        if (!activeChipId.HasValue && !IsBusy && catalog.TryGet(chipId, out var entry))
         {
             activeChipId = chipId;
             activeProgram = entry.Program;
         }
         MarkDataChanged();
-        return true;
+        return 1;
     }
 
     public int ScanAllOwned(Player player)
@@ -182,10 +238,10 @@ public class ProgrammablePrintChip : ItemComponent, IProgrammablePrintChip, IIte
         if (session == null) return 0;
         int scanned = 0;
         foreach (var candidate in session.OwnedItems())
-            if (player.HeldItems.Contains(candidate) && TryScanSilent(candidate)) scanned++;
+            if (player.HeldItems.Contains(candidate)) scanned += TryScanCountSilent(candidate);
         if (session.IsOutside)
             foreach (var candidate in session.OutingItems())
-                if (player.HeldItems.Contains(candidate) && TryScanSilent(candidate)) scanned++;
+                if (player.HeldItems.Contains(candidate)) scanned += TryScanCountSilent(candidate);
         if (scanned > 0)
         {
             ItemSound.Play(Owner, GameAudio.Scan);

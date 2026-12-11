@@ -22,11 +22,16 @@ public class VanillaGunModSourceAdapter : IGunModEnvironment
             {
                 var mod = raw[i];
                 if (mod?.Manifest == null || !mod.IsEnabled || string.IsNullOrEmpty(mod.Manifest.ID)) continue;
+                var capturedMod = mod;
+                var folders = ModLoader.AssetFolders(capturedMod, GunModPlacementCodec.FolderName);
                 list.Add(new GunModLoadedMod(
-                    mod.Manifest.ID,
-                    mod.Manifest.Name ?? mod.Manifest.ID,
-                    mod.FolderPath,
-                    mod.Source == 0));
+                    capturedMod.Manifest.ID,
+                    capturedMod.Manifest.Name ?? capturedMod.Manifest.ID,
+                    capturedMod.FolderPath,
+                    capturedMod.Source == 0,
+                    capturedMod.Manifest.ActiveBuildKey,
+                    folders,
+                    file => ModLoader.IsReplacedByBuild(capturedMod, file, ".json")));
             }
             return list;
         }

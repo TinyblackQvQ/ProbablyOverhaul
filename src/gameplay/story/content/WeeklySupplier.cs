@@ -72,5 +72,7 @@ internal static class WeeklySupplier
         Tape("d");
         if (random.Next(100) < shop.Day) Tape("l");
         if (random.Next(100) < shop.Day - 20) Tape("");
+        CassetteCatalog.RollUnownedCassetteForSale(shop, CassetteCatalog.SupplierUnownedDamagedChance, CassetteCatalog.StateDamaged, random);
+        CassetteCatalog.RollUnownedCassetteForSale(shop, CassetteCatalog.SupplierUnownedPristineChance, CassetteCatalog.StatePristine, random);
     }
 }

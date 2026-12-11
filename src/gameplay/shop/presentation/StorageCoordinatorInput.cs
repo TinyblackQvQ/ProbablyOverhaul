@@ -61,7 +61,7 @@ public partial class UnityShopScene
     }
     internal bool HandleStorageHotkeys()
     {
-        if (!Input.anyKeyDown || shop.Conversation.Current?.Choices?.Count > 0 || shop.Player.Runtime == null ||
+        if (!Input.anyKeyDown || visuals?.SuppressHotkeys?.Invoke() == true || shop.Conversation.Current?.Choices?.Count > 0 || shop.Player.Runtime == null ||
             !shop.Player.Runtime.TryGet<StorageCoordinators>(out var devices) || !devices.HasPressedKey()) return false;
         var device = shop.FirstStorageCoordinator(visibleStorageRoots);
         if (device == null) return false;

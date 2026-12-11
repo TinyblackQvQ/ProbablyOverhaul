@@ -13,10 +13,12 @@ namespace ProbablyOverhaul.Scavenging;
 public class HiddenStashPolicyDefinition : FunctionDefinition
 {
     public static readonly ResourceId DefaultId = new(ResourceId.VanillaSource, "hidden_stash_policy", "default");
+    public static readonly ResourceId JunkerScenario = ResourceId.Parse("ps::scenario/junker");
 
     public double BaseDiscoveryChance { get; set; } = 0.5;
     public double FenceDiscoveryChance { get; set; } = 2.5;
     public double DiscoveryChancePerDay { get; set; } = 0.2;
+    public double DiscoveryChancePerFailedSearch { get; set; } = 0.1;
     public int RepairScrapNeeded { get; set; } = 4;
     public int LootCellEnergy { get; set; } = 24;
 
@@ -34,12 +36,14 @@ public class HiddenStashPolicyDefinition : FunctionDefinition
     public double DefaultDiscoveryChance(ShopSession shop)
     {
         if (shop == null) return 0;
-        bool isFence = shop.StartingScenarioId?.Equals(SpecialistRules.FenceScenario) == true;
-        double baseChance = isFence ? FenceDiscoveryChance : BaseDiscoveryChance;
+        bool isBoostedStart = shop.StartingScenarioId?.Equals(SpecialistRules.FenceScenario) == true ||
+                              shop.StartingScenarioId?.Equals(JunkerScenario) == true;
+        double baseChance = isBoostedStart ? FenceDiscoveryChance : BaseDiscoveryChance;
         int elapsedDays = Math.Max(0, shop.Day - 1);
+        int failedSearches = shop.TryGet<DumpingGroundStashHost>(out var host) ? host.FailedSearches : 0;
         int luck = shop.Player.Properties.Get(ShopPlayerProperties.Luck);
         double luckMultiplier = Math.Max(0.0, 1.0 + luck / 100.0);
-        return Math.Max(0.0, (baseChance + elapsedDays * DiscoveryChancePerDay) * luckMultiplier);
+        return Math.Max(0.0, (baseChance + elapsedDays * DiscoveryChancePerDay + failedSearches * DiscoveryChancePerFailedSearch) * luckMultiplier);
     }
 
     public void DefaultPopulateLoot(ShopSession shop, IItemFactory factory, Action<IGameItem> addItem)

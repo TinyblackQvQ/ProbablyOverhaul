@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Components;
 using ProbablyOverhaul.Content;
@@ -46,11 +47,37 @@ public sealed class StoragePreset
     public KeyCode Key { get; internal set; }
     internal StoragePreset(StorageCoordinator owner, string name)
     { Coordinator = owner; Name = name; Items = Bindings.AsReadOnly(); }
-    public static string KeyName(KeyCode key, Func<string> noKey) =>
-        key == KeyCode.None ? noKey() : key >= KeyCode.Alpha0 && key <= KeyCode.Alpha9 ? ((int)(key - KeyCode.Alpha0)).ToString() : key.ToString();
-    internal static bool CanAssign(KeyCode key) => key > KeyCode.None && key < KeyCode.Mouse0 &&
+    private static readonly Regex PascalCaseSplit = new("(?<=[a-z])(?=[A-Z0-9])", RegexOptions.Compiled);
+    public static string KeyName(KeyCode key, Func<string> noKey)
+    {
+        if (key == KeyCode.None) return noKey();
+        if (key is >= KeyCode.Alpha0 and <= KeyCode.Alpha9) return ((int)(key - KeyCode.Alpha0)).ToString();
+        if (key is >= KeyCode.Keypad0 and <= KeyCode.Keypad9) return "Numpad " + (int)(key - KeyCode.Keypad0);
+        if (key is >= KeyCode.Mouse3 and <= KeyCode.Mouse6) return "Mouse " + (int)(key - KeyCode.Mouse0 + 1);
+        return key switch
+        {
+            KeyCode.Mouse0 => "Left Click",
+            KeyCode.Mouse1 => "Right Click",
+            KeyCode.Mouse2 => "Wheel Click",
+            KeyCode.Return => "Enter",
+            KeyCode.LeftControl => "Left Ctrl",
+            KeyCode.RightControl => "Right Ctrl",
+            KeyCode.LeftMeta => "Left Cmd",
+            KeyCode.RightMeta => "Right Cmd",
+            KeyCode.KeypadEnter => "Numpad Enter",
+            KeyCode.KeypadPlus => "Numpad +",
+            KeyCode.KeypadMinus => "Numpad -",
+            KeyCode.KeypadMultiply => "Numpad *",
+            KeyCode.KeypadDivide => "Numpad /",
+            KeyCode.KeypadPeriod => "Numpad .",
+            _ => PascalCaseSplit.Replace(key.ToString(), " ")
+        };
+    }
+    internal static bool CanAssign(KeyCode key) =>
+        key > KeyCode.None &&
+        (key < KeyCode.Mouse0 || key is >= KeyCode.Mouse3 and <= KeyCode.Mouse6) &&
         key is not (KeyCode.Escape or KeyCode.Space or KeyCode.Return or KeyCode.KeypadEnter or KeyCode.Tab or
-            KeyCode.Delete or KeyCode.O or KeyCode.Alpha0 or KeyCode.Keypad0 or KeyCode.D or KeyCode.G or KeyCode.H or KeyCode.F9) &&
+            KeyCode.Delete or KeyCode.O or KeyCode.F9) &&
         Enum.IsDefined(typeof(KeyCode), key);
 }
 

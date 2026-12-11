@@ -126,6 +126,8 @@ internal static class FarmConnections
         {
             shop.OfferCounterItem(Item("hydroponic"),item => MachineInstructions.Install(shop.ItemFactory,item));
             Stock(shop,"hydroponic_guide","plant_analyser","aquascan","water_filter");
+            if (!Scavenging.DumpingGroundStashHost.OwnsItemIncludingParkedStash(shop, Item("hatchet")))
+                Stock(shop, "hatchet");
             Stock(shop,"dream_cap_seed",3); Stock(shop,"kotton_seed",3); Stock(shop,"coffee_bean",2);
             Stock(shop,"nutrient_tablet",3); Stock(shop,"fillerweed_seed",2); Stock(shop,"hydroreed_seed",2); Stock(shop,"bloomberry_seed",2);
         });

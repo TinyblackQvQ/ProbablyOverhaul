@@ -266,7 +266,7 @@ internal sealed class ShopClienteleWindow : ShopInformationSheet, IShopClientele
             if (!shop.Catalog.TryGetCustomer(display.Customer,out var guest)) continue;
             if (arrivals.Length > 0) arrivals.AppendLine();
             arrivals.Append("- ").Append(display.Item.DisplayName).Append(": ").Append(guest.LocalizedName?.ResolveIn(shop.Texts, shop.Text) ?? guest.Name)
-                .Append(" (").Append(display.Rule.Chance(shop)).Append("%)");
+                .Append(" (").Append(display.Rule.Chance(shop)).Append('%').Append(display.Rule.ChanceSuffix(shop)).Append(')');
         }
         if (arrivals.Length == 0) for (int i = 0; i < count; i++) arrivals.Append("- ").AppendLine(T("ui_clientele_random_customer"));
         Slot("arrivals").GetComponent<TMP_Text>().text = arrivals.ToString();

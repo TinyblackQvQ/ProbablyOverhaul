@@ -102,7 +102,7 @@ public static partial class RuinedMachineGenerator
         if (RollFloat(1f * score, rng)) rare.Add("module_bay_expansion_kit");
         if (RollFloat(2f * score, rng)) rare.Add("energy_credit_ext");
         if (Roll(5 * score, rng)) rare.Add("module_extractor");
-        if (Roll(5 * score, rng)) rare.Add("@random_module");
+        if (RollFloat(2.5f * score, rng)) rare.Add("@random_module");
         if (Roll(5 * score, rng)) rare.Add("random_node");
 
         var filler = new List<string>

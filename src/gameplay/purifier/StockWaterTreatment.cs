@@ -25,7 +25,10 @@ internal static class StockWaterTreatment
                 new ResourceId(ResourceId.VanillaSource, "chemical", id),
                 particleSize, purifierFloorBps, last, step, cost, floor,
                 includedInPurifier: true,
-                includedInStandardCartridges: id != "microbe"));
+                includedInStandardCartridges: id != "microbe")
+            {
+                PurifierOnly = id is "heavy_metal" or "chemical_contaminant"
+            });
         }
 
         // Particle size determines machine order. Purifier floor is in basis points.

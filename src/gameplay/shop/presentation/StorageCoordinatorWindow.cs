@@ -324,7 +324,9 @@ internal sealed class StorageCoordinatorWindow : IWindow, IWindowFocus, IPositio
         if (picking == null && capturing == null) return false;
         if (Input.GetKeyDown(KeyCode.Escape)) return CancelMode();
         if (capturing == null) return true;
-        keyboardKeys ??= ((KeyCode[])Enum.GetValues(typeof(KeyCode))).Where(k => k != KeyCode.None && k < KeyCode.Mouse0).Distinct().ToArray();
+        keyboardKeys ??= ((KeyCode[])Enum.GetValues(typeof(KeyCode)))
+            .Where(k => k != KeyCode.None && (k < KeyCode.Mouse0 || k is >= KeyCode.Mouse3 and <= KeyCode.Mouse6))
+            .Distinct().ToArray();
         foreach (var key in keyboardKeys)
         {
             if (!Input.GetKeyDown(key)) continue;

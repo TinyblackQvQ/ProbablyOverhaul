@@ -126,13 +126,22 @@ public class VanillaInventoryPresentation : IDisposable
                 EmporiumOption.Instance.SaveMusicVolume();
             };
             KeyCode ignoreDragScroll = KeyCode.None;
+            int ReadWheelDelta()
+            {
+                var ignore = ignoreDragScroll != KeyCode.None ? ignoreDragScroll
+                    : ItemMouseDragHandler.current != null ? ItemMouseDragHandler.current.scrollIgnoreKey : KeyCode.None;
+                if (ignore != KeyCode.None && UnityEngine.Input.GetKey(ignore)) return 0;
+                var scroll = UnityEngine.Input.mouseScrollDelta;
+                return (int)(scroll.x + scroll.y);
+            }
             Visuals.SecondaryPressed = () => KeyBindHelper.GetKeyDown("secondary_click");
+            Visuals.SuppressHotkeys = () => KeyBindHelper.SuppressHotkeys;
+            Visuals.ReadGroupScrollDelta = ReadWheelDelta;
             Visuals.ReadDragKeys = () =>
             {
                 bool swap = EmporiumOption.Instance.swapDragRotateFlip;
                 bool secondary = Visuals.SecondaryPressed();
-                var scroll = UnityEngine.Input.mouseScrollDelta;
-                int wheel = ignoreDragScroll != KeyCode.None && UnityEngine.Input.GetKey(ignoreDragScroll) ? 0 : (int)(scroll.x + scroll.y);
+                int wheel = ReadWheelDelta();
                 return (KeyBindHelper.GetKeyDown("rotate_cw") || swap && secondary || !swap && wheel < 0,
                     KeyBindHelper.GetKeyDown("rotate_ccw") || !swap && wheel > 0,
                     KeyBindHelper.GetKeyDown("flip_item") || KeyBindHelper.GetKeyDown("flip_item_alt") || !swap && secondary || swap && wheel != 0,

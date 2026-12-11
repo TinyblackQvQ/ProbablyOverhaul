@@ -24,6 +24,7 @@ public class DumpingGroundStashHost : IHostStateComponent, IHostComponentLifetim
     private ItemRuntimeContext mountedRuntime;
 
     public bool Found { get; private set; }
+    public int FailedSearches { get; private set; }
     public bool HasParkedStash => FindStash(parkedGrid) != null;
     public ResourceId StateId => State;
 
@@ -115,7 +116,11 @@ public class DumpingGroundStashHost : IHostStateComponent, IHostComponentLifetim
         SyncRuntime();
         var policy = HiddenStashPolicyDefinition.Resolve(shop);
         double chance = policy?.ComputeDiscoveryChance.Value(shop) ?? 0;
-        if (chance <= 0 || random.NextDouble() * 100.0 >= chance) return false;
+        if (chance <= 0 || random.NextDouble() * 100.0 >= chance)
+        {
+            FailedSearches++;
+            return false;
+        }
 
         using var transfer = ItemPossession.BeginTransfer();
         var stash = shop.ItemFactory.Create(HiddenStashContent.ItemId);
@@ -140,6 +145,36 @@ public class DumpingGroundStashHost : IHostStateComponent, IHostComponentLifetim
     {
         foreach (var placed in parkedGrid.Placed)
             yield return placed.Item;
+    }
+
+    public IEnumerable<IGameItem> EnumerateParkedItemsRecursive(bool includeActiveOutingStash = false)
+    {
+        var stack = new Stack<IGameItem>();
+        foreach (var placed in parkedGrid.Placed)
+            stack.Push(placed.Item);
+        if (includeActiveOutingStash && shop.OutingGround != null && FindStash(shop.OutingGround) is { } activeStash)
+            stack.Push(activeStash);
+        while (stack.Count > 0)
+        {
+            var current = stack.Pop();
+            yield return current;
+            if (current.Components.Contents?.PhysicalChildren is { } children)
+                foreach (var child in children)
+                    stack.Push(child);
+        }
+    }
+
+    public static bool OwnsItemIncludingParkedStash(ShopSession shop, ResourceId itemId)
+    {
+        if (shop == null) return false;
+        if (shop.Catalog.Results.Get(Content.BuiltInFlows.Items).TryGet(itemId, out var def) &&
+            shop.Player.HeldItems.Count(def) > 0)
+            return true;
+        if (shop.TryGet<DumpingGroundStashHost>(out var host))
+            foreach (var item in host.EnumerateParkedItemsRecursive())
+                if (item.Definition.Id.Equals(itemId))
+                    return true;
+        return false;
     }
 
     private void VisitNightItems(Action<IGameItem> visit)
@@ -285,8 +320,9 @@ public class DumpingGroundStashHost : IHostStateComponent, IHostComponentLifetim
 
     JObject IHostStateComponent.SaveState(IItemFactory factory)
     {
-        if (!Found && parkedGrid.IsEmpty) return null;
+        if (!Found && FailedSearches == 0 && parkedGrid.IsEmpty) return null;
         var data = new JObject { ["found"] = Found };
+        if (FailedSearches > 0) data["failedSearches"] = FailedSearches;
         if (!parkedGrid.IsEmpty) data["parked"] = parkedGrid.Save(factory);
         return data;
     }
@@ -295,6 +331,14 @@ public class DumpingGroundStashHost : IHostStateComponent, IHostComponentLifetim
     {
         if (data?["found"]?.Type != JTokenType.Boolean)
             throw new ArgumentException("Invalid dumping ground stash state.");
+        var failedToken = data["failedSearches"];
+        int nextFailed = 0;
+        if (failedToken != null && failedToken.Type != JTokenType.Null)
+        {
+            if (failedToken.Type != JTokenType.Integer || failedToken.Value<long>() is < 0 or > int.MaxValue)
+                throw new ArgumentException("Invalid dumping ground stash failedSearches count.");
+            nextFailed = failedToken.Value<int>();
+        }
         var parkedToken = data["parked"];
         if (parkedToken != null && parkedToken.Type != JTokenType.Null && parkedToken.Type != JTokenType.Object)
             throw new ArgumentException("Invalid parked hidden stash grid.");
@@ -317,6 +361,7 @@ public class DumpingGroundStashHost : IHostStateComponent, IHostComponentLifetim
         parkedGrid = staged;
         mountedRuntime = null;
         Found = nextFound;
+        FailedSearches = nextFailed;
         previous.DestroyContents();
         SyncRuntime();
         if (shop.OutingGround != null && FindStash(shop.OutingGround) is { } onGround)

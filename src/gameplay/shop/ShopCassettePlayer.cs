@@ -1,6 +1,7 @@
 using ProbablyOverhaul.Resources;
 using ProbablyOverhaul.Components;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using ProbablyOverhaul.Items;
 using Newtonsoft.Json.Linq;
@@ -92,5 +93,87 @@ public sealed class ShopCassettePlayer : IHostStateComponent
         Track = Resources.ResourceId.Parse((string)data["track"]);
         index = Math.Max(0, data.Value<int>("index"));
         Refresh();
+    }
+}
+
+/// <summary>Cassette track ID formatting, cross-storage ownership lookup (including cassette player and parked hidden stash), and 3-tier unowned selection matching upstream 101-rev4 <c>CassetteHelper</c>.</summary>
+public static class CassetteCatalog
+{
+    public static int TrackCount => 14;
+    public const int StatePristine = 0;
+    public const int StateDamaged = 1;
+    public const int StateCorrupted = 2;
+    public static int InventorUnownedDamagedChance => 4;
+    public static int InventorUnownedPristineChance => 2;
+    public static int SupplierUnownedDamagedChance => 20;
+    public static int SupplierUnownedPristineChance => 10;
+
+    public static string GetCassetteId(int track, int state) =>
+        "cassette" + track.ToString(System.Globalization.CultureInfo.InvariantCulture) + state switch
+        {
+            StateCorrupted => "d",
+            StateDamaged => "l",
+            _ => string.Empty
+        };
+
+    public static HashSet<string> GetOwnedCassetteIds(ShopSession shop)
+    {
+        var owned = new HashSet<string>(StringComparer.Ordinal);
+        if (shop == null) return owned;
+        foreach (var item in shop.OwnedItems())
+            if (item.TryGet<IMusicCassette>(out _))
+                owned.Add(item.Definition.Id.Id);
+        if (shop.TryGet<Scavenging.DumpingGroundStashHost>(out var host))
+            foreach (var item in host.EnumerateParkedItemsRecursive(includeActiveOutingStash: true))
+                if (item.TryGet<IMusicCassette>(out _))
+                    owned.Add(item.Definition.Id.Id);
+        return owned;
+    }
+
+    public static string PickUnownedCassetteId(ShopSession shop, int state, Random random = null)
+    {
+        var owned = GetOwnedCassetteIds(shop);
+        var unownedTrack = new List<string>();
+        var worseOnly = new List<string>();
+        var betterOwned = new List<string>();
+        int tracks = TrackCount;
+        for (int track = 1; track <= tracks; track++)
+        {
+            string candidate = GetCassetteId(track, state);
+            if (owned.Contains(candidate)) continue;
+            bool hasBetter = false;
+            bool hasWorse = false;
+            for (int other = StatePristine; other <= StateCorrupted; other++)
+            {
+                if (other == state || !owned.Contains(GetCassetteId(track, other))) continue;
+                if (other < state) hasBetter = true;
+                else hasWorse = true;
+            }
+            if (hasBetter) betterOwned.Add(candidate);
+            else if (hasWorse) worseOnly.Add(candidate);
+            else unownedTrack.Add(candidate);
+        }
+        var bucket = unownedTrack.Count > 0 ? unownedTrack : worseOnly.Count > 0 ? worseOnly : betterOwned;
+        if (bucket.Count == 0) return null;
+        return bucket[(random ?? Gameplay.GameplayRandom.Current).Next(bucket.Count)];
+    }
+
+    public static string PickOrRandomCassetteId(ShopSession shop, int state, Random random = null)
+    {
+        var rng = random ?? Gameplay.GameplayRandom.Current;
+        return PickUnownedCassetteId(shop, state, rng) ?? GetCassetteId(rng.Next(1, TrackCount + 1), state);
+    }
+
+    public static bool RollUnownedCassetteForSale(ShopSession shop, int chance, int state, Random random = null)
+    {
+        if (shop == null || chance <= 0) return false;
+        var rng = random ?? Gameplay.GameplayRandom.Current;
+        if (chance < 100 && rng.Next(100) >= chance) return false;
+        string picked = PickUnownedCassetteId(shop, state, rng);
+        if (string.IsNullOrEmpty(picked)) return false;
+        var id = Gameplay.StockItem.Item(picked);
+        if (!shop.Catalog.Results.Get(Content.BuiltInFlows.Items).TryGet(id, out _)) return false;
+        shop.OfferCounterItem(id);
+        return true;
     }
 }

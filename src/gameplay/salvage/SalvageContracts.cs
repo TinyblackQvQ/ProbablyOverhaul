@@ -141,14 +141,17 @@ public struct RuinedMachineLayoutParams
     public int DoubleFeedChance { get; set; }
     public int PowerBusChance { get; set; }
 
+    public static int ScrewMetalScrewChance => 25;
+    public static int WireSalvageChance => 35;
+
     public static RuinedMachineLayoutParams ForSize(int size) => size switch
     {
         2 => new RuinedMachineLayoutParams
         {
             Guards = 2, TrunkMin = 2, TrunkMax = 4, FeedMax = 4,
-            ExternalPlatingMin = 4, ExternalPlatingMax = 6, ExternalModuleChance = 65,
-            PrizeModuleChance = 70, PlatingChance = 100, PlatingMax = 3,
-            ElectronicsMin = 3, ElectronicsMax = 4, SalvageChance = 100,
+            ExternalPlatingMin = 4, ExternalPlatingMax = 6, ExternalModuleChance = 32,
+            PrizeModuleChance = 35, PlatingChance = 100, PlatingMax = 3,
+            ElectronicsMin = 3, ElectronicsMax = 4, SalvageChance = 33,
             ScrewPairsMax = 5, ChargePercentMin = 50, ChargePercentMax = 75,
             ExtendedCellChance = 100, CacheWidth = 4, CacheChance = 100,
             CacheSwiperChance = 66, DoubleFeedChance = 66, PowerBusChance = 50
@@ -156,9 +159,9 @@ public struct RuinedMachineLayoutParams
         1 => new RuinedMachineLayoutParams
         {
             Guards = 1, TrunkMin = 2, TrunkMax = 4, FeedMax = 4,
-            ExternalPlatingMin = 3, ExternalPlatingMax = 5, ExternalModuleChance = 40,
-            PrizeModuleChance = 85, PlatingChance = 75, PlatingMax = 2,
-            ElectronicsMin = 2, ElectronicsMax = 2, SalvageChance = 75,
+            ExternalPlatingMin = 3, ExternalPlatingMax = 5, ExternalModuleChance = 20,
+            PrizeModuleChance = 42, PlatingChance = 75, PlatingMax = 2,
+            ElectronicsMin = 2, ElectronicsMax = 2, SalvageChance = 33,
             ScrewPairsMax = 4, ChargePercentMin = 33, ChargePercentMax = 66,
             ExtendedCellChance = 50, CacheWidth = 3, CacheChance = 50,
             CacheSwiperChance = 33, DoubleFeedChance = 33, PowerBusChance = 0
@@ -166,9 +169,9 @@ public struct RuinedMachineLayoutParams
         _ => new RuinedMachineLayoutParams
         {
             Guards = 1, TrunkMin = 1, TrunkMax = 3, FeedMax = 3,
-            ExternalPlatingMin = 2, ExternalPlatingMax = 4, ExternalModuleChance = 25,
-            PrizeModuleChance = 75, PlatingChance = 50, PlatingMax = 2,
-            ElectronicsMin = 1, ElectronicsMax = 1, SalvageChance = 50,
+            ExternalPlatingMin = 2, ExternalPlatingMax = 4, ExternalModuleChance = 12,
+            PrizeModuleChance = 38, PlatingChance = 50, PlatingMax = 2,
+            ElectronicsMin = 1, ElectronicsMax = 1, SalvageChance = 16,
             ScrewPairsMax = 3, ChargePercentMin = 5, ChargePercentMax = 25,
             ExtendedCellChance = 0, CacheWidth = 2, CacheChance = 25,
             CacheSwiperChance = 0, DoubleFeedChance = 0, PowerBusChance = 0

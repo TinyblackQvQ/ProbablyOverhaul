@@ -92,8 +92,17 @@ internal sealed class HopperRoutes : IHostStateComponent, IHostComponentLifetime
     }
     internal bool TryOverflow(InventoryRegion origin, IGameItem product)
     {
-        if (running || shop.IsOutside || intakes.Count == 0 || product?.Lifecycle != ItemLifecycle.Alive || product.IsHeld()) return false;
-        var work = intakes.FindAll(i => origin.Contains(i.Owner) && shop.Player.HeldItems.Contains(i.Owner) && i.Passes(product));
+        if (product?.Lifecycle != ItemLifecycle.Alive || product.IsHeld()) return false;
+        return TryOverflowInto(origin, product, dest =>
+        {
+            Hopper.FlushDestination(dest);
+            return dest.TryPlace(product);
+        });
+    }
+    internal bool TryOverflowInto(InventoryRegion origin, IGameItem filtered, Func<InventoryRegion, bool> place)
+    {
+        if (running || shop.IsOutside || intakes.Count == 0 || origin.Storage == null || filtered == null || place == null) return false;
+        var work = intakes.FindAll(i => origin.Contains(i.Owner) && shop.Player.HeldItems.Contains(i.Owner) && i.Passes(filtered));
         work.Sort(Compare);
         running = true;
         try
@@ -101,8 +110,8 @@ internal sealed class HopperRoutes : IHostStateComponent, IHostComponentLifetime
             foreach (var port in work)
             {
                 if (port.Destination(shop, origin) is not { } dest) continue;
-                Hopper.FlushDestination(dest);
-                if (dest.TryPlace(product)) return true;
+                if (ReferenceEquals(dest.Storage, origin.Storage) && dest.Grid.Start == origin.Grid.Start) continue;
+                if (place(dest)) return true;
             }
             return false;
         }
@@ -110,6 +119,8 @@ internal sealed class HopperRoutes : IHostStateComponent, IHostComponentLifetime
     }
     internal static bool TryOverflow(IGameItem owner, SlotStorage storage, SlotGrid tray, IGameItem product) =>
         Of(ChargingEquipment.ShopOf(owner))?.TryOverflow(new InventoryRegion(storage,tray),product) == true;
+    internal static bool TryOverflowInto(IGameItem owner, SlotStorage storage, SlotGrid tray, IGameItem filtered, Func<InventoryRegion, bool> place) =>
+        Of(ChargingEquipment.ShopOf(owner))?.TryOverflowInto(new InventoryRegion(storage, tray), filtered, place) == true;
     private static readonly ResourceId SnapshotId = new("probablystolen", "component", "hopper_routes");
     ResourceId IHostStateComponent.StateId => SnapshotId;
     public JObject SaveState(IItemFactory factory) => new() { ["label"] = label };

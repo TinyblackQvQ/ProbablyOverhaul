@@ -45,21 +45,28 @@ internal static class ExchangeGoods
         {
             var text = w.Texts.ForSource(w.Source);
             var catalog = w.Items;
-            Predicate<IGameItem> Item(string name)
+            (Predicate<IGameItem> Match, ResourceId? ItemId) Item(string name)
             {
-                var id = StockItem.Item(name); return it => it.Definition.Id.Equals(id);
+                var id = StockItem.Item(name); return (it => it.Definition.Id.Equals(id), id);
             }
-            Predicate<IGameItem> Category(string name)
+            (Predicate<IGameItem> Match, ResourceId? ItemId) Category(string name)
             {
-                var type = w.Categories.Get(StockItem.Category(name)); return it => it.Categories.Contains(type);
+                var type = w.Categories.Get(StockItem.Category(name)); return (it => it.Categories.Contains(type), null);
             }
-            void Add(string name, int priority, bool weekly, Pay pay, Predicate<IGameItem> condition, int count = 1,
-                Predicate<IGameItem> extra = null, int extraCount = 0, double rep = 0)
+            void Add(string name, int priority, bool weekly, Pay pay, (Predicate<IGameItem> Match, ResourceId? ItemId) condition, int count = 1,
+                (Predicate<IGameItem> Match, ResourceId? ItemId)? extra = null, int extraCount = 0, double rep = 0)
             {
                 var id = new ResourceId("ps", "exchange_offer", name);
                 var description = text.Bind(id,"description");
-                var inputs = Enumerable.Repeat(condition,count).Concat(Enumerable.Repeat(extra,extraCount));
-                w.Register(new UndergroundExchangeOffer(id,priority,weekly,description,inputs,(shop,items,rewards) => pay(new Rewards(shop,catalog,rewards),items),rep));
+                var inputs = Enumerable.Repeat(condition.Match, count);
+                var reqIds = Enumerable.Repeat(condition.ItemId, count);
+                if (extra is { } ex && extraCount > 0)
+                {
+                    inputs = inputs.Concat(Enumerable.Repeat(ex.Match, extraCount));
+                    reqIds = reqIds.Concat(Enumerable.Repeat(ex.ItemId, extraCount));
+                }
+                w.Register(new UndergroundExchangeOffer(id, priority, weekly, description, inputs,
+                    (shop, items, rewards) => pay(new Rewards(shop, catalog, rewards), items), rep, reqIds));
             }
             Add("filters",1,false,(r,_) => r.Give("water_filter",init: it => it.Get<IWaterFilterWear>().SetRemaining(400)),Item("water_filter"),3);
             Add("modules",1,false,Modules,Category("module"),2);

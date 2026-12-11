@@ -255,7 +255,7 @@ public class RuinedMachineState : ItemComponent, IRuinedMachine, IItemUnitValue,
         }
         RuinedMachineCircuit.RefreshHazards(Trays.Slots, grid);
         for (int i = 0; i < run.Count; i++)
-            if (GameplayRandom.Current.Next(100) < 50)
+            if (GameplayRandom.Current.Next(100) < RuinedMachineLayoutParams.WireSalvageChance)
                 RuinedMachinePart.DeliverYield(this, sourceTool, factory, StockItem.Item("wire"));
         return true;
     }
@@ -284,7 +284,7 @@ public class RuinedMachineState : ItemComponent, IRuinedMachine, IItemUnitValue,
                 case RuinedPartKind.Screw:
                     comp.MarkRemoved();
                     step.YieldId = StockItem.Item("nuts_metal");
-                    step.YieldChance = 10f;
+                    step.YieldChance = RuinedMachineLayoutParams.ScrewMetalScrewChance;
                     break;
                 case RuinedPartKind.StructuralPanel:
                     part.Destroy();
@@ -294,7 +294,7 @@ public class RuinedMachineState : ItemComponent, IRuinedMachine, IItemUnitValue,
                 case RuinedPartKind.Wire:
                     part.Destroy();
                     step.YieldId = StockItem.Item("wire");
-                    step.YieldChance = 50f;
+                    step.YieldChance = RuinedMachineLayoutParams.WireSalvageChance;
                     break;
                 case RuinedPartKind.AntiTamper:
                     part.Destroy();

@@ -204,6 +204,8 @@ internal static partial class WaterMerchants
             OfferNetworkEquipment(shop,catalog,first,second,scanner,printer,analyser,genetics);
 
             if (Roll(8)) OfferJacksonTape(shop);
+            CassetteCatalog.RollUnownedCassetteForSale(shop, CassetteCatalog.InventorUnownedDamagedChance, CassetteCatalog.StateDamaged, GameplayRandom.Current);
+            CassetteCatalog.RollUnownedCassetteForSale(shop, CassetteCatalog.InventorUnownedPristineChance, CassetteCatalog.StatePristine, GameplayRandom.Current);
             var story = shop.Player.Get<StoryFlags>();
             if (story.Get<bool>(ShopStoryContent.AugIntroduced) && !story.Get<bool>(AugmentationContent.Ended) && Roll(50)) Stock(augScanner);
             if (Roll(5)) shop.OfferCounterItem(StockItem.Item("mouse_trap"));

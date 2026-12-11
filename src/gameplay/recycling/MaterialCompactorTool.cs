@@ -112,8 +112,9 @@ public class MaterialCompactorTool : Workstation, IMaterialCompactor, ISalvageYi
         var kind = FindByCompacted(compactedStack.Definition.Id);
         var source = compactedStack.Get<CompactedMaterialStack>();
         int movedTotal = 0;
+        bool ownedOnly = Owner?.Components.Possession?.Owner is Player;
         while (source.Owner?.Lifecycle == ItemLifecycle.Alive && source.UnitCount > 0 &&
-               MaterialCompactorCatalog.TryFindPartialStack(Storage, Interior, kind, out var target, compactedStack))
+               MaterialCompactorCatalog.TryFindPartialStack(Storage, Interior, kind, out var target, compactedStack, ownedOnly))
         {
             int before = source.UnitCount;
             if (!target.TryTransferFrom(source)) break;
@@ -156,7 +157,7 @@ public class MaterialCompactorTool : Workstation, IMaterialCompactor, ISalvageYi
         var kind = FindByMaterial(target.Definition.Id);
         if (kind == null || !MaterialCompactorCatalog.IsPackable(kind, target)) return false;
         if (!SharesPlayerOwner(target)) return false;
-        return MaterialCompactorCatalog.HasRoom(Storage, Interior, kind, Storage.ContainsItem(target) ? target : null);
+        return MaterialCompactorCatalog.HasRoom(Storage, Interior, kind, Storage.ContainsItem(target) ? target : null, requireOwned: true);
     }
 
     private bool CanMergeStack(IGameItem target)
@@ -165,8 +166,8 @@ public class MaterialCompactorTool : Workstation, IMaterialCompactor, ISalvageYi
         if (kind == null || !SharesPlayerOwner(target)) return false;
         if (!target.TryGet<CompactedMaterialStack>(out var source) || source.UnitCount <= 0) return false;
         if (Storage.ContainsItem(target))
-            return MaterialCompactorCatalog.TryFindPartialStack(Storage, Interior, kind, out _, target);
-        return MaterialCompactorCatalog.HasRoom(Storage, Interior, kind);
+            return MaterialCompactorCatalog.TryFindPartialStack(Storage, Interior, kind, out _, target, requireOwned: true);
+        return MaterialCompactorCatalog.HasRoom(Storage, Interior, kind, requireOwned: true);
     }
 
     private bool SharesPlayerOwner(IGameItem target) =>
@@ -258,6 +259,8 @@ public class MaterialCompactorTool : Workstation, IMaterialCompactor, ISalvageYi
                 return tamper.CanSalvage(SalvageContent.Screwdriver, Owner);
             if (target.TryGet<RuinedMachinePart>(out var part) && part.Kind == RuinedPartKind.Screw)
                 return part.CanSalvage(SalvageContent.Screwdriver, Owner);
+            if (SharesPlayerOwner(target) && target.TryGet<ISalvageTarget>(out var salvage))
+                return salvage.CanSalvage(SalvageContent.Screwdriver, Owner);
         }
         else if (toolId.Equals(RecyclingContent.WireSpoolerId))
         {
@@ -307,6 +310,8 @@ public class MaterialCompactorTool : Workstation, IMaterialCompactor, ISalvageYi
                 ItemSound.Play(Owner, GameAudio.Ratchet);
                 return true;
             }
+            if (SharesPlayerOwner(target) && target.TryGet<ISalvageTarget>(out var salvage) && salvage.CanSalvage(SalvageContent.Screwdriver, Owner))
+                return salvage.TrySalvage(SalvageContent.Screwdriver, Owner);
         }
         else if (toolId.Equals(RecyclingContent.WireSpoolerId))
         {
@@ -337,7 +342,7 @@ public class MaterialCompactorTool : Workstation, IMaterialCompactor, ISalvageYi
         else if (toolId.Equals(RecyclingContent.PartsOrganizerId))
         {
             output.Add(new ItemInfoEntry(
-                Format(shop, "mech_rm_parts_organizer_tooltip", "Also removes the screws of a Ruined Machine and extracts its anti-tamper devices, like a Screwdriver."),
+                Format(shop, "mech_parts_organizer_screwdriver_tooltip", "Also works as a Screwdriver."),
                 null, ItemHintStyle.Label));
         }
         else if (toolId.Equals(RecyclingContent.WireSpoolerId))

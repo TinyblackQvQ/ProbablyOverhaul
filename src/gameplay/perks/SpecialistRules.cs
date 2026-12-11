@@ -42,6 +42,23 @@ public static class SpecialistRules
     public static bool IsActive(ShopSession shop) =>
         shop?.Player.Properties.GetOrDefault(ShopPlayerProperties.Specialist) == true;
 
+    public static bool IsSawyerCrew(ShopSession shop) =>
+        shop?.Player.Properties.GetOrDefault(ShopPlayerProperties.JanitorialMembership) == true;
+
+    /// <summary>When both Specialist and Sawyer's Crew are taken on a non-Fence opening, silently grants Underground Exchange access and an Exchange Directive (101-rev4).</summary>
+    public static bool GrantSawyerCrewExchangeIfEligible(ShopSession shop)
+    {
+        if (!IsActive(shop) || !IsSawyerCrew(shop) || shop.StartingScenarioId?.Equals(FenceScenario) == true)
+            return false;
+        if (!shop.TryGet<NetworkAccount>(out var account) || account.HasNetworkUpgrade(UndergroundExchangeAccess))
+            return false;
+        account.GrantNetworkAccess(UndergroundExchangeAccess);
+        if (shop.TryGet<UndergroundExchange>(out var exchange))
+            exchange.Unlocked = true;
+        shop.AddStartingItem(Gameplay.StockItem.Item("exchange_directive"), ShopArea.Storage);
+        return true;
+    }
+
     public static SpecialistGroupDefinition FindGroup(ShopSession shop, ResourceId upgradeId)
     {
         if (shop == null) return null;
@@ -83,9 +100,12 @@ public static class SpecialistRules
         if (shop == null) return 0;
         var opened = new HashSet<ResourceId>();
         var groups = shop.Catalog.Results.Get(BuiltInFlows.SpecialistGroups);
+        bool sawyerCrew = IsSawyerCrew(shop);
         foreach (var group in groups)
         {
-            if (!opened.Contains(group.Id) && !IsOwnGroup(shop, group.Id) && IsGroupOpened(shop, group.Id))
+            if (!opened.Contains(group.Id) && !IsOwnGroup(shop, group.Id) &&
+                !(sawyerCrew && group.Id.Equals(UndergroundExchangeGroup)) &&
+                IsGroupOpened(shop, group.Id))
                 opened.Add(group.Id);
         }
         return opened.Count;

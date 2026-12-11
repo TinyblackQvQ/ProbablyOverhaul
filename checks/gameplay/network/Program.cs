@@ -112,8 +112,11 @@ void CheckSpecialist()
     Check(specSetup.TrySelectScenario(ResourceId.Parse("ps::scenario/gunsmith")), "select gunsmith for specialist");
     specSetup.SelectDifficulty(ResourceId.Parse("ps::difficulty/normal"));
     Check(specSetup.TryTogglePerk(SpecialistRules.PerkId), "toggle specialist perk");
-    Check(specSetup.SelectedPerks.Count == 1 && !specSetup.TryTogglePerk(ResourceId.Parse("ps::perk/working_pipes")) &&
-        !specSetup.TryTogglePerk(ResourceId.Parse("ps::perk/sawyer_crew")), "specialist excludes working_pipes and sawyer_crew");
+    Check(specSetup.SelectedPerks.Count == 1 && !specSetup.TryTogglePerk(ResourceId.Parse("ps::perk/working_pipes")),
+        "specialist excludes working_pipes");
+    var sawyerCrew = ResourceId.Parse("ps::perk/sawyer_crew");
+    Check(specSetup.TryTogglePerk(sawyerCrew) && specSetup.TryTogglePerk(sawyerCrew) && specSetup.SelectedPerks.Count == 1,
+        "specialist allows sawyer_crew in 101-rev4");
     using var specRun = GameRun.Create(specSetup.CreateRequest(), content);
     var specShop = specRun.Shop;
     var specAccount = specShop.Get<NetworkAccount>();

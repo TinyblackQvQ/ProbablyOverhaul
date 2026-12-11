@@ -17,6 +17,8 @@ public interface IDisplayVisitor : IItemComponent
     /// <summary>Choose the visitor shown on the forecast and invited on opening. Customer identifies the rule for duplicate displays.</summary>
     ResourceId SelectCustomer(ShopSession shop) => Customer;
     int Chance(ShopSession shop);
+    /// <summary>Optional suffix appended after the displayed percentage (for example <c>"*"</c> when missed-day pity boosts odds).</summary>
+    string ChanceSuffix(ShopSession shop) => string.Empty;
 }
 
 /// <summary>Marks an appraisal guild membership certificate whose display slot attracts appraisal clients.</summary>
@@ -29,6 +31,7 @@ internal sealed class AppraisalCertificate : IAppraisalCertificate, ISharableCom
     public ResourceId Customer { get; } = OpeningSchedule.Customer("scavAppraisalRandom");
     public int Chance(ShopSession shop) => Math.Min(100,chances[AppraisalClient.Rank(shop)] *
         (2 + Math.Min(shop.MissedDisplayVisits(Customer), 10)) / 2);
+    public string ChanceSuffix(ShopSession shop) => shop.MissedDisplayVisits(Customer) > 0 ? "*" : string.Empty;
 }
 
 internal static class AppraisalGuild

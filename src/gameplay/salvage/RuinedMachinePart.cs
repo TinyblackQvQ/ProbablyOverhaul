@@ -110,7 +110,7 @@ public class RuinedMachinePart : ItemComponent, IPuzzleGridComponent, IItemSprit
         }
         MarkRemoved();
         RuinedMachineCircuit.RefreshHazards(machine.Trays.Slots, grid);
-        if (GameplayRandom.Current.Next(100) < 10)
+        if (GameplayRandom.Current.Next(100) < RuinedMachineLayoutParams.ScrewMetalScrewChance)
             DeliverYield(machine, sourceTool, Factory, StockItem.Item("nuts_metal"));
         return true;
     }
@@ -131,7 +131,7 @@ public class RuinedMachinePart : ItemComponent, IPuzzleGridComponent, IItemSprit
         for (int i = 0; !fired && i < triggered.Count; i++)
             if (triggered[i].Lifecycle != ItemLifecycle.Alive || !storage.ContainsItem(triggered[i]))
                 fired = true;
-        if (!fired && GameplayRandom.Current.Next(100) < 50)
+        if (!fired && GameplayRandom.Current.Next(100) < RuinedMachineLayoutParams.WireSalvageChance)
             DeliverYield(machine, sourceTool, Factory, StockItem.Item("wire"));
         return true;
     }

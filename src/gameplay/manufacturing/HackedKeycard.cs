@@ -47,6 +47,7 @@ public class HackedKeycardTexts
     public TextRef StayOn { get; }
     public TextRef StayOff { get; }
     public TextRef StayHint { get; }
+    public TextRef Exchange { get; }
 
     public HackedKeycardTexts(TextCatalog texts, ResourceId itemId)
     {
@@ -56,6 +57,7 @@ public class HackedKeycardTexts
         StayOn = texts.Bind(itemId, "stay_on", "Stays in the Desequencer's input slot");
         StayOff = texts.Bind(itemId, "stay_off", "Moves to the Desequencer's output slot");
         StayHint = texts.Bind(itemId, "stay_hint", "Toggle to switch.");
+        Exchange = texts.Bind(itemId, "exchange", "In the trash can, its stored access pays for Underground Exchange deals in place of keycards.");
     }
 }
 
@@ -119,6 +121,19 @@ public class HackedKeycard : ItemComponent, IMultiLockKeycard, IItemDropTarget, 
         if (next <= 0) charges.Remove(pick.Id);
         else charges[pick.Id] = next;
         usedType = pick;
+        MarkDataChanged();
+        NotifyChanged();
+        return true;
+    }
+
+    public bool TryConsumeExact(string lockId)
+    {
+        Owner?.Runtime?.RequireMainThread();
+        if (string.IsNullOrEmpty(lockId) || !charges.TryGetValue(lockId, out int current) || current <= 0)
+            return false;
+        int next = current - 1;
+        if (next <= 0) charges.Remove(lockId);
+        else charges[lockId] = next;
         MarkDataChanged();
         NotifyChanged();
         return true;
@@ -242,6 +257,14 @@ public class HackedKeycard : ItemComponent, IMultiLockKeycard, IItemDropTarget, 
             foreach (var entry in charges)
                 if (entry.Value > 0 && emitted.Add(entry.Key))
                     output.Add(new ItemInfoEntry(texts.Charge.Format(catalog.LabelFor(entry.Key), entry.Value), null, Presentation.ItemHintStyle.Progress));
+        }
+        if (context.Host is ShopSession shop && shop.TryGet<UndergroundExchange>(out var exchange) && exchange.Unlocked)
+        {
+            string raw = shop.Text("Mechanic", "mech_hacked_keycard_exchange");
+            string line = !string.IsNullOrEmpty(raw) && !string.Equals(raw, "mech_hacked_keycard_exchange", StringComparison.Ordinal)
+                ? raw
+                : texts.Exchange.Value;
+            output.Add(new ItemInfoEntry(line, null, Presentation.ItemHintStyle.Progress));
         }
         output.Add(new ItemInfoEntry(staysInInput ? texts.StayOn.Value : texts.StayOff.Value, null, Presentation.ItemHintStyle.Progress));
         output.Add(new ItemInfoEntry($"<i>{texts.StayHint.Value}</i>", null, Presentation.ItemHintStyle.Muted));

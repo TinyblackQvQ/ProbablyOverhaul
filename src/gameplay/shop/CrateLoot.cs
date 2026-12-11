@@ -292,11 +292,12 @@ internal static class CrateLoot
         for (int i = 0; i < tapes.Length; i++) tapes[i] = items.Get(StockItem.Item("cassette" + (i + 1) + "d"));
         IGameItem Tape(ItemLootContext ctx)
         {
-            var held = ctx.Shop?.Player.HeldItems;
-            var pool = new List<ItemDefinition>(tapes.Length);
-            foreach (var tape in tapes)
-                if (held == null || held.Count(tape) == 0) pool.Add(tape);
-            return ctx.Factory.Create(pool.Count == 0 ? tapes[ctx.Random.Next(tapes.Length)] : pool[ctx.Random.Next(pool.Count)]);
+            if (ctx.Shop != null)
+            {
+                var id = StockItem.Item(CassetteCatalog.PickOrRandomCassetteId(ctx.Shop, CassetteCatalog.StateCorrupted, ctx.Random));
+                if (items.TryGet(id, out var def)) return ctx.Factory.Create(def);
+            }
+            return ctx.Factory.Create(tapes[ctx.Random.Next(tapes.Length)]);
         }
         var tapeKey = new ResourceId("ps", "loot_entry", "cassette");
         void Register(string name, string box, params CrateLootEntry[] entries) =>

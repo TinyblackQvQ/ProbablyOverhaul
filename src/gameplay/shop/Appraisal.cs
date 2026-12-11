@@ -364,6 +364,7 @@ public sealed class AppraisalClient : IAppraisalClient
         {
             owner.Data["appraisal.impatience"] = patience + 49;
             leaving = patience + 49 >= 100;
+            if (leaving) shop.WithdrawStock();
             response = leaving ? new[]{"appraisal_patience_1","appraisal_patience_2"} :
                 new[]{"appraisal_too_high_1",estimate < trueValue ? "appraisal_too_low_2" : "appraisal_too_high_2"};
         }

@@ -200,6 +200,7 @@ Rev16Tier3Checks.Run(content, Check);
 Rev2M2MachineChecks.Run(content, EffectContributor.Id, tray, bay, Check);
 Rev2M3MachineChecks.Run(content, Check);
 Rev2M4RecyclingChecks.Run(Check);
+Rev4ParityChecks.Run(Check);
 Console.WriteLine($"Machine effect checks passed ({checks} assertions, {readBytes} B for 10,000 cached reads).");
 
 sealed class TooltipRows : List<ItemInfoEntry>, IItemInfoWriter { }

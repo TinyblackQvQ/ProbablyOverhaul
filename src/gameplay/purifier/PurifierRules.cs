@@ -26,7 +26,7 @@ public static class PurifierRules
         Chemical Substance(string name) => writer.Chemicals.Get(new ResourceId(ResourceId.VanillaSource, "chemical", name));
         var definition = new PurifierDefinition(PurifierId, ShapeGrid.Rectangle(3, 4), Substance("water"),
             treatments.CreatePurifierContaminants(writer.Chemicals),
-            GetPurifierLimits, AcceptPurifierNote);
+            GetPurifierLimits, AcceptPurifierNote, removalMode: PurifierRemovalMode.OthersThenPurifierOnly);
         var id = new ResourceId("ps", "machine", "purifier");
         TextRef Hint(string field, string fallback) => bind?.Invoke(id, field, "mech_purifier_tooltip_" + field, fallback)
             ?? writer.Texts.ForSource(id.Source).Bind(id, field, fallback);

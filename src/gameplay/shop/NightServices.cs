@@ -382,7 +382,9 @@ public sealed class ShopNightServices : IHostStateComponent
                     var deliveries = s.Get<UndergroundExchange>().Settle(s, trash);
                     static bool PreservedInTrash(IGameItem root)
                     {
-                        if (root.Categories.Contains(HazardousWaste) || root.Categories.Contains(RetainedWaste)) return true;
+                        if (root.Categories.Contains(HazardousWaste) || root.Categories.Contains(RetainedWaste) ||
+                            root.TryGet<Manufacturing.IMultiLockKeycard>(out _))
+                            return true;
                         if (root.Components.Contents?.PhysicalChildren is { } children)
                             foreach (var child in children)
                                 if (PreservedInTrash(child)) return true;

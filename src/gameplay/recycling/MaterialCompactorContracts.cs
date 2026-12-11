@@ -233,11 +233,12 @@ public sealed class MaterialCompactorCatalog
     }
 
     public static bool TryFindPartialStack(SlotStorage storage, SlotGrid grid, MaterialCompactorKindDefinition kind,
-        out CompactedMaterialStack stack, IGameItem ignored = null)
+        out CompactedMaterialStack stack, IGameItem ignored = null, bool requireOwned = false)
     {
         foreach (var item in Reloading.ReloadComponent.ItemsInGridOrder(storage, grid))
         {
             if (ReferenceEquals(item, ignored) || !item.Definition.Id.Equals(kind.CompactedId)) continue;
+            if (requireOwned && item.Components.Possession?.Owner is not Player) continue;
             if (item.TryGet<CompactedMaterialStack>(out var candidate) && candidate.UnitCount < candidate.MaxUnits)
             {
                 stack = candidate;
@@ -248,16 +249,17 @@ public sealed class MaterialCompactorCatalog
         return false;
     }
 
-    public static bool HasRoom(SlotStorage storage, SlotGrid grid, MaterialCompactorKindDefinition kind, IGameItem leaving = null) =>
-        TryFindPartialStack(storage, grid, kind, out _, leaving) ||
+    public static bool HasRoom(SlotStorage storage, SlotGrid grid, MaterialCompactorKindDefinition kind, IGameItem leaving = null, bool requireOwned = false) =>
+        TryFindPartialStack(storage, grid, kind, out _, leaving, requireOwned) ||
         HasFreeBlock(storage, grid, MaterialCompactorKindDefinition.CompactedSide, MaterialCompactorKindDefinition.CompactedSide, leaving);
 
     public static bool TryPackUnitInto(SlotStorage storage, SlotGrid grid, IItemFactory factory,
-        MaterialCompactorKindDefinition kind, long unitValue, ItemPossession possession = null)
+        MaterialCompactorKindDefinition kind, long unitValue, ItemPossession possession = null, bool? requireOwnedStack = null)
     {
         if (storage == null || factory == null || kind == null) return false;
+        bool ownedOnly = requireOwnedStack ?? possession?.Owner is Player;
         long clampedValue = Math.Max(0, unitValue);
-        if (TryFindPartialStack(storage, grid, kind, out var existing))
+        if (TryFindPartialStack(storage, grid, kind, out var existing, requireOwned: ownedOnly))
         {
             existing.AddUnits(1, clampedValue);
             return true;
@@ -269,9 +271,10 @@ public sealed class MaterialCompactorCatalog
         if (created.TryGet<CompactedMaterialStack>(out var stack))
             stack.Initialize(1, clampedValue);
         if (possession != null) ItemPossession.Transfer(created, possession);
+        var region = new Gameplay.InventoryRegion(storage, grid);
         for (int y = 0; y < grid.Height; y++)
             for (int x = 0; x < grid.Width; x++)
-                if (storage.TryPutGrid(created, grid, x, y, 0))
+                if (region.TryPlaceAt(created, x, y, 0))
                     return true;
         created.Destroy();
         return false;

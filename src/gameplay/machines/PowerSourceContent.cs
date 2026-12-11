@@ -22,7 +22,7 @@ internal static class PowerSourceContent
             {
                 var recovery=recharge>0 ? w.Texts.ForSource(w.Source).Bind(StockItem.Item(id),"recovery","Self-recharges {0} per night.") : null;
                 int valuePercent = disposable ? 33 : 100;
-                var levels = System.Array.ConvertAll(disposable ? new[] { 100 } : new[] { 0, 10, 20, 40, 60, 80, 100 },
+                var levels = System.Array.ConvertAll(new[] { 0, 10, 20, 40, 60, 80, 100 },
                     level => new ShopSpriteReference(atlas, sprite + level));
                 var shape = ShapeGrid.Rectangle(1, 2);
                 var cell = new ItemDefinition(new ResourceId(w.Source, "item", id), shape, b =>
@@ -39,8 +39,7 @@ internal static class PowerSourceContent
                     b.Add<IStoredItemPower>(power);
                     b.Add<IItemPower>(power);
                     var gauge = new EnergyCreditGauge(power, charge, baseValue, valuePercent, disposable ? disposableHint : null) { Recovery=recovery, Rate=recharge };
-                    if (disposable) b.Add<ShopSpriteReference>(levels[0]);
-                    else b.Add<IItemSpriteVariant>(new Agriculture.FarmArtwork(_ =>
+                    b.Add<IItemSpriteVariant>(new Agriculture.FarmArtwork(_ =>
                         levels[(power.Charge * 100 / power.Capacity) switch { 0 => 0, < 10 => 1, < 30 => 2, < 50 => 3, < 70 => 4, < 90 => 5, _ => 6 }]));
                     b.Add<IItemHandlingSound>(handling);
                     b.Add<IItemUnitValue>(gauge);
