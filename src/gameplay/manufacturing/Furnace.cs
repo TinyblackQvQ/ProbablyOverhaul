@@ -318,34 +318,23 @@ public class Furnace : ProcessingWorkstation
                     if (product.TryGet<IMetalMaterial>(out var metal)) metal.Purity = (MetalPurity)purity;
                     if (i == 0 && Space(product) < 0) return false;
                 }
-                if (!Draw(cost)) return false;
+                if (outcome.IsSmelt) scraps.AddRange(ores);
+                var entries = outcome.IsSmelt ? scraps : junk;
+                var whole = new List<IGameItem>();
+                using var draw = new Recycling.MaterialDraw();
+                int needed = outcome.ConsumedInputCount;
+                for (int i = 0; i < entries.Count && needed > 0; i++)
+                {
+                    var entry = entries[outcome.IsSmelt ? entries.Count - 1 - i : i];
+                    int take = Math.Min(needed, entry.Count);
+                    if (entry.Source == null) whole.Add(entry.Item);
+                    else draw.Add(entry.Source, take);
+                    needed -= take;
+                }
+                if (needed > 0 || !draw.Pay(At(0).Get<IItemPower>(), cost)) return false;
                 foreach (var product in products) remaining.Add(0, product);
                 if (outcome.ConsumeFlux && flux != null) flux.Destroy();
-                if (outcome.IsSmelt)
-                {
-                    scraps.AddRange(ores);
-                    int toConsume = outcome.ConsumedInputCount;
-                    for (int i = scraps.Count - 1; i >= 0 && toConsume > 0; i--)
-                    {
-                        var entry = scraps[i];
-                        int take = Math.Min(toConsume, entry.Count);
-                        if (entry.Source != null) entry.Source.TryConsumeUnits(take);
-                        else entry.Item.Destroy();
-                        toConsume -= take;
-                    }
-                }
-                else
-                {
-                    int toConsume = outcome.ConsumedInputCount;
-                    for (int i = 0; i < junk.Count && toConsume > 0; i++)
-                    {
-                        var entry = junk[i];
-                        int take = Math.Min(toConsume, entry.Count);
-                        if (entry.Source != null) entry.Source.TryConsumeUnits(take);
-                        else entry.Item.Destroy();
-                        toConsume -= take;
-                    }
-                }
+                foreach (var item in whole) item.Destroy();
                 Flush();
                 ModuleAffixes.AfterRun(Storage, Modules);
                 return true;

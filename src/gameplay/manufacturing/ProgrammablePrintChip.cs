@@ -79,7 +79,7 @@ public class ProgrammablePrintChip : ItemComponent, IProgrammablePrintChip, IIte
     private ResourceId? activeChipId;
     private IPrintProgram activeProgram;
 
-    public IReadOnlyList<ResourceId> Memory => memory;
+    public IReadOnlyList<ResourceId> Memory { get; }
     public ResourceId? ActiveChipId => activeChipId;
     public bool HasActiveProgram => activeProgram != null;
     public ProgrammableChipTexts Texts => texts;
@@ -89,6 +89,7 @@ public class ProgrammablePrintChip : ItemComponent, IProgrammablePrintChip, IIte
     {
         this.catalogProvider = catalogProvider ?? throw new ArgumentNullException(nameof(catalogProvider));
         this.texts = texts ?? throw new ArgumentNullException(nameof(texts));
+        Memory = memory.AsReadOnly();
     }
 
     private ProgrammableChipCatalog Catalog => catalogProvider();

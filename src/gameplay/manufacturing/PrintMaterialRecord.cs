@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Items;
 using ProbablyOverhaul.Resources;
@@ -23,19 +24,22 @@ public class PrintMaterialRecord : ItemComponent, IPrintMaterialRecord, IItemSta
     private readonly Dictionary<ResourceId, int> materials = new();
 
     public bool HasRecord => materials.Count > 0;
-    public IReadOnlyDictionary<ResourceId, int> Materials => materials;
+    public IReadOnlyDictionary<ResourceId, int> Materials { get; }
+    public PrintMaterialRecord() => Materials = new ReadOnlyDictionary<ResourceId, int>(materials);
     public int GetCount(ResourceId itemId) => materials.TryGetValue(itemId, out int count) ? count : 0;
 
     public void SetMaterials(IEnumerable<KeyValuePair<ResourceId, int>> entries)
     {
         Owner?.Runtime?.RequireMainThread();
-        materials.Clear();
+        var next = new Dictionary<ResourceId, int>();
         if (entries != null)
         {
             foreach (var entry in entries)
                 if (entry.Value > 0 && entry.Key.Kind == "item")
-                    materials[entry.Key] = materials.TryGetValue(entry.Key, out int cur) ? checked(cur + entry.Value) : entry.Value;
+                    next[entry.Key] = next.TryGetValue(entry.Key, out int cur) ? checked(cur + entry.Value) : entry.Value;
         }
+        materials.Clear();
+        foreach (var entry in next) materials.Add(entry.Key, entry.Value);
         MarkDataChanged();
     }
 

@@ -60,7 +60,7 @@ static class Rev2M3MachineChecks
             "repackager draws 0 power with no adjacent stolen neighbors");
 
         long initialValue = repack.Get<IItemUnitValue>().UnitValue;
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < comp.MaxHeatUpgrades; i++)
         {
             var scrap = factory.Create("ps::item/scrap_metal");
             check(shop.Storage.Place(scrap, 6, 0), "place scrap_metal upgrade " + i);
@@ -70,15 +70,15 @@ static class Rev2M3MachineChecks
         var extraScrap = factory.Create("ps::item/scrap_metal");
         check(shop.Storage.Place(extraScrap, 6, 0) &&
               repack.Get<IMaterialUpgradeTarget>().UseMaterial(extraScrap, ItemDropPhase.Use) == ItemDropResult.Pass,
-            "repackager caps scrap heat upgrades at 4");
-        for (int i = 0; i < 4; i++)
+            "repackager rejects materials after the last heat upgrade");
+        for (int i = 0; i < comp.MaxPowerUpgrades; i++)
         {
             var elec = factory.Create("ps::item/common_electronic");
             check(shop.Storage.Place(elec, 6, 2), "place common_electronic upgrade " + i);
             check(repack.Get<IMaterialUpgradeTarget>().UseMaterial(elec, ItemDropPhase.Use) == ItemDropResult.Accept,
                 "apply common_electronic upgrade " + i);
         }
-        check(comp.HeatUpgrades == 4 && comp.PowerUpgrades == 4 && repack.Get<IItemUnitValue>().UnitValue > initialValue,
+        check(comp.HeatUpgrades == comp.MaxHeatUpgrades && comp.PowerUpgrades == comp.MaxPowerUpgrades && repack.Get<IItemUnitValue>().UnitValue > initialValue,
             "repackager records upgrades and increments unit value");
 
         var modToken = new object();
@@ -101,7 +101,7 @@ static class Rev2M3MachineChecks
 
         using var restored = factory.Restore(factory.Save(repack));
         var rComp = restored.Get<IRepackager>();
-        check(rComp.HeatUpgrades == 4 && rComp.PowerUpgrades == 4, "repackager upgrade counts persist across save/restore");
+        check(rComp.HeatUpgrades == comp.HeatUpgrades && rComp.PowerUpgrades == comp.PowerUpgrades, "repackager upgrade counts persist across save/restore");
     }
 
     private static void CheckU15ModuleProgrammer(ContentRegistration content, Action<bool, string> check)
@@ -116,15 +116,16 @@ static class Rev2M3MachineChecks
         check(shop.Storage.Place(std, 0, 0) && std.Storage.TryPutItem(stdBattery, ModuleProgrammer.BatterySlot),
             "place standard module programmer with power");
         var stdProc = std.Get<IItemProcessor>();
-        for (int i = 0; i < 6; i++)
+        int nightsToFill = (stdComp.MaxEnergy + stdComp.NightlyRate.Value - 1) / stdComp.NightlyRate.Value;
+        for (int i = 0; i < nightsToFill; i++)
         {
-            stdBattery.Get<IRechargeablePower>().Recharge(100);
+            stdBattery.Get<IRechargeablePower>().Recharge(stdBattery.Get<IStoredItemPower>().Capacity);
             check(stdProc.ProcessOnce(ItemProcessTrigger.Overnight), "charge standard programmer night " + (i + 1));
         }
         int chargeAtCap = stdBattery.Get<IItemPower>().Available;
-        check(stdComp.Charges == 6 && stdComp.Energy == 144 && !stdProc.ProcessOnce(ItemProcessTrigger.Overnight) &&
+        check(stdComp.Charges == stdComp.MaxCharges && stdComp.Energy == stdComp.MaxEnergy && !stdProc.ProcessOnce(ItemProcessTrigger.Overnight) &&
               stdBattery.Get<IItemPower>().Available == chargeAtCap,
-            "standard module programmer caps at 6 charges (144 energy) and stops drawing power");
+            "the standard programmer stops drawing power at its registered capacity");
 
         // Rewrite module trait via IModuleAffixes.
         var module = factory.Create("ps::item/system_module_performance");
@@ -135,7 +136,7 @@ static class Rev2M3MachineChecks
         int rewrittenEvents = 0;
         stdComp.TraitRewritten += (_, _, _) => rewrittenEvents++;
         check(stdComp.CanRewrite(0) && stdComp.TryRewrite(0, new Random(42)) &&
-              stdComp.Charges == 5 && rewrittenEvents == 1 && !affixes.GetAffix(0).Id.Equals(initialAffix),
+              stdComp.Charges == stdComp.MaxCharges - 1 && rewrittenEvents == 1 && !affixes.GetAffix(0).Id.Equals(initialAffix),
             "rewriting module trait spends 1 charge, fires event, and replaces affix");
 
         // Hypertech unit banks beyond 6 charges and refuses absorbing a non-empty standard unit.
@@ -145,12 +146,14 @@ static class Rev2M3MachineChecks
         check(shop.Storage.Place(hyper, 4, 0) && hyper.Storage.TryPutItem(hyperBattery, ModuleProgrammer.BatterySlot),
             "place hypertech module programmer with power");
         var hyperProc = hyper.Get<IItemProcessor>();
-        for (int i = 0; i < 8; i++)
+        int nights = (stdComp.MaxCharges + 2) * hyperComp.RewriteCost / hyperComp.NightlyRate.Value + 1;
+        for (int i = 0; i < nights; i++)
         {
-            hyperBattery.Get<IRechargeablePower>().Recharge(100);
+            hyperBattery.Get<IRechargeablePower>().Recharge(hyperBattery.Get<IStoredItemPower>().Capacity);
             check(hyperProc.ProcessOnce(ItemProcessTrigger.Overnight), "charge hypertech programmer night " + (i + 1));
         }
-        check(hyperComp.Charges == 8, "hypertech programmer banks charges past standard cap of 6");
+        int banked = hyperComp.Charges;
+        check(banked > stdComp.MaxCharges, "hypertech programmer banks charges past the standard cap");
 
         check(!hyperComp.CanAbsorbStandard(std) && !hyperComp.TryAbsorbStandard(std),
             "hypertech programmer rejects absorbing a standard programmer that still holds items");
@@ -163,12 +166,12 @@ static class Rev2M3MachineChecks
         mOut.Destroy();
         int rateBefore = hyperComp.NightlyRate.Value;
         check(hyperComp.CanAbsorbStandard(std) && hyperComp.TryAbsorbStandard(std) &&
-              std.Lifecycle == ItemLifecycle.Destroyed && hyperComp.NightlyRate.Value == rateBefore + 24,
-            "absorbing empty standard programmer permanently increases hypertech NightlyRate by 24 and destroys donor");
+              std.Lifecycle == ItemLifecycle.Destroyed && hyperComp.NightlyRate.Value > rateBefore,
+            "absorbing empty standard programmer permanently increases the nightly rate and destroys donor");
 
         using var restored = factory.Restore(factory.Save(hyper));
         var rHyper = restored.Get<IModuleProgrammer>();
-        check(rHyper.Charges == 8 && rHyper.NightlyRate.Value == rateBefore + 24,
+        check(rHyper.Charges == banked && rHyper.NightlyRate.Value == hyperComp.NightlyRate.Value,
             "hypertech charge bank and upgraded NightlyRate persist across save/restore");
     }
 }

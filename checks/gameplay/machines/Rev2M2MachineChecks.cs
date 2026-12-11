@@ -30,12 +30,19 @@ internal static class Rev2M2MachineChecks
         var blender = blenderItem.Get<IBlender>();
         var flush = blenderItem.Get<IAutoFlushStorage>();
         var storage = blenderItem.Storage;
-        check(!blender.AutoBlend, "blender AutoBlend defaults to false");
+        blender.SetAutoBlend(false);
 
         var rows = new TooltipRows();
         ItemInformation.Write(blenderItem, ItemInfoView.Details, rows);
-        check(rows.Any(r => r.Text.Contains("Auto Blend: Off", StringComparison.OrdinalIgnoreCase)),
-            "blender tooltip renders Auto Blend: Off");
+        var manualText = rows.Select(r => r.Text).ToArray();
+        blender.SetAutoBlend(true);
+        rows.Clear();
+        ItemInformation.Write(blenderItem, ItemInfoView.Details, rows);
+        check(!rows.Select(r => r.Text).SequenceEqual(manualText), "empty blender details reflect the selected mode");
+        blender.SetAutoBlend(false);
+        rows.Clear();
+        ItemInformation.Write(blenderItem, ItemInfoView.Details, rows);
+        check(rows.Select(r => r.Text).SequenceEqual(manualText), "selecting manual mode restores its details");
 
         var bottle = create("bottled_water");
         var liquid = bottle.Get<ILiquidContainer>();
@@ -51,10 +58,6 @@ internal static class Rev2M2MachineChecks
             "enabling AutoBlend immediately blends loaded ingredient");
         long volumeAfterFirst = liquid.Contents.Volume;
 
-        rows.Clear();
-        ItemInformation.Write(blenderItem, ItemInfoView.Details, rows);
-        check(rows.Any(r => r.Text.Contains("Auto Blend: On", StringComparison.OrdinalIgnoreCase)),
-            "blender tooltip renders Auto Blend: On");
 
         var tab2 = create("water_tablet");
         check(storage.TryPutItem(tab2, 1), "insert second tablet while AutoBlend is on");

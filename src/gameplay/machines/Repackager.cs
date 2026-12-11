@@ -57,29 +57,42 @@ public class Repackager : Workstation, IRepackager, IItemDropTarget, IMaterialUp
         Math.Max(0, config.ComputeHeatReduction.Value(target, heatPerSide.Value, touchingSides));
 
     public bool AcceptsMaterial(IGameItem material)
+        => TryGetUpgrade(material, out _, out _, out _, out _);
+
+    private bool TryGetUpgrade(IGameItem material, out int nextHeat, out int nextPower, out int heatBase, out int powerBase)
     {
+        nextHeat = heatUpgrades;
+        nextPower = powerUpgrades;
+        heatBase = powerBase = 0;
         if (Owner == null || Owner.Lifecycle != ItemLifecycle.Alive || material == null || material.Lifecycle != ItemLifecycle.Alive)
             return false;
         if (ReferenceEquals(material, Owner)) return false;
         var owner = Owner.Components.Possession?.Owner as Player;
         if (owner == null || !ReferenceEquals(material.Components.Possession?.Owner, owner)) return false;
         if (material.Definition.Id.Equals(config.HeatUpgradeMaterial))
-            return heatUpgrades < config.MaxHeatUpgrades;
-        if (material.Definition.Id.Equals(config.PowerUpgradeMaterial))
-            return powerUpgrades < config.MaxPowerUpgrades;
-        return false;
+        {
+            if (nextHeat >= config.MaxHeatUpgrades) return false;
+            nextHeat++;
+        }
+        else if (material.Definition.Id.Equals(config.PowerUpgradeMaterial))
+        {
+            if (nextPower >= config.MaxPowerUpgrades) return false;
+            nextPower++;
+        }
+        else return false;
+        return TryGetBases(nextHeat, nextPower, out heatBase, out powerBase);
     }
 
     public bool TryApplyMaterial(IGameItem material)
     {
-        if (!AcceptsMaterial(material)) return false;
+        if (!TryGetUpgrade(material, out int nextHeat, out int nextPower, out int heatBase, out int powerBase)) return false;
         Owner.Runtime?.RequireMainThread();
-        bool isHeat = material.Definition.Id.Equals(config.HeatUpgradeMaterial);
-        if (isHeat) heatUpgrades++;
-        else powerUpgrades++;
-        long valueGain = Math.Max(0, Trading.TradeValue.Of(material));
-        addedUnitValue = (int)Math.Min(int.MaxValue, addedUnitValue + valueGain);
-        RefreshDerivedBases();
+        long valueGain = Trading.TradeValue.Of(material);
+        heatUpgrades = nextHeat;
+        powerUpgrades = nextPower;
+        addedUnitValue += (int)Math.Clamp(valueGain, 0L, int.MaxValue - addedUnitValue);
+        heatPerSide.SetBase(heatBase);
+        powerDraw.SetBase(powerBase);
         UpgradeMaterial.Consume(material);
         ItemSound.Play(Owner, GameAudio.Ratchet);
         MarkDataChanged();
@@ -94,11 +107,18 @@ public class Repackager : Workstation, IRepackager, IItemDropTarget, IMaterialUp
         return TryApplyMaterial(material) ? ItemDropResult.Accept : ItemDropResult.Reject;
     }
 
-    private void RefreshDerivedBases()
+    private bool TryGetBases(int heat, int power, out int heatBase, out int powerBase)
     {
-        heatPerSide.SetBase(checked(config.BaseHeatPerSide + heatUpgrades * config.HeatUpgradePerSide));
-        int basePower = checked(config.BasePowerUse + heatUpgrades * config.HeatUpgradePowerIncrease - powerUpgrades * config.PowerUpgradeReduction);
-        powerDraw.SetBase(Math.Max(config.MinPowerUse, basePower));
+        long h = config.BaseHeatPerSide + (long)heat * config.HeatUpgradePerSide;
+        long p = Math.Max(config.MinPowerUse, config.BasePowerUse + (long)heat * config.HeatUpgradePowerIncrease - (long)power * config.PowerUpgradeReduction);
+        if (h is < int.MinValue or > int.MaxValue || p > int.MaxValue)
+        {
+            heatBase = powerBase = 0;
+            return false;
+        }
+        heatBase = (int)h;
+        powerBase = (int)p;
+        return true;
     }
 
     public bool ProcessOnce(ItemProcessTrigger trigger)
@@ -146,7 +166,7 @@ public class Repackager : Workstation, IRepackager, IItemDropTarget, IMaterialUp
     public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
         int perSide = Math.Max(0, heatPerSide.Value);
-        int maxPerItem = checked(perSide * Math.Max(0, config.MaxSidesCounted));
+        int maxPerItem = (int)Math.Min(int.MaxValue, (long)perSide * Math.Max(0, config.MaxSidesCounted));
         output.Add(new ItemInfoEntry(texts.Rate.Format(perSide, maxPerItem), null,
             heatUpgrades > 0 ? Presentation.ItemHintStyle.Complete : Presentation.ItemHintStyle.Progress));
         output.Add(new ItemInfoEntry(" "));
@@ -173,11 +193,14 @@ public class Repackager : Workstation, IRepackager, IItemDropTarget, IMaterialUp
         int nextHeat = ReadNonNegativeInt(data, "heatUpgrades", config.MaxHeatUpgrades);
         int nextPower = ReadNonNegativeInt(data, "powerUpgrades", config.MaxPowerUpgrades);
         int nextAdded = ReadNonNegativeInt(data, "addedValue", int.MaxValue);
+        if (!TryGetBases(nextHeat, nextPower, out int heatBase, out int powerBase))
+            throw new ArgumentException("Repackager upgrade totals exceed the supported range.");
         base.ReadData(data, version, operation);
         heatUpgrades = nextHeat;
         powerUpgrades = nextPower;
         addedUnitValue = nextAdded;
-        RefreshDerivedBases();
+        heatPerSide.SetBase(heatBase);
+        powerDraw.SetBase(powerBase);
     }
 
     private static int ReadNonNegativeInt(JObject data, string key, int max)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using ProbablyOverhaul.Chemistry;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Gameplay;
@@ -29,11 +30,16 @@ public sealed class RecyclerCatalog
     private static readonly ResourceId SmallBottledWaterId = StockItem.Item("small_bottled_water");
     private static readonly ResourceId AmmoPressId = StockItem.Item("ammo_press");
 
-    private static readonly HashSet<ResourceId> UsedCasingIds = new()
+    private sealed class UsedRecipeCache
     {
-        StockItem.Item("used_casing_22"),
-        StockItem.Item("used_casing_10")
-    };
+        internal ResourceId CleanId { get; set; }
+        internal int Capacity { get; set; }
+        internal long Cleaned { get; set; }
+        internal RecycleResolvedRecipe Recipe { get; set; }
+    }
+
+    private readonly ConditionalWeakTable<IGameItem, UsedRecipeCache> usedRecipes = new();
+    private readonly Dictionary<ResourceId, int> capacities = new();
 
     private static readonly HashSet<ResourceId> ChemicalBottleIds = new()
     {
@@ -79,8 +85,8 @@ public sealed class RecyclerCatalog
     private Dictionary<ResourceId, RecycleResolvedRecipe> printedRecipes;
     private Dictionary<ResourceId, RecycleResolvedRecipe> packedRecipes;
     private Dictionary<string, RecycleResolvedRecipe> bottleRecipes;
-    private List<ResourceId> standardOutputs;
-    private List<ResourceId> supplyOutputs;
+    private IReadOnlyList<ResourceId> standardOutputs;
+    private IReadOnlyList<ResourceId> supplyOutputs;
     private HashSet<ResourceId> supplyOutputSet;
     private (int Stock, int Max, int Cells) printedBottleRate;
     private volatile int highestUsefulYieldPercent = 100;
@@ -132,6 +138,9 @@ public sealed class RecyclerCatalog
         if (item.TryGet<IMaterialUnitSource>(out var packed))
             return FindPackedRecipe(packed.MaterialId);
 
+        if (item.TryGet<IUsedCasing>(out var used) && IsBare(item) && UsedRecipe(item, used) is {} cleaned)
+            return cleaned;
+
         if (printedRecipes.TryGetValue(item.Definition.Id, out var printed) && printed.Accepts(item))
             return printed;
 
@@ -157,7 +166,7 @@ public sealed class RecyclerCatalog
     }
 
     public static int GetGain(int progress, int maxProgress, int yieldPercent) =>
-        Math.Min(maxProgress * ProgressScale, Math.Max(1, progress * yieldPercent));
+        (int)Math.Min(int.MaxValue, Math.Min((long)maxProgress * ProgressScale, Math.Max(1, (long)progress * yieldPercent)));
 
     public static int ScaleGain(int gain, (int Part, int Whole) portion)
     {
@@ -201,46 +210,28 @@ public sealed class RecyclerCatalog
             printedRecipes = new Dictionary<ResourceId, RecycleResolvedRecipe>();
             packedRecipes = new Dictionary<ResourceId, RecycleResolvedRecipe>();
             bottleRecipes = new Dictionary<string, RecycleResolvedRecipe>(StringComparer.Ordinal);
-            supplyOutputs = new List<ResourceId>();
+            var supplies = new List<ResourceId>();
             supplyOutputSet = new HashSet<ResourceId>();
-            standardOutputs = new List<ResourceId> { GlassCulletId, ScrapMetalId, PrinterPlasticId, CommonElectronicId };
-            var standardSet = new HashSet<ResourceId>(standardOutputs);
+            var standard = new List<ResourceId> { GlassCulletId, ScrapMetalId, PrinterPlasticId, CommonElectronicId };
+            var standardSet = new HashSet<ResourceId>(standard);
 
             foreach (var rule in baseRecovery.Values.Concat(reloadRecovery.Values))
                 if (standardSet.Add(rule.OutputItemId))
-                    standardOutputs.Add(rule.OutputItemId);
-
-            var capacityCache = new Dictionary<ResourceId, int>();
-            int GetCapacity(ResourceId id)
-            {
-                if (capacityCache.TryGetValue(id, out int cached)) return cached;
-                int cap = 1;
-                if (items.TryGet(id, out _))
-                {
-                    var probe = factory.Create(id);
-                    try
-                    {
-                        if (probe.TryGet<IReloadComponent>(out var comp) && comp.IsSingle) cap = 1;
-                        else if (probe.TryGet<IUseCountItem>(out var counter) && counter.MaxUses > 0) cap = counter.MaxUses;
-                    }
-                    finally { probe.Destroy(); }
-                }
-                capacityCache[id] = cap;
-                return cap;
-            }
+                    standard.Add(rule.OutputItemId);
 
             BuildPrintedRecipes(GetCapacity);
-            AddUsedCasingRecipes(GetCapacity);
-            AddAmmoRecipes(GetCapacity);
+            AddAmmoRecipes(GetCapacity, supplies);
             for (int i = 0; i < explicitRecipes.Count; i++)
                 for (int j = 0; j < explicitRecipes[i].Yields.Count; j++)
                 {
                     var outputId = explicitRecipes[i].Yields[j].OutputId;
                     if (!supplyOutputSet.Contains(outputId) && standardSet.Add(outputId))
-                        standardOutputs.Add(outputId);
+                        standard.Add(outputId);
                 }
             ComputePrintedBottleRate();
             highestUsefulYieldPercent = ComputeHighestUsefulYield();
+            standardOutputs = standard.AsReadOnly();
+            supplyOutputs = supplies.AsReadOnly();
             built = true;
         }
     }
@@ -328,47 +319,62 @@ public sealed class RecyclerCatalog
         finally { probe.Destroy(); }
     }
 
-    private void AddUsedCasingRecipes(Func<ResourceId, int> getCapacity)
+    private int GetCapacity(ResourceId id)
     {
-        AmmoPressDefinition pressDef = items.TryGet(AmmoPressId, out var rawDef) ? rawDef as AmmoPressDefinition : null;
-        foreach (var usedId in UsedCasingIds)
+        if (capacities.TryGetValue(id, out var capacity)) return capacity;
+        capacity = 1;
+        if (items.TryGet(id, out _))
         {
-            if (!items.TryGet(usedId, out _)) continue;
-            ResourceId cleanId = default;
-            var probe = factory.Create(usedId);
+            var probe = factory.Create(id);
             try
             {
-                if (probe.TryGet<IUsedCasing>(out var used)) cleanId = used.CleanCasingId;
+                if (!(probe.TryGet<IReloadComponent>(out var supply) && supply.IsSingle) &&
+                    probe.TryGet<IUseCountItem>(out var count))
+                    capacity = Math.Max(1, count.MaxUses);
             }
             finally { probe.Destroy(); }
-            if (cleanId.Kind != "item" || !printedRecipes.TryGetValue(cleanId, out var cleanRecipe)) continue;
+        }
+        return capacities[id] = capacity;
+    }
 
-            int usedCap = Math.Max(1, getCapacity(usedId));
-            int maxCleaned = pressDef != null
-                ? pressDef.CleanYieldHandler.Value(usedCap, pressDef.MaxSpeedUpgrades)
-                : usedCap + usedCap * 5 / 10;
-            int cleanCap = Math.Max(1, getCapacity(cleanId));
-            var yields = new List<RecycleYieldSpec>(cleanRecipe.Yields.Count);
-            for (int i = 0; i < cleanRecipe.Yields.Count; i++)
-            {
-                var y = cleanRecipe.Yields[i];
-                int progress = (int)Math.Max(1L, (long)y.Progress * maxCleaned / cleanCap);
-                int maxProgress = (int)Math.Max(progress, (long)y.MaxProgress * maxCleaned / cleanCap);
-                yields.Add(new RecycleYieldSpec(y.OutputId, progress, maxProgress));
-            }
-            var capturedId = usedId;
-            printedRecipes[capturedId] = new RecycleResolvedRecipe(
-                capturedId.FullId,
-                yields.AsReadOnly(),
-                item => item.Definition.Id.Equals(capturedId) && IsBare(item),
-                GetUsesPortion);
+    private static int UsesCapacity(IGameItem item) =>
+        item.TryGet<IUseCountItem>(out var count) ? Math.Max(1, count.MaxUses) : 1;
+
+    private RecycleResolvedRecipe UsedRecipe(IGameItem item, IUsedCasing used)
+    {
+        var cleanId = used.CleanCasingId;
+        if (!printedRecipes.TryGetValue(cleanId, out var clean)) return null;
+        var usedId = item.Definition.Id;
+        int capacity = UsesCapacity(item);
+        lock (buildLock)
+        {
+            long cleaned = items.TryGet(AmmoPressId, out var definition) && definition is AmmoPressDefinition press
+                ? press.CleanYieldHandler.Value(capacity, press.MaxSpeedUpgrades)
+                : capacity + (long)capacity / 2;
+            if (cleaned <= 0) return null;
+            var cached = usedRecipes.GetOrCreateValue(item);
+            if (cached.Recipe != null && cached.CleanId.Equals(cleanId) && cached.Capacity == capacity && cached.Cleaned == cleaned)
+                return cached.Recipe;
+            int cleanCapacity = GetCapacity(cleanId);
+            int Scale(int value) => (int)Math.Clamp(value * cleaned / cleanCapacity, 1L, int.MaxValue);
+            var yields = new List<RecycleYieldSpec>(clean.Yields.Count);
+            foreach (var output in clean.Yields)
+                yields.Add(new RecycleYieldSpec(output.OutputId, Scale(output.Progress), Scale(output.MaxProgress)));
+            cached.CleanId = cleanId;
+            cached.Capacity = capacity;
+            cached.Cleaned = cleaned;
+            cached.Recipe = new RecycleResolvedRecipe(usedId.FullId, yields.AsReadOnly(),
+                candidate => candidate.Definition.Id.Equals(usedId) && candidate.TryGet<IUsedCasing>(out var casing) &&
+                    casing.CleanCasingId.Equals(cleanId) && UsesCapacity(candidate) == capacity && IsBare(candidate), GetUsesPortion);
+            UpdateHighestUsefulYield(yields);
+            return cached.Recipe;
         }
     }
 
-    private void AddAmmoRecipes(Func<ResourceId, int> getCapacity)
+    private void AddAmmoRecipes(Func<ResourceId, int> getCapacity, List<ResourceId> outputs)
     {
         var supplies = new List<SupplyInfo>();
-        var candidates = new HashSet<ResourceId>(UsedCasingIds)
+        var candidates = new HashSet<ResourceId>()
         {
             BlackPowderContent.GunpowderId,
             StockItem.Item("primer")
@@ -376,9 +382,9 @@ public sealed class RecyclerCatalog
         foreach (var program in printPrograms)
             if (program.OutputInUses && program.Target.Kind == "item")
                 candidates.Add(program.Target);
-        var allDefs = items is ItemRegistry reg ? reg.AllDefinitions : items is ItemDefinitions defs ? defs.Definitions : Array.Empty<ItemDefinition>();
+        var allDefs = items as IEnumerable<ItemDefinition> ?? Array.Empty<ItemDefinition>();
         foreach (var def in allDefs)
-            if (HasCategory(def, BlackPowderContent.SecuritySupplyCategory) && !def.Id.Id.Contains("printer_chip", StringComparison.Ordinal))
+            if (HasCategory(def, BlackPowderContent.SecuritySupplyCategory))
                 candidates.Add(def.Id);
         foreach (var id in candidates)
         {
@@ -428,7 +434,7 @@ public sealed class RecyclerCatalog
             {
                 if (supply == null || uses <= 0) return;
                 yields.Add(new RecycleYieldSpec(supply.Id, StockRecoveryPercent * uses, 100 * uses - 1));
-                if (supplyOutputSet.Add(supply.Id)) supplyOutputs.Add(supply.Id);
+                if (supplyOutputSet.Add(supply.Id)) outputs.Add(supply.Id);
             }
             Add(proj, 1);
             Add(Cheapest(ReloadComponentKind.Casing, proj.Caliber), 1);
@@ -532,7 +538,11 @@ public sealed class RecyclerCatalog
         for (int i = 0; i < yields.Count; i++)
         {
             var y = yields[i];
-            if (y.Progress > 0) best = Math.Max(best, (y.MaxProgress * 100 + y.Progress - 1) / y.Progress);
+            if (y.Progress > 0)
+            {
+                long ceiling = ((long)y.MaxProgress * 100 + y.Progress - 1) / y.Progress;
+                best = Math.Max(best, (int)Math.Min(int.MaxValue, ceiling));
+            }
         }
         return best;
     }

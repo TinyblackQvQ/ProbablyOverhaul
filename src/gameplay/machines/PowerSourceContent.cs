@@ -37,10 +37,15 @@ internal static class PowerSourceContent
                         if (recharge != 0) b.Add<IEarlyItemProcessor>(new Recharge(battery, recharge));
                     }
                     b.Add<IStoredItemPower>(power);
+                    b.Add<IReservableItemPower>(power);
                     b.Add<IItemPower>(power);
-                    var gauge = new EnergyCreditGauge(power, charge, baseValue, valuePercent, disposable ? disposableHint : null) { Recovery=recovery, Rate=recharge };
-                    b.Add<IItemSpriteVariant>(new Agriculture.FarmArtwork(_ =>
-                        levels[(power.Charge * 100 / power.Capacity) switch { 0 => 0, < 10 => 1, < 30 => 2, < 50 => 3, < 70 => 4, < 90 => 5, _ => 6 }]));
+                    var gauge = new EnergyCreditGauge(charge, baseValue, valuePercent, disposable ? disposableHint : null) { Recovery=recovery, Rate=recharge };
+                    b.Add<IItemSpriteVariant>(new Agriculture.FarmArtwork(item =>
+                    {
+                        var installed = item.Get<IStoredItemPower>();
+                        long percent = installed.Capacity > 0 ? (long)installed.Charge * 100 / installed.Capacity : 0;
+                        return levels[percent switch { <= 0 => 0, < 10 => 1, < 30 => 2, < 50 => 3, < 70 => 4, < 90 => 5, _ => 6 }];
+                    }));
                     b.Add<IItemHandlingSound>(handling);
                     b.Add<IItemUnitValue>(gauge);
                 }) { DefaultName = name, DefaultUnitValue = baseValue + capacity * valuePercent / 100 };
@@ -64,26 +69,28 @@ internal static class PowerSourceContent
         public void ProcessEarly(ItemProcessTrigger trigger) { if (trigger == ItemProcessTrigger.Overnight) cell.Recharge(amount); }
     }
 
-    private sealed class EnergyCreditGauge : IItemUnitValue, IItemInfoProvider
+    private sealed class EnergyCreditGauge : ItemComponent, IItemUnitValue, IItemInfoProvider
     {
         internal I18n.TextRef Recovery;
         internal int Rate { get; set; }
         private readonly I18n.TextRef hint;
         private readonly int baseValue, valuePercent;
-        private readonly StoredItemPower power;
+        private int lastCapacity = -1;
         private int lastCharge = -1;
         private ItemInfoEntry reading;
         private long recoveryLocale;
         private ItemInfoEntry recoveryLine;
         private readonly I18n.TextRef title;
-        internal EnergyCreditGauge(StoredItemPower power, I18n.TextRef title, int baseValue, int valuePercent, I18n.TextRef hint)
-        { this.power = power; this.title = title; this.baseValue = baseValue; this.valuePercent = valuePercent; this.hint = hint; }
-        public long UnitValue => baseValue + (long)power.Charge * valuePercent / 100;
+        internal EnergyCreditGauge(I18n.TextRef title, int baseValue, int valuePercent, I18n.TextRef hint)
+        { this.title = title; this.baseValue = baseValue; this.valuePercent = valuePercent; this.hint = hint; }
+        public long UnitValue => baseValue + (long)Owner.Get<IStoredItemPower>().Charge * valuePercent / 100;
         public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
         {
-            if (lastCharge != power.Charge)
+            var power = Owner.Get<IStoredItemPower>();
+            if (lastCharge != power.Charge || lastCapacity != power.Capacity)
             {
                 lastCharge = power.Charge;
+                lastCapacity = power.Capacity;
                 reading = new ItemInfoEntry($"{lastCharge}/{power.Capacity}", lastCharge, power.Capacity);
             }
             output.Add(reading.WithTitle(title.Value));

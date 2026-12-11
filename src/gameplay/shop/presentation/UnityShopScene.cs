@@ -255,7 +255,7 @@ public partial class UnityShopScene : IUnityWindowScene, IShopWindowScene, ILang
             if (Input.GetKeyDown(KeyCode.Escape)) shop.AnswerConfirmation(request, false);
             return;
         }
-        if (!keyboardConsumed && !console.Visible && Input.GetKeyDown(KeyCode.F9))
+        if (!keyboardConsumed && !console.Visible && Input.GetKeyDown(KeyCode.F9) && visuals.DeveloperToolsEnabled?.Invoke() == true)
         {
             ToggleGunModEditor();
             HideItemHover();

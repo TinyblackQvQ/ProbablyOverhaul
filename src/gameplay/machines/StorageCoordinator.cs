@@ -73,11 +73,13 @@ public sealed class StoragePreset
             _ => PascalCaseSplit.Replace(key.ToString(), " ")
         };
     }
-    internal static bool CanAssign(KeyCode key) =>
+    internal static bool CanAssign(KeyCode key, bool developerTools = false, bool production = true) =>
         key > KeyCode.None &&
         (key < KeyCode.Mouse0 || key is >= KeyCode.Mouse3 and <= KeyCode.Mouse6) &&
         key is not (KeyCode.Escape or KeyCode.Space or KeyCode.Return or KeyCode.KeypadEnter or KeyCode.Tab or
-            KeyCode.Delete or KeyCode.O or KeyCode.F9) &&
+            KeyCode.Delete or KeyCode.O) &&
+        (!developerTools || key != KeyCode.F9) &&
+        (production || key is not (KeyCode.D or KeyCode.G or KeyCode.H)) &&
         Enum.IsDefined(typeof(KeyCode), key);
 }
 

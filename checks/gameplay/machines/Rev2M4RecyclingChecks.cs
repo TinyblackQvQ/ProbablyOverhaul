@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Chemistry;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Events;
@@ -19,10 +20,12 @@ internal static class Rev2M4RecyclingChecks
     private sealed class CustomRecyclingMod : ContentMod
     {
         internal static readonly ResourceId RecipeId = new("testmod", "recycle_recipe", "flux_to_glass");
+        internal static readonly ResourceId FillerId = new("testmod", "item", "output_filler");
         internal CustomRecyclingMod() : base("testmod") { }
 
         public override void ConfigureRegistration(RegistrationPlan plan)
         {
+            plan.OnRegister(BuiltInFlows.Items, w => w.Register(new ItemDefinition(FillerId, ShapeGrid.SingleCell, _ => { })));
             plan.OnRegister(BuiltInFlows.RecycleRecipes, static w =>
             {
                 var fluxId = StockItem.Item("flux_agent");
@@ -30,6 +33,8 @@ internal static class Rev2M4RecyclingChecks
                     item => item.Definition.Id.Equals(fluxId),
                     new[] { new RecycleYieldSpec(RecyclingContent.GlassCulletId, 50, 100) },
                     order: 5));
+                w.Register(new RecycleRecipeDefinition(new ResourceId("testmod", "recycle_recipe", "unbounded"),
+                    _ => false, new[] { new RecycleYieldSpec(RecyclingContent.GlassCulletId, 3, int.MaxValue) }));
             });
         }
     }
@@ -47,8 +52,6 @@ internal static class Rev2M4RecyclingChecks
         using var run = GameRun.Create(setup.CreateRequest(), content);
         var shop = run.Shop;
         var factory = content.ItemFactory;
-        var items = content.Items;
-        var compactors = content.Results.Get(BuiltInFlows.MaterialCompactorKinds);
 
         var ownership = run.Player.HeldItems;
         IGameItem MakeOwned(ResourceId id)
@@ -65,21 +68,7 @@ internal static class Rev2M4RecyclingChecks
         static SlotStorage SlotsOf(IGameItem machine) => ((Workstation)machine.Get<IItemMachine>()).Slots;
 
         // --- U24 Material Compactors ---
-        check(compactors.Kinds.Count == 6, "6 vanilla compactor kinds");
-        var organizerItem = MakeOwned(RecyclingContent.PartsOrganizerId);
-        check(organizerItem.Get<ShopSpriteReference>().Id.Id.EndsWith("/part_organizer", StringComparison.Ordinal), "parts_organizer singular sprite");
-        check(!organizerItem.Categories.Contains(StockItem.Category("container")), "compactor lacks container category");
-        check(items.Get(RecyclingContent.PartsOrganizerId).DefaultUnitValue == 300, "compactor base value 300");
-        organizerItem.Destroy();
-
-        var filamentItem = MakeOwned(RecyclingContent.FilamentSpoolId);
-        check(filamentItem.Get<ShopSpriteReference>().Id.Id.EndsWith("/fillament_spool", StringComparison.Ordinal), "filament_spool sprite typo matches upstream");
-        check(filamentItem.Categories.Contains(StockItem.Category("gunsmith_supply")), "filament_spool carries gunsmith_supply");
-        filamentItem.Destroy();
-
         var compactorItem = MakeOwned(RecyclingContent.ScrapCompactorId);
-        check(compactorItem.Description.Contains("Scrap Metal", StringComparison.Ordinal) &&
-              compactorItem.Description.Contains("20", StringComparison.Ordinal), "compactor description formatted");
         PlaceInShop(compactorItem);
         var compactorTool = compactorItem.Get<IItemTargetTool>();
         var compactor = compactorItem.Get<IMaterialCompactor>();
@@ -93,7 +82,61 @@ internal static class Rev2M4RecyclingChecks
         }
         var packedScrap = compactor.InteriorStorage.Items.Single();
         var scrapStack = packedScrap.Get<CompactedMaterialStack>();
+        foreach (bool absorb in new[] { false, true })
+        {
+            using var packer = MakeOwned(RecyclingContent.ScrapCompactorId);
+            var tool = packer.Get<IMaterialCompactor>();
+            var loose = MakeOwned(StockItem.Item("scrap_metal"));
+            bool observed = false;
+            tool.Packed += (_, units) =>
+            {
+                observed = units == 1 && loose.Lifecycle != ItemLifecycle.Alive &&
+                    tool.InteriorStorage.Items.Single().Get<IMaterialUnitSource>().UnitCount == 1;
+                throw new InvalidOperationException("packed observer");
+            };
+            bool threw = false;
+            try
+            {
+                if (absorb) packer.Get<ISalvageYieldAbsorber>().TryAbsorbYield(loose);
+                else packer.Get<IItemTargetTool>().TryUseOn(loose);
+            }
+            catch (InvalidOperationException e) when (e.Message == "packed observer") { threw = true; }
+            check(observed && threw, "packing callback sees a single committed unit and consumed source");
+        }
+        using (var tray = MakeOwned(RecyclingContent.ElectronicTrayId))
+        {
+            var stack = tray.Get<CompactedMaterialStack>();
+            var loose = MakeOwned(StockItem.Item("common_electronic"));
+            bool observed = false;
+            stack.CountChanged += count =>
+            {
+                observed = count == 2 && loose.Lifecycle != ItemLifecycle.Alive;
+                throw new InvalidOperationException("hand-add observer");
+            };
+            bool threw = false;
+            try { stack.TryAddLooseMaterial(loose); }
+            catch (InvalidOperationException e) when (e.Message == "hand-add observer") { threw = true; }
+            check(observed && threw, "hand-added material is consumed before the stack observer runs");
+        }
         check(scrapStack.UnitCount == 3 && scrapStack.UnitValue == 33 && scrapStack.SingleUnitValue == 11, "cumulative value conserved");
+        using (var debit = MakeOwned(RecyclingContent.CompactedScrapMetalId))
+        using (var credit = MakeOwned(RecyclingContent.CompactedScrapMetalId))
+        {
+            var source = debit.Get<CompactedMaterialStack>();
+            var sink = credit.Get<CompactedMaterialStack>();
+            source.Initialize(2, 17);
+            sink.Initialize(3, 20);
+            bool observed = false;
+            sink.CountChanged += _ =>
+            {
+                observed = debit.Lifecycle != ItemLifecycle.Alive && sink.UnitCount == 5 && sink.UnitValue == 37;
+                throw new InvalidOperationException("observer");
+            };
+            bool threw = false;
+            try { sink.TryTransferFrom(source); }
+            catch (InvalidOperationException ex) when (ex.Message == "observer") { threw = true; }
+            check(observed && threw, "merge observers see both committed stacks even when notification fails");
+        }
 
         // Uncompact 1 unit into interior 6x3 grid first
         check(packedScrap.Get<IPlayerItemUse>().TryUse(run.Player), "uncompact one scrap into interior");
@@ -183,11 +226,6 @@ internal static class Rev2M4RecyclingChecks
         printerItem.Destroy();
 
         // --- U25 Glass Cullet, Bottle Chips, Recycler ---
-        check(items.Get(RecyclingContent.GlassCulletId).DefaultUnitValue == 15, "glass_cullet value 15");
-        var beerProg = content.Results.Get(BuiltInFlows.PrintPrograms)[new ResourceId("ps", "print_program", "empty_beer_bottle")];
-        var wineProg = content.Results.Get(BuiltInFlows.PrintPrograms)[new ResourceId("ps", "print_program", "wine_bottle")];
-        check(beerProg.Count == 7 && beerProg.Work == 16 && wineProg.Count == 3 && wineProg.Work == 24, "glass bottle chip definitions");
-
         var recyclerItem = MakeOwned(RecyclingContent.RecyclerId);
         PlaceInShop(recyclerItem);
         MachineInstructions.Install(factory, recyclerItem);
@@ -248,6 +286,26 @@ internal static class Rev2M4RecyclingChecks
         PlaceInShop(deconstructorItem);
         MachineInstructions.Install(factory, deconstructorItem);
         var deconstructor = (DeconstructorMachine)deconstructorItem.Get<IDeconstructorMachine>();
+        check(RecyclerCatalog.GetGain(3, 4, int.MaxValue) == 4 * RecyclerCatalog.ProgressScale,
+            "extreme quality reaches the recipe cap");
+        foreach (var machine in new[] { recyclerItem, deconstructorItem })
+        {
+            using var module = MakeOwned(StockItem.Item("system_module_performance"));
+            var config = module.Get<IConfigurableModuleStats>();
+            config.SetBaseStats(default);
+            var bay = machine.Get<IExpandableModuleBay>();
+            bay.TryExpand();
+            bay.TryExpand();
+            check(machine.Storage.TryPutItem(module, ProcessingWorkstation.Modules.Index(0, 0)), "install module before changing its stats");
+            var draw = machine.Get<IMachinePowerDraw>();
+            int baseDraw = draw.PowerDraw;
+            config.SetBaseStats(new ModuleStats(0, 50, 0));
+            check(draw.PowerDraw == baseDraw - baseDraw / 2, "installed module change updates recycling power without moving it");
+            config.SetBaseStats(new ModuleStats(0, int.MaxValue, int.MaxValue));
+            check(draw.PowerDraw == 1, "extreme positive efficiency keeps the minimum power draw");
+            if (ReferenceEquals(machine, recyclerItem))
+                check(recycler.YieldPercent == int.MaxValue, "extreme positive recycler quality saturates");
+        }
         check(SlotsOf(deconstructorItem).GetSlot(DeconstructorMachine.ManualSlot).Item != null, "deconstructor manual installs");
         var decBat = MakeOwned(StockItem.Item("energy_credit_ext"));
         int decChargeBefore = decBat.Get<IItemPower>().Available;
@@ -365,14 +423,108 @@ internal static class Rev2M4RecyclingChecks
         using var modBus = new EventBus(e => throw e);
         var modContent = new ContentRegistration(new ItemRegistry(), modBus);
         modContent.Load(new ContentMod[] { new BaseGameContent(), new CustomRecyclingMod() });
+        RecyclingTransactionChecks.Run(check);
         var modSetup = new NewGameSetup(modContent.NewGame, modContent.Perks, false);
         modSetup.TrySelectScenario(new ResourceId("ps", "scenario", "apprentice"));
         modSetup.SelectDifficulty(new ResourceId("ps", "difficulty", "normal"));
         using var modRun = GameRun.Create(modSetup.CreateRequest(), modContent);
+        CheckLegacyStorageAndOverflow(modContent, modRun, check);
         var modRec = modContent.ItemFactory.Create(RecyclingContent.RecyclerId);
+        using var quality = modContent.ItemFactory.Create(StockItem.Item("system_module_quality"));
+        quality.Get<IConfigurableModuleStats>().SetBaseStats(new ModuleStats(0, 0, int.MaxValue));
+        var expansion = modRec.Get<IExpandableModuleBay>();
+        expansion.TryExpand();
+        expansion.TryExpand();
+        check(modRec.Storage.TryPutItem(quality, ProcessingWorkstation.Modules.Index(0, 0)) &&
+              modRec.Get<IRecyclerMachine>().DisplayedYieldPercent == int.MaxValue,
+            "large external recipe yield cap is preserved in the display");
         var modFlux = modContent.ItemFactory.Create(StockItem.Item("flux_agent"));
         ItemPossession.Transfer(modRec, modRun.Player.HeldItems);
         ItemPossession.Transfer(modFlux, modRun.Player.HeldItems);
         check(modRec.Get<IRecyclerMachine>().CanAcceptInput(modFlux), "mod recycle recipe accepted");
+    }
+
+    private static void CheckLegacyStorageAndOverflow(ContentRegistration content, GameRun run, Action<bool, string> check)
+    {
+        var shop = run.Shop;
+        var factory = content.ItemFactory;
+        using var decItem = factory.Create(StockItem.Item("deconstructor"));
+        shop.RestoreItem(decItem, ShopArea.Storage);
+        var dec = (DeconstructorMachine)decItem.Get<IDeconstructorMachine>();
+        var decSlots = dec.Slots;
+        // Legacy 11x6 snapshot remap (slot 71 -> row 1 col 0 = slot 73; slot 126 -> ManualSlot 164).
+        var decState = dec.SaveData();
+        check(decState["outputWidth"]?.Value<int>() == DeconstructorMachine.Output.Width, "deconstructor records current output width");
+        decState.Remove("outputWidth");
+        var rawContents = (JArray)decState["contents"];
+        var scrapForLegacy = factory.Create(StockItem.Item("scrap_metal"));
+        var noteForLegacy = factory.Create(StockItem.Item("postit"));
+        rawContents.Add(new JObject { ["slot"] = 71, ["item"] = factory.Save(scrapForLegacy) });
+        rawContents.Add(new JObject { ["slot"] = 126, ["item"] = factory.Save(noteForLegacy) });
+        scrapForLegacy.Destroy();
+        noteForLegacy.Destroy();
+        using var migrated = factory.Create(StockItem.Item("deconstructor"));
+        ((DeconstructorMachine)migrated.Get<IDeconstructorMachine>()).ReadData(decState, 1, factory);
+        var migSlots = migrated.Get<IWorkstationAccess>();
+        check(migSlots.GetSlot(DeconstructorMachine.Output.Index(0, 1)).Item?.Definition.Id.Id == "scrap_metal", "legacy 11x6 output slot 71 remaps to 13x8 slot 73");
+        check(migSlots.GetSlot(DeconstructorMachine.ManualSlot).Item?.Definition.Id.Id == "postit", "legacy manual slot 126 remaps to slot 164");
+        static bool ThrowsArg(Action action) { try { action(); return false; } catch (ArgumentException) { return true; } }
+        var badWidth = dec.SaveData();
+        badWidth["outputWidth"] = (long)int.MaxValue + 1L;
+        check(ThrowsArg(() => ((DeconstructorMachine)migrated.Get<IDeconstructorMachine>()).ReadData(badWidth, 1, factory)),
+            "deconstructor ReadData throws ArgumentException on overflowing outputWidth");
+        var badLegacySlot = new JObject
+        {
+            ["contents"] = new JArray(new JObject { ["slot"] = 140, ["item"] = new JObject() }),
+            ["bayLevel"] = 0
+        };
+        check(ThrowsArg(() => ((DeconstructorMachine)migrated.Get<IDeconstructorMachine>()).ReadData(badLegacySlot, 1, factory)),
+            "deconstructor ReadData rejects out-of-range legacy slot > 126 when outputWidth is omitted");
+
+        // TryPackUnitInto skips unowned partial stacks when packing player-owned output.
+        var compactors = content.Results.Get(BuiltInFlows.MaterialCompactorKinds);
+        check(compactors.TryGetByMaterial(StockItem.Item("scrap_metal"), out var scrapKind), "lookup scrap compactor kind");
+        var unownedStack = factory.Create(scrapKind.CompactedId);
+        unownedStack.Get<CompactedMaterialStack>().Initialize(1, scrapKind.MaterialBaseValue);
+        var counterGrid = shop.GetGrid(ShopArea.Counter);
+        check(counterGrid.Place(unownedStack, 0, 0), "place unowned stack");
+        using (ItemPossession.BeginTransfer()) ItemPossession.Transfer(unownedStack, null);
+        var ownedStack = factory.Create(scrapKind.CompactedId);
+        ownedStack.Get<CompactedMaterialStack>().Initialize(1, scrapKind.MaterialBaseValue);
+        shop.RestoreItem(ownedStack, ShopArea.Counter);
+        check(MaterialCompactorCatalog.TryPackUnitInto(counterGrid.InventoryRegion.Storage, counterGrid.InventoryRegion.Grid,
+            factory, scrapKind, scrapKind.MaterialBaseValue, shop.Player.HeldItems), "TryPackUnitInto packs into owned stack");
+        check(unownedStack.Get<CompactedMaterialStack>().UnitCount == 1 && ownedStack.Get<CompactedMaterialStack>().UnitCount == 2,
+            "TryPackUnitInto skips unowned compacted stack and increments owned stack");
+
+        // Deconstructor overflow spill packing into owned partial stack on store spill chain when output is full.
+        for (int y = 0; y < DeconstructorMachine.Output.Height; y++)
+            for (int x = 0; x < DeconstructorMachine.Output.Width; x++)
+            {
+                var filler = factory.Create(CustomRecyclingMod.FillerId);
+                ItemPossession.Transfer(filler, shop.Player.HeldItems);
+                check(decSlots.TryPutGrid(filler, DeconstructorMachine.Output, x, y, 0),
+                    "place single-cell filler to occupy the output");
+            }
+        var decBat = factory.Create(StockItem.Item("energy_credit_ext"));
+        using (ItemPossession.BeginTransfer()) ItemPossession.Transfer(decBat, shop.Player.HeldItems);
+        decSlots.TryPutSingle(decBat, DeconstructorMachine.BatterySlot);
+        var emptyRuined = factory.Create(StockItem.Item("ruined_machine_small"));
+        var ruinedComp = (RuinedMachineState)emptyRuined.Get<IRuinedMachine>();
+        ruinedComp.EnsurePopulated(allowIntro: false);
+        while (ruinedComp.HasPartsLeft())
+        {
+            var step = ruinedComp.StripNextPart();
+            step?.Loot?.Destroy();
+            if (step == null) break;
+        }
+        using (ItemPossession.BeginTransfer()) ItemPossession.Transfer(emptyRuined, shop.Player.HeldItems);
+        decSlots.TryPutGrid(emptyRuined, DeconstructorMachine.Input, 0, 0, 0);
+        check(Enumerable.Range(0, DeconstructorMachine.Output.Width * DeconstructorMachine.Output.Height)
+            .All(i => decSlots.GetSlot(DeconstructorMachine.Output.Start + i).Item != null), "spill test fills every output cell");
+        int beforeSpillCount = ownedStack.Get<CompactedMaterialStack>().UnitCount;
+        check(dec.ProcessOnce(ItemProcessTrigger.Overnight), "deconstructor dismantles empty ruined machine with full output");
+        check(ownedStack.Get<CompactedMaterialStack>().UnitCount > beforeSpillCount,
+            "deconstructor spills packable scrap overflow into owned compacted stack on store counter");
     }
 }

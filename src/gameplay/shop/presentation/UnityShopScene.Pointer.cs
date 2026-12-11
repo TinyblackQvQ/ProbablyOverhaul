@@ -990,8 +990,7 @@ public partial class UnityShopScene
 
     internal static bool RotateSelection(ShopViewResources visuals, ISet<IGameItem> items, int x, int y, ref ShopFormation formation)
     {
-        if (visuals.ReadDragKeys == null) return false;
-        var keys = visuals.ReadDragKeys();
+        var keys = visuals.ReadDragKeys?.Invoke() ?? default;
         if (items.Count > 1 && visuals.ReadGroupScrollDelta != null)
         {
             int wheel = visuals.ReadGroupScrollDelta();

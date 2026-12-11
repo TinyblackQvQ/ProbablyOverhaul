@@ -16,7 +16,7 @@ using ProbablyOverhaul.Upgrades;
 namespace ProbablyOverhaul.Recycling;
 
 /// <summary>A 3x3 stack holding up to <see cref="MaxUnits"/> packed copies of one material with cumulative unit value.</summary>
-public class CompactedMaterialStack : ItemComponent, IMaterialUnitSource, IItemUnitValue, IItemDropTarget,
+public class CompactedMaterialStack : ItemComponent, IWritableMaterialStack, IItemUnitValue, IItemDropTarget,
     IMaterialUpgradeTarget, IPlayerItemUse, IItemTargetTool, IItemStateComponent, IItemInfoProvider
 {
     public const string ComponentStateKey = "ps::component/compacted_material";
@@ -25,6 +25,7 @@ public class CompactedMaterialStack : ItemComponent, IMaterialUnitSource, IItemU
     private readonly IItemFactory factory;
     private readonly TextRef materialName;
     private int count;
+    private bool reserved;
     private long totalUnitValue;
     private bool probingTarget;
     private IGameItem cachedProbe;
@@ -52,6 +53,7 @@ public class CompactedMaterialStack : ItemComponent, IMaterialUnitSource, IItemU
 
     public void Initialize(int initialCount, long initialUnitValue)
     {
+        if (reserved) throw new InvalidOperationException("The stack has an outstanding reservation.");
         if (initialCount < 1 || initialCount > MaxUnits)
             throw new ArgumentOutOfRangeException(nameof(initialCount));
         if (initialUnitValue < 0)
@@ -64,6 +66,7 @@ public class CompactedMaterialStack : ItemComponent, IMaterialUnitSource, IItemU
 
     public void AddUnits(int added, long addedValue)
     {
+        if (reserved) throw new InvalidOperationException("The stack has an outstanding reservation.");
         if (added <= 0) throw new ArgumentOutOfRangeException(nameof(added));
         if (addedValue < 0) throw new ArgumentOutOfRangeException(nameof(addedValue));
         if (added > MaxUnits - count) throw new InvalidOperationException("Compacted material stack capacity exceeded.");
@@ -75,34 +78,58 @@ public class CompactedMaterialStack : ItemComponent, IMaterialUnitSource, IItemU
 
     public bool TryTransferFrom(CompactedMaterialStack source)
     {
-        if (source == null || ReferenceEquals(source, this)) return false;
-        if (Owner?.Lifecycle != ItemLifecycle.Alive || source.Owner?.Lifecycle != ItemLifecycle.Alive) return false;
-        if (!source.Kind.CompactedId.Equals(kind.CompactedId)) return false;
-        int space = MaxUnits - count;
-        int moved = Math.Min(space, source.count);
-        if (moved <= 0) return false;
-        long transferValue = moved == source.count
-            ? source.totalUnitValue
-            : (source.totalUnitValue / source.count) * moved;
-        AddUnits(moved, transferValue);
-        source.RemoveUnitsWithValue(moved, transferValue);
-        return true;
+        return source?.Owner?.Lifecycle == ItemLifecycle.Alive && source.Kind.CompactedId.Equals(kind.CompactedId) &&
+               MaterialCompactorCatalog.TryTransferUnits(source, this);
+    }
+
+    public ItemResourceReservation ReserveUnits(int amount, out long value)
+    {
+        value = 0;
+        if (reserved || amount <= 0 || amount > count || Owner?.Lifecycle != ItemLifecycle.Alive) return null;
+        value = amount == count ? totalUnitValue : (totalUnitValue / count) * amount;
+        return ReserveChange(-amount, -value);
+    }
+
+    public ItemResourceReservation ReserveSpace(int amount, long value)
+    {
+        if (reserved || amount <= 0 || amount > MaxUnits - count || value < 0 || Owner?.Lifecycle != ItemLifecycle.Alive)
+            return null;
+        return ReserveChange(amount, value);
+    }
+
+    private ItemResourceReservation ReserveChange(int delta, long valueDelta)
+    {
+        reserved = true;
+        return new ItemResourceReservation(Math.Abs(delta), commit =>
+        {
+            reserved = false;
+            if (!commit) return;
+            count += delta;
+            totalUnitValue = valueDelta > 0 && totalUnitValue > long.MaxValue - valueDelta
+                ? long.MaxValue : totalUnitValue + valueDelta;
+        }, PublishChange);
+    }
+
+    private void PublishChange()
+    {
+        if (count == 0)
+        {
+            try { CountChanged?.Invoke(0); }
+            finally { Owner?.Destroy(); }
+        }
+        else
+        {
+            MarkDataChanged();
+            CountChanged?.Invoke(count);
+        }
     }
 
     public bool TryConsumeUnits(int amount)
     {
-        if (amount <= 0 || amount > count || Owner?.Lifecycle != ItemLifecycle.Alive) return false;
-        long removed = 0;
-        int remaining = count;
-        long valueLeft = totalUnitValue;
-        for (int i = 0; i < amount; i++)
-        {
-            long share = valueLeft / remaining;
-            removed += share;
-            valueLeft -= share;
-            remaining--;
-        }
-        RemoveUnitsWithValue(amount, removed);
+        if (reserved || amount <= 0 || amount > count || Owner?.Lifecycle != ItemLifecycle.Alive) return false;
+        long value = totalUnitValue / count * amount + Math.Max(0L, amount - (count - totalUnitValue % count));
+        using var hold = ReserveChange(-amount, -value);
+        hold.Commit();
         return true;
     }
 
@@ -110,19 +137,12 @@ public class CompactedMaterialStack : ItemComponent, IMaterialUnitSource, IItemU
     {
         count = Math.Max(0, count - removedCount);
         totalUnitValue = Math.Max(0, totalUnitValue - removedValue);
-        if (count == 0)
-        {
-            CountChanged?.Invoke(0);
-            Owner?.Destroy();
-            return;
-        }
-        MarkDataChanged();
-        CountChanged?.Invoke(count);
+        PublishChange();
     }
 
     public bool CanAddLooseMaterial(IGameItem loose)
     {
-        if (!kind.CanAddByHand || count >= MaxUnits) return false;
+        if (reserved || !kind.CanAddByHand || count >= MaxUnits) return false;
         if (Owner?.Lifecycle != ItemLifecycle.Alive || loose == null || ReferenceEquals(loose, Owner)) return false;
         if (Owner.Components.Possession?.Owner is not Player owner) return false;
         if (!ReferenceEquals(loose.Components.Possession?.Owner, owner)) return false;
@@ -133,9 +153,12 @@ public class CompactedMaterialStack : ItemComponent, IMaterialUnitSource, IItemU
     {
         if (!CanAddLooseMaterial(loose)) return false;
         long value = MaterialCompactorCatalog.UnitValueOf(loose);
-        AddUnits(1, value);
+        using var credit = ReserveSpace(1, value);
+        if (credit == null) return false;
+        var notify = credit.Resolve(true);
+        try { loose.Destroy(); }
+        finally { notify?.Invoke(); }
         ItemSound.Play(Owner, GameAudio.Ratchet);
-        loose.Destroy();
         return true;
     }
 
@@ -145,7 +168,7 @@ public class CompactedMaterialStack : ItemComponent, IMaterialUnitSource, IItemU
             : (TryAddLooseMaterial(material) ? ItemDropResult.Accept : ItemDropResult.Pass);
 
     public bool CanUse(Player player) =>
-        player != null && Owner?.Lifecycle == ItemLifecycle.Alive && count > 0 &&
+        !reserved && player != null && Owner?.Lifecycle == ItemLifecycle.Alive && count > 0 &&
         ReferenceEquals(Owner.Components.Possession?.Owner, player);
 
     public bool TryUse(Player player)
@@ -184,7 +207,7 @@ public class CompactedMaterialStack : ItemComponent, IMaterialUnitSource, IItemU
 
     public bool CanUseOn(IGameItem target)
     {
-        if (!kind.UsableOnTargets || probingTarget || count <= 0) return false;
+        if (reserved || !kind.UsableOnTargets || probingTarget || count <= 0) return false;
         if (Owner?.Lifecycle != ItemLifecycle.Alive || target == null || target.Lifecycle != ItemLifecycle.Alive) return false;
         if (ReferenceEquals(target, Owner) || target.Definition.Id.Equals(kind.CompactedId)) return false;
         if (Owner.Components.Possession?.Owner is not Player owner) return false;
@@ -314,6 +337,7 @@ public class CompactedMaterialStack : ItemComponent, IMaterialUnitSource, IItemU
 
     public void ReadData(JObject data, int version)
     {
+        if (reserved) throw new InvalidOperationException("The stack has an outstanding reservation.");
         if (version != 1 || data == null)
             throw new ArgumentException("Invalid compacted material snapshot.");
         var countToken = data["count"];

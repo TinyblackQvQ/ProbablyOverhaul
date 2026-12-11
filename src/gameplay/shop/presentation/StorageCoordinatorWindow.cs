@@ -338,7 +338,9 @@ internal sealed class StorageCoordinatorWindow : IWindow, IWindowFocus, IPositio
     internal void AssignKey(KeyCode key)
     {
         if (capturing == null) return;
-        if (model.TrySetKey(capturing,key))
+        var view = scene.ViewResources;
+        if (StoragePreset.CanAssign(key, view.DeveloperToolsEnabled?.Invoke() == true, view.ProductionStore?.Invoke() != false) &&
+            model.TrySetKey(capturing,key))
         {
             Play(ShopSounds.PanelClose);
             CancelMode();

@@ -309,7 +309,10 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
             bool starting = !Active;
             var batch = starting ? program.MakeBatch(inputs, modules) : default;
             if (starting && (batch.Count <= 0 && batch.TotalUses <= 0 || !items.TryGet(batch.Product, out _))) return ProcessCheck.BlockedKey("printer_output");
-            if (!power.TrySupply(cost)) return ProcessCheck.BlockedKey("printer_draw");
+            using var materialDraw = packedInputs == null ? null : new Recycling.MaterialDraw();
+            if (packedInputs != null)
+                foreach (var (source, _, take) in packedInputs) materialDraw.Add(source, take);
+            if (!(materialDraw?.Pay(power, cost) ?? power.TrySupply(cost))) return ProcessCheck.BlockedKey("printer_draw");
             if (starting)
             {
                 remainingWork = program.Work;
@@ -339,9 +342,6 @@ public class Printer : ItemComponent, IMachinePowerDraw, IUnplacedItemContents, 
                 product = batch.Product;
                 quality = batch.Quality;
                 foreach (var item in wholeInputs) item.Destroy();
-                if (packedInputs != null)
-                    foreach (var (source, _, take) in packedInputs)
-                        source.TryConsumeUnits(take);
                 if (useInputs != null)
                     foreach (var (counter, take) in useInputs)
                         counter.TryUse(take);

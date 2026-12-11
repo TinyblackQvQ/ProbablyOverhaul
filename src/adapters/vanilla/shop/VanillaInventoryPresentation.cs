@@ -136,6 +136,8 @@ public class VanillaInventoryPresentation : IDisposable
             }
             Visuals.SecondaryPressed = () => KeyBindHelper.GetKeyDown("secondary_click");
             Visuals.SuppressHotkeys = () => KeyBindHelper.SuppressHotkeys;
+            Visuals.DeveloperToolsEnabled = () => DevTools.IsEnabled;
+            Visuals.ProductionStore = () => PlayerStore.Instance == null || PlayerStore.Instance.isProduction;
             Visuals.ReadGroupScrollDelta = ReadWheelDelta;
             Visuals.ReadDragKeys = () =>
             {

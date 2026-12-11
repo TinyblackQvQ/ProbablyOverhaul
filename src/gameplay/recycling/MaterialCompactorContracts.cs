@@ -19,6 +19,20 @@ public interface IMaterialUnitSource : IItemComponent
     bool TryConsumeUnits(int count);
 }
 
+/// <summary>Holds an exact quantity and its value for an atomic operation involving other items.
+/// Return null when the units cannot be reserved. Cancelling preserves both count and value.</summary>
+public interface IReservableMaterialUnits : IMaterialUnitSource
+{
+    ItemResourceReservation ReserveUnits(int count, out long value);
+}
+
+/// <summary>A stack the compactor can initialize or fill. A deposit holds the space until settlement.</summary>
+public interface IWritableMaterialStack : IReservableMaterialUnits
+{
+    void Initialize(int count, long value);
+    ItemResourceReservation ReserveSpace(int count, long value);
+}
+
 /// <summary>Unpowered hand tool holding compacted material stacks in a 6x3 interior grid.</summary>
 public interface IMaterialCompactor : IItemComponent
 {
@@ -44,12 +58,18 @@ public class MaterialCompactorKindDefinition : FunctionDefinition
     public long MaterialBaseValue { get; }
     public ResourceId CompactedId { get; }
     public string CompactedSprite { get; }
-    public string Atlas { get; set; } = DefaultAtlas;
-    public int MaxStack { get; set; } = DefaultMaxStack;
-    public bool CanAddByHand { get; set; }
-    public bool UsableOnTargets { get; set; }
-    public int Order { get; set; }
-    public IReadOnlyList<ResourceId> ExtraCompactedCategories { get; set; } = Array.Empty<ResourceId>();
+    private string atlas = DefaultAtlas;
+    public string Atlas { get => atlas; set { RequireEditable(); atlas = value; } }
+    private int maxStack = DefaultMaxStack;
+    public int MaxStack { get => maxStack; set { RequireEditable(); maxStack = value > 0 ? value : throw new ArgumentOutOfRangeException(nameof(value)); } }
+    private bool canAddByHand;
+    public bool CanAddByHand { get => canAddByHand; set { RequireEditable(); canAddByHand = value; } }
+    private bool usableOnTargets;
+    public bool UsableOnTargets { get => usableOnTargets; set { RequireEditable(); usableOnTargets = value; } }
+    private int order;
+    public int Order { get => order; set { RequireEditable(); order = value; } }
+    private IReadOnlyList<ResourceId> extraCompactedCategories = Array.Empty<ResourceId>();
+    public IReadOnlyList<ResourceId> ExtraCompactedCategories { get => extraCompactedCategories; set { RequireEditable(); extraCompactedCategories = value == null ? Array.Empty<ResourceId>() : Array.AsReadOnly(new List<ResourceId>(value).ToArray()); } }
 
     public MaterialCompactorKindDefinition(ResourceId id, ResourceId toolId, string toolSprite,
         ResourceId materialId, long materialBaseValue, ResourceId compactedId, string compactedSprite,
@@ -85,12 +105,13 @@ public sealed class MaterialCompactorCatalog
     private readonly Dictionary<ResourceId, MaterialCompactorKindDefinition> byCompacted = new();
     private readonly Dictionary<ResourceId, IReadOnlyList<MaterialCompactorKindDefinition>> byTool = new();
 
-    public IReadOnlyList<MaterialCompactorKindDefinition> Kinds => all;
+    public IReadOnlyList<MaterialCompactorKindDefinition> Kinds { get; }
 
     public MaterialCompactorCatalog(IReadOnlyDictionary<ResourceId, MaterialCompactorKindDefinition> entries)
     {
         if (entries == null) throw new ArgumentNullException(nameof(entries));
         all = new List<MaterialCompactorKindDefinition>(entries.Values);
+        Kinds = all.AsReadOnly();
         all.Sort(static (a, b) =>
         {
             int byOrder = a.Order.CompareTo(b.Order);
@@ -249,34 +270,88 @@ public sealed class MaterialCompactorCatalog
         return false;
     }
 
+    public static bool TryFindWritableStack(SlotStorage storage, SlotGrid grid, MaterialCompactorKindDefinition kind,
+        out IWritableMaterialStack stack, IGameItem ignored = null, bool requireOwned = false)
+    {
+        foreach (var item in Reloading.ReloadComponent.ItemsInGridOrder(storage, grid))
+        {
+            if (ReferenceEquals(item, ignored) || !item.Definition.Id.Equals(kind.CompactedId)) continue;
+            if (requireOwned && item.Components.Possession?.Owner is not Player) continue;
+            if (item.TryGet<IWritableMaterialStack>(out var candidate) && candidate.MaterialId.Equals(kind.MaterialId) &&
+                candidate.UnitCount < candidate.MaxUnits)
+            {
+                stack = candidate;
+                return true;
+            }
+        }
+        stack = null;
+        return false;
+    }
+
+    internal static bool TryTransferUnits(IReservableMaterialUnits source, IWritableMaterialStack target)
+    {
+        if (ReferenceEquals(source, target) || !source.MaterialId.Equals(target.MaterialId)) return false;
+        int amount = Math.Min(source.UnitCount, target.MaxUnits - target.UnitCount);
+        if (amount <= 0) return false;
+        using var debit = source.ReserveUnits(amount, out long value);
+        if (debit?.Amount != amount) return false;
+        using var credit = target.ReserveSpace(amount, value);
+        if (credit?.Amount != amount) return false;
+        var afterDebit = debit.Resolve(true);
+        var afterCredit = credit.Resolve(true);
+        try { afterDebit?.Invoke(); }
+        finally { afterCredit?.Invoke(); }
+        return true;
+    }
+
     public static bool HasRoom(SlotStorage storage, SlotGrid grid, MaterialCompactorKindDefinition kind, IGameItem leaving = null, bool requireOwned = false) =>
-        TryFindPartialStack(storage, grid, kind, out _, leaving, requireOwned) ||
+        TryFindWritableStack(storage, grid, kind, out _, leaving, requireOwned) ||
         HasFreeBlock(storage, grid, MaterialCompactorKindDefinition.CompactedSide, MaterialCompactorKindDefinition.CompactedSide, leaving);
 
     public static bool TryPackUnitInto(SlotStorage storage, SlotGrid grid, IItemFactory factory,
-        MaterialCompactorKindDefinition kind, long unitValue, ItemPossession possession = null, bool? requireOwnedStack = null)
+        MaterialCompactorKindDefinition kind, long unitValue, ItemPossession possession = null, bool? requireOwnedStack = null) =>
+        TryPackUnitInto(storage, grid, factory, kind, unitValue, possession, requireOwnedStack, null);
+
+    internal static bool TryPackUnitInto(SlotStorage storage, SlotGrid grid, IItemFactory factory,
+        MaterialCompactorKindDefinition kind, long unitValue, ItemPossession possession, bool? requireOwnedStack, IGameItem loose)
     {
         if (storage == null || factory == null || kind == null) return false;
         bool ownedOnly = requireOwnedStack ?? possession?.Owner is Player;
         long clampedValue = Math.Max(0, unitValue);
-        if (TryFindPartialStack(storage, grid, kind, out var existing, requireOwned: ownedOnly))
+        if (TryFindWritableStack(storage, grid, kind, out var existing, requireOwned: ownedOnly))
         {
-            existing.AddUnits(1, clampedValue);
+            using var credit = existing.ReserveSpace(1, clampedValue);
+            if (credit?.Amount != 1) return false;
+            var notify = credit.Resolve(true);
+            try { loose?.Destroy(); }
+            finally { notify?.Invoke(); }
             return true;
         }
         if (!HasFreeBlock(storage, grid, MaterialCompactorKindDefinition.CompactedSide, MaterialCompactorKindDefinition.CompactedSide))
             return false;
         using var transfer = ItemPossession.BeginTransfer();
         var created = factory.Create(kind.CompactedId);
-        if (created.TryGet<CompactedMaterialStack>(out var stack))
+        bool placed = false;
+        try
+        {
+            if (!created.TryGet<IWritableMaterialStack>(out var stack) || !stack.MaterialId.Equals(kind.MaterialId))
+                return false;
             stack.Initialize(1, clampedValue);
-        if (possession != null) ItemPossession.Transfer(created, possession);
-        var region = new Gameplay.InventoryRegion(storage, grid);
-        for (int y = 0; y < grid.Height; y++)
-            for (int x = 0; x < grid.Width; x++)
-                if (region.TryPlaceAt(created, x, y, 0))
+            if (possession != null) ItemPossession.Transfer(created, possession);
+            var region = new Gameplay.InventoryRegion(storage, grid);
+            for (int y = 0; y < grid.Height; y++)
+                for (int x = 0; x < grid.Width; x++)
+                {
+                    if (!region.TryPlaceAt(created, x, y, 0)) continue;
+                    placed = true;
                     return true;
-        created.Destroy();
-        return false;
+                }
+            return false;
+        }
+        finally
+        {
+            if (placed || created.IsHeld()) loose?.Destroy();
+            else if (created.Lifecycle == ItemLifecycle.Alive) created.Destroy();
+        }
     }
 }

@@ -13,18 +13,30 @@ public class RepackagerDefinition : FunctionDefinition
     public static readonly ResourceId DefaultHeatUpgradeMaterial = StockItem.Item("scrap_metal");
     public static readonly ResourceId DefaultPowerUpgradeMaterial = StockItem.Item("common_electronic");
 
-    public int BaseUnitValue { get; set; } = 300;
-    public int BasePowerUse { get; set; } = 4;
-    public int BaseHeatPerSide { get; set; } = 8;
-    public int MaxSidesCounted { get; set; } = 4;
-    public int MaxHeatUpgrades { get; set; } = 4;
-    public int MaxPowerUpgrades { get; set; } = 4;
-    public int HeatUpgradePerSide { get; set; } = 2;
-    public int HeatUpgradePowerIncrease { get; set; } = 2;
-    public int PowerUpgradeReduction { get; set; } = 2;
-    public int MinPowerUse { get; set; } = 1;
-    public ResourceId HeatUpgradeMaterial { get; set; } = DefaultHeatUpgradeMaterial;
-    public ResourceId PowerUpgradeMaterial { get; set; } = DefaultPowerUpgradeMaterial;
+    private int baseUnitValue = 300;
+    public int BaseUnitValue { get => baseUnitValue; set { RequireEditable(); baseUnitValue = value; } }
+    private int basePowerUse = 4;
+    public int BasePowerUse { get => basePowerUse; set { RequireEditable(); basePowerUse = value; } }
+    private int baseHeatPerSide = 8;
+    public int BaseHeatPerSide { get => baseHeatPerSide; set { RequireEditable(); baseHeatPerSide = value; } }
+    private int maxSidesCounted = 4;
+    public int MaxSidesCounted { get => maxSidesCounted; set { RequireEditable(); maxSidesCounted = value; } }
+    private int maxHeatUpgrades = 4;
+    public int MaxHeatUpgrades { get => maxHeatUpgrades; set { RequireEditable(); maxHeatUpgrades = value; } }
+    private int maxPowerUpgrades = 4;
+    public int MaxPowerUpgrades { get => maxPowerUpgrades; set { RequireEditable(); maxPowerUpgrades = value; } }
+    private int heatUpgradePerSide = 2;
+    public int HeatUpgradePerSide { get => heatUpgradePerSide; set { RequireEditable(); heatUpgradePerSide = value; } }
+    private int heatUpgradePowerIncrease = 2;
+    public int HeatUpgradePowerIncrease { get => heatUpgradePowerIncrease; set { RequireEditable(); heatUpgradePowerIncrease = value; } }
+    private int powerUpgradeReduction = 2;
+    public int PowerUpgradeReduction { get => powerUpgradeReduction; set { RequireEditable(); powerUpgradeReduction = value; } }
+    private int minPowerUse = 1;
+    public int MinPowerUse { get => minPowerUse; set { RequireEditable(); minPowerUse = value; } }
+    private ResourceId heatUpgradeMaterial = DefaultHeatUpgradeMaterial;
+    public ResourceId HeatUpgradeMaterial { get => heatUpgradeMaterial; set { RequireEditable(); heatUpgradeMaterial = value; } }
+    private ResourceId powerUpgradeMaterial = DefaultPowerUpgradeMaterial;
+    public ResourceId PowerUpgradeMaterial { get => powerUpgradeMaterial; set { RequireEditable(); powerUpgradeMaterial = value; } }
 
     /// <summary>Optional override computing final heat removed for a given stolen target, base heat per side, and raw touching side count.</summary>
     public HandlerSlot<Func<IGameItem, int, int, int>> ComputeHeatReduction { get; }
@@ -40,6 +52,6 @@ public class RepackagerDefinition : FunctionDefinition
     public int DefaultComputeHeatReduction(IGameItem target, int heatPerSide, int touchingSides)
     {
         int clampedSides = Math.Clamp(touchingSides, 0, Math.Max(0, MaxSidesCounted));
-        return Math.Max(0, checked(clampedSides * Math.Max(0, heatPerSide)));
+        return (int)Math.Min(int.MaxValue, (long)clampedSides * Math.Max(0, heatPerSide));
     }
 }

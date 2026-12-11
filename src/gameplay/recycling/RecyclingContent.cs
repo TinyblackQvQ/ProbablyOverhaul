@@ -261,6 +261,7 @@ public static class RecyclingContent
                 b.Add<ShopSpriteReference>(sprite);
                 b.Add<CompactedMaterialStack>(stack);
                 b.Add<IMaterialUnitSource>(stack);
+                b.Add<IWritableMaterialStack>(stack);
                 b.Add<IItemUnitValue>(stack);
                 b.Add<IItemDropTarget>(stack);
                 b.Add<IMaterialUpgradeTarget>(stack);
@@ -282,11 +283,15 @@ public static class RecyclingContent
     private static void RegisterCompactorTools(ItemWriter w, TextCatalog texts, MaterialCompactorCatalog compactors)
     {
         var toolCategory = w.Categories.Get(StockItem.Category("tool"));
-        var specs = new (ResourceId ToolId, string Name, string DescTemplate, string ScavengeMaterialId, string OutingTool)[]
+        var specs = new (ResourceId ToolId, string Name, string DescTemplate, string ScavengeMaterialId, string OutingTool,
+            Func<WorkstationDefinition, IItemFactory, IReadOnlyList<MaterialCompactorKindDefinition>, TextRef, MaterialCompactorTool> Create)[]
         {
-            (ScrapCompactorId, "Scrap Compactor", "Use it on {0} or {1} to press it into a block of up to {2}. Use it on a block to merge it into the one stored inside.", "scrap_metal", "welder"),
-            (PartsOrganizerId, "Parts Organizer", "Use it on {0} or {1} to sort them into a tray or box of up to {2}. Use it on a tray or box to merge it into the one stored inside.", "nuts_metal", "screwdriver"),
-            (WireSpoolerId, "Wire Spooler", "Use it on {0} or {1} to wind it onto a spool of up to {2}. Use it on a spool to merge it into the one stored inside.", "wire", "wire_cutter")
+            (ScrapCompactorId, "Scrap Compactor", "Use it on {0} or {1} to press it into a block of up to {2}. Use it on a block to merge it into the one stored inside.", "scrap_metal", "welder",
+                static (d, f, kinds, name) => new ScrapCompactor(d, f, kinds, name)),
+            (PartsOrganizerId, "Parts Organizer", "Use it on {0} or {1} to sort them into a tray or box of up to {2}. Use it on a tray or box to merge it into the one stored inside.", "nuts_metal", "screwdriver",
+                static (d, f, kinds, name) => new PartsOrganizer(d, f, kinds, name)),
+            (WireSpoolerId, "Wire Spooler", "Use it on {0} or {1} to wind it onto a spool of up to {2}. Use it on a spool to merge it into the one stored inside.", "wire", "wire_cutter",
+                static (d, f, kinds, name) => new WireSpooler(d, f, kinds, name))
         };
 
         for (int i = 0; i < specs.Length; i++)
@@ -308,7 +313,7 @@ public static class RecyclingContent
 
             var def = new WorkstationDefinition(spec.ToolId, ShapeGrid.Rectangle(3, 3), (b, d) =>
             {
-                var tool = new MaterialCompactorTool(d, b.Factory, toolKinds, scavengeName);
+                var tool = spec.Create(d, b.Factory, toolKinds, scavengeName);
                 var panel = FarmPanel.Create(() => tool.InteriorStorage, () => tool,
                     new FarmPanel.Section(MaterialCompactorTool.Interior, "mech_cassette_player_label_storage"));
                 b.Add<ShopSpriteReference>(sprite);

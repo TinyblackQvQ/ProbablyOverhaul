@@ -58,7 +58,7 @@ public class RecyclerMachine : ProcessingWorkstation, IRecyclerMachine
         get
         {
             var stats = ReadModuleStats();
-            return Math.Max(MinYieldPercent, 100 + stats.Quality);
+            return (int)Math.Clamp(100L + stats.Quality, MinYieldPercent, int.MaxValue);
         }
     }
 
@@ -69,14 +69,14 @@ public class RecyclerMachine : ProcessingWorkstation, IRecyclerMachine
         get
         {
             var stats = ReadModuleStats();
-            return Math.Max(1, BasePowerUse - BasePowerUse * stats.Efficiency / 100);
+            return (int)Math.Clamp(BasePowerUse - (long)BasePowerUse * stats.Efficiency / 100, 1, int.MaxValue);
         }
     }
 
     public event Action<IGameItem, int> Recycled;
 
     public RecyclerMachine(WorkstationDefinition definition, IItemFactory factory, IItemRegistry registry, RecyclerCatalog catalog)
-        : base(definition, factory, ManualSlot + 1, (item, slot) => AcceptsStatic(catalog, item, slot), null, null, false, Modules, Input, Output)
+        : base(definition, factory, ManualSlot + 1, (item, slot) => AcceptsStatic(catalog, item, slot), null, null, true, Modules, Input, Output)
     {
         this.registry = registry ?? throw new ArgumentNullException(nameof(registry));
         this.catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
@@ -124,15 +124,11 @@ public class RecyclerMachine : ProcessingWorkstation, IRecyclerMachine
 
     private ModuleStats ReadModuleStats()
     {
-        int version = Storage.Version;
+        int version = Owner?.Components.InformationVersion ?? Storage.Version;
         if (cachedModuleVersion == version) return cachedModuleStats;
-        ModuleStats stats = default;
-        foreach (var p in Storage.Contents)
-            if (Modules.ContainsIndex(p.OriginIndex) && p.Item.TryGet<IMachineModule>(out var module))
-                stats += module.Contribution;
-        cachedModuleStats = stats;
+        cachedModuleStats = ModuleStats.FromBay(Storage, Modules);
         cachedModuleVersion = version;
-        return stats;
+        return cachedModuleStats;
     }
 
     public override void OnFixedUpdate(double elapsedSeconds)
@@ -166,6 +162,7 @@ public class RecyclerMachine : ProcessingWorkstation, IRecyclerMachine
                 if (remaining.Count != before) MarkDataChanged();
             }
 
+            if (progressX100.Count > 0) FlushOutputs();
             int itemsPerNight = ItemsPerNight;
             int yieldPercent = YieldPercent;
             int powerCost = PowerDraw;
@@ -183,16 +180,15 @@ public class RecyclerMachine : ProcessingWorkstation, IRecyclerMachine
                 for (int unit = 0; unit < count; unit++)
                 {
                     if (recycled >= itemsPerNight) { stop = true; break; }
-                    if (recycled == 0 && !Draw(powerCost)) { stop = true; break; }
-                    var portion = isPacked ? (1, 1) : RecyclerCatalog.GetPortion(recipe, item);
+                    using var draw = isPacked ? new MaterialDraw() : null;
                     if (isPacked)
                     {
-                        if (!packed.TryConsumeUnits(1)) break;
+                        draw.Add(packed, 1);
+                        if (!draw.Pay(At(0)?.Get<IItemPower>(), recycled == 0 ? powerCost : 0)) break;
                     }
-                    else
-                    {
-                        item.Destroy();
-                    }
+                    else if (recycled == 0 && !Draw(powerCost)) { stop = true; break; }
+                    var portion = isPacked ? (1, 1) : RecyclerCatalog.GetPortion(recipe, item);
+                    if (!isPacked) item.Destroy();
                     for (int y = 0; y < recipe.Yields.Count; y++)
                     {
                         var spec = recipe.Yields[y];
@@ -226,27 +222,20 @@ public class RecyclerMachine : ProcessingWorkstation, IRecyclerMachine
         for (int i = 0; i < standard.Count; i++)
         {
             var outputId = standard[i];
-            while (GetProgressX100(outputId) >= RecyclerCatalog.PayoutThreshold)
-            {
-                SetProgressX100(outputId, GetProgressX100(outputId) - RecyclerCatalog.PayoutThreshold);
-                if (registry.TryGet(outputId, out _)) PlaceCreated(Factory.Create(outputId));
-            }
+            while (GetProgressX100(outputId) >= RecyclerCatalog.PayoutThreshold && registry.TryGet(outputId, out _))
+                PlaceCreated(Factory.Create(outputId));
         }
         var supplies = catalog.SupplyOutputs;
         for (int i = 0; i < supplies.Count; i++)
         {
             var supplyId = supplies[i];
-            while (GetProgressX100(supplyId) >= RecyclerCatalog.PayoutThreshold)
-            {
-                SetProgressX100(supplyId, GetProgressX100(supplyId) - RecyclerCatalog.PayoutThreshold);
-                PlaceSupplyUse(supplyId);
-            }
+            while (GetProgressX100(supplyId) >= RecyclerCatalog.PayoutThreshold && registry.TryGet(supplyId, out _))
+                if (!PlaceSupplyUse(supplyId)) break;
         }
     }
 
-    private void PlaceSupplyUse(ResourceId supplyId)
+    private bool PlaceSupplyUse(ResourceId supplyId)
     {
-        if (!registry.TryGet(supplyId, out _)) return;
         var ownerPlayer = Owner?.Components.Possession?.Owner as Player;
         foreach (var existing in ReloadComponent.ItemsInGridOrder(Storage, Output))
         {
@@ -256,26 +245,46 @@ public class RecyclerMachine : ProcessingWorkstation, IRecyclerMachine
             if (existing.TryGet<IReloadComponent>(out var comp) && comp.IsSingle) continue;
             if (existing.TryGet<IUseCountItem>(out var counter) && counter.Uses < counter.MaxUses)
             {
-                counter.SetUses(counter.Uses + 1);
-                return;
+                int before = counter.Uses;
+                try { counter.SetUses(before + 1); }
+                finally { if (counter.Uses > before) SpendProgress(supplyId); }
+                return counter.Uses > before;
             }
         }
         var created = Factory.Create(supplyId);
-        if ((!created.TryGet<IReloadComponent>(out var createdComp) || !createdComp.IsSingle) &&
-            created.TryGet<IUseCountItem>(out var createdCounter) && createdCounter.MaxUses > 0)
+        try
         {
-            createdCounter.SetUses(1);
+            if ((!created.TryGet<IReloadComponent>(out var createdComp) || !createdComp.IsSingle) &&
+                created.TryGet<IUseCountItem>(out var createdCounter) && createdCounter.MaxUses > 0)
+                createdCounter.SetUses(1);
+        }
+        catch
+        {
+            created.Destroy();
+            throw;
         }
         PlaceCreated(created);
+        return true;
     }
+
+    private void SpendProgress(ResourceId id) =>
+        SetProgressX100(id, GetProgressX100(id) - RecyclerCatalog.PayoutThreshold);
 
     private void PlaceCreated(IGameItem made)
     {
         using var transfer = ItemPossession.BeginTransfer();
-        if (Owner?.Components.Possession != null) ItemPossession.Transfer(made, Owner.Components.Possession);
-        if (TryPutInOutput(made)) return;
-        if (!OutingStashScope.IsPowerSuppressed(Owner) && TryDeliverOverflow(made)) return;
-        remaining.Add(0, made);
+        bool delivered = false;
+        try
+        {
+            if (Owner?.Components.Possession != null) ItemPossession.Transfer(made, Owner.Components.Possession);
+            delivered = TryPutInOutput(made) || !OutingStashScope.IsPowerSuppressed(Owner) && TryDeliverOverflow(made);
+            if (!delivered) remaining.Add(0, made);
+        }
+        finally
+        {
+            if (delivered || made.IsHeld() || made.Lifecycle != ItemLifecycle.Alive) SpendProgress(made.Definition.Id);
+            else made.Destroy();
+        }
     }
 
     private bool TryPutInOutput(IGameItem item)

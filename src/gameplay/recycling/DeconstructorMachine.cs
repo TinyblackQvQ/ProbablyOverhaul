@@ -50,15 +50,11 @@ public class DeconstructorMachine : ProcessingWorkstation, IDeconstructorMachine
 
     private ModuleStats ReadModuleStats()
     {
-        int version = Storage.Version;
+        int version = Owner?.Components.InformationVersion ?? Storage.Version;
         if (cachedModuleVersion == version) return cachedModuleStats;
-        ModuleStats stats = default;
-        foreach (var p in Storage.Contents)
-            if (Modules.ContainsIndex(p.OriginIndex) && p.Item.TryGet<IMachineModule>(out var module))
-                stats += module.Contribution;
-        cachedModuleStats = stats;
+        cachedModuleStats = ModuleStats.FromBay(Storage, Modules);
         cachedModuleVersion = version;
-        return stats;
+        return cachedModuleStats;
     }
 
     public override void OnFixedUpdate(double elapsedSeconds)
@@ -96,14 +92,14 @@ public class DeconstructorMachine : ProcessingWorkstation, IDeconstructorMachine
         get
         {
             var stats = ReadModuleStats();
-            return Math.Max(1, BasePowerUse - BasePowerUse * stats.Efficiency / 100);
+            return (int)Math.Clamp(BasePowerUse - (long)BasePowerUse * stats.Efficiency / 100, 1, int.MaxValue);
         }
     }
 
     public event Action<IGameItem, int> Deconstructed;
 
     public DeconstructorMachine(WorkstationDefinition definition, IItemFactory factory, MaterialCompactorCatalog compactors)
-        : base(definition, factory, ManualSlot + 1, AcceptsStatic, null, null, false, Modules, Input, Output)
+        : base(definition, factory, ManualSlot + 1, AcceptsStatic, null, null, true, Modules, Input, Output)
     {
         this.compactors = compactors ?? throw new ArgumentNullException(nameof(compactors));
         PreferredOutput = Output;

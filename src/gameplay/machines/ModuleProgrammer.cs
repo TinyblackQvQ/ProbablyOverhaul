@@ -137,6 +137,8 @@ public class ModuleProgrammer : Workstation, IModuleProgrammer, IItemDropTarget,
     public bool CanAbsorbStandard(IGameItem standardProgrammer)
     {
         if (!config.IsHypertech || Owner == null || Owner.Lifecycle != ItemLifecycle.Alive) return false;
+        long nextBonus = (long)upgradeRateBonus + Math.Max(1, config.UpgradeRateIncrement);
+        if (nextBonus > int.MaxValue || config.BaseNightlyRate + nextBonus > int.MaxValue) return false;
         if (standardProgrammer == null || standardProgrammer.Lifecycle != ItemLifecycle.Alive || ReferenceEquals(standardProgrammer, Owner))
             return false;
         if (Owner.Components.Possession?.Owner is not Player player || !ReferenceEquals(standardProgrammer.Components.Possession?.Owner, player))

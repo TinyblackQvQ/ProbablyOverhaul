@@ -86,10 +86,12 @@ public class MaterialCompactorTool : Workstation, IMaterialCompactor, ISalvageYi
         return null;
     }
 
-    public bool TryPackUnit(MaterialCompactorKindDefinition kind, long unitValue)
+    public bool TryPackUnit(MaterialCompactorKindDefinition kind, long unitValue) => TryPackUnit(kind, unitValue, null);
+
+    private bool TryPackUnit(MaterialCompactorKindDefinition kind, long unitValue, IGameItem loose)
     {
         if (kind == null || !kind.ToolId.Equals(toolId)) return false;
-        if (!MaterialCompactorCatalog.TryPackUnitInto(Storage, Interior, factory, kind, unitValue, Owner?.Components.Possession))
+        if (!MaterialCompactorCatalog.TryPackUnitInto(Storage, Interior, factory, kind, unitValue, Owner?.Components.Possession, null, loose))
             return false;
         MarkDataChanged();
         Packed?.Invoke(Owner, 1);
@@ -101,27 +103,25 @@ public class MaterialCompactorTool : Workstation, IMaterialCompactor, ISalvageYi
         if (Owner?.Lifecycle != ItemLifecycle.Alive || item == null || item.Lifecycle != ItemLifecycle.Alive) return false;
         var kind = FindByMaterial(item.Definition.Id);
         if (kind == null || !MaterialCompactorCatalog.IsPackable(kind, item, requireOwned: false)) return false;
-        if (!TryPackUnit(kind, MaterialCompactorCatalog.UnitValueOf(item))) return false;
-        item.Destroy();
-        return true;
+        return TryPackUnit(kind, MaterialCompactorCatalog.UnitValueOf(item), item);
     }
 
     public bool TryMergeStack(IGameItem compactedStack)
     {
         if (!CanMergeStack(compactedStack)) return false;
         var kind = FindByCompacted(compactedStack.Definition.Id);
-        var source = compactedStack.Get<CompactedMaterialStack>();
+        var source = compactedStack.Get<IWritableMaterialStack>();
         int movedTotal = 0;
         bool ownedOnly = Owner?.Components.Possession?.Owner is Player;
-        while (source.Owner?.Lifecycle == ItemLifecycle.Alive && source.UnitCount > 0 &&
-               MaterialCompactorCatalog.TryFindPartialStack(Storage, Interior, kind, out var target, compactedStack, ownedOnly))
+        while (compactedStack.Lifecycle == ItemLifecycle.Alive && source.UnitCount > 0 &&
+               MaterialCompactorCatalog.TryFindWritableStack(Storage, Interior, kind, out var target, compactedStack, ownedOnly))
         {
             int before = source.UnitCount;
-            if (!target.TryTransferFrom(source)) break;
+            if (!MaterialCompactorCatalog.TryTransferUnits(source, target)) break;
             movedTotal += before - source.UnitCount;
         }
         bool movedContainer = false;
-        if (source.Owner?.Lifecycle == ItemLifecycle.Alive && source.UnitCount > 0 && !Storage.ContainsItem(compactedStack) &&
+        if (compactedStack.Lifecycle == ItemLifecycle.Alive && source.UnitCount > 0 && !Storage.ContainsItem(compactedStack) &&
             MaterialCompactorCatalog.HasFreeBlock(Storage, Interior, MaterialCompactorKindDefinition.CompactedSide, MaterialCompactorKindDefinition.CompactedSide))
         {
             var prevShop = compactedStack.ImmediateHolder() as ShopGrid;
@@ -164,13 +164,13 @@ public class MaterialCompactorTool : Workstation, IMaterialCompactor, ISalvageYi
     {
         var kind = FindByCompacted(target.Definition.Id);
         if (kind == null || !SharesPlayerOwner(target)) return false;
-        if (!target.TryGet<CompactedMaterialStack>(out var source) || source.UnitCount <= 0) return false;
+        if (!target.TryGet<IWritableMaterialStack>(out var source) || source.UnitCount <= 0) return false;
         if (Storage.ContainsItem(target))
-            return MaterialCompactorCatalog.TryFindPartialStack(Storage, Interior, kind, out _, target, requireOwned: true);
+            return MaterialCompactorCatalog.TryFindWritableStack(Storage, Interior, kind, out _, target, requireOwned: true);
         return MaterialCompactorCatalog.HasRoom(Storage, Interior, kind, requireOwned: true);
     }
 
-    private bool SharesPlayerOwner(IGameItem target) =>
+    protected bool SharesPlayerOwner(IGameItem target) =>
         Owner?.Components.Possession?.Owner is Player owner &&
         ReferenceEquals(target?.Components.Possession?.Owner, owner);
 
@@ -222,110 +222,31 @@ public class MaterialCompactorTool : Workstation, IMaterialCompactor, ISalvageYi
             using (ItemPossession.BeginTransfer())
             {
                 if (wasInside && !MaterialCompactorCatalog.TryDetachFromHolder(target)) return false;
-                if (!TryPackUnit(kind, value))
+                try
                 {
-                    if (wasInside)
+                    if (!TryPackUnit(kind, value, target)) return false;
+                }
+                finally
+                {
+                    if (wasInside && target.Lifecycle == ItemLifecycle.Alive && !target.IsHeld())
                     {
                         int ox = (priorPos.OriginIndex - Interior.Start) % Interior.Width;
                         int oy = (priorPos.OriginIndex - Interior.Start) / Interior.Width;
                         if (!Storage.TryPutGrid(target, Interior, ox, oy, priorRotation))
                             RestoreDetachedToShop(target, null);
                     }
-                    return false;
                 }
             }
             ItemSound.Play(Owner, GameAudio.Ratchet);
-            target.Destroy();
             return true;
         }
         if (CanMergeStack(target)) return TryMergeStack(target);
         return TryUseOnRuinedTarget(target);
     }
 
-    private bool CanUseOnRuinedTarget(IGameItem target)
-    {
-        if (toolId.Equals(RecyclingContent.ScrapCompactorId))
-        {
-            if (target.TryGet<IRuinedMachine>(out var machine))
-                return machine.CanDismantleWith(toolId) && RuinedMachineCircuit.SharesOwnership(target, Owner) && !RuinedMachineCircuit.IsInside(Owner, target);
-            if (target.TryGet<RuinedAccessPanel>(out var panel))
-                return panel.CanPryWith(Owner);
-            if (target.TryGet<RuinedMachinePart>(out var part) && part.Kind == RuinedPartKind.StructuralPanel)
-                return part.CanSalvage(SalvageContent.Welder, Owner);
-        }
-        else if (toolId.Equals(RecyclingContent.PartsOrganizerId))
-        {
-            if (target.TryGet<RuinedAntiTamper>(out var tamper))
-                return tamper.CanSalvage(SalvageContent.Screwdriver, Owner);
-            if (target.TryGet<RuinedMachinePart>(out var part) && part.Kind == RuinedPartKind.Screw)
-                return part.CanSalvage(SalvageContent.Screwdriver, Owner);
-            if (SharesPlayerOwner(target) && target.TryGet<ISalvageTarget>(out var salvage))
-                return salvage.CanSalvage(SalvageContent.Screwdriver, Owner);
-        }
-        else if (toolId.Equals(RecyclingContent.WireSpoolerId))
-        {
-            if (target.TryGet<RuinedMachinePart>(out var part) && part.Kind == RuinedPartKind.Wire)
-                return part.CanSalvage(SalvageContent.Cutter, Owner);
-        }
-        return false;
-    }
-
-    private bool TryUseOnRuinedTarget(IGameItem target)
-    {
-        if (toolId.Equals(RecyclingContent.ScrapCompactorId))
-        {
-            if (target.TryGet<IRuinedMachine>(out var machine))
-            {
-                if (!machine.TryDismantle(Owner, out var unplaced)) return false;
-                for (int i = 0; i < unplaced.Count; i++)
-                    if (unplaced[i].Lifecycle == ItemLifecycle.Alive && !unplaced[i].IsHeld())
-                        unplaced[i].Destroy();
-                ItemSound.Play(Owner, WelderSound);
-                return true;
-            }
-            if (target.TryGet<RuinedAccessPanel>(out var panel))
-            {
-                if (!panel.TryPry(Owner)) return false;
-                ItemSound.Play(Owner, GameAudio.Ratchet);
-                return true;
-            }
-            if (target.TryGet<RuinedMachinePart>(out var part) && part.Kind == RuinedPartKind.StructuralPanel)
-            {
-                if (!part.TryCutPlating(Owner)) return false;
-                ItemSound.Play(Owner, WelderSound);
-                return true;
-            }
-        }
-        else if (toolId.Equals(RecyclingContent.PartsOrganizerId))
-        {
-            if (target.TryGet<RuinedAntiTamper>(out var tamper))
-            {
-                if (!tamper.TryExtract(Owner)) return false;
-                ItemSound.Play(Owner, GameAudio.Ratchet);
-                return true;
-            }
-            if (target.TryGet<RuinedMachinePart>(out var part) && part.Kind == RuinedPartKind.Screw)
-            {
-                if (!part.TryUnscrew(Owner)) return false;
-                ItemSound.Play(Owner, GameAudio.Ratchet);
-                return true;
-            }
-            if (SharesPlayerOwner(target) && target.TryGet<ISalvageTarget>(out var salvage) && salvage.CanSalvage(SalvageContent.Screwdriver, Owner))
-                return salvage.TrySalvage(SalvageContent.Screwdriver, Owner);
-        }
-        else if (toolId.Equals(RecyclingContent.WireSpoolerId))
-        {
-            if (target.TryGet<RuinedMachinePart>(out var part) && part.Kind == RuinedPartKind.Wire)
-            {
-                bool cut = singleWireMode
-                    ? part.TryCutWire(Owner)
-                    : RuinedMachineCircuit.TryFindHost(target, out var host, out _, out _) && host.OnWireSpoolerUsed(target, Owner);
-                if (cut) ItemSound.Play(Owner, GameAudio.Ratchet);
-                return cut;
-            }
-        }
-        return false;
-    }
+    protected virtual bool CanUseOnRuinedTarget(IGameItem target) => false;
+    protected virtual bool TryUseOnRuinedTarget(IGameItem target) => false;
+    protected virtual void WriteToolInfo(ShopSession shop, IItemInfoWriter output) { }
 
     public void WriteInfo(in ItemInfoContext context, IItemInfoWriter output)
     {
@@ -333,39 +254,7 @@ public class MaterialCompactorTool : Workstation, IMaterialCompactor, ISalvageYi
         output.Add(new ItemInfoEntry(
             Format(shop, "mech_packing_tool_tooltip_scavenge", "While carrying this, scavenging in the Dumping Grounds yields {0}% more {1}.", 10, scavengeMaterialName.Value),
             null, ItemHintStyle.Label));
-        if (toolId.Equals(RecyclingContent.ScrapCompactorId))
-        {
-            output.Add(new ItemInfoEntry(
-                Format(shop, "mech_rm_scrap_compactor_tooltip", "Also cuts the structural panels of a Ruined Machine, like a Plasma Cutter, and pries its access panels open."),
-                null, ItemHintStyle.Label));
-        }
-        else if (toolId.Equals(RecyclingContent.PartsOrganizerId))
-        {
-            output.Add(new ItemInfoEntry(
-                Format(shop, "mech_parts_organizer_screwdriver_tooltip", "Also works as a Screwdriver."),
-                null, ItemHintStyle.Label));
-        }
-        else if (toolId.Equals(RecyclingContent.WireSpoolerId))
-        {
-            if (!singleWireMode)
-            {
-                output.Add(new ItemInfoEntry(
-                    Format(shop, "mech_rm_wire_spooler_tooltip_all", "Also cuts the wires of a Ruined Machine: the wire it is used on and every wire connected to it, in one cut."),
-                    null, ItemHintStyle.Label));
-                output.Add(new ItemInfoEntry(
-                    Format(shop, "mech_rm_wire_spooler_tooltip_all_hint", "Toggle to cut one wire at a time."),
-                    null, ItemHintStyle.Muted));
-            }
-            else
-            {
-                output.Add(new ItemInfoEntry(
-                    Format(shop, "mech_rm_wire_spooler_tooltip_single", "Also cuts the wires of a Ruined Machine, one wire at a time, like a Wire Cutter."),
-                    null, ItemHintStyle.Label));
-                output.Add(new ItemInfoEntry(
-                    Format(shop, "mech_rm_wire_spooler_tooltip_single_hint", "Toggle to cut every connected wire in one cut."),
-                    null, ItemHintStyle.Muted));
-            }
-        }
+        WriteToolInfo(shop, output);
     }
 
     public override JObject SaveData(IItemFactory operation)
@@ -385,7 +274,7 @@ public class MaterialCompactorTool : Workstation, IMaterialCompactor, ISalvageYi
         singleWireMode = nextSingle;
     }
 
-    private static string Format(ShopSession shop, string key, string fallback, params object[] args)
+    protected static string Format(ShopSession shop, string key, string fallback, params object[] args)
     {
         string raw = shop?.Text("Mechanic", key);
         string template = string.IsNullOrEmpty(raw) || string.Equals(raw, key, StringComparison.Ordinal) ? fallback : raw;

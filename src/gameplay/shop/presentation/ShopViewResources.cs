@@ -149,8 +149,10 @@ public class ShopViewResources
     public string TrashLabel { get; set; }
     public string DossierLabel { get; set; }
     public Func<(bool CW, bool CCW, bool Flip, bool Reset)> ReadDragKeys;
-    public Func<int> ReadGroupScrollDelta;
-    public Func<bool> SuppressHotkeys;
+    public Func<int> ReadGroupScrollDelta { get; set; }
+    public Func<bool> SuppressHotkeys { get; set; }
+    public Func<bool> DeveloperToolsEnabled { get; set; }
+    public Func<bool> ProductionStore { get; set; }
     public Func<bool> SecondaryPressed;
     public float DragSnapSpeed { get; set; } = float.PositiveInfinity;
     public float DragOpacity { get; set; } = .7f;

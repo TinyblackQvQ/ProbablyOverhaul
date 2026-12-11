@@ -56,9 +56,10 @@ public interface IMachinePowerDraw : IItemComponent
 }
 
 /// <summary>Stores and supplies a finite charge. Register IRechargeablePower only for cells that accept external charging.</summary>
-public class StoredItemPower : ItemComponent, IStoredItemPower, IItemStateComponent
+public class StoredItemPower : ItemComponent, IStoredItemPower, IReservableItemPower, IItemStateComponent
 {
     private bool released;
+    private int reserved;
 
     public int Capacity { get; }
     public int Charge { get; private set; }
@@ -73,12 +74,26 @@ public class StoredItemPower : ItemComponent, IStoredItemPower, IItemStateCompon
         Charge = initialCharge;
     }
 
-    public virtual int Available => released ? 0 : Charge;
+    public virtual int Available => released ? 0 : Charge - reserved;
+
+    public virtual PowerReservation ReserveUpTo(int maximum)
+    {
+        Owner?.Runtime?.RequireMainThread();
+        ValidateAmount(maximum);
+        int amount = Math.Min(maximum, Math.Min(Available, Charge - reserved));
+        if (released || amount <= 0) return null;
+        reserved += amount;
+        return new PowerReservation(amount, commit =>
+        {
+            reserved -= amount;
+            if (commit) Charge -= amount;
+        }, MarkDataChanged);
+    }
 
     public bool CanSupply(int amount)
     {
         ValidateAmount(amount);
-        return !released && Charge >= amount;
+        return !released && Charge - reserved >= amount && Available >= amount;
     }
 
     public bool TrySupply(int amount)
@@ -93,8 +108,9 @@ public class StoredItemPower : ItemComponent, IStoredItemPower, IItemStateCompon
     {
         Owner?.Runtime?.RequireMainThread();
         ValidateAmount(maxAmount);
-        if (released || maxAmount == 0 || Charge == 0) return 0;
-        int supplied = Math.Min(Charge, maxAmount);
+        if (released || maxAmount == 0) return 0;
+        int supplied = Math.Min(maxAmount, Math.Min(Available, Charge - reserved));
+        if (supplied <= 0) return 0;
         SetCharge(Charge - supplied);
         return supplied;
     }
@@ -117,6 +133,7 @@ public class StoredItemPower : ItemComponent, IStoredItemPower, IItemStateCompon
             throw new ArgumentException("Expected a battery snapshot with an integer charge.", nameof(data));
         int charge = data.Value<int>("charge");
         ValidateCharge(charge);
+        if (charge < reserved) throw new InvalidOperationException("The saved charge cannot cover outstanding power reservations.");
         SetCharge(charge);
     }
 
