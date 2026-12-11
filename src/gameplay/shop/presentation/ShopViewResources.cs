@@ -13,6 +13,7 @@ public class ShopViewResources
     private readonly Dictionary<ShopSpriteReference, Sprite> itemSprites = new();
     public Resources.AssetCatalog Assets { get; set; }
     public Func<string, string, string> Translate { get; set; }
+    public AudioClip EndingMusic { get; set; }
     public readonly Dictionary<Resources.ResourceId,(Action<Action> Bind,Action<Sprite> Draw,GameObject Target)> Facilities = new();
     public readonly Dictionary<Resources.ResourceId, Presentation.SceneAnchorEntry> Anchors = new();
     public IReadOnlyList<Presentation.TooltipPresenterDefinition> TooltipPresenters;

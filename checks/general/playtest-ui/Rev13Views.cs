@@ -63,9 +63,34 @@ public sealed class Rev13Views : MonoBehaviour
         NewGameData.Instance.saveSlot = -1;
         NewGameData.Instance.saveFile = null;
         MainMenuUIController.Instance.StartNewGameClick();
-        while (PlayerStore.Instance == null || !MapUIManager.Instance || EmporiumEntry.Instance?.backInvWindow == null)
+        while (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "InventoryScene" ||
+               EmporiumEntry.Instance?.backInvWindow == null || !MapUIManager.Instance)
             yield return null;
         yield return new WaitForSeconds(1.5f);
+        if (Environment.GetCommandLineArgs().Contains("-po-summary-views"))
+        {
+            var native = PlayerStore.Instance;
+            native.ExecuteGameOver("rent");
+            var stats = RunStats.Current;
+            stats.totalSales = stats.bestDaySales = stats.biggestSaleValue = 4273;
+            stats.bestDay = stats.biggestSaleDay = 1;
+            stats.biggestSaleItem = "Sample";
+            stats.biggestSaleClient = "Customer";
+            stats.stockSpent = 230;
+            stats.powerSpent = 110;
+            stats.bestFindItem = "Summary sample";
+            stats.bestFindDay = 1;
+            stats.scavengedValue = stats.bestFindValue = 411;
+            stats.seriesStartDay = 1;
+            stats.netWorthByDay = new List<int> { 1000,2400,1800 };
+            stats.creditsByDay = new List<int> { 500,200,330 };
+            var intro = GameOverUIManager.Instance;
+            yield return SummaryCapture.Screen("native-intro",(RectTransform)intro.uiPanel.transform);
+            intro.OnMenuButtonClick();
+            yield return SummaryCapture.Pages("native",GameObject.Find("RunSummary"));
+            RunSummaryUI.Close();
+            yield break;
+        }
         foreach (int rank in new[] {0,3})
         {
             PlayerStore.Instance.appraiserLevel = rank;

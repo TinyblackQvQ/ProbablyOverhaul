@@ -55,6 +55,6 @@ public static class ShopTenancyAccess
     public static ShopLease GetLease(this ShopSession shop) => shop.TryGet<ShopTenancy>(out var tenancy) ? tenancy.Lease : null;
     public static bool OwnsPremises(this ShopSession shop) => shop.GetLease()?.Purchased == true;
     public static bool CanResumeAfterPurchase(this ShopSession shop) => shop.GetLease()?.Purchased == true &&
-        (shop.Ending is "buyout" or "ps::ending/buyout" || shop.Ending == ShopLease.MortgagePaid.FullId);
+        (shop.Ending is "buyout" or "ps::ending/buyout" || shop.Ending == ShopLease.Buyout.FullId || shop.Ending == ShopLease.MortgagePaid.FullId);
     public static bool ResumeAfterPurchase(this ShopSession shop) => shop.CanResumeAfterPurchase() && shop.TryResumeEnding(shop.Ending);
 }

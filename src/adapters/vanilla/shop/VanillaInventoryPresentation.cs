@@ -377,6 +377,8 @@ public class VanillaInventoryPresentation : IDisposable
                             if (dot) dot.SetActive(unread);
                         };
                     }
+                    if (script is StoreSoundPlayer storeSound && storeSound.gameOverAudioSource)
+                        Visuals.EndingMusic = storeSound.gameOverAudioSource.clip;
                     if (script is StoreTablet tablet) Visuals.BindComputer = click => VanillaShopControl.Bind(tablet.gameObject, click);
                     // The authored text bindings own only their locale, font and string-table entry.
                     if (script is Outlinable || script.GetType().Assembly == typeof(EmporiumEntry).Assembly && script is not TMPLocalizer)

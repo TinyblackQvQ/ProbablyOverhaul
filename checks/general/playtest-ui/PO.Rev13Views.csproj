@@ -5,7 +5,7 @@
     <EnableDefaultItems>false</EnableDefaultItems>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Rev13Views.cs;ViewCapture.cs" />
+    <Compile Include="Rev13Views.cs;ViewCapture.cs;SummaryCapture.cs" />
     <Reference Include="Assembly-CSharp;Assembly-CSharp-firstpass;0Harmony;UnityEngine.CoreModule;UnityEngine.Physics2DModule;UnityEngine.UIModule;UnityEngine.UI;UnityEngine.ScreenCaptureModule;UnityEngine.ImageConversionModule;Unity.TextMeshPro;Newtonsoft.Json">
       <HintPath>$(ManagedDir)/%(Identity).dll</HintPath>
       <Private>false</Private>

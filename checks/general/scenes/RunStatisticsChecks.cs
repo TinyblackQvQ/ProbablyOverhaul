@@ -125,6 +125,13 @@ internal static class RunStatisticsChecks
         Check(mortgage.MortgageWeeksPaid == 1 && mortgage.MortgagePaid == 2000 && mortgage.StoreBoughtWithMortgage &&
             mortgage.StoreBoughtDay == due+7 && mortgage.ClosestCallMortgage && !stats.Snapshot().StoreBoughtWithMortgage,
             "settlements update the currently installed contract and keep simultaneous runs independent");
+        Check(restored.Shop.TryResumeEnding(restored.Ending), "leave the completed test ending");
+        restored.Shop.FinishRun(ResourceId.Parse("sample::ending/buyout"));
+        Check(!restored.Shop.ResumeAfterPurchase() && restored.Shop.TryResumeEnding(restored.Ending),
+            "a different contributor can name an ending buyout without granting continued play");
+        restored.Shop.FinishRun(Id("ending/buyout"));
+        Check(restored.Shop.ResumeAfterPurchase() && restored.Ending == null,
+            "resuming an owned store accepts the canonical ID from the public ending operation");
         if (shop.CurrentVisit != null) shop.TryDismissCustomer();
         var evening = run.SaveData();
         evening.Remove("ending");

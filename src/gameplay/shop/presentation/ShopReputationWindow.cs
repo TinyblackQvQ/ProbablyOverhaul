@@ -184,7 +184,7 @@ public class ShopReputationWindow : IWindow, IWindowFocus
     private static float BarHeight(int amount) => .655f * amount;
     private static readonly string[] Positive = { "neutral", "known", "established", "recognized", "dependable", "recommended", "trusted", "highly_rated", "renowned", "esteemed", "prestigious" };
     private static readonly string[] Negative = { "neutral", "inconsistent", "disfavored", "unreliable", "shady", "dubious", "questionable", "notorious", "disreputable", "avoided", "boycotted" };
-    private static string Status(int value) => "rep_" + (value <= -150 ? "blacklisted" : value < 0 ?
+    internal static string Status(int value) => "rep_" + (value <= -150 ? "blacklisted" : value < 0 ?
         Negative[Math.Min(10, -value / 10)] : Positive[Math.Min(10, value / 10)]);
     public void BringToFront() => panel.Focus();
     public void Unmount()

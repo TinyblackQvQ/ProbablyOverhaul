@@ -1,10 +1,12 @@
 using ProbablyOverhaul.Resources;
+using ProbablyOverhaul.Shop;
 
 namespace ProbablyOverhaul.Unity;
 
 public static class ShopWindows
 {
     public static readonly ResourceId ShutterConfirmation = new("ps", "window", "shutter_confirmation");
+    public static readonly ResourceId RunSummary = new("ps", "window", "run_summary");
     public static readonly ResourceId Pause = new("ps", "window", "pause");
     internal static readonly ResourceId PauseSound = new("ps", "sound", "pause");
     public static readonly ResourceId Phone = new("ps", "window", "phone");
@@ -42,6 +44,8 @@ public static class ShopWindows
         windows.Register(ItemMenu, () => new ShopItemMenu(scene));
         if (visuals.ConfirmShutter != null) windows.Register(ShutterConfirmation,
             () => new ShopShutterConfirmation(visuals.ConfirmShutter, scene.WindowRoot, () => scene.ApplyShutter(false)));
+        windows.Register(RunSummary, () => new ShopRunSummary(visuals, scene.Session, scene.LeaveShop,
+            scene.Session.CanResumeAfterPurchase() ? () => scene.Session.ResumeAfterPurchase() : null));
         windows.Register(Pause, () => new ShopPauseWindow(visuals.Pause, scene, scene.LeaveShop));
         if (visuals.Reputation != null) windows.Register(Reputation, () => new ShopReputationWindow(visuals.Reputation, scene.WindowRoot, scene.Session));
         if (visuals.Transit != null) windows.Register(TravelPacking, scene.CreatePackingWindow);
@@ -68,7 +72,7 @@ public partial class UnityShopScene
     internal void ShowScratchPayout(long credits) =>
         statusPanel.ShowMessage(shop.Texts.Bind(Shop.WeeklyLotteryContent.Ticket, "payout").Format(credits));
     internal void ShowOrderShortage() => statusPanel.ShowMessage(visuals.Ui("order_shortage"));
-    internal void LeaveShop() => leave();
+    public void LeaveShop() => leave();
     internal void SaveModSettings() => inventorySettings?.SaveSettings();
     internal void CommitTabletTrade(System.Func<bool> action) { PerformVisitAction(action); RememberQuote(); }
 

@@ -98,6 +98,7 @@ internal sealed partial class InputScenarios : MonoBehaviour
         fixture=(GameRun)typeof(InstalledRunMenu).GetField("run",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(menu);
         for(int i=0;i<12;i++) yield return null;
         pointer=gameObject.AddComponent<PointerDevice>(); pointer.Attach();
+        if (Environment.GetCommandLineArgs().Contains("-po-summary-views")) { yield return SummaryViews(); yield break; }
         if (Environment.GetCommandLineArgs().Contains("-po-counter-effects")) { yield return CounterEffects(); yield break; }
         if (Environment.GetCommandLineArgs().Contains("-po-heating-view")) { yield return HeatingPlateView(); yield break; }
         if (machineViews) { yield return MachineViews(); yield break; }

@@ -16,6 +16,26 @@ internal sealed class VanillaAssets : UnityAssetHost
     private readonly Dictionary<string, string> contributors = new(StringComparer.Ordinal);
     private readonly Dictionary<ContentMod, string> moduleOwners = new();
     private readonly Dictionary<ResourceId, AudioCue> soundCache = new();
+    private Dictionary<string,Sprite> summarySprites;
+
+    private Sprite SummarySprite(string name)
+    {
+        if (name.StartsWith("perk/",StringComparison.Ordinal))
+            return StartingPerkIconLoader.perkIcons.TryGetValue(name.Substring(5),out var perkArt) ? perkArt : null;
+        // UI illustrations are embedded in scene and prefab assets, outside the inventory atlases.
+        // Build this small index on first opening a summary. Native assets stay owned by Unity.
+        if (summarySprites == null)
+        {
+            summarySprites = new Dictionary<string,Sprite>(StringComparer.Ordinal);
+            foreach (var sprite in UnityEngine.Resources.FindObjectsOfTypeAll<Sprite>())
+                if (sprite && (sprite.name.StartsWith("icons_",StringComparison.Ordinal) ||
+                    sprite.name.StartsWith("gen_button_2x_",StringComparison.Ordinal) ||
+                    sprite.name is "panel" or "seperator" or "confirmation_dialog_2x" or "wall" or "blue_button_2x" or "perk_slot_normal"))
+                    summarySprites.TryAdd(sprite.name,sprite);
+        }
+        return summarySprites.TryGetValue(name,out var value) ? value : null;
+    }
+
     // The native loader fires once per LoadedMod and may outlive this host.
     private static readonly ConditionalWeakTable<LoadedMod, object> finished = new();
     private readonly List<(ResourceId Id, LoadedMod Mod, DeferredSound Sound)> waiting = new();
@@ -73,6 +93,7 @@ internal sealed class VanillaAssets : UnityAssetHost
         if (id.Source == ResourceId.VanillaSource)
         {
             if (id.Kind == "texture") return UnityEngine.Resources.Load<Texture2D>(id.Id);
+            if (id.Kind == "sprite" && id.Id.StartsWith("summary/",StringComparison.Ordinal)) return SummarySprite(id.Id.Substring(8));
             if (NativeShopSprites.TryPortrait(id, out var portrait)) return SpriteDict.Instance?.spriteDictionary.TryGetValue(portrait, out var visitor) == true ? visitor : null;
             if (NativeShopSprites.TryResolve(id, out var itemAtlas, out var itemSprite)) return RenderHandler.TryLoadFromAtlas(itemAtlas, itemSprite);
             int split = id.Id.LastIndexOf('/');
@@ -128,6 +149,6 @@ internal sealed class VanillaAssets : UnityAssetHost
         ModHook.OnModAssetsLoaded -= OnLoaded;
         foreach (var entry in waiting) entry.Sound.Fail();
         base.Dispose();
-        waiting.Clear(); mods.Clear(); soundCache.Clear(); contributors.Clear(); moduleOwners.Clear();
+        summarySprites?.Clear(); waiting.Clear(); mods.Clear(); soundCache.Clear(); contributors.Clear(); moduleOwners.Clear();
     }
 }
