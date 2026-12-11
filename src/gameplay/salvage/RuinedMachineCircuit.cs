@@ -74,8 +74,8 @@ public static class RuinedMachineCircuit
         {
             if (!grid.ContainsIndex(placement.OriginIndex)) continue;
             if (placement.Item is { Lifecycle: ItemLifecycle.Alive } item &&
-                item.TryGet<IPuzzleHazard>(out var hazard) && hazard is RuinedAntiTamper antiTamper)
-                antiTamper.RefreshVisual();
+                item.TryGet<IPuzzleHazard>(out var hazard))
+                hazard.RefreshVisual();
         }
     }
 

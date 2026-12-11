@@ -55,6 +55,8 @@ public interface IPuzzleHazard : IItemComponent
     bool IsDisarmed { get; }
     bool IsArmed();
     void Disarm();
+    /// <summary>Refresh cached armed-state indications after the circuit changes.</summary>
+    void RefreshVisual() { }
 }
 
 /// <summary>Keycard-locked swipe mechanism pinning adjacent items on a Ruined Machine grid.</summary>
@@ -222,7 +224,7 @@ public class RuinedMachineTierDefinition : FunctionDefinition
         BaseValue = Math.Max(0, baseValue);
         FindChance = Math.Max(0f, findChance);
         BodyShape = bodyShape ?? throw new ArgumentNullException(nameof(bodyShape));
-        Sprites = sprites ?? throw new ArgumentNullException(nameof(sprites));
+        Sprites = Array.AsReadOnly(new List<string>(sprites ?? throw new ArgumentNullException(nameof(sprites))).ToArray());
         if (Sprites.Count == 0) throw new ArgumentException("At least one sprite is required.", nameof(sprites));
         SizeTextKey = sizeTextKey ?? "mech_rm_size_small";
         DefaultSizeLabel = defaultSizeLabel ?? "Small";
@@ -233,13 +235,29 @@ public class RuinedMachineTierDefinition : FunctionDefinition
 /// <summary>Single serialized placement entry inside a handcrafted Ruined Machine layout JSON.</summary>
 public class RuinedMachineLayoutEntry
 {
-    public string Id { get; set; } = "";
-    public int X { get; set; }
-    public int Y { get; set; }
-    public int Orientation { get; set; }
-    public bool Flipped { get; set; }
-    public string Opt { get; set; } = "";
-    public string Shape { get; set; } = "";
+    private Action check;
+    private void RequireEditable() => check?.Invoke();
+    internal RuinedMachineLayoutEntry CopyFor(Action validate)
+    {
+        var copy = (RuinedMachineLayoutEntry)MemberwiseClone();
+        copy.check = validate;
+        return copy;
+    }
+
+    private string id = "";
+    public string Id { get => id; set { RequireEditable(); id = value; } }
+    private int x;
+    public int X { get => x; set { RequireEditable(); x = value; } }
+    private int y;
+    public int Y { get => y; set { RequireEditable(); y = value; } }
+    private int orientation;
+    public int Orientation { get => orientation; set { RequireEditable(); orientation = value; } }
+    private bool flipped;
+    public bool Flipped { get => flipped; set { RequireEditable(); flipped = value; } }
+    private string opt = "";
+    public string Opt { get => opt; set { RequireEditable(); opt = value; } }
+    private string shape = "";
+    public string Shape { get => shape; set { RequireEditable(); shape = value; } }
 }
 
 /// <summary>Handcrafted section layout registered via <see cref="BuiltInFlows.RuinedMachineLayouts"/>.</summary>
@@ -276,7 +294,9 @@ public class RuinedMachineLayoutDefinition : FunctionDefinition
         Enabled = enabled;
         Intro = intro;
         Note = note ?? "";
-        Items = items ?? Array.Empty<RuinedMachineLayoutEntry>();
+        var placements = new RuinedMachineLayoutEntry[items?.Count ?? 0];
+        for (int i = 0; i < placements.Length; i++) placements[i] = items[i]?.CopyFor(RequireEditable);
+        Items = Array.AsReadOnly(placements);
     }
 }
 

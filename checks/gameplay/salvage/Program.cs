@@ -87,8 +87,14 @@ using (var welder = Item("welder"))
     Check((tail.Get<IPuzzleGridComponent>().WireLinks & RuinedWireBits.Down) == 0,
         "wire links ignore reinforced panels");
 
+    var observer = factory.Create(SalvageExtensionMod.Indicator);
+    Check(trays.TryInsertInternal(observer, grid, 1, 4, 0), "place independent circuit observer");
+    var indicator = (CircuitIndicator)observer.Get<IPuzzleHazard>();
+    int previousRefreshes = indicator.Refreshes;
+
     // Cutting isolating neck wire disconnects power BEFORE detonation re-check -> safe!
     Check(cutter.Get<IItemTargetTool>().TryUseOn(neck), "cut neck wire");
+    Check(indicator.Refreshes > previousRefreshes, "cutting a wire refreshes independent hazards in the same grid");
     Check(neck.Lifecycle == ItemLifecycle.Destroyed &&
           device.Lifecycle == ItemLifecycle.Alive &&
           !device.Get<IPuzzleHazard>().IsArmed() &&
@@ -462,8 +468,18 @@ sealed class SalvageWindowProbe : IInventoryWindowControls
         WindowValue<bool> selected = null, WindowValue<bool> highlighted = null, WindowValue<bool> enabled = null, int size = 22) => static _ => { };
 }
 
+sealed class CircuitIndicator : IPuzzleHazard
+{
+    public int Refreshes { get; private set; }
+    public bool IsDisarmed => true;
+    public bool IsArmed() => false;
+    public void Disarm() { }
+    public void RefreshVisual() => Refreshes++;
+}
+
 sealed class SalvageExtensionMod : ContentMod
 {
+    public static readonly ResourceId Indicator = ResourceId.Parse("test::item/circuit_indicator");
     public static readonly ResourceId CustomTierId = ResourceId.Parse("test::ruined_machine_tier/custom");
     public static readonly ResourceId CustomTierItem = ResourceId.Parse("test::item/rm_custom");
     public static readonly ResourceId SampleLayoutId = ResourceId.Parse("test::ruined_machine_layout/sample_internal");
@@ -472,6 +488,8 @@ sealed class SalvageExtensionMod : ContentMod
 
     public override void ConfigureRegistration(RegistrationPlan plan)
     {
+        plan.OnRegister(BuiltInFlows.Items, w => w.Register(new ItemDefinition(Indicator, ShapeGrid.SingleCell,
+            b => b.Add<IPuzzleHazard>(new CircuitIndicator()))));
         plan.OnRegister(BuiltInFlows.RuinedMachineTiers, static w =>
             w.Register(new RuinedMachineTierDefinition(
                 CustomTierId, 0, CustomTierItem, 9, 7, 2, 222, 0f,
