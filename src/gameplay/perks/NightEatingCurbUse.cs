@@ -21,12 +21,16 @@ public class NightEatingCurbUse : PlayerConsumable
 
     protected override bool Available(Player player) =>
         player.Properties.GetOrDefault(NightEatingState.ActiveProperty) &&
-        player.TryGet<INightEatingState>(out _);
+        player.TryGet<INightEatingState>(out _) && NightEatingState.UnitCount(Owner) > 0;
 
     protected override bool Consume(Player player)
     {
+        bool counted = Owner.TryGet<IItemUnitCount>(out var units);
+        using var serving = counted ? units.TryReserveOne() : null;
+        if (counted && serving?.Amount != 1) return false;
         player.Get<INightEatingState>().AddCalories(Calories);
-        Owner.Destroy();
+        if (counted) serving.Commit();
+        else Owner.Destroy();
         return true;
     }
 }

@@ -24,10 +24,23 @@ internal static class Rev2M2NetworkChecks
         public ResourceId Track => new("example", "sound", "track");
     }
 
+    private sealed class FixedNightRoll : Random
+    {
+        public override int Next(int maxValue) => 0;
+        public override double NextDouble() => 0.4;
+    }
+
+    private sealed class ReluctantPortions : ItemComponent, IItemUnitCount
+    {
+        public int UnitCount => 2;
+        public ItemResourceReservation TryReserveOne() => null;
+    }
+
     private sealed class SyntheticBottleRestocker : IEmptyBottleRestocker { }
 
     private sealed class SyntheticFlowExtensionMod : ContentMod
     {
+        internal static readonly ResourceId RefusingRation = ResourceId.Parse("example::item/refusing_ration");
         internal static readonly ResourceId Tier1ExtraChip = StockItem.Item("printer_chip_small_bottle");
         internal static readonly ResourceId WaterUpgradeChip = StockItem.Item("printer_chip_gun_part");
         internal static readonly ResourceId SpringWaterSource = new("example", "water_source", "spring");
@@ -43,6 +56,9 @@ internal static class Rev2M2NetworkChecks
                 var tape = new ItemDefinition(ResourceId.Parse("example::item/cassette1"), ShapeGrid.Rectangle(1, 1));
                 tape.Extend(builder => builder.Add<IMusicCassette>(new OtherCassette()));
                 w.Register(tape);
+                var ration = new ItemDefinition(RefusingRation, ShapeGrid.SingleCell);
+                ration.Extend(builder => builder.Add<IItemUnitCount>(new ReluctantPortions()));
+                w.Register(ration);
             });
             plan.OnRegister(BuiltInFlows.ShopWaterSources, static w =>
                 w.Register(new ShopWaterSourceDefinition(SpringWaterSource, priority: 300,
@@ -73,6 +89,8 @@ internal static class Rev2M2NetworkChecks
             });
             plan.OnRegister(BuiltInFlows.NightEatingCalorieRules, static w =>
             {
+                w.Register(new NightEatingCalorieRule(new ResourceId("example", "night_eating_calorie_rule", "ration"),
+                    static item => item.Definition.Id.Equals(RefusingRation) ? 500 : null));
                 w.Register(new NightEatingCalorieRule(new ResourceId("example", "night_eating_calorie_rule", "low_tablet"),
                     static item => item.Definition.Id.Id == "water_tablet" ? 350 : null, priority: 10));
                 w.Register(new NightEatingCalorieRule(new ResourceId("example", "night_eating_calorie_rule", "high_tablet"),
@@ -91,6 +109,7 @@ internal static class Rev2M2NetworkChecks
         CheckWaterBuyers(content, runtime, check);
         CheckMerchantStockHelpers(content, check);
         CheckNewPerks(content, runtime, check);
+        CheckNightPortions(content, check);
         CheckFlowExtensions(content, bus, check);
         CheckLayoutAndStockingAhead(content, runtime, check);
     }
@@ -105,6 +124,42 @@ internal static class Rev2M2NetworkChecks
             if (!setup.TryTogglePerk(new ResourceId("ps", "perk", perk)))
                 throw new Exception("failed to toggle perk " + perk);
         return GameRun.Create(setup.CreateRequest(), content);
+    }
+
+    private static void CheckNightPortions(ContentRegistration content, Action<bool, string> check)
+    {
+        using var run = CreateRun(content, "apprentice", "night_eating");
+        foreach (var old in run.Shop.OwnedItems().Where(i => NightEatingState.GetCalories(i) > 0).ToList()) old.Destroy();
+        var state = run.Player.Get<INightEatingState>();
+        state.BurnPerNight.SetModifier(new object(), 3000);
+        var single = content.ItemFactory.Create("ps::item/zerochew");
+        var stack = content.ItemFactory.Create("ps::item/zerochew");
+        run.Shop.RestoreItem(single, ShopArea.Counter);
+        run.Shop.RestoreItem(stack, ShopArea.Counter);
+        // Put the four-copy candidate second in the actual ownership enumeration.
+        var ordered = run.Shop.OwnedItems().Where(i => i == single || i == stack).ToArray();
+        single = ordered[0];
+        stack = ordered[1];
+        var portions = (ItemUnitCount)stack.Get<IItemUnitCount>();
+        portions.SetCount(4);
+        int callbacks = 0;
+        state.ItemConsumed += (shop, item, kcal) => { check(item == stack && kcal == NightEatingState.ZeroChewKcal, "one serving in callback"); callbacks++; };
+        check(state.SettleNight(run.Shop, new FixedNightRoll()) == stack && callbacks == 1 &&
+            portions.UnitCount == 3 && run.Player.HeldItems.Contains(stack) && single.Lifecycle == ItemLifecycle.Alive &&
+            state.Balance == -state.MaxDeficit.Value + NightEatingState.ZeroChewKcal, "night draw weighs all copies but consumes and credits only one");
+        using (var restored = content.ItemFactory.Restore(content.ItemFactory.Save(stack)))
+            check(restored.Get<IItemUnitCount>().UnitCount == 3, "remaining servings round-trip through the item factory");
+        var use = stack.Get<IPlayerItemUse>();
+        int balance = state.Balance;
+        check(use.TryUse(run.Player) && portions.UnitCount == 2 && state.Balance == balance + NightEatingState.ZeroChewKcal,
+            "manual use consumes and credits exactly one serving");
+        check(use.TryUse(run.Player) && use.TryUse(run.Player) && stack.Lifecycle == ItemLifecycle.Destroyed &&
+            !use.TryUse(run.Player), "manual use destroys exactly the final serving");
+        using var huge = content.ItemFactory.Create("ps::item/zerochew");
+        ((ItemUnitCount)huge.Get<IItemUnitCount>()).SetCount(int.MaxValue);
+        var weights = new[] { (huge, int.MaxValue), (huge, int.MaxValue), (huge, int.MaxValue), (single, 1) };
+        check(NightEatingState.DefaultSelectTarget(run.Shop, weights, new FixedNightRoll()).Item == huge,
+            "lottery accepts totals larger than Int64.MaxValue");
     }
 
     private static void CheckSideStreet(ContentRegistration content, Action<bool, string> check)
@@ -368,7 +423,14 @@ internal static class Rev2M2NetworkChecks
 
             int reportBefore = shop.Get<ShopNightServices>().NightReportLines().Count();
             check(shop.Counter.PlaceInFirstSpace(snack), "place zerochew on counter");
+            bool readableAtReport = false;
+            state.ItemConsumed += (_, consumed, _) =>
+            {
+                readableAtReport = consumed.TryGet<IItemUnitCount>(out var copies) && copies.UnitCount == 1 &&
+                    copies.TryReserveOne() == null;
+            };
             var eaten = state.SettleNight(shop, rng);
+            check(readableAtReport, "report sees a readable final serving exclusively reserved for this meal");
             check(ReferenceEquals(eaten, snack) && snack.Lifecycle != ItemLifecycle.Alive, "zerochew eaten at 100% chance");
             check(state.Balance == -NightEatingState.MaxDeficitKcal + NightEatingState.ZeroChewKcal,
                 "eating restores item calories");
@@ -512,6 +574,17 @@ internal static class Rev2M2NetworkChecks
         check(ReferenceEquals(nightState.SettleNight(extRun.Shop, new Random(1)), tabletMeal) &&
             extMod.PolicyConsumedCallbacks == policyBefore + 1 && eventFired == 750,
             "NightEatingPolicyDefinition.OnItemConsumed and INightEatingState.ItemConsumed both fire");
+        var refusal = extended.ItemFactory.Create("example::item/refusing_ration");
+        extRun.Shop.RestoreItem(refusal, ShopArea.Counter);
+        extMod.OverrideMeal = () => (refusal, 500);
+        int beforeRefusal = nightState.Balance;
+        int callsBeforeRefusal = extMod.PolicyConsumedCallbacks;
+        check(nightState.SettleNight(extRun.Shop, new FixedNightRoll()) == null &&
+            nightState.Balance == Math.Max(-nightState.MaxDeficit.Value, beforeRefusal - nightState.BurnPerNight.Value) &&
+            extMod.PolicyConsumedCallbacks == callsBeforeRefusal && extRun.Player.HeldItems.Contains(refusal) &&
+            refusal.Get<IItemUnitCount>().UnitCount == 2, "external rejected consumption leaves servings, credit and callbacks intact");
+        refusal.Destroy();
+        extMod.OverrideMeal = null;
         var error = new ApplicationException("meal notification failure");
         var nextMeal = extended.ItemFactory.Create("ps::item/water_tablet");
         extRun.Shop.RestoreItem(nextMeal, ShopArea.Counter);

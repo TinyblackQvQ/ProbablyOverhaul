@@ -94,17 +94,25 @@ public class NightEatingState : IHostStateComponent, INightEatingState
         IReadOnlyList<(IGameItem Item, int Kcal)> candidates,
         Random random)
     {
-        long totalWeight = 0;
-        for (int i = 0; i < candidates.Count; i++)
-            totalWeight = checked(totalWeight + candidates[i].Kcal);
-        long pick = (long)(random.NextDouble() * totalWeight);
+        var cumulative = new decimal[candidates.Count];
+        decimal total = 0;
+        int last = -1;
         for (int i = 0; i < candidates.Count; i++)
         {
-            pick -= candidates[i].Kcal;
-            if (pick < 0) return candidates[i];
+            var entry = candidates[i];
+            decimal weight = entry.Item == null ? 0 : (decimal)Math.Max(0, entry.Kcal) * UnitCount(entry.Item);
+            if (weight > 0) last = i;
+            cumulative[i] = total += weight;
         }
-        return candidates[candidates.Count - 1];
+        if (last < 0) return default;
+        decimal pick = (decimal)random.NextDouble() * total;
+        for (int i = 0; i < last; i++)
+            if (pick < cumulative[i]) return candidates[i];
+        return candidates[last];
     }
+
+    internal static int UnitCount(IGameItem item) =>
+        item.TryGet<IItemUnitCount>(out var units) ? Math.Max(0, units.UnitCount) : 1;
 
     private static NightEatingPolicyDefinition ResolvePolicy(ShopSession shop) =>
         shop != null && shop.Catalog.Results.Get(BuiltInFlows.NightEatingPolicies).TryGet(NightEatingPolicyDefinition.DefaultId, out var policy)
@@ -175,7 +183,7 @@ public class NightEatingState : IHostStateComponent, INightEatingState
         {
             if (policy != null && !policy.IsItemEligible.Value(shop, item)) continue;
             int kcal = GetCalories(item, rules, skipDefaultEligibility: policy != null);
-            if (kcal <= 0) continue;
+            if (kcal <= 0 || UnitCount(item) == 0) continue;
             candidates.Add((item, kcal));
         }
         if (candidates.Count == 0) return null;
@@ -192,6 +200,9 @@ public class NightEatingState : IHostStateComponent, INightEatingState
             shop.CollectStoredPlayerItems(item => stored |= ReferenceEquals(item, chosen.Item));
             if (!stored) return null;
         }
+        bool counted = chosen.Item.TryGet<IItemUnitCount>(out var units);
+        using var serving = counted ? units.TryReserveOne() : null;
+        if (counted && serving?.Amount != 1) return null;
         AddCalories(chosen.Kcal);
         try
         {
@@ -202,7 +213,9 @@ public class NightEatingState : IHostStateComponent, INightEatingState
         }
         finally
         {
-            if (chosen.Item.Lifecycle == ItemLifecycle.Alive) chosen.Item.Destroy();
+            // The report may use a component-backed display name. Release this serving after reporting it.
+            if (counted) serving.Commit();
+            else if (chosen.Item.Lifecycle == ItemLifecycle.Alive) chosen.Item.Destroy();
         }
         return chosen.Item;
     }
@@ -253,7 +266,11 @@ public class NightEatingState : IHostStateComponent, INightEatingState
         plan.OnPostRegister(BuiltInFlows.Items, static w =>
         {
             if (w.Items.TryGet(ZeroChewId, out var zeroChew))
-                zeroChew.Extend(static b => b.Add<IPlayerItemUse>(new NightEatingCurbUse(ZeroChewKcal)));
+                zeroChew.Extend(static b =>
+                {
+                    if (!b.TryGet<IItemUnitCount>(out _)) b.Add<IItemUnitCount>(new ItemUnitCount());
+                    b.Add<IPlayerItemUse>(new NightEatingCurbUse(ZeroChewKcal));
+                });
         });
     }
 }
