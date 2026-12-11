@@ -103,6 +103,17 @@ static class NewGameChecks
         restoredReputation.Change(8);
         Check(restoredReputation.Amount == 35, "difficulty modifiers release with the binding");
 
+        Check(restoredRun.StartingPerks.Count == 1 && restoredRun.StartingPerks[0].Equals(Buff),
+            "the original selection is kept separately from current effects");
+        Check(restored.TryRemovePerk(Buff) && restored.TryAddPerk(Exclusive), "change acquired perks after starting");
+        var changed = restoredRun.SaveData();
+        using (var savedOpening = GameRun.Restore(changed, content))
+            Check(savedOpening.Shop.StartingPerks.Count == 1 && savedOpening.Shop.StartingPerks[0].Equals(Buff),
+                "summary keeps the original selection after live perk changes and a restore");
+        changed.Remove("startingPerks");
+        using (var oldOpening = GameRun.Restore(changed, content))
+            Check(oldOpening.Shop.StartingPerks.Count == 0 && oldOpening.Player.TryRemovePerk(Exclusive),
+                "a save without an opening selection must not misreport a later perk as an original choice");
         CheckWaterOpening(bus);
         BaseOpeningChecks.Run(bus);
         OpeningAndPanelRegressionChecks.Run(bus);

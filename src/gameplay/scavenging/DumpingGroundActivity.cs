@@ -155,6 +155,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
             if (luck <= 0 || random.Next(100) >= luck)
             {
                 shop.Player.Get<Scavenging.IScavengingInjuries>().Injure(injury);
+                shop.RecordBusiness(injury == 2 ? BusinessStatEvent.MinorInjury : BusinessStatEvent.MajorInjury);
                 shop.Announce(injury == 2 ? minorWound : majorWound,
                     new Resources.ResourceId("ps", "sound", injury == 2 ? "debris_impact2" : "debris_impact"), warning: true);
             }
@@ -180,6 +181,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
         if (injury == 0)
             shop.Announce(foundLoot ? success : empty, foundLoot ? new Resources.ResourceId("ps", "sound", "debris") : null, warning: !foundLoot);
         state["searches"] = used + 1;
+        shop.RecordBusiness(BusinessStatEvent.ScavengeAttempt);
         var searches = shop.Player.Properties.GetProperty(Scavenging.ScavengingRisk.Searches);
         if (searches.BaseValue < int.MaxValue) searches.SetBase(searches.BaseValue + 1);
         else shop.Player.Get<Scavenging.ScavengingRisk>().NotifyChanged();
@@ -197,8 +199,13 @@ internal sealed class DumpingGroundActivity : OutingActivity
             }
             var prize = table.Roll(new ItemLootContext(shop.ItemFactory, random, shop.Day, shop.SkipIntro, shop.Player.Properties.Get(ShopPlayerProperties.Luck)));
             if (prize == null) return;
+            RecordFind(prize);
             try { shop.DropOnOutingGround(prize); }
             finally { if (!shop.OutingGround.Contains(prize)) prize.Destroy(); }
+        }
+        void RecordFind(IGameItem item)
+        {
+            if (shop.TryGet<IShopRunStatistics>(out var stats)) stats.RecordFind(shop.Day, item.DisplayName, shop.CurrentStockValue(item));
         }
         bool Owns(string id)
         {
@@ -208,6 +215,7 @@ internal sealed class DumpingGroundActivity : OutingActivity
         {
             if (!items.TryGet(id,out var def)) return false;
             var item = shop.ItemFactory.Create(def);
+            RecordFind(item);
             if (shop.DropOnOutingGround(item)) return true;
             item.Destroy(); return false;
         }

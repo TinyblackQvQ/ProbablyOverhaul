@@ -13,6 +13,15 @@ internal static class GeorgioVisits
 {
     private static readonly DialogueText Georgio = StoryVisit.Name("name_georgio");
 
+    private static readonly CustomerBusinessStatistics accounts = new(
+        onArrival: (ledger, day) => ledger.Record(BusinessStatEvent.GeorgioVisit, day),
+        onPurchase: (ledger, day, receipt) =>
+        {
+            ledger.Record(BusinessStatEvent.StockPurchase, day, receipt.Price);
+            ledger.Record(BusinessStatEvent.GeorgioPurchase, day, receipt.Price);
+        });
+    internal static void TrackVisit(ShopSession _, ShopVisit visit) => visit.Set<ICustomerBusinessStatistics>(accounts);
+
     internal static void Register(RegistrationPlan plan)
     {
         void Seller(string id, string prefix, int length, int discount, Action<ShopSession> stock,
@@ -36,7 +45,7 @@ internal static class GeorgioVisits
                     visit.Set<IArrestConversation>(new StoryArrest(new[] { "arrest_client", "arrest_officer_1", "arrest_officer_2" }));
                     visit.Set<ITradeConversation>(new TradeReplies(visit, "name_georgio", true, false, false, customDoneLines: 2));
                 }
-            }).Register(plan, CustomerPortraits.Fixed("george"));
+            }).Register(plan, CustomerPortraits.Fixed("george"), GeorgioVisits.TrackVisit);
         }
         plan.OnPostRegister(BuiltInFlows.Items, w =>
         {
@@ -65,7 +74,7 @@ internal static class GeorgioVisits
         Seller("georgio4", "dialog_georgio4_", 8, 0, shop => CrateLoot.Offer(shop, "evidence"), 4, 5, 100);
         new StoryVisit("georgio/luck_gift", "georgio_luck_intro", "Georgio", null,
             StoryVisit.Lines("name_georgio", "dialog_georgio_luck_intro_", 3), onEnd: (shop, _) =>
-                shop.GiveCounterItem(Item("liquid_luck"), ShopArea.FrontCounter)).Register(plan, CustomerPortraits.Fixed("george"));
+                shop.GiveCounterItem(Item("liquid_luck"), ShopArea.FrontCounter)).Register(plan, CustomerPortraits.Fixed("george"), GeorgioVisits.TrackVisit);
         Seller("georgio_luck_sale", "dialog_georgio_luck_sale_", 2, 20, shop =>
         {
             for (int i = 0; i < 3; i++) shop.OfferCounterItem(Item("liquid_luck"));
@@ -83,7 +92,7 @@ internal static class GeorgioVisits
             if (key == "yes" || key == "paid") return new DialogueLine(Georgio,
                 StoryVisit.Text("dialog_georgio_assist_accept_" + (key == "yes" ? 1 : 2)), key == "yes" ? "paid" : null);
             return new DialogueLine(Georgio, StoryVisit.Text("dialog_georgio_assist_" + key), (int.Parse(key) + 1).ToString());
-        }).Register(plan, CustomerPortraits.Fixed("george"));
+        }).Register(plan, CustomerPortraits.Fixed("george"), GeorgioVisits.TrackVisit);
         new StoryVisit("georgio/waste_return", "georgio_nuclear_waste", "Georgio", null,
             StoryVisit.Lines("name_georgio", "dialog_georgio_nuclear_", 4, (n, shop, _) =>
             {
@@ -93,6 +102,6 @@ internal static class GeorgioVisits
                     shop.GiveCounterItem(Item("nuclear_waste"), ShopArea.FrontCounter);
                 state.Remove("georgio.nuclearWasteDumped");
                 state.Remove("georgio.wasteVisitQueued");
-            }), recurring: true).Register(plan, CustomerPortraits.Fixed("george"));
+            }), recurring: true).Register(plan, CustomerPortraits.Fixed("george"), GeorgioVisits.TrackVisit);
     }
 }

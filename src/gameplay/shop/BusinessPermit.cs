@@ -36,6 +36,8 @@ internal static class BusinessPermit
             customer.Trade=new CustomerTrade((v,item)=> (bool?)v.Data["accepting"]==true && TradeValue.Of(item)>0 ? 0 : null)
                 {AllowsBargaining=false};
             CustomerReception.Configure(customer);
+            var accounts = new CustomerBusinessStatistics(countSales: false);
+            customer.Extend(visit => visit.Set<ICustomerBusinessStatistics>(accounts));
             customer.Extend(CustomerPortraits.Fixed("admin"));
             customer.Extend((shop,visit)=>
             {
@@ -62,7 +64,7 @@ internal static class BusinessPermit
                             {
                                 var document=shop.ItemFactory.Create(permit);
                                 shop.RestoreItem(document,ShopArea.FrontCounter);
-                                shop.Player.AddCredits(-price); flags.Set(BoughtDay,shop.Day); data["accepting"]=false;
+                                shop.Player.AddCredits(-price); flags.Set(BoughtDay,shop.Day); shop.RecordBusiness(BusinessStatEvent.PermitPurchase, price); data["accepting"]=false;
                             },()=>flags.Get<int>(BoughtDay)==0 && shop.Player.Credits>=price),
                             new DialogueChoice(text[stage==0?"later":"decline"],stage==0?"later_1":"fine_1",()=>data["accepting"]=false)
                         });
@@ -108,7 +110,9 @@ internal static class BusinessPermit
             {
                 if (!trade.Visit.Customer.Equals(clerk) || trade.Direction!=TradeDirection.PlayerSells ||
                     (bool?)trade.Visit.Data["accepting"]!=true) return;
-                int left=(int)Math.Max(0,flags.Get<int>(bribe)-TradeValue.Of(trade.Item));
+                long value = shop.CurrentStockValue(trade.Item);
+                shop.RecordBusiness(BusinessStatEvent.PermitBribe, value);
+                int left=(int)Math.Max(0,flags.Get<int>(bribe)-value);
                 flags.Set(bribe,left);
                 if (left==0) trade.Visit.Data["accepting"]=false;
                 shop.Conversation.TryContinueAt(trade.Visit.Get<IConversation>(),left==0?"satisfied_1":"progress");

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using ProbablyOverhaul.Content;
 using ProbablyOverhaul.Items;
@@ -18,6 +20,7 @@ public sealed class GameRun : Components.StatefulComponentHost
     public DifficultyDefinition Difficulty { get; }
     public string CustomDifficultyCode { get; }
     public bool AchievementsDisabledForRun => Difficulty.AchievementsDisabledForRun;
+    public IReadOnlyList<ResourceId> StartingPerks { get; private set; } = Array.Empty<ResourceId>();
     public bool SkipIntro { get; }
     public bool Endless { get; }
     public Player Player { get; }
@@ -95,7 +98,8 @@ public sealed class GameRun : Components.StatefulComponentHost
         (difficulty, string customCode) = ResolveDifficulty(content.NewGame, difficulty, request.CustomDifficultyCode, collapseExactMatch: true);
         var calendar = sharedCalendar ?? content.NewGame.CreateCalendar?.Invoke();
         var player = Player.Assemble(content.Perks, request.Perks, scenario.AssemblePlayer.Value);
-        var run = new GameRun(scenario, difficulty, customCode, request.SkipIntro, request.Endless, player, calendar);
+        var run = new GameRun(scenario, difficulty, customCode, request.SkipIntro, request.Endless, player, calendar)
+        { StartingPerks = Array.AsReadOnly(request.Perks.ToArray()) };
         try
         {
             content.NewGame.Assemble(run);
@@ -165,6 +169,15 @@ public sealed class GameRun : Components.StatefulComponentHost
         { Day = data.Value<int?>("day") ?? 1, Ending = data.Value<string>("ending") };
         try
         {
+            if (data["startingPerks"] is JArray initial)
+            {
+                var selected = initial.Select(t => t.Type == JTokenType.String ? ResourceId.Parse((string)t) :
+                    throw new ArgumentException("Invalid starting perk ID in run snapshot.")).ToArray();
+                if (selected.Any(id => id.Kind != "perk") || selected.Distinct().Count() != selected.Length)
+                    throw new ArgumentException("Invalid starting perk list in run snapshot.");
+                run.StartingPerks = Array.AsReadOnly(selected);
+            }
+            else if (data["startingPerks"] != null) throw new ArgumentException("Invalid starting perk list in run snapshot.");
             if (sharedCalendar == null && run.Calendar is { } calendar) calendar.Restore((JObject)data[calendar.SnapshotKey], run.Day);
             catalog.Assemble(run);
             run.ReadComponentState(data["components"], snapshot);
@@ -238,6 +251,7 @@ public sealed class GameRun : Components.StatefulComponentHost
         if (!string.IsNullOrEmpty(CustomDifficultyCode)) data["customDifficultyCode"] = CustomDifficultyCode;
         if (Calendar != null) data.Add(Calendar.SnapshotKey, Calendar.Save());
         WriteComponentState(data, snapshot);
+        data["startingPerks"] = new JArray(StartingPerks.Select(id => id.FullId));
         data["player"] = Player.SaveData(snapshot);
         data["shop"] = Shop.SaveData(snapshot);
         return data;

@@ -68,6 +68,7 @@ internal static class RoutineInspection
                 {
                     shop.Player.AddCredits(-price);
                     shop.Get<ShopInvestigation>().RecordBribe(price);
+                    shop.RecordBusiness(BusinessStatEvent.InspectorBribe, price);
                 }, () => shop.Player.Credits >= price));
             }
             return new DialogueLine(speaker, openingPrompt ?? StoryVisit.Text("dialog_sec_inspect_last_open"), choices: choices.ToArray());
@@ -150,6 +151,9 @@ internal static class RoutineInspection
         string result = highest switch { >= 4 => grace ? "grace" : "arrest", 3 when shop.Player.Credits < value => grace ? "fine_grace" : "fine_arrest",
             3 => "fine", 2 => "seizure", _ when theft => "seizure_stolen", 1 => "warning", _ => "cleared" };
         state["result"] = result;
+        bool passed = highest <= 1 && !theft;
+        long assessed = passed ? 0 : (long)Math.Min(long.MaxValue, found.Sum(entry => (decimal)shop.CurrentStockValue(entry.Item)));
+        shop.RecordBusiness(BusinessStatEvent.Inspection, assessed, success: passed);
         var standing = shop.Player.Reputation.ForFaction(FactionRanks.Security);
         if (!impersonating)
         {

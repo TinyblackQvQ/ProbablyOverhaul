@@ -108,6 +108,7 @@ internal static class AugVisitors
             {
                 if (action.Action != CounterAction.Shoot || action.Outcome != SecurityOutcome.Aug) return;
                 action.Customer.Data[killed] = true;
+                shop.RecordBusiness(BusinessStatEvent.AugShot);
                 flags.Set(presence,Math.Max(0,flags.Get(presence,15)-(shop.Difficulty?.AugKillPresenceDrop ?? 25)));
             });
             scope.On(shop.CustomerDeparted,depart =>

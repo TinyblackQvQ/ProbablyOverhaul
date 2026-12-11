@@ -22,6 +22,12 @@ public sealed class NightServiceDefinition : FunctionDefinition
     public bool EarnsNetworkFavor { get; set; }
     /// <summary>When true, positive nightly quotes are scaled by <see cref="NewGame.DifficultyDefinition.ServiceCostMultiplier"/>.</summary>
     public bool ScalesWithDifficulty { get; set; }
+    private BusinessStatEvent? expenseCategory;
+    public BusinessStatEvent? ExpenseCategory
+    {
+        get => expenseCategory;
+        set { RequireEditable(); expenseCategory = value; }
+    }
     /// <summary>Reserve the other selected services first. Carry this whole bill forward if the remaining credits cannot pay it.</summary>
     public bool AllowArrears { get; set; }
     public HandlerSlot<Action<ShopSession, bool, Action<DialogueText, string>>> DescribeBill { get; }
@@ -192,6 +198,11 @@ public sealed class ShopNightServices : IHostStateComponent
         List<Exception> failures = null;
         foreach (var line in lines)
         {
+            if (line.Paid && line.Cost > 0 && line.Service.ExpenseCategory is { } category)
+            {
+                try { ownerShop.RecordBusiness(category, line.Cost); }
+                catch (Exception ex) { (failures ??= new()).Add(new InvalidOperationException(line.Service.Id.FullId, ex)); }
+            }
             if (line.Paid && line.Service.EarnsNetworkFavor && ownerShop.Difficulty?.ServiceFavorRefund is > 0m)
                 ownerShop.Get<NetworkAccount>().AddNetworkFavor((long)decimal.Truncate(line.Cost * ownerShop.Difficulty.ServiceFavorRefund * ownerShop.Difficulty.WildFavorGainMultiplier));
             try { line.Service.SettleAccount.Value(ownerShop, line.Paid); }
@@ -286,18 +297,18 @@ public sealed class ShopNightServices : IHostStateComponent
         });
         plan.OnRegister(BuiltInFlows.NightServices, w =>
         {
-            void Add(string id, Func<ShopSession,long> cost, Action<ShopSession,bool> apply, bool standard = false, Func<ShopSession,bool> entitled = null, Func<ShopSession,bool> eligible = null)
+            void Add(string id, Func<ShopSession,long> cost, Action<ShopSession,bool> apply, bool standard = false, Func<ShopSession,bool> entitled = null, Func<ShopSession,bool> eligible = null, BusinessStatEvent? expense = null)
             {
                 var key = new ResourceId("ps", "store_service", id);
                 w.Register(new NightServiceDefinition(key, w.Texts.Bind(key, "name"), cost, apply,
                     shop => (eligible?.Invoke(shop) ?? true) && (standard || shop.IsServiceUnlocked(key) || entitled?.Invoke(shop) == true), standard)
-                { EarnsNetworkFavor = key.Equals(Insurance), ScalesWithDifficulty = true });
+                { EarnsNetworkFavor = key.Equals(Insurance), ScalesWithDifficulty = true, ExpenseCategory = expense });
             }
             var power = new ResourceId("ps", "store_service", "power");
             var powered = w.Texts.Bind(power, "on");
             var unpowered = w.Texts.Bind(power, "off");
             Add("power", s => s.GetMarketEvents()?.GridPowerInterrupted == true || s.Get<ShopNightServices>().IncludedGridPower.Value ? 0 : s.Get<ShopNightServices>().UsesOpeningPrices ? 5 + (s.Difficulty?.InitialPowerBonus ?? 0) : (5 + s.Day / 10) * (s.Difficulty?.PowerMultiplier ?? 1),
-                (s, on) => { s.Get<ShopNightServices>().paidPower = on; s.Get<ShopNightServices>().AddNightReportLine(s.Get<ShopNightServices>().PowerOn ? powered : unpowered); }, true, eligible: s => !s.Get<ShopNightServices>().UsesLocalPower);
+                (s, on) => { s.Get<ShopNightServices>().paidPower = on; s.Get<ShopNightServices>().AddNightReportLine(s.Get<ShopNightServices>().PowerOn ? powered : unpowered); }, true, eligible: s => !s.Get<ShopNightServices>().UsesLocalPower, expense: BusinessStatEvent.Power);
             var seizureRules = new StockSeizureRules(w.Categories);
             w.OnShopCreated(shop => shop.Set<IShopSeizureRules>(seizureRules));
             w.OnShopCreated(shop => shop.Set<IShopElectricityAccount>(new ConverterBill(shop)));
@@ -401,9 +412,9 @@ public sealed class ShopNightServices : IHostStateComponent
                 s.GarbageLevel = on ? 0 : Math.Min(10,s.GarbageLevel + 2);
                 if (on) s.Get<ShopNightServices>().AddNightReportLine(cleaned);
                 else s.Get<ShopNightServices>().AddNightReportLine(neglected, s.GarbageLevel switch { <= 2 => tidy, <= 5 => someWaste, <= 8 => muchWaste, _ => extremeWaste });
-            }, entitled: Membership);
+            }, entitled: Membership, expense: BusinessStatEvent.Janitorial);
             Add("insurance", s => s.Get<ShopNightServices>().insuranceQuote ?? 4 + (s.Difficulty?.InitialInsuranceBonus ?? 0), (s,on) => s.Get<ShopNightServices>().insuredTonight=on,
-                eligible: s => s.Get<ShopNightServices>().CanOfferInsurance);
+                eligible: s => s.Get<ShopNightServices>().CanOfferInsurance, expense: BusinessStatEvent.Insurance);
             StorefrontSecurity.RegisterOptionalServices(w);
         });
     }
@@ -454,7 +465,12 @@ public sealed class ShopNightServices : IHostStateComponent
         if (eligible.Count == 0) return;
         var target = eligible[GameplayRandom.Current.Next(eligible.Count)];
         AddNightReportLine(paid ? ownerShop.Texts.Bind(Insurance,"insured_loss") : burglary, target.DisplayName);
-        if (!paid) target.Destroy();
+        if (!paid)
+        {
+            long value = ownerShop.CurrentStockValue(target);
+            target.Destroy();
+            ownerShop.RecordBusiness(BusinessStatEvent.Burglary, value);
+        }
     }
 
     internal List<IGameItem> Collateral(long target)

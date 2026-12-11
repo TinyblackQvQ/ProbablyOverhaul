@@ -39,7 +39,8 @@ public readonly struct PhoneServicePurchased
 public readonly struct ShopCustomerArrived
 {
     public ResourceId Customer { get; }
-    internal ShopCustomerArrived(ResourceId customer) => Customer = customer;
+    public ShopVisit Visit { get; }
+    internal ShopCustomerArrived(ShopVisit visit) { Visit = visit; Customer = visit.Customer; }
 }
 
 /// <summary>Only valid during daily customer generation. Multiple contributors may offer the same visitor.</summary>
@@ -238,6 +239,7 @@ public partial class ShopSession
     public IEventBus Events => shopEvents;
     /// <summary>Commit observers run synchronously on the session thread, in registration order.</summary>
     public event Action<ShopSession> ShutterClosing;
+    public event Action<ShopSession> DayClosing;
     public event Action<ShopSession> NightStarting;
     public event Action<ShopSession> NightItemsCompleted;
     public event Action<ShopSession> NightEnding;
@@ -264,13 +266,20 @@ public partial class ShopSession
     public string Ending => run?.Ending;
     public bool TryResumeEnding(string expectedEnding) => run?.TryResume(expectedEnding) == true;
     public ResourceId? StartingScenarioId => run?.Scenario.Id;
-    internal void FinishRun(string ending) => run.Finish(ending);
+    public IReadOnlyList<ResourceId> StartingPerks => run?.StartingPerks ?? Array.Empty<ResourceId>();
+    public event Action RunEnded;
+    internal void FinishRun(string ending)
+    {
+        if (run == null || run.Ending != null) return;
+        run.Finish(ending);
+        RunEnded?.Invoke();
+    }
 
     public void FinishRun(ResourceId ending)
     {
         RequireSessionThread();
         if (ending.Kind != "ending") throw new ArgumentException("Expected an ending resource.", nameof(ending));
-        run?.Finish(ending.FullId);
+        FinishRun(ending.FullId);
     }
     public bool HasDayCycle => run != null;
     public bool CanEndDay => !EndingPending && ClosedForDay && !IsOutside && HasDayCycle && runtime != null && Ending == null && Catalog.CanSettleDay.Value(this) &&
@@ -319,6 +328,7 @@ public partial class ShopSession
         try
         {
             if (Day == int.MaxValue) throw new InvalidOperationException("Run day limit reached.");
+            DayClosing?.Invoke(this);
             NightStarting?.Invoke(this);
             ProcessNightItems();
             NightItemsCompleted?.Invoke(this);

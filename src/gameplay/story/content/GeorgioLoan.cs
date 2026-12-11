@@ -16,7 +16,7 @@ internal static class GeorgioLoan
     internal static void RegisterOffer(RegistrationPlan plan)
     {
         new StoryVisit("georgio/loan", "georgioLoan", "Georgio", (shop, s) =>
-            !shop.Endless && shop.Day == CharacterCalendar.Start(s, "georgio") + 37, Loan, dismissable: true).Register(plan, CustomerPortraits.Fixed("george"));
+            !shop.Endless && shop.Day == CharacterCalendar.Start(s, "georgio") + 37, Loan, dismissable: true).Register(plan, CustomerPortraits.Fixed("george"), GeorgioVisits.TrackVisit);
     }
 
     internal static void RegisterRepayment(RegistrationPlan plan)
@@ -28,7 +28,7 @@ internal static class GeorgioLoan
             long elapsed = shop.Day - loan.Get<long>("georgio.lentDay");
             return elapsed > 5 && shop.GetLease()?.Due(shop.Day) == true && shop.Player.Credits < shop.GetLease().AmountDue ||
                 elapsed > 25 && shop.Day % 7 != 0;
-        }, Repayment).Register(plan, CustomerPortraits.Fixed("george"));
+        }, Repayment).Register(plan, CustomerPortraits.Fixed("george"), GeorgioVisits.TrackVisit);
     }
 
     private static DialogueLine Loan(ShopSession shop, StoryEventScope scope, string key)
@@ -77,6 +77,7 @@ internal static class GeorgioLoan
         shop.Player.SetCredits(Math.Max(0, shop.Player.Credits - amount));
         loan.Set("georgio.outstanding", amount);
         loan.Set("georgio.lentDay", shop.Day);
+        shop.RecordBusiness(BusinessStatEvent.GeorgioLoan, amount);
         shop.GiveCounterItem(ShopStoryContent.Token, ShopArea.FrontCounter, nearCenter: true);
         shop.GiveCounterItem(ShopStoryContent.PaperNote, ShopArea.FrontCounter, note =>
         {
@@ -99,6 +100,7 @@ internal static class GeorgioLoan
                 shop.Player.SetCredits(amount > (long.MaxValue - shop.Player.Credits) / 4 ?
                     long.MaxValue : shop.Player.Credits + 4 * amount);
                 loan.Set("georgio.outstanding", 0);
+                shop.RecordBusiness(BusinessStatEvent.GeorgioPayback, (long)Math.Min(long.MaxValue, 4m * amount));
             } : null);
     }
 }

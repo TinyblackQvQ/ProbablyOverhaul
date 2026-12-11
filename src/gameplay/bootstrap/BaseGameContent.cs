@@ -51,6 +51,7 @@ internal sealed class BaseGameContent : ContentMod
         ShopCassettePlayer.Register(plan);
         plan.OnPostRegister(BuiltInFlows.Items,GameItemSoundBindings.Register);
         ShopPublicServices.Configure(plan);
+        ShopRunStatisticsRegistration.Configure(plan);
         ShopNightServices.RegisterNightServices(plan);
         IssuedDocuments.Register(plan);
         AppraisalContent.Register(plan);

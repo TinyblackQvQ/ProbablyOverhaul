@@ -405,6 +405,7 @@ public sealed class NetworkAccount : IHostStateComponent, IHostComponentLifetime
             int favor = (int)Math.Min(cost,NetworkFavor);
             if (favor > 0) ownerShop.Player.Properties.Set(ShopPlayerProperties.NetworkFavor,NetworkFavor-favor);
             if (cost > favor) ownerShop.Player.AddCredits(favor-cost);
+            ownerShop.RecordBusiness(BusinessStatEvent.NetworkUpgrade, cost - favor);
             ownerShop.RestoreItems(items);
             ownerShop.Events.Publish(new NetworkAccessChanged(id));
             ownerShop.Events.Publish(new NetworkUpgradePurchase(id));

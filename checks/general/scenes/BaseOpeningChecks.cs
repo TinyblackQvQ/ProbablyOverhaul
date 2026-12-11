@@ -51,6 +51,7 @@ internal static class BaseOpeningChecks
         PlayerPropertyChecks.Run(content);
         ModuleReadoutChecks.Verify(content);
         var runtime = new ItemRuntimeContext(bus);
+        RunStatisticsChecks.Run(content, runtime);
         GameRun Start(string scenario, bool skip = false, params string[] perks)
         {
             var setup = new NewGameSetup(content.NewGame, content.Perks, false);
@@ -297,6 +298,13 @@ internal static class BaseOpeningChecks
             Check(shop.TryTravelTo(Id("outside_destination/dumping_ground")) && shop.TryDoOutingActivity(),"registered dumping ground action reachable");
             Check((bool?)visit.Player.Get<PlayerOuting>().VisitData["test::scavenging/found"] == true,
                 "an external tool-drop hook runs through the actual successful search");
+            var scavenged = shop.Get<IShopRunStatistics>().Snapshot();
+            Check(scavenged.ScavengeAttempts == 1 && scavenged.Visits(Id("outside_destination/dumping_ground")) == 1,
+                "one successful search and one actual arrival update the outing ledger");
+            var values = shop.OutingGround.PhysicalChildren.Select(item => (long)decimal.Round(TradeValue.Of(item) *
+                (1 + (shop.GetMarketPrices()?.PricePercent(item) ?? 0) / 100m))).ToArray();
+            Check(values.Length > 0 && scavenged.ScavengedValue == values.Sum() && scavenged.BestFindValue == values.Max(),
+                "record actual rolled items, their active market value and the most valuable find");
             var materialTools = new[] { "welder", "wire_cutter", "screwdriver", "screwdriver" }
                 .Select(name => content.ItemFactory.Create(Id("item/" + name))).ToArray();
             int beforeGround = playerRules.GroundChecks;
@@ -569,6 +577,9 @@ internal static class BaseOpeningChecks
                     other[CarrySlot.LeftHand] == null && other[CarrySlot.Backpack] == null && !shop.IsOutside, "move the same bag and isolate both travellers");
                 using var atDump = GameRun.Restore(outing.SaveData(), content);
                 atDump.Mount(runtime); atDump.Shop.Mount(runtime);
+                var visits = atDump.Shop.Get<IShopRunStatistics>().Snapshot();
+                Check(visits.Visits(dump) == 1 && visits.VisitsByLocation.Count == 1 && shop.Get<IShopRunStatistics>().Snapshot().Visits(dump) == 0,
+                    "count only successful departures and preserve each store's visits across an outside save");
                 var restoredBag = atDump.Player.Carry[CarrySlot.Backpack];
                 var restoredLeft = atDump.Player.Carry[CarrySlot.LeftHand];
                 var restoredRight = atDump.Player.Carry[CarrySlot.RightHand];
@@ -580,6 +591,7 @@ internal static class BaseOpeningChecks
                 Check(atDump.Player.Carry[CarrySlot.Backpack] == null && atDump.Shop.OwnedItems().Contains(restoredBag) &&
                     atDump.Shop.OwnedItems().Contains(restoredLeft) && atDump.Shop.OwnedItems().Contains(restoredRight), "return all three carried instances once");
                 atDump.Shop.EndDay();
+                Check(atDump.Shop.Get<IShopRunStatistics>().Snapshot().Visits(dump) == 1, "return and day advancement do not add another visit");
                 Check(atDump.Shop.WentOutLastNight, "apply the attendance modifier the next day");
             }
             debug.Player.Get<ProbablyOverhaul.Scavenging.IScavengingInjuries>().Injure(11);

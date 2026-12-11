@@ -28,8 +28,15 @@ public sealed class ShopInvestigation : IHostStateComponent
         accessCard = StockItem.Category("access_card");
     private readonly ShopSession ownerShop;
     private readonly Dictionary<ResourceId, long> crimes = new();
+    private readonly Dictionary<ResourceId,long> totals = new();
+    public IReadOnlyDictionary<ResourceId,long> HistoricalTotals { get; }
+    public ShopInvestigation() : this(null) { }
     public long BribeTracker { get; private set; }
-    public ShopInvestigation(ShopSession shop = null) => ownerShop = shop;
+    public ShopInvestigation(ShopSession shop)
+    {
+        ownerShop = shop;
+        HistoricalTotals = new System.Collections.ObjectModel.ReadOnlyDictionary<ResourceId,long>(totals);
+    }
     public void RecordBribe(long paid)
     {
         if (paid < 0) throw new ArgumentOutOfRangeException(nameof(paid));
@@ -72,6 +79,7 @@ public sealed class ShopInvestigation : IHostStateComponent
         if (crimeMult != 1m) amount = decimal.Round(amount * crimeMult, MidpointRounding.ToEven);
         crimes.TryGetValue(crime, out long previous);
         crimes[crime] = (long)Math.Clamp(previous + amount, 0, long.MaxValue);
+        totals[crime] = (long)Math.Clamp(totals.GetValueOrDefault(crime) + amount, 0, long.MaxValue);
     }
     internal void RecordSale(ShopSession shop, ShopVisit visit, TradeReceipt receipt)
     {
@@ -181,22 +189,40 @@ public sealed class ShopInvestigation : IHostStateComponent
     {
         var values = new JObject();
         foreach (var entry in crimes) values[entry.Key.FullId] = entry.Value;
-        return new JObject { ["evidence"] = Evidence, ["inspectionCountdown"] = inspectionCountdown, ["bribe_tracker"] = BribeTracker, ["values"] = values };
+        var history = new JObject();
+        foreach (var entry in totals) history[entry.Key.FullId] = entry.Value;
+        return new JObject { ["history"] = history, ["evidence"] = Evidence, ["inspectionCountdown"] = inspectionCountdown, ["bribe_tracker"] = BribeTracker, ["values"] = values };
     }
     void IHostStateComponent.RestoreState(JObject data, IItemFactory factory)
     {
-        inspectionCountdown = data?.Value<int>("inspectionCountdown") ?? 0;
-        BribeTracker = data?.Value<long>("bribe_tracker") ?? 0;
-        if (BribeTracker < 0) throw new ArgumentException("Invalid bribe tracker.");
-        crimes.Clear(); Evidence = data?.Value<int>("evidence") ?? 0;
-        if (data?["values"] is JObject values)
-            foreach (var prop in values.Properties())
-            {
-                var id = ResourceId.Parse(prop.Name);
-                if (id.Kind != "crime" || prop.Value.Type != JTokenType.Integer || (long)prop.Value < 0)
-                    throw new ArgumentException("Invalid investigation entry.");
-                crimes.Add(id, (long)prop.Value);
-            }
+        int nextCountdown = data?.Value<int>("inspectionCountdown") ?? 0;
+        int nextEvidence = data?.Value<int>("evidence") ?? 0;
+        long nextBribe = data?.Value<long>("bribe_tracker") ?? 0;
+        if (nextBribe < 0) throw new ArgumentException("Invalid bribe tracker.");
+        var nextCrimes = ReadAmounts(data?["values"]);
+        var nextTotals = data?["history"] == null ? nextCrimes : ReadAmounts(data["history"]);
+        inspectionCountdown = nextCountdown;
+        Evidence = nextEvidence;
+        BribeTracker = nextBribe;
+        crimes.Clear();
+        totals.Clear();
+        foreach (var entry in nextCrimes) crimes.Add(entry.Key, entry.Value);
+        foreach (var entry in nextTotals) totals.Add(entry.Key, entry.Value);
+    }
+
+    private static Dictionary<ResourceId,long> ReadAmounts(JToken token)
+    {
+        var result = new Dictionary<ResourceId,long>();
+        if (token == null) return result;
+        if (token is not JObject entries) throw new ArgumentException("Invalid investigation amounts.");
+        foreach (var prop in entries.Properties())
+        {
+            var id = ResourceId.Parse(prop.Name);
+            if (id.Kind != "crime" || prop.Value.Type != JTokenType.Integer || (long)prop.Value < 0)
+                throw new ArgumentException("Invalid investigation entry.");
+            result.Add(id, (long)prop.Value);
+        }
+        return result;
     }
     internal static void Register(RegistrationPlan plan)
     {
